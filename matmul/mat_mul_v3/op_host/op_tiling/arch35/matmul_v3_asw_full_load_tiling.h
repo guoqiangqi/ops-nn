@@ -1,0 +1,61 @@
+/* *
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+/* !
+ * \file matmul_v3_asw_full_load_tiling.h
+ * \brief
+ */
+#ifndef __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
+#define __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__
+
+#include "matmul_v3_asw_tiling.h"
+#include "matmul_v3_common_advanced.h"
+
+namespace optiling {
+namespace matmul_v3_advanced {
+class MatMulV3AswFullLoadTiling : public MatMulV3AswTiling {
+public:
+    MatMulV3AswFullLoadTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
+        : MatMulV3AswTiling(context, cfg) {};
+
+    ~MatMulV3AswFullLoadTiling() override {};
+
+protected: 
+    ge::graphStatus DoOpTiling() override;
+
+    uint64_t GetTilingKey() const override;
+
+    void DoBL1FullLoad(bool isKFullLoad, uint64_t aBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
+    void DoAL1FullLoad(bool isKFullLoad, uint64_t bBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
+
+private:
+    void FullLoadPre();
+    bool CheckABL1FullLoad() const;
+    void DoABL1FullLoad();
+    bool CheckBL1FullLoad(bool &isKFullLoad) const;
+    bool CheckAL1FullLoad(bool &isKFullLoad) const;
+    bool ABL1FullLoadExtraCond(uint64_t al1SingleCoreSize, uint64_t bl1SingleCoreSize) const;
+    uint64_t GetStepSmallK(bool isBL1FullLoad) const;
+
+    MatMulV3FullLoad fullLoad_ {MatMulV3FullLoad::NONE_FULL_LOAD};
+    MatMulV3L0C2Out l0C2Out_ {MatMulV3L0C2Out::ON_THE_FLY};
+    uint64_t biasSize_ {0};
+    bool isSingleRound_ {false};
+};
+} // namespace matmul_v3
+} // namespace optiling
+#endif // __OP_HOST_MATMUL_V3_FULL_LOAD_TILING_H__

@@ -1,0 +1,247 @@
+#!/bin/bash
+# Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
+# This File is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
+# Please refer to the Licence for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ============================================================================
+
+set -e
+RELEASE_VERSION="ophost,opapi,opgraph"
+dotted_line="----------------------------------------------------------------"
+export BASE_PATH=$(cd "$(dirname $0)"; pwd)
+export BUILD_PATH="${BASE_PATH}/build"
+REPOSITORY_NAME="nn"
+CMAKE_HOST_PATH="${BUILD_PATH}/nn"
+
+CORE_NUMS=$(cat /proc/cpuinfo| grep "processor"| wc -l)
+# print usage message
+usage()
+{
+  echo "build script for ops-nn repository"
+  echo "Usage:"
+  echo "    bash build.sh [-h] [-j[n]] [-v] [-O[n]] [-g] [-u] "
+  echo ""
+  echo ""
+  echo "Options:"
+  echo      $dotted_line
+  echo "    Build parameters "
+  echo      $dotted_line
+  echo "    -h Print usage"
+  echo "    -j[n] Compile thread nums, default is 8"
+  echo "    -v Cmake compile verbose"
+  echo "    -g GCC compiler prefix, used to specify the compiler toolchain"
+  echo "    -O[n] Compile optimization options, support [O0 O1 O2 O3]"
+  echo "    -u Compile all ut"
+  echo      $dotted_line
+  echo "    example, Build ops_cpp_proto_utest with O3 level compilation optimization and do not execute."
+  echo "    ./build.sh --ops_cpp_proto_utest --noexec"
+  echo      $dotted_line
+  echo "    The following are all supported arguments:"
+  echo      $dotted_line
+  echo "    --debug build with debug mode"
+  echo "    --cov When building uTest locally, count the coverage."
+  echo "    --noexec Only compile ut, do not execute the compiled executable file"
+  echo "    --make_clean make clean"
+  echo "    --make_clean_all make clean and delete related file"
+  echo "    --disable_asan disable asan"
+  echo "    --valgrind run ut with valgrind. This option will disable asan, noexec and run utest by valgrind"
+  echo ""
+  echo "    --ops Compile specified operator, use snake name, like: --ops=add,add_lora, use ',' to separate different operator"
+  echo "    --soc Compile binary with specified Ascend SoC, like: --soc=ascend310p,ascend910b, use ',' to separate different SoC"
+  echo "    --aicpu build aicpu task"
+  echo "    --opgraph build opgraph"
+  echo "    --opapi build opapi"
+  echo "    --ophost build ophost.so"
+  echo "    --opkernel build binary kernel"
+  echo "to be continued ..."
+}
+
+checkopts()
+{
+  THREAD_NUM=8
+  VERBOSE=""
+  BUILD_MODE=""
+  GCC_PREFIX=""
+  COMPILED_OP=""
+  UT_MODE=FALSE
+  UT_TEST_ALL=FALSE
+  CHANGED_FILES=""
+  CI_MODE=FALSE
+  COMPUTE_UNIT=""
+
+  ENABLE_DEBUG=FALSE
+  ENABLE_CONVERAGE=FALSE
+  ENABLE_UT_EXEC=TRUE
+  ENABLE_ASAN=TRUE
+  ENABLE_VALGRIND=FALSE
+  ENABLE_BINARY=FALSE
+  AICPU_ONLY=FALSE
+  PASS_UT=FALSE
+  TILING_UT=FALSE
+  OP_API_UT=FALSE
+  PROTO_UT=FALSE
+  FAST_OP_UT=FALSE
+  WITH_CUSTOM_OP=FALSE
+  ENABLE_CREATE_LIB=FALSE
+  BUILD_LIB=""
+
+  # Process the options
+  while getopts 'hj:vO:g:uf:-:' opt
+  do
+    case "${opt}" in
+      h) usage;exit 0;;
+      j) THREAD_NUM=$OPTARG;;
+      v) VERBOSE="VERBOSE=1";;
+      O) BUILD_MODE="-O$OPTARG";;
+      g) GCC_PREFIX=$OPTARG;;
+      u) UT_TEST_ALL=TRUE;UT_MODE=TRUE;;
+      f) CHANGED_FILES=$OPTARG;CI_MODE=TRUE;;
+      -) case $OPTARG in
+          ops=*)          COMPILED_OP=${OPTARG#*=};;
+          soc=*)          COMPUTE_UNIT=${OPTARG#*=};;
+          debug)          ENABLE_DEBUG=TRUE;;
+          cov)            ENABLE_CONVERAGE=TRUE;;
+          noexec)         ENABLE_UT_EXEC=FALSE;;
+          aicpu)          AICPU_ONLY=TRUE;;
+          opkernel)       ENABLE_BINARY=TRUE;;
+          disable_asan)   ENABLE_ASAN=FALSE;;
+          valgrind)       ENABLE_VALGRIND=TRUE;ENABLE_UT_EXEC=FALSE;ENABLE_DEBUG=TRUE;ENABLE_ASAN=FALSE;;
+          make_clean_all) exit 0;;
+          make_clean)     exit 0;;
+          *)
+            if [[ "$RELEASE_VERSION" =~ "$OPTARG" ]];then
+              UT_TEST_ALL=FALSE
+              BUILD_LIB="$OPTARG"_"$REPOSITORY_NAME"
+              ENABLE_CREATE_LIB=TRUE
+            elif [[ "$UT_VERSION" =~ "$OPTARG" ]];then
+              if [[ "$OPTARG" =~ "pass" ]];then
+                PASS_UT=TRUE
+              elif [[ "$OPTARG" =~ "tiling" ]];then
+                TILING_UT=TRUE
+              elif [[ "$OPTARG" =~ "opapi" ||  "$OPTARG" =~ "op_api" ]];then
+                OP_API_UT=TRUE
+              fi
+              BUILD_LIB=$OPTARG
+              ENABLE_CREATE_LIB=TRUE
+            else
+              logging "Undefined option: $OPTARG"
+              usage
+              exit 1
+            fi
+          esac;;
+      *) logging "Undefined option: ${opt}"
+         usage
+         exit 1 ;;
+    esac
+  done
+}
+
+binary_cmake_args()
+{
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_BINARY_PACKAGE=TRUE"
+  if [[ -n $COMPILED_OP ]];then
+    COMPILED_OP="${COMPILED_OP//,/;}"
+    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=$COMPILED_OP"
+  fi
+  if [[ -n $COMPUTE_UNIT ]];then
+    COMPUTE_UNIT="${COMPUTE_UNIT//,/;}"
+    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_COMPUTE_UNIT=$COMPUTE_UNIT"
+  fi
+}
+
+assemble_cmake_args()
+{
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH"
+  if [[ "$ENABLE_ASAN" == "TRUE" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_ASAN=TRUE"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_ASAN=FALSE"
+  fi
+  if [[ "$ENABLE_VALGRIND" == "TRUE" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DVALGRIND=TRUE"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -DVALGRIND=FALSE"
+  fi
+  if [[ "$ENABLE_BINARY" == "TRUE" ]]; then
+    binary_cmake_args
+  fi
+}
+
+build_lib()
+{
+  echo $dotted_line
+  echo "Start to build lib ${BUILD_LIB}"
+  git submodule init && git submodule update
+  if [ ! -d "${CMAKE_HOST_PATH}" ];then
+    mkdir -p "${CMAKE_HOST_PATH}"
+  fi
+  echo ${CMAKE_ARGS}
+  cd "${CMAKE_HOST_PATH}" && cmake ${CMAKE_ARGS} ../..
+  cmake --build . --target ${BUILD_LIB} -- ${VERBOSE} -j $THREAD_NUM
+  if [[ "$ENABLE_CONVERAGE" =~ "TRUE" ]];then
+    cmake --build . --target generate_ops_cpp_cov -- -j $THREAD_NUM
+  fi
+  echo $dotted_line
+  echo "Build lib ${BUILD_LIB} success"
+  echo $dotted_line
+}
+
+build_binary()
+{
+  echo $dotted_line
+  echo "Start to build binary"
+  if [ ! -d "${BUILD_PATH}" ];then
+    mkdir -p "${BUILD_PATH}"
+  fi
+  echo ${CMAKE_ARGS}
+  cd "${BUILD_PATH}"
+  echo "--------------- prepare build start ---------------"
+  cmake .. ${CMAKE_ARGS}
+  cmake --build . --target opbuild_gen_aclnn -- ${VERBOSE} -j $THREAD_NUM
+  if [ $? -ne 0 ]; then exit 1; fi
+  cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
+  if [ $? -ne 0 ]; then exit 1; fi
+  cmake --build . --target gen_bin_scripts -- ${VERBOSE} -j $THREAD_NUM
+  if [ $? -ne 0 ]; then exit 1; fi
+  echo "--------------- prepare build end ---------------"
+
+  echo "--------------- binary build start ---------------"
+  cmake .. ${CMAKE_ARGS}
+  cmake --build . --target binary -- ${VERBOSE} -j1  # TODO: fix -j1
+  if [ $? -ne 0 ]; then
+    echo "[ERROR] Kernel compile failed!" && exit 1;
+  fi
+  cmake --build . --target gen_bin_info_config -- ${VERBOSE} -j $THREAD_NUM
+  if [ $? -ne 0 ]; then exit 1; fi
+  echo "--------------- binary build end ---------------"
+  echo "Build binary success"
+  echo $dotted_line
+}
+
+main()
+{
+  checkopts "$@"
+  if [ "$THREAD_NUM" -gt "$CORE_NUMS" ];then
+    echo "compile thread num:$THREAD_NUM over core num:$CORE_NUMS, adjust to core num"
+    THREAD_NUM=$CORE_NUMS
+  fi
+  assemble_cmake_args
+  if [ "$ENABLE_CREATE_LIB" == "TRUE" ];then
+    build_lib $@
+    exit 0
+  fi
+  if [ "$ENABLE_BINARY" == "TRUE" ];then
+    build_binary $@
+    exit 0
+  fi
+}
+
+set -o pipefail
+if [[ "$@" == "-h" ]];then
+  main "$@"
+else
+  main "$@"| gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
+fi
