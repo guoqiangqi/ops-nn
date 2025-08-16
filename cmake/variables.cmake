@@ -83,6 +83,10 @@ execute_process(
     COMMAND touch ${ASCEND_AUTOGEN_PATH}/${CUSTOM_OPC_OPTIONS}
     )
 
+if(DEFINED ENV{ASCEND_CUSTOM_PATH})
+  set(OPENSDK_DIR ${ASCEND_DIR}/opensdk/opensdk)
+endif()
+
 if(BUILD_OPEN_PROJECT)
   set(MSPROF_INCLUDE  ${OPENSDK_DIR}/include/msprof)
 else()
@@ -91,11 +95,16 @@ endif()
 
 set(OPAPI_INCLUDE
   ${C_SEC_INCLUDE}
+  ${C_SEC_INCLUDE}/experiment
+  ${C_SEC_INCLUDE}/aclnnop
+  ${C_SEC_INCLUDE}/register
+  ${C_SEC_INCLUDE}/experiment/msprof
   ${OPBASE_INC_DIRS}
   ${METADEF_INCLUDE_DIRS}
   ${NPURUNTIME_INCLUDE_DIRS}
   ${JSON_INCLUDE}
   ${OPS_NN_DIR}
+  ${OPS_NN_DIR}/common/include
   ${OPS_NN_DIR}/common/include/external
   ${TOP_DIR}/output/${PRODUCT}/aclnnop_resource
 )
@@ -116,4 +125,5 @@ set(OP_PROTO_INCLUDE
   ${METADEF_INCLUDE_DIRS}
   ${NPURUNTIME_INCLUDE_DIRS}
   ${OPS_NN_DIR}/matmul
+  ${OPS_NN_DIR}/common/include
 )

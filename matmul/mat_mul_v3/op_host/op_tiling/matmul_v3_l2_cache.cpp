@@ -19,16 +19,14 @@
  * \brief
  */
 #include "matmul_v3_l2_cache.h"
-#include "cube/util/math_util.h"
-#include "op_util.h"
 #include "tiling_base/tiling_key.h"
 #include "matmul/common/op_host/math_util.h"
 
 using namespace optiling::matmul_v3;
+using Ops::NN::MathUtil;
 
 namespace optiling {
 namespace matmul_v3 {
-
 constexpr uint32_t ALL_L2_ENABLE_BIT = 0;
 constexpr uint32_t A_L2_DISABLE_BIT = 1;
 constexpr uint32_t B_L2_DISABLE_BIT = 2;

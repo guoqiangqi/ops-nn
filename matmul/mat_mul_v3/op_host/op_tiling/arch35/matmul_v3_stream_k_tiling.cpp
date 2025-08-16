@@ -25,6 +25,7 @@
 #include "matmul_v3_tiling_strategy.h"
 #include "matmul/common/op_host/math_util.h"
 
+using Ops::NN::MathUtil;
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;

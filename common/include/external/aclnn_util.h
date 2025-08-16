@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file aclnn_export.h
+ * \file aclnn_util.h
  * \brief
  */
-#ifndef COMMON_MATH_ACLNN_EXPORT_H
-#define COMMON_MATH_ACLNN_EXPORT_H
+#ifndef COMMON_NN_ACLNN_UTIL_H
+#define COMMON_NN_ACLNN_UTIL_H
 
 #define ACLNN_API __attribute__((visibility("default")))
 
-#endif  // COMMON_MATH_ACLNN_EXPORT_H
+#endif  // COMMON_NN_ACLNN_UTIL_H

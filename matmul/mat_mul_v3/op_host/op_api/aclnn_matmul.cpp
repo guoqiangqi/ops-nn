@@ -39,12 +39,12 @@
 
 #include "util/math_util.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
-#include "matmul_util.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
 #include "common/op_api_def.h"
 
 using Ops::Base::CeilDiv;
+using namespace Ops::NN;
 using namespace op;
-using namespace ops::cube;
 #ifdef __cplusplus
 extern "C" {
 #endif

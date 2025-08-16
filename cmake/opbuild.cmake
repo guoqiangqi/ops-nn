@@ -20,6 +20,10 @@ function (add_nngen_target target prefix gen_option in_srcs out_srcs out_headers
                         register
                         c_sec
   )
+  target_include_directories(op_host_${prefix}
+    PRIVATE
+    ${OPAPI_INCLUDE}
+  )
   target_compile_options(op_host_${prefix} PRIVATE
     -fno-common
   )
@@ -125,13 +129,21 @@ function (add_nn_target target all_srcs aclnn_inner_srcs aclnn_exclude_srcs acln
   if(TARGET opbuild_gen_aclnn_default OR TARGET opbuild_gen_aclnn_inner)
     set_source_files_properties(${aclnn_default_out_srcs} ${aclnn_inner_out_srcs} PROPERTIES GENERATED TRUE)
     add_library(${target} STATIC ${aclnn_default_out_srcs} ${aclnn_inner_out_srcs})
+    target_include_directories(${target}
+      PRIVATE
+      ${OPAPI_INCLUDE}
+    )
     add_dependencies(${target} opbuild_gen_all)
   elseif(TARGET opbuild_gen_aclnn_exc)
     add_library(${target} STATIC ${aclnn_exclude_in_srcs})
+    target_include_directories(${target}
+      PRIVATE
+      ${OPAPI_INCLUDE}
+    )
     add_dependencies(${target} opbuild_gen_all)
   else()
     message(FATAL_ERROR "No opbuild target generated.")
   endif()
-  
+
   set(${aclnn_out_headers} ${aclnn_default_out_headers} PARENT_SCOPE)
 endfunction()

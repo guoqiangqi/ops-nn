@@ -109,6 +109,9 @@ function(add_opapi_modules)
       PRIVATE
       ${OPAPI_INCLUDE}
     )
+    target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE
+      _GLIBCXX_USE_CXX11_ABI=0
+    )
     target_compile_options(${OPHOST_NAME}_opapi_obj
       PRIVATE
       -Dgoogle=ascend_private
@@ -191,7 +194,7 @@ macro(add_modules_sources)
   endif()
 
   file(GLOB OPTILING_SRCS ${SOURCE_DIR}/*_tiling*.cpp)
-  file(GLOB_RECURSE SUB_OPTILING_SRC ${SOURCE_DIR}/op_tiling/*_tiling*.cpp)
+  file(GLOB_RECURSE SUB_OPTILING_SRC ${SOURCE_DIR}/op_tiling/*.cpp)
   if (OPTILING_SRCS OR SUB_OPTILING_SRC)
     add_tiling_modules()
     target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${OPTILING_SRCS} ${SUB_OPTILING_SRC})

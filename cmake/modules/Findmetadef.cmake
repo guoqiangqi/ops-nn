@@ -12,17 +12,20 @@ include(FindPackageHandleStandardArgs)
 set(METADEF_SEARCH_PATH
   ${TOP_DIR}/metadef/inc             # compile with ci
   ${CANN_ROOT}/../../../metadef/inc/ # compile with cann
-  ${OPS_NN_DIR}/../../metadef/inc/ # compile with current build.sh
+  ${OPS_NN_DIR}/../../metadef/inc/   # compile with current build.sh
 )
 
 find_path(METADEF_INC_DIR NAMES external/register/op_def.h external/register/register.h
       PATHS ${METADEF_SEARCH_PATH})
+
+message(STATUS "find path METADEF_INC_DIR is ${METADEF_INC_DIR}")
 
 find_package_handle_standard_args(metadef
       REQUIRED_VARS METADEF_INC_DIR)
 
 if(metadef_FOUND)
   if(NOT metadef_FIND_QUIETLY)
+    string(REGEX REPLACE "/external$" "" METADEF_INC_DIR ${METADEF_INC_DIR})  # 临时规避：CI环境多一级子目录，要去掉
     set(METADEF_INCLUDE_DIRS
       ${METADEF_INC_DIR}/
       ${METADEF_INC_DIR}/external

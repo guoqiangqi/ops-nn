@@ -19,8 +19,8 @@
 #include "opdev/platform.h"
 using namespace op;
 
-namespace ops {
-namespace cube {
+namespace Ops {
+namespace NN {
 
 // 910B额外支持BF16，其余只支持FP16 + FP32
 static const std::initializer_list<DataType> V100_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
@@ -252,5 +252,5 @@ bool NeedCubeGoHF32(const DataType cubeTensorPromoteType, int8_t cubeMathType) {
     return false;
 }
 
-} // namespace cube
-} // namespace ops
+} // namespace NN
+} // namespace Ops

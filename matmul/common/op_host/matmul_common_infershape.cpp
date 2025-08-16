@@ -259,10 +259,37 @@ static void InferComplementedOutput(bool shape_x1_reshape_flag, bool shape_x2_re
 }
 } // namespace
 
-namespace ops {
-namespace matmul {
+namespace Ops {
+namespace NN {
+ge::graphStatus UpdateX2NewShape(
+    const gert::InferShapeContext* context, Shape& new_shape, bool& reshape_flag, const bool is_packed)
+{
+    auto op_name = context->GetNodeName();
+    if (new_shape.GetDimNum() == 1 && new_shape.GetDim(0) > 0) {
+        reshape_flag = true;
+        int64_t ori_dim = new_shape.GetDim(0);
+        new_shape.SetDimNum(BATCH_MATMUL_MIN_SHAPE_SIZE);
+        new_shape.SetDim(0, ori_dim);
+        new_shape.SetDim(1, 1);
+    }
+
+    if (is_packed) {
+        auto* desc = context->GetInputDesc(1);
+        CHECK(desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "[Infershape] x2 is null"), return ge::GRAPH_FAILED);
+        if (desc->GetDataType() == ge::DT_FLOAT) {
+            size_t dim_num = new_shape.GetDimNum();
+            CHECK(
+                dim_num < 1UL, CUBE_INNER_ERR_REPORT(op_name, "[Infershape] The shape of x2 should not smaller than 1"),
+                return ge::GRAPH_FAILED);
+            int64_t new_last_dim_value = new_shape.GetDim(dim_num - 1) * 8; // 8意味着B32里有8个B4
+            new_shape.SetDim(dim_num - 1, new_last_dim_value);
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, int32_t attr_adj_idx,
-                                         size_t input_bias_index)
+                                         size_t input_bias_index, bool is_x2_packed)
 {
     auto shape_x1 = context->GetInputShape(0);
     auto shape_x2 = context->GetInputShape(1);
@@ -291,12 +318,8 @@ ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, int32
 
     Shape shape_x2_new(*shape_x2);
     bool shape_x2_reshape_flag = false;
-    if (shape_x2_new.GetDimNum() == 1 && shape_x2_new.GetDim(0) > 0) {
-        shape_x2_reshape_flag = true;
-        int64_t ori_dim = shape_x2_new.GetDim(0);
-        shape_x2_new.SetDimNum(BATCH_MATMUL_MIN_SHAPE_SIZE);
-        shape_x2_new.SetDim(0, ori_dim);
-        shape_x2_new.SetDim(1, 1);
+    if (UpdateX2NewShape(context, shape_x2_new, shape_x2_reshape_flag, is_x2_packed) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
     Shape shape_x1_new(*shape_x1);
@@ -319,5 +342,5 @@ ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, int32
     // no need to SetDataType in runtime
     return ge::GRAPH_SUCCESS;
 }
-} // namespace matmul
-} // namespace ops
+} // namespace NN
+} // namespace Ops

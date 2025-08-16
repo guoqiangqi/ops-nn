@@ -7,8 +7,3 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-
-# add_library(${COMMON_NAME}_objs OBJECT)
-
-# file(GLOB CPP_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/op_common/*.cc")
-# target_sources(${COMMON_NAME}_objs PRIVATE ${CPP_SOURCES})

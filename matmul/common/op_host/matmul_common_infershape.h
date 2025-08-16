@@ -26,11 +26,11 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 
-namespace ops {
-namespace matmul {
+namespace Ops {
+namespace NN {
 ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, int32_t attr_adj_idx,
-                                         size_t input_bias_index);
-} // namespace matmul
-} // namespace ops
+                                         size_t input_bias_index, bool is_x2_packed = false);
+} // namespace NN
+} // namespace Ops
 
 #endif

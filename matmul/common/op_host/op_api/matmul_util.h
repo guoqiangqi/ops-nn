@@ -20,7 +20,8 @@
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
 
-
+namespace Ops {
+namespace NN {
 // These are used to check repo hit
 const int32_t FP16_BF16_FLAG = 1;
 const int32_t FP32_FLAG = 0;
@@ -84,10 +85,6 @@ struct MmOpInfo {
 
 op::Shape SwapLastTwoDimValue(const op::Shape tensorShape);
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 bool IsInputSupportFp32();
 
 bool CheckBatchDimBroadcast(size_t batch1DimNum, size_t batch2DimNum, const op::Shape& batch1, const op::Shape& batch2);
@@ -101,8 +98,6 @@ bool IsSmallMNMultiSplitK(const uint64_t mDim, const uint64_t kDim, const uint64
 
 bool IsTransposeLastTwoDims(const aclTensor* tensor);
 
-const aclTensor* formatContiguousAddCopyOptimize(const aclTensor* tensor, aclOpExecutor* executor);
-
 bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& mmOpInfo,
                                       int8_t cubeMathType);
 
@@ -114,21 +109,8 @@ const aclTensor* ExecMmOp(const aclTensor* self, const aclTensor* mat2, int8_t c
 const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
                                   int8_t cubeMathType, aclOpExecutor* executor, bool transposeX2 = false);
 
-const aclTensor* ExecBmmOpWithBias(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
-                                   const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor);
-
-const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
-                                                   const aclTensor* out, bool adjX1, bool adjX2, int8_t cubeMathType,
-                                                   aclOpExecutor* executor);
-
-const aclTensor* ExecBatchMatmulOp(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, bool adjX1,
-                                   bool adjX2, int8_t cubeMathType, aclOpExecutor* executor);
-
 const aclTensor* ExecMmOpWithTrans(const aclTensor* self, const aclTensor* mat2, int64_t transSelf, int64_t transMat2,
                                    int8_t cubeMathType, aclOpExecutor* executor);
-
-const aclTensor* ExecBmmOp(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType,
-                           aclOpExecutor* executor);
 
 aclnnStatus SetMmSupportDType(const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo, int8_t cubeMathType);
 
@@ -181,6 +163,24 @@ uint64_t GetL1Size(const std::string& socLongVersion);
 const aclTensor *ContiguousBias(const aclTensor *self, const aclTensor *bias, aclOpExecutor *executor);
 
 op::FVector<int64_t> GetShape(const aclTensor *tensor);
+} // namespace NN
+} // namespace Ops
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+const aclTensor *ExecBmmOpWithBias(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
+                                   const aclTensor *out, int8_t cubeMathType, aclOpExecutor *executor);
+
+const aclTensor *ExecBatchMatmulOpWithBiasAndAttrs(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
+                                                   const aclTensor *out, bool adjX1, bool adjX2, int8_t cubeMathType,
+                                                   aclOpExecutor *executor);
+
+const aclTensor *ExecBatchMatmulOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, bool adjX1,
+                                   bool adjX2, int8_t cubeMathType, aclOpExecutor *executor);
+
+const aclTensor *ExecBmmOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, int8_t cubeMathType,
+                           aclOpExecutor *executor);
 #ifdef __cplusplus
 }
 #endif

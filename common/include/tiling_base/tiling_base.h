@@ -32,13 +32,13 @@ namespace NN {
 namespace Optiling {
 
 struct AiCoreParams {
-    uint64_t ubSize;
-    uint64_t blockDim;
-    uint64_t aicNum;
-    uint64_t l1Size;
-    uint64_t l0aSize;
-    uint64_t l0bSize;
-    uint64_t l0cSize;
+    uint64_t ubSize = 0UL;
+    uint64_t blockDim = 0UL;
+    uint64_t aicNum = 0UL;
+    uint64_t l1Size = 0UL;
+    uint64_t l0aSize = 0UL;
+    uint64_t l0bSize = 0UL;
+    uint64_t l0cSize = 0UL;
 };
 
 struct CompileInfoCommon {
@@ -222,7 +222,7 @@ protected:
     uint32_t blockDim_{0};
     uint64_t workspaceSize_{0};
     uint64_t tilingKey_{0};
-    AiCoreParams aicoreParams_{0};
+    AiCoreParams aicoreParams_;
 };
 
 } // namespace Optiling

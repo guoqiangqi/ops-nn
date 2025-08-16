@@ -35,6 +35,8 @@ constexpr size_t MATMUL_MIN_SHAPE_SIZE = 2;
 constexpr size_t MATMUL_MAX_SHAPE_SIZE = 4;
 constexpr size_t MATMUL_BIAS_IDX = 2; // input_bias index is different with op_type
 constexpr int64_t BLOCK_SIZE = 16;
+constexpr int64_t UNKONW_DIM = -1;
+constexpr int64_t UNKONW_DIM_NUM = -2;
 
 void InferComplementedInput(
     Shape& shape_x1_new, Shape& shape_x2_new, bool& shape_x1_reshape_flag, bool& shape_x2_reshape_flag)
@@ -70,6 +72,41 @@ static void InferComplementedOutput(bool shape_x1_reshape_flag, bool shape_x2_re
     }
 }
 
+bool CheckIsUnkownDimNum(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKONW_DIM_NUM;
+}
+
+void UpdateUnknowDimNumToUnkownRank(gert::Shape& shape)
+{
+    if (CheckIsUnkownDimNum(shape)) {
+        shape.SetDimNum(MATMUL_MIN_SHAPE_SIZE);
+        shape.SetDim(0, UNKONW_DIM);
+        shape.SetDim(1, UNKONW_DIM);
+    }
+}
+
+bool UpdateOutputShapeByBias(const std::string& op_name, gert::Shape* shape_out, const gert::Shape* shape_bias)
+{
+    if (shape_bias != nullptr && shape_bias->GetDimNum() > 0) {
+        Shape shape_bias_new(*shape_bias);
+        UpdateUnknowDimNumToUnkownRank(shape_bias_new);
+        int64_t bias_dim = shape_bias_new.GetDimNum();
+        if (shape_bias_new.GetDim(bias_dim - 1) != UNKONW_DIM && shape_out->GetDim(1) != UNKONW_DIM) {
+            CHECK(
+                shape_bias_new.GetDim(bias_dim - 1) != shape_out->GetDim(1),
+                OP_LOGE(
+                    op_name, "The dimension of n [%ld] and bias [%ld] tensors must be the same", shape_out->GetDim(1),
+                    shape_bias_new.GetDim(bias_dim - 1)),
+                return false);
+        }
+        if (shape_bias_new.GetDim(bias_dim - 1) != UNKONW_DIM && shape_out->GetDim(1) == UNKONW_DIM) {
+            shape_out->SetDim(1, shape_bias_new.GetDim(bias_dim - 1));
+        }
+    }
+    return true;
+}
+
 static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
 {
     auto op_name = context->GetNodeName();
@@ -81,6 +118,12 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     CHECK(
         shape_x1 == nullptr || shape_x2 == nullptr || shape_out == nullptr || tensor_x1 == nullptr || attrs == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "shape or attrs is null"), return ge::GRAPH_FAILED);
+    auto shape_bias = context->GetOptionalInputShape(MATMUL_BIAS_IDX);
+    if (CheckIsUnkownDimNum(*shape_x1) && CheckIsUnkownDimNum(*shape_x2) && (shape_bias == nullptr || CheckIsUnkownDimNum(*shape_bias))) {
+        shape_out->SetDimNum(1);
+        shape_out->SetDim(0, UNKONW_DIM_NUM);
+        return ge::GRAPH_SUCCESS;
+    }
 
     const bool* trans_a = attrs->GetAttrPointer<bool>(0);
     const bool* trans_b = attrs->GetAttrPointer<bool>(1);
@@ -99,11 +142,12 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
 
     Shape shape_x1_new(*shape_x1);
     Shape shape_x2_new(*shape_x2);
+    UpdateUnknowDimNumToUnkownRank(shape_x1_new);
+    UpdateUnknowDimNumToUnkownRank(shape_x2_new);
     bool shape_x1_reshape_flag = false;
     bool shape_x2_reshape_flag = false;
-    InferComplementedInput(shape_x1_new, shape_x2_new, shape_x1_reshape_flag, shape_x2_reshape_flag);
 
-    const Shape* shape_bias = nullptr;
+    InferComplementedInput(shape_x1_new, shape_x2_new, shape_x1_reshape_flag, shape_x2_reshape_flag);
     if (attrs->GetAttrNum() >= 5) { // 5 attrs: transpose_x1, transpose_x2, offset_x, input_size, hidden_size
         auto input_size = attrs->GetAttrPointer<int64_t>(3);  // 3: input_size
         auto hidden_size = attrs->GetAttrPointer<int64_t>(4); // 4: hidden_size
@@ -116,7 +160,6 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
         }
     }
 
-    shape_bias = context->GetOptionalInputShape(MATMUL_BIAS_IDX);
     OP_LOGD(op_name, "check the input shape length.");
     if (shape_x1_new.GetDimNum() != MATMUL_MIN_SHAPE_SIZE && shape_x1_new.GetDimNum() != MATMUL_MAX_SHAPE_SIZE) {
         CUBE_INNER_ERR_REPORT(op_name, "first input dim num[%zu] is not 2 or 4!", shape_x1_new.GetDimNum());
@@ -137,24 +180,20 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
         idx_n = 0;
     }
 
-    CHECK(
-        shape_x1_new.GetDim(idx_k_a) != shape_x2_new.GetDim(idx_k_b),
-        CUBE_INNER_ERR_REPORT(
-            op_name, "The k-axis of a(%ld) and b(%ld) tensors must be the same", shape_x1_new.GetDim(idx_k_a),
-            shape_x2_new.GetDim(idx_k_b)),
-        return ge::GRAPH_FAILED);
+    if (shape_x1_new.GetDim(idx_k_a) != UNKONW_DIM && shape_x2_new.GetDim(idx_k_b) != UNKONW_DIM) {
+        CHECK(
+            shape_x1_new.GetDim(idx_k_a) != shape_x2_new.GetDim(idx_k_b),
+            CUBE_INNER_ERR_REPORT(
+                op_name, "The k-axis of a(%ld) and b(%ld) tensors must be the same", shape_x1_new.GetDim(idx_k_a),
+                shape_x2_new.GetDim(idx_k_b)),
+            return ge::GRAPH_FAILED);
+    }
 
     shape_out->SetDimNum(MATMUL_MIN_SHAPE_SIZE);
     shape_out->SetDim(0, shape_x1_new.GetDim(idx_m));
     shape_out->SetDim(1, shape_x2_new.GetDim(idx_n));
-    if (shape_bias != nullptr && shape_bias->GetDimNum() > 0) {
-        int64_t bias_dim = shape_bias->GetDimNum();
-        CHECK(
-            shape_bias->GetDim(bias_dim - 1) != shape_out->GetDim(1),
-            OP_LOGE(
-                op_name, "The dimension of n [%ld] and bias [%ld] tensors must be the same", shape_out->GetDim(1),
-                shape_bias->GetDim(bias_dim - 1)),
-            return ge::GRAPH_FAILED);
+    if (!UpdateOutputShapeByBias(op_name, shape_out, shape_bias)) {
+        return ge::GRAPH_FAILED;
     }
     InferComplementedOutput(shape_x1_reshape_flag, shape_x2_reshape_flag, *shape_out);
     OP_LOGD(op_name, "end infershape.");

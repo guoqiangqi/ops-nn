@@ -44,53 +44,41 @@ message(STATUS "ALL OP LIST: ${ALL_OP_LIST}")
 
 add_subdirectory(matmul)
 
+# ophost shared
 add_library(${OPHOST_NAME} SHARED
   $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
   $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
   $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
 )
 
+target_link_libraries(${OPHOST_NAME}
+  PRIVATE
+  c_sec
+  -Wl,--no-as-needed
+  register
+  $<$<TARGET_EXISTS:opsbase>:opsbase>
+  -Wl,--as-needed
+  exe_graph
+  -Wl,--whole-archive
+  tiling_api
+  -Wl,--no-whole-archive
+)
+
+target_link_directories(${OPHOST_NAME}
+  PRIVATE
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64
+)
+
+# opapi shared
 add_library(${OPAPI_NAME} SHARED
   $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
 )
 
-link_directories(${ASCEND_DIR}/lib64)
-
-if(FALSE)
-if(TARGET ${COMMON_NAME}_objs)
-  target_link_libraries(${COMMON_NAME}_objs PRIVATE $<BUILD_INTERFACE:intf_pub_cxx14>)
-  add_library(${COMMON_NAME} SHARED
-      $<$<BOOL:$<TARGET_OBJECTS:${COMMON_NAME}_objs>>:$<TARGET_OBJECTS:${COMMON_NAME}_objs>>
-      )
-  target_link_libraries(${COMMON_NAME} PRIVATE
-      c_sec
-      -Wl,--no-as-needed
-      register
-      -Wl,--as-needed
-      exe_graph
-      -Wl,--whole-archive
-      tiling_api
-      -Wl,--no-whole-archive
-      )
-endif()
-
-target_link_libraries(${OPHOST_NAME} PRIVATE
-    c_sec
-    -Wl,--no-as-needed
-    register
-    -Wl,--as-needed
-    exe_graph
-    -Wl,--whole-archive
-    tiling_api
-    -Wl,--no-whole-archive
-    nnopbase
-    $<$<TARGET_EXISTS:${COMMON_NAME}_objs>:${COMMON_NAME}>
-    )
-
-install(TARGETS ${OPHOST_NAME}
-        LIBRARY DESTINATION packages/vendors/${vendor_name}/op_host/lib)
-endif()
-
+target_link_libraries(${OPAPI_NAME}
+  PRIVATE
+  c_sec
+  nnopbase
+)
 
 if (${ENABLE_BINARY_PACKAGE})
 # opbuild

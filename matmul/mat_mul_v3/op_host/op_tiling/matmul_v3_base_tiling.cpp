@@ -34,6 +34,7 @@
 
 using namespace optiling::matmul_v3;
 using Ops::NN::Optiling::GET_TILINGKEY;
+using Ops::NN::MathUtil;
 namespace tuningtiling {
 REGISTER_TUNING_TILING_CLASS(MatMulV3, MatMulV3TunnerTiling);
 }
@@ -559,7 +560,6 @@ ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
         return ge::GRAPH_FAILED);
     DoBasicTiling();
     OptimizeBasicKernelStepK();
-    OptimizeLoadBalanceBasicKernel();
     SetNd2NzInfo();
     return ge::GRAPH_SUCCESS;
 }
@@ -584,7 +584,7 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
     bool baseMNKFlag = runInfo_.baseM * runInfo_.baseN == baseMNCheck && runInfo_.baseK == baseKCheck;
     bool disableMixNd2nz = !IsMixNd2nz(); // 1: disable mix nd2nz 0: enable mix nd2nz
     tilingKey_ = GET_TILINGKEY(disableMixNd2nz, tilingEnable_.tilingEnableSplitCore,
-                                tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti); // tilingKey reverse:  01->10
+                                tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti);
     bool tilingKeyCheckFlag = tilingKey_ == 10000000000000000001UL || tilingKey_ == 10000000000000000000UL;
     bool aicNumCheckFlag = compileInfo_.aicNum == aicNumCheck;
     uint64_t mCore = ops::CeilDiv(args_.mValue, runInfo_.baseM);
@@ -1243,7 +1243,7 @@ void MatmulV3BaseTiling::DoBasicTiling()
 
     CalL1Tiling();
     DoIncreTiling();
-
+    OptimizeLoadBalanceBasicKernel();
     DoSelectTiling();
     // add nd2nz tiling here
     DoNd2NzVectorTiling();

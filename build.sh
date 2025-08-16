@@ -154,7 +154,7 @@ binary_cmake_args()
 
 assemble_cmake_args()
 {
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH"
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DBUILD_OPEN_PROJECT=TRUE"
   if [[ "$ENABLE_ASAN" == "TRUE" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DENABLE_ASAN=TRUE"
   else

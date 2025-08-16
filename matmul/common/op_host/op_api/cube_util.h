@@ -21,8 +21,8 @@
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
 
-namespace ops {
-namespace cube {
+namespace Ops {
+namespace NN {
 // 校验针对cube tensor的dtype，cubeMathType的值是否符合预期
 bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 
@@ -66,7 +66,7 @@ inline bool IsCubeSupportHf32() {
 
 bool CheckUnSupportDtype(const aclTensor *input, const aclTensor *weight);
 
-} // namespace cube
-} // namespace ops
+} // namespace NN
+} // namespace Ops
 
 #endif

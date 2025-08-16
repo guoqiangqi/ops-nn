@@ -15,19 +15,29 @@ endif()
 include(FindPackageHandleStandardArgs)
 
 set(OPBASE_SEARCH_PATH
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include
   ${TOP_DIR}/ops-base/include             # compile with ci
   ${CANN_ROOT}/../../../ops-base/include  # compile with cann
-  ${OPS_NN_DIR}/../../ops-base/include  # compile with current build.sh
+  ${OPS_NN_DIR}/../../ops-base/include    # compile with current build.sh
 )
 
-set(OPBASE_LIB_SEARCH_PATH ${ASCEND_DIR})
+set(OPBASE_LIB_SEARCH_PATH ${ASCEND_DIR}/${SYSTEM_PREFIX})
 
-find_path(OPBASE_INC_DIR NAMES opbase_export.h PATHS ${OPBASE_SEARCH_PATH})
+find_path(OPBASE_INC_DIR NAMES op_common/op_host/util/opbase_export.h PATHS ${OPBASE_SEARCH_PATH})
 
-find_library(OPBASE_LIB_DIR NAME opbase PATHS ${OPBASE_SEARCH_PATH})
+find_library(OPBASE_LIB_DIR NAME ops_base PATHS ${OPBASE_LIB_SEARCH_PATH} PATH_SUFFIXES lib64)
 
 find_package_handle_standard_args(OPBASE
             REQUIRED_VARS OPBASE_INC_DIR)
+
+if(OPBASE_LIB_DIR)
+  add_library(opsbase SHARED IMPORTED)
+  set_target_properties(opsbase PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES ${OPBASE_INC_DIR}
+    IMPORTED_LOCATION ${OPBASE_LIB_DIR}
+  )
+endif()
+
 if(OPBASE_FOUND)
   if(NOT OPBASE_FIND_QUIETLY)
     message(STATUS "Find OPABSE include:${OPBASE_INC_DIR}")
@@ -37,6 +47,7 @@ if(OPBASE_FOUND)
         ${OPBASE_INC_DIR}
         ${OPBASE_INC_DIR}/op_common
         ${OPBASE_INC_DIR}/op_common/op_host
+        ${OPBASE_INC_DIR}/op_common/atvoss
       )
     endif()
   endif()

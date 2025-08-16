@@ -23,7 +23,8 @@
 
 #include "util/math_util.h"
 
-namespace optiling {
+namespace Ops {
+namespace NN {
 class MathUtil {
 public:
     template <typename T>
@@ -43,7 +44,8 @@ public:
         return Ops::Base::CeilAlign(num1, num2);
     }
 };
-}  // namespace optiling
+}  // namespace NN
+}  // namespace Ops
 
 namespace ops {
 template <typename T>

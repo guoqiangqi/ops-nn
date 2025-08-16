@@ -40,6 +40,7 @@ message(STATUS "found source runtime include dir:  ${RUNTIME_INC_DIR}")
 
 if(runtime_FOUND)
   if(NOT runtime_FIND_QUIETLY)
+    string(REGEX REPLACE "/inc$" "" RUNTIME_INC_DIR ${RUNTIME_INC_DIR})  # 临时规避：CI环境多一级子目录，要去掉
     set(NPURUNTIME_INCLUDE_DIRS
       ${ACL_INC_DIR}/
       ${RUNTIME_INC_DIR}/inc
