@@ -12,14 +12,21 @@ if (securec_FOUND)
   return()
 endif()
 
-find_path(C_SEC_INCLUDE NAMES securec.h)
+set(C_SEC_HEAD_SEARCH_PATHS
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include
+  ${TOP_DIR}/abl/libc_sec/include             # compile with ci
+)
+
+set(C_SEC_LIB_SEARCH_PATHS ${ASCEND_DIR}/${SYSTEM_PREFIX})
+
+find_path(C_SEC_INCLUDE NAMES securec.h PATHS ${C_SEC_HEAD_SEARCH_PATHS})
 if(WIN32)
   find_library(C_SEC_STATIC_LIBRARY NAMES libc_sec_static.lib)
   find_file(C_SEC_SHARED_DLL NAMES libc_sec.dll PATH_SUFFIXES lib)
   find_library(C_SEC_IMPLIB NAMES libc_sec.lib)
 else()
-  find_library(C_SEC_STATIC_LIBRARY NAMES libc_sec.a)
-  find_library(C_SEC_SHARED_LIBRARY NAMES libc_sec.so)
+  find_library(C_SEC_STATIC_LIBRARY NAMES libc_sec.a PATHS ${C_SEC_LIB_SEARCH_PATHS} PATH_SUFFIXES lib64)
+  find_library(C_SEC_SHARED_LIBRARY NAMES libc_sec.so PATHS ${C_SEC_LIB_SEARCH_PATHS} PATH_SUFFIXES lib64)
 endif()
 
 include(FindPackageHandleStandardArgs)

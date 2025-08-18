@@ -51,8 +51,8 @@ function(add_infer_modules)
     target_link_libraries(${OPHOST_NAME}_infer_obj
       PRIVATE
       $<BUILD_INTERFACE:$<IF:$<BOOL:${BUILD_UT}>, intf_llt_pub_asan_cxx17, intf_pub_cxx17>>
-      $<$<BOOL:${BUILD_OPEN_PROJECT}>:$<BUILD_INTERFACE:alog_headers>>
-      $<$<NOT:$<BOOL:${BUILD_OPEN_PROJECT}>>:$<BUILD_INTERFACE:slog_headers>>
+      $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:alog_headers>>
+      $<$<NOT:$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>>:$<BUILD_INTERFACE:slog_headers>>
       $<$<TARGET_EXISTS:ops_base_util_objs>:$<TARGET_OBJECTS:ops_base_util_objs>>
       $<$<TARGET_EXISTS:ops_base_infer_objs>:$<TARGET_OBJECTS:ops_base_infer_objs>>
       alog
@@ -86,8 +86,9 @@ function(add_tiling_modules)
     target_link_libraries(${OPHOST_NAME}_tiling_obj
       PRIVATE
       $<BUILD_INTERFACE:$<IF:$<BOOL:${BUILD_UT}>, intf_llt_pub_asan_cxx17, intf_pub_cxx17>>
-      $<$<BOOL:${BUILD_OPEN_PROJECT}>:$<BUILD_INTERFACE:alog_headers>>
-      $<$<NOT:$<BOOL:${BUILD_OPEN_PROJECT}>>:$<BUILD_INTERFACE:slog_headers>>
+      $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:alog_headers>>
+      $<$<NOT:$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>>:$<BUILD_INTERFACE:slog_headers>>
+      $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
       $<$<TARGET_EXISTS:ops_base_util_objs>:$<TARGET_OBJECTS:ops_base_util_objs>>
       $<$<TARGET_EXISTS:ops_base_tiling_objs>:$<TARGET_OBJECTS:ops_base_tiling_objs>>
       alog
@@ -122,7 +123,7 @@ function(add_opapi_modules)
       $<BUILD_INTERFACE:$<IF:$<BOOL:${BUILD_UT}>, intf_llt_pub_asan_cxx17, intf_pub_cxx17>>
       PRIVATE
       $<BUILD_INTERFACE:adump_headers>
-      $<$<NOT:$<BOOL:${BUILD_OPEN_PROJECT}>>:$<BUILD_INTERFACE:slog_headers>>)
+      $<$<NOT:$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>>:$<BUILD_INTERFACE:slog_headers>>)
   endif()
 endfunction()
 
@@ -155,8 +156,8 @@ function(add_aicpu_kernel_modules)
     target_link_libraries(${OPHOST_NAME}_aicpu_obj
       PRIVATE
       $<BUILD_INTERFACE:$<IF:$<BOOL:${BUILD_UT}>, intf_llt_pub_asan_cxx17, intf_pub_cxx17>>
-      $<$<BOOL:${BUILD_OPEN_PROJECT}>:$<BUILD_INTERFACE:alog_headers>>
-      $<$<NOT:$<BOOL:${BUILD_OPEN_PROJECT}>>:$<BUILD_INTERFACE:slog_headers>>
+      $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:alog_headers>>
+      $<$<NOT:$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>>:$<BUILD_INTERFACE:slog_headers>>
       # fixme
       # ${AICPU_LINK}
     )
@@ -324,19 +325,22 @@ function(add_ops_info_target)
   cmake_parse_arguments(OPINFO "" "TARGET;OPS_INFO_DIR;COMPUTE_UNIT;OUTPUT;INSTALL_DIR" "" ${ARGN})
   get_filename_component(opinfo_file_path "${OPINFO_OUTPUT}" DIRECTORY)
   add_custom_command(OUTPUT ${OPINFO_OUTPUT}
-      COMMAND mkdir -p ${opinfo_file_path}
-      COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/parse_ini_to_json.py
-              ${OPINFO_OPS_INFO_DIR}/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
-              ${OPINFO_OPS_INFO_DIR}/inner/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
-              ${OPINFO_OPS_INFO_DIR}/exc/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
-              ${OPINFO_OUTPUT}
+    COMMAND mkdir -p ${opinfo_file_path}
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/parse_ini_to_json.py
+            ${OPINFO_OPS_INFO_DIR}/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
+            ${OPINFO_OPS_INFO_DIR}/inner/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
+            ${OPINFO_OPS_INFO_DIR}/exc/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
+            ${OPINFO_OUTPUT}
   )
   add_custom_target(${OPINFO_TARGET} ALL
-      DEPENDS ${OPINFO_OUTPUT}
+    DEPENDS ${OPINFO_OUTPUT}
   )
-  install(FILES ${OPINFO_OUTPUT}
-          DESTINATION ${OPINFO_INSTALL_DIR}
-  )
+
+  if(ENABLE_PACKAGE)
+    install(FILES ${OPINFO_OUTPUT}
+      DESTINATION ${OPINFO_INSTALL_DIR}
+    )
+  endif()
 endfunction()
 
 ###################################################################################################
@@ -346,20 +350,24 @@ function(add_ops_impl_target)
   cmake_parse_arguments(OPIMPL "" "TARGET;OPS_INFO_DIR;COMPUTE_UNIT;IMPL_DIR;OUT_DIR;INSTALL_DIR" "OPS_BATCH;OPS_ITERATE" ${ARGN})
 
   add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
-      COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
-      COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
-              \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
-              ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
-              --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
-      COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
-      COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
-      DEPENDS ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
+    COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
+            \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
+            ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
+            --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
+    COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
+    COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
+    DEPENDS ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
   )
   add_custom_target(${OPIMPL_TARGET} ALL
-      DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp)
-  if (${ENABLE_SOURCE_PACKAGE})
-    install(DIRECTORY ${OPIMPL_OUT_DIR}/dynamic
-        DESTINATION ${OPIMPL_INSTALL_DIR}
+    DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp
+  )
+
+  if(ENABLE_PACKAGE)
+    file(GLOB dynamic_impl ${OPIMPL_OUT_DIR}/dynamic/*.py)
+    install(FILES ${dynamic_impl}
+      DESTINATION ${OPIMPL_INSTALL_DIR}
+      OPTIONAL
     )
   endif()
 endfunction()
@@ -409,12 +417,12 @@ function(add_bin_compile_target)
     add_custom_target(binary)
   endif()
   add_custom_target(${BINCMP_TARGET}
-                    COMMAND cp -r ${BINCMP_IMPL_DIR}/*.* ${BINCMP_OUT_DIR}/src
+    COMMAND cp -r ${BINCMP_IMPL_DIR}/*.* ${BINCMP_OUT_DIR}/src
   )
   add_custom_target(${BINCMP_TARGET}_gen_ops_config
-                    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/insert_simplified_keys.py -p ${BINCMP_OUT_DIR}/bin/${BINCMP_OP_NAME}
-                    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_ops_config.py -p ${BINCMP_OUT_DIR}/bin/${BINCMP_OP_NAME}
-                            -s ${BINCMP_COMPUTE_UNIT}
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/insert_simplified_keys.py -p ${BINCMP_OUT_DIR}/bin/${BINCMP_OP_NAME}
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_ops_config.py -p ${BINCMP_OUT_DIR}/bin/${BINCMP_OP_NAME}
+            -s ${BINCMP_COMPUTE_UNIT}
   )
   add_dependencies(binary generate_bin_scripts_${BINCMP_COMPUTE_UNIT}_${BINCMP_OP_NAME} ${BINCMP_TARGET}_gen_ops_config)
 
@@ -445,8 +453,8 @@ function(add_bin_compile_target)
       )
     endif()
     add_custom_target(${BINCMP_TARGET}_${op_file}_${op_index}
-                      COMMAND ${_ASCENDC_ENV_VAR} bash ${bin_script} ${BINCMP_OUT_DIR}/src/${op_type}.py ${BINCMP_OUT_DIR}/bin/${op_file} $(MAKE)
-                      WORKING_DIRECTORY ${BINCMP_OUT_DIR}
+      COMMAND ${_ASCENDC_ENV_VAR} bash ${bin_script} ${BINCMP_OUT_DIR}/src/${op_type}.py ${BINCMP_OUT_DIR}/bin/${op_file} $(MAKE)
+      WORKING_DIRECTORY ${BINCMP_OUT_DIR}
     )
     add_dependencies(${BINCMP_TARGET}_${op_file}_${op_index} ${BINCMP_TARGET} ${BINCMP_TARGET}_${op_file}_copy)
     add_dependencies(${BINCMP_TARGET}_gen_ops_config ${BINCMP_TARGET}_${op_file}_${op_index})
@@ -471,13 +479,13 @@ endfunction()
 # cross compile
 ###################################################################################################
 function(add_cross_compile_target)
-    cmake_parse_arguments(CROSSMP "" "TARGET;OUT_DIR;INSTALL_DIR" "" ${ARGN})
-    add_custom_target(${CROSSMP_TARGET} ALL
-                        DEPENDS ${CROSSMP_OUT_DIR}
-    )
-    install(DIRECTORY ${CROSSMP_OUT_DIR}
-            DESTINATION ${CROSSMP_INSTALL_DIR}
-    )
+  cmake_parse_arguments(CROSSMP "" "TARGET;OUT_DIR;INSTALL_DIR" "" ${ARGN})
+  add_custom_target(${CROSSMP_TARGET} ALL
+    DEPENDS ${CROSSMP_OUT_DIR}
+  )
+  install(DIRECTORY ${CROSSMP_OUT_DIR}
+    DESTINATION ${CROSSMP_INSTALL_DIR}
+  )
 endfunction()
 
 ###################################################################################################
@@ -488,12 +496,12 @@ function(snake_to_camel OP_NAME OP_TYPE)
 
   string(REPLACE "_" ";" words "${OP_NAME}")
   foreach(word ${words})
-      # 移除下划线并把首字母转成大写
-      string(SUBSTRING "${word}" 0 1 first_letter)
-      string(TOUPPER "${first_letter}" first_letter)
-      string(SUBSTRING "${word}" 1 -1 rest_of_word)
-      # 拼接处理后的单词
-      set(camel_case_str "${camel_case_str}${first_letter}${rest_of_word}")
+    # 移除下划线并把首字母转成大写
+    string(SUBSTRING "${word}" 0 1 first_letter)
+    string(TOUPPER "${first_letter}" first_letter)
+    string(SUBSTRING "${word}" 1 -1 rest_of_word)
+    # 拼接处理后的单词
+    set(camel_case_str "${camel_case_str}${first_letter}${rest_of_word}")
   endforeach()
   set(OP_TYPE ${camel_case_str} PARENT_SCOPE)
 endfunction()
@@ -504,15 +512,15 @@ endfunction()
 function(merge_ini_files)
   cmake_parse_arguments(MGINI "" "TARGET;OPS_INFO_DIR;COMPUTE_UNIT" "" ${ARGN})
   add_custom_command(OUTPUT ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
-                    COMMAND touch ${MGINI_OPS_INFO_DIR}/aic-merged-${MGINI_COMPUTE_UNIT}-ops-info.ini
-                    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/merge_ini_files.py
-                            ${MGINI_OPS_INFO_DIR}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
-                            ${MGINI_OPS_INFO_DIR}/inner/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
-                            ${MGINI_OPS_INFO_DIR}/exc/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
-                            --output-file ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
+    COMMAND touch ${MGINI_OPS_INFO_DIR}/aic-merged-${MGINI_COMPUTE_UNIT}-ops-info.ini
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/merge_ini_files.py
+            ${MGINI_OPS_INFO_DIR}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
+            ${MGINI_OPS_INFO_DIR}/inner/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
+            ${MGINI_OPS_INFO_DIR}/exc/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
+            --output-file ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
     )
   add_custom_target(${MGINI_TARGET} ALL
-                    DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
+    DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
   )
 endfunction()
 
@@ -526,12 +534,18 @@ function(kernel_src_copy)
   foreach(OP_NAME ${KNCPY_OP_LIST})
     if(NOT TARGET ${OP_NAME}_src_copy)
       set(SRC_DIR ${KNCPY_IMPL_DIR}/${OP_NAME}/op_kernel)
+      if(NOT EXISTS ${SRC_DIR})
+        continue()
+      endif()
       add_custom_target(${OP_NAME}_src_copy
         COMMAND ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/${OP_NAME}
         COMMAND bash -c "find ${SRC_DIR} -mindepth 1 -maxdepth 1 -exec cp -r {} ${KNCPY_DST_DIR}/${OP_NAME} \\;"
         VERBATIM
       )
-    add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
+      add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
+      install(DIRECTORY ${SRC_DIR}/
+        DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME}
+      )
     endif()
   endforeach()
 endfunction()
@@ -566,34 +580,40 @@ function(compile_from_config)
   endif()
   # copy binary config file to tbe/config
   binary_config_copy(TARGET bin_conf_${CONFCMP_OP_NAME}_${CONFCMP_COMPUTE_UNIT}_copy
-              OP_NAME ${CONFCMP_OP_NAME}
-              CONF_DIR ${OPS_MATMUL_IMPL_DIR}
-              DST_DIR ${ASCEND_KERNEL_CONF_DST}
-              COMPUTE_UNIT ${CONFCMP_COMPUTE_UNIT}
-            )
+    OP_NAME ${CONFCMP_OP_NAME}
+    CONF_DIR ${OPS_MATMUL_IMPL_DIR}
+    DST_DIR ${ASCEND_KERNEL_CONF_DST}
+    COMPUTE_UNIT ${CONFCMP_COMPUTE_UNIT}
+  )
 
   add_custom_target(config_compile_${CONFCMP_COMPUTE_UNIT}_${CONFCMP_OP_NAME}
-                    COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_single_op.sh
-                            ${OP_TYPE}
-                            ${CONFCMP_COMPUTE_UNIT}
-                            ${CONFCMP_OUT_DIR}/bin
-                    WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
-                    DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
-                            ascendc_kernel_src_copy
-                            bin_conf_${CONFCMP_OP_NAME}_${CONFCMP_COMPUTE_UNIT}_copy
+    COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_single_op.sh
+            ${OP_TYPE}
+            ${CONFCMP_COMPUTE_UNIT}
+            ${CONFCMP_OUT_DIR}/bin
+    WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
+    DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
+            ascendc_kernel_src_copy
+            bin_conf_${CONFCMP_OP_NAME}_${CONFCMP_COMPUTE_UNIT}_copy
   )
 
   if(NOT TARGET binary)
     add_custom_target(binary)
   endif()
   add_custom_target(${CONFCMP_TARGET}
-                    COMMAND cp -r ${CONFCMP_IMPL_DIR}/*.* ${CONFCMP_OUT_DIR}/src
-                    COMMAND cp ${CONFCMP_ADP_DIR}/${CONFCMP_OP_NAME}.py ${CONFCMP_OUT_DIR}/src
+    COMMAND cp -r ${CONFCMP_IMPL_DIR}/*.* ${CONFCMP_OUT_DIR}/src
+    COMMAND cp ${CONFCMP_ADP_DIR}/${CONFCMP_OP_NAME}.py ${CONFCMP_OUT_DIR}/src
   )
   add_dependencies(binary config_compile_${CONFCMP_COMPUTE_UNIT}_${CONFCMP_OP_NAME} ${CONFCMP_TARGET})
 
-  # TODO: install
-
+  if(ENABLE_PACKAGE)
+    install(DIRECTORY ${CONFCMP_OUT_DIR}/bin/${CONFCMP_COMPUTE_UNIT}/${CONFCMP_OP_NAME}
+      DESTINATION ${BIN_KERNEL_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT} OPTIONAL
+    )
+    install(FILES ${CONFCMP_OUT_DIR}/bin/config/${CONFCMP_COMPUTE_UNIT}/${CONFCMP_OP_NAME}.json
+      DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${CONFCMP_COMPUTE_UNIT} OPTIONAL
+    )
+  endif()
 endfunction()
 
 ###################################################################################################
@@ -602,13 +622,19 @@ endfunction()
 function(gen_binary_info_config_json)
   cmake_parse_arguments(GENBIN_INFOCFG "" "TARGET;BIN_DIR;COMPUTE_UNIT" "" ${ARGN})
 
-  add_custom_command(OUTPUT ${GENBIN_INFOCFG_BIN_DIR}/bin/config/binary_info_config.json
-                    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/gen_binary_info_config.py
-                            ${GENBIN_INFOCFG_BIN_DIR}/bin
-                            ${GENBIN_INFOCFG_COMPUTE_UNIT}
-                    DEPENDS ${GENBIN_INFOCFG_BIN_DIR}/bin/config
+  add_custom_command(OUTPUT ${GENBIN_INFOCFG_BIN_DIR}/bin/config/${GENBIN_INFOCFG_COMPUTE_UNIT}/binary_info_config.json
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/gen_binary_info_config.py
+            ${GENBIN_INFOCFG_BIN_DIR}/bin
+            ${GENBIN_INFOCFG_COMPUTE_UNIT}
+    DEPENDS ${GENBIN_INFOCFG_BIN_DIR}/bin/config
   )
   add_custom_target(${GENBIN_INFOCFG_TARGET}
-    DEPENDS ${GENBIN_INFOCFG_BIN_DIR}/bin/config/binary_info_config.json
+    DEPENDS ${GENBIN_INFOCFG_BIN_DIR}/bin/config/${GENBIN_INFOCFG_COMPUTE_UNIT}/binary_info_config.json
   )
+
+  if(ENABLE_PACKAGE)
+    install(FILES ${GENBIN_INFOCFG_BIN_DIR}/bin/config/${GENBIN_INFOCFG_COMPUTE_UNIT}/binary_info_config.json
+      DESTINATION ${BIN_KERNEL_CONFIG_INSTALL_DIR}/${GENBIN_INFOCFG_COMPUTE_UNIT} OPTIONAL
+    )
+  endif()
 endfunction()

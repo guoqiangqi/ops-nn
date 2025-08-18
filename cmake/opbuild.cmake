@@ -13,18 +13,14 @@ function (add_nngen_target target prefix gen_option in_srcs out_srcs out_headers
     return()
   endif()
 
-  add_library(op_host_${prefix} SHARED ${in_srcs})
-  target_link_libraries(op_host_${prefix} PRIVATE
+  add_library(gen_op_host_${prefix} SHARED ${in_srcs})
+  target_link_libraries(gen_op_host_${prefix} PRIVATE
                         $<BUILD_INTERFACE:intf_pub>
                         exe_graph
                         register
                         c_sec
   )
-  target_include_directories(op_host_${prefix}
-    PRIVATE
-    ${OPAPI_INCLUDE}
-  )
-  target_compile_options(op_host_${prefix} PRIVATE
+  target_compile_options(gen_op_host_${prefix} PRIVATE
     -fno-common
   )
 
@@ -34,14 +30,14 @@ function (add_nngen_target target prefix gen_option in_srcs out_srcs out_headers
                              OPS_ACLNN_GEN=${gen_option}
                              OPS_PRODUCT_NAME=\"${ASCEND_COMPUTE_UNIT}\"
                              ${OP_BUILD_TOOL}
-                             $<TARGET_FILE:op_host_${prefix}>
+                             $<TARGET_FILE:gen_op_host_${prefix}>
                              ${out_dir}/${extra_dir}
   )
 
   add_custom_target(${target}
                     DEPENDS ${out_srcs} ${out_headers}
   )
-  add_dependencies(${target} op_host_${prefix})
+  add_dependencies(${target} gen_op_host_${prefix})
   if(TARGET op_build)
       add_dependencies(${target} op_build)
   endif()
@@ -49,12 +45,13 @@ endfunction()
 
 function (add_nn_target target all_srcs aclnn_inner_srcs aclnn_exclude_srcs aclnn_out_headers)
   set(aclnn_default_in_srcs)
-  set(aclnn_exclude_in_srcs)
   set(aclnn_default_out_srcs)
   set(aclnn_default_out_headers)
   set(aclnn_inner_in_srcs)
   set(aclnn_inner_out_srcs)
   set(aclnn_inner_out_headers)
+  set(aclnn_exclude_in_srcs)
+  set(aclnn_exclude_in_headers)
   file(MAKE_DIRECTORY ${ASCEND_AUTOGEN_PATH}/inner)
   file(MAKE_DIRECTORY ${ASCEND_AUTOGEN_PATH}/exc)
   foreach(src ${all_srcs})
@@ -75,6 +72,10 @@ function (add_nn_target target all_srcs aclnn_inner_srcs aclnn_exclude_srcs acln
       list(APPEND aclnn_exclude_in_srcs ${src})
       list(APPEND aclnn_exclude_out_srcs ${ASCEND_AUTOGEN_PATH}/exc/aclnn_${_op_name}.cpp)
       list(APPEND aclnn_exclude_out_headers ${ASCEND_AUTOGEN_PATH}/exc/aclnn_${_op_name}.h)
+      get_filename_component(${_op_name}_OP_HOST_DIR ${src} DIRECTORY)
+      # list(APPEND aclnn_exclude_in_headers ${${_op_name}_OP_HOST_DIR}/op_api/aclnn_${_op_name}.h)
+      file(GLOB ${_op_name}_op_api_header ${${_op_name}_OP_HOST_DIR}/op_api/aclnn_*.h)
+      list(APPEND aclnn_exclude_in_headers ${${_op_name}_op_api_header})
       continue()
     endif()
     foreach(inner ${aclnn_inner_srcs})
@@ -110,7 +111,7 @@ function (add_nn_target target all_srcs aclnn_inner_srcs aclnn_exclude_srcs acln
                    ${ASCEND_AUTOGEN_PATH} inner)
   add_nngen_target(opbuild_gen_aclnn_exc aclnnExc 0 "${aclnn_exclude_in_srcs}" "${aclnn_exclude_out_srcs}" "${aclnn_exclude_out_headers}"
                    ${ASCEND_AUTOGEN_PATH} exc)
-  add_custom_target(opbuild_gen_all)
+  add_custom_target(opbuild_gen_aclnn_all)
 
   set(dependency_list)
   if(TARGET opbuild_gen_aclnn_default)
@@ -123,27 +124,32 @@ function (add_nn_target target all_srcs aclnn_inner_srcs aclnn_exclude_srcs acln
     list(APPEND dependency_list opbuild_gen_aclnn_exc)
   endif()
   if(dependency_list)
-    add_dependencies(opbuild_gen_all ${dependency_list})
+    add_dependencies(opbuild_gen_aclnn_all ${dependency_list})
   endif()
 
   if(TARGET opbuild_gen_aclnn_default OR TARGET opbuild_gen_aclnn_inner)
     set_source_files_properties(${aclnn_default_out_srcs} ${aclnn_inner_out_srcs} PROPERTIES GENERATED TRUE)
     add_library(${target} STATIC ${aclnn_default_out_srcs} ${aclnn_inner_out_srcs})
-    target_include_directories(${target}
-      PRIVATE
-      ${OPAPI_INCLUDE}
-    )
-    add_dependencies(${target} opbuild_gen_all)
+    add_dependencies(${target} opbuild_gen_aclnn_all)
   elseif(TARGET opbuild_gen_aclnn_exc)
     add_library(${target} STATIC ${aclnn_exclude_in_srcs})
-    target_include_directories(${target}
-      PRIVATE
-      ${OPAPI_INCLUDE}
-    )
-    add_dependencies(${target} opbuild_gen_all)
+    add_dependencies(${target} opbuild_gen_aclnn_all)
   else()
     message(FATAL_ERROR "No opbuild target generated.")
   endif()
-
+  target_include_directories(${target}
+    PRIVATE
+    ${ASCEND_DIR}/include
+  )
+  
   set(${aclnn_out_headers} ${aclnn_default_out_headers} PARENT_SCOPE)
+
+  if(ENABLE_PACKAGE)
+    install(FILES ${aclnn_default_out_headers}
+            DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
+    install(FILES ${aclnn_inner_out_headers}
+            DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
+    install(FILES ${aclnn_exclude_in_headers}
+            DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
+  endif()
 endfunction()

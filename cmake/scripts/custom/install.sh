@@ -1,12 +1,13 @@
 #!/bin/bash
-# Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
-# This File is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
-# Please refer to the Licence for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ============================================================================
+# ----------------------------------------------------------------------------
 
 vendor_name=customize
 targetdir=/usr/local/Ascend/opp
@@ -238,6 +239,16 @@ if [ ! -d ${targetdir}/vendors ];then
 fi
 chmod u+w ${targetdir}/vendors
 
+if [ ! -d ${targetdir}/${vendordir} ];then
+        log "[INFO] create ${targetdir}/${vendordir}."
+        mkdir -p ${targetdir}/${vendordir}
+        if [ $? -ne 0 ];then
+            log "[ERROR] create ${targetdir}/${vendordir} failed"
+            exit 1
+        fi
+fi
+chmod u+w ${targetdir}/${vendordir}
+
 echo "[ops_custom]upgrade framework"
 upgrade framework
 if [ $? -ne 0 ];then
@@ -295,6 +306,7 @@ if [ -n "${INSTALL_PATH}" ] && [ -d ${INSTALL_PATH} ]; then
         execute the command [ source ${bin_path}/set_env.bash ] to set the environment path"
     fi
 else
+    _ASCEND_CUSTOM_OPP_PATH=${targetdir}/${vendordir}
     config_file=${targetdir}/vendors/config.ini
     if [ ! -f ${config_file} ]; then
         touch ${config_file}
@@ -312,9 +324,12 @@ else
             sed -i "/load_priority=$found_vendors/s@load_priority=$found_vendors@load_priority=$vendor_name,$vendor@g" "$config_file"
         fi
     fi
+    log "[INFO] using requirements: when custom module install finished or before you run the custom module, \
+        execute the command [ export LD_LIBRARY_PATH=${_ASCEND_CUSTOM_OPP_PATH}/op_api/lib/:\${LD_LIBRARY_PATH} ] to set the environment path"
 fi
 
 chmod u-w ${targetdir}/vendors
+chmod u-w ${targetdir}/${vendordir}
 
 if [ -d ${targetdir}/$vendordir/op_impl/cpu/aicpu_kernel/impl/ ]; then
     chmod -R 440 ${targetdir}/$vendordir/op_impl/cpu/aicpu_kernel/impl/* >/dev/null 2>&1

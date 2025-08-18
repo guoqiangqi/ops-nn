@@ -14,41 +14,50 @@ endif()
 
 include(FindPackageHandleStandardArgs)
 
-set(OPBASE_SEARCH_PATH
+set(OPBASE_HEAD_SEARCH_PATHS
   ${ASCEND_DIR}/${SYSTEM_PREFIX}/include
   ${TOP_DIR}/ops-base/include             # compile with ci
-  ${CANN_ROOT}/../../../ops-base/include  # compile with cann
-  ${OPS_NN_DIR}/../../ops-base/include    # compile with current build.sh
 )
 
-set(OPBASE_LIB_SEARCH_PATH ${ASCEND_DIR}/${SYSTEM_PREFIX})
+set(OPBASE_LIB_SEARCH_PATHS ${ASCEND_DIR}/${SYSTEM_PREFIX})
 
-find_path(OPBASE_INC_DIR NAMES op_common/op_host/util/opbase_export.h PATHS ${OPBASE_SEARCH_PATH})
+find_path(OPBASE_INC_DIR
+  NAMES op_common/op_host/util/opbase_export.h
+  PATHS ${OPBASE_HEAD_SEARCH_PATHS}
+)
 
-find_library(OPBASE_LIB_DIR NAME ops_base PATHS ${OPBASE_LIB_SEARCH_PATH} PATH_SUFFIXES lib64)
+find_library(OPBASE_LIB_DIR
+  NAME ops_base
+  PATHS ${OPBASE_LIB_SEARCH_PATHS}
+  PATH_SUFFIXES lib64
+)
 
 find_package_handle_standard_args(OPBASE
             REQUIRED_VARS OPBASE_INC_DIR)
 
+get_filename_component(OPBASE_INC_DIR ${OPBASE_INC_DIR} REALPATH)
 if(OPBASE_LIB_DIR)
+  get_filename_component(OPBASE_LIB_DIR ${OPBASE_LIB_DIR} REALPATH)
   add_library(opsbase SHARED IMPORTED)
   set_target_properties(opsbase PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES ${OPBASE_INC_DIR}
     IMPORTED_LOCATION ${OPBASE_LIB_DIR}
   )
+else()
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    message(STATUS "Cannot find library ops_base")
+  endif()
 endif()
 
 if(OPBASE_FOUND)
   if(NOT OPBASE_FIND_QUIETLY)
-    message(STATUS "Find OPABSE include:${OPBASE_INC_DIR}")
-    message(STATUS "Find OPABSE lib:${OPBASE_LIB_DIR}")
-    if(OPBASE_INC_DIR)
-      set(OPBASE_INC_DIRS
-        ${OPBASE_INC_DIR}
-        ${OPBASE_INC_DIR}/op_common
-        ${OPBASE_INC_DIR}/op_common/op_host
-        ${OPBASE_INC_DIR}/op_common/atvoss
-      )
-    endif()
+    message(STATUS "Found OPABSE include:${OPBASE_INC_DIR}")
+    message(STATUS "Found OPABSE lib:${OPBASE_LIB_DIR}")
   endif()
+  set(OPBASE_INC_DIRS
+    ${OPBASE_INC_DIR}
+    ${OPBASE_INC_DIR}/op_common
+    ${OPBASE_INC_DIR}/op_common/op_host
+    ${OPBASE_INC_DIR}/op_common/atvoss
+  )
 endif()

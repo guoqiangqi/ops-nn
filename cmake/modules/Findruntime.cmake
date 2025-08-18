@@ -10,44 +10,43 @@
 include(FindPackageHandleStandardArgs)
 set(runtime_FOUND ON)
 #search acl.h
-set(ACL_SEARCH_PATH
+set(ACL_HEAD_SEARCH_PATHS
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include
   ${TOP_DIR}/ace/npuruntime/acl/inc/external            # compile with ci
-  ${CANN_ROOT}/../../../ace/npuruntime/acl/inc/external # compile with cann
-  ${OPS_NN_DIR}../../ace/npuruntime/acl/inc/external  # compile with current build.sh
 )
-find_path(ACL_INC_DIR NAMES acl/acl.h
-      PATHS ${ACL_SEARCH_PATH}
+find_path(ACL_INC_DIR
+  NAMES acl/acl.h
+  PATHS ${ACL_HEAD_SEARCH_PATHS}
 )
 if(NOT ACL_INC_DIR)
   set(runtime_FOUND OFF)
   message(FATAL_ERROR "no source acl include dir found")
 endif()
+get_filename_component(ACL_INC_DIR ${ACL_INC_DIR} REALPATH)
 message(STATUS "found source acl include dir:  ${ACL_INC_DIR}")
 
 #search rt.h
 set(RUNTIME_SEARCH_PATH
-  ${TOP_DIR}/ace/npuruntime/            # compile with ci
-  ${CANN_ROOT}/../../../ace/npuruntime  # compile with cann
-  ${OPS_NN_DIR}/../../ace/npuruntime  # compile with current build.sh
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include/experiment/runtime
+  ${TOP_DIR}/ace/npuruntime/inc            # compile with ci
 )
-find_path(RUNTIME_INC_DIR NAMES inc/runtime/rt.h
-      PATHS ${RUNTIME_SEARCH_PATH})
+find_path(RUNTIME_INC_DIR
+  NAMES runtime/rt.h
+  PATHS ${RUNTIME_SEARCH_PATH}
+)
 if(NOT RUNTIME_INC_DIR)
   set(runtime_FOUND OFF)
   message(FATAL_ERROR "no source runtime include dir found")
 endif()
-message(STATUS "found source runtime include dir:  ${RUNTIME_INC_DIR}")
+get_filename_component(RUNTIME_INC_DIR ${RUNTIME_INC_DIR} REALPATH)
 
 if(runtime_FOUND)
-  if(NOT runtime_FIND_QUIETLY)
-    string(REGEX REPLACE "/inc$" "" RUNTIME_INC_DIR ${RUNTIME_INC_DIR})  # 临时规避：CI环境多一级子目录，要去掉
-    set(NPURUNTIME_INCLUDE_DIRS
-      ${ACL_INC_DIR}/
-      ${RUNTIME_INC_DIR}/inc
-      ${RUNTIME_INC_DIR}/inc/runtime
-      ${RUNTIME_INC_DIR}/inc/external
-      ${RUNTIME_INC_DIR}/inc/nnopbase
-    )
-    message(STATUS "found source npuruntime include dir:  ${NPURUNTIME_INCLUDE_DIRS}")
+  if(NOT runtime_FIND_QUIETLY)	
+    message(STATUS "found source npuruntime include dir: ${RUNTIME_INC_DIR}")
   endif()
+  set(NPURUNTIME_INCLUDE_DIRS
+    ${ACL_INC_DIR}
+    ${RUNTIME_INC_DIR}
+    ${RUNTIME_INC_DIR}/runtime
+  )
 endif()

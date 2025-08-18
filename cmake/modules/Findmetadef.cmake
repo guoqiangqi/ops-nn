@@ -6,33 +6,69 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
+if(metadef_FOUND)
+  message(STATUS "metadef has been found")
+  return()
+endif()
 
 include(FindPackageHandleStandardArgs)
 
-set(METADEF_SEARCH_PATH
-  ${TOP_DIR}/metadef/inc             # compile with ci
-  ${CANN_ROOT}/../../../metadef/inc/ # compile with cann
-  ${OPS_NN_DIR}/../../metadef/inc/   # compile with current build.sh
+set(METADEF_HEAD_SEARCH_PATHS
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include
+  ${TOP_DIR}/metadef/inc/external/            # compile with ci
 )
 
-find_path(METADEF_INC_DIR NAMES external/register/op_def.h external/register/register.h
-      PATHS ${METADEF_SEARCH_PATH})
+set(METADEF_LIB_SEARCH_PATHS
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}
+)
 
-message(STATUS "find path METADEF_INC_DIR is ${METADEF_INC_DIR}")
+find_path(METADEF_INC_DIR
+  NAMES register/register.h
+  PATHS ${METADEF_HEAD_SEARCH_PATHS}
+)
+
+find_library(REGISTER_LIB_DIR NAME register PATHS ${METADEF_LIB_SEARCH_PATHS} PATH_SUFFIXES lib64)
+if(REGISTER_LIB_DIR)
+  get_filename_component(REGISTER_LIB_DIR ${REGISTER_LIB_DIR} REALPATH)
+  add_library(register SHARED IMPORTED)
+  set_target_properties(register PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES ${METADEF_INC_DIR}
+    IMPORTED_LOCATION ${REGISTER_LIB_DIR}
+  )
+  message(STATUS "Found register library:${REGISTER_LIB_DIR}")
+else()
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    message(STATUS "Cannot find library register")
+  endif()
+endif()
+
+find_library(EXEGRAPH_LIB_DIR NAME exe_graph PATHS ${METADEF_LIB_SEARCH_PATHS} PATH_SUFFIXES lib64)
+if(EXEGRAPH_LIB_DIR)
+  get_filename_component(EXEGRAPH_LIB_DIR ${EXEGRAPH_LIB_DIR} REALPATH)
+  add_library(exe_graph SHARED IMPORTED)
+  set_target_properties(exe_graph PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES ${METADEF_INC_DIR}/exe_graph
+    IMPORTED_LOCATION ${EXEGRAPH_LIB_DIR}
+  )
+  message(STATUS "Found exe_graph library:${EXEGRAPH_LIB_DIR}")
+else()
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    message(STATUS "Cannot find library exe_graph")
+  endif()
+endif()
 
 find_package_handle_standard_args(metadef
       REQUIRED_VARS METADEF_INC_DIR)
 
+get_filename_component(METADEF_INC_DIR ${METADEF_INC_DIR} REALPATH)
 if(metadef_FOUND)
-  if(NOT metadef_FIND_QUIETLY)
-    string(REGEX REPLACE "/external$" "" METADEF_INC_DIR ${METADEF_INC_DIR})  # 临时规避：CI环境多一级子目录，要去掉
-    set(METADEF_INCLUDE_DIRS
-      ${METADEF_INC_DIR}/
-      ${METADEF_INC_DIR}/external
-      ${METADEF_INC_DIR}/external/exe_graph
-      ${METADEF_INC_DIR}/external/graph
-      ${METADEF_INC_DIR}/../third_party/transformer/inc
-    )
-    message(STATUS "found source metadef include dir:  ${METADEF_INCLUDE_DIRS}")
+  set(METADEF_INCLUDE_DIRS
+    ${METADEF_INC_DIR}/
+    ${METADEF_INC_DIR}/exe_graph
+  )
+
+  if(NOT BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    set(METADEF_INCLUDE_DIRS ${METADEF_INC_DIR}/../ ${METADEF_INCLUDE_DIRS})
   endif()
+  message(STATUS "Found source metadef include dir:  ${METADEF_INCLUDE_DIRS}")
 endif()
