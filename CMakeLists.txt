@@ -38,6 +38,7 @@ endif()
 #Cmake Compile配置
 set(CMAKE_CXX_STANDARD 17 CACHE STRING "c++17 is needed for this project")
 include(cmake/dependencies.cmake)
+include(cmake/external/nlohmann_json.cmake)
 include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)

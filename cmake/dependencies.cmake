@@ -51,7 +51,6 @@ message(STATUS "compile option:${CMAKE_CXX_FLAGS}")
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   find_package(alog MODULE REQUIRED)
-  find_package(slog CONFIG REQUIRED)
 endif()
 find_package(securec MODULE)
 find_package(json MODULE)

@@ -17,15 +17,7 @@ find_path(JSON_INCLUDE
   NO_CMAKE_SYSTEM_PATH
   NO_CMAKE_FIND_ROOT_PATH)
 
-include(FindPackageHandleStandardArgs)
-find_package_handle_standard_args(json
-  FOUND_VAR
-    json_FOUND
-  REQUIRED_VARS
-    JSON_INCLUDE
-  )
-
-if(json_FOUND)
+if(JSON_INCLUDE)
   set(JSON_INCLUDE_DIR ${JSON_INCLUDE})
 
   add_library(json INTERFACE IMPORTED)
