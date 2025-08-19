@@ -4,36 +4,35 @@
 
 - [AOL算子加速库接口](https://hiascend.com/document/redirect/CannCommercialOplist)
 - [图融合和UB融合规则参考](https://hiascend.com/document/redirect/CannCommercial-graphubfusionref)
-- [AscendCL应用开发（C&C++）> 单算子调用](https://hiascend.com/document/redirect/canncommercial-aclcppdevg)
+- [应用开发（C&C++）> 单算子调用](https://hiascend.com/document/redirect/canncommercial-aclcppdevg)
 
 ## 基本概念
--   [两段式接口](./context/common/两段式接口.md)
--   [数据结构](./context/common/数据结构.md)
--   [数据类型](./context/common/数据类型.md)
--   [数据格式](./context/common/数据格式.md)
--   [非连续的Tensor](./context/common/非连续的Tensor.md)
--   [broadcast关系](./context/common/broadcast关系.md)
--   [互推导关系](./context/common/互推导关系.md)
--   [互转换关系](./context/common/互转换关系.md)
--   [量化介绍](./context/common/量化介绍.md)
--   [sparse模式介绍](./context/common/sparse_mode参数说明.md)
+-   [两段式接口](./context/两段式接口.md)
+-   [数据结构](./context/数据结构.md)
+-   [数据类型](./context/数据类型.md)
+-   [数据格式](./context/数据格式.md)
+-   [非连续的Tensor](./context/非连续的Tensor.md)
+-   [broadcast关系](./context/broadcast关系.md)
+-   [互推导关系](./context/互推导关系.md)
+-   [互转换关系](./context/互转换关系.md)
+-   [量化介绍](./context/量化介绍.md)
+-   [sparse模式介绍](./context/sparse_mode参数说明.md)
 
 ## 算子原型
-| 算子分类 |  算子名  |    说明    |
-|---------|---------|------------|
-|nn|[matmul](nn/matmul/xx.md)|实现张量xx运算。|
+| 算子分类 | 算子名                                                       | 说明          |
+| -------- | ------------------------------------------------------------ | ------------- |
+| matmul   | [MatMulV3](../matmul/mat_mul_v3/graph_plugin/mat_mul_v3_proto.h) | 实现xxx运算。 |
 
 ## 算子接口（aclnn）
-|   算子名   |    接口名   |      说明     |  确定性计算支持度 |
-|-----------|------------|-----------------|---------------|
-| matmulv3 |[aclnnMm](./xxx/aclnnMm.md)|实现张量xx运算。|xx|
-| xx | xx | xx | xx |
+| 接口名                                   | 说明          |
+| ---------------------------------------- | ------------- |
+| [aclnnXxx](../math/abs/docs/aclnnAbs.md) | 实现xxx运算。 |
 
 ## 融合规则
-| 算子名 |  融合Pass  |    说明    |
-|---------|---------|------------|
-|xx|[xxPass](./xxx/xx.md)|xxxx。|
-| xx | xx | xx | xx |
+| 融合Pass                    | 说明   |
+| --------------------------- | ------ |
+| [xxPass](../math/xxx/xx.md) | xxxx。 |
+
 
 ## 算子开发示例
 本章以XXX算子为例，从如下方面介绍算子的开发过程和对应的交付件：
