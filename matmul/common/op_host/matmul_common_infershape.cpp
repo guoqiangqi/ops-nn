@@ -34,6 +34,13 @@ constexpr size_t BATCH_MATMUL_MIN_SHAPE_SIZE = 2;
 constexpr size_t BATCH_MATMUL_MAX_SHAPE_SIZE = 8;
 constexpr size_t BATCH_MATMUL_BIAS_IDX = 2; // input_bias index is different with op_type
 constexpr size_t BATCH_MATMUL_FIXPIPE_BIAS_IDX = 3;
+constexpr int64_t UNKONW_DIM = -1;
+constexpr int64_t UNKONW_DIM_NUM = -2;
+
+bool CheckIsUnkownDimNum(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKONW_DIM_NUM;
+}
 
 class InferShapeBatchMatMul
 {
@@ -146,15 +153,23 @@ static bool BroadcastBatchDim(const char* op_name, const int64_t dim_a, const in
     return true;
 }
 
-static bool InferNDimWithBias(const char* op_name, const int64_t dim_a, const int64_t dim_b, int64_t& dim)
+static bool InferNWithBias(const char* op_name, const int64_t bias_n, const int64_t out_n, int64_t& n)
 {
-    // shape_bias_n > 0 && n > 0
-    if (dim_a > 0 && dim_b > 0) {
+    if (bias_n > 0 && out_n > 0) {
         CHECK(
-            dim_a != dim_b,
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShape] dimensions a(%ld) and b(%ld) must be equal", dim_a, dim_b),
+            bias_n != out_n,
+            CUBE_INNER_ERR_REPORT(
+                op_name, "[InferShape] dimensions bias_n(%ld) and out_n(%ld) must be equal", bias_n, out_n),
             return false);
-        dim = dim_a;
+        n = bias_n;
+        return true;
+    }
+    if (out_n == UNKONW_DIM && bias_n > 0) {
+        n = bias_n;
+        return true;
+    }
+    if (out_n == UNKONW_DIM && bias_n == UNKONW_DIM) {
+        n = UNKONW_DIM;
         return true;
     }
 
@@ -170,7 +185,7 @@ bool InferShapeBatchMatMul::InferBias()
 
     // 2) infer n with bias
     CHECK(
-        !InferNDimWithBias(
+        !InferNWithBias(
             op_name, shape_bias->GetDim(num_dim_bias - 1), shape_out.GetDim(num_dim - 1), shape_value_out),
         CUBE_INNER_ERR_REPORT(op_name, "[InferShape] failed to infer N dim with bias"), return false);
 
@@ -209,6 +224,10 @@ bool InferShapeBatchMatMul::InferShape()
             return false);
         return false;
     }
+    if (shape_a.GetDim(0) < UNKONW_DIM_NUM || shape_b.GetDim(0) < UNKONW_DIM_NUM) {
+        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to x1/x2 first dim less than -2.");
+        return false;
+    }
     // using index - 2 to get m_dim
     size_t idx_m = num_dima - 2;
     size_t idx_k_a = num_dima - 1;
@@ -226,7 +245,8 @@ bool InferShapeBatchMatMul::InferShape()
         idx_n = num_dimb - 2;
     }
 
-    if (shape_a.GetDim(idx_k_a) != shape_b.GetDim(idx_k_b)) {
+    if ((shape_a.GetDim(idx_k_a) != UNKONW_DIM && shape_b.GetDim(idx_k_b) != UNKONW_DIM) &&
+        (shape_a.GetDim(idx_k_a) != shape_b.GetDim(idx_k_b))) {
         CUBE_INNER_ERR_REPORT(
             op_name, "[InferShape] The k-axis of a(%ld) and b(%ld) tensors must be the same", shape_a.GetDim(idx_k_a),
             shape_b.GetDim(idx_k_b));
@@ -238,6 +258,7 @@ bool InferShapeBatchMatMul::InferShape()
     shape_out.SetDim((num_dim - 2), shape_a.GetDim(idx_m));
     shape_out.SetDim((num_dim - 1), shape_b.GetDim(idx_n));
     if (shape_bias != nullptr) {
+        OP_LOGD(op_name, "bias_shape: %s", Ops::Base::ToString(*shape_bias).c_str());
         CHECK(!InferBias(), CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Infer bias failed."), return false);
     }
     return true;
@@ -275,14 +296,17 @@ ge::graphStatus UpdateX2NewShape(
 
     if (is_packed) {
         auto* desc = context->GetInputDesc(1);
-        CHECK(desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "[Infershape] x2 is null"), return ge::GRAPH_FAILED);
+        CHECK(desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "[Infershape] x2 is null"),
+            return ge::GRAPH_FAILED);
         if (desc->GetDataType() == ge::DT_FLOAT) {
             size_t dim_num = new_shape.GetDimNum();
             CHECK(
                 dim_num < 1UL, CUBE_INNER_ERR_REPORT(op_name, "[Infershape] The shape of x2 should not smaller than 1"),
                 return ge::GRAPH_FAILED);
-            int64_t new_last_dim_value = new_shape.GetDim(dim_num - 1) * 8; // 8意味着B32里有8个B4
-            new_shape.SetDim(dim_num - 1, new_last_dim_value);
+            if (new_shape.GetDim(dim_num - 1) > 0) {
+                int64_t new_last_dim_value = new_shape.GetDim(dim_num - 1) * 8; // 8意味着B32里有8个B4
+                new_shape.SetDim(dim_num - 1, new_last_dim_value);
+            }
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -296,6 +320,11 @@ ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, int32
     auto shape_out = context->GetOutputShape(0);
     auto attrs = context->GetAttrs();
     auto op_name = context->GetNodeName();
+    if (CheckIsUnkownDimNum(*shape_x1) || CheckIsUnkownDimNum(*shape_x2)) {
+        shape_out->SetDimNum(1);
+        shape_out->SetDim(0, UNKONW_DIM_NUM);
+        return ge::GRAPH_SUCCESS;
+    }
     CHECK(
         shape_x1 == nullptr || shape_x2 == nullptr || shape_out == nullptr || attrs == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "[Infershape]shape is null"), return ge::GRAPH_FAILED);
