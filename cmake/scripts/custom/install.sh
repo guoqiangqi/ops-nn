@@ -18,6 +18,10 @@ vendordir=vendors/$vendor_name
 
 QUIET="y"
 
+architecture=$(uname -m)
+export LD_LIBRARY_PATH=${ASCEND_CANN_PACKAGE_PATH}/opp/built-in/op_impl/ai_core/tbe/op_api/lib/linux/${architecture}/:${LD_LIBRARY_PATH}
+export LD_LIBRARY_PATH=${ASCEND_CANN_PACKAGE_PATH}/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/${architecture}/:${LD_LIBRARY_PATH}
+
 while true
 do
     case $1 in

@@ -223,7 +223,6 @@ if(ENABLE_CUSTOM)
   target_link_libraries(cust_opmaster
     PRIVATE
     c_sec
-    ${COMMON_NAME}
     -Wl,--no-as-needed
     register
     $<$<TARGET_EXISTS:opsbase>:opsbase>
