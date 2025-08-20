@@ -57,6 +57,21 @@ else()
   endif()
 endif()
 
+find_library(REGISTER_STATIC_LIB_DIR NAME librt2_registry.a PATHS ${METADEF_LIB_SEARCH_PATHS} PATH_SUFFIXES lib64)
+if(REGISTER_STATIC_LIB_DIR)
+  get_filename_component(REGISTER_STATIC_LIB_DIR ${REGISTER_STATIC_LIB_DIR} REALPATH)
+  add_library(rt2_registry_static STATIC IMPORTED)
+  set_target_properties(rt2_registry_static PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES ${METADEF_INC_DIR}
+    IMPORTED_LOCATION ${REGISTER_STATIC_LIB_DIR}
+  )
+  message(STATUS "Found rt2_registry library:${REGISTER_STATIC_LIB_DIR}")
+else()
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    message(STATUS "Cannot find library rt2_registry")
+  endif()
+endif()
+
 find_package_handle_standard_args(metadef
       REQUIRED_VARS METADEF_INC_DIR)
 

@@ -229,6 +229,7 @@ if(ENABLE_CUSTOM)
     -Wl,--as-needed
     -Wl,--whole-archive
     tiling_api
+    rt2_registry_static
     -Wl,--no-whole-archive
   )
   target_link_directories(cust_opmaster
@@ -258,6 +259,9 @@ if(ENABLE_CUSTOM)
     register
     $<$<TARGET_EXISTS:opsbase>:opsbase>
     -Wl,--as-needed
+    -Wl,--whole-archive
+    rt2_registry_static
+    -Wl,--no-whole-archive
   )
   target_link_directories(cust_proto
     PRIVATE

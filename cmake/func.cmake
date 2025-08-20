@@ -39,7 +39,9 @@ function(add_infer_modules)
     )
     target_compile_definitions(${OPHOST_NAME}_infer_obj
       PRIVATE
-      OPS_UTILS_LOG_SUB_MOD_NAME="OP_PROTO"
+      OP_SUB_MOD_NAME="OP_PROTO"
+      _GLIBCXX_USE_CXX11_ABI=0
+      LOG_CPP
       $<$<BOOL:${BUILD_UT}>:ASCEND_OPSPROTO_UT>
     )
     target_compile_options(${OPHOST_NAME}_infer_obj
@@ -74,7 +76,9 @@ function(add_tiling_modules)
     )
     target_compile_definitions(${OPHOST_NAME}_tiling_obj
       PRIVATE
-      OPS_UTILS_LOG_SUB_MOD_NAME="OP_TILING"
+      OP_SUB_MOD_NAME="OP_TILING"
+      _GLIBCXX_USE_CXX11_ABI=0
+      LOG_CPP
       $<$<BOOL:${BUILD_UT}>:ASCEND_OPTILING_UT>
     )
     target_compile_options(${OPHOST_NAME}_tiling_obj
@@ -113,6 +117,7 @@ function(add_opapi_modules)
     )
     target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE
       _GLIBCXX_USE_CXX11_ABI=0
+      LOG_CPP
     )
     target_compile_options(${OPHOST_NAME}_opapi_obj
       PRIVATE
@@ -178,7 +183,7 @@ macro(add_modules_sources)
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
   if(DEFINED ASCEND_OP_NAME AND NOT "${ASCEND_OP_NAME}" STREQUAL "" AND NOT "${ASCEND_OP_NAME}" STREQUAL "all" AND NOT "${ASCEND_OP_NAME}" STREQUAL "ALL")
-    if(NOT ${OP_NAME} IN_LIST ASCEND_OP_NAME)
+    if(NOT ${OP_NAME} IN_LIST ASCEND_OP_NAME AND NOT ${OP_NAME} STREQUAL "common")
       return()
     endif()
   endif()
@@ -272,6 +277,9 @@ function(op_add_subdirectory OP_LIST ALL_OP_LIST OP_DIR_LIST)
         get_filename_component(OP_HOST_DIR "${OP_CMAKE_FILE}" DIRECTORY)
         get_filename_component(OP_DIR "${OP_HOST_DIR}" DIRECTORY)
         get_filename_component(OP_NAME "${OP_DIR}" NAME)
+        if (${OP_NAME} STREQUAL "common")
+          continue()
+        endif()
         list(APPEND _ALL_OP_LIST ${OP_NAME})
 
         # 检查 ASCEND_OP_NAME 条件
