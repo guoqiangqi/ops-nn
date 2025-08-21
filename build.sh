@@ -100,6 +100,12 @@ checkopts()
   ENABLE_CREATE_LIB=FALSE
   BUILD_LIB=""
 
+  if [ "$OPTIND" -eq 1 ]; then
+    ENABLE_PACKAGING_RUN=TRUE
+  else
+    ENABLE_PACKAGING_RUN=FALSE
+  fi
+
   # Process the options
   while getopts 'hj:vO:g:uf:-:' opt
   do
@@ -191,6 +197,9 @@ assemble_cmake_args()
   if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE" ]]; then
     binary_cmake_args
   fi
+  if [[ "$ENABLE_PACKAGING_RUN" =~ "TRUE" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_PACKAGING_RUN=TRUE"
+  fi
 }
 
 build_lib()
@@ -250,6 +259,26 @@ build_binary()
   echo $dotted_line
 }
 
+packaging_run()
+{
+  echo "packaging run"
+  if [ -d build ];then
+    cd build
+    rm -rf ./*
+  else
+    mkdir build
+    cd build
+  fi
+  cmake .. ${CMAKE_ARGS}
+  make package
+  if [ -f _CPack_Packages/Linux/External/nn-*-Linux/CANN*.run ];then
+    cp _CPack_Packages/Linux/External/nn-*-Linux/CANN*.run .
+  else
+    echo "package ops_nn run failed"
+    exit 1
+  fi
+}
+
 main()
 {
   checkopts "$@"
@@ -264,6 +293,10 @@ main()
   fi
   if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE" || "$ENABLE_PACKAGE" == "TRUE" ]];then
     build_binary $@
+    exit 0
+  fi
+  if [ "$ENABLE_PACKAGING_RUN" == "TRUE" ];then
+    packaging_run
     exit 0
   fi
 }

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config name="ops_nn" copy_type="delivery" src_path="lib/" dst_path="ops_nn" install_type="all" install_mod="550" install_own="$username:$usergroup">
+    <package_info>
+        <chip_name>CANN</chip_name>
+        <func_name>ops-nn</func_name>
+        <suffix>run</suffix>
+        <install_script>ops_nn/script/install.sh</install_script>
+        <help>ops_nn/script/help.info</help>
+        <version>package/ops_nn/version.xml</version>
+        <cleanup>ops_nn/script/cleanup.sh</cleanup>
+        <parallel>true</parallel>
+        <check_features>true</check_features>
+    </package_info>
+    <!-- <feature_config>
+        <feature_list>feature_default.list</feature_list>
+    </feature_config> -->
+<!--    <generate_info value="opp_version.h" dst_path="opp" install_path="$(TARGET_ENV)/include/version" install_mod="440" install_type="devel" generator="version_header">-->
+<!--        <OPP_VERSION>$(VERSION_DIR)</OPP_VERSION>-->
+<!--        <OPP_TIMESTAMP>$(TIMESTAMP_NO)</OPP_TIMESTAMP>-->
+<!--    </generate_info>-->
+    <version_info install="true" install_path="ops_nn" install_own="$username:$usergroup" install_mod="440"/>
+    <file_info value="ops_nn_script" copy_type="source" src_path="package/ops_nn/scripts" dst_path="ops_nn/script" install_path="ops_nn/script">
+        <file value="cleanup.sh" src_path="build/release/scripts/package"/>
+        <file value="install.sh"/>
+        <file value="uninstall.sh"/>
+        <file value="help.info"/>
+        <file value="opp_install.sh"/>
+        <file value="opp_common.sh"/>
+        <file value="ver_check.sh"/>
+        <file value="opp_uninstall.sh"/>
+        <file value="opp_upgrade.sh"/>
+        <file value="opp_custom_install.sh"/>
+        <file value="opp_custom_uninstall.sh"/>
+        <file value="opp_custom_create_softlink.sh" rename="opp_custom_create_softlink.sh"/>
+        <file value="opp_custom_remove_softlink.sh" rename="opp_custom_remove_softlink.sh"/>
+        <file value="filelist.csv" copy_type="delivery" src_path="" dst_path=""/>
+        <file value="install_common_parser.sh" copy_type="delivery" src_path="" dst_path="ops_nn/script"/>
+<!--        <file value="config.inc" copy_type="delivery" src_path="" dst_path="ops_nn/script"/>-->
+        <file value="common_func_v2.inc" copy_type="delivery" src_path="" dst_path="ops_nn/script"/>
+        <file value="common_func_v3.inc" copy_type="delivery" src_path="" dst_path="ops_nn/script"/>
+        <file value="common_installer.inc" copy_type="source" src_path="vendor/hisi/build/package" dst_path="ops_nn/script"/>
+        <file value="common_func.inc" src_path="build/release/scripts/package" dst_path="ops_nn/script"/>
+        <file value="version_compatiable.inc" src_path="build/release/scripts/package"/>
+        <file value="check_version_required.awk" src_path="build/release/scripts/package"/>
+        <file value="common_interface.bash" src_path="build/release/scripts/package"/>
+        <file value="common_interface.csh" src_path="build/release/scripts/package"/>
+        <file value="common_interface.fish" src_path="build/release/scripts/package"/>
+        <file value="script_operator.inc" copy_type="source" src_path="vendor/hisi/build/package" dst_path="ops_nn/script"/>
+        <file value="multi_version.inc" copy_type="source" src_path="vendor/hisi/build/package"/>
+        <file value="version_cfg.inc" copy_type="source" src_path="vendor/hisi/build/package"/>
+    </file_info>
+    <file_info value="ops_nn_script" copy_type="source" src_path="package/ops_nn/scripts" dst_path="ops_nn/bin" install_path="ops_nn/bin">
+        <file value="prereq_check.bash"/>
+        <file value="prereq_check.csh"/>
+        <file value="prereq_check.fish"/>
+        <file value="setenv.bash"/>
+        <file value="setenv.csh"/>
+        <file value="setenv.fish"/>
+    </file_info>
+    <file_info value="filelist" copy_type="source" src_path="package/ops_nn/scripts" dst_path="ops_nn/script" install_path="ops_nn/script" install_mod="440">
+        <file value="filelist.csv" copy_type="delivery" src_path="" dst_path=""/>
+    </file_info>
+    <block_info dependtree="false" dst_path="ops_nn" block_conf_path="ascend">
+        <block name="OppCommon"/>
+        <block name="OppScene"/>
+        <block name="EngineeringCommon"/>
+        <block name="EngineeringFiles"/>
+        <block name="OppOpKernel"/>
+    </block_info>
+    <dir_info value="ops_nn" install_path="ops" install_type="all">
+        <path value="ops_nn/script" install_mod="550"/>
+        <path value="ops_nn/bin" install_mod="550"/>
+    </dir_info>
+</config>

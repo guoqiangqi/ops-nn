@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<block name="EngineeringFiles" install_own="$username:$usergroup" install_mod="440" install_type="all">
+<!--    <file_info value="conf" copy_type="source" src_path="build/release/config/common" dst_path="conf" install_path="$(TARGET_ENV)/conf">-->
+<!--        <file value="path.cfg"/>-->
+<!--    </file_info>-->
+    <file_info copy_type="source" src_path="package/latest_manager/scripts" dst_path="real:latest_manager" pkg_only="true">
+        <file value="filelist.csv"/>
+        <file value="install.sh"/>
+        <file value="manager.sh"/>
+        <file value="manager_func.sh"/>
+        <file value="uninstall.sh"/>
+        <file value="version.info"/>
+        <file value="common_func_v2.inc" copy_type="delivery" src_path=""/>
+        <file value="common_func_v3.inc" copy_type="delivery" src_path=""/>
+        <file value="common_func.inc" src_path="package/release/scripts"/>
+        <file value="version_compatiable.inc" src_path="package/release/scripts"/>
+        <file value="check_version_required.awk" src_path="package/release/scripts"/>
+        <file value="install_common_parser.sh" copy_type="delivery" src_path=""/>
+        <file value="common_installer.inc" copy_type="source" src_path="package"/>
+        <file value="script_operator.inc" copy_type="source" src_path="package"/>
+        <file value="version_cfg.inc" copy_type="source" src_path="package"/>
+    </file_info>
+</block>
