@@ -160,7 +160,7 @@ if(${ENABLE_PACKAGING_RUN})
   # binary compile
   foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json
-    add_ops_info_target(TARGET ops_info_gen_${compute_unit}
+    add_ops_info_target(TARGET pkg_ops_info_gen_${compute_unit}
         OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/tbe/op_info_cfg/ai_core/${compute_unit}/aic-${compute_unit}-ops-info.json
         OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
         COMPUTE_UNIT ${compute_unit}
@@ -168,14 +168,14 @@ if(${ENABLE_PACKAGING_RUN})
     )
 
     # merge ops info ini files
-    merge_ini_files(TARGET merge_ini_${compute_unit}
+    merge_ini_files(TARGET pkg_merge_ini_${compute_unit}
         OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
         COMPUTE_UNIT ${compute_unit}
     )
 
     # generate ascendc impl py once
-    if (NOT TARGET ascendc_impl_gen)
-      add_ops_impl_target(TARGET ascendc_impl_gen
+    if (NOT TARGET pkg_ascendc_impl_gen)
+      add_ops_impl_target(TARGET pkg_ascendc_impl_gen
         OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
         COMPUTE_UNIT ${compute_unit}
         IMPL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/matmul
