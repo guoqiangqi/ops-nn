@@ -19,8 +19,8 @@
 #include "log/log.h"
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
-#include "legacy/cache_tiling.h"
-#include "legacy/runtime_kb_api.h"
+#include "op_cache_tiling.h"
+#include "runtime_kb_api.h"
 #include "matmul_v3_tuning.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -171,10 +171,7 @@ void MatmulV3BaseTiling::InitCompileInfo() // 检查输入属性是否支持
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo.l0CSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfo.l2Size);
 
-    gert::GemmCompileInfo tbeCompileInfo;
-    tbeCompileInfo.ParseRuntimePlatformInfo(context_->GetNodeName(), *platformInfo);
-    tbeCompileInfo.core_num = compileInfo.aicNum;
-    optiling::PlatformInfo::GetInstance().SetInstance(tbeCompileInfo);
+    TilingPrepareForOpCache(context_);
     OP_LOGI(context_->GetNodeName(),
         "parse compile info soc:%d, l1Size:%lu, l2Size:%lu, coreNum:%lu, supportL0c2out:%d, supportL12BtBf16:%d",
         static_cast<int32_t>(compileInfo.socVersion), compileInfo.l1Size, compileInfo.l2Size, compileInfo.aicNum,
@@ -928,7 +925,7 @@ void MatmulV3BaseTiling::SetBaseBlockTiling()
     return;
 }
 
-inline void Convert2AscendCTiling(Tiling &tbeTiling, const BatchmatmulRunParas &runParams, const MatmulV3Args &args,
+inline void Convert2AscendCTiling(CacheTilingData &tbeTiling, const BatchmatmulRunParas &runParams, const MatmulV3Args &args,
     uint64_t aicNum, MatmulV3RunInfo &runInfo)
 {
     if (tbeTiling.al1_full_load && !runParams.pattern_flag) {
@@ -1030,7 +1027,7 @@ void MatmulV3BaseTiling::GetV2Tiling()
     BatchmatmulRunParas runParams;
     InitRunParams(compileParams, args_, runParams);
 
-    Tiling tiling;
+    CacheTilingData tiling;
     tiling.tiling_id = std::numeric_limits<uint64_t>::max();
     GenTiling("MatMulV3", compileParams, runParams, tiling, context_);
     Convert2AscendCTiling(tiling, runParams, args_, compileInfo_.aicNum, runInfo_);

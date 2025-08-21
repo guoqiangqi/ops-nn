@@ -55,6 +55,10 @@ op_add_subdirectory(OP_LIST ALL_OP_LIST OP_DIR_LIST)
 message(STATUS "OP LIST: ${OP_LIST}")
 message(STATUS "ALL OP LIST: ${ALL_OP_LIST}")
 
+if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+  add_subdirectory(inner)
+endif()
+
 add_subdirectory(matmul)
 
 # ophost shared
@@ -64,11 +68,16 @@ add_library(${OPHOST_NAME} SHARED
   $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
 )
 
+if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+  add_dependencies(${OPHOST_NAME} optiling)
+endif()
+
 target_link_libraries(${OPHOST_NAME}
   PRIVATE
   c_sec
   -Wl,--no-as-needed
   register
+  $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
   $<$<TARGET_EXISTS:opsbase>:opsbase>
   -Wl,--as-needed
   exe_graph
@@ -90,11 +99,21 @@ add_library(${OPAPI_NAME} SHARED
     $<TARGET_PROPERTY:opbuild_gen_aclnn,SOURCES>>
 )
 
+if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+  add_dependencies(${OPHOST_NAME} opapi)
+endif()
+
 target_link_libraries(${OPAPI_NAME}
   PRIVATE
   c_sec
   nnopbase
   $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:opbuild_gen_aclnn>
+  $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi>>
+)
+
+target_link_directories(${OPAPI_NAME}
+  PRIVATE
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64
 )
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -220,11 +239,17 @@ if(ENABLE_CUSTOM)
   add_library(cust_opmaster SHARED
     $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
   )
+
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    add_dependencies(cust_opmaster optiling)
+  endif()
+
   target_link_libraries(cust_opmaster
     PRIVATE
     c_sec
     -Wl,--no-as-needed
     register
+    $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
     $<$<TARGET_EXISTS:opsbase>:opsbase>
     -Wl,--as-needed
     -Wl,--whole-archive

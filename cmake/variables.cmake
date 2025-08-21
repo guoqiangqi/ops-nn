@@ -109,8 +109,9 @@ set(OPAPI_INCLUDE
   ${JSON_INCLUDE}
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/common/include
-  ${OPS_NN_DIR}/common/include/external
+  ${OPS_NN_DIR}/common/include/common
   ${TOP_DIR}/output/${PRODUCT}/aclnnop_resource
+  ${OPS_NN_DIR}/inner/ops_legacy/op_api
 )
 
 set(OP_TILING_INCLUDE
@@ -124,7 +125,7 @@ set(OP_TILING_INCLUDE
   ${OPBASE_INC_DIRS}
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/common/include
-  ${OPS_NN_DIR}/common/include/legacy
+  ${OPS_NN_DIR}/inner/ops_legacy/op_tiling
 )
 
 set(OP_PROTO_INCLUDE

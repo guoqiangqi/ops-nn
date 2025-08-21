@@ -22,8 +22,7 @@
 
 #include <type_traits>
 
-#include "legacy/compile_info.h"
-#include "legacy/cache_tiling.h"
+#include "op_cache_tiling.h"
 #include "arch35/matmul_v3_compile_info_advanced.h"
 #include "arch35/matmul_v3_tiling_advanced.h"
 #include "matmul_v3_base_tiling.h"
@@ -87,13 +86,9 @@ static ge::graphStatus TilingPrepareForMatmulV3(gert::TilingParseContext *contex
   ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
   ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
 
-  gert::GemmCompileInfo tbeCompileInfo;
-  tbeCompileInfo.ParseRuntimePlatformInfo(context->GetNodeName(), *platformInfo);
-  tbeCompileInfo.core_num = compileInfoPtr->aicNum;
-  OP_TILING_CHECK(tbeCompileInfo.core_num <= 0L,
-                  CUBE_INNER_ERR_REPORT(context->GetNodeName(), "aicNum value is [%d]", tbeCompileInfo.core_num),
-                  return ge::GRAPH_FAILED);
-  optiling::PlatformInfo::GetInstance().SetInstance(tbeCompileInfo);
+  if(!TilingPrepareForOpCache(context)) {
+      return ge::GRAPH_FAILED;
+  }
   OP_LOGI(
       context->GetNodeName(),
       "parse compile info success soc:%d, l1Size:%lu, l2Size:%lu, coreNum:%lu, supportL0c2out:%d, supportL12BtBf16:%d",
