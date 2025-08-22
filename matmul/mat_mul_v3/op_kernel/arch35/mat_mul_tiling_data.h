@@ -89,6 +89,7 @@ struct MatMulV3BasicTilingData {
     uint32_t nTailCnt = 0;
     uint32_t isHf32 = 0;
     uint32_t l1BufferNum = 0;
+    uint32_t l0cDB = 1; // 默认不开db为1
 };
 #pragma pack(pop)
 

@@ -33,6 +33,9 @@ public:
         : MatMulV3AswTiling(context, cfg) {};
 
     ~MatMulV3AswFullLoadTiling() override {};
+    bool CheckBL1FullLoadDefault(bool &isKFullLoad, uint64_t kAlignedValue, uint64_t nAlignedValue) const;
+    bool CheckBL1FullLoad91095(bool &isKFullLoad, uint64_t kAlignedValue, uint64_t nAlignedValue) const;
+    void AdjustTiling91095Basic(uint64_t biasBatchDimAll);
 
 protected: 
     ge::graphStatus DoOpTiling() override;
@@ -46,13 +49,16 @@ private:
     void FullLoadPre();
     bool CheckABL1FullLoad() const;
     void DoABL1FullLoad();
+    void CalcTailBasicBlockBL1Full();
     bool CheckBL1FullLoad(bool &isKFullLoad) const;
     bool CheckAL1FullLoad(bool &isKFullLoad) const;
+    void AdjustTilingDefault(uint64_t biasBatchDimAll);
     bool ABL1FullLoadExtraCond(uint64_t al1SingleCoreSize, uint64_t bl1SingleCoreSize) const;
     uint64_t GetStepSmallK(bool isBL1FullLoad) const;
 
     MatMulV3FullLoad fullLoad_ {MatMulV3FullLoad::NONE_FULL_LOAD};
     MatMulV3L0C2Out l0C2Out_ {MatMulV3L0C2Out::ON_THE_FLY};
+    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::HIGH_LEVEL};
     uint64_t biasSize_ {0};
     bool isSingleRound_ {false};
 };

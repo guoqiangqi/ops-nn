@@ -68,6 +68,7 @@ public:
     int64_t baseK_{0};
     int64_t isHf32_{0};
     int64_t l1BuferNum_{0};
+    int32_t l0cDB_{1};
 
     static constexpr uint64_t WINDOW_LEN = 4UL;
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -95,6 +96,7 @@ public:
         baseK_ = params.tilingData->baseK;
         isHf32_ = params.tilingData->isHf32;
         l1BuferNum_ = params.tilingData->l1BufferNum;
+        l0cDB_ = params.tilingData->l0cDB;
         mTileNum_ = CeilDiv(shape.m, params.tilingData->mL1);
         nTileNum_ = CeilDiv(shape.n, params.tilingData->nL1);
         kTileNum_ = CeilDiv(k_, params.tilingData->kL1);
@@ -132,6 +134,11 @@ public:
     __aicore__ inline int64_t GetL1BuferNum_()
     {
         return l1BuferNum_;
+    }
+
+    __aicore__ inline int64_t GetL0cDB()
+    {
+        return l0cDB_;
     }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() {

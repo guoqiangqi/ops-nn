@@ -34,7 +34,7 @@ bool MatMulV3AswBasicApiTiling::IsCapable()
 {
     uint64_t mCore = MathUtil::CeilDivision(args_.mValue, BASIC_BLOCK_SIZE_256);
     uint64_t nCore = MathUtil::CeilDivision(args_.nValue, BASIC_BLOCK_SIZE_256);
-    if (mCore * nCore >= compileInfo_.aicNum){
+    if (mCore * nCore > compileInfo_.aicNum){
         OP_LOGD(args_.opName, "mCnt_[%lu] and nCnt_[%lu] is not enter in matmulv3 basic api", mCore, nCore);
         return false;
     }

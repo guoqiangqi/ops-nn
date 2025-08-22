@@ -187,6 +187,22 @@ extern "C" __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_AD
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001900009002090000UL)) {
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor, layout::RowMajor, B_FULL_LOAD_MODE>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001900009002090001UL)) {
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor, layout::RowMajor, B_FULL_LOAD_MODE>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001900009002090002UL)) {
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor, layout::RowMajor, B_FULL_LOAD_MODE>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001900009002090003UL)) {
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor, B_FULL_LOAD_MODE>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
     }
     else if (TILING_KEY_IS(10000900009000090000UL)) {
         MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,

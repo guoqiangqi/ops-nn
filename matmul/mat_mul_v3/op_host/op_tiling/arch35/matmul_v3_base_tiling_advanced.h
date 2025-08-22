@@ -211,6 +211,17 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
+    uint64_t GetAswWindowLen() const
+    {
+        uint64_t sqrtNum = static_cast<uint64_t>(sqrt(compileInfo_.aicNum));
+        for (uint64_t factor = sqrtNum; factor >= 1UL; --factor) {
+            if (compileInfo_.aicNum % factor == 0UL) {
+                return factor;
+            }
+        }
+        return 1;
+    }
+
     virtual ge::graphStatus GetTilingData(MatMulV3TilingData &tilingData) const
     {
         ge::graphStatus ret = InitTCubeTilingData(tilingData.tCubeTiling);
@@ -276,7 +287,7 @@ protected:
         tilingData.n = args_.nValue;
         tilingData.k = args_.kValue;
         tilingData.mL1 = runInfo_.baseM;
-        tilingData.nL1 = runInfo_.baseN;
+        tilingData.nL1 = std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * runInfo_.stepN);
         int32_t stepKa = std::min(runInfo_.stepKb, runInfo_.stepKa);
         int32_t STEPKA_THERSHOLD = 4;
         stepKa = std::min(STEPKA_THERSHOLD, stepKa);
@@ -288,6 +299,7 @@ protected:
         tilingData.nTailCnt = runInfo_.tailInfo.nCnt;
         tilingData.isHf32 = args_.isHf32;
         tilingData.l1BufferNum = runInfo_.l1BufferNum;
+        tilingData.l0cDB = static_cast<int32_t>(runInfo_.dbL0C);
         return ge::GRAPH_SUCCESS;
     };
 

@@ -48,7 +48,7 @@ constexpr uint64_t DATA_SIZE_FP16 = 2UL;
 constexpr uint64_t BASE_STEP = 1UL;
 constexpr uint64_t ITER_COL_FIRST = 0UL;
 constexpr uint64_t ITER_ROW_FIRST = 1UL;
-
+constexpr uint64_t BASIC_L1_BUFFER_NUM = 4UL;
 constexpr uint64_t RPC_WORKSIZE = 20UL;
 
 struct BatchMatMulV3RunInfo {
