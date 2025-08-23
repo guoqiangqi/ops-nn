@@ -16,6 +16,8 @@ add_library(${OPHOST_NAME}_opdef_aclnn_obj INTERFACE)
 add_library(${OPHOST_NAME}_opdef_aclnn_inner_obj INTERFACE)
 add_library(${OPHOST_NAME}_opdef_aclnn_exclude_obj INTERFACE)
 
+set(OP_CATEGORY_LIST "activation" "conv" "foreach" "fusedop" "index" "loss" "matmul" "norm" "optim" "pooling" "quant" "rnn")
+
 # config variables
 option(ENABLE_CCACHE              "Enable ccache capability"        ON)
 option(PREPARE_BUILD              "Prepare Build"                   OFF)
@@ -49,7 +51,6 @@ endif()
 
 # src path
 get_filename_component(OPS_NN_DIR                 "${CMAKE_CURRENT_SOURCE_DIR}"             REALPATH)
-get_filename_component(OPS_MATMUL_IMPL_DIR        "${CMAKE_CURRENT_SOURCE_DIR}/matmul"      REALPATH)
 get_filename_component(OPS_NN_CMAKE_DIR           "${OPS_NN_DIR}/cmake"                     REALPATH)
 get_filename_component(OPS_NN_COMMON_INC          "${OPS_NN_DIR}/common/include"            REALPATH)
 get_filename_component(OPS_NN_OP_COMMON_INC       "${OPS_NN_COMMON_INC}/op_common"          REALPATH)

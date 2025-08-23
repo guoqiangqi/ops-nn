@@ -358,18 +358,26 @@ endfunction()
 function(add_ops_impl_target)
   cmake_parse_arguments(OPIMPL "" "TARGET;OPS_INFO_DIR;COMPUTE_UNIT;IMPL_DIR;OUT_DIR;INSTALL_DIR" "OPS_BATCH;OPS_ITERATE" ${ARGN})
 
-  add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
-    COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
-    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
-            \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
-            ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
-            --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
-    COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
-    COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
-    DEPENDS ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
-  )
+  set(impl_files)
+  foreach(op_category ${OP_CATEGORY_LIST})
+    if (IS_DIRECTORY ${OPIMPL_IMPL_DIR}/${op_category})
+      set(impl_file ${OPIMPL_OUT_DIR}/.impl_timestamp_${op_category})
+      list(APPEND impl_files ${impl_file})
+      add_custom_command(OUTPUT ${impl_file}
+        COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
+        COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
+                \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
+                ${OPIMPL_IMPL_DIR}/${op_category} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
+                --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
+        COMMAND rm -rf ${impl_file}
+        COMMAND touch ${impl_file}
+        DEPENDS ${CMAKE_SOURCE_DIR}/cmake/util/ascendc_impl_build.py
+      )
+    endif()
+  endforeach()
+
   add_custom_target(${OPIMPL_TARGET} ALL
-    DEPENDS ${OPIMPL_OUT_DIR}/.impl_timestamp
+    DEPENDS ${impl_files}
   )
 
   if(ENABLE_PACKAGE)
@@ -542,7 +550,7 @@ function(kernel_src_copy)
   add_custom_target(${KNCPY_TARGET})
   foreach(OP_NAME ${KNCPY_OP_LIST})
     if(NOT TARGET ${OP_NAME}_src_copy)
-      set(SRC_DIR ${KNCPY_IMPL_DIR}/${OP_NAME}/op_kernel)
+      file(GLOB SRC_DIR ${KNCPY_IMPL_DIR}/*/${OP_NAME}/op_kernel)
       if(NOT EXISTS ${SRC_DIR})
         continue()
       endif()
@@ -565,7 +573,7 @@ endfunction()
 function(binary_config_copy)
   cmake_parse_arguments(CNFCPY "" "TARGET;OP_NAME;CONF_DIR;DST_DIR;COMPUTE_UNIT" "" ${ARGN})
   file(MAKE_DIRECTORY ${CNFCPY_DST_DIR}/${CNFCPY_COMPUTE_UNIT}/${CNFCPY_OP_NAME})
-  set(CONF_DIR ${CNFCPY_CONF_DIR}/${CNFCPY_OP_NAME}/op_host/config/${CNFCPY_COMPUTE_UNIT})
+  set(CONF_DIR ${CNFCPY_CONF_DIR}/${CNFCPY_COMPUTE_UNIT})
   add_custom_target(${CNFCPY_TARGET}
     COMMAND rm -rf ${CNFCPY_DST_DIR}/${CNFCPY_COMPUTE_UNIT}/${CNFCPY_OP_NAME}/*
     COMMAND cp -r ${CONF_DIR}/* ${CNFCPY_DST_DIR}/${CNFCPY_COMPUTE_UNIT}/${CNFCPY_OP_NAME}
@@ -590,7 +598,7 @@ function(compile_from_config)
   # copy binary config file to tbe/config
   binary_config_copy(TARGET bin_conf_${CONFCMP_OP_NAME}_${CONFCMP_COMPUTE_UNIT}_copy
     OP_NAME ${CONFCMP_OP_NAME}
-    CONF_DIR ${OPS_MATMUL_IMPL_DIR}
+    CONF_DIR ${CONFCMP_CONFIG_DIR}
     DST_DIR ${ASCEND_KERNEL_CONF_DST}
     COMPUTE_UNIT ${CONFCMP_COMPUTE_UNIT}
   )

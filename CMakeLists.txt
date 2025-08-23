@@ -59,7 +59,11 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(inner)
 endif()
 
-add_subdirectory(matmul)
+foreach(op_category ${OP_CATEGORY_LIST})
+  if (IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${op_category})
+    add_subdirectory(${op_category})
+  endif()
+endforeach()
 
 # ophost shared
 add_library(${OPHOST_NAME} SHARED
@@ -160,7 +164,7 @@ if(ENABLE_CUSTOM)
   # copy ascendc src for compile
   kernel_src_copy(TARGET ascendc_kernel_src_copy
     OP_LIST ${ALL_OP_LIST} # 当前未做算子间编译关联，先全拷贝
-    IMPL_DIR ${OPS_MATMUL_IMPL_DIR}
+    IMPL_DIR ${OPS_NN_DIR}
     DST_DIR ${ASCEND_KERNEL_SRC_DST}
   )
 
@@ -185,7 +189,7 @@ if(ENABLE_CUSTOM)
       add_ops_impl_target(TARGET ascendc_impl_gen
         OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
         COMPUTE_UNIT ${compute_unit}
-        IMPL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/matmul
+        IMPL_DIR ${CMAKE_CURRENT_SOURCE_DIR}
         OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/tbe
         INSTALL_DIR ${IMPL_DYNAMIC_INSTALL_DIR}
       )
@@ -200,21 +204,24 @@ if(ENABLE_CUSTOM)
         COMPUTE_UNIT ${compute_unit}
         OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/binary/${compute_unit}
       )
-      if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/matmul/${op_name}/op_host/config/${compute_unit}/${op_name}_binary.json)
-        # binary compile from binary json config
-        message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with self config.")
-        compile_from_config(TARGET ascendc_bin_${compute_unit}_${op_name}
-          OP_NAME ${op_name}
-          OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
-          IMPL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/matmul/${op_name}/op_kernel
-          CONFIG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/matmul/${op_name}/op_host/config
-          ADP_DIR ${CMAKE_CURRENT_BINARY_DIR}/tbe/dynamic
-          OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/binary/${compute_unit}
-          INSTALL_DIR ${BIN_KERNEL_INSTALL_DIR}
-          COMPUTE_UNIT ${compute_unit}
-        )
-        add_dependencies(ascendc_bin_${compute_unit}_${op_name} merge_ini_${compute_unit} ascendc_impl_gen)
-      endif()
+
+      foreach(op_category ${OP_CATEGORY_LIST})
+        if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${op_category}/${op_name}/op_host/config/${compute_unit}/${op_name}_binary.json)
+          # binary compile from binary json config
+          message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with self config.")
+          compile_from_config(TARGET ascendc_bin_${compute_unit}_${op_name}
+            OP_NAME ${op_name}
+            OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
+            IMPL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${op_category}/${op_name}/op_kernel
+            CONFIG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${op_category}/${op_name}/op_host/config
+            ADP_DIR ${CMAKE_CURRENT_BINARY_DIR}/tbe/dynamic
+            OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/binary/${compute_unit}
+            INSTALL_DIR ${BIN_KERNEL_INSTALL_DIR}
+            COMPUTE_UNIT ${compute_unit}
+          )
+          add_dependencies(ascendc_bin_${compute_unit}_${op_name} merge_ini_${compute_unit} ascendc_impl_gen)
+        endif()
+      endforeach(())
     endforeach()
 
     # generate binary_info_config.json
