@@ -159,7 +159,7 @@ endif()
 if(ENABLE_CUSTOM)
   # copy ascendc src for compile
   kernel_src_copy(TARGET ascendc_kernel_src_copy
-    OP_LIST ${OP_LIST}
+    OP_LIST ${ALL_OP_LIST} # 当前未做算子间编译关联，先全拷贝
     IMPL_DIR ${OPS_MATMUL_IMPL_DIR}
     DST_DIR ${ASCEND_KERNEL_SRC_DST}
   )

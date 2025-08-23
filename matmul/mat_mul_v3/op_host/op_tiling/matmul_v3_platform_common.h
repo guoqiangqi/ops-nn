@@ -21,6 +21,7 @@
 #ifndef __OP_HOST_MATMUL_V3_PLATFORM_COMMON_H__
 #define __OP_HOST_MATMUL_V3_PLATFORM_COMMON_H__
 
+#include "exe_graph/runtime/tiling_parse_context.h"
 namespace optiling {
 const std::initializer_list<platform_ascendc::SocVersion> AdvancedSocVersion = {
     platform_ascendc::SocVersion::ASCEND910_95};

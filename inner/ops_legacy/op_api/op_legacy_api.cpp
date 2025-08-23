@@ -173,4 +173,10 @@ const aclTensor* UnsqueezeNd(const aclTensor* x, int64_t dim, aclOpExecutor* exe
     return nullptr;
 }
 
+const aclTensor *ReduceSumOp(const aclTensor *x, const aclIntArray *axes,
+                             bool keep_dims, aclOpExecutor *executor)
+{
+    return nullptr;
+}
+
 } // namespace l0op

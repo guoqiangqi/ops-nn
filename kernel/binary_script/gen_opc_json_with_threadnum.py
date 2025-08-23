@@ -43,6 +43,8 @@ def main(ori_json, split_num):
     for idx, _split_value in enumerate(split_value_list):
         new_binary_json = {"op_type": op_type}
         new_binary_json["op_list"] = list()
+        if binary_json.get("optional_input_mode"):
+            new_binary_json["optional_input_mode"] = binary_json.get("optional_input_mode")
         new_binary_file = ori_json + "_" + str(idx)
         start_idx = idx * split_value
         if start_idx < op_list_num:

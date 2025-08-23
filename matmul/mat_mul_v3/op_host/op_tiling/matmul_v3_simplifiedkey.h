@@ -23,6 +23,7 @@
 #define __OP_HOST_MATMUL_V3_SIMPILIFIEDKEY_H__
 
 #include "exe_graph/runtime/tiling_context.h"
+#include "error_util.h"
 
 namespace optiling {
 inline ge::graphStatus GenSimplifiedKey(gert::TilingContext *context, ge::char_t *simplifiedKey)
