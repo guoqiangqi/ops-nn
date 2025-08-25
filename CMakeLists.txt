@@ -345,3 +345,36 @@ if(ENABLE_PACKAGE)
   set(CPACK_EXTERNAL_BUILT_PACKAGES ${CPACK_PACKAGE_DIRECTORY}/_CPack_Packages/Linux/External/${CPACK_PACKAGE_FILE_NAME}/${CPACK_PACKAGE_FILE_NAME})
   include(CPack)
 endif()
+
+# packaging CANN-ops-nn-*.run
+if(ENABLE_PACKAGING_RUN)
+  # binary compile
+  foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
+    # generate aic-${compute_unit}-ops-info.json
+    add_ops_info_target(TARGET ops_info_gen_${compute_unit}
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/tbe/op_info_cfg/ai_core/${compute_unit}/aic-${compute_unit}-ops-info.json
+        OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
+        COMPUTE_UNIT ${compute_unit}
+        INSTALL_DIR ${OPS_INFO_INSTALL_DIR}/${compute_unit}
+    )
+
+    # merge ops info ini files
+    merge_ini_files(TARGET merge_ini_${compute_unit}
+        OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
+        COMPUTE_UNIT ${compute_unit}
+    )
+
+    # generate ascendc impl py once
+    if (NOT TARGET ascendc_impl_gen)
+      add_ops_impl_target(TARGET ascendc_impl_gen
+        OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
+        COMPUTE_UNIT ${compute_unit}
+        IMPL_DIR ${CMAKE_CURRENT_SOURCE_DIR}
+        OUT_DIR ${CMAKE_CURRENT_BINARY_DIR}/tbe
+        INSTALL_DIR ${IMPL_DYNAMIC_INSTALL_DIR}
+      )
+    endif()
+  endforeach()
+
+  include(cmake/package.cmake)
+endif()

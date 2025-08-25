@@ -150,17 +150,21 @@ install(TARGETS ${OPHOST_NAME}
 )
 
 # op_kernel
-file(GLOB OP_NAME_DIRS ${CMAKE_SOURCE_DIR}/matmul/* DIRECTORY)
-list(REMOVE_ITEM OP_NAME_DIRS "${CMAKE_SOURCE_DIR}/matmul/CMakeLists.txt")
-foreach(folder ${OP_NAME_DIRS})
-    string(REGEX REPLACE "${CMAKE_SOURCE_DIR}/matmul/" "" folder_name "${folder}")
-    message(STATUS "Found folders: ${folder_name}")
-    install(DIRECTORY ${CMAKE_SOURCE_DIR}/matmul/${folder_name}/op_kernel
-        DESTINATION ${BUILT_IN_PATH}/op_kernel/ai_core/src/ops_nn/${folder_name}
-        FILE_PERMISSIONS
-        OWNER_READ OWNER_WRITE
-        GROUP_READ GROUP_EXECUTE
-    )
+foreach(op_category ${OP_CATEGORY_LIST})
+  if (IS_DIRECTORY ${CMAKE_SOURCE_DIR}/${op_category})
+    file(GLOB OP_NAME_DIRS ${CMAKE_SOURCE_DIR}/${op_category}/* DIRECTORY)
+    list(REMOVE_ITEM OP_NAME_DIRS "${CMAKE_SOURCE_DIR}/${op_category}/CMakeLists.txt")
+    foreach(folder ${OP_NAME_DIRS})
+        string(REGEX REPLACE "${CMAKE_SOURCE_DIR}/${op_category}/" "" folder_name "${folder}")
+        message(STATUS "Found folders: ${folder_name}")
+        install(DIRECTORY ${CMAKE_SOURCE_DIR}/${op_category}/${folder_name}/op_kernel
+            DESTINATION ${BUILT_IN_PATH}/op_kernel/ai_core/src/ops_nn/${folder_name}
+            FILE_PERMISSIONS
+            OWNER_READ OWNER_WRITE
+            GROUP_READ GROUP_EXECUTE
+        )
+    endforeach()
+  endif()
 endforeach()
 
 # binary_config

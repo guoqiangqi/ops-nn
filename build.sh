@@ -99,11 +99,11 @@ checkopts()
   WITH_CUSTOM_OP=FALSE
   ENABLE_CREATE_LIB=FALSE
   BUILD_LIB=""
+  ENABLE_PACKAGING_RUN=FALSE
 
-  if [ "$OPTIND" -eq 1 ]; then
+  local num_args=$#
+  if [ $num_args -eq 0 ]; then
     ENABLE_PACKAGING_RUN=TRUE
-  else
-    ENABLE_PACKAGING_RUN=FALSE
   fi
 
   # Process the options
