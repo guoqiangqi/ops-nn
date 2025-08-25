@@ -34,8 +34,8 @@ constexpr int32_t BASE = 999;
 
 const static std::map<platform_ascendc::SocVersion, std::vector<int32_t>> BatchMatMulV3PrioritiesMap = {
     {platform_ascendc::SocVersion::ASCEND910_95,
-     {strategy::ITER_BATCH_BASICAPI, strategy::ITER_BATCH, strategy::AL1_FULL_LOAD, strategy::BL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD,
-      strategy::ASW_BASIC, strategy::BASE}},
+     {strategy::ITER_BATCH_BASICAPI, strategy::ITER_BATCH, strategy::AL1_FULL_LOAD, strategy::BL1_FULL_LOAD_BASIC,
+      strategy::BL1_FULL_LOAD, strategy::ASW_BASIC, strategy::BASE}},
 };
 
 inline std::vector<int32_t> GetBatchMatMulV3Priorities(platform_ascendc::SocVersion socVersion)
