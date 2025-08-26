@@ -111,7 +111,9 @@ target_link_libraries(${OPAPI_NAME}
   PRIVATE
   c_sec
   nnopbase
+  -Wl,--whole-archive
   $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:opbuild_gen_aclnn>
+  -Wl,--no-whole-archive
   $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi>>
 )
 

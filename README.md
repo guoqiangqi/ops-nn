@@ -1,7 +1,7 @@
 # ops-nn
 ## 概述
 
-本项目是[CANN](https://hiascend.com/software/cann) （Compute Architecture for Neural Networks）算子库中提供神经网络计算能力的高阶算子库，称简ops-nn，涵盖了常见的张量matmul、activation、loss计算等操作。
+本项目是[CANN](https://hiascend.com/software/cann) （Compute Architecture for Neural Networks）算子库中提供神经网络计算能力的高阶算子库，简称ops-nn，涵盖了常见的张量matmul、activation、loss计算等操作。
 
 ops-nn在CANN架构中的位置如下图所示：
 
@@ -69,6 +69,14 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
    - gcc >= 7.3.0
 
    - cmake >= 3.16.0
+   
+   - pyyaml
+   
+     执行安装命令：
+
+     ```bash
+     pip3 install pyyaml
+     ```
 
    - protobuf <=3.20.x
 
@@ -158,9 +166,9 @@ ${tag_version}请替换为具体的标签名称，本源码仓与CANN版本的�
 进入本仓代码根目录，执行如下编译命令：
 
   ```bash
-bash build.sh --package  # 编译出CANN-opp-nn-<cann_version>-linux.<arch>.run包
+bash build.sh --package --soc=xxx --vendor_name=xxx    # 编译出custom_ops_nn_${SYSTEM_INFO}.run包；若要编译多个soc版本，使用‘,’隔开
   ```
-若提示如下信息，则说明编译成功。
+其中--soc, --vendor_name指定至少一个编译参数，若提示如下信息，则说明编译成功。
 
   ```bash
 Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfully created.
@@ -170,13 +178,22 @@ Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfu
 本项目支持指定算子进行编译，进入本仓代码根目录，执行如下编译命令：
 
   ```bash
-bash build.sh --ops=xxx # 若要编译多个算子，使用‘,’隔开
+bash build.sh --package --soc=xxx --vendor_name=xxx --ops=xxx # 编译出custom_ops_nn_${SYSTEM_INFO}.run包；若要编译多个soc版本/多个算子，使用‘,’隔开
   ```
-若提示如下信息，则说明编译成功。
+其中--soc, --vendor_name, --ops必须指定至少一个编译参数，若提示如下信息，则说明编译成功。
 
   ```bash
 Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfully created.
   ```
+
+#### 安装自定义算子包
+设置环境变量ASCEND_CUSTOM_PATH=${install_path}ascend-toolkit/latest, 执行如下安装命令：
+
+  ```bash
+./custom_ops_nn_${SYSTEM_INFO}.run
+  ```
+
+安装完成后, custom包存储于ENV{ASCEND_CUSTOM_PATH}/ascend-toolkit/latest/opp/vendor路径。
 ### nn子包编译
 #### nn-opp包编译
 进入本仓代码根目录，执行如下编译命令：
@@ -197,6 +214,7 @@ bash build.sh --opKernel
   ```bash
 Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfully created.
   ```
+
 同时，本项目支持通过编译参数指定多种编译模式(例如aclnn, 图模式， 算子kernel......), 编译参数见本项目根目录build.sh脚本usage。
 
 ## 本地验证
