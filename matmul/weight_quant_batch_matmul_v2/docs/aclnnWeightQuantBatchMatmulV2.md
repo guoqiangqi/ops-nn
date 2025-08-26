@@ -92,6 +92,7 @@
         - pertensor[量化模式](./common/量化介绍.md)：(1,)或(1,1)。
         - perchannel[量化模式](./common/量化介绍.md)：输入shape为(1, n)或(n,)。
         - pergroup[量化模式](./common/量化介绍.md)：输入shape为(⌈k/group_size⌉, n)，其中group_size表示k要分组的每组的大小。
+        - mx[量化模式](./common/量化介绍.md)：输入shape为(⌈k/group_size⌉, n)，其中group_size表示k要分组的每组的大小，仅支持32。
 
   - antiquantOffsetOptional（aclTensor *, 计算输入）：实现输入反量化计算的反量化offset参数，反量化公式中的`antiquantOffset`，device侧的aclTensor。可选输入, 当不需要时为空指针；存在时shape要求与`antiquantScale`一致。[数据格式](./common/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、BFLOAT16、INT32，数据类型为FLOAT16、BFLOAT16时，数据类型要求和输入`x`的数据类型保持一致；数据类型为INT32类型时，数据范围限制为[-128, 127]，x仅支持FLOAT16，weight仅支持int8，`antiquantScale`仅支持UINT64/INT64。[非连续的Tensor](./common/非连续的Tensor.md)仅支持转置场景。
@@ -115,7 +116,7 @@
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16。维度支持1~6维，带batch时，输入shape需要为(batch，1，n)，batch要与x和weight的batch维度broadcast后的batch保持一致，不带batch时，输入shape需要为(n,)或(1, n)。
     - <term>昇腾910_95 AI处理器</term>：维度支持1维或2维，shape支持(n,)或(1, n)。数据类型支持FLOAT16、FLOAT、BFLOAT16。当`x`的数据类型为BFLOAT16时，本参数要求为FLOAT或BFLOAT16；当`x`的数据类型为FLOAT16时，本参数要求为FLOAT16。
 
-  - antiquantGroupSize（int, 计算输入）：表示在伪量化pertensor[量化模式](./common/量化介绍.md)下，对输入`weight`进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。当伪量化算法不为pertensor[量化模式](./common/量化介绍.md)时传入0；当伪量化算法为pertensor[量化模式](./common/量化介绍.md)时传入值的范围为[32, k-1]且值要求是32的倍数；在mx[量化模式](./common/量化介绍.md)，仅支持32。
+  - antiquantGroupSize（int, 计算输入）：表示在伪量化pergroup和mx[量化模式](./common/量化介绍.md)下，对输入`weight`进行反量化计算的groupSize输入，描述一组反量化参数对应的待反量化数据量在Reduce方向的大小。当伪量化算法不为pergroup和mx[量化模式](./common/量化介绍.md)时传入0；当伪量化算法为pergroup[量化模式](./common/量化介绍.md)时传入值的范围为[32, k-1]且值要求是32的倍数；在mx[量化模式](./common/量化介绍.md)，仅支持32。
 
   - y（aclTensor *, 计算输出）：计算输出，公式中的`y`，device侧的aclTensor。[数据格式](./common/数据格式.md)支持ND。不支持[非连续的Tensor](./common/非连续的Tensor.md)。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：维度支持2维，shape支持(m, n)。数据类型支持FLOAT16、BFLOAT16、INT8。当`quantScaleOptional`存在时，数据类型为INT8；当`quantScaleOptional`不存在时，数据类型支持FLOAT16、BFLOAT16，且与输入`x`的数据类型一致。
