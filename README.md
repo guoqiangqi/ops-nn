@@ -1,8 +1,14 @@
 # ops-nn
+
+## Latest News🔥
+
+| 变更说明           | 变更时间       |
+|----------------|------------|
+| ops-nn仓源码首次开放| 2025-09-30 |
+
 ## 概述
 
 本项目是[CANN](https://hiascend.com/software/cann) （Compute Architecture for Neural Networks）算子库中提供神经网络计算能力的高阶算子库，简称ops-nn，涵盖了常见的张量matmul、activation、loss计算等操作。
-
 ops-nn在CANN架构中的位置如下图所示：
 
 ![原理图](docs/figures/architecture.png)
@@ -17,8 +23,7 @@ ops-nn在CANN架构中的位置如下图所示：
 - ops-math：指数学类基础算子仓，提供诸如Add、Abs等算子。
 - ops-base：指算子基础框架仓，提供基础的调度能力（如Tensor创建/释放、workspace复用等）和公共依赖项（如公共头文件、公共结构体、公共调度框架等）。
 
-
-通过学习本项目，希望开发者不仅能掌握单算子模式、图模式以及主流AI框架（如PyTorch等）调用算子的方法，还能深入了解算子的开发过程，能在实际业务中开发高性能算子，从而实现模型在NPU上的加速计算。
+通过本项目希望开发者能掌握单算子模式、图模式以及主流AI框架（如PyTorch等）调用算子的方法，深入了解算子的开发过程，在实际业务中开发高性能算子，从而实现模型在NPU上的加速计算。
 
 ## 版本配套说明
 
@@ -26,26 +31,45 @@ ops-nn在CANN架构中的位置如下图所示：
 
 - 本项目支持的固件驱动版本与配套CANN软件支持的固件驱动版本相同，开发者可通过“[昇腾社区-固件与驱动](https://www.hiascend.com/hardware/firmware-drivers/community?product=2&model=28)”，根据产品型号与CANN软件版本获取配套的固件与驱动。
 
-
 ## 目录结构说明
 
-ops-nn项目关键目录如下：
+ops-nn项目的关键目录如下：
 
 ```
-├── docs                           # 项目公共文档介绍
-├── common                             
-|   ├── inc                        # 项目公共头文件
-│   ├── src                        # 项目公共接口实现源代码
-├── matmul                         # Matmul类算子所有交付件，包括算子实现、融合规则等
-├── ......
-├── kernel                         # 编译二进制用到的相关文件
-├── examples                       # 项目工程使用示例
-├── cmake   
+├── build.sh                       # 项目工程编译脚本
+├── cmake                          # 项目工程编译目录
 ├── CMakeLists.txt
-├── tools                          # 项目公共的工具脚本，如测试框架代码
+├── common                             
+│   ├── include                    # 项目公共头文件
+│   └── src                        # 项目公共接口实现源代码
+├── docs                           # 项目内算子使用说明和文档介绍
+├── example                        # 使用示例:算子分类目录
+│   ├── add_example                # 示例：算子名
+│   │   ├── CMakeLists.txt         # 算子编译配置文件，保留原文件即可   
+│   │   ├── examples               # 算子使用示例
+│   │   ├── graph_plugin           # 算子构图相关目录
+│   │   ├── op_host                # 算子信息库、tiling、infershape相关实现目录
+│   │   │   └── op_api             # 算子aclnn接口实现目录
+│   │   ├── op_kernel              # 算子kernel目录
+│   │   └── README.md              # 算子说明文档
+│   └── CMakeLists.txt             # 算子编译配置文件，保留原文件即可
 ├── LICENSE
+├── activation                     # activation类算子所有交付件，包括算子实现、构图等
+├── matmul                         # matmul类算子所有交付件，包括算子实现、构图等
+│   ├── batch_mat_mul_v3
+│   ├── mat_mul_v3                 # matmul类算子中的matmulv3算子
+│   │   ├── CMakeLists.txt         # 算子编译配置文件
+│   │   ├── docs                   # 算子说明文档
+│   │   ├── examples               # 算子使用示例
+│   │   ├── graph_plugin           # 算子构图相关目录
+│   │   ├── op_host                # 算子信息库、tiling、infershape相关实现目录
+│   │   │   └── op_api             # 算子aclnn接口实现目录
+│   │   ├── op_kernel              # 算子kernel目录
+│   │   └── README.md              # 算子说明文档
+│   ├── ...
+│   └── CMakeLists.txt             # 算子编译配置文件
 ├── README.md                      
-└── build.sh                       # 项目工程编译脚本
+└── scripts                        # 脚本目录，包含自定义算子、kernel构建相关配置文件
 ```
 
 ## 环境准备
@@ -53,16 +77,19 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
 
 1. **获取软件包**
 
-   请参见"[开放项目与CANN版本配套表](https://gitee.com/ascend/cann-community/blob/master/README.md#cannversionmap)"获取对应的CANN开发套件包`Ascend-cann-toolkit_<cann_version>_linux-<arch>.run`和算子基础框架包`CANN-ops-base-<cann_version>-linux.<arch>.run`。
+   请参见"[开放项目与CANN版本配套表](https://gitee.com/ascend/cann-community/blob/master/README.md#cannversionmap)"获取对应的CANN组合包`Ascend-cann-xxx_<cann_version>_linux-<arch>.run`。
 
    - 为确保您的源码定制开发顺利进行，请选择配套的CANN版本与GitCode分支源码，使用master分支可能存在版本不匹配的风险。
-   - 操作系统软件包获取和安装请参见[用户手册](https://hiascend.com/document/redirect/CannCommunityInstSoftware)。
 
-2. **安装驱动和依赖**
+2. **安装软件包**
+   
+   注意：**执行安装命令时，请确保安装用户对软件包具有可执行权限**。
+   
+   请参见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》完成NPU驱动和固件、`Ascend-cann-xxx_<cann_version>_linux-<arch>.run`软件包等安装。
 
-   ops-nn项目运行依赖昇腾NPU驱动和固件，其安装过程参见[用户手册](https://hiascend.com/document/redirect/CannCommunityInstSoftware)，先选择安装场景，再按“准备软件包”、“准备用户”、“安装NPU驱动和固件”章节完成驱动和固件安装。
+3. **安装依赖**
 
-   此外，ops-nn源码编译用到的依赖如下，其中python、gcc安装方法请参见配套版本的[用户手册](https://hiascend.com/document/redirect/CannCommunityInstDepend)，先选择安装场景，再按“安装CANN > 安装依赖”章节完成相关依赖的安装。
+   ops-nn源码编译用到的依赖如下，请确保已安装并且满足版本要求。
 
    - python >= 3.7.0
 
@@ -70,152 +97,108 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
 
    - cmake >= 3.16.0
    
-   - pyyaml
+   - pigz >= 2.8
    
-     执行安装命令：
-
-     ```bash
-     pip3 install pyyaml
-     ```
-
-   - protobuf <=3.20.x
-
-     算子编译时，protobuf版本需低于3.20.x，您可以执行**pip3 list**命令查询当前环境中的protobuf版本，如果版本高于3.20.x，则执行如下命令重新安装，以重新安装3.20.0版本为例：
-
-     ```bash
-     pip3 install protobuf==3.20.0
-     ```
-
-     如果使用非root用户安装，需要在安装命令后加上--user，例如**pip3 install protobuf==3.20.0 --user**。
-
-   - googletest（可选，仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
-
+   - googletest
+   
+     可选，仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)
      如下以[googletest源码](https://github.com/google/googletest.git)编译安装为例，安装命令如下：
 
      ```bash
-     mkdir temp && cd temp                 # 在googletest源码根目录下创建临时目录并进入
+     mkdir temp && cd temp                # 在googletest源码根目录下创建临时目录并进入
      cmake .. -DCMAKE_CXX_FLAGS="-fPIC -D_GLIBCXX_USE_CXX11_ABI=0"
      make
      make install                         # root用户安装googletest
      # sudo make install                  # 非root用户安装googletest
      ```
 
-3. **安装基础算子库开发套件包**
-
-      执行安装命令时，请确保安装用户对软件包具有可执行权限。
-
-   - 使用默认路径安装
-
-     ```bash
-     # CANN开发套件包安装命令示例：
-     ./Ascend-cann-toolkit_<cann_version>_linux-<arch>.run --install
-     # 算子基础框架包安装命令示例：
-     ./CANN-ops-base-<cann_version>-linux.<arch>.run --full --quite
+   - 本项目需要使用的python依赖包，参见工程目录中requirements.txt文件，通过如下命令，可以一键安装：
+     ```
+     pip3 install -r requirements.txt
      ```
 
-     - 若使用root用户安装，安装完成后CANN开发套件包存储在`/usr/local/Ascend/ascend-toolkit/latest`路径；基础框架包存储在`/usr/local/Ascend/latest/ops-base`路径。
-     - 若使用非root用户安装，安装完成后CANN开发套件包存储在`${HOME}/Ascend/ascend-toolkit/latest`路径；基础框架包存储在`$HOME/Ascend/latest/ops-base`路径。
+4. **环境变量配置**
 
-   - 指定路径安装
-
-     ```bash
-     # CANN开发套件包安装命令示例：
-     ./Ascend-cann-toolkit_<cann_version>_linux-<arch>.run --install --install-path=${install_path}
-     # 算子基础框架包安装命令示例：
-     ./CANN-ops-base-<cann_version>-linux.<arch>.run --full --quite --install-path=${install_path}
-     ```
-
-     安装完成后，CANN开发套件包存储在`${install_path}/ascend-toolkit/latest`路径；基础框架包存储在`${install_path}/latest/ops-base`指定路径。
-
-4. **设置环境变量**
-
-   - 默认路径，root用户安装
-
-     ```bash
-     source /usr/local/Ascend/ascend-toolkit/set_env.sh
-     ```
-
-   - 默认路径，非root用户安装
-
-     ```bash
-     source $HOME/Ascend/ascend-toolkit/set_env.sh
-     ```
-
-   - 指定路径安装
-
-     ```bash
-     source ${install_path}/ascend-toolkit/set_env.sh
-     ```
-
-   **注意：若环境中已安装多个版本的CANN软件包，设置上述环境变量时，请确保${install_path}/ascend-toolkit/latest目录指向的是配套版本的软件包。**
-
+    ```bash
+    # 默认路径，以root用户安装为例（非root用户将/usr/local替换为${HOME}即可）
+    source /usr/local/Ascend/ascend-xxx/set_env.sh
+    # 指定路径安装
+    source ${install-path}/ascend-xxx/set_env.sh
+    ```
 
 ## 源码下载
-开发者可以通过如下命令下载本仓源码：
+开发者可通过如下命令下载本项目源码：
 
   ```bash
 git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
   ```
 
-${tag_version}请替换为具体的标签名称，本源码仓与CANN版本的配套关系可参见[开放项目与CANN版本配套表](https://gitee.com/ascend/cann-community/blob/master/README.md#cannversionmap)。
+${tag_version}请替换为具体的标签名称，本项目与CANN版本的配套关系可参见[开放项目与CANN版本配套表](https://gitee.com/ascend/cann-community/blob/master/README.md#cannversionmap)。
 
 
 ## 编译执行
-### 自定义算子包编译
-#### 编译所有算子
-进入本仓代码根目录，执行如下编译命令：
+基于**CANN组合包**进行算子源码定制化修改时，支持使用[自定义算子包](https://gitcode.com/cann/ops-nn-dev#自定义算子包编译与安装)和[ops-nn包](https://gitcode.com/cann/ops-nn-dev#ops-nn包编译与安装)方式。
 
-  ```bash
-bash build.sh --package --soc=xxx --vendor_name=xxx    # 编译出custom_ops_nn_${SYSTEM_INFO}.run包；若要编译多个soc版本，使用‘,’隔开
-  ```
-其中--soc, --vendor_name指定至少一个编译参数，若提示如下信息，则说明编译成功。
+- 如需修改包里面部分算子，推荐使用自定义算子包方式
+- 如需升级ops-nn仓全量算子，推荐使用ops-nn包方式
+### 自定义算子包编译与安装
+- 编译所有算子
 
-  ```bash
-Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfully created.
-  ```
+   进入本项目根目录，执行如下编译命令：
 
-#### 编译指定算子
-本项目支持指定算子进行编译，进入本仓代码根目录，执行如下编译命令：
+   ```bash
+   bash build.sh --package --soc=${soc_version} --vendor_name=customize
+   ```
+   - ${soc_version}表示NPU型号
+   - ${vendor_name}表示构建自定义算子包，当前只支持customize
+   - ${op_name1,op_name2}表示需要构建的算子，多个算子之间使用“,”隔开
 
-  ```bash
-bash build.sh --package --soc=xxx --vendor_name=xxx --ops=xxx # 编译出custom_ops_nn_${SYSTEM_INFO}.run包；若要编译多个soc版本/多个算子，使用‘,’隔开
-  ```
-其中--soc, --vendor_name, --ops必须指定至少一个编译参数，若提示如下信息，则说明编译成功。
+   其中--soc、 --vendor_name指定至少一个编译参数，若提示如下信息，则说明编译成功。
 
-  ```bash
-Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfully created.
-  ```
+   ```bash
+   Self-extractable archive "custom-ops-nn-${SYSTEM_INFO}.run" successfully created.
+   ```
+   编译成功后，run包存储于build_out目录下。
+- 编译指定算子
 
-#### 安装自定义算子包
-设置环境变量ASCEND_CUSTOM_PATH=${install_path}ascend-toolkit/latest, 执行如下安装命令：
+   支持编译本项目内单个或多个算子，进入本项目根目录，执行如下编译命令：
 
-  ```bash
-./custom_ops_nn_${SYSTEM_INFO}.run
-  ```
+   ```bash
+   bash build.sh --package --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_name1,op_name2}
+   ```
+   - ${soc_version}表示NPU型号
+   - ${vendor_name}表示构建自定义算子包，当前只支持customize
+   - ${op_name1,op_name2}表示需要构建的算子，多个算子之间使用“,”隔开
+  其中--soc、--vendor_name、--ops必须指定至少一个编译参数，若提示如下信息，则说明编译成功。
 
-安装完成后, custom包存储于ENV{ASCEND_CUSTOM_PATH}/ascend-toolkit/latest/opp/vendor路径。
-### nn子包编译
-#### nn-opp包编译
-进入本仓代码根目录，执行如下编译命令：
-  ```bash
-bash build.sh --xxx
-  ```
-若提示如下信息，则说明编译成功。
+   ```bash
+   Self-extractable archive "custom-ops-nn-${SYSTEM_INFO}.run" successfully created.
+   ```
+   编译成功后，run包存储于build_out目录下。
 
-  ```bash
-Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfully created.
-  ```
-#### nn-opp-kernel包编译
-进入本仓代码根目录，执行如下编译命令：
-  ```bash
-bash build.sh --opKernel
-  ```
-若提示如下信息，则说明编译成功。
-  ```bash
-Self-extractable archive "CANN-opp-nn-<cann_version>-linux.<arch>.run" successfully created.
-  ```
+- 安装自定义算子包
 
-同时，本项目支持通过编译参数指定多种编译模式(例如aclnn, 图模式， 算子kernel......), 编译参数见本项目根目录build.sh脚本usage。
+
+   ```bash
+   ./custom-ops-nn-${SYSTEM_INFO}.run
+   ```
+
+   安装完成后，custom包存储于ENV{ASCEND_CUSTOM_PATH}/ascend-toolkit/latest/opp/vendor路径。
+
+### ops-nn包编译与安装 
+
+   进入本项目根目录，执行如下编译命令：
+
+   ```bash
+   bash build.sh --package
+   ```
+
+   若提示如下信息，则说明编译成功。
+
+   ```bash
+   Self-extractable archive "CANN-ops-nn-${SYSTEM_INFO}.run" successfully created.
+   ```
+   编译成功后，run包存储于build_out目录下。
 
 ## 本地验证
 安装完编译生成的包后，可执行UT（Unit Test单元测试用例）验证功能是否正常。
@@ -231,29 +214,25 @@ xxx # 执行所有算子的单元测试用例
  ```
 
 ### 编译执行单算子UT用例
-进入本仓代码根目录，依次执行如下命令：
- ```bash
-xxx  # 编译指定单元测试用例
-xxx  # 执行指定的单元测试用例
- ```
 
-## 回滚
-待补充
+ ```bash
+xxx  # 编译单算子的单元测试用例
+xxx  # 执行单算子的单元测试用例
+ ```
 
 ## 相关文档
 
 为方便开发者学习本项目，请先访问[docs目录](docs/README.md)，按需获取对应文档，文档内容包括：
 
-| 内容                                         | 说明                                                         |
-| -------------------------------------------- | ------------------------------------------------------------ |
-| [产品文档](docs/README.md#产品文档)          | 介绍项目相关的所有产品手册，包括《应用开发指南》、《算子加速库接口参考》等。 |
-| [基本概念](docs/README.md#基本概念)          | 介绍项目相关的基础概念和特性，例如术语（包括量化、稀疏等）、算子数据类型或数据格式等。 |
-| [算子原型](docs/README.md#算子原型)          | 介绍项目包含的所有算子。                                     |
-| [算子接口](docs/README.md#算子接口（aclnn）) | 介绍项目包含的所有算子API，即以aclnn为前缀的API。            |
-| [融合规则](docs/README.md#融合规则)          | 介绍项目包含的所有算子融合规则。                             |
-| [算子开发示例](docs/README.md#算子开发示例)  | 介绍实现本项目算子的开发流程，包括算子原型定义、Kernel实现、Tiling策略、接口开发等。 |
-| [算子调用示例](docs/README.md#算子调用示例)  | 介绍不同场景下调用本项目算子的方法，方便您快速在AI业务中应用。 |
-
+| 内容  |  说明   |
+|---------|--------|
+|[产品文档](docs/README.md#产品文档)|介绍项目相关的所有产品手册，包括《应用开发指南》、《算子加速库接口参考》等。|
+|[基本概念](docs/README.md#基本概念)|介绍项目相关的基础概念和特性，例如术语（包括量化、稀疏等）、算子数据类型或数据格式等。|
+|[算子原型](docs/README.md#算子原型)|介绍项目包含的所有算子。|
+|[算子接口](docs/README.md#算子接口（aclnn）)|介绍项目包含的所有算子API，即以aclnn为前缀的API。|
+|[融合规则](docs/README.md#融合规则)|介绍项目包含的所有算子融合规则。|
+|[算子开发示例](docs/README.md#算子开发示例)|介绍实现本项目算子的开发流程，包括算子原型定义、Kernel实现、Tiling策略、接口开发等。|
+|[算子调用示例](docs/README.md#算子调用示例)|介绍不同场景下调用本项目算子的方法，方便您快速在AI业务中应用。|
 
 ## 贡献指南
 
