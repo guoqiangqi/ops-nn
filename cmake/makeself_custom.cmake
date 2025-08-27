@@ -7,8 +7,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-execute_process(COMMAND bash ${CMAKE_CURRENT_LIST_DIR}/util/makeself/makeself.sh
-                        --header ${CMAKE_CURRENT_LIST_DIR}/util/makeself/makeself-header.sh
+execute_process(COMMAND bash ${CMAKE_CURRENT_LIST_DIR}/../scripts/util/makeself/makeself.sh
+                        --header ${CMAKE_CURRENT_LIST_DIR}/../scripts/util/makeself/makeself-header.sh
                         --help-header ${CMAKE_CURRENT_LIST_DIR}/help.info
                         --gzip --complevel 4 --nomd5 --sha256
                         ./ ${CPACK_PACKAGE_FILE_NAME} "version:1.0" ./install.sh

@@ -119,7 +119,7 @@ def compose_makeself_command(params: MakeselfPkgParams) -> str:
         if params.cleanup:
             return ['--cleanup', params.cleanup]
         return []
-    
+
     commands = chain(
         [
             '--pigz', '--complevel', '4',
@@ -129,7 +129,7 @@ def compose_makeself_command(params: MakeselfPkgParams) -> str:
         get_cleanup_commands(),
         ['./', params.package_name, params.comments]
     )
-    
+
     command = ' '.join(commands)
     return command
 
@@ -187,7 +187,6 @@ def create_run_package_command(delivery_dir: str,
     cleanup = params.cleanup
     makeself_tool = params.makeself_tool
     makeself_header = params.makeself_header
-    print("ybh " + delivery_dir + source_target + install_script)
     print(os.path.join(delivery_dir, source_target, install_script))
     print(os.path.join(delivery_dir, help_info))
     return compose_makeself_command(params), None
@@ -238,7 +237,7 @@ def add_rpm_dir_attr(item, spec_param):
         username = own_parts[0]
         usergroup = own_parts[1]
     attr_command = f'%attr ({item["install_mod"]}, {username}, {usergroup}) /{install_path}'
-    
+
     spec_param[2].append(attr_command + '\n')
     spec_param[3].add(install_path)
     return spec_param

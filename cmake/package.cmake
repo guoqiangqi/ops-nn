@@ -25,7 +25,7 @@ message(STATUS "CMAKE_BINARY_DIR = ${CMAKE_BINARY_DIR}")
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/third_party/makeself-fetch.cmake)
 
-set(script_prefix ${CMAKE_CURRENT_SOURCE_DIR}/package/ops_nn/scripts)
+set(script_prefix ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/ops_nn/scripts)
 install(DIRECTORY ${script_prefix}/
     DESTINATION ops_nn/script
     FILE_PERMISSIONS
@@ -38,7 +38,7 @@ install(DIRECTORY ${script_prefix}/
     WORLD_READ WORLD_EXECUTE
 )
 
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/package/release/scripts/
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/release/scripts/
     DESTINATION ops_nn/script
     FILES_MATCHING
     PATTERN "*"
@@ -55,24 +55,25 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/package/release/scripts/
     PATTERN "setenv.csh" EXCLUDE
     PATTERN "setenv.fish" EXCLUDE
 )
+
 set(COMMON_FILES
     ${CMAKE_BINARY_DIR}/delivery/install_common_parser.sh
     ${CMAKE_BINARY_DIR}/delivery/common_func_v2.inc
     ${CMAKE_BINARY_DIR}/delivery/common_func_v3.inc
-    ${CMAKE_SOURCE_DIR}/package/common_installer.inc
-    ${CMAKE_SOURCE_DIR}/package/script_operator.inc
-    ${CMAKE_SOURCE_DIR}/package/version_cfg.inc
+    ${CMAKE_SOURCE_DIR}/scripts/package/common_installer.inc
+    ${CMAKE_SOURCE_DIR}/scripts/package/script_operator.inc
+    ${CMAKE_SOURCE_DIR}/scripts/package/version_cfg.inc
 )
 
 set(PACKAGE_FILES
     ${COMMON_FILES}
-    ${CMAKE_SOURCE_DIR}/package/multi_version.inc
+    ${CMAKE_SOURCE_DIR}/scripts/package/multi_version.inc
 )
 set(LATEST_MANGER_FILES
     ${COMMON_FILES}
-    ${CMAKE_SOURCE_DIR}/package/release/scripts/common_func.inc
-    ${CMAKE_SOURCE_DIR}/package/release/scripts/version_compatiable.inc
-    ${CMAKE_SOURCE_DIR}/package/release/scripts/check_version_required.awk
+    ${CMAKE_SOURCE_DIR}/scripts/package/release/scripts/common_func.inc
+    ${CMAKE_SOURCE_DIR}/scripts/package/release/scripts/version_compatiable.inc
+    ${CMAKE_SOURCE_DIR}/scripts/package/release/scripts/check_version_required.awk
 )
 
 install(FILES ${PACKAGE_FILES}
@@ -81,16 +82,16 @@ install(FILES ${PACKAGE_FILES}
 install(FILES ${LATEST_MANGER_FILES}
     DESTINATION latest_manager
 )
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/package/latest_manager/scripts/
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/scripts/package/latest_manager/scripts/
     DESTINATION latest_manager
 )
 set(BIN_FILES
-    ${CMAKE_SOURCE_DIR}/package/ops_nn/scripts/prereq_check.bash
-    ${CMAKE_SOURCE_DIR}/package/ops_nn/scripts/prereq_check.csh
-    ${CMAKE_SOURCE_DIR}/package/ops_nn/scripts/prereq_check.fish
-    ${CMAKE_SOURCE_DIR}/package/ops_nn/scripts/setenv.bash
-    ${CMAKE_SOURCE_DIR}/package/ops_nn/scripts/setenv.csh
-    ${CMAKE_SOURCE_DIR}/package/ops_nn/scripts/setenv.fish
+    ${CMAKE_SOURCE_DIR}/scripts/package/ops_nn/scripts/prereq_check.bash
+    ${CMAKE_SOURCE_DIR}/scripts/package/ops_nn/scripts/prereq_check.csh
+    ${CMAKE_SOURCE_DIR}/scripts/package/ops_nn/scripts/prereq_check.fish
+    ${CMAKE_SOURCE_DIR}/scripts/package/ops_nn/scripts/setenv.bash
+    ${CMAKE_SOURCE_DIR}/scripts/package/ops_nn/scripts/setenv.csh
+    ${CMAKE_SOURCE_DIR}/scripts/package/ops_nn/scripts/setenv.fish
 )
 install(FILES ${BIN_FILES}
     DESTINATION ops_nn/bin
@@ -181,12 +182,12 @@ install(FILES
     DESTINATION ${BUILT_IN_PATH}/op_kernel/config/ascend910b
 )
 
-set(GENERATE_FILELIST_SCRIPT ${CMAKE_SOURCE_DIR}/package/package.py)
+set(GENERATE_FILELIST_SCRIPT ${CMAKE_SOURCE_DIR}/scripts/package/package.py)
 set(CSV_OUTPUT ${CMAKE_SOURCE_DIR}/build/delivery/filelist.csv)
 message(STATUS "${GENERATE_FILELIST_SCRIPT}")
 message(STATUS "${ARCH}")
 execute_process(
-    COMMAND python3 ${CMAKE_SOURCE_DIR}/package/package.py --pkg_name ops_nn --os_arch linux.${ARCH}
+    COMMAND python3 ${CMAKE_SOURCE_DIR}/scripts/package/package.py --pkg_name ops_nn --os_arch linux.${ARCH}
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     OUTPUT_VARIABLE result
     ERROR_VARIABLE error
@@ -232,7 +233,7 @@ set(CPACK_CMAKE_CURRENT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 # set(CPACK_COMPONENTS_ALL runtime documentation)
 set(CPACK_SET_DESTDIR ON)
 set(CPACK_GENERATOR External)
-set(CPACK_EXTERNAL_PACKAGE_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/package_makeself.cmake")
+set(CPACK_EXTERNAL_PACKAGE_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/makeself_built_in.cmake")
 set(CPACK_EXTERNAL_ENABLE_STAGING true)
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}")
 

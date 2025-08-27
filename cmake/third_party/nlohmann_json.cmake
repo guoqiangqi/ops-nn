@@ -13,15 +13,9 @@ if (JSON_INCLUDE)
   return()
 endif()
 
-set(_json_url "")
-if(CANN_PKG_SERVER)
-  set(_json_url "${CANN_PKG_SERVER}/libs/json/v3.6.1/include.zip")
-endif()
-
 ExternalProject_Add(nlohmann_json
-  URL                         ${_json_url}
-                              https://github.com/nlohmann/json/releases/download/v3.6.1/include.zip
-  URL_MD5                     0dc903888211db3a0f170304cd9f3a89
+  URL                         https://gitcode.com/cann-src-third-party/json/releases/download/v3.11.3/include.zip
+  URL_MD5                     e2f46211f4cf5285412a63e8164d4ba6
   DOWNLOAD_DIR                download/nlohmann_json
   PREFIX                      third_party
   TLS_VERIFY                  OFF
@@ -33,7 +27,7 @@ ExternalProject_Add(nlohmann_json
 
 ExternalProject_Get_Property(nlohmann_json SOURCE_DIR)
 
-set(JSON_INCLUDE ${SOURCE_DIR})
+set(JSON_INCLUDE ${SOURCE_DIR}/include)
 
 add_library(json INTERFACE IMPORTED)
 set_target_properties(json PROPERTIES

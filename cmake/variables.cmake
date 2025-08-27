@@ -50,13 +50,13 @@ if(NOT DEFINED ASCEND_COMPUTE_UNIT)
 endif()
 
 # src path
-get_filename_component(OPS_NN_DIR                 "${CMAKE_CURRENT_SOURCE_DIR}"             REALPATH)
-get_filename_component(OPS_NN_CMAKE_DIR           "${OPS_NN_DIR}/cmake"                     REALPATH)
-get_filename_component(OPS_NN_COMMON_INC          "${OPS_NN_DIR}/common/include"            REALPATH)
-get_filename_component(OPS_NN_OP_COMMON_INC       "${OPS_NN_COMMON_INC}/op_common"          REALPATH)
-get_filename_component(OPS_NN_UTILS_KERNEL_INC    "${OPS_NN_COMMON_INC}/opapi"              REALPATH)
-get_filename_component(OPS_KERNEL_BINARY_SCRIPT   "${OPS_NN_DIR}/kernel/binary_script"      REALPATH)
-get_filename_component(OPS_KERNEL_BINARY_CONFIG   "${OPS_NN_DIR}/kernel/binary_config"      REALPATH)
+get_filename_component(OPS_NN_DIR                 "${CMAKE_CURRENT_SOURCE_DIR}"                 REALPATH)
+get_filename_component(OPS_NN_CMAKE_DIR           "${OPS_NN_DIR}/cmake"                         REALPATH)
+get_filename_component(OPS_NN_COMMON_INC          "${OPS_NN_DIR}/common/include"                REALPATH)
+get_filename_component(OPS_NN_OP_COMMON_INC       "${OPS_NN_COMMON_INC}/op_common"              REALPATH)
+get_filename_component(OPS_NN_UTILS_KERNEL_INC    "${OPS_NN_COMMON_INC}/opapi"                  REALPATH)
+get_filename_component(OPS_KERNEL_BINARY_SCRIPT   "${OPS_NN_DIR}/scripts/kernel/binary_script"  REALPATH)
+get_filename_component(OPS_KERNEL_BINARY_CONFIG   "${OPS_NN_DIR}/scripts/kernel/binary_config"  REALPATH)
 
 # install path
 if(ENABLE_CUSTOM)

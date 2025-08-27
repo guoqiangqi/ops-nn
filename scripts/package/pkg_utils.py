@@ -21,9 +21,8 @@ import comm_log
 
 COMM_LOG = comm_log
 
-TOP_DIR = str(Path(__file__).resolve().parents[1])
-print("TOP_DIR " + TOP_DIR)
-TOP_SOURCE_DIR = TOP_DIR
+TOP_DIR = str(Path(__file__).resolve().parents[2])
+TOP_SOURCE_DIR = os.path.join(TOP_DIR, "scripts")
 
 DELIVERY_PATH = 'build/delivery'
 CONFIG_SCRIPT_PATH = 'package'

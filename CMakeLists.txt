@@ -38,7 +38,7 @@ endif()
 #Cmake Compile配置
 set(CMAKE_CXX_STANDARD 17 CACHE STRING "c++17 is needed for this project")
 include(cmake/dependencies.cmake)
-include(cmake/external/nlohmann_json.cmake)
+include(cmake/third_party/nlohmann_json.cmake)
 include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
@@ -223,7 +223,7 @@ if(ENABLE_CUSTOM)
           )
           add_dependencies(ascendc_bin_${compute_unit}_${op_name} merge_ini_${compute_unit} ascendc_impl_gen)
         endif()
-      endforeach(())
+      endforeach()
     endforeach()
 
     # generate binary_info_config.json
@@ -318,7 +318,7 @@ if(ENABLE_PACKAGE)
   # modify vendor_name in install.sh and upgrade.sh
   add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/scripts/install.sh ${CMAKE_BINARY_DIR}/scripts/upgrade.sh
     COMMAND mkdir -p ${CMAKE_BINARY_DIR}/scripts
-    COMMAND cp -r ${CMAKE_SOURCE_DIR}/cmake/scripts/custom/* ${CMAKE_BINARY_DIR}/scripts/
+    COMMAND cp -r ${CMAKE_SOURCE_DIR}/scripts/custom/* ${CMAKE_BINARY_DIR}/scripts/
     COMMAND sed -i "s/vendor_name=customize/vendor_name=${vendor_name}/g" ${CMAKE_BINARY_DIR}/scripts/*
   )
   add_custom_target(modify_vendor ALL DEPENDS ${CMAKE_BINARY_DIR}/scripts/install.sh ${CMAKE_BINARY_DIR}/scripts/upgrade.sh)
@@ -328,7 +328,7 @@ if(ENABLE_PACKAGE)
 
   # gen version.info
   add_custom_target(gen_version_info ALL
-    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/cmake/util/gen_version_info.sh ${ASCEND_CANN_PACKAGE_PATH} ${CMAKE_CURRENT_BINARY_DIR}
+    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/util/gen_version_info.sh ${ASCEND_CANN_PACKAGE_PATH} ${CMAKE_CURRENT_BINARY_DIR}
   )
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/version.info
     DESTINATION packages/vendors/${vendor_name}/)
@@ -343,7 +343,7 @@ if(ENABLE_PACKAGE)
   set(CPACK_GENERATOR External)
   set(CPACK_CMAKE_GENERATOR "Unix Makefiles")
   set(CPACK_EXTERNAL_ENABLE_STAGING TRUE)
-  set(CPACK_EXTERNAL_PACKAGE_SCRIPT ${CMAKE_SOURCE_DIR}/cmake/makeself.cmake)
+  set(CPACK_EXTERNAL_PACKAGE_SCRIPT ${CMAKE_SOURCE_DIR}/cmake/makeself_custom.cmake)
   set(CPACK_EXTERNAL_BUILT_PACKAGES ${CPACK_PACKAGE_DIRECTORY}/_CPack_Packages/Linux/External/${CPACK_PACKAGE_FILE_NAME}/${CPACK_PACKAGE_FILE_NAME})
   include(CPack)
 endif()

@@ -12,7 +12,7 @@
 opc_task_name="opc_cmd.sh"
 out_task_name="out_cmd.sh"
 current_dir=$(cd $(dirname $0); pwd)
-top_dir=${current_dir}/../..
+top_dir=${current_dir}/../../..
 binary_param_dir=${top_dir}/build/tbe
 impl_src_dir=${binary_param_dir}/ascendc
 binary_config_dir=${binary_param_dir}/config

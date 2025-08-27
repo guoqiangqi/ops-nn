@@ -23,7 +23,6 @@ def strip_script_line(line: str):
 
 def strip_script(src_path: str, dst_path: str):
     """复制并移除脚本中部分内容。"""
-    print("ybh2: " + dst_path)
     with open(dst_path, 'w', encoding='utf-8') as out_file:
         with open(src_path, encoding='utf-8') as in_file:
             for in_line in in_file:
@@ -88,7 +87,6 @@ def copy_and_generate_scripts(top_dir: str, delivery_path: str, package_attr: Di
     common_func_v3_script = os.path.join(
         top_dir, 'package/common_func_v3.inc'
     )
-    print("ybh: " + delivery_path)
     strip_and_chmod_script(common_func_v3_script, delivery_path)
 
     generate_config_inc(delivery_path, package_attr)
