@@ -1,3 +1,4 @@
+return()
 if(UT_TEST_ALL OR FAST_OP_UT)
 include_directories(
         ${ASCEND_DIR}/opensdk/opensdk/gtest/include

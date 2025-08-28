@@ -28,8 +28,8 @@ set(OPS_NN_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 if(NOT ${CMAKE_BUILD_MODE} STREQUAL "FALSE")
   set(COMPILE_OP_MODE ${CMAKE_BUILD_MODE})
 else()
-  if(UT_TEST_ALL OR PROTO_UT OR PASS_UT OR PLUGIN_UT OR ONNX_PLUGIN_UT OR OP_API_UT OR TILING_UT)
-    set(COMPILE_OP_MODE -O0 -g)
+  if(UT_TEST_ALL OR OP_HOST_UT)
+    set(COMPILE_OP_MODE "-O0 -g")
   else()
     set(COMPILE_OP_MODE -O2)
   endif()
@@ -43,8 +43,38 @@ include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
 include(cmake/intf_pub_linux.cmake)
-if(ENABLE_TEST)
+
+if(UT_TEST_ALL OR OP_HOST_UT)
+  # ut common dependencies
   include(cmake/intf_pub_llt_gccnative.cmake)
+  include(cmake/ut.cmake)
+  include(cmake/third_party/gtest.cmake)
+
+  # op host ut
+  if(UT_TEST_ALL OR OP_HOST_UT)
+    set(OP_TILING_MODULE_NAME ${PKG_NAME}_op_tiling_ut)
+    add_optiling_modules(${OP_TILING_MODULE_NAME})
+
+    set(OP_INFERSHAPE_MODULE_NAME ${PKG_NAME}_op_infershape_ut)
+    add_infershape_modules(${OP_INFERSHAPE_MODULE_NAME})
+  endif()
+
+  # op api ut
+  if(UT_TEST_ALL OR OP_API_UT)
+    set(OP_API_MODULE_NAME ${PKG_NAME}_op_api_ut)
+  endif()
+
+  # op graph ut
+  if(UT_TEST_ALL OR OP_GRAPH_UT)
+    set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
+  endif()
+
+  # op kernel ut
+  if(UT_TEST_ALL OR OP_KERNEL_UT)
+    set(OP_KERNEL_MODULE_NAME ${PKG_NAME}_op_kernel_ut)
+  endif()
+
+  add_subdirectory(tests/ut)
 endif()
 
 # 获取算子列表和算子目录列表

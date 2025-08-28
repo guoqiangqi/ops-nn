@@ -15,11 +15,6 @@
 #/
 set(OPTEST_NAME optest_${PKG_NAME})
 
-if(ENABLE_TEST OR BENCHMARK)
-    include(${OPS_DIR}/built-in/tests/ut/fast_op_test/FastOpTest.cmake)
-    add_optest_modules(${OPTEST_NAME})
-endif()
-
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 foreach(SUB_DIR ${CURRENT_DIRS})
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")

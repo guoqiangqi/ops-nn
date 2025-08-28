@@ -16,12 +16,10 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "op_tiling/cube_tiling_runtime.h"
-#include "mat_mul_v3/op_host/op_tiling/matmul_v3_base_tiling.h"
-#include "mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
-#include "../../../op_host/op_tiling/gemm_v2_tiling.h"
-#include "../../../../../built-in/tests/ut/op_tiling_test/test_cube_util.h"
+#include "platform/platform_infos_def.h"
+#include "test_cube_util.h"
 #include "register/op_impl_registry_base.h"
+#include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
 using namespace std;
 using namespace ge;

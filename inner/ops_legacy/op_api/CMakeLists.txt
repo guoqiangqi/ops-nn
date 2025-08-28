@@ -20,6 +20,11 @@ file(GLOB_RECURSE OP_API_FILES "*.cpp")
 
 add_library(opapi SHARED ${OP_API_FILES})
 
+target_compile_definitions(opapi PRIVATE
+    _GLIBCXX_USE_CXX11_ABI=0
+    LOG_CPP
+)
+
 target_include_directories(opapi PRIVATE
     ${OPAPI_INCLUDE}
 )

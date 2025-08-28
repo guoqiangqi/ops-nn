@@ -10,15 +10,11 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include "common/utils/ut_op_common.h"
-#include "experiment_ops.h"
-#include "fusion_ops.h"
-#include "op_proto_test_util.h"
-#include "array_ops.h"
-#include "util/util.h"
+#include "ut_op_common.h"
+#include "infershape_test_util.h"
 #include "runtime/infer_shape_range_context.h"
 #include "kernel_run_context_facker.h"
-
+#include "log/log.h"
 
 namespace ge {
 
@@ -114,7 +110,7 @@ TEST_F(GemmV2, GemmV2_SetOutPutShape_1) {
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  EXPECT_EQ(ge::Shape2String(*output), "[32, 128]");
+  EXPECT_EQ(Ops::Base::ToString(*output), "[32, 128]");
 }
 
 TEST_F(GemmV2, GemmV2_SetOutPutShape_2) {
@@ -138,7 +134,7 @@ TEST_F(GemmV2, GemmV2_SetOutPutShape_2) {
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  EXPECT_EQ(ge::Shape2String(*output), "[256, 64]");
+  EXPECT_EQ(Ops::Base::ToString(*output), "[256, 64]");
 }
 
 TEST_F(GemmV2, GemmV2_SetOutPutShape_3) {
@@ -162,6 +158,6 @@ TEST_F(GemmV2, GemmV2_SetOutPutShape_3) {
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  EXPECT_EQ(ge::Shape2String(*output), "[512, 64]");
+  EXPECT_EQ(Ops::Base::ToString(*output), "[512, 64]");
 }
 }

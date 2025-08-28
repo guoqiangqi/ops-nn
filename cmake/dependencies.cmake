@@ -50,7 +50,7 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OPS_NN_CXX_FLAGS}")
 message(STATUS "compile option:${CMAKE_CXX_FLAGS}")
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-  find_package(alog MODULE REQUIRED)
+  find_package(dlog MODULE REQUIRED)
 endif()
 find_package(securec MODULE)
 find_package(json MODULE)

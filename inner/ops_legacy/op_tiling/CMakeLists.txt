@@ -20,6 +20,11 @@ file(GLOB_RECURSE OP_TILING_FILES "*.cpp")
 
 add_library(optiling SHARED ${OP_TILING_FILES})
 
+target_compile_definitions(optiling PRIVATE
+    _GLIBCXX_USE_CXX11_ABI=0
+    LOG_CPP
+)
+
 target_include_directories(optiling PRIVATE
     ${OP_TILING_INCLUDE}
 )

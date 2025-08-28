@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-#include "gtest/gtest.h"
+#include <gtest/gtest.h>
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 #include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
-#include "error_util.h"
+#include "log/log.h"
 
 namespace {
 class TestMatMulV3InferShape : public testing::Test {
@@ -44,7 +44,7 @@ TEST_F(TestMatMulV3InferShape, Basic) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), "[32, 128]");
+  ASSERT_EQ(Ops::Base::ToString(*output), "[32, 128]");
 }
 
 TEST_F(TestMatMulV3InferShape, BasicWithBias) {
@@ -66,7 +66,7 @@ TEST_F(TestMatMulV3InferShape, BasicWithBias) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), "[32, 128]");
+  ASSERT_EQ(Ops::Base::ToString(*output), "[32, 128]");
 }
 
 TEST_F(TestMatMulV3InferShape, BasicX2Trans) {
@@ -88,7 +88,7 @@ TEST_F(TestMatMulV3InferShape, BasicX2Trans) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), "[32, 128]");
+  ASSERT_EQ(Ops::Base::ToString(*output), "[32, 128]");
 }
 
 TEST_F(TestMatMulV3InferShape, X2OnlyOneDim) {
@@ -111,7 +111,7 @@ TEST_F(TestMatMulV3InferShape, X2OnlyOneDim) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, DynamicShape) {
@@ -132,7 +132,7 @@ TEST_F(TestMatMulV3InferShape, DynamicShape) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), "[-1, 128]");
+  ASSERT_EQ(Ops::Base::ToString(*output), "[-1, 128]");
 }
 
 TEST_F(TestMatMulV3InferShape, DynamicBias) {
@@ -154,7 +154,7 @@ TEST_F(TestMatMulV3InferShape, DynamicBias) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), "[32, 128]");
+  ASSERT_EQ(Ops::Base::ToString(*output), "[32, 128]");
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias01) {
@@ -178,7 +178,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias01) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias02) {
@@ -202,7 +202,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias02) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias03) {
@@ -226,7 +226,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias03) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias04) {
@@ -250,7 +250,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias04) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias05) {
@@ -274,7 +274,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias05) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias06) {
@@ -298,7 +298,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias06) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias07) {
@@ -322,7 +322,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias07) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNum01) {
@@ -345,7 +345,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNum01) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNum02) {
@@ -368,7 +368,7 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNum02) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
 TEST_F(TestMatMulV3InferShape, UnknownDimNum03) {
@@ -391,6 +391,6 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNum03) {
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
   auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-  ASSERT_EQ(ge::Shape2String(*output), ge::Shape2String(expect_output_shape));
+  ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 } // namespace
