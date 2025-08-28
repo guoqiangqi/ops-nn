@@ -117,6 +117,7 @@ target_link_libraries(${OPHOST_NAME}
   exe_graph
   -Wl,--whole-archive
   tiling_api
+  rt2_registry_static
   -Wl,--no-whole-archive
   $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:opbuild_gen_aclnn>
 )
@@ -238,11 +239,13 @@ if(ENABLE_CUSTOM)
       )
 
       foreach(op_category ${OP_CATEGORY_LIST})
-        if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${op_category}/${op_name}/op_host/config/${compute_unit}/${op_name}_binary.json)
+        set(binary_json ${CMAKE_CURRENT_SOURCE_DIR}/${op_category}/${op_name}/op_host/config/${compute_unit}/${op_name}_binary.json)
+        if(EXISTS ${binary_json})
           # binary compile from binary json config
           message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with self config.")
           compile_from_config(TARGET ascendc_bin_${compute_unit}_${op_name}
             OP_NAME ${op_name}
+            BINARY_JSON ${binary_json}
             OPS_INFO_DIR ${ASCEND_AUTOGEN_PATH}
             IMPL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${op_category}/${op_name}/op_kernel
             CONFIG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${op_category}/${op_name}/op_host/config

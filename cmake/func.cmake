@@ -39,7 +39,7 @@ function(add_infer_modules)
     )
     target_compile_definitions(${OPHOST_NAME}_infer_obj
       PRIVATE
-      OP_SUB_MOD_NAME="OP_PROTO"
+      OP_SUBMOD_NAME="OP_PROTO"
       _GLIBCXX_USE_CXX11_ABI=0
       LOG_CPP
       $<$<BOOL:${BUILD_UT}>:ASCEND_OPSPROTO_UT>
@@ -75,7 +75,7 @@ function(add_tiling_modules)
     )
     target_compile_definitions(${OPHOST_NAME}_tiling_obj
       PRIVATE
-      OP_SUB_MOD_NAME="OP_TILING"
+      OP_SUBMOD_NAME="OP_TILING"
       _GLIBCXX_USE_CXX11_ABI=0
       LOG_CPP
       $<$<BOOL:${BUILD_UT}>:ASCEND_OPTILING_UT>
@@ -504,21 +504,15 @@ function(add_cross_compile_target)
 endfunction()
 
 ###################################################################################################
-# convert op_name(Snake) to op_type(Camel)
+# get op_type from *_binary.json
 ###################################################################################################
-function(snake_to_camel OP_NAME OP_TYPE)
-  set(camel_case_str "")
+function(get_op_type_from_binary_json BINARY_JSON OP_TYPE)
+  execute_process(COMMAND grep op_type ${BINARY_JSON} OUTPUT_VARIABLE op_type)
+  string(REGEX REPLACE "\"op_type\"" "" op_type ${op_type})
+  string(REGEX MATCH "\".+\"" op_type ${op_type})
+  string(REGEX REPLACE "\"" "" op_type ${op_type})
 
-  string(REPLACE "_" ";" words "${OP_NAME}")
-  foreach(word ${words})
-    # 移除下划线并把首字母转成大写
-    string(SUBSTRING "${word}" 0 1 first_letter)
-    string(TOUPPER "${first_letter}" first_letter)
-    string(SUBSTRING "${word}" 1 -1 rest_of_word)
-    # 拼接处理后的单词
-    set(camel_case_str "${camel_case_str}${first_letter}${rest_of_word}")
-  endforeach()
-  set(OP_TYPE ${camel_case_str} PARENT_SCOPE)
+  set(OP_TYPE ${op_type} PARENT_SCOPE)
 endfunction()
 
 ###################################################################################################
@@ -581,11 +575,11 @@ endfunction()
 # compile binary from op_host/config binary json files
 ###################################################################################################
 function(compile_from_config)
-  cmake_parse_arguments(CONFCMP "" "TARGET;OP_NAME;OPS_INFO_DIR;IMPL_DIR;CONFIG_DIR;ADP_DIR;OUT_DIR;INSTALL_DIR;COMPUTE_UNIT" "" ${ARGN})
+  cmake_parse_arguments(CONFCMP "" "TARGET;OP_NAME;BINARY_JSON;OPS_INFO_DIR;IMPL_DIR;CONFIG_DIR;ADP_DIR;OUT_DIR;INSTALL_DIR;COMPUTE_UNIT" "" ${ARGN})
   file(MAKE_DIRECTORY ${CONFCMP_OUT_DIR}/src)
   file(MAKE_DIRECTORY ${CONFCMP_OUT_DIR}/bin)
   file(MAKE_DIRECTORY ${CONFCMP_OUT_DIR}/gen)
-  snake_to_camel("${CONFCMP_OP_NAME}" OP_TYPE)
+  get_op_type_from_binary_json("${CONFCMP_BINARY_JSON}" OP_TYPE)
   # add Environment Variable Configurations of python & ccache
   set(_ASCENDC_ENV_VAR)
   list(APPEND _ASCENDC_ENV_VAR export HI_PYTHON=${ASCEND_PYTHON_EXECUTABLE} &&)

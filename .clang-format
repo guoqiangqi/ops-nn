@@ -21,7 +21,7 @@ BreakBeforeBraces:  Custom
 # 大括号换行配置
 BraceWrapping:
     AfterCaseLabel: false
-    AfterClass: true
+    AfterClass: false
     AfterControlStatement: false
     AfterEnum: true
     AfterFunction: true
