@@ -630,7 +630,10 @@ endfunction()
 ###################################################################################################
 function(gen_binary_info_config_json)
   cmake_parse_arguments(GENBIN_INFOCFG "" "TARGET;BIN_DIR;COMPUTE_UNIT" "" ${ARGN})
-
+  if (NOT EXISTS "${GENBIN_INFOCFG_BIN_DIR}/bin/config")
+    message(STATUS "Directory does not exist. Create: ${GENBIN_INFOCFG_BIN_DIR}/bin/config")
+    file(MAKE_DIRECTORY "${GENBIN_INFOCFG_BIN_DIR}/bin/config")
+  endif()
   add_custom_command(OUTPUT ${GENBIN_INFOCFG_BIN_DIR}/bin/config/${GENBIN_INFOCFG_COMPUTE_UNIT}/binary_info_config.json
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/gen_binary_info_config.py
             ${GENBIN_INFOCFG_BIN_DIR}/bin
