@@ -366,8 +366,9 @@ inline static bool CheckNetShape(uint64_t mDim, uint64_t nDim, uint64_t kDim, bo
 
 inline static bool CheckSize(uint64_t mDim, uint64_t nDim)
 {
-    constexpr uint64_t limitSize = 1152UL;
-    return (mDim >= limitSize && nDim >= limitSize);
+    constexpr uint64_t limitSizeM = 1152UL;
+    constexpr uint64_t limitSizeN = 960UL;
+    return (mDim >= limitSizeM && nDim >= limitSizeN);
 }
 
 inline static bool CheckKForNZ(int64_t kDim) {
@@ -521,8 +522,18 @@ static bool IsMiddleSizedShape(int64_t m, int64_t k, int64_t n)
     auto isMiddleSizedDim = [](int64_t dim) -> bool {
         return dim >= 1024 && dim <= 10368; // currently define "middle-sized" dimension interval as [1024, 10368]
     };
-    if (!isMiddleSizedDim(m) || !isMiddleSizedDim(k) || !isMiddleSizedDim(n)) {
+    auto isMMiddleSizedDim = [](int64_t dim) -> bool {
+        return dim >= 1024 && dim <= 18000; // currently define "m-middle-sized" dimension interval as [1024, 18000]
+    };
+    auto isMultiple1280Dim = [](int64_t dim) -> bool { 
+        return dim % 1280 == 0; 
+    };
+    if (!(isMMiddleSizedDim(m) && isMiddleSizedDim(k) && isMiddleSizedDim(n))) {
         OP_LOGD("Not V3 middle-size case, dim value not within range");
+        return false;
+    }
+    if (!(isMiddleSizedDim(m) || (isMultiple1280Dim(k) && isMultiple1280Dim(n)))) {
+        OP_LOGD("Not V3 middle-size case, dim value not within multiple 1280 optimize range");
         return false;
     }
 

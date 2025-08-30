@@ -567,7 +567,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {8192, 3072}, {3072, 1536}, {8192, 1536}, {8192, 3072}, {3072, 1536}, {8192, 1536}, false, 0, 0, 24, 10000000000000000001UL,
-    "24 8192 1536 3072 3072 128 256 3072 128 256 64 16 8 1 1 0 0 0 0 458752 131072 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 64 6 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+    "24 8192 1536 3072 3072 128 256 3072 128 256 64 8 8 1 1 0 0 0 0 458752 131072 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 64 6 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
   },
   {
     "MatMulV3_basic_test_weightNz_N_not_align_16", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true,"offset_x":0,"enable_hf32":0},

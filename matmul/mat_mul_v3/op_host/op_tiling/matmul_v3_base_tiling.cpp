@@ -603,11 +603,12 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
 
 void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
 {
-    OP_LOGI(args_.opName, "Optimize StepKa StepKb for BasicKernel, tilingKey_: %lu", tilingKey_);
     //判决门限
     //1. 需要tiling_key==10000000000000000001UL，表示时BasicKernel场景
     //2. baseM==128或256，baseN==256或128,baseK==64，刚好将L0 cache的利用最大化
-    //3. 要求m,n是256的倍数且大于等于768, k是256的倍数但不能是2的幂次方
+    //3. 要求m,n是256的倍数且大于等于768, k是256的倍数但不能是2的幂次方 或者m=[10368, 18000] && n,k=[1280, 5120]
+    //   或者k=[13788, 19304] && m,n=[1280, 5120]
+    //   或者m=[320000, 380000] && n=[960, 3500] && k=[1280, 3328]
     //4. M*N大于128*256*aicNum
     //5. 暂时适用于24核情况，aicNum == 24，其他核数目未验证
     //6. M,N,K不能为mata值16384或32768
@@ -618,33 +619,41 @@ void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
     constexpr uint64_t MNCheck = 768;
     constexpr uint64_t mataCheck = 16384;
     constexpr uint64_t aicNumCheck = 24;
-
     bool disableMixNd2nz = !IsMixNd2nz(); // 1: disable mix nd2nz 0: enable mix nd2nz
     tilingKey_ = GET_TILINGKEY(disableMixNd2nz, tilingEnable_.tilingEnableSplitCore,
                                 tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti); // tilingKey reverse:  01->10
     bool baseMNKFlag = runInfo_.baseM * runInfo_.baseN == baseMNCheck && runInfo_.baseK == baseKCheck;
     bool alignFlag = args_.mValue % alignCheck == 0 && args_.nValue % alignCheck == 0 && args_.kValue % alignCheck == 0 &&
                     args_.mValue >= MNCheck && args_.nValue >= MNCheck && !IsPowerOfTwo(args_.kValue);
+    bool middleMShapeFlag = args_.mValue >= 10368 && args_.mValue <= 18000 && args_.nValue >= 1280 &&
+                            args_.nValue <= 5120 && args_.kValue >= 1280 && args_.kValue <= 5120; // "middle-m" dimension is [10368, 18000]
+    bool middleKShapeFlag = args_.mValue >= 1280 && args_.mValue <= 5120 && args_.nValue >= 1280 &&
+                            args_.nValue <= 5120 && args_.kValue >= 13788 && args_.kValue <= 19304; // "middle-k" dimension is [13788, 19304]
+    bool BigMShapeFlag = args_.mValue >= 320000 && args_.mValue <= 380000 && args_.nValue >= 960 &&
+                         args_.nValue <= 3500 && args_.kValue >= 1280 && args_.kValue <= 3328; // "big-m" dimension is [320000, 380000]
     bool globalMNFlag = args_.mValue * args_.nValue > baseMNCheck * compileInfo_.aicNum;
     bool aicNumCheckFlag = compileInfo_.aicNum == aicNumCheck;
     bool notMataFlag = args_.mValue % mataCheck != 0 && args_.nValue % mataCheck != 0;
     bool dtypeFlag = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
                     (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                     (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
-    if (tilingKey_ == 10000000000000000001UL && baseMNKFlag && alignFlag && globalMNFlag && aicNumCheckFlag && notMataFlag && dtypeFlag) {
+    if (tilingKey_ == 10000000000000000001UL && baseMNKFlag && notMataFlag && dtypeFlag &&
+        (alignFlag || middleMShapeFlag || middleKShapeFlag || BigMShapeFlag) && globalMNFlag && aicNumCheckFlag){
         OP_LOGI(args_.opName, "Fit optimization condition, tilingKey_: %lu", tilingKey_);
         OP_LOGI(args_.opName, "Fit optimization condition, M N K: %lu %lu %lu", args_.mValue, args_.nValue, args_.kValue);
         OP_LOGI(args_.opName, "Fit optimization condition, baseM baseN baseK: %lu %lu %lu", runInfo_.baseM, runInfo_.baseN, runInfo_.baseK);
         constexpr uint64_t oriStepKValue = 8;
         constexpr uint64_t optStepKValue = 4;
         if(runInfo_.stepKa == oriStepKValue) {
+            runInfo_.depthA1 = runInfo_.depthA1 / runInfo_.stepKa * optStepKValue;
             runInfo_.stepKa = optStepKValue;
         }
         if(runInfo_.stepKb == oriStepKValue) {
+            runInfo_.depthB1 = runInfo_.depthB1 / runInfo_.stepKb * optStepKValue;
             runInfo_.stepKb = optStepKValue;
         }
-        OP_LOGI(args_.opName, "stepKa: %lu", runInfo_.stepKa);
-        OP_LOGI(args_.opName, "stepKb: %lu", runInfo_.stepKb);
+        OP_LOGI(args_.opName, "stepKa: %lu, stepKb: %lu, depthA1: %lu, depthB1: %lu", 
+        runInfo_.stepKa, runInfo_.stepKb, runInfo_.depthA1, runInfo_.depthB1);
     }
     else {
         OP_LOGI(args_.opName, "Doesn't fit optimization condition, tilingKey_: %lu", tilingKey_);
