@@ -243,8 +243,10 @@ protected:
         tilingData.mTailCnt = runInfo_.tailInfo.mCnt;
         tilingData.nTailCnt = runInfo_.tailInfo.nCnt;
         tilingData.kTailCnt = runInfo_.tailInfo.kCnt;
-        tilingData.mBaseTailCnt = runInfo_.tailInfo.mBaseTailCnt;
-        tilingData.nBaseTailCnt = runInfo_.tailInfo.nBaseTailCnt;
+        tilingData.mBaseTailSplitCnt = runInfo_.mBaseTailSplitCnt;
+        tilingData.nBaseTailSplitCnt = runInfo_.nBaseTailSplitCnt;
+        tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
+        tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         tilingData.isHf32 = args_.isHf32;
         tilingData.tCubeTiling.BatchNum = runInfo_.bmmRunInfo.iterBatch;
         return ret;
@@ -300,6 +302,10 @@ protected:
         tilingData.isHf32 = args_.isHf32;
         tilingData.l1BufferNum = runInfo_.l1BufferNum;
         tilingData.l0cDB = static_cast<int32_t>(runInfo_.dbL0C);
+        tilingData.mBaseTailSplitCnt = runInfo_.mBaseTailSplitCnt;
+        tilingData.nBaseTailSplitCnt = runInfo_.nBaseTailSplitCnt;
+        tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
+        tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         return ge::GRAPH_SUCCESS;
     };
 

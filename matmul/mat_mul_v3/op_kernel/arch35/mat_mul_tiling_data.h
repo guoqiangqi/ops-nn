@@ -33,11 +33,20 @@ constexpr uint64_t TILINGDATA_SPLIT_NUM = 2;
 #pragma pack(push, 8)
 struct MatMulV3TilingData {
     TCubeTiling tCubeTiling;
+    // aswt滑窗最后一轮m或n方向的切分次数
     uint32_t mTailCnt = 0;
     uint32_t nTailCnt = 0;
+    // streamk 根据核数计算的k方向切分次数
     uint32_t kTailCnt = 0;
-    uint32_t mBaseTailCnt = 0;
-    uint32_t nBaseTailCnt = 0;
+    // 负载均衡时，若一边需要均衡，则对应尾块均衡合并后的块数
+    // -----------------------------------N=4673------------------------------------
+    // -------------------------------------------nTailMain=240--nBaseTailSplitCnt=8
+    // --------------------------------------------|-v------nBaseTail=1857----------
+    // |256|256|256|256|256|256|256|256|256|256|256|240|240|240|240|240|240|240|177| 
+    uint32_t mBaseTailSplitCnt = 1;
+    uint32_t nBaseTailSplitCnt = 1;
+    uint32_t mTailMain = 0;
+    uint32_t nTailMain = 0;
     uint32_t isHf32 = 0;
 };
 #pragma pack(pop)
@@ -87,6 +96,10 @@ struct MatMulV3BasicTilingData {
     uint32_t baseK = 0;
     uint32_t mTailCnt = 0;
     uint32_t nTailCnt = 0;
+    uint32_t mBaseTailSplitCnt = 1;
+    uint32_t nBaseTailSplitCnt = 1;
+    uint32_t mTailMain = 1;
+    uint32_t nTailMain = 1;
     uint32_t isHf32 = 0;
     uint32_t l1BufferNum = 0;
     uint32_t l0cDB = 1; // 默认不开db为1

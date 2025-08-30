@@ -102,8 +102,8 @@ struct MatMulV3TailInfo {
     uint64_t mCnt = 1UL;
     uint64_t nCnt = 1UL;
     uint64_t kCnt = 1UL;
-    uint64_t mBaseTailCnt = 1UL;
-    uint64_t nBaseTailCnt = 1UL;
+    uint64_t mTailMain = 0UL;
+    uint64_t nTailMain = 0UL;
 };
 
 struct MatMulV3RunInfo {
@@ -125,6 +125,8 @@ struct MatMulV3RunInfo {
     uint64_t iterBatchL1 = 1UL;
     uint64_t iterBatchL0 = 1UL;
     uint64_t l1BufferNum = 2UL;
+    uint64_t mBaseTailSplitCnt = 1UL;
+    uint64_t nBaseTailSplitCnt = 1UL;
     MatMulV3TailInfo tailInfo;
     BatchMatMulV3RunInfo bmmRunInfo;
 };

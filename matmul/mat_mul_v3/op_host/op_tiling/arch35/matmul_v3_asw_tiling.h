@@ -49,8 +49,7 @@ private:
     void FormulateBasicBlock();
     void CalcTailBasicBlock();
     void OptimizeEdgeBasicBlock();
-    uint64_t GetOuterAxisTailCnt(const uint64_t x, const uint64_t y, const uint64_t baseX,
-                                 const uint64_t baseY, const uint64_t aicNum) const;
+    void GetOuterAxisTailCnt(const bool nLoadBalance, uint64_t& baseTailSplitCnt, uint64_t& tailMain);
 };
 } // namespace matmul_v3
 } // namespace optiling
