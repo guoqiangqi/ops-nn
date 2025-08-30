@@ -19,6 +19,7 @@ ApplyCamePart1,apply_came_part1.json,16
 AdaptiveAvgPool3dGrad,adaptive_avg_pool3d_grad.json,6
 Adds,adds.json,6
 AddLora,add_lora.json,6
+AddExample,add_example.json,6
 Aipp,aipp.json,6
 AdamApplyOne,adam_apply_one.json,39
 AdamApplyOneWithDecayAssign,adam_apply_one_with_decay_assign.json,6
