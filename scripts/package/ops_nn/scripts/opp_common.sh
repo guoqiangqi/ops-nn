@@ -1,18 +1,12 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2024. All rights reserved.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
 
@@ -65,7 +59,7 @@ createOpapiLatestSoftlink() {
         #CHANGED
         targetPkg=ops_nn
     fi
- 
+
     osName=""
     if [ -f "$1/$targetPkg/scene.info" ]; then
         . $1/$targetPkg/scene.info
@@ -76,7 +70,7 @@ createOpapiLatestSoftlink() {
     opapi_include_level2_path="${opapi_include_level1_path}/level2"
     if [ ! -d  ${opapi_lib_path} ] || [ ! -d  ${opapi_include_level1_path} ] || [ ! -d  ${opapi_include_level2_path} ]; then
         return 3
-    fi    
+    fi
     if [ -d $(dirname $1)/latest/${architectureDir}/lib64 ]; then
         for file_so in $(ls -1 $1/${architectureDir}/lib64 | grep -E "libaclnn_|libopapi.so")
         do
@@ -88,7 +82,7 @@ createOpapiLatestSoftlink() {
             createrelativelysoftlink ${latest_arch_lib64_src_path} ${latest_arch_lib64_dst_path}
         done
     fi
-    
+
 
     # second the headfiles with 1 and 2 level
     if [ -d $1/${architectureDir}/include/aclnnop ]; then
@@ -103,10 +97,10 @@ createOpapiLatestSoftlink() {
         done
 
     fi
-    
+
     if [ -d $1/${architectureDir}/include/aclnnop/level2 ]; then
         for file_level2 in $(ls -1 -F ${opapi_include_level2_path} | grep -v [/$] | sed 's/\*$//')
-        do  
+        do
             latest_arch_include_src_path="${opapi_include_level2_path}/${file_level2}"
             latest_arch_include_dst_path="$(dirname $1)/latest/${architectureDir}/include/aclnnop/level2/${file_level2}"
             if [ -f $latest_arch_include_dst_path ] || [ -L $latest_arch_include_dst_path ]; then
@@ -129,7 +123,7 @@ createOpapiSoftlink() {
 
     if [ ! -d  ${opapi_lib_path} ] || [ ! -d  ${opapi_include_level1_path} ] || [ ! -d  ${opapi_include_level2_path} ]; then
         return 3
-    fi    
+    fi
     # first the libopapi.so
     if [ -d $1/${architectureDir}/lib64 ]; then
         for file_so in $(ls -1  ${opapi_lib_path} | grep "so"$)
@@ -142,7 +136,7 @@ createOpapiSoftlink() {
             createrelativelysoftlink ${arch_lib64_src_path} ${arch_lib64_dst_path}
         done
     fi
-    
+
     if [ -d $1/opp/lib64 ]; then
         for file_so in $(ls -1 $1/${architectureDir}/lib64 | grep -E "libaclnn_|libopapi.so")
         do
@@ -165,7 +159,7 @@ createOpapiSoftlink() {
                 rm -fr "$arch_include_dst_path"
             fi
             createrelativelysoftlink ${arch_include_src_path} ${arch_include_dst_path}
-    
+
             opp_include_src_path="${arch_include_dst_path}"
             opp_include_dst_path="$1/opp/include/aclnnop/${file_level1}"
             if [ -f $opp_include_dst_path ] || [ -L $opp_include_dst_path ]; then
@@ -174,17 +168,17 @@ createOpapiSoftlink() {
             createrelativelysoftlink ${opp_include_src_path} ${opp_include_dst_path}
         done
     fi
-    
+
     if [ -d $1/${architectureDir}/include/aclnnop/level2 ]; then
         for file_level2 in $(ls -1 -F ${opapi_include_level2_path} | grep -v [/$] | sed 's/\*$//')
-        do  
+        do
             arch_include_src_path="${opapi_include_level2_path}/${file_level2}"
             arch_include_dst_path="$1/${architectureDir}/include/aclnnop/level2/${file_level2}"
             if [ -f $arch_include_dst_path ] || [ -L $arch_include_dst_path ]; then
                 rm -fr "$arch_include_dst_path"
             fi
             createrelativelysoftlink ${arch_include_src_path} ${arch_include_dst_path}
-    
+
             opp_include_src_path="${arch_include_dst_path}"
             opp_include_dst_path="$1/opp/include/aclnnop/level2/${file_level2}"
             if [ -f $opp_include_dst_path ] || [ -L $opp_include_dst_path ]; then
@@ -219,12 +213,12 @@ latestSoftlinksRemove() {
 
     if [ -d $(dirname $targetdir)/latest/${architectureDir}/lib64 ]; then
         for file_so in $(ls -l "$(dirname $targetdir)/latest/${architectureDir}/lib64/"  | grep -E "libaclnn_|libopapi.so")
-        do         
+        do
             latest_arch_lib64_path="$(dirname $targetdir)/latest/${architectureDir}/lib64/${file_so}"
             removeopapisoftlink ${latest_arch_lib64_path}
         done
     fi
-    
+
     # second the headfiles with 1 and 2 level
     if [ -d $(dirname $targetdir)/latest/${architectureDir}/include/aclnnop ]; then
         for file_level1 in $(ls -1 -F ${opapi_include_level1_path} | grep -v [/$] | sed 's/\*$//')
@@ -262,15 +256,15 @@ softlinksRemove() {
             removeopapisoftlink ${arch_lib64_path}
         done
     fi
-    
+
     if [ -d $targetdir/opp/lib64 ]; then
         for file_so in $(ls -l $targetdir/opp/lib64 | grep -E "libaclnn_|libopapi.so")
-        do 
+        do
             opp_lib64_path="$targetdir/opp/lib64/${file_so}"
             removeopapisoftlink ${opp_lib64_path}
         done
     fi
-    
+
     # second the headfiles with 1 and 2 level
     if [ -d $targetdir/${architectureDir}/include/aclnnop ]; then
         for file_level1 in $(ls -1 -F ${opapi_include_level1_path} | grep -v [/$] | sed 's/\*$//')
@@ -285,7 +279,7 @@ softlinksRemove() {
 
     if [ -d $targetdir/${architectureDir}/include/aclnnop/level2 ]; then
         for file_level2 in $(ls -1 -F ${opapi_include_level2_path} | grep -v [/$] | sed 's/\*$//')
-        do  
+        do
             arch_include_path="$targetdir/${architectureDir}/include/aclnnop/level2/${file_level2}"
             removeopapisoftlink ${arch_include_path}
 

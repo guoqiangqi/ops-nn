@@ -1,16 +1,16 @@
-# Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
-# This File is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
-# Please refer to the Licence for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ============================================================================
+# ----------------------------------------------------------------------------
 if(TARGET intf_llt_pub)
   message(STATUS "intf_llt_pub has been found, no need add library")
   return()
 endif()
-
 add_library(intf_llt_pub INTERFACE)
 target_include_directories(intf_llt_pub INTERFACE
   ${GTEST_INCLUDE}
@@ -37,6 +37,10 @@ target_link_libraries(intf_llt_pub INTERFACE
   pthread
 )
 
+if(TARGET intf_llt_pub_asan)
+  message(STATUS "intf_llt_pub_asan has been found, no need add library")
+  return()
+endif()
 add_library(intf_llt_pub_asan INTERFACE)
 target_include_directories(intf_llt_pub_asan INTERFACE
   ${GTEST_INCLUDE}
@@ -53,18 +57,22 @@ target_compile_options(intf_llt_pub_asan INTERFACE
   -ftest-coverage
   -w
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++11>
-  $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
+  $<$<BOOL:${ENABLE_ASAN}>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
   -fPIC
 )
 target_link_options(intf_llt_pub_asan INTERFACE
   -fprofile-arcs -ftest-coverage
-  $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address>
+  $<$<BOOL:${ENABLE_ASAN}>:-fsanitize=address>
 )
 target_link_libraries(intf_llt_pub_asan INTERFACE
   gcov
   pthread
 )
 
+if(TARGET intf_llt_pub_asan_cxx14)
+  message(STATUS "intf_llt_pub_asan_cxx14 has been found, no need add library")
+  return()
+endif()
 add_library(intf_llt_pub_asan_cxx14 INTERFACE)
 target_include_directories(intf_llt_pub_asan_cxx14 INTERFACE
   ${GTEST_INCLUDE}
@@ -81,18 +89,22 @@ target_compile_options(intf_llt_pub_asan_cxx14 INTERFACE
   -ftest-coverage
   -w
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++14>
-  $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
+  $<$<BOOL:${ENABLE_ASAN}>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
   -fPIC
 )
 target_link_options(intf_llt_pub_asan_cxx14 INTERFACE
   -fprofile-arcs -ftest-coverage
-  $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address>
+  $<$<BOOL:${ENABLE_ASAN}>:-fsanitize=address>
 )
 target_link_libraries(intf_llt_pub_asan_cxx14 INTERFACE
   gcov
   pthread
 )
 
+if(TARGET intf_llt_pub_asan_cxx17)
+  message(STATUS "intf_llt_pub_asan_cxx17 has been found, no need add library")
+  return()
+endif()
 add_library(intf_llt_pub_asan_cxx17 INTERFACE)
 target_include_directories(intf_llt_pub_asan_cxx17 INTERFACE
   ${GTEST_INCLUDE}
@@ -109,12 +121,12 @@ target_compile_options(intf_llt_pub_asan_cxx17 INTERFACE
   -ftest-coverage
   -w
   $<$<COMPILE_LANGUAGE:CXX>:-std=c++17>
-  $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
+  $<$<BOOL:${ENABLE_ASAN}>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
   -fPIC
 )
 target_link_options(intf_llt_pub_asan_cxx17 INTERFACE
   -fprofile-arcs -ftest-coverage
-  $<$<STREQUAL:${ENABLE_ASAN},true>:-fsanitize=address>
+  $<$<BOOL:${ENABLE_ASAN}>:-fsanitize=address>
 )
 target_link_libraries(intf_llt_pub_asan_cxx17 INTERFACE
   gcov

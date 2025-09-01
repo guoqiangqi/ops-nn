@@ -26,6 +26,8 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         $<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>
     )
 
+    add_dependencies(${OP_HOST_UT_EXE} json)
+
     target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE
         _GLIBCXX_USE_CXX11_ABI=0
         LOG_CPP
@@ -70,30 +72,30 @@ if(UT_TEST_ALL OR OP_HOST_UT)
             message(FATAL_ERROR "Can not found optiling so!")
             return()
         endif()
-        if(${ENABLE_ASAN} STREQUAL "true")
+        if(${ENABLE_ASAN} STREQUAL "TRUE")
             add_custom_command(
                 TARGET ${OP_HOST_UT_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E env LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
-                LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 ./${OP_HOST_UT_EXE}
+                COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
+                LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 && ./${OP_HOST_UT_EXE}
                 COMMENT "Run ops op_host utest with asan"
             )
         else()
             add_custom_command(
                 TARGET ${OP_HOST_UT_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E env LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} ./${OP_HOST_UT_EXE}
+                COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} && ./${OP_HOST_UT_EXE}
                 COMMENT "Run ops op_host utest"
             )
         endif()
     endif()
 
-    if(${VALGRIND} STREQUAL "true")
+    if(${ENABLE_VALGRIND} STREQUAL "TRUE")
         if(NOT LIB_OP_TILING_SO_PATH)
             message(FATAL_ERROR "Can not found optiling so!")
             return()
         endif()
         add_custom_command(
             TARGET ${OP_HOST_UT_EXE} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E env LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
+            COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
             valgrind --undef-value-errors=no --leak-check=full ./${OP_HOST_UT_EXE}
             COMMENT "Run ops op_host utest by valgrind"
         )

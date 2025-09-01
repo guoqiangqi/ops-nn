@@ -15,12 +15,14 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
 
     # add op tiling ut common obj
     add_library(${OP_TILING_MODULE_NAME}_common_obj OBJECT)
+    add_dependencies(${OP_TILING_MODULE_NAME}_common_obj json)
 
     # add op tiling ut test cases obj
     add_library(${OP_TILING_MODULE_NAME}_cases_obj OBJECT)
+    add_dependencies(${OP_TILING_MODULE_NAME}_cases_obj json)
     target_include_directories(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
         ${UT_COMMON_INC}
-        ${JSON_INCLUDE_DIR}
+        ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
         ${ASCEND_DIR}/include
@@ -31,7 +33,6 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
     )
     target_link_libraries(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-        json
         gtest
     )
 
@@ -52,9 +53,10 @@ function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
 
     # add op tiling ut test cases obj
     add_library(${OP_INFERSHAPE_MODULE_NAME}_cases_obj OBJECT)
+    add_dependencies(${OP_INFERSHAPE_MODULE_NAME}_cases_obj json)
     target_include_directories(${OP_INFERSHAPE_MODULE_NAME}_cases_obj PRIVATE
         ${UT_COMMON_INC}
-        ${JSON_INCLUDE_DIR}
+        ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
         ${ASCEND_DIR}/include
@@ -65,7 +67,6 @@ function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
     )
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_cases_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-        json
         metadef
         graph
         gtest

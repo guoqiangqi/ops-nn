@@ -1,5 +1,13 @@
 #!/bin/bash
-# Copyright (c) Huawei Technologies Co., Ltd. 2010-2018. All rights reserved.
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
 _CURR_OPERATE_USER="$(id -nu 2> /dev/null)"
 _CURR_OPERATE_GROUP="$(id -ng 2> /dev/null)"
@@ -187,7 +195,7 @@ updatefeatureandchipinfo() {
     else
         echo "${_key_val}=${_val}" > "${_target_install_dir}"
     fi
- 
+
     chmod 644 "${_target_install_dir}" 2> /dev/null
     if [ "$(id -u)" != "0" ]; then
         chmod 600 "${_target_install_dir}" 2> /dev/null
@@ -408,7 +416,7 @@ copy_custom_data(){
                 mkdir ${src_path}/../temp_opp
                 cp -rfL ${src_path}/opp/vendors ${src_path}/../temp_opp
             fi
-        fi 
+        fi
     fi
 }
 
@@ -739,8 +747,52 @@ if [ "$platform_data" = "$(arch)" ]; then
     logwitherrorlevel "$?" "warn" "[WARNING]: Change ops installed user or group failed. \
     That may cause some compatibility issues for old version envrionment."
 fi
-cd - > /dev/null
 
+# create ops_nn library symbolic link in latest
+opapi_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libopapi_nn.so
+opgraph_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libopgraph_nn.so
+ophost_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libophost_nn.so
+common_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libcommon_nn.so
+opapi_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopapi_nn.so
+opgraph_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopgraph_nn.so
+ophost_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libophost_nn.so
+common_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libcommon_nn.so
+
+ops_nn_lib_files=("opapi_nn" "opgraph_nn" "ophost_nn" "common_nn")
+for lib_name in "${ops_nn_lib_files[@]}"
+do
+    src_path="${lib_name}_lib_src_path"
+    dst_path="${lib_name}_lib_dst_path"
+    lib_relative_path=$(realpath --relative-to="${!dst_path%/*}" "${!src_path}")
+
+    chmod u+w "${!dst_path}"  2> /dev/null
+    logandprint "[INFO]: Creating soft link from ("${!src_path}") to ("${!dst_path}")."
+    createsoftlink "${lib_relative_path}" "${!dst_path}"
+    logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${!dst_path}" failed. \
+    That may cause some issues for ops_nn "${lib_name}"."
+done
+
+# create ops_nn aclnn_kernels include symbolic link in latest
+aclnn_kernels_src_dir=${version_install_dir}/${opp_platform_dir}/${platform_data}-linux/include/aclnn_kernels
+aclnn_kernels_dst_dir=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/include/aclnn_kernels
+lib_relative_path=$(realpath --relative-to="${aclnn_kernels_dst_dir%/*}" "${aclnn_kernels_src_dir}")
+
+logandprint "[INFO]: Creating soft link from ("$aclnn_kernels_src_dir") to ("${aclnn_kernels_dst_dir}")."
+createsoftlink "${lib_relative_path}" "${aclnn_kernels_dst_dir}"
+logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${aclnn_kernels_dst_dir}" failed. That may cause some issues for ops_nn aclnn."
+chmod -R "${_BUILTIN_PERM}" "${aclnn_kernels_dst_dir}" 2> /dev/null
+
+# create opp symbolic link in latest
+opp_latest_src_dir=${version_install_dir}/opp
+opp_latest_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp
+opp_relative_path=$(realpath --relative-to="${opp_latest_dst_dir%/*}" "${opp_latest_src_dir}")
+
+logandprint "[INFO]: Creating soft link from ("$opp_latest_src_dir") to ("${opp_latest_dst_dir}")."
+createsoftlink "${opp_relative_path}" "${opp_latest_dst_dir}"
+logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${opp_latest_dst_dir}" failed. That may cause some issues for ops_nn."
+chmod -R "${_BUILTIN_PERM}" "${opp_latest_dst_dir}" 2> /dev/null
+
+cd - > /dev/null
 
 # change installed folder's permission except aicpu
 subdirs=$(ls "${install_version_dir}/${opp_platform_dir}" 2> /dev/null)

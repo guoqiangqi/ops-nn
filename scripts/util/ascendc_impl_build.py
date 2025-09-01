@@ -328,9 +328,9 @@ class AdpBuilder(opdesc_parser.OpDesc):
         if os.environ.get('BUILD_BUILTIN_OPP') != '1' and impl_path != "":
             if self.op_file.endswith("_apt"):
                 op_dir = self.op_file.replace("_apt", "")
-                src_file = os.path.join(impl_path, op_dir, "op_kernel", self.op_file + ".cpp")
+                src_file = os.path.join(impl_path, op_dir, self.op_file + ".cpp")
             else:
-                src_file = os.path.join(impl_path, self.op_file, "op_kernel", self.op_file + ".cpp")
+                src_file = os.path.join(impl_path, self.op_file, self.op_file + ".cpp")
             if not os.path.exists(src_file):
                 print(f"[ERROR]: operator: {self.op_file} source file: {src_file} does not found, please check.")
                 return

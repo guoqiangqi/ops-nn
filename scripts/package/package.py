@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
-# Purpose: support to repack standardized named packages (.run/.tar.gz/.rar)
-# Copyright Huawei Technologies Co., Ltd. 2020-2023. All rights reserved.
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
 from argparse import Namespace
@@ -53,7 +58,7 @@ SUPPORT_TYPE_LIST = ['repack', ]
 
 class TimeRecord:
     """时间戳记录。
-    
+
     记录打包各阶段时间戳。"""
 
     def __init__(self):
@@ -1119,6 +1124,7 @@ def main(product_name='',
     except FilelistError as ex:
         COMM_LOG.cilog_error(THIS_FILE_NAME, 'check filelist error! %s', str(ex))
         print(str(ex))
+        return FAIL
 
     copy_and_generate_scripts(pkg_utils.TOP_SOURCE_DIR, delivery_dir, xmlconfig.package_attr)
 

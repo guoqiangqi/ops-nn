@@ -1,24 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-#**************************************************************
-#
-#          版权所有 (C), 2001-2011,华为技术有限公司
-#
-#**************************************************************
-#文件名    : ci_log.py
-#版本号    : 初稿
-#作者      : w00184875
-#生成日期  : 2012年7月25日
-#功能描述  : 持续集成LOG模块
-#使用方法  : import ci_log as cilog
-#            cilog.method
-#输入参数  : 参数1:41位change-id
-#          : 参数2: 组件名称
-#返回值    : 0:提交都通过；1:提交未都通过
-#修改历史  :
-#1.日期    : 2012年7月25日
-#  作者    : w00184875
-#  修改内容: 创建文件
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
 import time
 import inspect

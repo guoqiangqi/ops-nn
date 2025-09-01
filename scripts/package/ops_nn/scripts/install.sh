@@ -1,5 +1,13 @@
 #!/bin/bash
-# Copyright (c) Huawei Technologies Co., Ltd. 2010-2018. All rights reserved.
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
 _CURR_OPERATE_USER="$(id -nu 2> /dev/null)"
 _CURR_OPERATE_GROUP="$(id -ng 2> /dev/null)"
@@ -68,7 +76,7 @@ FILE_REMOVE_FAILED_DES="Failed to remove file."
 UNAME_NOT_EXIST="0x0091"
 UNAME_NOT_EXIST_DES="Username not exists."
 OPP_COMPATIBILITY_CEHCK_ERR="0x0092"
-OPP_COMPATIBILITY_CEHCK_ERR_DES="Opp compatibility check error."
+OPP_COMPATIBILITY_CEHCK_ERR_DES="OpsNN compatibility check error."
 PERM_DENIED="0x0093"
 PERM_DENIED_DES="Permission denied."
 
@@ -128,7 +136,7 @@ checkemtpyuser() {
     _ugroup_value="$3"
     if [ "${_uname_value}" != "" ] || [ "${_ugroup_value}" != "" ]; then
         logandprint "[ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Operation of \
-${_cmd_type} opp not support specific user name or user group. Please \
+${_cmd_type} opp_nn not support specific user name or user group. Please \
 use [--help] to see the useage."notepadd
         return 1
     fi
@@ -154,7 +162,7 @@ logoperationretstatus() {
 
     _curr_user="${_CURR_OPERATE_USER}"
     _curr_ip="127.0.0.1"
-    _pkg_name="OPP"
+    _pkg_name="OpsNN"
     _cur_date_res=$(getdate)
     echo "Install ${_event_level} ${_curr_user} ${_cur_date_res} ${_curr_ip} \
 ${_pkg_name} ${_ret_status_des} install_type=${_install_type}; \
@@ -308,7 +316,7 @@ precleanbeforeinstall() {
             fi
         done
     fi
-   
+
     if [ "${_files_existed}" = "0" ]; then
         if [ "${is_quiet}" = y ]; then
             logandprint "[WARNING]: Directory has file existed or installed opp \
@@ -478,7 +486,7 @@ getfirstnotexistdir() {
     arr=$(echo ${in_tmp_dir} | tr '/' "\n")
     index=0
     id=-1
-    for i in $arr;do 
+    for i in $arr;do
 	id=$((${id:=-1}+1))
 	eval arr_$id=$i
 	index=$(expr $index + 1)
@@ -530,7 +538,7 @@ matchfullpath() {
         absolute_path=${1}
         return
     fi
-    paths="/"* 
+    paths="/"*
     for i in ${paths}; do
         if [ "${1}" = "${i}" ] && [ "${1%/*}" = "" ]; then
             absolute_path="/${1##*/}"
@@ -987,7 +995,7 @@ repairaicpu(){
         if [ "$is_for_all" = "y" ];then
             num_value_param=555
             chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1 
+            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1
         fi
         if [ $(id -u) -ne 0 ];then
             chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
@@ -1405,7 +1413,7 @@ if [ "$(id -u)" = "0" ] ; then
 fi
 
 # pre-check
-if [ "${iter_i}" -eq 0 ] && [ "x${is_precheck}" = "xy" ]; then 
+if [ "${iter_i}" -eq 0 ] && [ "x${is_precheck}" = "xy" ]; then
     interact_pre_check
     exitlog
     exit 0

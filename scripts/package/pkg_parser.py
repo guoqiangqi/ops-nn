@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright Huawei Technologies Co., Ltd. 2022-2024. All rights reserved.
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
 import copy
@@ -45,6 +51,7 @@ from version_info import (
 )
 
 THIS_FILE_NAME = __file__
+
 
 MACHINE_ENV = '$(MACHINE_ENV)'
 
@@ -1267,7 +1274,6 @@ def parse_file_element(file_ele: ET.Element,
     trans_file_info_func = pipe(
         trans_file_info_to_result,
         expand_asterisk_func,
-        partial(map, partial(query_file_feature, env=env)),
         partial(map, partial(config_hash, env=env)),
         partial(
             map,

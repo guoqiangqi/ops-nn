@@ -61,14 +61,28 @@
         <file value="filelist.csv" copy_type="delivery" src_path="" dst_path=""/>
     </file_info>
     <block_info dependtree="false" dst_path="ops_nn" block_conf_path="ascend">
-        <block name="OppCommon"/>
-        <block name="OppScene"/>
         <block name="EngineeringCommon"/>
         <block name="EngineeringFiles"/>
-        <block name="OppOpKernel"/>
+        <block name="OppScene"/>
+        <block name="OpsNN"/>
+        <block name="OpsNNInc"/>
     </block_info>
-    <dir_info value="ops_nn" install_path="ops" install_type="all">
-        <path value="ops_nn/script" install_mod="550"/>
-        <path value="ops_nn/bin" install_mod="550"/>
+    <dir_info value="ops_nn" install_path="ops_nn" install_type="all">
+        <path value="ops_nn/script" install_mod="555"/>
+        <path value="ops_nn/bin" install_mod="555"/>
+        <path value="ops_nn/lib64" install_mod="555"/>
+        <path value="ops_nn/include" install_mod="555"/>
+        <path value="ops_nn/include/op_api" install_mod="555"/>
+        <path value="ops_nn/include/op_graph" install_mod="555"/>
+    </dir_info>
+    <dir_info value="ops_nn" install_path="" install_type="all">
+        <path value="$(TARGET_ENV)/lib64" install_mod="555"/>
+        <path value="$(TARGET_ENV)/include" install_mod="555"/>
+        <path value="opp/lib64" install_mod="555"/>
+        <path value="opp/built-in/op_api/lib/$(ARCH)" install_mod="555"/>
+        <path value="opp/built-in/op_graph/lib/$(ARCH)" install_mod="555"/>
+        <path value="opp/built-in/op_host/lib/$(ARCH)" install_mod="555"/>
+        <path value="opp/built-in/op_impl/ai_core/tbe/" install_mod="555"/>
+        <path value="opp/vendors" install_mod="555"/>
     </dir_info>
 </config>

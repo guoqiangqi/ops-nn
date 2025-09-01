@@ -11,11 +11,11 @@
     --setenv                        Setting the Environment Variables Required at Run Time
   --uninstall                       Uninstall product with compatible run package which is installed before
     --docker-root=<docker root fs directory>    Specify the path of docker root
-    --install-path=<path>           Uninstall specific opp dir path
+    --install-path=<path>           Uninstall specific opp_nn dir path
   --upgrade                         Upgrade product immediately
     --chip=<chip>                   Specify chip type Ascend Ascend310 Ascend310RC Ascend310-minirc Ascend910 Ascend310P Ascend610 Ascend910B Ascend310B Ascend910_93
     --docker-root=<docker root fs directory>    Specify the path of docker root
-    --install-path=<path>           Upgrade specific opp dir path
+    --install-path=<path>           Upgrade specific opp_nn dir path
     --install-for-all               Install for all user
     --quiet                         Quiet install mode, skip human-computer interactions
     --setenv                        Setting the Environment Variables Required at Run Time

@@ -1,15 +1,24 @@
-# Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
-# This File is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
-# Please refer to the Licence for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ============================================================================
+# ----------------------------------------------------------------------------
+# makeself.cmake - 自定义 makeself 打包脚本
 
-execute_process(COMMAND bash ${CMAKE_CURRENT_LIST_DIR}/../scripts/util/makeself/makeself.sh
-                        --header ${CMAKE_CURRENT_LIST_DIR}/../scripts/util/makeself/makeself-header.sh
-                        --help-header ${CMAKE_CURRENT_LIST_DIR}/help.info
+# 设置 makeself 路径
+set(MAKESELF_EXE ${CPACK_CMAKE_BINARY_DIR}/makeself/makeself.sh)
+set(MAKESELF_HEADER_EXE ${CPACK_CMAKE_BINARY_DIR}/makeself/makeself-header.sh)
+if(NOT MAKESELF_EXE)
+    message(FATAL_ERROR "makeself not found! Install it with: sudo apt install makeself")
+endif()
+
+execute_process(COMMAND bash ${MAKESELF_EXE}
+                        --header ${MAKESELF_HEADER_EXE}
+                        --help-header ./help.info
                         --gzip --complevel 4 --nomd5 --sha256
                         ./ ${CPACK_PACKAGE_FILE_NAME} "version:1.0" ./install.sh
                 WORKING_DIRECTORY ${CPACK_TEMPORARY_DIRECTORY}
@@ -18,13 +27,13 @@ execute_process(COMMAND bash ${CMAKE_CURRENT_LIST_DIR}/../scripts/util/makeself/
 )
 
 if (NOT "${EXEC_RESULT}x" STREQUAL "0x")
-  message(FATAL_ERROR "CPack Command error: ${EXEC_RESULT}\n${EXEC_ERROR}")
+    message(FATAL_ERROR "CPack Command error: ${EXEC_RESULT}\n${EXEC_ERROR}")
 endif()
 
 execute_process(COMMAND cp ${CPACK_EXTERNAL_BUILT_PACKAGES} ${CPACK_PACKAGE_DIRECTORY}/
-        COMMAND echo "Copy ${CPACK_EXTERNAL_BUILT_PACKAGES} to ${CPACK_PACKAGE_DIRECTORY}/"
-        WORKING_DIRECTORY ${CPACK_TEMPORARY_DIRECTORY}
-    )
+    COMMAND echo "Copy ${CPACK_EXTERNAL_BUILT_PACKAGES} to ${CPACK_PACKAGE_DIRECTORY}/"
+    WORKING_DIRECTORY ${CPACK_TEMPORARY_DIRECTORY}
+)
 
 if (NOT "${CPACK_PACKAGE_DIRECTORY}x" STREQUAL "${CPACK_INSTALL_PREFIX}x")
     execute_process(

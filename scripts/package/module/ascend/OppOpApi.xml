@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<block name="OppOpApi" copy_type="delivery" src_path="lib/" dst_path="" install_path="" install_own="$username:$usergroup" install_mod="550" install_type="all" pkg_feature="opp_binary">
+
+    <file_info value="op_api" src_path="lib/host/$(MACHINE_ENV)" dst_path="built-in/op_api/lib/$(MACHINE_ENV)" install_softlink="opp/built-in/op_api/lib/$(MACHINE_ENV)/libopapi_nn.so" install_path="$(TARGET_ENV)/lib64">
+        <file value="libopapi_nn.so" file_type="shared"/>
+    </file_info>
+
+    <file_info value="op_api_kernel_header" copy_type="source" src_path="built-in/op_api/include" dst_path="built-in/op_api/include" install_path="$(TARGET_ENV)/include" install_type="devel" install_mod="550" is_query_feature="true">
+        <file value="aclnn_kernels" entity="true"/>
+    </file_info>
+
+    <file_info value="op_api_header" copy_type="source" src_path="built-in/op_api/include" dst_path="built-in/op_api/include/aclnnop" install_path="$(TARGET_ENV)/include/aclnnop" install_type="devel" install_mod="550" is_query_feature="true">
+        <file value="aclnn_addmm.h" install_softlink="opp/built-in/op_api/include/aclnnop/aclnn_addmm.h"/>
+        <file value="aclnn_mm.h" install_softlink="opp/built-in/op_api/include/aclnnop/aclnn_mm.h"/>
+        <file value="aclnn_matmul.h" install_softlink="opp/built-in/op_api/include/aclnnop/aclnn_matmul.h"/>
+    </file_info>
+
+    <file_info value="op_api_l2_header" copy_type="source" src_path="built-in/op_api/include" dst_path="built-in/op_api/include/aclnnop/level2" install_path="$(TARGET_ENV)/include/aclnnop/level2" install_type="devel" install_mod="550" is_query_feature="true">
+        <file value="aclnn_addmm.h" install_softlink="opp/built-in/op_api/include/aclnnop/level2/aclnn_addmm.h"/>
+        <file value="aclnn_mm.h" install_softlink="opp/built-in/op_api/include/aclnnop/level2/aclnn_mm.h"/>
+        <file value="aclnn_matmul.h" install_softlink="opp/built-in/op_api/include/aclnnop/level2/aclnn_matmul.h"/>
+    </file_info>
+
+    <dir_info value="opapi" install_type="all" feature="comm">
+        <path value="opp/built-in/op_api/" install_mod="750" install_type="devel"/>
+        <path value="opp/built-in/op_api/include" install_mod="750" install_type="devel"/>
+        <path value="opp/built-in/op_api/include/aclnnop" install_mod="750" install_type="devel"/>
+        <path value="opp/built-in/op_api/include/aclnnop/level2" install_mod="750" install_type="devel"/>
+        <path value="opp/built-in/op_api/lib" install_mod="750" install_type="devel"/>
+        <path value="opp/built-in/op_api/lib/$(MACHINE_ENV)" install_mod="750" install_type="devel"/>
+        <path value="$(TARGET_ENV)/include/aclnn_kernels" install_mod="750" install_type="devel"/>
+        <path value="$(TARGET_ENV)/include/aclnnop" install_mod="750" install_type="devel"/>
+        <path value="$(TARGET_ENV)/include/aclnnop/level2" install_mod="750" install_type="devel"/>
+    </dir_info>
+
+</block>

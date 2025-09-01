@@ -9,17 +9,29 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-opc_task_name="opc_cmd.sh"
-out_task_name="out_cmd.sh"
-current_dir=$(cd $(dirname $0); pwd)
-top_dir=${current_dir}/../../..
-binary_param_dir=${top_dir}/build/tbe
-impl_src_dir=${binary_param_dir}/ascendc
-binary_config_dir=${binary_param_dir}/config
-binary_temp_conf_dir=${binary_param_dir}/temp
-if [ ! -d "${binary_config_dir}" ]; then
-    mkdir -p "${binary_config_dir}"
-fi
-if [ ! -d "${binary_temp_conf_dir}" ]; then
-    mkdir -p "${binary_temp_conf_dir}"
-fi
+declare -A SOC_MAP
+SOC_MAP=([Ascend310P]="Ascend310P3"
+          [Ascend310B]="Ascend310B1"
+          [Ascend910]="Ascend910A"
+          [Ascend910B]="Ascend910B1"
+          [Ascend910_93]="Ascend910_9391"
+          [Ascend910_95]="Ascend910_9599"
+)
+
+OPC_TASK_NAME="opc_cmd.sh"
+OUT_TASK_NAME="out_cmd.sh"
+OP_CATEGORY_LIST="activation conv foreach fusedop index loss matmul norm optim pooling quant rnn"
+
+function trans_soc() {
+  local _soc_input=$1
+  local _soc_input_lower=${_soc_input,,}
+  for key in ${!SOC_MAP[*]}; do
+    key_lower=${key,,}
+    if [ "${_soc_input_lower}" == "${key_lower}" ]; then
+      echo ${SOC_MAP[$key]}
+      return
+    fi
+  done
+
+  echo ${_soc_input}
+}

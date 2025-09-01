@@ -1,31 +1,35 @@
-# Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
-# This File is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
-# Please refer to the Licence for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ============================================================================
+# ----------------------------------------------------------------------------
 
 # Ascend mode
-if(DEFINED ENV{ASCEND_CUSTOM_PATH})
-  set(ASCEND_DIR $ENV{ASCEND_CUSTOM_PATH})
+if(DEFINED ENV{ASCEND_HOME_PATH})
+  set(ASCEND_DIR $ENV{ASCEND_HOME_PATH})
 else()
   if ("$ENV{USER}" STREQUAL "root")
-    set(ASCEND_DIR /usr/local/Ascend/latest)
-  else ()
-    set(ASCEND_DIR $ENV{HOME}/Ascend/latest)
+    if(EXISTS /usr/local/Ascend/ascend-toolkit/latest)
+      set(ASCEND_DIR /usr/local/Ascend/ascend-toolkit/latest)
+    else()
+      set(ASCEND_DIR /usr/local/Ascend/latest)
+    endif()
+  else()
+    if(EXISTS $ENV{HOME}/Ascend/ascend-toolkit/latest)
+      set(ASCEND_DIR $ENV{HOME}/Ascend/ascend-toolkit/latest)
+    else()
+      set(ASCEND_DIR $ENV{HOME}/Ascend/latest)
+    endif()
   endif()
 endif()
+set(ASCEND_CANN_PACKAGE_PATH ${ASCEND_DIR})
 message(STATUS "Search libs under install path ${ASCEND_DIR}")
 
 set(CMAKE_PREFIX_PATH ${ASCEND_DIR}/)
-if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-  set(CMAKE_PREFIX_PATH
-    ${ASCEND_DIR}/opensdk/opensdk/cmake
-    ${ASCEND_DIR}/opensdk/opensdk/json
-    ${CMAKE_PREFIX_PATH})
-endif()
 
 set(CMAKE_MODULE_PATH
   ${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules
@@ -50,8 +54,9 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OPS_NN_CXX_FLAGS}")
 message(STATUS "compile option:${CMAKE_CXX_FLAGS}")
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-  find_package(dlog MODULE REQUIRED)
+  find_package(AscendCompile REQUIRED HINTS ${ASCEND_DIR}/${SYSTEM_PREFIX}/tikcpp/ascendc_kernel_cmake)
 endif()
+find_package(dlog MODULE REQUIRED)
 find_package(securec MODULE)
 find_package(json MODULE)
 find_package(OPBASE MODULE REQUIRED)

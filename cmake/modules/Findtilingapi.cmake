@@ -1,11 +1,12 @@
-# Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
-# This File is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
-# Please refer to the Licence for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ============================================================================
+# ----------------------------------------------------------------------------
 
 if(tilingapi_FOUND)
   message(STATUS "tilingapi has been found")
@@ -25,12 +26,16 @@ set(TILINGAPI_LIB_SEARCH_PATHS
 find_path(TILINGAPI_INC_DIR
   NAMES tiling/tiling_api.h
   PATHS ${TILINGAPI_SEARCH_PATHS}
+  NO_CMAKE_SYSTEM_PATH
+  NO_CMAKE_FIND_ROOT_PATH
 )
 
 find_library(TILINGAPI_LIB_DIR
   NAME libtiling_api.a
   PATHS ${TILINGAPI_LIB_SEARCH_PATHS}
   PATH_SUFFIXES lib64
+  NO_CMAKE_SYSTEM_PATH
+  NO_CMAKE_FIND_ROOT_PATH
 )
 
 if(TILINGAPI_INC_DIR)
@@ -53,10 +58,12 @@ message(STATUS "TILINGAPI_INC_DIRS: ${TILINGAPI_INC_DIRS}")
 if(TILINGAPI_LIB_DIR)
   get_filename_component(TILINGAPI_LIB_DIR ${TILINGAPI_LIB_DIR} REALPATH)
   message(STATUS "Found tilingapi lib:${TILINGAPI_LIB_DIR}")
-  add_library(tiling_api STATIC IMPORTED)
-  set_target_properties(tiling_api PROPERTIES
-    IMPORTED_LOCATION ${TILINGAPI_LIB_DIR}
-  )
+  if(NOT TARGET tiling_api)
+    add_library(tiling_api STATIC IMPORTED)
+    set_target_properties(tiling_api PROPERTIES
+      IMPORTED_LOCATION ${TILINGAPI_LIB_DIR}
+    )
+  endif()
 else()
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
     message(STATUS "Cannot find library tiling_api")

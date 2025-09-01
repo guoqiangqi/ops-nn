@@ -1,4 +1,13 @@
 #!/bin/bash
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
 MIN_PIP_VERSION=19
 PYTHON_VERSION=3.7.5
@@ -11,7 +20,7 @@ log() {
     echo "[OpsNN] [$cur_date] [$1]: $content"
 }
 
-log "INFO" "Opp do pre check started."
+log "INFO" "OpsNN do pre check started."
 
 log "INFO" "Check pip version."
 which pip3 > /dev/null 2>&1
@@ -28,4 +37,4 @@ if [ -f "$common_interface" ]; then
     py_version_check
 fi
 
-log "INFO" "Opp do pre check finished."
+log "INFO" "OpsNN do pre check finished."

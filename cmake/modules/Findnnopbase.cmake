@@ -1,11 +1,12 @@
-# Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
-# This File is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
-# Please refer to the Licence for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# ============================================================================
+# ----------------------------------------------------------------------------
 
 if(nnopbase_FOUND)
   message(STATUS "nnopbase has been found")
@@ -32,6 +33,8 @@ set(NNOPBASE_LIB_SEARCH_PATHS
 find_path(NNOPBASE_ACLNN_INC_DIR
   NAMES aclnn/aclnn_base.h
   PATHS ${NNOPBASE_ACLNN_HEAD_SEARCH_PATHS}
+  NO_CMAKE_SYSTEM_PATH
+  NO_CMAKE_FIND_ROOT_PATH
 )
 if(NOT NNOPBASE_ACLNN_INC_DIR)
   set(nnopbase_FOUND OFF)
@@ -40,6 +43,8 @@ endif()
 find_path(NNOPBASE_OPDEV_INC_DIR
   NAMES opdev/op_errno.h
   PATHS ${NNOPBASE_OPDEV_HEAD_SEARCH_PATHS}
+  NO_CMAKE_SYSTEM_PATH
+  NO_CMAKE_FIND_ROOT_PATH
 )
 if(NOT NNOPBASE_OPDEV_INC_DIR)
   set(nnopbase_FOUND OFF)
@@ -49,6 +54,8 @@ find_library(NNOPBASE_LIB_DIR
   NAME nnopbase 
   PATHS ${NNOPBASE_LIB_SEARCH_PATHS}
   PATH_SUFFIXES lib64
+  NO_CMAKE_SYSTEM_PATH
+  NO_CMAKE_FIND_ROOT_PATH
 )
 
 get_filename_component(NNOPBASE_ACLNN_INC_DIR ${NNOPBASE_ACLNN_INC_DIR} REALPATH)

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<block name="OpsNNInc" copy_type="delivery" src_path="" dst_path="" install_path="" install_own="$username:$usergroup" install_mod="550"
+       install_type="all" pkg_feature="opp_binary">
+    <file_info copy_type="delivery" src_path="build/autogen/" dst_path="opp/built-in/op_api/" install_path="ops_nn/built-in/op_api/" install_type="all">
+        <file value="include" install_mod="555" entity="true" install_softlink="opp/built-in/op_api/include" pkg_inner_softlink="ops_nn:include/op_api/include"/>
+    </file_info>
+</block>

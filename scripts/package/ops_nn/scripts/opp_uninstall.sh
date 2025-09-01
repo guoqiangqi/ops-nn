@@ -1,5 +1,13 @@
 #!/bin/bash
-# Copyright (c) Huawei Technologies Co., Ltd. 2010-2018. All rights reserved.
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 
 PARAM_INVALID="0x0002"
 PARAM_INVALID_DES="Invalid input parameter."
@@ -259,7 +267,7 @@ chmod +w -R "${_COMMON_PARSER_FILE}"
 logandprint "[INFO]: Delete the installed opp source files in (${_ABS_INSTALL_PATH})."
 
 if [ -d ${_ABS_INSTALL_PATH}/opp_platform_old_dir/vendors ]; then
-    rm -fr ${_ABS_INSTALL_PATH}/opp_platform_old_dir 
+    rm -fr ${_ABS_INSTALL_PATH}/opp_platform_old_dir
     if [ "$?" = 0 ]; then
         logandprint "[INFO]: Delete the version old platform dir (${_ABS_INSTALL_PATH}/opp_platform_old_dir)."
     fi
@@ -424,7 +432,7 @@ if [ -d "${_ABS_INSTALL_PATH}/${opp_platform_dir}/" ]; then
         fi
     done
 fi
-# delete scene.info 
+# delete scene.info
 scene_dir="${_ABS_INSTALL_PATH}/${opp_platform_dir}/scene.info"
 if [ -f ${scene_dir} ]; then
     rm -f ${scene_dir}
@@ -446,31 +454,43 @@ some error to old version opp module."
 some error to old version opp module."
 fi
 
-# remote atvoss relete softlink
-atvoss_dst_dir=${FINAL_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common
-chmod u+w "${atvoss_dst_dir}" 2> /dev/null
-atvoss_soft_link="${atvoss_dst_dir}""/atvoss"
-if [ -L "${atvoss_soft_link}" ];then
-    logandprint "[INFO]: Delete the ops soft link ("${atvoss_soft_link}")."
-    rm -rf "${atvoss_soft_link}"
-    logwitherrorlevel "$?" "warn" "[WARNING]Delete atvoss soft link failed, that may cause \
-some error to atvoss."
-fi
-chmod u-w "${atvoss_dst_dir}" 2> /dev/null
-atvoss_op_kernel_dst_dir=${FINAL_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common/op_kernel
-chmod u+w "${atvoss_op_kernel_dst_dir}" 2> /dev/null
-op_kernel_files=("math_util.h" "platform_util.h")
-for file_name in "${op_kernel_files[@]}";
+# remove ops_nn symbolic link
+lib_nn_dir=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/
+opapi_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopapi_nn.so
+opgraph_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopgraph_nn.so
+ophost_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libophost_nn.so
+common_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libcommon_nn.so
+
+chmod u+w "${lib_nn_dir}" 2> /dev/null
+ops_nn_lib_files=("opapi_nn" "opgraph_nn" "ophost_nn" "common_nn")
+for lib_name in "${ops_nn_lib_files[@]}"
 do
-    op_kernel_soft_link="${atvoss_op_kernel_dst_dir}""/${file_name}"
-    if [ -L "${op_kernel_soft_link}" ];then
-        logandprint "[INFO]: Delete the ops soft link (${op_kernel_soft_link})."
-        rm -rf "${op_kernel_soft_link}"
-        logwitherrorlevel "$?" "warn" "[WARNING]Delete op_kernel atvoss soft link failed, that may cause \
-    some error to atvoss."
+    dst_link="${lib_name}_lib_dst_path"
+    if [ -L "${!dst_link}" ]; then
+        logandprint "[INFO]: Delete the ops_nn soft link ("${!dst_link}")."
+        rm -rf "${!dst_link}"
+        logwitherrorlevel "$?" "warn" "[WARNING]Delete "${lib_name}" soft link failed, that may cause \
+        some error to ops_nn."
     fi
 done
-chmod u-w "${atvoss_op_kernel_dst_dir}" 2> /dev/null
+chmod u-w "${lib_nn_dir}" 2> /dev/null
+
+aclnn_kernels_dst_dir=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/include/aclnn_kernels
+if [ -L "${aclnn_kernels_dst_dir}" ]; then
+    logandprint "[INFO]: Delete the ops_nn aclnn_kernels soft link ("${aclnn_kernels_dst_dir}")."
+    rm -rf "${aclnn_kernels_dst_dir}"
+    logwitherrorlevel "$?" "warn" "[WARNING]Delete "${aclnn_kernels_dst_dir}" soft link failed, that may cause \
+    some error to ops_nn."
+fi
+
+# todo: only delete ops_nn files
+opp_latest_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp
+if [ -L "${opp_latest_dst_dir}" ]; then
+    logandprint "[INFO]: Delete the opp soft link ("${opp_latest_dst_dir}")."
+    rm -rf "${opp_latest_dst_dir}"
+    logwitherrorlevel "$?" "warn" "[WARNING]Delete "${opp_latest_dst_dir}" soft link failed, that may cause \
+    some error to opp."
+fi
 
 # delete the upper folder when it is empty
 dir_existed=$(ls "${_ABS_INSTALL_PATH}" 2> /dev/null)

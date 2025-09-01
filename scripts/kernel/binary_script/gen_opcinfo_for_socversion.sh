@@ -12,43 +12,51 @@
 set -e
 SCRIPT_NAME_OF_GEN_OPINFO="gen_opinfo_json_from_ini.sh"
 SCRIPT_NAME_OF_GEN_OPCINFO="gen_opcinfo_from_opinfo.py"
+FILE_NAME="$(basename $0)"
 
 main() {
   echo "[INFO]excute file: $0"
   if [ $# -ne 2 ]; then
-    echo "[ERROR]input error"
-    echo "[ERROR]bash $0 soc_version out_opcinfo_csv_file"
+    echo "[ERROR] ${FILE_NAME}: input error"
+    echo "[ERROR] bash $0 soc_version out_opcinfo_csv_file"
     exit 1
   fi
-  soc_version=$1
-  out_opcinfo_csv_file=$2
-  echo "[INFO]arg1: ${soc_version}"
-  echo "[INFO]arg2: ${out_opcinfo_csv_file}"
+  local soc_version=$1
+  local out_opcinfo_csv_file=$2
+  echo "[INFO] ${FILE_NAME}: arg1: ${soc_version}"
+  echo "[INFO] ${FILE_NAME}: arg2: ${out_opcinfo_csv_file}"
   # check
-  output_file_extrnsion=${out_opcinfo_csv_file##*.}
+  if [ -e ${out_opcinfo_csv_file} ]; then
+    echo "[INFO] opcinfo exists: ${out_opcinfo_csv_file}"
+    exit 0
+  fi
+  local output_file_extrnsion=${out_opcinfo_csv_file##*.}
   if [ "${output_file_extrnsion}" != "csv" ]; then
     echo "[ERROR]the output must be .csv, but is ${output_file_extrnsion}"
     exit 1
   fi
-  soc_version_lower=${soc_version,,}
-  workdir=$(cd $(dirname $0); pwd)
-  
-  script_file0="${workdir}/${SCRIPT_NAME_OF_GEN_OPINFO}"
-  echo "[INFO]gen opinfo script path: ${script_file0}"
+  local soc_version_lower=${soc_version,,}
+  local workdir=$(
+            cd $(dirname $0)
+            pwd
+  )
+  local topdir=$(readlink -f ${workdir}/../../..)
+  local binary_temp_conf_dir=${topdir}/build/tbe/temp
+  local script_file0="${workdir}/${SCRIPT_NAME_OF_GEN_OPINFO}"
+  echo "[INFO] ${FILE_NAME}: gen opinfo script path: ${script_file0}"
   if [ ! -f "${script_file0}" ]; then
-    echo "[ERROR]gen opinfo script path is not exited, return fail"
+    echo "[ERROR] ${FILE_NAME}: gen opinfo script path is not exited, return fail"
     exit 1
   fi
-  script_file1="${workdir}/${SCRIPT_NAME_OF_GEN_OPCINFO}"
-  echo "[INFO]gen opcinfo script path: ${script_file1}"
+  local script_file1="${workdir}/${SCRIPT_NAME_OF_GEN_OPCINFO}"
+  echo "[INFO] gen opcinfo script path: ${script_file1}"
   if [ ! -f "${script_file1}" ]; then
-    echo "[ERROR]gen opcinfo script path is not exited, return fail"
+    echo "[ERROR] ${FILE_NAME}: gen opcinfo script path is not exited, return fail"
     exit 1
   fi
   # step 1. gen opinfo json from ini opinfo with script gen_opinfo_json_from_ini.sh
-  source build_env.sh
-  workspace_json_file="${binary_temp_conf_dir}/_${soc_version_lower}.json"
-  gen_cmd="bash ${script_file0} ${soc_version} ${workspace_json_file}"
+  local workspace_json_file="${binary_temp_conf_dir}/_${soc_version_lower}.json"
+  local gen_cmd="bash ${script_file0} ${soc_version} ${workspace_json_file}"
   ${gen_cmd}
   if [ $? -ne 0 ]; then
     echo "[ERROR]exe failed"
@@ -60,13 +68,13 @@ main() {
   if [ "${python_arg}" = "" ]; then
     python_arg="python3"
   fi
-  cann_pkg_json_file=${ASCEND_OPP_PATH}/built-in/op_impl/ai_core/tbe/config/${soc_version_lower}/aic-${soc_version_lower}-ops-info.json
-  if ! test -f ${cann_pkg_json_file} ; then
+  local cann_pkg_json_file=${ASCEND_OPP_PATH}/built-in/op_impl/ai_core/tbe/config/${soc_version_lower}/aic-${soc_version_lower}-ops-info.json
+  if ! test -f ${cann_pkg_json_file}; then
     cann_pkg_json_file=""
   fi
-  parer_cmd="${python_arg} ${script_file1} ${workspace_json_file} ${cann_pkg_json_file} ${out_opcinfo_csv_file}"
-  echo "[INFO]parser cmd: ${parer_cmd}"
+  local parer_cmd="${python_arg} ${script_file1} ${workspace_json_file} ${cann_pkg_json_file} ${out_opcinfo_csv_file}"
+  echo "[INFO] parser cmd: ${parer_cmd}"
   ${parer_cmd}
 }
 set -o pipefail
-main "$@"|gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
+main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
