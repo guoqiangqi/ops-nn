@@ -17,6 +17,7 @@
 #define ARCH35_CATLASS_PIPELINE_PIPELINE_STAGE_MIXCORE_H
 
 #include "../utils/device_utils.h"
+#include "../utils/math_utils.h"
 #include "kernel_event.h"
 #include "pipeline_state.h"
 #include "utils.h"
@@ -42,54 +43,58 @@ DEVICE void CrossCoreSetFlag(uint16_t flagId)
 }
 #endif
 
-template <pipe_t ProducerPipeline, pipe_t ConsumerPipeline, int32_t SubBlockDim, uint8_t SyncMode = 4>
+template <
+    pipe_t ProducerPipeline, pipe_t ConsumerPipeline, int32_t SubBlockDim, uint8_t SyncMode = 4, uint16_t FlagId = 1>
 struct PipelineStageMixCore {
     static constexpr uint64_t FLAG_ID_MAX = 16;
 
     template <uint8_t Stages>
-    DEVICE static void ProducerWaitAfterStages(PipelineState<Stages> const& state, uint16_t flagId = 1)
+    DEVICE static void ProducerWaitAfterStages(PipelineState<Stages> const& state)
     {
         if (state.count() >= Stages) {
-            CrossCoreWaitFlag<SyncMode, ProducerPipeline>(flagId);
+            CrossCoreWaitFlag<SyncMode, ProducerPipeline>(FlagId);
         }
     }
 
     DEVICE
-    static void ProducerWait(uint16_t flagId = 1)
+    static void ProducerRelease()
     {
-        CrossCoreWaitFlag<SyncMode, ProducerPipeline>(flagId);
+        CrossCoreSetFlag<SyncMode, ProducerPipeline>(FlagId);
     }
 
     DEVICE
-    static void ProducerRelease(uint16_t flagId = 1)
-    {
-        CrossCoreSetFlag<SyncMode, ProducerPipeline>(flagId);
-    }
-
-    DEVICE
-    static void ConsumerWait(uint16_t flagId = 1)
+    static void ConsumerWait()
     {
         if constexpr (SubBlockDim == 2) {
-            CrossCoreWaitFlag<SyncMode, ConsumerPipeline>(flagId + FLAG_ID_MAX);
+            CrossCoreWaitFlag<SyncMode, ConsumerPipeline>(FlagId + FLAG_ID_MAX);
         }
-        CrossCoreWaitFlag<SyncMode, ConsumerPipeline>(flagId);
+        CrossCoreWaitFlag<SyncMode, ConsumerPipeline>(FlagId);
     }
 
     DEVICE
-    static void ConsumerRelease(uint16_t flagId = 1)
+    static void ConsumerRelease()
     {
         if constexpr (SubBlockDim == 2) {
-            CrossCoreSetFlag<SyncMode, ConsumerPipeline>(flagId + FLAG_ID_MAX);
+            CrossCoreSetFlag<SyncMode, ConsumerPipeline>(FlagId + FLAG_ID_MAX);
         }
-        CrossCoreSetFlag<SyncMode, ConsumerPipeline>(flagId);
+        CrossCoreSetFlag<SyncMode, ConsumerPipeline>(FlagId);
     }
 
     template <uint8_t Stages>
-    DEVICE static void Clear(PipelineState<Stages> const& state, uint16_t flagId = 1)
+    DEVICE static void Clear(PipelineState<Stages> const& state)
     {
         if ASCEND_IS_AIV {
-            ProducerWait(flagId);
+            for (uint8_t i = 0; i < Min(static_cast<uint64_t>(Stages), state.count()); ++i) {
+                ProducerWait();
+            }
         }
+    }
+
+private:
+    DEVICE
+    static void ProducerWait()
+    {
+        CrossCoreWaitFlag<SyncMode, ProducerPipeline>(FlagId);
     }
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35::Catlass

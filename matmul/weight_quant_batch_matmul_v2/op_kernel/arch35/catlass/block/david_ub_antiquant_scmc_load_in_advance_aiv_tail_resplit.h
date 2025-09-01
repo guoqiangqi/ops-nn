@@ -360,6 +360,7 @@ public:
         decltype(auto) pipelineGm2Ub = get<0>(pipelines);
         decltype(auto) pipelineStateWeightInLoad = get<0>(states);
 
+        pipelineGm2Ub.ProducerWait(pipelineStateWeightInLoad);
         CopyWeightAndAntiquant(problemShape, iters, params, pipelineStateWeightInLoad.index());
         pipelineGm2Ub.ProducerRelease(pipelineStateWeightInLoad);
         ++pipelineStateWeightInLoad;
@@ -373,18 +374,7 @@ public:
         ProblemShape const& problemShape, PipelineTuple const& pipelines, PipelineStateTuple& states,
         Params const& params, Iterators& itersLoad, Iterators const& itersCompute)
     {
-#if defined(__CCE_KT_TEST__)
-        if ASCEND_IS_AIC {
-            return;
-        }
-#endif
         decltype(auto) sizeK = get<2>(problemShape);
-        decltype(auto) pipelineGm2Ub = get<0>(pipelines);
-        decltype(auto) pipelineUb2L1 = get<1>(pipelines);
-        decltype(auto) pipelineStateWeightInLoad = get<0>(states);
-        decltype(auto) pipelineStateWeightInCompute = get<1>(states);
-        decltype(auto) pipelineStateUb2L1 = get<2>(states);
-        decltype(auto) pipelineStateAiv2Aic = get<3>(states);
         decltype(auto) iterNCompute = get<1>(itersCompute);
 
         // 提取处理循环体
@@ -410,13 +400,13 @@ public:
         decltype(auto) iterMLoad = get<0>(itersLoad);
         decltype(auto) iterNLoad = get<1>(itersLoad);
 
+        pipelineGm2Ub.ProducerWait(pipelineStateWeightInLoad);
         if (!iterNLoad.End() && !iterMLoad.End()) {
-            pipelineGm2Ub.ProducerWaitAfterStages(pipelineStateWeightInLoad);
             CopyWeightAndAntiquant(problemShape, itersLoad, params, pipelineStateWeightInLoad.index());
-            pipelineGm2Ub.ProducerRelease(pipelineStateWeightInLoad);
-            ++pipelineStateWeightInLoad;
             UpdateIteratorState(itersLoad);
         }
+        pipelineGm2Ub.ProducerRelease(pipelineStateWeightInLoad);
+        ++pipelineStateWeightInLoad;
 
         pipelineGm2Ub.ConsumerWait(pipelineStateWeightInCompute);
         ConsumeUbInL1(
@@ -431,21 +421,14 @@ public:
         decltype(auto) pipelineGm2Ub = get<0>(pipelines);
         decltype(auto) pipelineUb2L1 = get<1>(pipelines);
 
-        decltype(auto) pipelineStateWeightInCompute = get<1>(states);
-        decltype(auto) pipelineStateUb2L1 = get<2>(states);
+        decltype(auto) pipelineStateWeightInLoad = get<0>(states);
+
         decltype(auto) pipelineStateAiv2Aic = get<3>(states);
 
         PipelineAiv2Aic::Clear(pipelineStateAiv2Aic);
-        pipelineGm2Ub.Clear(pipelineStateWeightInCompute);
-        pipelineUb2L1.Clear(pipelineStateUb2L1);
+        pipelineGm2Ub.Clear(pipelineStateWeightInLoad);
+        pipelineUb2L1.Clear();
     }
-
-    DEVICE void ValidatePipelines()
-    {
-        AscendC::Std::tuple_element<0, PipelineTuple>::type::Validate();
-        AscendC::Std::tuple_element<1, PipelineTuple>::type::Validate();
-    };
-
 private:
     DEVICE void CopyWeightGmToUb(
         uint64_t offsetWGm, uint64_t offsetWUb, uint64_t tileSizeN, uint64_t tileSizeK, uint64_t srcSizeN,
@@ -564,7 +547,7 @@ private:
              !iterKReg2L1.End(); ++iterKReg2L1) {
             for (ContinuousIterator<uint32_t> iterNReg2L1(/*stop*/ iterN.Size(), /*step*/ get<0>(params.tileShapeReg));
                  !iterNReg2L1.End(); ++iterNReg2L1) {
-                pipelineUb2L1.ProducerWaitAfterStages(pipelineStateUb2L1);
+                pipelineUb2L1.ProducerWait(pipelineStateUb2L1);
                 AntiQuantComputeKNGroupWeightNz<DtypeA, Base::hasAntiQuantOffset, Kub_, STAGE_VF_OUT>(
                     tensorWeightInUb
                         [crd2idx(

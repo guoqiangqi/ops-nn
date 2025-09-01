@@ -17,7 +17,6 @@
 #define ARCH35_CATLASS_KERNEL_DAVID_WQBMM_LOAD_IN_ADVANCE_H
 
 #include "../utils/device_utils.h"
-#include "kernel_utils.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35::Catlass {
 template <typename ProblemShape, typename BlockMainloop, typename TileScheduler>
@@ -36,8 +35,8 @@ public:
         BlockMainloop blockMainloop;
         blockMainloop.Init(params.problemShape, params.mainloop);
 
-        auto states = CreatePipelineStateTuple<typename BlockMainloop::PipelineStateTuple>();
-        auto pipelines = CreatePipelineTuple<typename BlockMainloop::PipelineTuple>();
+        auto states = typename BlockMainloop::PipelineStateTuple{};
+        auto pipelines = typename BlockMainloop::PipelineTuple{};
 
         TileScheduler tileScheduler(params.problemShape, params.mainloop);
 
@@ -62,7 +61,6 @@ public:
         }
 
         blockMainloop.ClearPipeline(pipelines, states);
-        blockMainloop.ValidatePipelines();
     }
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35::Catlass

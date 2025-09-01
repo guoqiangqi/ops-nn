@@ -39,7 +39,7 @@ struct PipelineStageSingleCore
     : public PipelineStageSingleCoreBase<Src, Dst, Stages_, PipelineStageSingleCore<Src, Dst, Stages_>> {
     static constexpr uint8_t Stages = Stages_;
     using Base = PipelineStageSingleCoreBase<Src, Dst, Stages_, PipelineStageSingleCore<Src, Dst, Stages_>>;
-    TEventID forwardEventId;
+    TEventID forwardEventId_;
 
     using Base::ConsumerWait;
     using Base::ProducerRelease;
@@ -47,65 +47,23 @@ struct PipelineStageSingleCore
     DEVICE
     PipelineStageSingleCore()
     {
-        AllocEventId();
-    }
-
-    DEVICE
-    void AllocEventId()
-    {
-        forwardEventId = GetTPipePtr()->AllocEventID<Base::ForwardHardEvent>();
+        forwardEventId_ = GetTPipePtr()->AllocEventID<Base::ForwardHardEvent>();
         for (uint8_t i = 0; i < Stages; ++i) {
             Base::backwardEventId[i] = GetTPipePtr()->AllocEventID<Base::BackwardHardEvent>();
-        }
-    }
-
-    DEVICE
-    void ReleaseEventId()
-    {
-        GetTPipePtr()->ReleaseEventID<Base::ForwardHardEvent>(forwardEventId);
-        for (uint8_t i = 0; i < Stages; ++i) {
-            GetTPipePtr()->ReleaseEventID<Base::BackwardHardEvent>(Base::backwardEventId[i]);
+            Base::ConsumerRelease(i);
         }
     }
 
     DEVICE
     void ProducerRelease(uint64_t index) const
     {
-        detail::PrintSetWaitFlag<Base::ForwardHardEvent>(true, forwardEventId);
-        ValidateSetFlag();
-        SetFlag<Base::ForwardHardEvent>(forwardEventId);
+        SetFlag<Base::ForwardHardEvent>(forwardEventId_);
     }
 
     DEVICE
     void ConsumerWait(uint64_t index) const
     {
-        detail::PrintSetWaitFlag<Base::ForwardHardEvent>(false, forwardEventId);
-        ValidateWaitFlag();
-        WaitFlag<Base::ForwardHardEvent>(forwardEventId);
-    }
-
-    DEVICE
-    void ValidateSetFlag() const
-    {
-#if defined(__CCE_KT_TEST__)
-        detail::ValidateSetFlag(s, Base::ForwardHardEvent, forwardEventId[index]);
-#endif
-    }
-
-    DEVICE
-    void ValidateWaitFlag() const
-    {
-#if defined(__CCE_KT_TEST__)
-        detail::ValidateWaitFlag(s, Base::ForwardHardEvent, forwardEventId[index]);
-#endif
-    }
-
-    DEVICE
-    static void Validate()
-    {
-#if defined(__CCE_KT_TEST__)
-        detail::ValidateConsumeAllEvent(s);
-#endif
+        WaitFlag<Base::ForwardHardEvent>(forwardEventId_);
     }
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35::Catlass

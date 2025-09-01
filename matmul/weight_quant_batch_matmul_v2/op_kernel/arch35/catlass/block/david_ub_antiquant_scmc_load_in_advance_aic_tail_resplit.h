@@ -209,11 +209,6 @@ public:
     template <class ProblemShape>
     DEVICE auto Init(ProblemShape const& problemShape, Params const& params)
     {
-#if defined(__CCE_KT_TEST__)
-        if ASCEND_IS_AIV {
-            return;
-        }
-#endif
         tensorXGm_.SetGlobalBuffer(params.aGmAddr);
         tensorCGm_.SetGlobalBuffer(params.cGmAddr);
         if (params.hasBias) {
@@ -260,6 +255,7 @@ public:
         decltype(auto) iterMLoad = get<0>(iters);
         decltype(auto) pipelineStateXLoad = get<0>(states);
 
+        pipelineXGm2L1.ProducerWait(pipelineStateXLoad);
         CopyXGm2L1(
             crd2idx(params.strideXGm, *iterMLoad, *iterKaLoad_),
             crd2idx(params.strideXL1, _0{}, _0{}, _0{}, _0{}, pipelineStateXLoad.index()), sizeM, sizeK,
@@ -273,68 +269,12 @@ public:
     DEVICE void HandleBiasLoad(
         Params const& params, Iterators& iters, PipelineTuple const& pipelines, PipelineStateTuple& states)
     {
-        if (!params.hasBias)
-            return;
-
-        decltype(auto) pipelineBiasGm2L1 = get<1>(pipelines);
         decltype(auto) iterNBiasLoad = get<3>(iters);
         decltype(auto) pipelineStateBiasLoad = get<3>(states);
 
         CopyBiasGm2L1(
             crd2idx(params.strideBiasGm, *iterNBiasLoad),
             crd2idx(params.strideBiasL1, _0{}, pipelineStateBiasLoad.index()), iterNBiasLoad.Size());
-        pipelineBiasGm2L1.ProducerRelease(pipelineStateBiasLoad);
-        ++pipelineStateBiasLoad;
-    }
-
-    // 辅助函数：处理全载逻辑
-    template <typename Params, typename Iterators, typename PipelineTuple>
-    DEVICE void HandleFullLoadLogic(Params const& params, Iterators& iters, PipelineTuple const& pipelines)
-    {
-        decltype(auto) iterMLoad = get<0>(iters);
-        decltype(auto) iterMBiasLoad = get<2>(iters);
-        decltype(auto) iterNBiasLoad = get<3>(iters);
-        // 处理A矩阵
-        ++iterKaLoad_;
-        ++iterMLoad;
-        get<0>(pipelines).ConsumerWait(0);
-
-        // 处理Bias矩阵
-        if (params.hasBias) {
-            ++iterNBiasLoad;
-            if (iterNBiasLoad.End()) {
-                iterNBiasLoad.Reset();
-                ++iterMBiasLoad;
-                get<1>(pipelines).ConsumerWait(0);
-            }
-        }
-    }
-
-    // 辅助函数：处理非全载逻辑
-    template <typename Params, typename Iterators, typename PipelineTuple>
-    DEVICE void HandleNonFullLoadLogic(Params const& params, Iterators& iters, PipelineTuple const& pipelines)
-    {
-        decltype(auto) iterMLoad = get<0>(iters);
-        decltype(auto) iterMBiasLoad = get<2>(iters);
-        decltype(auto) iterNBiasLoad = get<3>(iters);
-        // 处理Bias
-        if (params.hasBias) {
-            ++iterNBiasLoad;
-            if (iterNBiasLoad.End()) {
-                iterNBiasLoad.Reset();
-                ++iterMBiasLoad;
-                if (iterMBiasLoad.End()) {
-                    get<1>(pipelines).ConsumerWait(0);
-                }
-            }
-        }
-
-        // 处理Ka
-        ++iterKaLoad_;
-        if (iterKaLoad_.End()) {
-            iterKaLoad_.Reset();
-            ++iterMLoad;
-        }
     }
 
     // 重构后的LoadInAdvance函数
@@ -343,19 +283,27 @@ public:
         ProblemShape const& problemShape, PipelineTuple const& pipelines, PipelineStateTuple& states,
         Params const& params, Iterators& iters)
     {
-#if defined(__CCE_KT_TEST__)
-        if ASCEND_IS_AIV {
-            return;
-        }
-#endif
         HandleXLoad(problemShape, pipelines, states, params, iters);
-        HandleBiasLoad(params, iters, pipelines, states);
+        decltype(auto) pipelineBiasGm2L1 = get<1>(pipelines);
+        decltype(auto) pipelineStateBiasLoad = get<3>(states);
+        pipelineBiasGm2L1.ProducerWait(pipelineStateBiasLoad);
+        if (params.hasBias) {
+            HandleBiasLoad(params, iters, pipelines, states);
+        }
+        pipelineBiasGm2L1.ProducerRelease(pipelineStateBiasLoad);
+        ++pipelineStateBiasLoad;
+        // 处理Bias
+        if (params.hasBias) {
+            // 2是iterMBiasLoad, 3是iterNBiasLoad
+            UpdateNMIterators(get<2>(iters), get<3>(iters));
+        }
 
-        // 根据加载模式选择处理逻辑
-        if (unlikely(params.fullloadA)) {
-            HandleFullLoadLogic(params, iters, pipelines);
+        decltype(auto) iterMLoad = get<0>(iters);
+        if (params.fullloadA) {
+            ++iterKaLoad_;
+            ++iterMLoad;
         } else {
-            HandleNonFullLoadLogic(params, iters, pipelines);
+            UpdateKNMIterators(iterMLoad, get<1>(iters));
         }
     }
 
@@ -365,25 +313,17 @@ public:
         Params const& params, Iterators& itersLoad, PipelineTuple const& pipelines, PipelineStateTuple& states)
     {
         decltype(auto) iterMBiasLoad = get<2>(itersLoad);
-        if (!params.hasBias || iterMBiasLoad.End())
+        if (iterMBiasLoad.End())
             return;
 
         decltype(auto) pipelineBiasGm2L1 = get<1>(pipelines);
         decltype(auto) iterNBiasLoad = get<3>(itersLoad);
         decltype(auto) pipelineStateBiasLoad = get<3>(states);
 
-        pipelineBiasGm2L1.ProducerWaitAfterStages(pipelineStateBiasLoad);
         CopyBiasGm2L1(
             crd2idx(params.strideBiasGm, *iterNBiasLoad),
             crd2idx(params.strideBiasL1, _0{}, pipelineStateBiasLoad.index()), iterNBiasLoad.Size());
-        pipelineBiasGm2L1.ProducerRelease(pipelineStateBiasLoad);
-        ++pipelineStateBiasLoad;
-
-        ++iterNBiasLoad;
-        if (iterNBiasLoad.End()) {
-            iterNBiasLoad.Reset();
-            ++iterMBiasLoad;
-        }
+        UpdateNMIterators(iterMBiasLoad, iterNBiasLoad);
     }
 
     // 辅助函数：处理计算阶段的X加载
@@ -403,23 +343,11 @@ public:
         decltype(auto) pipelineXGm2L1 = get<0>(pipelines);
         decltype(auto) pipelineStateXLoad = get<0>(states);
 
-        pipelineXGm2L1.ProducerWaitAfterStages(pipelineStateXLoad);
         CopyXGm2L1(
             crd2idx(params.strideXGm, *iterMLoad, *iterKaLoad_),
             crd2idx(params.strideXL1, _0{}, _0{}, _0{}, _0{}, pipelineStateXLoad.index()), sizeM, sizeK,
             iterMLoad.Size(), iterKaLoad_.Size(), get<0>(params.tileShapeL1), get<2>(params.tileShapeL1));
-        pipelineXGm2L1.ProducerRelease(pipelineStateXLoad);
-        ++pipelineStateXLoad;
-
-        ++iterKaLoad_;
-        if (iterKaLoad_.End()) {
-            iterKaLoad_.Reset();
-            ++iterNLoad;
-            if (iterNLoad.End()) {
-                iterNLoad.Reset();
-                ++iterMLoad;
-            }
-        }
+        UpdateKNMIterators(iterMLoad, iterNLoad);
     }
 
     // 重构后的Process函数
@@ -428,54 +356,51 @@ public:
         ProblemShape const& problemShape, PipelineTuple const& pipelines, PipelineStateTuple& states,
         Params const& params, Iterators& itersLoad, Iterators const& itersCompute)
     {
-#if defined(__CCE_KT_TEST__)
-        if ASCEND_IS_AIV {
-            return;
-        }
-#endif
         decltype(auto) sizeM = get<0>(problemShape);
         decltype(auto) sizeN = get<1>(problemShape);
         decltype(auto) sizeK = get<2>(problemShape);
         decltype(auto) kaL1 = get<2>(params.tileShapeL1);
 
-        ProcessBiasLoad(params, itersLoad, pipelines, states);
+        decltype(auto) pipelineXGm2L1 = get<0>(pipelines);
+        decltype(auto) pipelineBiasGm2L1 = get<1>(pipelines);
 
-        if (params.hasBias && !params.fullloadBias) {
-            get<1>(pipelines).ConsumerWait(get<4>(states));
+        decltype(auto) pipelineStateXLoad = get<0>(states);
+        decltype(auto) pipelineStateBiasLoad = get<3>(states);
+
+        pipelineBiasGm2L1.ProducerWait(pipelineStateBiasLoad);
+        if (params.hasBias) {
+            ProcessBiasLoad(params, itersLoad, pipelines, states);
         }
+        pipelineBiasGm2L1.ProducerRelease(pipelineStateBiasLoad);
+        ++pipelineStateBiasLoad;
 
+        pipelineBiasGm2L1.ConsumerWait(get<4>(states));
         for (ContinuousIterator<uint64_t> iterKaCompute(sizeK, get<2>(params.tileShapeL1)); !iterKaCompute.End();
              ++iterKaCompute) {
+            pipelineXGm2L1.ProducerWait(pipelineStateXLoad);
             ProcessXLoad(problemShape, itersLoad, pipelines, states, params);
+            pipelineXGm2L1.ProducerRelease(pipelineStateXLoad);
+            ++pipelineStateXLoad;
 
-            if (!params.fullloadA) {
-                get<0>(pipelines).ConsumerWait(get<1>(states));
-            }
-
+            pipelineXGm2L1.ConsumerWait(get<1>(states));
             for (ContinuousIterator<uint32_t> iterKb(
                      0, iterKaCompute.Size(), get<3>(params.tileShapeL1), *iterKaCompute);
                  !iterKb.End(); ++iterKb) {
                 Mmad(
                     crd2idx(
                         params.strideXL1, CeilDiv(*iterKb - *iterKaCompute, 16UL), _0{}, _0{}, _0{},
-                        get<1>(states).index()),
+                        params.fullloadA ? 0 : get<1>(states).index()),
                     crd2idx(params.strideWL1, get<2>(states).index()),
-                    crd2idx(params.strideBiasL1, _0{}, get<4>(states).index()), get<0>(itersCompute).Size(),
-                    get<1>(itersCompute).Size(), kaL1, iterKaCompute.Size(), iterKb.Size(), *iterKb != 0, sizeN,
-                    get<2>(states), params.hasBias, get<0>(params.tileShapeL1), get<2>(params.tileShapeL1));
+                    crd2idx(params.strideBiasL1, _0{}, params.fullloadBias ? 0 : get<4>(states).index()),
+                    get<0>(itersCompute).Size(), get<1>(itersCompute).Size(), kaL1, iterKaCompute.Size(), iterKb.Size(),
+                    *iterKb != 0, sizeN, get<2>(states), params.hasBias, get<0>(params.tileShapeL1),
+                    get<2>(params.tileShapeL1));
             }
-
-            if (!params.fullloadA) {
-                get<0>(pipelines).ConsumerRelease(get<1>(states));
-                ++get<1>(states);
-            }
+            pipelineXGm2L1.ConsumerRelease(get<1>(states));
+            ++get<1>(states);
         }
-
-        if (params.hasBias && !params.fullloadBias) {
-            get<1>(pipelines).ConsumerRelease(get<4>(states));
-            ++get<4>(states);
-        }
-
+        pipelineBiasGm2L1.ConsumerRelease(get<4>(states));
+        ++get<4>(states);
         CopyL0c2GM(crd2idx(params.strideC, *get<0>(itersCompute), *get<1>(itersCompute)));
     }
 
@@ -484,19 +409,13 @@ public:
         decltype(auto) pipelineXGm2L1 = get<0>(pipelines);
         decltype(auto) pipelineBiasGm2L1 = get<1>(pipelines);
 
-        decltype(auto) pipelineStateXCompute = get<1>(states);
+        decltype(auto) pipelineStateXLoad = get<0>(states);
         decltype(auto) pipelineStateAiv2Aic = get<2>(states);
-        decltype(auto) pipelineStateBiasCompute = get<4>(states);
+        decltype(auto) pipelineStateBiasLoad = get<3>(states);
 
         PipelineAiv2Aic::Clear(pipelineStateAiv2Aic);
-        pipelineXGm2L1.Clear(pipelineStateXCompute);
-        pipelineBiasGm2L1.Clear(pipelineStateBiasCompute);
-    }
-
-    DEVICE void ValidatePipelines()
-    {
-        AscendC::Std::tuple_element<0, PipelineTuple>::type::Validate();
-        AscendC::Std::tuple_element<1, PipelineTuple>::type::Validate();
+        pipelineXGm2L1.Clear(pipelineStateXLoad);
+        pipelineBiasGm2L1.Clear(pipelineStateBiasLoad);
     }
 
 private:
@@ -544,6 +463,28 @@ private:
     DEVICE void CopyL0c2GM(uint64_t offsetYGm)
     {
         mmObj_.GetTensorC(tensorCGm_[offsetYGm]);
+    }
+
+    template<typename IterM, typename IterN>
+    DEVICE void UpdateKNMIterators(IterM &iterMLoad, IterN &iterNLoad) {
+        ++iterKaLoad_;
+        if (iterKaLoad_.End()) {
+            iterKaLoad_.Reset();
+            ++iterNLoad;
+            if (iterNLoad.End()) {
+                iterNLoad.Reset();
+                ++iterMLoad;
+            }
+        }
+    }
+
+    template<typename IterM, typename IterN>
+    DEVICE void UpdateNMIterators(IterM &iterMLoad, IterN &iterNLoad) {
+        ++iterNLoad;
+        if (iterNLoad.End()) {
+            iterNLoad.Reset();
+            ++iterMLoad;
+        }
     }
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35::Catlass

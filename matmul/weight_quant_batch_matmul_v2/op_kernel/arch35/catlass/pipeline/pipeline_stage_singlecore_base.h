@@ -40,14 +40,6 @@ struct PipelineStageSingleCoreBase {
     {}
 
     DEVICE
-    void ProducerWaitAfterStages(PipelineState<Stages> const& state) const
-    {
-        if (state.count() >= Stages) {
-            static_cast<const Derived*>(this)->ProducerWait(state);
-        }
-    }
-
-    DEVICE
     void ProducerWait(PipelineState<Stages> const& state) const
     {
         ProducerWait(state.index());
@@ -74,40 +66,21 @@ struct PipelineStageSingleCoreBase {
     DEVICE
     void ProducerWait(uint64_t index) const
     {
-        detail::PrintSetWaitFlag<BackwardHardEvent>(false, backwardEventId[index]);
-#if defined(__CCE_KT_TEST__)
-        static_cast<const Derived*>(this)->ValidateWaitFlag();
-#endif
         WaitFlag<BackwardHardEvent>(backwardEventId[index]);
     }
 
     DEVICE
     void ConsumerRelease(uint64_t index) const
     {
-        detail::PrintSetWaitFlag<BackwardHardEvent>(true, backwardEventId[index]);
-#if defined(__CCE_KT_TEST__)
-        static_cast<const Derived*>(this)->ValidateSetFlag();
-#endif
         SetFlag<BackwardHardEvent>(backwardEventId[index]);
     }
 
-    DEVICE
-    static void Validate()
+    DEVICE void Clear() const
     {
-#if defined(__CCE_KT_TEST__)
-        static_cast<const Derived*>(this)->Validate();
-#endif
-    }
-
-    DEVICE void Clear(PipelineState<Stages> const& state) const
-    {
-#if defined(__CCE_KT_TEST__)
-        std::string strEvent = detail::EventToStr(BackwardHardEvent);
-        X_LOG("event %s", strEvent.c_str());
-#endif
         // 多set需要wait掉
-        for (uint8_t cnt = 0; cnt < Min(state.count(), static_cast<uint64_t>(Stages)); ++cnt) {
-            ProducerWait(cnt);
+        #pragma unroll
+        for (uint8_t i = 0; i < Stages; ++i) {
+            ProducerWait(backwardEventId[i]);
         }
     }
 };

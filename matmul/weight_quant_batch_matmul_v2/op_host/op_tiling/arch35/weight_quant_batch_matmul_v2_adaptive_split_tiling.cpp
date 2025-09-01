@@ -53,7 +53,7 @@ constexpr uint64_t A_L1_MAX_SIZE_WITH_BIAS_QUANT = 240UL * 1024UL;
 constexpr uint64_t L1_MAX_SIZE = 512UL * 1024UL;
 constexpr uint64_t L1_MAX_SIZE_WITH_BIAS_QUANT = 496UL * 1024UL;
 constexpr int32_t ADAPTIVE_SPLIT_PRIORITY = 7;
-constexpr std::array<int64_t, 3> SUPPORTED_GROUP_SIZE{32L, 64L, 128L};
+constexpr std::array<int64_t, 4> SUPPORTED_GROUP_SIZE{32L, 64L, 128L, 256L};
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAS::PostTiling()
 {
@@ -84,14 +84,15 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
             opName_, "ascend910_95 does not support A16W4 transA or transB when weight's layout is FRACTAL_NZ."),
         return false);
 
-    // PS 从RegBase模板迁移的场景: pergroup int4 Nz groupsize(32, 64, 128)
+    // PS 从RegBase模板迁移的场景: pergroup int4 Nz groupsize(32, 64, 128, 256)
     bool isMigrationScenario = matmulInfoPtr_->antiQuantType == QuantType::PER_GROUP;
     bool isSupported = matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ &&
                        std::find(SUPPORTED_GROUP_SIZE.begin(), SUPPORTED_GROUP_SIZE.end(), matmulInfoPtr_->groupSize) !=
                            SUPPORTED_GROUP_SIZE.end();
     OP_TILING_CHECK(
         isMigrationScenario && !isSupported,
-        OP_LOGI(opName_, "only support weight's dtype is int4, format is FRACTAL_NZ and group_size is 32, 64, 128"),
+        OP_LOGI(
+            opName_, "only support weight's dtype is int4, format is FRACTAL_NZ and group_size is 32, 64, 128, 256"),
         return false);
     return true;
 }

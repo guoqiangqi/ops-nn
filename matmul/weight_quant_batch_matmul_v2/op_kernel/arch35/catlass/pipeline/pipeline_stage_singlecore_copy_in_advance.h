@@ -48,69 +48,38 @@ struct PipelineStageSingleCoreCopyInAdvance
     DEVICE
     PipelineStageSingleCoreCopyInAdvance()
     {
-        AllocEventId();
-    }
-
-    DEVICE
-    void AllocEventId()
-    {
+        #pragma unroll
         for (uint8_t i = 0; i < Stages; ++i) {
             forwardEventId[i] = GetTPipePtr()->AllocEventID<Base::ForwardHardEvent>();
         }
+        #pragma unroll
         for (uint8_t i = 0; i < Stages; ++i) {
             Base::backwardEventId[i] = GetTPipePtr()->AllocEventID<Base::BackwardHardEvent>();
-        }
-    }
-
-    DEVICE
-    void ReleaseEventId()
-    {
-        for (uint8_t i = 0; i < Stages; ++i) {
-            GetTPipePtr()->ReleaseEventID<Base::ForwardHardEvent>(forwardEventId[i]);
-        }
-        for (uint8_t i = 0; i < Stages; ++i) {
-            GetTPipePtr()->ReleaseEventID<Base::BackwardHardEvent>(Base::backwardEventId[i]);
+            Base::ConsumerRelease(i);
         }
     }
 
     DEVICE
     void ProducerRelease(uint64_t index) const
     {
-        detail::PrintSetWaitFlag<Base::ForwardHardEvent>(true, forwardEventId[index]);
-        ValidateSetFlag();
         SetFlag<Base::ForwardHardEvent>(forwardEventId[index]);
     }
 
     DEVICE
     void ConsumerWait(uint64_t index) const
     {
-        detail::PrintSetWaitFlag<Base::ForwardHardEvent>(false, forwardEventId[index]);
-        ValidateWaitFlag();
         WaitFlag<Base::ForwardHardEvent>(forwardEventId[index]);
     }
 
     DEVICE
-    void ValidateSetFlag() const
+    void Clear(PipelineState<Stages> &state) const
     {
-#if defined(__CCE_KT_TEST__)
-        detail::ValidateSetFlag(setCopyInAdvance, Base::ForwardHardEvent, forwardEventId[index]);
-#endif
-    }
-
-    DEVICE
-    void ValidateWaitFlag() const
-    {
-#if defined(__CCE_KT_TEST__)
-        detail::ValidateWaitFlag(setCopyInAdvance, Base::ForwardHardEvent, forwardEventId[index]);
-#endif
-    }
-
-    DEVICE
-    static void Validate()
-    {
-#if defined(__CCE_KT_TEST__)
-        detail::ValidateConsumeAllEvent(setCopyInAdvance);
-#endif
+        #pragma unroll
+        for (uint8_t i = 0; i < Stages - 1; ++i) {
+            Base::ProducerWait(state.index());
+            ++state;
+        }
+        ConsumerWait(state.index());
     }
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35::Catlass
