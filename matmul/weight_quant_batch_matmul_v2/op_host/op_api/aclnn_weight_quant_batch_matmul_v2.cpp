@@ -856,7 +856,6 @@ static bool CheckBiasDtypeValid(const aclTensor* x, const aclTensor* biasOptiona
         return true;
     }
 
-    DataType xDtype = x->GetDataType();
     if (x->GetDataType() == DataType::DT_FLOAT16 && biasOptional->GetDataType() != DataType::DT_FLOAT16) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,

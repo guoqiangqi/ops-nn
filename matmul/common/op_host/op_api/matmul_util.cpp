@@ -260,7 +260,7 @@ static aclnnStatus SetMatmulOpSupportInfo(
     const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo, int8_t cubeMathType)
 {
     // 判断传入L0接口，用于计算的Dtype
-    SetMmSupportDType(self, mat2, mmOpInfo, cubeMathType);
+    SetMmSupportDType(mmOpInfo, cubeMathType);
 
     // 判断当前Shape是否支持使用ND输入输出
     SetMmSupportFormat(self, mat2, mmOpInfo);
@@ -525,8 +525,8 @@ static bool IsMiddleSizedShape(int64_t m, int64_t k, int64_t n)
     auto isMMiddleSizedDim = [](int64_t dim) -> bool {
         return dim >= 1024 && dim <= 18000; // currently define "m-middle-sized" dimension interval as [1024, 18000]
     };
-    auto isMultiple1280Dim = [](int64_t dim) -> bool { 
-        return dim % 1280 == 0; 
+    auto isMultiple1280Dim = [](int64_t dim) -> bool {
+        return dim % 1280 == 0;
     };
     if (!(isMMiddleSizedDim(m) && isMiddleSizedDim(k) && isMiddleSizedDim(n))) {
         OP_LOGD("Not V3 middle-size case, dim value not within range");
@@ -909,9 +909,10 @@ static bool CheckShapeSupport(MmOpInfo& mmOpInfo)
     // 判断是否不走stream-k
     bool notSkTiling = !CheckStreamKSKTiling(mmOpInfo) && !CheckStreamKDPSKTiling(mmOpInfo);
     // 判断m和n是否大于等于512
-    bool mnValid = mmOpInfo.shapeInfo.mDim >= CACHELINE && mmOpInfo.shapeInfo.nDim >= CACHELINE;
+    bool mnValid = mmOpInfo.shapeInfo.mDim >= static_cast<int64_t>(CACHELINE) &&
+                   mmOpInfo.shapeInfo.nDim >= static_cast<int64_t>(CACHELINE);
     // 判断k是否大于256
-    bool kValid = mmOpInfo.shapeInfo.kDim > BASIC_BLOCK_SIZE_256;
+    bool kValid = mmOpInfo.shapeInfo.kDim > static_cast<int64_t>(BASIC_BLOCK_SIZE_256);
     // 满足条件shape范围
     bool shapeAswt = notSkTiling && mnValid && kValid;
     if (!shapeAswt) {
@@ -929,7 +930,7 @@ op::Shape SwapLastTwoDimValue(const op::Shape tensorShape)
 {
   op::Shape swapedShape = tensorShape;
   int64_t dimNum = tensorShape.GetDimNum();
-  if (dimNum >= MM_DIM) {
+  if (dimNum >= static_cast<int64_t>(MM_DIM)) {
       int64_t lastDim = tensorShape.GetDim(dimNum - 1);
       // dimNum - 1, 这里1指的是取最后一维的dim值。dimNum - 2, 这里2指的是取倒数第二维的dim值
       swapedShape.SetDim(dimNum - 1, tensorShape.GetDim(dimNum - 2));
@@ -1191,9 +1192,6 @@ const aclTensor* ExecMmOpWithTrans(
     mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
     CHECK_RET(mat2 != nullptr, nullptr);
 
-    // 获取shape信息
-    op::Shape selfShape = self->GetViewShape();
-    op::Shape mat2Shape = mat2->GetViewShape();
     // 解析当前规格matmulop支持的dtype、format能力
     MmOpInfo mmOpInfo = GetMatmulOpInfoWithTrans(self, mat2, transSelf, transMat2, cubeMathType);
 
@@ -1315,7 +1313,6 @@ const aclTensor* ExecGemmV3Op(
 
     // 右输入非连续转连续
     auto mat2CastOut = mat2;
-    auto mat2StorageShape = mat2->GetStorageShape();
     bool mat2CastRes = ContiguousAndCast(
         mat2, mat2CastOut, mmOpInfo.shapeInfo.transposeX2, mmOpInfo.support_info.mat2_dtype, executor);
     CHECK_RET(mat2CastRes, nullptr);
@@ -1588,8 +1585,7 @@ bool IsTransposeLastTwoDims(const aclTensor *tensor) {
   return false;
 }
 
-aclnnStatus SetMmSupportDType(const aclTensor *self, const aclTensor *mat2, MmOpInfo &mmOpInfo,
-                              int8_t cubeMathType) {
+aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
   bool dtypeMismatch = mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype;
   bool tensorFloat = mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT ||
                      mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;

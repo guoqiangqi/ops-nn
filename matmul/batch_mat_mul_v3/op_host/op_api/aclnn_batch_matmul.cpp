@@ -236,7 +236,7 @@ static aclnnStatus SetBatchMatMulOpSupportInfo(
     const aclTensor* self, const aclTensor* mat2, MmOpInfo& matmulOpInfo, int8_t cubeMathType)
 {
     // 判断传入L0接口，用于计算的Dtype
-    SetMmSupportDType(self, mat2, matmulOpInfo, cubeMathType);
+    SetMmSupportDType(matmulOpInfo, cubeMathType);
 
     // 1971场景 ACLNN中BMM全部走ND格式，1980场景进入函数路由
     if (CheckSocVersionIsSupportBf16()) {
@@ -609,8 +609,8 @@ static bool CheckMeetV3SmallCase(const aclTensor* x1, const BmmNd2nzInfo& bmmNd2
     }
     uint64_t DIM_64 = 64;
     uint64_t CORENUM_24 = 24;
-    if (bmmNd2nzInfo.mDim <= DIM_64 && bmmNd2nzInfo.kDim <= DIM_64 && bmmNd2nzInfo.nDim <= DIM_64 &&
-        GetCurrentPlatformInfo().GetCubeCoreNum() == CORENUM_24) {
+    if (bmmNd2nzInfo.mDim <= static_cast<int64_t>(DIM_64) && bmmNd2nzInfo.kDim <= static_cast<int64_t>(DIM_64) &&
+        bmmNd2nzInfo.nDim <= static_cast<int64_t>(DIM_64) && GetCurrentPlatformInfo().GetCubeCoreNum() == CORENUM_24) {
         return true;
     }
     return false;

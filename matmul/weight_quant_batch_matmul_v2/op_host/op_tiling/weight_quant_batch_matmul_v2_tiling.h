@@ -145,7 +145,7 @@ protected:
 
 ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVersion socVersion);
 
-bool CheckTempLimit(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams);
+bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams);
 
 void GetDtype(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext* context);
 

@@ -217,7 +217,6 @@ DataType CalcKeepDtypePromoteType(const DataType cubeTensorPromoteType) {
 
 // 根据promote type + cubemathtype的组合算出最终算子应用的dtype
 DataType CalcPromoteTypeCubeMathTypeNew(const DataType cubeTensorPromoteType, int8_t cubeMathType) {
-    bool cubeSupportFp32Flag = IsCubeSupportFp32();
     // USE_FP16场景，无论什么dtype + 芯片，均用FP16进行计算
     if (cubeMathType == USE_FP16) {
         return CalcUseFp16PromoteType(cubeTensorPromoteType);
@@ -228,12 +227,12 @@ DataType CalcPromoteTypeCubeMathTypeNew(const DataType cubeTensorPromoteType, in
     } else if (cubeMathType == KEEP_DTYPE) {
         return CalcKeepDtypePromoteType(cubeTensorPromoteType);
     }
+    OP_LOGW("The cubeMathType: %d cann't be matched.", static_cast<int32_t>(cubeMathType));
+    return cubeTensorPromoteType;
 }
 
 // 根据promoteType + cubeMathType 判断是否要走HF32分支
 bool NeedCubeGoHF32(const DataType cubeTensorPromoteType, int8_t cubeMathType) {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-
     // USE_HF32场景，如果promoteType为BF16或FP16时，提示不支持该选项
     if (cubeMathType == USE_HF32) {
         if (cubeTensorPromoteType == DataType::DT_BF16) {

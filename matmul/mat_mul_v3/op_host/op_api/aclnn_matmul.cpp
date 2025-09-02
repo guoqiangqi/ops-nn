@@ -207,12 +207,9 @@ inline static aclnnStatus CheckParam(
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* ProcessEmptyTensor(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, aclOpExecutor* executor)
+static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTensor* out, aclOpExecutor* executor)
 {
     // 获取shape信息
-    op::Shape selfShape = self->GetViewShape();
-    op::Shape mat2Shape = mat2->GetViewShape();
     op::Shape outShape = out->GetViewShape();
     auto output = executor->AllocTensor(outShape, self->GetDataType());
     CHECK_RET(output != nullptr, nullptr);
@@ -297,7 +294,6 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
     auto dimTensor1 = selfShape.GetDimNum();
-    auto dimTensor2 = mat2Shape.GetDimNum();
     auto selfKDim = selfShape.GetDim(dimTensor1 - 1);
     auto mat2KDim = mat2Shape.GetDim(0);
     if (selfKDim != mat2KDim) {
@@ -396,13 +392,11 @@ static const aclTensor* BuildMatMulWeightNzGraph(
 {
     // 空tensor 处理
     if (self->IsEmpty() || mat2->IsEmpty()) {
-        auto emptyOut = ProcessEmptyTensor(self, mat2, out, executor);
+        auto emptyOut = ProcessEmptyTensor(self, out, executor);
         CHECK_RET(emptyOut != nullptr, nullptr);
         return emptyOut;
     }
 
-    auto dimTensor1 = self->GetViewShape().GetDimNum();
-    auto dimTensor2 = mat2->GetViewShape().GetDimNum();
     const aclTensor* matmulOut = nullptr;
 
     // adpat for weightNz transpose scene
@@ -487,7 +481,7 @@ static const aclTensor* BuildMatMulGraph(
 {
     // 空tensor 处理
     if (self->IsEmpty() || mat2->IsEmpty()) {
-        auto emptyOut = ProcessEmptyTensor(self, mat2, out, executor);
+        auto emptyOut = ProcessEmptyTensor(self, out, executor);
         CHECK_RET(emptyOut != nullptr, nullptr);
         return emptyOut;
     }

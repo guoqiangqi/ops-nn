@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file op_legacy_api.cpp
  * \brief
@@ -32,149 +32,158 @@
 #include "level0/unsqueeze.h"
 
 namespace l0op {
-const aclTensor* Cast(const aclTensor* self, op::DataType dstDtype, aclOpExecutor* executor)
+const aclTensor* Cast(const aclTensor* /*self*/, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* CastOnlyForConvBackward(const aclTensor* self, op::DataType dstDtype, aclOpExecutor* executor)
+const aclTensor* CastOnlyForConvBackward(
+    const aclTensor* /*self*/, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* Contiguous(const aclTensor* x, aclOpExecutor* executor)
+const aclTensor* Contiguous(const aclTensor* /*x*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* ViewCopy(const aclTensor* x, const aclTensor* y, aclOpExecutor* executor)
+const aclTensor* ViewCopy(const aclTensor* /*x*/, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* PickViewAsContiguous(const aclTensor* x, aclOpExecutor* executor)
+const aclTensor* PickViewAsContiguous(const aclTensor* /*x*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* ReViewToOut(const aclTensor* x, const aclTensor* y, aclOpExecutor* executor)
+const aclTensor* ReViewToOut(const aclTensor* /*x*/, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
 bool CanOptimizeContiguous(
-    const op::Shape& viewShape, const op::Strides& strides, int64_t offset, int64_t storageSize, ContiguousParam& param)
+    const op::Shape& /*viewShape*/, const op::Strides& /*strides*/, int64_t /*offset*/, int64_t /*storageSize*/,
+    ContiguousParam& /*param*/)
 {
     return true;
 }
 
-bool CanOptimizeView(const op::Shape& viewShape, const op::Strides& strides, int64_t offset, ContiguousParam& param)
+bool CanOptimizeView(
+    const op::Shape& /*viewShape*/, const op::Strides& /*strides*/, int64_t /*offset*/, ContiguousParam& /*param*/)
 {
     return true;
 }
 
-const aclTensor* Pad(const aclTensor* self, const aclTensor* paddings, aclOpExecutor* executor)
+const aclTensor* Pad(const aclTensor* /*self*/, const aclTensor* /*paddings*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* Reshape(const aclTensor* x, const op::Shape& shape, aclOpExecutor* executor)
+const aclTensor* Reshape(const aclTensor* /*x*/, const op::Shape& /*shape*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* Reshape(const aclTensor* x, const aclIntArray* shape, aclOpExecutor* executor)
+const aclTensor* Reshape(const aclTensor* /*x*/, const aclIntArray* /*shape*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
 const aclTensor* Slice(
-    const aclTensor* x, const aclTensor* y, const aclTensor* offset, const aclTensor* size, aclOpExecutor* executor)
+    const aclTensor* /*x*/, const aclTensor* /*y*/, const aclTensor* /*offset*/, const aclTensor* /*size*/,
+    aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* Slice(const aclTensor* x, const aclIntArray* offsets, const aclIntArray* size, aclOpExecutor* executor)
+const aclTensor* Slice(
+    const aclTensor* /*x*/, const aclIntArray* /*offsets*/, const aclIntArray* /*size*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* ReFormat(const aclTensor* x, const op::Format& format, aclOpExecutor* executor)
+const aclTensor* ReFormat(const aclTensor* /*x*/, const op::Format& /*format*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* TransData(const aclTensor* x, op::Format dstPrimaryFormat, int64_t groups, aclOpExecutor* executor)
+const aclTensor* TransData(
+    const aclTensor* /*x*/, op::Format /*dstPrimaryFormat*/, int64_t /*groups*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
 const aclTensor* TransDataSpecial(
-    const aclTensor* x, op::Format dstPrimaryFormat, int64_t groups, aclOpExecutor* executor)
+    const aclTensor* /*x*/, op::Format /*dstPrimaryFormat*/, int64_t /*groups*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* Transpose(const aclTensor* x, const aclTensor* y, const aclTensor* perm, aclOpExecutor* executor)
+const aclTensor* Transpose(
+    const aclTensor* /*x*/, const aclTensor* /*y*/, const aclTensor* /*perm*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* Transpose(const aclTensor* x, const aclIntArray* perm, aclOpExecutor* executor)
+const aclTensor* Transpose(const aclTensor* /*x*/, const aclIntArray* /*perm*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor* Add(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor)
+const aclTensor* Add(const aclTensor* /*self*/, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* Axpy(const aclTensor* self, const aclTensor* other, float alpha, aclOpExecutor* executor)
+const aclTensor* Axpy(
+    const aclTensor* /*self*/, const aclTensor* /*other*/, float /*alpha*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* BroadcastTo(const aclTensor* x, const aclTensor* y, const aclTensor* shape, aclOpExecutor* executor)
+const aclTensor* BroadcastTo(
+    const aclTensor* /*x*/, const aclTensor* /*y*/, const aclTensor* /*shape*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* BroadcastTo(const aclTensor* x, const aclIntArray* shape, aclOpExecutor* executor)
+const aclTensor* BroadcastTo(const aclTensor* /*x*/, const aclIntArray* /*shape*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* Dot(const aclTensor* self, const aclTensor* tensor, aclOpExecutor* executor)
+const aclTensor* Dot(const aclTensor* /*self*/, const aclTensor* /*tensor*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 const aclTensor* Fill(
-    const aclTensor* dims, const aclTensor* value, const aclIntArray* outShape, aclOpExecutor* executor)
+    const aclTensor* /*dims*/, const aclTensor* /*value*/, const aclIntArray* /*outShape*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* Mul(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor)
+const aclTensor* Mul(const aclTensor* /*self*/, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* Muls(const aclTensor* self, float alpha, aclOpExecutor* executor)
+const aclTensor* Muls(const aclTensor* /*self*/, float /*alpha*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 const aclTensor* PadV3(
-    const aclTensor* self, const aclTensor* paddings, const aclTensor* constant_values, const std::string& mode,
-    const bool paddingsContiguous, aclOpExecutor* executor)
+    const aclTensor* /*self*/, const aclTensor* /*paddings*/, const aclTensor* /*constant_values*/,
+    const std::string& /*mode*/, const bool /*paddingsContiguous*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
-const aclTensor* UnsqueezeNd(const aclTensor* x, const aclIntArray* dim, aclOpExecutor* executor)
-{
-    return nullptr;
-}
-
-const aclTensor* UnsqueezeNd(const aclTensor* x, int64_t dim, aclOpExecutor* executor)
+const aclTensor* UnsqueezeNd(const aclTensor* /*x*/, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
 
-const aclTensor *ReduceSumOp(const aclTensor *x, const aclIntArray *axes,
-                             bool keep_dims, aclOpExecutor *executor)
+const aclTensor* UnsqueezeNd(const aclTensor* /*x*/, int64_t /*dim*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+
+const aclTensor* ReduceSumOp(
+    const aclTensor* /*x*/, const aclIntArray* /*axes*/, bool /*keep_dims*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }

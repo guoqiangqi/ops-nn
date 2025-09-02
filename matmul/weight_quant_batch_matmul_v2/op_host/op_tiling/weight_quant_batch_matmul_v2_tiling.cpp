@@ -323,8 +323,7 @@ bool CheckInputShape(
 }
 
 bool CheckAntiQuantScaleShape(
-    WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* antiQuantScaleShape,
-    const gert::StorageShape* antiQuantOffsetShape)
+    WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* antiQuantScaleShape)
 {
     size_t antiQuantScaleDimNum = antiQuantScaleShape->GetStorageShape().GetDimNum();
     size_t antiQuantScaleShapeSize = static_cast<size_t>(antiQuantScaleShape->GetStorageShape().GetShapeSize());
@@ -408,7 +407,7 @@ bool CheckAntiQuantShape(
     const gert::StorageShape* antiQuantOffsetShape)
 {
     OP_TILING_CHECK(
-        !CheckAntiQuantScaleShape(inputParams, antiQuantScaleShape, antiQuantOffsetShape),
+        !CheckAntiQuantScaleShape(inputParams, antiQuantScaleShape),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check antiquantsacle shape failed"), return false);
     OP_TILING_CHECK(
         !CheckAntiQuantOffsetShape(inputParams, antiQuantScaleShape, antiQuantOffsetShape),
@@ -782,7 +781,7 @@ bool CheckAttr(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputPa
     return true;
 }
 
-bool CheckTempLimit(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams)
+bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams)
 {
     // not support transposeA and int8 out
     OP_TILING_CHECK(
@@ -837,7 +836,7 @@ bool CheckTempLimit(gert::TilingContext* context, WeightQuantBatchMatmulInfo* in
                                             inputParams->groupSize),
             return false);
     }
-    
+
     return true;
 }
 
@@ -915,7 +914,7 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
     }
     if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
         OP_TILING_CHECK(
-            !CheckTempLimit(context, &inputParams),
+            !CheckTempLimit(&inputParams),
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Input cannot meet the condition of this version"),
             return ge::GRAPH_FAILED);
     }

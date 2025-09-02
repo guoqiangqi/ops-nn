@@ -15,19 +15,19 @@
 #include "op_cache_tiling.h"
 
 namespace optiling {
-bool TilingPrepareForOpCache(gert::TilingContext* context) 
+bool TilingPrepareForOpCache(gert::TilingContext* /*context*/)
 {
     return true;
 }
 
-bool TilingPrepareForOpCache(gert::TilingParseContext* context)
+bool TilingPrepareForOpCache(gert::TilingParseContext* /*context*/)
 {
     return true;
 }
 
 bool GenTiling(
-    const std::string& op_type, const BatchmatmulCompileParas& compile_params, BatchmatmulRunParas& run_params,
-    CacheTilingData& tiling, gert::TilingContext* context)
+    const std::string& /*op_type*/, const BatchmatmulCompileParas& /*compile_params*/,
+    BatchmatmulRunParas& /*run_params*/, CacheTilingData& /*tiling*/, gert::TilingContext* /*context*/)
 {
     return true;
 }
