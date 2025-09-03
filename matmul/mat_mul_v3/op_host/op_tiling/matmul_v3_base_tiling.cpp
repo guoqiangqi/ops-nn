@@ -81,6 +81,9 @@ constexpr uint64_t L1_BIAS_SIZE = 1 * 1024;
 constexpr uint64_t STEP_NUM_3 = 3;
 constexpr uint64_t SINGLE_CORE_M_24 = 256UL;
 constexpr uint64_t SHAPE_LIMIT = 65535;
+static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
+static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
+static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
 
 #define DO_CACL_TILING_ENABLE(func) if (func) { break; }
 
@@ -1960,22 +1963,22 @@ void MatmulV3BaseTiling::CalTileFactor(uint64_t &nTile)
     return;
 }
 
-void MatmulV3BaseTiling::SetBasicBlockOfNK33()
+void MatmulV3BaseTiling::SetBasicBlockOfNK33(MatmulV3RunInfo &runInfo)
 {
     // 128是3*3算法的基本块
-    runInfo_.baseM = BASIC_BLOCK_SIZE_128;
-    runInfo_.baseN = BASIC_BLOCK_SIZE_128;
+    runInfo.baseM = BASIC_BLOCK_SIZE_128;
+    runInfo.baseN = BASIC_BLOCK_SIZE_128;
     // 256 means base size is 256Byte
-    runInfo_.baseK = BASIC_BLOCK_K_256_BYTE / aDtypeSize_;
-    runInfo_.usedCoreNum = compileInfo_.aicNum;
-    runInfo_.depthA1 = 6; // 6 = baseM * stepKa * DB_SIZE  1 * 3 * 2
-    runInfo_.depthB1 = 9; // 3*3算法, 9 = baseN * stepKb 3 * 3
-    runInfo_.stepM = 1; // 3*3算法, stepM需要设置为1
-    runInfo_.stepN = 3; // 3*3算法, stepN需要设置为3
+    runInfo.baseK = BASIC_BLOCK_K_256_BYTE / aDtypeSize_;
+    runInfo.usedCoreNum = compileInfo_.aicNum;
+    runInfo.depthA1 = 6; // 6 = baseM * stepKa * DB_SIZE  1 * 3 * 2
+    runInfo.depthB1 = 9; // 3*3算法, 9 = baseN * stepKb 3 * 3
+    runInfo.stepM = 1; // 3*3算法, stepM需要设置为1
+    runInfo.stepN = 3; // 3*3算法, stepN需要设置为3
 
-    runInfo_.stepKa = runInfo_.depthA1 / runInfo_.stepM / DB_SIZE;
-    runInfo_.stepKb = runInfo_.depthB1 / runInfo_.stepN;
-    runInfo_.iterateOrder = ITER_COL_FIRST;
+    runInfo.stepKa = runInfo.depthA1 / runInfo.stepM / DB_SIZE;
+    runInfo.stepKb = runInfo.depthB1 / runInfo.stepN;
+    runInfo.iterateOrder = ITER_COL_FIRST;
 }
 
 void MatmulV3BaseTiling::SetBasicBlockOfMK33(MatmulV3RunInfo &runInfo)
@@ -2074,8 +2077,32 @@ bool MatmulV3BaseTiling::IsMixNd2nz() // check different platform
     return nd2nz;
 }
 
+bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const
+{
+    // 条件0： A,B 矩阵数据仅支持 bf16/fp16, 矩阵格式支持 (ND,ND)
+    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
+                                (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+                                (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16);
+    // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
+    bool isSmallKwithLargeMN = (args_.kValue == SINGLE_CORE_SPLIT_SMALL_K) &&
+                            (args_.mValue % ALIGN_128 == 0 && args_.nValue % ALIGN_128 == 0);
+    // 条件2： N>>M 且 M = 384 或 M>>N 且 N = 384;
+    bool isLargeXSmallY = (xDim >= SINGLE_CORE_SPLIT_LARGE_MN && yDim == SINGLE_CORE_SPLIT_SMALL_MN);
+    // 条件3： M * N <= (L2 - 8) Mb， 以保证过程矩阵拷出不会溢出L2缓存;
+    int64_t l2CacheAllowance = 8388608; // 8 * 1024 * 1024
+    uint64_t l2CacheLimitation = (compileInfo_.l2Size - l2CacheAllowance) / DATA_SIZE_FP32;
+    bool isL2Enough = args_.nValue * args_.mValue <= l2CacheLimitation;
+    return isDTypeFormatSupport && isSmallKwithLargeMN && isLargeXSmallY && isL2Enough;
+}
+
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
 {
+    bool isMKNsmallK = IsSupportSingleCoreSplitSmallK(args_.nValue, args_.mValue);
+    bool isNKMsmallK = IsSupportSingleCoreSplitSmallK(args_.mValue, args_.nValue);
+    if (isMKNsmallK || isNKMsmallK) {
+        OP_LOGI(args_.opName, "Hit mat_mul_v3 single-core-splitk (K=1536) MKN/NKM channel.\n");
+        return true;
+    }
     // n非对齐为fixpipe bound, 走单核切K，由于存在串行的前vector处理，非对齐场景可能性能更差，维持原4M限制不变
     if (args_.isHf32 && !n256Align_ && args_.mValue * args_.nValue < DETER_THRES_OUT_SIZE * MB_SIZE) {
         return false;
@@ -2149,48 +2176,65 @@ void MatmulV3BaseTiling::IsGmToL1ByShape()
 
 bool MatmulV3BaseTiling::CheckSingleTilingOk(MatmulV3RunInfo &tmpRunInfo)
 {
-    bool is_NKM = args_.aType == ge::DT_FLOAT && args_.nValue <= NMK_N_THERS && args_.mValue >= NMK_M_THERS && args_.kValue >= SPLIT_K_THRES && args_.kValue < ND2NZ_ON_THE_FLY_LIMIT && !args_.isATrans && args_.isBTrans;
-    if (!is_NKM){
+    // 判断是否走NKM模板
+    bool isNKM = args_.aType == ge::DT_FLOAT && args_.nValue <= NMK_N_THERS && args_.mValue >= NMK_M_THERS
+                && args_.kValue >= SPLIT_K_THRES && args_.kValue < ND2NZ_ON_THE_FLY_LIMIT
+                && !args_.isATrans && args_.isBTrans;
+    // 判断是否支持K=1536场景下的单核切K
+    bool isMKNsmallK = IsSupportSingleCoreSplitSmallK(args_.nValue, args_.mValue);
+    bool isNKMsmallK = IsSupportSingleCoreSplitSmallK(args_.mValue, args_.nValue);
+    // MKN模板下，需要规避的case
+    if (CheckSingleCoreSplitKEdgeCases(tmpRunInfo, isNKM, isMKNsmallK, isNKMsmallK)) {
+        return false;
+    }
+    // singleM切分在256到384之间，使用33算法，但若时fp32的输出非对齐场景，singleK小容易fixpipe_bound
+    if (isMKNsmallK || (tmpRunInfo.singleCoreM > SINGLE_CORE_M_24 && 
+        tmpRunInfo.singleCoreM <= MULTI_CORE_SINGLE_K && !(args_.aType == ge::DT_FLOAT && !n256Align_))) {
+        SetBasicBlockOfMK33(tmpRunInfo);
+    } else if (isNKMsmallK) {
+        SetBasicBlockOfNK33(tmpRunInfo);
+    }
+    tmpRunInfo.singleCoreK = tmpRunInfo.stepKa * tmpRunInfo.baseK;
+    tmpRunInfo.dbL0c = DB_SIZE;
+    tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_SPLIT_K; 
+    if (isNKM || isNKMsmallK) { // 走51：NKM模板
+        tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K;
+    } else if (args_.aType != ge::DT_FLOAT && args_.nValue % ALIGN_128 == 0 && !isMKNsmallK) {
+        IsGmToL1ByShape();  // 走61：GM_to_L1分核模板;当前 isMKNsmallK 用例走21模板性能优于61
+    }
+    tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
+    tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::BASE;
+    runInfo_ = tmpRunInfo;
+    runInfo_.needUpdate = true;
+    runInfo_.l2Info.calOrder = isNKMsmallK ? 1: 0; // 0: 默认行优先； 1: 列优先
+    OP_LOGI(args_.opName, "MatMulV3 tiling enable state is SingleCoreSplitK");
+    return true;
+}
+
+bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo &tmpRunInfo,
+                                            bool isNKM, bool isMKNsmallK, bool isNKMsmallK)
+{
+    if (!isNKM && !isMKNsmallK && !isNKMsmallK) {
         // singlen过小场景, A的搬运串行占比过高, N小于512， 一般mac利用率较低
         if (tmpRunInfo.singleCoreN < 512UL) {
             OP_LOGD(args_.opName, "singleN too small.");
-            return false;
+            return true;
         }
         // 单核切K负载不均衡
         float32_t avgRatio = (static_cast<float32_t>(args_.mValue * args_.nValue) /
             static_cast<float32_t>(tmpRunInfo.singleCoreN * tmpRunInfo.singleCoreM * compileInfo_.aicNum));
         if (avgRatio < 0.7f) { // 0.7是经验值
             OP_LOGD(args_.opName, "singleK avg_ratio small than 0.7.");
-            return false;
+            return true;
         }
         // singleCoreN 小于等于640 mac利用率小于0.6，多核切K场景下N在896到2048之间mac利用率一般大于0.6
         if (n256Align_ && args_.nValue >= 896UL && args_.nValue <= 2048UL &&
             (tmpRunInfo.singleCoreN <= 640UL || avgRatio < 0.85f)) {
                 OP_LOGD(args_.opName, "multiK may better than singleK");
-            return false;
+            return true;
         }
     }
-    // singleM切分在256到384之间，使用33算法，但若时fp32的输出非对齐场景，singleK小容易fixpipe_bound
-    if (tmpRunInfo.singleCoreM > SINGLE_CORE_M_24 && tmpRunInfo.singleCoreM <= MULTI_CORE_SINGLE_K &&
-        !(args_.aType == ge::DT_FLOAT && !n256Align_)) {
-        SetBasicBlockOfMK33(tmpRunInfo);
-    }
-    tmpRunInfo.singleCoreK = tmpRunInfo.stepKa * tmpRunInfo.baseK;
-    tmpRunInfo.dbL0c = DB_SIZE;
-    OP_TILING_CHECK(!compileInfo_.supportL0c2out || compileInfo_.supportL12BtBf16 || !IsSupportSingleCoreSplitK(),
-        OP_LOGI(args_.opName, "MatMulV3 tiling not support SingleCoreSplitK."), return false);
-    tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_SPLIT_K;
-    if (is_NKM) {
-        tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K;
-    } else if(args_.aType != ge::DT_FLOAT && args_.nValue % ALIGN_128 == 0) {
-        IsGmToL1ByShape();
-    }
-    tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
-    tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::BASE;
-    runInfo_ = tmpRunInfo;
-    runInfo_.needUpdate = true;
-    OP_LOGI(args_.opName, "MatMulV3 tiling enable state is SingleCoreSplitK");
-    return true;
+    return false;
 }
 
 bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
@@ -2387,7 +2431,7 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
     // MK耗时和NK耗时的比较合并为M和N的比较
     uint64_t L2_SIZE_70_pct = compileInfo_.l2Size * 7 / 10;
     if (IsNkOrder()) {
-        SetBasicBlockOfNK33();
+        SetBasicBlockOfNK33(runInfo_);
         // 多核切K在k完成分核，m轴不分核, n轴做外层循环进行pingpong
         runInfo_.singleCoreM = args_.mValue;
         // singleCoreN * singleCoreK表示基本块大小，一次IterateALL完成singleCoreM * singleCoreN的计算

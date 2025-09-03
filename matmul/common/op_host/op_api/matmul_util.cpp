@@ -79,6 +79,7 @@ static const int64_t MAX_V3_SHAPE_310 = 5504;
 static const int64_t SINGLE_CORE_SPLIT_K = 27392;
 static const int64_t BLOCK_CUBE = 16;
 static const int64_t BLOCK_BYTE_SIZE = 32;
+static const uint64_t MB = 1024UL * 1024UL;
 
 static const std::initializer_list<op::DataType> V100_DTYPE_SUPPORT = {DataType::DT_FLOAT16, DataType::DT_BF16};
 
@@ -335,7 +336,6 @@ static MmOpInfo GetMatmulOpInfoWithTrans(
 inline bool CheckCacheL2(uint64_t sizeA, uint64_t sizeB, uint64_t sizeC)
 {
     constexpr double cacheRatio = 0.6666;
-    constexpr uint64_t MB = 1024UL * 1024UL;
     uint64_t l2Size = GetL2Size(GetCurrentPlatformInfo().GetSocLongVersion());
     uint64_t cacheL2Size = static_cast<uint64_t>(ceil(cacheRatio * l2Size) * MB);
     uint64_t totalSize = sizeA + sizeB + sizeC;
@@ -562,6 +562,27 @@ static bool IsMiddleSizedShape(int64_t m, int64_t k, int64_t n)
     return true;
 }
 
+inline static bool CheckSmallKSupportSingleSplitKFp16Bf16(
+    const int64_t mDim, const int64_t kDim, const int64_t nDim)
+{
+    static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
+    static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
+    static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 128 * 384;
+    static const uint64_t L2_CACHE_ALLOWANCE = 8 * MB;
+    // 获取L2缓存大小
+    uint64_t l2Size = GetL2Size(GetCurrentPlatformInfo().GetSocLongVersion());
+    // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
+    bool isSmallKwithLargeMN = (kDim == SINGLE_CORE_SPLIT_SMALL_K) && 
+                            (mDim % ALIGN_UNIT_128 == 0 && nDim % ALIGN_UNIT_128 == 0);
+    // 条件2： N>>M 且 M = 384 或 M>>N 且 N = 384 ;
+    bool isLargeNSmallM = (mDim == SINGLE_CORE_SPLIT_SMALL_MN && nDim >= SINGLE_CORE_SPLIT_LARGE_MN);
+    bool isLargeMSmallN = (nDim == SINGLE_CORE_SPLIT_SMALL_MN && mDim >= SINGLE_CORE_SPLIT_LARGE_MN);
+    // 条件3： M * N <= (L2 - 8) Mb， 以保证过程矩阵拷出不会溢出L2缓存;
+    int64_t l2CacheLimitation = (l2Size * MB - L2_CACHE_ALLOWANCE) / FP32_HF32_DTYPE_SIZE;
+    bool isL2Enough = nDim * mDim <= l2CacheLimitation;
+    return (isSmallKwithLargeMN && (isLargeNSmallM || isLargeMSmallN) && isL2Enough);
+}
+
 static bool CheckHitV3Shape(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2)
@@ -713,14 +734,14 @@ static bool CheckHitV3Shape(
         "check Hit mat_mul_v3 splitK channel.supportSplitK:%ld, kDim:%ld", static_cast<int64_t>(mmOpInfo.supporSplitK),
         kDim);
     if ((x1->GetDataType() == DataType::DT_FLOAT16 || x1->GetDataType() == DataType::DT_BF16) &&
-        (x2->GetDataType() == DataType::DT_FLOAT16 || x2->GetDataType() == DataType::DT_BF16)) {
-        bool splitK = mmOpInfo.supporSplitK && !hasBias && kDim >= SINGLE_CORE_SPLIT_K;
-        if (splitK) {
-            OP_LOGI("Hit mat_mul_v3 singlecoresplitK channel.");
+        (x2->GetDataType() == DataType::DT_FLOAT16 || x2->GetDataType() == DataType::DT_BF16) && !hasBias) {
+        bool splitK = mmOpInfo.supporSplitK && kDim >= SINGLE_CORE_SPLIT_K;
+        if (splitK || CheckSmallKSupportSingleSplitKFp16Bf16(mDim, kDim, nDim)) {
+            OP_LOGI("Hit mat_mul_v3 singleCoreSplitK channel.");
             return true;
         }
     }
-
+    
     OP_LOGD("check Hit mat_mul_v3 l2 channel.sizeA:%lu, sizeB:%lu, sizeC:%lu", sizeA, sizeB, sizeC);
     if ((CheckSize(mDim, nDim) || CheckNetShape(mDim, nDim, kDim, x2->GetDataType() == DataType::DT_FLOAT)) &&
         CheckCacheL2(sizeA, sizeB, sizeC)) {

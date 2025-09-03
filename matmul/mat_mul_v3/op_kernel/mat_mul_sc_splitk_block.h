@@ -82,8 +82,8 @@ public:
     __aicore__ inline void Init(const MatmulTilingData *matmulTilingData);
     __aicore__ inline void UpdateBlockCnt();
     __aicore__ inline void InitBlockIndex();
-    __aicore__ inline void UpdateBlockParams(uint64_t innerMIndex, uint64_t kIndex);
-    __aicore__ inline void UpdateBlockParams_N(uint64_t innerNIndex, uint64_t kIndex);
+    __aicore__ inline void UpdateBlockParamsMk(uint64_t innerMIndex, uint64_t kIndex);
+    __aicore__ inline void UpdateBlockParamsNk(uint64_t innerNIndex, uint64_t kIndex);
     __aicore__ inline void UpdateBlockIndex();
     template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
     __aicore__ inline void CalcGMOffset(uint64_t innerMIndex, uint64_t kIndex, uint64_t innerNIndex, bool isNKM);
@@ -188,6 +188,8 @@ __aicore__ inline void MatmulSingleCoreSplitKBaseBlock::UpdateBlockCnt()
     }
     if (params_.rowOrder == 0) { // 单核切k中 l2IterateOrder 为默认值0时走原kernel
         params_.innerLoopN = 1;
+    } else { // 走NKM模板
+        params_.innerLoopM = 1;
     }
 }
 
@@ -202,7 +204,7 @@ __aicore__ inline void MatmulSingleCoreSplitKBaseBlock::InitBlockIndex()
     }
 }
 
-__aicore__ inline void MatmulSingleCoreSplitKBaseBlock::UpdateBlockParams(uint64_t innerMIndex, uint64_t kIndex)
+__aicore__ inline void MatmulSingleCoreSplitKBaseBlock::UpdateBlockParamsMk(uint64_t innerMIndex, uint64_t kIndex)
 {
     params_.innerSingleCoreM = params_.innerBlockM;
     if (innerMIndex == params_.innerLoopM - 1) {
@@ -215,7 +217,7 @@ __aicore__ inline void MatmulSingleCoreSplitKBaseBlock::UpdateBlockParams(uint64
     }
 }
 
-__aicore__ inline void MatmulSingleCoreSplitKBaseBlock::UpdateBlockParams_N(uint64_t innerNIndex, uint64_t kIndex)
+__aicore__ inline void MatmulSingleCoreSplitKBaseBlock::UpdateBlockParamsNk(uint64_t innerNIndex, uint64_t kIndex)
 {
     params_.innerSingleCoreN = params_.innerBlockN;
     if (innerNIndex == params_.innerLoopN - 1) {

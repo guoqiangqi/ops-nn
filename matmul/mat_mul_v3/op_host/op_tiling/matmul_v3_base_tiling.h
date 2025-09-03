@@ -105,6 +105,7 @@ protected:
     void SetBaseBlockTiling();
     void DoSmallShapeTiling();
     void DoSelectTiling();
+    bool IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const;
     bool IsSupportSingleCoreSplitK() const;
     bool DoSingleCoreSplitKTiling();
     bool DoAL1FullLoadTiling();
@@ -117,7 +118,7 @@ protected:
     bool IsNkOrder();
     void CalTileFactor(uint64_t& nTile);
     void SetBasicBlockOfMK33(MatmulV3RunInfo &runInfo);
-    void SetBasicBlockOfNK33();
+    void SetBasicBlockOfNK33(MatmulV3RunInfo &runInfo);
     bool NeedSolveFixBound();
     bool CheckAoeTilingEnable(uint32_t aoeTilingEnable, const std::string &opName);
     void SetBasicBlockOf24(MatmulV3RunInfo &runInfo, const uint64_t &mTile, const uint64_t &nTile) const;
@@ -135,6 +136,8 @@ protected:
     void FormulateBasicBlockDavid();
     void CalcTailBasicBlock();
     bool CheckSingleTilingOk(MatmulV3RunInfo &tmpRunInfo);
+    bool CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo &tmpRunInfo,
+                                        bool isNKM, bool isMKNsmallK, bool isNKMsmallK);
     bool IsOnTheWay(ge::Format matFormat, uint64_t innerSize, uint64_t dtypeSize,
                     const std::vector<uint64_t> supportNd2nzList) const;
     bool NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, bool supportNd2NzOnTheWay,
