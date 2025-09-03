@@ -47,7 +47,7 @@ ops-nn项目的关键目录如下：
 │   ├── add_example                # 示例：算子名
 │   │   ├── CMakeLists.txt         # 算子编译配置文件，保留原文件即可   
 │   │   ├── examples               # 算子使用示例
-│   │   ├── graph_plugin           # 算子构图相关目录
+│   │   ├── op_graph               # 算子构图相关目录
 │   │   ├── op_host                # 算子信息库、tiling、infershape相关实现目录
 │   │   │   └── op_api             # 算子aclnn接口实现目录
 │   │   ├── op_kernel              # 算子kernel目录
@@ -61,7 +61,7 @@ ops-nn项目的关键目录如下：
 │   │   ├── CMakeLists.txt         # 算子编译配置文件
 │   │   ├── docs                   # 算子说明文档
 │   │   ├── examples               # 算子使用示例
-│   │   ├── graph_plugin           # 算子构图相关目录
+│   │   ├── op_graph               # 算子构图相关目录
 │   │   ├── op_host                # 算子信息库、tiling、infershape相关实现目录
 │   │   │   └── op_api             # 算子aclnn接口实现目录
 │   │   ├── op_kernel              # 算子kernel目录

@@ -7,4 +7,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-message(STATUS "=== Debug: start ops.matmul.weight_quant_batch_matmul_v2.graph_plugin.CMakeLists.txt ")
+message(STATUS "=== Debug: start ops.matmul.gemm_v2.op_graph.CMakeLists.txt ")

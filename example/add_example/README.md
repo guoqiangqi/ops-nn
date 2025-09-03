@@ -4,7 +4,7 @@
 ## 目录结构介绍
 
 ```
-├── graph_plugin                                    // 图融合相关
+├── op_graph                                        // 图融合相关
 │   └── add_example_proto.h                         // 算子原型
 ├── op_host                                         // 算子Host侧实现目录
 │   ├── config                                      // 配置相关目录
@@ -80,7 +80,7 @@ conv = op::AddExample()
 
 原型文件以`{算子名小写下划线格式}_proto.h`命名，如`add_example_proto.h`。
 
-样例参考[add_example_proto.h](./graph_plugin/add_example_proto.h)。文档参考[算子原型定义](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha001/API/basicdataapi/atlasopapi_07_00527.html)。
+样例参考[add_example_proto.h](./op_graph/add_example_proto.h)。文档参考[算子原型定义](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha001/API/basicdataapi/atlasopapi_07_00527.html)。
 
 
 ### 算子信息库

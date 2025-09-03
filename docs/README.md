@@ -21,8 +21,8 @@
 ## 算子原型
 | 算子分类    | 算子目录                                     | 算子IR            | 说明                             |
 |---------|------------------------------------------|-------------------|---------------------------------|
-|matmul      | gemm_v2                               |  [GemmV2](../matmul/gemm_v2/graph_plugin/gemm_v2_proto.h) |实现张量的矩阵乘运算|
-|matmul      | mat_mul_v3                            |  [MatMulV3](../matmul/mat_mul_v3/graph_plugin/mat_mul_v3_proto.h) |实现张量的矩阵乘运算|
+|matmul      | gemm_v2                               |  [GemmV2](../matmul/gemm_v2/op_graph/gemm_v2_proto.h) |实现张量的矩阵乘运算|
+|matmul      | mat_mul_v3                            |  [MatMulV3](../matmul/mat_mul_v3/op_graph/mat_mul_v3_proto.h) |实现张量的矩阵乘运算|
 |xxxx        | xxxx                                  |  [XXXX](../XXX/XXX/XXX/XXX_proto.h)  |XXXX|
 
 ## 算子aclnn接口
