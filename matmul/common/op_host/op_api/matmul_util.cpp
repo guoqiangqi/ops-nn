@@ -35,7 +35,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/shape_utils.h"
 #include "common/op_api_def.h"
-#include "op_api/cube_util.h"
+#include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
 #include "aclnn_mm_white_list.h"

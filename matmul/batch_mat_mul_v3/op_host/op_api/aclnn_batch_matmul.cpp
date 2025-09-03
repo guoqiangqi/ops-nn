@@ -19,7 +19,7 @@
 #include "level0/fill.h"
 #include "level0/mul.h"
 #include "aclnn_kernels/transdata.h"
-#include "op_api/cube_util.h"
+#include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
