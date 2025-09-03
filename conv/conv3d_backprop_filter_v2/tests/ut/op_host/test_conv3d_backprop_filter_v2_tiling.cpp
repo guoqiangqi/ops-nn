@@ -6,28 +6,22 @@
 #include <thread>
 #include <vector>
 
-#include "array_ops.h"
 #include "graph/compute_graph.h"
 #include "graph/graph.h"
 #include "graph/utils/graph_utils.h"
 #include "graph/utils/op_desc_utils.h"
-#include "matrix_calculation_ops.h"
 #define private public
 #define protected public
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "../../../../common/tests/utils/convbp_kernel_run_context_faker.h"
-#include "op_tiling/cache_tiling.h"
-#include "op_tiling/cube_tiling_runtime.h"
+#include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
-#include "register/op_tiling_registry.h"
-#include "../../../../common/tests/ut/op_tiling_test/test_conv_util.h"
+#include "test_cube_util.h"
 #include "../../../../common/op_host/op_tiling/tbe_tiling_api.h"
 #include "register/op_impl_registry_base.h"
 
 using namespace std;
 using namespace ge;
-using namespace op;
 
 
 struct Conv3DBpFilterV2TilingTestParam {
@@ -101,7 +95,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
     platform_info.Init();
     optiling::Conv3DBackpropV2CompileInfo compile_info;
     auto kernel_holder =
-        testConvBp::KernelRunContextFaker()
+        gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
             .Inputs({const_cast<char *>(param.compile_info.c_str()), reinterpret_cast<void *>(&platform_info)})
             .Outputs({&compile_info})
@@ -110,7 +104,8 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    testConvBp::GetPlatFormInfos(param.compile_info.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> soc_version;
+    GetPlatFormInfos(param.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
     map<string, string> soc_version_infos = {{"SoC_version", param.soc_version},
                                            {"Short_SoC_version", param.short_soc_version}};
 
@@ -138,7 +133,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
 
-    auto holder = testConvBp::TilingContextFaker()
+    auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
