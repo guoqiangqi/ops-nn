@@ -28,11 +28,33 @@
 #include "level0/fill.h"
 #include "level0/mul.h"
 #include "level0/muls.h"
+#include "level0/reduce_mean.h"
 #include "level0/padv3.h"
+#include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
-
+#include "level0/adaptive_avg_pool2d_assist_matrix.h"
+#include "level0/max_pool3d_with_argmax_v2.h"
+#include "level0/max_pool3d_grad_with_argmax.h"
+#include "level0/max_pool_grad_with_argmax_v1.h"
+#include "level0/max_pool_grad_with_argmax_v3.h"
 namespace l0op {
 const aclTensor* Cast(const aclTensor* /*self*/, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+
+const aclTensor* MaxPoolGradWithArgmaxV1(
+    const aclTensor* /*gradOutput*/, const aclTensor* /*self*/, const aclTensor* /*indices*/, const aclIntArray* /*kernelSize*/,
+    const aclIntArray* /*stride*/, const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/,
+    aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+
+const aclTensor* MaxPoolGradWithArgmaxV3(
+    const aclTensor* /*gradOutput*/, const aclTensor* /*self*/, const aclTensor* /*indices*/, const aclIntArray* /*kernelSize*/,
+    const aclIntArray* /*stride*/, const aclIntArray* /*padding*/, const ge::DataType /*dtype*/, const aclIntArray* /*dilation*/,
+    bool /*ceilMode*/, std::string& /*dataFormat*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
@@ -163,6 +185,45 @@ const aclTensor* Mul(const aclTensor* /*self*/, const aclTensor* /*other*/, aclO
     return nullptr;
 }
 const aclTensor* Muls(const aclTensor* /*self*/, float /*alpha*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor* ReduceMean(const aclTensor* /*self*/, const aclIntArray* /*dim*/, bool /*keepDim*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor* ReduceMean(
+    const aclTensor* /*self*/, const aclIntArray* /*dim*/, bool /*keepDim*/, bool /*noopWithEmptyAxes*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor* Shape_op(const aclTensor* /*x*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const std::array<aclTensor*, 3> AdaptiveAvgPool2dAssistMatrix(
+    const aclTensor* /*input*/, const aclTensor* /*origin_input*/, const aclIntArray* /*output_size*/, aclOpExecutor* /*executor*/)
+{
+    return {nullptr, nullptr, nullptr};
+}
+const aclTensor* SqueezeNd(const aclTensor* /*x*/, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor* SqueezeNd(const aclTensor* /*x*/, int64_t /*dim*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const std::tuple<const aclTensor*, const aclTensor*> MaxPool3DWithArgmaxV2Ncdhw(
+    const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
+    const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string /*dataFormat*/, aclOpExecutor* /*executor*/)
+{
+    return std::make_tuple(nullptr, nullptr);
+}
+const aclTensor* MaxPool3DGradWithArgmax(
+    const aclTensor* /*gradOutput*/, const aclTensor* /*self*/, const aclTensor* /*indices*/, const aclIntArray* /*kernelSize*/,
+    const aclIntArray* /*stride*/, const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/,
+    aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }

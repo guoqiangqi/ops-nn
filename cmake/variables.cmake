@@ -118,6 +118,7 @@ set(OPAPI_INCLUDE
   ${NPURUNTIME_INCLUDE_DIRS}
   ${JSON_INCLUDE}
   ${OPS_NN_DIR}
+  ${AICPU_INC_DIRS}
   ${OPS_NN_DIR}/common/include
   ${OPS_NN_DIR}/common/include/common
   ${TOP_DIR}/output/${PRODUCT}/aclnnop_resource
