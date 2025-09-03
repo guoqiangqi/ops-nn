@@ -136,6 +136,12 @@ set(OP_TILING_INCLUDE
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/common/include
   ${OPS_NN_DIR}/inner/ops_legacy/op_tiling
+  ${ASCEND_CANN_PACKAGE_PATH}/include
+  ${ASCEND_CANN_PACKAGE_PATH}/include/op_common
+  ${ASCEND_CANN_PACKAGE_PATH}/opensdk/opensdk/include/metadef
+  ${ASCEND_CANN_PACKAGE_PATH}/opensdk/opensdk/include/metadef/graph
+  ${ASCEND_CANN_PACKAGE_PATH}/opensdk/opensdk/include/metadef/exe_graph
+  ${ASCEND_CANN_PACKAGE_PATH}/opensdk/opensdk/include/ops_adv/utils
 )
 
 set(OP_PROTO_INCLUDE
@@ -144,5 +150,7 @@ set(OP_PROTO_INCLUDE
   ${OPBASE_INC_DIRS}
   ${NPURUNTIME_INCLUDE_DIRS}
   ${OPS_NN_DIR}/matmul
+  ${OPS_NN_DIR}/conv
   ${OPS_NN_DIR}/common/include
+  ${ASCEND_CANN_PACKAGE_PATH}/opensdk/opensdk/include/metadef
 )

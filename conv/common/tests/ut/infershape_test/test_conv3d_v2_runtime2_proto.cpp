@@ -1,0 +1,1143 @@
+#include <vector>
+#include "gtest/gtest.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "register/op_impl_registry.h"
+#include "register/op_impl_registry_base.h"
+#include "kernel_run_context_facker.h"
+#include "error_util.h"
+
+const char* const DEFAULT_ATTR_VAL = "";
+
+class Conv3DV2RuntimeInferShape : public testing::Test {};
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2Fp16)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2Fp32)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2Bf16)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2OutNDHWC)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2FmapNDHWC)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 1, 16, 16, 32}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2WeightNDHWC)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 3, 3, 32, 1}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, UnsupportedConv3dv2CNotEqual)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 16, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, UnsupportedConv3dv2KernelGTFmap)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{3, 1, 32, 30, 20}, {}};
+    gert::StorageShape wShape = {{1, 1, 20, 23, 23}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 5, 10, 17})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_N_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{0, 32, 3, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(ge::Shape2String(*output), "[0, 16, 2, 16, 16]");
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Cin_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 0, 3, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Din_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 0, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 0, 16, 16]");
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Hin_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 0, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 1, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 2, 0, 16]");
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Win_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 0}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 1}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 2, 16, 0]");
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Cout_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 18}, {}};
+    gert::StorageShape wShape = {{0, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(ge::Shape2String(*output), "[2, 0, 2, 16, 16]");
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Cin_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 0, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Kd_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 0, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Kh_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 0, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Kw_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 0}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Input_Zero_Output_Not_Zero_D)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 0, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({5, 5, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Input_Zero_Output_Not_Zero_H)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 0, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 5, 5, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Input_Zero_Output_Not_Zero_W)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 0}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 5, 5})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Din_Zero_negative)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 0, 18, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Hin_Zero_negative)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 0, 18}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Win_Zero_negative)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 32, 3, 18, 0}, {}};
+    gert::StorageShape wShape = {{16, 32, 2, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeSame)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeValid)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("VALID")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeSameUpper)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 2, 4}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_UPPER")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeSameLower)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 2, 4}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_LOWER")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeInvalid)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 2, 4}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("INVALID")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedQuantConv3d)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantConv3D")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 32, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, 32, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_INT8, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"dtype", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, supportedConv3dv2NDHWCfp16)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 1, 16, 16, 32}, {}};
+    gert::StorageShape wShape = {{1, 3, 3, 32, 1}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, supportedConv3dv2NDHWCfp32)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 1, 16, 16, 32}, {}};
+    gert::StorageShape wShape = {{1, 3, 3, 32, 1}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, supportedConv3dv2NDHWCbf16)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{1, 1, 16, 16, 32}, {}};
+    gert::StorageShape wShape = {{1, 3, 3, 32, 1}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_N_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{0, 3, 18, 18, 32}, {}};
+    gert::StorageShape wShape = {{2, 3, 3, 32, 16}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(ge::Shape2String(*output), "[0, 2, 16, 16, 16]");
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_Cin_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 3, 18, 18, 0}, {}};
+    gert::StorageShape wShape = {{2, 3, 3, 32, 16}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_Din_Zero)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 0, 18, 18, 32}, {}};
+    gert::StorageShape wShape = {{1, 3, 3, 32, 16}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(ge::Shape2String(*output), "[2, 0, 16, 16, 16]");
+}
