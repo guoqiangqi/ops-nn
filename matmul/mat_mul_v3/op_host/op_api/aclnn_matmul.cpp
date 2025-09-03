@@ -38,7 +38,7 @@
 #include "level0/unsqueeze.h"
 
 #include "util/math_util.h"
-#include "matmul/common/op_host/op_api/cube_util.h"
+#include "op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "common/op_api_def.h"
 

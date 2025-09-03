@@ -27,7 +27,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/muls.h"
 
-#include "matmul/common/op_host/op_api/cube_util.h"
+#include "op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 
 using namespace Ops::NN;

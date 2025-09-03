@@ -21,7 +21,7 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "matmul.h"
-#include "matmul/common/op_host/op_api/cube_util.h"
+#include "op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "level0/muls.h"
 
