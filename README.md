@@ -73,6 +73,11 @@ ops-nn项目的关键目录如下：
 ```
 
 ## 环境准备
+> 说明：
+>
+> 本项目支持与CANN 8.3.RC1及之前商发版本的开发套件`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`配合使用，
+> 使用指导请参见CANN 8.3.RC1商发文档中“[版本说明](https://idp.huawei.com/idp-designer-war/design?op=edit&locate=newMode/EDIT/53011869427/zh-cn_BOOKMAP_0000002456008653/ZH-CN_TOPIC_0000002422451490/2)”。
+
 ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤完成相关环境准备。
 
 1. **获取软件包**
@@ -137,7 +142,14 @@ ${tag_version}请替换为具体的标签名称，本项目与CANN版本的配�
 
 
 ## 编译执行
-基于**CANN组合包**进行算子源码定制化修改时，支持使用[自定义算子包](https://gitcode.com/cann/ops-nn-dev#自定义算子包编译与安装)和[ops-nn包](https://gitcode.com/cann/ops-nn-dev#ops-nn包编译与安装)方式。
+> 说明：
+>
+> 若基于CANN 8.3.RC1及之前商发版本的开发套件包`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`进行算子源码定制化修改，支持使用“自定义算子包”方式进行编译和安装，
+> 具体指导请参见CANN 8.3.RC1商发文档中“[版本说明](https://idp.huawei.com/idp-designer-war/design?op=edit&locate=newMode/EDIT/53011869427/zh-cn_BOOKMAP_0000002456008653/ZH-CN_TOPIC_0000002422451490/2)”
+
+基于CANN软件包`Ascend-cann-${package}_${cann_version}_linux-${arch}.run`进行算子源码定制化修改时，支持使用[自定义算子包](https://gitcode.com/cann/ops-nn-dev#自定义算子包编译与安装)和[ops-nn包](https://gitcode.com/cann/ops-nn-dev#ops-nn包编译与安装)方式。
+
+使用场景说明：
 
 - 如需修改包里面部分算子，推荐使用自定义算子包方式
 - 如需升级ops-nn仓全量算子，推荐使用ops-nn包方式
