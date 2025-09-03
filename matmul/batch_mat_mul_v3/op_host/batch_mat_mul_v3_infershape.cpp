@@ -21,6 +21,13 @@ static ge::graphStatus InferShapeForBatchMatMulV3(gert::InferShapeContext* conte
     return Ops::NN::InferShapeForBatchMatMul(context, 0, BATCH_MATMUL_BIAS_IDX);
 }
 
-IMPL_OP_INFERSHAPE(BatchMatMulV3).InferShape(InferShapeForBatchMatMulV3);
+// 由于编译期InferShapeRange在InferShape之后，因此该函数无需重复InferShape的dtype校验
+static ge::graphStatus InferShapeRangeForBatchMatMulV3(gert::InferShapeRangeContext *context) {
+    return Ops::NN::InferShapeRangeForBatchMatMul(context, 0, BATCH_MATMUL_BIAS_IDX);
+}
+
+IMPL_OP_INFERSHAPE(BatchMatMulV3)
+    .InferShape(InferShapeForBatchMatMulV3)
+    .InferShapeRange(InferShapeRangeForBatchMatMulV3);
 
 } // namespace

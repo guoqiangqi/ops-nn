@@ -28,8 +28,10 @@
 
 namespace Ops {
 namespace NN {
-ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, int32_t attr_adj_idx,
-                                         size_t input_bias_index, bool is_x2_packed = false);
+ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, const int32_t attr_adj_idx,
+                                         const size_t input_bias_index, const bool is_x2_packed = false);
+ge::graphStatus InferShapeRangeForBatchMatMul(gert::InferShapeRangeContext* context, const int32_t attr_adj_idx,
+                                              const size_t input_bias_index);
 } // namespace NN
 } // namespace Ops
 

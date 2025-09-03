@@ -35,8 +35,8 @@ constexpr size_t MATMUL_MIN_SHAPE_SIZE = 2;
 constexpr size_t MATMUL_MAX_SHAPE_SIZE = 4;
 constexpr size_t MATMUL_BIAS_IDX = 2; // input_bias index is different with op_type
 constexpr int64_t BLOCK_SIZE = 16;
-constexpr int64_t UNKONW_DIM = -1;
-constexpr int64_t UNKONW_DIM_NUM = -2;
+constexpr int64_t UNKNOWN_DIM = -1;
+constexpr int64_t UNKNOWN_DIM_NUM = -2;
 
 void InferComplementedInput(
     Shape& shape_x1_new, Shape& shape_x2_new, bool& shape_x1_reshape_flag, bool& shape_x2_reshape_flag)
@@ -72,17 +72,17 @@ static void InferComplementedOutput(bool shape_x1_reshape_flag, bool shape_x2_re
     }
 }
 
-bool CheckIsUnkownDimNum(const gert::Shape& shape)
+bool CheckIsUnknownDimNum(const gert::Shape& shape)
 {
-    return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKONW_DIM_NUM;
+    return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKNOWN_DIM_NUM;
 }
 
 void UpdateUnknowDimNumToUnkownRank(gert::Shape& shape)
 {
-    if (CheckIsUnkownDimNum(shape)) {
+    if (CheckIsUnknownDimNum(shape)) {
         shape.SetDimNum(MATMUL_MIN_SHAPE_SIZE);
-        shape.SetDim(0, UNKONW_DIM);
-        shape.SetDim(1, UNKONW_DIM);
+        shape.SetDim(0, UNKNOWN_DIM);
+        shape.SetDim(1, UNKNOWN_DIM);
     }
 }
 
@@ -92,7 +92,7 @@ bool UpdateOutputShapeByBias(const std::string& op_name, gert::Shape* shape_out,
         Shape shape_bias_new(*shape_bias);
         UpdateUnknowDimNumToUnkownRank(shape_bias_new);
         int64_t bias_dim = shape_bias_new.GetDimNum();
-        if (shape_bias_new.GetDim(bias_dim - 1) != UNKONW_DIM && shape_out->GetDim(1) != UNKONW_DIM) {
+        if (shape_bias_new.GetDim(bias_dim - 1) != UNKNOWN_DIM && shape_out->GetDim(1) != UNKNOWN_DIM) {
             CHECK(
                 shape_bias_new.GetDim(bias_dim - 1) != shape_out->GetDim(1),
                 OP_LOGE(
@@ -100,7 +100,7 @@ bool UpdateOutputShapeByBias(const std::string& op_name, gert::Shape* shape_out,
                     shape_bias_new.GetDim(bias_dim - 1)),
                 return false);
         }
-        if (shape_bias_new.GetDim(bias_dim - 1) != UNKONW_DIM && shape_out->GetDim(1) == UNKONW_DIM) {
+        if (shape_bias_new.GetDim(bias_dim - 1) != UNKNOWN_DIM && shape_out->GetDim(1) == UNKNOWN_DIM) {
             shape_out->SetDim(1, shape_bias_new.GetDim(bias_dim - 1));
         }
     }
@@ -119,9 +119,9 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
         shape_x1 == nullptr || shape_x2 == nullptr || shape_out == nullptr || tensor_x1 == nullptr || attrs == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "shape or attrs is null"), return ge::GRAPH_FAILED);
     auto shape_bias = context->GetOptionalInputShape(MATMUL_BIAS_IDX);
-    if (CheckIsUnkownDimNum(*shape_x1) && CheckIsUnkownDimNum(*shape_x2) && (shape_bias == nullptr || CheckIsUnkownDimNum(*shape_bias))) {
+    if (CheckIsUnknownDimNum(*shape_x1) && CheckIsUnknownDimNum(*shape_x2) && (shape_bias == nullptr || CheckIsUnknownDimNum(*shape_bias))) {
         shape_out->SetDimNum(1);
-        shape_out->SetDim(0, UNKONW_DIM_NUM);
+        shape_out->SetDim(0, UNKNOWN_DIM_NUM);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -180,7 +180,7 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
         idx_n = 0;
     }
 
-    if (shape_x1_new.GetDim(idx_k_a) != UNKONW_DIM && shape_x2_new.GetDim(idx_k_b) != UNKONW_DIM) {
+    if (shape_x1_new.GetDim(idx_k_a) != UNKNOWN_DIM && shape_x2_new.GetDim(idx_k_b) != UNKNOWN_DIM) {
         CHECK(
             shape_x1_new.GetDim(idx_k_a) != shape_x2_new.GetDim(idx_k_b),
             CUBE_INNER_ERR_REPORT(

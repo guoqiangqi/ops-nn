@@ -26,7 +26,7 @@ namespace {
 constexpr size_t MINIMUM_SHAPE_SIZE = 2UL;
 constexpr size_t MAXNUM_SHAPE_SIZE = 6UL;
 constexpr int64_t INT4_NUMS_IN_INT32 = 8UL;
-constexpr int64_t UNKONW_DIM_NUM = -2;
+constexpr int64_t UNKNOWN_DIM_NUM = -2;
 const char* NODE_NAME = "WeightQuantBatchMatmulV2";
 
 static bool BroadcastBatchDim(const int64_t dimA, const int64_t dimB, int64_t& dim)
@@ -42,9 +42,9 @@ static bool BroadcastBatchDim(const int64_t dimA, const int64_t dimB, int64_t& d
     return true;
 }
 
-bool CheckIsUnkownDimNum(const gert::Shape& shape)
+bool CheckIsUnknownDimNum(const gert::Shape& shape)
 {
-    return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKONW_DIM_NUM;
+    return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKNOWN_DIM_NUM;
 }
 
 static ge::graphStatus SetBroadcastShape(const gert::Shape* xShape, const gert::Shape* weightShape, gert::Shape* yShape)
@@ -146,9 +146,9 @@ static ge::graphStatus InferShapeForWeightQuantBatchMatmulV2(gert::InferShapeCon
     OPS_CHECK_NULL_WITH_CONTEXT(context, transposeX);
     const bool* transposeWeight = attrs->GetAttrPointer<bool>(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, transposeWeight);
-    if (CheckIsUnkownDimNum(*xShape) || CheckIsUnkownDimNum(*weightShape)) {
+    if (CheckIsUnknownDimNum(*xShape) || CheckIsUnknownDimNum(*weightShape)) {
         yShape->SetDimNum(1);
-        yShape->SetDim(0, UNKONW_DIM_NUM);
+        yShape->SetDim(0, UNKNOWN_DIM_NUM);
         return ge::GRAPH_SUCCESS;
     }
     OP_LOGD(
