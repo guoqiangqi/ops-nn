@@ -51,9 +51,6 @@ set(ASCEND_COMPUTE_UNIT
 set(ASCEND_ALL_COMPUTE_UNIT
     "ascend310p;ascend910;ascend910b;ascend910_93;ascend910_95"
     CACHE STRING "all soc list")
-set(ASCEND_OP_NAME
-    ""
-    CACHE STRING "operators that need to be compiled")
 set(VENDOR_NAME
     "custom"
     CACHE STRING "vendor name")
@@ -124,6 +121,15 @@ foreach(op_category ${OP_CATEGORY_LIST})
     add_subdirectory(${op_category})
   endif()
 endforeach()
+
+if(${SUB_OP_BUILD})
+  set(SUB_OP_BUILD off)
+  complete_sub_op_dependency()
+  file(STRINGS ${ASCEND_SUB_CONFIG_PATH} ARGNS)
+  foreach(ARGN ${ARGNS})
+    add_modules_sources(${ARGN})
+  endforeach()
+endif()
 
 message(STATUS "Ops for this compilation contains: ${COMPILED_OPS}")
 

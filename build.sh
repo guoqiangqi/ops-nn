@@ -260,6 +260,8 @@ custom_cmake_args() {
   if [[ -n $COMPILED_OPS ]]; then
     COMPILED_OPS="${COMPILED_OPS//,/;}"
     CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=$COMPILED_OPS"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_OP_NAME"
   fi
   if [[ -n $VENDOR_NAME ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DVENDOR_NAME=$VENDOR_NAME"

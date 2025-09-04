@@ -148,13 +148,27 @@ function(add_graph_plugin_modules)
   endif()
 endfunction()
 
-# useage: add_modules_sources(DIR OPTYPE ACLNNTYPE) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# 子包单独构建补全依赖算子
+function(complete_sub_op_dependency)
+  execute_process(COMMAND python3 ${CMAKE_SOURCE_DIR}/scripts/util/dependency_parser.py --ops "${ASCEND_OP_NAME}" -p "${ASCEND_SUB_CONFIG_PATH}"
+                  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                  OUTPUT_VARIABLE result)
+  set(ASCEND_OP_NAME ${result} PARENT_SCOPE)
+endfunction()
+
+# useage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# DEPENDENCIES 算子依赖
 # 需一一对应
-macro(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE)
+function(add_modules_sources)
+  if (${SUB_OP_BUILD})
+    file(APPEND ${ASCEND_SUB_CONFIG_PATH} "${ARGN}\n")
+    return()
+  endif()
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES)
+  set(oneValueArgs DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  set(SOURCE_DIR ${MODULE_DIR})
 
   # opapi 默认全部编译
   file(GLOB OPAPI_SRCS ${SOURCE_DIR}/op_api/*.cpp)
@@ -243,7 +257,7 @@ macro(add_modules_sources)
         )
     endif()
   endif()
-endmacro()
+endfunction()
 
 # useage: add_graph_plugin_sources()
 macro(add_graph_plugin_sources)
