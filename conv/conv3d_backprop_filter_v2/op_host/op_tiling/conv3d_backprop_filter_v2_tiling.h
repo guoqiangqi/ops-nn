@@ -1,23 +1,18 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file conv3d_backprop_filter_v2_tiling.h
  * \brief
  */
+
 #ifndef CONV3D_BACKPROP_FILTER_V2_TILING_H
 #define CONV3D_BACKPROP_FILTER_V2_TILING_H
 #include "register/tilingdata_base.h"
@@ -29,6 +24,8 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+// TConv3DDwTiling对齐第29行
+// TConv3DDwTiling对齐第29行
 BEGIN_TILING_DATA_DEF(TConv3DDwTiling)
     TILING_DATA_FIELD_DEF(uint32_t, batch);
     TILING_DATA_FIELD_DEF(uint32_t, cin);
@@ -86,7 +83,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(TConv3DDwTilingOp, TConv3DDwTiling);
 
-BEGIN_TILING_DATA_DEF(Conv3DBackpropFilterV2Params)
+BEGIN_TILING_DATA_DEF(Conv3DBackpropFilterV2Params)  // Conv3DBackpropFilterV2Params对齐第86行
     TILING_DATA_FIELD_DEF(uint64_t, batchDim);
     TILING_DATA_FIELD_DEF(uint32_t, groupDim);
     TILING_DATA_FIELD_DEF(uint32_t, mDim);
@@ -98,7 +95,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropFilterV2ParamsOp, Conv3DBackpropFilterV2Params)
 
-BEGIN_TILING_DATA_DEF(TConv3DDwBasicBlockTiling)
+BEGIN_TILING_DATA_DEF(TConv3DDwBasicBlockTiling)  // TConv3DDwBasicBlockTiling对齐第98行
     TILING_DATA_FIELD_DEF(uint32_t, coreBindOrder);
     TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
     TILING_DATA_FIELD_DEF(uint32_t, singleCoreM);
@@ -108,7 +105,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(TConv3DDwBasicBlockTilingOp, TConv3DDwBasicBlockTiling)
 
-BEGIN_TILING_DATA_DEF(Conv3DBackpropFilterV2TilingData)
+BEGIN_TILING_DATA_DEF(Conv3DBackpropFilterV2TilingData)  // Conv3DBackpropFilterV2TilingData对齐第108行
     TILING_DATA_FIELD_DEF_STRUCT(Conv3DBackpropFilterV2Params, params);
     TILING_DATA_FIELD_DEF_STRUCT(TConv3DDwTiling, dwTiling);
     TILING_DATA_FIELD_DEF_STRUCT(TConv3DDwBasicBlockTiling, basicBlockTiling);
