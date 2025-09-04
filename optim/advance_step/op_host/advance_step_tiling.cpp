@@ -110,7 +110,7 @@ static ge::graphStatus Tiling4AdvanceStep(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4AdvanceStep(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4AdvanceStep([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }

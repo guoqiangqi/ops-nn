@@ -113,7 +113,7 @@ protected:
             castLocal = this->uploadQue.template DeQue<T>();
             AscendC::Duplicate<T>(castLocal[1], 0, this->HALF_PER_BLOCK - 1); // set others zero
             AscendC::DataCopy(this->dstGlobal, castLocal, this->HALF_PER_BLOCK);
-#else // 910b
+#else // A2
             AscendC::Cast(castLocal, dstLocal, AscendC::RoundMode::CAST_RINT, 1);
             this->downloadQue.template FreeTensor<float>(dstLocal);
             this->uploadQue.template EnQue<T>(castLocal);

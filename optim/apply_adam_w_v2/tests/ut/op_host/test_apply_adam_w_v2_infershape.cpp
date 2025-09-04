@@ -16,17 +16,7 @@
 #include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
-#include "../../../graph_plugin/apply_adam_w_v2_proto.h"
-
-#include <gtest/gtest.h>  // NOLINT
-#include <iostream>
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
-#include "kernel_run_context_facker.h"
-#include "log/log.h"
-#include "../../../graph_plugin/apply_adam_w_v2_proto.h"
+#include "../../../op_graph/apply_adam_w_v2_proto.h"
 
 class ApplyAdamWV2 : public testing::Test {
 protected:

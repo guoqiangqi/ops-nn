@@ -18,7 +18,7 @@
 #include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
-#include "../../../graph_plugin/apply_fused_ema_adam_proto.h"
+#include "../../../op_graph/apply_fused_ema_adam_proto.h"
 
 std::vector<int64_t> ToVectorForFused(const gert::Shape& shape) {
   size_t shape_size = shape.GetDimNum();

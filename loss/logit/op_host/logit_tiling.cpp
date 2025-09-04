@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file advance_step_tiling.cpp
+ * \file logit_tiling.cpp
  * \brief
  */
 #include <vector>
@@ -118,7 +118,7 @@ ge::graphStatus LogitTiling::RunBigKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4LogitTiling(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4LogitTiling([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }

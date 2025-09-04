@@ -266,7 +266,7 @@ ge::graphStatus Tiling4ApplyFusedEmaAdam(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4ApplyFusedEmaAdam(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepare4ApplyFusedEmaAdam([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }

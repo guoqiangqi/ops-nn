@@ -280,7 +280,7 @@ ge::graphStatus Tiling4MSELossV2(gert::TilingContext* context)
 struct MSELossV2CompileInfo {
 };
 
-ge::graphStatus TilingParse4MSELossV2(gert::TilingParseContext* context)
+ge::graphStatus TilingParse4MSELossV2([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }

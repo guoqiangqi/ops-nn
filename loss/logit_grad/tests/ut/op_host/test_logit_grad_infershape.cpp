@@ -12,7 +12,7 @@
 #include "infershape_test_util.h" // NOLINT
 #include "graph/utils/op_desc_utils.h"
 #include "ut_op_common.h"
-#include "../../../graph_plugin/logit_grad_proto.h"
+#include "../../../op_graph/logit_grad_proto.h"
 
 class LogitGrad : public testing::Test
 {

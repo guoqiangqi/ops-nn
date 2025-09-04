@@ -118,7 +118,7 @@ ge::graphStatus LogitGradTiling::RunBigKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4LogitGradTiling(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4LogitGradTiling([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }

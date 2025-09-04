@@ -13,7 +13,7 @@
 #include "infershape_test_util.h" // NOLINT
 #include "graph/utils/op_desc_utils.h"
 #include "ut_op_common.h"
-#include "../../../graph_plugin/advance_step_proto.h"
+#include "../../../op_graph/advance_step_proto.h"
 
 class AdvanceStep : public testing::Test
 {
