@@ -13,15 +13,25 @@
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/third_party/makeself-fetch.cmake)
 
 function(pack_custom)
-  npu_op_package(${VENDOR_NAME}
+  message(STATUS "System processor: ${CMAKE_SYSTEM_PROCESSOR}")
+  if (${CMAKE_SYSTEM_PROCESSOR} MATCHES "x86_64")
+    set(ARCH x86_64)
+  elseif (${CMAKE_SYSTEM_PROCESSOR} MATCHES "aarch64|arm64|arm")
+    set(ARCH aarch64)
+  else()
+    message(WARNING "Unknown architecture: ${CMAKE_SYSTEM_PROCESSOR}")
+  endif()
+  set(pack_custom_name "CANN-ops-nn-${VENDOR_NAME}-linux.${ARCH}")
+  npu_op_package(${pack_custom_name}
     TYPE RUN
     CONFIG
       ENABLE_SOURCE_PACKAGE True
       ENABLE_BINARY_PACKAGE True
       INSTALL_PATH ${CMAKE_INSTALL_PREFIX}/
+      ENABLE_DEFAULT_PACKAGE_NAME_RULE False
   )
 
-  npu_op_package_add(${VENDOR_NAME}
+  npu_op_package_add(${pack_custom_name}
     LIBRARY
       cust_opapi
       cust_opmaster

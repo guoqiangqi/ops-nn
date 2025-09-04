@@ -39,13 +39,13 @@ ops-nn项目的关键目录如下：
 ├── build.sh                       # 项目工程编译脚本
 ├── cmake                          # 项目工程编译目录
 ├── CMakeLists.txt
-├── common                             
+├── common
 │   ├── include                    # 项目公共头文件
 │   └── src                        # 项目公共接口实现源代码
 ├── docs                           # 项目内算子使用说明和文档介绍
 ├── example                        # 使用示例:算子分类目录
 │   ├── add_example                # 示例：算子名
-│   │   ├── CMakeLists.txt         # 算子编译配置文件，保留原文件即可   
+│   │   ├── CMakeLists.txt         # 算子编译配置文件，保留原文件即可
 │   │   ├── examples               # 算子使用示例
 │   │   ├── op_graph               # 算子构图相关目录
 │   │   ├── op_host                # 算子信息库、tiling、infershape相关实现目录
@@ -68,7 +68,7 @@ ops-nn项目的关键目录如下：
 │   │   └── README.md              # 算子说明文档
 │   ├── ...
 │   └── CMakeLists.txt             # 算子编译配置文件
-├── README.md                      
+├── README.md
 └── scripts                        # 脚本目录，包含自定义算子、kernel构建相关配置文件
 ```
 
@@ -87,9 +87,9 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
    - 为确保您的源码定制开发顺利进行，请选择配套的CANN版本与GitCode分支源码，使用master分支可能存在版本不匹配的风险。
 
 2. **安装软件包**
-   
+
    注意：**执行安装命令时，请确保安装用户对软件包具有可执行权限**。
-   
+
    请参见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》完成NPU驱动和固件、`Ascend-cann-xxx_<cann_version>_linux-<arch>.run`软件包等安装。
 
 3. **安装依赖**
@@ -101,11 +101,11 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
    - gcc >= 7.3.0
 
    - cmake >= 3.16.0
-   
+
    - pigz >= 2.8
-   
+
    - googletest
-   
+
      可选，仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)
      如下以[googletest源码](https://github.com/google/googletest.git)编译安装为例，安装命令如下：
 
@@ -162,13 +162,13 @@ ${tag_version}请替换为具体的标签名称，本项目与CANN版本的配�
    bash build.sh --package --soc=${soc_version} --vendor_name=customize
    ```
    - ${soc_version}表示NPU型号
-   - ${vendor_name}表示构建自定义算子包，当前只支持customize
+   - ${vendor_name}表示构建自定义算子包
    - ${op_name1,op_name2}表示需要构建的算子，多个算子之间使用“,”隔开
 
    其中--soc、 --vendor_name指定至少一个编译参数，若提示如下信息，则说明编译成功。
 
    ```bash
-   Self-extractable archive "custom-ops-nn-${SYSTEM_INFO}.run" successfully created.
+   Self-extractable archive "CANN-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
    ```
    编译成功后，run包存储于build_out目录下。
 - 编译指定算子
@@ -179,12 +179,12 @@ ${tag_version}请替换为具体的标签名称，本项目与CANN版本的配�
    bash build.sh --package --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_name1,op_name2}
    ```
    - ${soc_version}表示NPU型号
-   - ${vendor_name}表示构建自定义算子包，当前只支持customize
+   - ${vendor_name}表示构建自定义算子包
    - ${op_name1,op_name2}表示需要构建的算子，多个算子之间使用“,”隔开
   其中--soc、--vendor_name、--ops必须指定至少一个编译参数，若提示如下信息，则说明编译成功。
 
    ```bash
-   Self-extractable archive "custom-ops-nn-${SYSTEM_INFO}.run" successfully created.
+   Self-extractable archive "CANN-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
    ```
    编译成功后，run包存储于build_out目录下。
 
@@ -192,12 +192,12 @@ ${tag_version}请替换为具体的标签名称，本项目与CANN版本的配�
 
 
    ```bash
-   ./custom-ops-nn-${SYSTEM_INFO}.run
+   ./CANN-ops-nn-${vendor_name}-linux.${arch}.run
    ```
 
    安装完成后，custom包存储于ENV{ASCEND_CUSTOM_PATH}/ascend-toolkit/latest/opp/vendor路径。
 
-### ops-nn包编译与安装 
+### ops-nn包编译与安装
 
    进入本项目根目录，执行如下编译命令：
 

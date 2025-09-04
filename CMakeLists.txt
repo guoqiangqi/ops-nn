@@ -55,7 +55,7 @@ set(ASCEND_OP_NAME
     ""
     CACHE STRING "operators that need to be compiled")
 set(VENDOR_NAME
-    "customize-nn"
+    "custom"
     CACHE STRING "vendor name")
 
 if(NOT ${BUILD_MODE} STREQUAL "" AND NOT ${BUILD_MODE} STREQUAL "FALSE")

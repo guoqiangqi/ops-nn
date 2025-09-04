@@ -16,18 +16,23 @@ function(gen_ophost_symbol)
     $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
     )
 
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    add_dependencies(${OPHOST_NAME} optiling)
+  endif()
+
   target_link_libraries(
     ${OPHOST_NAME}
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
             c_sec
             -Wl,--no-as-needed
             register
+            $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
             $<$<TARGET_EXISTS:opsbase>:opsbase>
             -Wl,--as-needed
             -Wl,--whole-archive
             rt2_registry_static
-            -Wl,--no-whole-archive
             tiling_api
+            -Wl,--no-whole-archive
     )
 
   target_link_directories(${OPHOST_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
@@ -80,10 +85,14 @@ function(gen_opapi_symbol)
     $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
     )
 
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    add_dependencies(${OPAPI_NAME} opapi)
+  endif()
+
   target_link_libraries(
     ${OPAPI_NAME}
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
-    PRIVATE c_sec nnopbase
+    PRIVATE c_sec nnopbase $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi>>
     )
 
   install(
@@ -95,6 +104,11 @@ endfunction()
 function(gen_cust_opapi_symbol)
   # op_api
   npu_op_library(cust_opapi ACLNN)
+
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    add_dependencies(cust_opapi opapi)
+  endif()
+
   target_sources(
     cust_opapi
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
@@ -103,6 +117,7 @@ function(gen_cust_opapi_symbol)
   target_link_libraries(
     cust_opapi
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
+    PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi>>
     )
 endfunction()
 
@@ -117,10 +132,16 @@ function(gen_cust_optiling_symbol)
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
            $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
     )
+
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    add_dependencies(cust_opmaster optiling)
+  endif()
+
   target_link_libraries(
     cust_opmaster
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
-    PRIVATE $<$<TARGET_EXISTS:opsbase>:opsbase>
+    PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
+            $<$<TARGET_EXISTS:opsbase>:opsbase>
     )
 endfunction()
 
