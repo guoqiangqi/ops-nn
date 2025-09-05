@@ -132,7 +132,14 @@ bool InferShapeBatchMatMul::InferBatch() const
         if (shape_value_short > 1 && shape_value_long > 1 && shape_value_short != shape_value_long) {
             return false;
         }
-        shape_out.SetDim(i, std::max(shape_value_short, shape_value_long));
+        // 适配一根轴为1，一根轴为-1的情况
+        if (shape_value_short == 1) {
+            shape_out.SetDim(i, shape_value_long);
+        } else if (shape_value_long == 1) {
+            shape_out.SetDim(i, shape_value_short);
+        } else {
+            shape_out.SetDim(i, std::max(shape_value_short, shape_value_long));
+        }
     }
     return true;
 }
@@ -148,7 +155,15 @@ static bool BroadcastBatchDim(const char* op_name, const int64_t dim_a, const in
         dim = dim_a;
         return true;
     }
-
+    // 适配一根轴为1，一根轴为-1的情况
+    if (dim_a == 1) {
+        dim = dim_b;
+        return true;
+    }
+    if (dim_b == 1) {
+        dim = dim_a;
+        return true;
+    }
     dim = std::max(dim_a, dim_b);
     return true;
 }
@@ -355,6 +370,7 @@ ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, const
         CUBE_INNER_ERR_REPORT(op_name, "[InferShape] The shape can only be in the range of 1 to 8.");
     }
 
+    // 补充bmmv3单轴逻辑，输入的单轴代表的都是k轴
     Shape shape_x2_new(*shape_x2);
     bool shape_x2_reshape_flag = false;
     if (UpdateX2NewShape(context, shape_x2_new, shape_x2_reshape_flag, is_x2_packed) != ge::GRAPH_SUCCESS) {
@@ -371,7 +387,8 @@ ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, const
         shape_x1_new.SetDim(1, ori_dim);
     }
 
-    InferShapeBatchMatMul batchMatMulInfer(context, shape_x1_new, shape_x2_new, *adj_x1, *adj_x2, input_bias_index);
+    InferShapeBatchMatMul batchMatMulInfer(context, shape_x1_new, shape_x2_new, *adj_x1 && !shape_x1_reshape_flag,
+                                           *adj_x2 && !shape_x2_reshape_flag, input_bias_index);
     CHECK(
         !batchMatMulInfer.InferShape(), CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to infer output shape"),
         return ge::GRAPH_FAILED);
@@ -613,7 +630,7 @@ bool InferShapeRangeBatchMatMul::Init() {
 }
 
 bool InferShapeRangeBatchMatMul::InferShapeRange() {
-    // bmmv3支持x1和x2为1维
+    // bmmv3支持x1和x2为1维，输入的都为k轴
     ExpendOneDimRange(num_dim_x1, num_dim_x2, src_shape_range_x1, src_shape_range_x2);
     num_dim_out = std::max(src_shape_range_x1.size(), src_shape_range_x2.size());
     if (bias_shape_range != nullptr) {
@@ -639,12 +656,13 @@ bool InferShapeRangeBatchMatMul::InferShapeRange() {
     // using index - 2 to get k_dim
     size_t idx_k_x2 = num_dim_out - 2;
     size_t idx_n = num_dim_out - 1;
-    if (*adj_x1) {
+    // x1单轴时输入都为k轴，所以单轴时m和k的位置不因是否转置改变，x2同理
+    if (*adj_x1 && num_dim_x1 != 1) {
         idx_m = num_dim_out - 1;
         // using index - 2 to get k_dim
         idx_k_x1 = num_dim_out - 2;
     }
-    if (*adj_x2) {
+    if (*adj_x2 && num_dim_x2 != 1) {
         idx_k_x2 = num_dim_out - 1;
         // using index - 2 to get n_dim
         idx_n = num_dim_out - 2;
