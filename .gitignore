@@ -47,6 +47,9 @@ cmake-build-release
 
 # Visual Studio Code
 .vscode
+*.tmp
+*.temp
+
 
 # UT report file
 ut_report.txt
