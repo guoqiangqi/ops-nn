@@ -79,6 +79,11 @@ ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::PostTiling()
 bool WeightQuantBatchMatmulV2CustomNzSplitK::IsCapable()
 {
     OP_LOGI(opName_, "Start to check Custom SplitK template");
+    // NZ切K模板不支持确定性
+    if (context_->GetDeterministic() == 1) {
+        OP_LOGI(opName_, "NZ splitk do not support deterministic");
+        return false;
+    }
     OP_TILING_CHECK(
         matmulInfoPtr_->cDtype == ge::DT_INT8 || matmulInfoPtr_->antiQuantScaleDtype == ge::DT_UINT64 ||
             matmulInfoPtr_->antiQuantScaleDtype == ge::DT_INT64,

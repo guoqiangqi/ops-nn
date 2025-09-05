@@ -63,6 +63,11 @@ The function is limite of msd-group
 bool WeightQuantBatchMatmulV2TilingMsdGroup::IsCapable()
 {
     OP_LOGI(opName_, "Begin check msd group");
+    // MSD pergroup模板不支持确定性
+    if (context_->GetDeterministic() == 1) {
+        OP_LOGI(opName_, "MSD pergroup do not support deterministic");
+        return false;
+    }
     OP_TILING_CHECK(
         ((matmulInfoPtr_->antiQuantScaleDtype == ge::DT_UINT64) ||
          (matmulInfoPtr_->antiQuantScaleDtype == ge::DT_INT64)),
@@ -83,17 +88,13 @@ bool WeightQuantBatchMatmulV2TilingMsdGroup::IsCapable()
         matmulInfoPtr_->mSize > matmulInfoPtr_->groupSize / 8 || matmulInfoPtr_->kSize > 13952 ||
             matmulInfoPtr_->nSize > maxNSize,
         OP_LOGI(
-            opName_,
-            "m <= [%lu]/8, k <= [13952], n <= [%lu], but m is [%lu], k "
-            "is[%lu] and n is [%lu]",
+            opName_, "m <= [%lu]/8, k <= [13952], n <= [%lu], but m is [%lu], k is[%lu] and n is [%lu]",
             matmulInfoPtr_->groupSize, maxNSize, matmulInfoPtr_->mSize, matmulInfoPtr_->kSize, matmulInfoPtr_->nSize),
         return false);
     OP_TILING_CHECK(
         matmulInfoPtr_->kSize % matmulInfoPtr_->groupSize != 0 || matmulInfoPtr_->nSize % 64 != 0,
         OP_LOGI(
-            opName_,
-            "k should align to GroupSize[%lu], n should align to "
-            "[64], but k is [%ld] and n is [%lu]",
+            opName_, "k should align to GroupSize[%lu], n should align to [64], but k is [%ld] and n is [%lu]",
             matmulInfoPtr_->groupSize, matmulInfoPtr_->kSize, matmulInfoPtr_->nSize),
         return false);
     OP_TILING_CHECK(

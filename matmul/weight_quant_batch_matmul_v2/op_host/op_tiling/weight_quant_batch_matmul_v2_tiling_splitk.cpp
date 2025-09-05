@@ -53,6 +53,11 @@ The function is limite of splitK
 bool WeightQuantBatchMatmulV2TilingSplitK::IsCapable()
 {
     OP_LOGI(opName_, "Begin check SplitK");
+    // ND切K模板不支持确定性
+    if (context_->GetDeterministic() == 1) {
+        OP_LOGI(opName_, "ND splitk do not support deterministic");
+        return false;
+    }
     // 当前仅支持bf16*int8=>bf16
     if (matmulInfoPtr_->aDtype != ge::DT_BF16 || matmulInfoPtr_->bDtype != ge::DT_INT8 ||
         matmulInfoPtr_->cDtype != ge::DT_BF16) {
