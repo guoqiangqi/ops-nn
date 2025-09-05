@@ -46,10 +46,6 @@ __aicore__ inline void MatMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
 
-    if (batch > 1 && biasGM != nullptr) {
-        return;
-    }
-
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = BuiltInAswtScheduler<FULL_LOAD_MODE>;
 

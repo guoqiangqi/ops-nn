@@ -200,7 +200,7 @@ bool MatMulV3AswFullLoadTiling::CheckAL1FullLoad(bool &isKFullLoad) const
 void MatMulV3AswFullLoadTiling::CalcTailBasicBlockBL1Full()
 {
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
-    uint64_t tailCnt = mCnt % compileInfo_.aicNum;
+    uint64_t tailCnt = mCnt <= compileInfo_.aicNum ? 0UL : mCnt % compileInfo_.aicNum;
     runInfo_.tailInfo.mCnt = 1UL;
     runInfo_.tailInfo.nCnt = 1UL;
 
@@ -407,6 +407,7 @@ void MatMulV3AswFullLoadTiling::DoBL1FullLoad(bool isKFullLoad, uint64_t aBatchD
     runInfo_.depthB1 = runInfo_.stepN * runInfo_.stepKb;
     if (AdjustTilingFuncMap.find(compileInfo_.socVersion) != AdjustTilingFuncMap.end()) {
         (this->*AdjustTilingFuncMap.at(compileInfo_.socVersion))(biasBatchDimAll);
+        CalcTailBasicBlockBL1Full();
     } else {
         AdjustTilingDefault(biasBatchDimAll);
     }
@@ -431,7 +432,6 @@ ge::graphStatus MatMulV3AswFullLoadTiling::DoOpTiling()
         fullLoad_ = MatMulV3FullLoad::A_FULL_LOAD;
     } else if (CheckBL1FullLoad(isKFullLoad)) {
         DoBL1FullLoad(isKFullLoad);
-        CalcTailBasicBlockBL1Full();
         fullLoad_ = MatMulV3FullLoad::B_FULL_LOAD;
     }
     return ge::GRAPH_SUCCESS;
