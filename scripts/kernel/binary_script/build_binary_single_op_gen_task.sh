@@ -42,9 +42,8 @@ function get_binary_config_file() {
   # 优先级2：matmul/{op_file_name}/op_host/config路径下，带_binary后缀
   local binary_config_file=""
   for item in ${OP_CATEGORY_LIST}; do
-    local cmd="find ${topdir}/${item} -name ${op_file_name}_binary.json | grep -w ${soc_version_lower}"
-    binary_config_file=$(${cmd})
-    if [! -z "${binary_config_file}"]; then
+    binary_config_file=$(find ${topdir}/${item} -name ${op_file_name}_binary.json | grep -w ${soc_version_lower})
+    if [ ! -z "${binary_config_file}" ]; then
       echo "${binary_config_file[0]}"
       return 0
     fi
@@ -79,9 +78,8 @@ function get_simplified_key_config_file() {
   # 优先级2： 搜索matmul/{op_file_name}/op_host/config路径，后缀simplified_key.ini
   local simplified_key_config_file=""
   for item in ${OP_CATEGORY_LIST}; do
-    local cmd="find ${topdir}/${item} -name ${op_file_name}_simplified_key.ini | grep -w ${soc_version_lower}"
-    simplified_key_config_file=$(${cmd})
-    if [! -z "${simplified_key_config_file}"]; then
+    simplified_key_config_file=$(find ${topdir}/${item} -name ${op_file_name}_simplified_key.ini | grep -w ${soc_version_lower})
+    if [ ! -z "${simplified_key_config_file}" ]; then
       echo "${simplified_key_config_file[0]}"
       return 0
     fi
