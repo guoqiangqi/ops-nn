@@ -37,6 +37,8 @@
 #include "level0/max_pool3d_grad_with_argmax.h"
 #include "level0/max_pool_grad_with_argmax_v1.h"
 #include "level0/max_pool_grad_with_argmax_v3.h"
+#include "level0/max_pool_with_argmax_v1.h"
+#include "level0/max_pool_with_argmax_v3.h"
 namespace l0op {
 const aclTensor* Cast(const aclTensor* /*self*/, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
 {
@@ -241,6 +243,21 @@ const aclTensor* UnsqueezeNd(const aclTensor* /*x*/, const aclIntArray* /*dim*/,
 const aclTensor* UnsqueezeNd(const aclTensor* /*x*/, int64_t /*dim*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
+}
+
+const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(
+    const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
+    const aclIntArray* /*dilation*/, bool /*ceilMode*/, aclOpExecutor* /*executor*/)
+{
+    return std::make_tuple(nullptr, nullptr);
+}
+
+const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV3(
+    const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
+    const op::DataType /*dtype*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string& /*dataFormat*/,
+    aclOpExecutor* /*executor*/)
+{
+    return std::make_tuple(nullptr, nullptr);
 }
 
 const aclTensor* ReduceSumOp(
