@@ -16,8 +16,8 @@
 #include "cube_util.h"
 #include <algorithm>
 #include "error_util.h"
-#include "log/log.h"
 #include "graph/utils/type_utils.h"
+#include "log/log.h"
 
 using namespace std;
 

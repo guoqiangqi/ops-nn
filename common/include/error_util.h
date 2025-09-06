@@ -87,6 +87,23 @@ std::string Shape2String(const T& shape) {
         }                                                                                                        \
     } while (0)
 
+#define OP_LOGW_IF(condition, op_name, fmt, ...)                                                               \
+  static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
+  do {                                                                                                         \
+    if (unlikely(condition)) {                                                                                 \
+      OP_LOGW(op_name, fmt, ##__VA_ARGS__);                                                                    \
+    }                                                                                                          \
+  } while (0)
+
+#define OP_LOGI_IF_RETURN(condition, return_value, op_name, fmt, ...)                                          \
+  static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
+  do {                                                                                                         \
+    if (unlikely(condition)) {                                                                                 \
+      OP_LOGI(op_name, fmt, ##__VA_ARGS__);                                                                    \
+      return return_value;                                                                                     \
+    }                                                                                                          \
+  } while (0)
+
 #define OP_LOGI_IF_RETURN(condition, returnValue, opName, fmt, ...)                                              \
     static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
     do {                                                                                                         \
@@ -95,4 +112,5 @@ std::string Shape2String(const T& shape) {
             return returnValue;                                                                                  \
         }                                                                                                        \
     } while (0)
-#endif // COMMON_INC_ERROR_UTIL_H_
+
+#endif  // COMMON_INC_ERROR_UTIL_H_

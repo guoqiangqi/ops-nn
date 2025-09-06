@@ -21,11 +21,53 @@
 #ifndef OPS_CONV_OP_PROTO_CUBE_UTIL_H_
 #define OPS_CONV_OP_PROTO_CUBE_UTIL_H_
 
-#include "types.h"
+#include "graph/types.h"
+#include "error_util.h"
 #include "runtime/infer_shape_context.h"
 #include <vector>
 
 namespace Ops {
+#define OP_CHECK(cond, log_func, return_expr) \
+    do {                                   \
+        if (cond) {                        \
+            log_func;                      \
+            return_expr;                   \
+        }                                  \
+    } while (0)
+
+#define OP_CHECK_NOTNULL(val)                           \
+  do {                                                  \
+    if ((val) == nullptr) {                             \
+      OP_LOGE("CHECK_NOTNULL", "Parameter[%s] must not be null.", #val); \
+      return fe::PARAM_INVALID;                                     \
+    }                                                   \
+  } while (0)
+
+constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
+constexpr int64_t UNKNOWN_RANK_DIM_VALUE_ = -2LL;
+
+/*
+ * @brief: check whether the output shape is unknown rank shape
+ * @param [out] output_shape: the output shape ptr
+ * @return bool
+ */
+inline bool IsUnknownShape(const gert::Shape* check_shape) {
+  for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
+    if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/*
+ * @brief: check whether the output shape is unknown rank
+ * @param [out] output_shape: the output shape ptr
+ * @return ge::graphStatus
+ */
+inline bool IsUnknownRank(const gert::Shape* check_shape) {
+  return check_shape->GetDimNum() == 1 && check_shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE_;
+}
 
 struct Conv3DInputShapes {
     int64_t in = 0;
@@ -140,6 +182,29 @@ constexpr size_t kWDimNCHWStridesIdx = 1;
 // namespace ops_conv {
 namespace NN {
 namespace Conv {
+
+/*
+ * @brief: check whether the output shape is unknown rank shape
+ * @param [out] output_shape: the output shape ptr
+ * @return bool
+ */
+inline bool IsUnknownShape(const gert::Shape* check_shape) {
+  for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
+    if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/*
+ * @brief: check whether the output shape is unknown rank
+ * @param [out] output_shape: the output shape ptr
+ * @return ge::graphStatus
+ */
+inline bool IsUnknownRank(const gert::Shape* check_shape) {
+  return check_shape->GetDimNum() == 1 && check_shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE_;
+}
 
 bool GetConv3DXShape(
     const gert::InferShapeContext* const context, size_t x_idx, ge::Format x_format, bool avg_pool3d, Conv3DInputShapes& shapes);
