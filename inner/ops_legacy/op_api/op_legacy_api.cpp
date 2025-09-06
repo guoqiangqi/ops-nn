@@ -30,6 +30,7 @@
 #include "level0/muls.h"
 #include "level0/reduce_mean.h"
 #include "level0/padv3.h"
+#include "level0/sort.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
 #include "level0/adaptive_avg_pool2d_assist_matrix.h"
@@ -85,6 +86,13 @@ const aclTensor* PickViewAsContiguous(const aclTensor* /*x*/, aclOpExecutor* /*e
 const aclTensor* ReViewToOut(const aclTensor* /*x*/, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
+}
+
+const std::tuple<aclTensor*, aclTensor*> Sort(
+    const aclTensor* /*self*/, int64_t /*dim*/, bool /*descending*/, bool /*stable*/, op::DataType /*indicesType*/,
+    aclOpExecutor* /*executor*/)
+{
+    return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
 }
 
 bool CanOptimizeContiguous(
