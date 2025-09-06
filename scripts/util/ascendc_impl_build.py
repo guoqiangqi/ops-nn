@@ -330,6 +330,11 @@ class AdpBuilder(opdesc_parser.OpDesc):
             if self.op_file.endswith("_apt"):
                 op_dir = self.op_file.replace("_apt", "")
                 src_file = os.path.join(impl_path, op_dir, self.op_file + ".cpp")
+            elif self.op_file.endswith("_910b"):
+                op_dir = self.op_file.replace("_910b", "")
+                if (op_dir == "dynamic_rnn_v2"):
+                    op_dir = "dynamic_rnnv2"
+                src_file = os.path.join(impl_path, op_dir, self.op_file + ".cpp")
             else:
                 src_file = os.path.join(impl_path, self.op_file, self.op_file + ".cpp")
             if not os.path.exists(src_file):

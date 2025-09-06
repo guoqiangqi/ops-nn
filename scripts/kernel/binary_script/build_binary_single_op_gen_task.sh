@@ -33,6 +33,15 @@ function get_binary_config_file() {
     op_file_name="${op_file_name%_apt}"
   fi
 
+  # 检查并处理以 "_apt" 结尾的 op_file_name
+  if [[ "$op_file_name" == *_910b ]]; then
+    op_file_name="${op_file_name%_910b}"
+  fi
+
+  if [[ "$op_file_name" == "dynamic_rnn_v2" ]]; then
+    op_file_name="dynamic_rnnv2"
+  fi
+
   # 优先级1：build/tbe/config路径下，带_binary后缀
   local primary_pattern="${binary_config_dir}/${soc_version_lower}/${op_file_name}/${op_file_name}_binary.json"
   if [ -f "${primary_pattern}" ]; then
@@ -67,6 +76,15 @@ function get_simplified_key_config_file() {
   # 检查并处理以 "_apt" 结尾的 op_file_name
   if [[ "$op_file_name" == *_apt ]]; then
     op_file_name="${op_file_name%_apt}"
+  fi
+
+  # 检查并处理以 "_apt" 结尾的 op_file_name
+  if [[ "$op_file_name" == *_910b ]]; then
+    op_file_name="${op_file_name%_910b}"
+  fi
+
+  if [[ "$op_file_name" == "dynamic_rnn_v2" ]]; then
+    op_file_name="dynamic_rnnv2"
   fi
 
   # 优先级1： 搜索build/tbe/config路径，后缀simplified_key.ini
