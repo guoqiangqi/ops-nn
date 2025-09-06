@@ -1,0 +1,35 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file heaviside_tiling.h
+ * \brief heaviside_tiling
+ */
+#ifndef HEAVISIDE_TILING_DEF_H
+#define HEAVISIDE_TILING_DEF_H
+
+#include "register/tilingdata_base.h"
+#include "tiling/tiling_api.h"
+
+namespace optiling {
+struct HeavisideCompileInfo {
+};
+
+BEGIN_TILING_DATA_DEF(HeavisideTilingData)
+
+TILING_DATA_FIELD_DEF(int64_t, elementNum);
+TILING_DATA_FIELD_DEF(bool, valuesType);
+TILING_DATA_FIELD_DEF(uint32_t, needCoreNum);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(Heaviside, HeavisideTilingData)
+} // namespace optiling
+
+#endif
