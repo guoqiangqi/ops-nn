@@ -22,6 +22,8 @@
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
 #include "level0/add.h"
+#include "level0/avgpool_update.h"
+#include "level0/avgpool_v2.h"
 #include "level0/axpy.h"
 #include "level0/broadcast_to.h"
 #include "level0/dot.h"
@@ -31,6 +33,7 @@
 #include "level0/reduce_mean.h"
 #include "level0/padv3.h"
 #include "level0/sort.h"
+#include "level0/pooling.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
 #include "level0/adaptive_avg_pool2d_assist_matrix.h"
@@ -172,6 +175,21 @@ const aclTensor* Axpy(
 {
     return nullptr;
 }
+const aclTensor* AvgPoolNchw(
+    const aclTensor* /*x*/, const aclIntArray* /*window*/, const aclIntArray* /*stride*/,
+    const std::string& /*paddingMode*/, const aclIntArray* /*pad*/, const std::string& /*dataFormat*/,
+    const bool /*globalPooling*/, const bool /*ceilMode*/, const bool /*exclusive*/, const int64_t /*divisorOverride*/,
+    aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor* AvgPoolUpdate5Hd(
+    const aclTensor* /*x1*/, const aclTensor* /*x2*/, const aclIntArray* /*ksize*/, const aclIntArray* /*strides*/,
+    const char* /*paddingMode*/, const aclIntArray* /*pads*/, const char* /*dataFormat*/, const bool /*ceilMode*/,
+    const bool /*exclusive*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
 const aclTensor* BroadcastTo(
     const aclTensor* /*x*/, const aclTensor* /*y*/, const aclTensor* /*shape*/, aclOpExecutor* /*executor*/)
 {
@@ -240,6 +258,13 @@ const aclTensor* MaxPool3DGradWithArgmax(
 const aclTensor* PadV3(
     const aclTensor* /*self*/, const aclTensor* /*paddings*/, const aclTensor* /*constant_values*/,
     const std::string& /*mode*/, const bool /*paddingsContiguous*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor* Pooling5Hd(
+    const aclTensor* /*x*/, const aclTensor* /*weight*/, int64_t /*mode*/, bool /*globalPooling*/,
+    const aclIntArray* /*window*/, const aclIntArray* /*stride*/, const aclIntArray* /*pad*/,
+    const int64_t /*ceilMode*/, const char* /*dataFormat*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
