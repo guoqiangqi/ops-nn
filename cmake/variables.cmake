@@ -156,5 +156,6 @@ set(OP_PROTO_INCLUDE
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/matmul
   ${OPS_NN_DIR}/conv
+  ${OPS_NN_DIR}/fusedop
   ${OPS_NN_DIR}/common/inc
 )
