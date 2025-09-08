@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.conv.conv3d_backprop_filter_v2.op_graph.CMakeLists.txt ")
+add_graph_plugin_sources()
