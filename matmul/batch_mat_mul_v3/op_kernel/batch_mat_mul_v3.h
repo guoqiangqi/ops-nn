@@ -558,15 +558,15 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
 
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_B) {
         mmb_.block_.SetC0(c0Size);
-        mmb_.block_.SetNd2nzFlag(innerParams_.nd2nzFlag);
+        mmb_.block_.SetNd2nzFlag(static_cast<uint64_t>(innerParams_.nd2nzFlag));
         mmb_.Init(aGM, innerParams_.workspaceGMNZ, cGM, biasGM, offsetWGM, workspaceGM, tilingPtr_, pipe_);
     } else if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_A) {
         mma_.block_.SetC0(c0Size);
-        mma_.block_.SetNd2nzFlag(innerParams_.nd2nzFlag);
+        mma_.block_.SetNd2nzFlag(static_cast<uint64_t>(innerParams_.nd2nzFlag));
         mma_.Init(innerParams_.workspaceGMNZ, bGM, cGM, biasGM, offsetWGM, workspaceGM, tilingPtr_, pipe_);
     } else if (innerParams_.nd2nzFlag == ND2NZ_SELECT::BOTH_AB) {
         mmab_.block_.SetC0(c0Size);
-        mmab_.block_.SetNd2nzFlag(innerParams_.nd2nzFlag);
+        mmab_.block_.SetNd2nzFlag(static_cast<uint64_t>(innerParams_.nd2nzFlag));
         mmab_.Init(innerParams_.workspaceGMNZ, innerParams_.workspaceGMabNZ, cGM, biasGM, offsetWGM, workspaceGM,
             tilingPtr_, pipe_);
     }

@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -20,17 +14,10 @@
  */
 
 #include "common/op_host/matmul_common_infershape.h"
+#include "log/log.h"
 
 using namespace gert;
 namespace {
-#define CHECK(cond, log_func, return_expr) \
-    do {                                   \
-        if (cond) {                        \
-            log_func;                      \
-            return_expr;                   \
-        }                                  \
-    } while (0)
-
 constexpr size_t MATMUL_MIN_SHAPE_SIZE = 2;
 constexpr size_t MATMUL_MAX_SHAPE_SIZE = 4;
 constexpr size_t MATMUL_BIAS_IDX = 2; // input_bias index is different with op_type
@@ -93,7 +80,7 @@ bool UpdateOutputShapeByBias(const std::string& op_name, gert::Shape* shape_out,
         UpdateUnknowDimNumToUnkownRank(shape_bias_new);
         int64_t bias_dim = shape_bias_new.GetDimNum();
         if (shape_bias_new.GetDim(bias_dim - 1) != UNKNOWN_DIM && shape_out->GetDim(1) != UNKNOWN_DIM) {
-            CHECK(
+            OP_CHECK_IF(
                 shape_bias_new.GetDim(bias_dim - 1) != shape_out->GetDim(1),
                 OP_LOGE(
                     op_name, "The dimension of n [%ld] and bias [%ld] tensors must be the same", shape_out->GetDim(1),
@@ -115,7 +102,7 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     auto shape_out = context->GetOutputShape(0);
     auto tensor_x1 = context->GetInputDesc(0);
     auto attrs = context->GetAttrs();
-    CHECK(
+    OP_CHECK_IF(
         shape_x1 == nullptr || shape_x2 == nullptr || shape_out == nullptr || tensor_x1 == nullptr || attrs == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "shape or attrs is null"), return ge::GRAPH_FAILED);
     auto shape_bias = context->GetOptionalInputShape(MATMUL_BIAS_IDX);
@@ -127,7 +114,7 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
 
     const bool* trans_a = attrs->GetAttrPointer<bool>(0);
     const bool* trans_b = attrs->GetAttrPointer<bool>(1);
-    CHECK(
+    OP_CHECK_IF(
         trans_a == nullptr || trans_b == nullptr, CUBE_INNER_ERR_REPORT(op_name, "attribute is null"),
         return ge::GRAPH_FAILED);
 
@@ -181,7 +168,7 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     }
 
     if (shape_x1_new.GetDim(idx_k_a) != UNKNOWN_DIM && shape_x2_new.GetDim(idx_k_b) != UNKNOWN_DIM) {
-        CHECK(
+        OP_CHECK_IF(
             shape_x1_new.GetDim(idx_k_a) != shape_x2_new.GetDim(idx_k_b),
             CUBE_INNER_ERR_REPORT(
                 op_name, "The k-axis of a(%ld) and b(%ld) tensors must be the same", shape_x1_new.GetDim(idx_k_a),

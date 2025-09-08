@@ -66,7 +66,7 @@ constexpr uint64_t THREE_BATCH_DIM = 3;
 constexpr uint64_t FOUR_BATCH_DIM = 4;
 constexpr uint64_t LAST_DIM = 1;
 constexpr uint64_t LAST_SECOND_DIM = 2;
-constexpr uint64_t L2_SIZE_2 = 192 * 1024 * 1024;
+constexpr uint64_t L2_SIZE_2 = 192UL * 1024UL * 1024UL;
 constexpr uint64_t BLOCK = 128;
 constexpr uint64_t N_THRESHOLD = 256;
 constexpr uint64_t M_THRESHOLD = 256;
@@ -77,7 +77,7 @@ constexpr uint64_t UB_SIZE = 196352;
 constexpr uint64_t MIN_CORE_SPLITK = 8;
 constexpr uint64_t MIN_SPLITK_MN64 = 6144;
 constexpr uint64_t DELTAK_PER_CORE = 1024;
-constexpr uint64_t L1_BIAS_SIZE = 1 * 1024;
+constexpr uint64_t L1_BIAS_SIZE = 1UL * 1024UL;
 constexpr uint64_t STEP_NUM_3 = 3;
 constexpr uint64_t SINGLE_CORE_M_24 = 256UL;
 constexpr uint64_t SHAPE_LIMIT = 65535;
@@ -89,8 +89,13 @@ static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
 
 inline uint64_t CalBaseSize(uint64_t cnt, uint64_t totalCoreNum, uint64_t size, uint64_t maxBase)
 {
-    uint64_t curCnt = totalCoreNum / cnt;
-    curCnt = std::max(curCnt, 1UL);
+    uint64_t curCnt = 0UL;
+    if (cnt == 0UL) {
+        curCnt = 1UL;
+    } else {
+        curCnt = totalCoreNum / cnt;
+        curCnt = std::max(curCnt, 1UL);
+    }
     uint64_t base = ops::CeilAlign(std::max(size / curCnt, 1UL), BASIC_ALIGN_16);
     base = std::min(base, maxBase);
     return base;
@@ -102,10 +107,10 @@ namespace matmul_v3 {
 using ge::float32_t;
 bool MatmulV3BaseTiling::CheckAoeTilingEnable(uint32_t aoeTilingEnable, const std::string &opName)
 {
-    if (aoeTilingEnable <= 1) {
+    if (aoeTilingEnable <= 1U) {
         return true;
     }
-    uint32_t tilingSplitK = aoeTilingEnable % 10; // aoe 的tilingEnable的个位
+    uint32_t tilingSplitK = aoeTilingEnable % 10U; // aoe 的tilingEnable的个位
     uint32_t maxTilingEnable = static_cast<uint32_t>(TilingEnableSplitCore::MULTI_CORE_SPLIT_K);
     if (context_->GetDeterministic() == 1) {
         maxTilingEnable = static_cast<uint32_t>(TilingEnableSplitCore::DETERMINISTIC_SPLIT_K);
@@ -116,13 +121,13 @@ bool MatmulV3BaseTiling::CheckAoeTilingEnable(uint32_t aoeTilingEnable, const st
         return false;
     }
     tilingEnable_.tilingEnableSplitCore = static_cast<TilingEnableSplitCore>(tilingSplitK);
-    uint32_t tilingFullLoad = (aoeTilingEnable / 10) % 10; // aoe 的tilingEnable的十位
+    uint32_t tilingFullLoad = (aoeTilingEnable / 10U) % 10U; // aoe 的tilingEnable的十位
     if (tilingFullLoad > static_cast<uint32_t>(TilingEnableFullLoad::BL1_FULL_LOAD)) {
         OP_LOGW(opName, "Invalid tilingEnable which the bit of full load %d is undefined", tilingFullLoad);
         return false;
     }
     tilingEnable_.tilingEnableFullLoad = static_cast<TilingEnableFullLoad>(tilingFullLoad);
-    uint32_t tilingFixOpti = (aoeTilingEnable / 1000) % 10; // aoe 的tilingEnable的千位
+    uint32_t tilingFixOpti = (aoeTilingEnable / 1000U) % 10U; // aoe 的tilingEnable的千位
     if (tilingFixOpti > static_cast<uint32_t>(TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT)) {
         OP_LOGW(opName, "Invalid tilingEnable which the bit of fix-Opti %d is undefined", tilingFixOpti);
         return false;
@@ -165,7 +170,7 @@ void MatmulV3BaseTiling::InitCompileInfo() // 检查输入属性是否支持
     compileInfo.aicNum = static_cast<uint64_t>(ascendcPlatform.GetCoreNumAic());
     compileInfo.aivNum = static_cast<uint64_t>(ascendcPlatform.GetCoreNumAiv());
     compileInfo.socVersion = ascendcPlatform.GetSocVersion();
-    compileInfo.btSize = compileInfo.supportL0c2out ? 1024 : 0;                    // 1024 is btSize
+    compileInfo.btSize = compileInfo.supportL0c2out ? 1024UL : 0UL;                    // 1024 is btSize
     compileInfo.btSize = compileInfo.supportL12BtBf16 ? 4096 : compileInfo.btSize; // 4096 is btSize
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo.ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo.l1Size);
@@ -336,7 +341,8 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
         OP_LOGE(args.opName, "invalid input dim num");
         return ge::GRAPH_FAILED;
     }
-    int64_t k = mkDims[args.isATrans ? 0 : 1];
+    int64_t camel_case = args.isATrans ? 0 : 1;
+    int64_t k = mkDims[camel_case];
     int64_t kRight = 0;
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ) {
         auto bOriginShape = context.GetInputShape(1)->GetOriginShape();
@@ -350,9 +356,13 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
         OP_LOGE(args.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", k, kRight);
         return ge::GRAPH_FAILED;
     }
-    int64_t m = mkDims[args.isATrans ? 1 : 0];
-    int64_t n = knDims[args.isBTrans ? 0 : 1];
-    auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
+    camel_case = args.isATrans ? 1 : 0;
+    int64_t m = mkDims[camel_case];
+    camel_case = args.isBTrans ? 0 : 1;
+    int64_t n = knDims[camel_case];
+    auto isValidDimValue = [](int64_t dim) -> bool {
+        return (dim > 0) && (dim <= INT32_MAX);
+    };
     if (!isValidDimValue(m) || !isValidDimValue(k) || !isValidDimValue(n)) {
         OP_LOGE(args.opName, "illegal value: m[%ld], k[%ld], n[%ld]", m, k, n);
         return ge::GRAPH_FAILED;
@@ -386,6 +396,30 @@ ge::graphStatus MatmulV3BaseTiling::GetArgs()
         return ge::GRAPH_FAILED;
     }
     return OpSpecificCheck(*context_, args_);
+}
+
+inline bool GetNd2nzA(MatmulV3Args& args_, MatmulV3CompileInfo& compileInfo_)
+{
+    constexpr uint64_t nMataThread = 16384;
+    constexpr uint64_t mMataThread = 4096;
+    constexpr uint64_t kMataThread = 6656;
+    constexpr uint64_t compileNum = 24;
+    return !args_.isBTrans && args_.nValue % nMataThread == 0 &&
+           (args_.mValue > mMataThread || (args_.mValue == mMataThread && compileInfo_.aicNum >= compileNum)) &&
+           args_.kValue >= kMataThread && args_.bFormat == ge::FORMAT_ND &&
+           (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16);
+}
+
+inline bool GetNd2nzB(MatmulV3Args& args_, MatmulV3CompileInfo& compileInfo_)
+{
+    constexpr uint64_t kMataCond = 16384;
+    constexpr uint64_t nMataCond = 7168;
+    constexpr uint64_t mMataCondMax = 4480;
+    constexpr uint64_t mMataCondMin = 4096;
+    constexpr uint64_t compileNum = 24;
+    return !args_.isATrans && args_.isBTrans && args_.kValue == kMataCond && args_.mValue >= mMataCondMin &&
+           args_.mValue <= mMataCondMax && args_.nValue >= nMataCond && args_.bFormat == ge::FORMAT_ND &&
+           (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) && compileInfo_.aicNum >= compileNum;
 }
 
 ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
@@ -444,21 +478,9 @@ ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
                                                   bDtypeSize_, args_.bFormat);
     // (k, n) n为16384的倍数时，mata冲突严重，m越大，右矩阵重复载入越多，冲突影响越大，将右矩阵先做nd2nz
     // 限制为fp16、bf16场景
-    constexpr uint64_t nMataThread = 16384;
-    constexpr uint64_t mMataThread = 4096;
-    constexpr uint64_t kMataThread = 6656;
-    bool mataConflictFlag = !args_.isBTrans && args_.nValue % nMataThread == 0 &&
-                            (args_.mValue > mMataThread || (args_.mValue == mMataThread && compileInfo_.aicNum >= 24)) &&
-                            args_.kValue >= kMataThread && args_.bFormat == ge::FORMAT_ND &&
-                            (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16);
+    bool mataConflictFlag = GetNd2nzA(args_, compileInfo_);
     //  B 矩阵转置场景
-    constexpr uint64_t kMataCond = 16384;
-    constexpr uint64_t nMataCond = 7168;
-    constexpr uint64_t mMataCondMax = 4480;
-    constexpr uint64_t mMataCondMin = 4096;
-    bool mataConflictFlag2 = !args_.isATrans && args_.isBTrans && args_.kValue == kMataCond && args_.mValue >= mMataCondMin &&
-                             args_.mValue <= mMataCondMax && args_.nValue >= nMataCond && args_.bFormat == ge::FORMAT_ND &&
-                             (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) && compileInfo_.aicNum >= 24;
+    bool mataConflictFlag2 = GetNd2nzB(args_, compileInfo_);
     args_.nd2nzB = args_.nd2nzB || mataConflictFlag || mataConflictFlag2;
     OP_LOGI(args_.opName, "After judging nd2nz tiling condition, matrix A need vnchw mode nd2nz = %u, matrix B = %u.",
             static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
@@ -489,13 +511,16 @@ bool MatmulV3BaseTiling::IsOnTheWay(ge::Format matFormat, uint64_t innerSize, ui
 bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, bool supportNd2NzOnTheWay,
                                         uint64_t dtypeSize, ge::Format matFormat) const
 {
+    if (dtypeSize == 0UL) {
+        return false;
+    }
     if (matFormat == ge::FORMAT_ND) {
         bool innerAlign = Is256BAlign(innerSize, dtypeSize);
         // 外轴<=8192 会导致数据量增大减慢搬运, 192B为最大奇数内轴长度, 384B为最大偶数内轴长度
-        bool willFitVnchwCond = outerSize > 8192 && (innerSize > 1) && (innerSize * dtypeSize <= 192 ||
-                                (innerSize * dtypeSize <= 384 && innerSize % 2 == 0) ||
-                                (innerSize * dtypeSize <= CACHELINE && innerSize % 4 == 0));
-        bool willInnerSizeEqualC0 = (innerSize == (32 / dtypeSize));
+        bool willFitVnchwCond = outerSize > 8192UL && (innerSize > 1UL) && (innerSize * dtypeSize <= 192UL ||
+                                (innerSize * dtypeSize <= 384UL && innerSize % 2UL == 0) ||
+                                (innerSize * dtypeSize <= CACHELINE && innerSize % 4UL == 0UL));
+        bool willInnerSizeEqualC0 = (innerSize == (32UL / dtypeSize));
         return (willFitVnchwCond && !innerAlign && !supportNd2NzOnTheWay && !willInnerSizeEqualC0);
     }
     return false;
@@ -1051,6 +1076,9 @@ bool MatmulV3BaseTiling::CheckUbOverFlow(uint64_t nAligned16, uint64_t nValue, c
 {
     uint64_t nAlignedLoop = MathUtil::CeilDivision(nAligned16, baseN);
     uint64_t nValueLoop = MathUtil::CeilDivision(nValue, baseN);
+    if (baseN == 0UL || dtypeSize == 0UL) {
+        return false;
+    }
     return ((nAlignedLoop != nValueLoop) &&
         ((nAligned16 - ((nValue / baseN) - 1) * baseN) * baseD > (compileInfo_.ubSize / NUMBER_TWO / dtypeSize)));
 }
@@ -1068,6 +1096,9 @@ void MatmulV3BaseTiling::CalcNd2NzTiling(uint64_t dtypeSize, uint64_t nValue, ui
         return;
     }
 
+    if (dtypeSize == 0) {
+        return;
+    }
     uint64_t vectorCoreNum = NUMBER_TWO * runInfo_.usedCoreNum;
     vectorCoreNum = std::max(vectorCoreNum, 1UL);
     uint64_t baseThres = VECTOR_D_BASE / dtypeSize;
@@ -1268,12 +1299,17 @@ void MatmulV3BaseTiling::FormulateBasicBlockDavid()
         mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
         if (mCore == 0) {
             OP_LOGE(args_.opName, "mCore is zero.");
+            return;
         }
         nCore = runInfo_.usedCoreNum / mCore;
         runInfo_.baseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), BASIC_BLOCK_SIZE_16);
     } else {
         runInfo_.baseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCore), BASIC_BLOCK_SIZE_16);
         nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
+        if (nCore == 0) {
+            OP_LOGE(args_.opName, "nCore is zero.");
+            return;
+        }
         mCore = runInfo_.usedCoreNum / nCore;
         runInfo_.baseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), BASIC_BLOCK_SIZE_16);
     }
@@ -1616,6 +1652,9 @@ void MatmulV3BaseTiling::InitL2SplitParams(MatmulV3L2SplitParams &l2SplitParams)
 bool MatmulV3BaseTiling::IsTailSmall(MatmulV3L2SplitParams &l2SplitParams, uint64_t outL2Split, uint64_t innerL2Split,
     uint64_t innerMaxConflict) const
 {
+    if (outL2Split == 0UL || innerL2Split == 0UL) {
+        return false;
+    }
     uint64_t outTailValue = ((l2SplitParams.outValue + outL2Split - 1) % outL2Split) + 1;
     uint64_t innerTailValue = ((l2SplitParams.innerValue + innerL2Split - 1) % innerL2Split) + 1;
     l2SplitParams.outTailCnt = MathUtil::CeilDivision(outTailValue, l2SplitParams.outBase);
@@ -2256,6 +2295,11 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
     mTile = MathUtil::CeilDivision(args_.mValue, tmpRunInfo.stepM * tmpRunInfo.baseM);
     CalTileFactor(nTile); // nTile向上靠近aic_num的因子， 如ntile=5，aic_num=24，调整ntile为6
     if (mTile * nTile >= compileInfo_.aicNum) {
+        if(nTile == 0UL) {
+            mTile = 1UL;
+        }else {
+            mTile = std::max(compileInfo_.aicNum / nTile, 1UL);
+        }
         mTile = std::max(compileInfo_.aicNum / nTile, 1UL);
         tmpRunInfo.singleCoreM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mTile), mAlignLength);
         tmpRunInfo.singleCoreM = std::min(tmpRunInfo.singleCoreM, args_.mValue);
@@ -2267,7 +2311,11 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
             return CheckSingleTilingOk(tmpRunInfo);
         }
     }
-    nTile = std::max(compileInfo_.aicNum / mTile, 1UL);
+    if (mTile == 0) {
+        nTile = 1UL;
+    } else {
+        nTile = std::max(compileInfo_.aicNum / mTile, 1UL);
+    }
     uint64_t totalCnt = 0UL;
     uint64_t singleCoreN = args_.nValue;
     constexpr uint64_t singleCoreNThreshold = 1024UL;

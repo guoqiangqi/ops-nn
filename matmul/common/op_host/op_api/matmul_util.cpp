@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "matmul_util.h"
 
@@ -265,10 +259,11 @@ static aclnnStatus SetMatmulOpSupportInfo(
 
     // 判断当前Shape是否支持使用ND输入输出
     SetMmSupportFormat(self, mat2, mmOpInfo);
-
-    if (IsSplitk(
-            self, mat2, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype,
-            mmOpInfo.support_info.self_format, mmOpInfo.support_info.output_format)) {
+    
+    TensorInfo SpTensor_sefl = {self, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.self_format};
+    TensorInfo SpTensor_mat2 = {mat2, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_format};
+        
+    if (IsSplitk(&SpTensor_sefl, &SpTensor_mat2)) {
         mmOpInfo.supporSplitK = true;
         if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
             mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
@@ -1419,11 +1414,14 @@ bool NeedToConvertBias(const aclTensor *self, const aclTensor *mat1, const aclTe
   int64_t rightMove = 0;
   rightMove = GetOffSet(mat1DimNum);
 
+  TensorInfo Tensor_matl = {mat1, mat1->GetDataType(), Format::FORMAT_ND};
+  TensorInfo Tensor_mat2 = {mat2, mat2->GetDataType(), Format::FORMAT_ND};
+
   bool isSplitK = false;
   if (op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910B &&
       op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_93 &&
       op::GetCurrentPlatformInfo().GetSocVersion() != op::SocVersion::ASCEND910_95) {
-    isSplitK = IsSplitk(mat1, mat2, mat1->GetDataType(), mat2->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND);
+    isSplitK = IsSplitk(&Tensor_matl, &Tensor_mat2);;
   }
   op::Shape selfShape = self->GetViewShape();
   op::Shape mat2Shape = mat2->GetViewShape();
@@ -1465,9 +1463,9 @@ bool GetNzSplitKFlag(const aclTensor *self, const aclTensor *mat2, const Format 
   return (m * n * k < MKN_MAX) && mn_multi;
 }
 
-bool IsSplitk(const aclTensor *self, const aclTensor *mat2, const DataType selfDtype, const DataType mat2Dtype, const Format selfSuppFormat, const Format outSuppFormat) {
-  op::Shape selfShape = self->GetViewShape();
-  op::Shape mat2Shape = mat2->GetViewShape();
+bool IsSplitk(const TensorInfo* self, const TensorInfo* mat2) {
+  op::Shape selfShape = self->tensor->GetViewShape();
+  op::Shape mat2Shape = mat2->tensor->GetViewShape();
   int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
   // rightMove to distinguish different shape of mm and bmm
   int64_t rightMove = 0;
@@ -1475,11 +1473,11 @@ bool IsSplitk(const aclTensor *self, const aclTensor *mat2, const DataType selfD
   bool NzSplitKFlag = true;
   // only apply on mm now
   if (!rightMove) {
-    NzSplitKFlag = GetNzSplitKFlag(self, mat2, selfSuppFormat, outSuppFormat);
+    NzSplitKFlag = GetNzSplitKFlag(self->tensor, mat2->tensor, self->format, mat2->format);
   }
 
   int64_t k_dim = selfShape.GetDim(1 + rightMove);
-  bool dtype_correct = (selfDtype == DataType::DT_FLOAT16) && (mat2Dtype == DataType::DT_FLOAT16);
+  bool dtype_correct = (self->dataType == DataType::DT_FLOAT16) && (mat2->dataType == DataType::DT_FLOAT16);
   return dtype_correct && k_dim >= SPLIT_K_MULTI * std::max(selfShape.GetDim(rightMove), mat2Shape.GetDim(1 + rightMove)) && NzSplitKFlag;
 }
 

@@ -275,11 +275,11 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchBaseBlock::Init(const void*
     innerB = DivCeil(innerB, c0Size_) * c0Size_;
     outterA = DivCeil(outterA, ALIGNED_H) * ALIGNED_H;
     outterB = DivCeil(outterB, ALIGNED_H) * ALIGNED_H;
-    if (nd2nzFlag_ == ND2NZ_SELECT::ONLY_A) {
+    if (nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_A)) {
         params_.singleASize = innerA * outterA;
-    } else if (nd2nzFlag_ == ND2NZ_SELECT::ONLY_B) {
+    } else if (nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_B)) {
         params_.singleBSize = innerB * outterB;
-    } else if (nd2nzFlag_ == ND2NZ_SELECT::BOTH_AB) {
+    } else if (nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB)) {
         params_.singleASize = innerA * outterA;
         params_.singleBSize = innerB * outterB;
     }
@@ -304,11 +304,13 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchBaseBlock::CalculateBatchOf
     params_.batchOffset = loopIndex * batchMatmulTilingData_->multiBatchInfo.batchTileBlock;
     params_.batchOffsetA = params_.batchOffset;
     params_.batchOffsetB = params_.batchOffset;
-    if ((nd2nzFlag_ == ND2NZ_SELECT::ONLY_A || ND2NZ_SELECT::BOTH_AB) && !alignedA) {
+    if ((nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_A) || 
+        static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB)) && !alignedA) {
         //loopIndex % 2 == 1,pong时在workspace偏移一个batchTileBlock
         params_.batchOffsetA = batchMatmulTilingData_->multiBatchInfo.batchTileBlock * (loopIndex % 2);
     }
-    if ((nd2nzFlag_ == ND2NZ_SELECT::ONLY_B || ND2NZ_SELECT::BOTH_AB) && !alignedB) {
+    if ((nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_B) || 
+        static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB)) && !alignedB) {
         //loopIndex % 2 == 1,pong时在workspace偏移一个batchTileBlock
         params_.batchOffsetB = batchMatmulTilingData_->multiBatchInfo.batchTileBlock * (loopIndex % 2);
     }
