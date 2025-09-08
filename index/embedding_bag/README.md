@@ -1,0 +1,169 @@
+# EmbeddingBag
+
+##  产品支持情况
+
+| 产品 | 是否支持 |
+| ---- | :----:|
+|昇腾910_95 AI处理器|×|
+|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
+|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+|Atlas 200I/500 A2推理产品|×|
+|Atlas 推理系列产品|√|
+|Atlas 训练系列产品|√|
+|Atlas 200/300/500 推理产品|×|
+
+## 功能说明
+
+- 算子功能：根据indices从weight中获得一组被聚合的数，然后根据offsets的偏移和mode指定的聚合模式对获取的数进行max、sum、mean聚合。其余参数则更细化了计算过程的控制。
+- shape推导方式如下：
+  假设:
+  ```
+  weight的shape为(numWeight, embeddingDim)
+  indices的shape为(bagIndices)
+  offsets的shape为(bagOffsets)
+  ```
+  - 当mode为sum模式：
+    ```
+    output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+   offset2bag的shape 为 (bagIndices,)
+    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+   maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    ```
+  - 当mode为mean模式：
+    ```
+    output的shape 为 includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    offset2bag的shape 为 (bagIndices,)
+    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    ```
+  - 当mode为max模式：
+    ```
+    output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    offset2bag的shape 为 (bagIndices,)
+    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+    ```
+
+## 算子规格
+
+<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 170px">
+  <col style="width: 310px">
+  <col style="width: 212px">
+  <col style="width: 100px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>weight</td>
+      <td>输入</td>
+      <td>词嵌入矩阵，包含所有词的嵌入向量，Device侧的aclTensor。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>indices</td>
+      <td>输入</td>
+      <td>包含索引的张量，指定要从weight中提取哪些词的嵌入向量，Device侧的aclTensor。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>offsets</td>
+      <td>输入</td>
+      <td>用于将indices分割成多个`bag`的偏移量张量，Device侧的aclTensor。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>scaleGradByFreq</td>
+      <td>属性</td>
+      <td>用于控制是否根据词频缩放梯度。</td>
+      <td>bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>mode</td>
+      <td>属性</td>
+      <td>用于控制聚合模式，Host侧的整型。</td>
+      <td>int64_t</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>sparse</td>
+      <td>属性</td>
+      <td>用于控制稀疏模式，Host侧的bool类型。</td>
+      <td>bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>perSampleWeights</td>
+      <td>输入</td>
+      <td>指定样本权重，Device侧的aclTensor。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>includeLastOffset</td>
+      <td>属性</td>
+      <td>控制是否包含最后的偏移，Host侧的bool类型。</td>
+      <td>bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>paddingIdx</td>
+      <td>属性</td>
+      <td>控制不参与计算的indices，Host侧的整型。</td>
+      <td>int64_t</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>output</td>
+      <td>输出</td>
+      <td>词嵌入矩阵聚合后的结果，Device侧的aclTensor。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>offset2bag</td>
+      <td>输出</td>
+      <td>bag的起始偏移，Device侧的aclTensor。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>bagSize</td>
+      <td>输出</td>
+      <td>每个bag的大小，Device侧的aclTensor。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>maxIndices</td>
+      <td>输出</td>
+      <td>当mode为max时，词嵌入向量最大值所在的行，Device侧的aclTensor。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+  </tbody></table>
+
+- Atlas 训练系列产品: 不支持BFLOAT16。
+
+## 约束说明
+
+无
+
+## 算子调用
+
+| 调用方式 | 调用样例                                                                   | 说明                                                           |
+|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
+| aclnn调用 | [test_aclnn_embedding_bag](./examples/test_aclnn_embedding_bag.cpp) | 通过[aclnnEmbeddingBag](./docs/aclnnEmbeddingBag.md)接口方式调用EmbeddingBag算子。 |
+| 图模式调用 | [test_geir_embedding_bag](./examples/test_geir_embedding_bag.cpp)   | 通过[算子IR](./op_graph/embedding_bag_proto.h)构图方式调用EmbeddingBag算子。 |
