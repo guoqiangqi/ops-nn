@@ -8,10 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file rms_norm_base.h
- * \brief rms norm base file
- */
 #ifndef RMS_NORM_BASE_H_
 #define RMS_NORM_BASE_H_
 #include "kernel_operator.h"
@@ -83,11 +79,9 @@ struct integral_constant {
 using true_type = integral_constant<bool, true>;
 using false_type = integral_constant<bool, false>;
 template <typename, typename>
-struct is_same : public false_type {
-};
+struct is_same : public false_type {};
 template <typename Tp>
-struct is_same<Tp, Tp> : public true_type {
-};
+struct is_same<Tp, Tp> : public true_type {};
 
 template <typename T, typename T_GAMMA>
 class KernelRmsNormBase {

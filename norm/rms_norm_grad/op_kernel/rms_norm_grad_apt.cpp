@@ -1,0 +1,64 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file rms_norm_grad_apt.cpp
+ * \brief RmsNormGrad Kernel File
+ */
+#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_operator.h"
+#include "arch35/rms_norm_grad_regbase_dx_full_load.h"
+#include "arch35/rms_norm_grad_regbase_dx_split_d.h"
+#include "arch35/rms_norm_grad_regbase_dgamma.h"
+
+extern "C" __global__ __aicore__ void rms_norm_grad(
+    GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(RmsNormGradRegbaseTilingData, tilingDataIn, tiling);
+    AscendC::TPipe pipe;
+    const RmsNormGradRegbaseTilingData* __restrict tilingData = &tilingDataIn;
+    if (TILING_KEY_IS(7000)) {
+        RmsNormGrad::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingData);
+        opDX.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDX.Process();
+        AscendC::PipeBarrier<PIPE_ALL>();
+        pipe.Reset();
+        RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7000, 2> opDG(&pipe, tilingData);
+        opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDG.Process();
+    } else if (TILING_KEY_IS(7001)) {
+        RmsNormGrad::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingData);
+        opDX.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDX.Process();
+        AscendC::PipeBarrier<PIPE_ALL>();
+        pipe.Reset();
+        RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7001, 2> opDG(&pipe, tilingData);
+        opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDG.ProcessWithLargeRows();
+    } else if (TILING_KEY_IS(7010)) {
+        RmsNormGrad::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingData);
+        opDX.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDX.Process();
+        AscendC::PipeBarrier<PIPE_ALL>();
+        pipe.Reset();
+        RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7000, 2> opDG(&pipe, tilingData);
+        opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDG.Process();
+    } else if (TILING_KEY_IS(7011)) {
+        RmsNormGrad::RegbaseDxSplitD<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA> opDX(&pipe, tilingData);
+        opDX.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDX.Process();
+        AscendC::PipeBarrier<PIPE_ALL>();
+        pipe.Reset();
+        RmsNormGrad::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, 7001, 2> opDG(&pipe, tilingData);
+        opDG.Init(dy, x, rstd, gamma, dx, dgamma);
+        opDG.ProcessWithLargeRows();
+    }
+}

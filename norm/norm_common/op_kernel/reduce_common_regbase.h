@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 /*!
  * \file reduce_common_regbase.h
  * \brief reduce common regbase file
@@ -55,6 +54,16 @@ __aicore__ inline T CeilAlign(T a, T b)
     type res = (static_cast<type>(a) + static_cast<type>(b) - 1) / static_cast<type>(b) * static_cast<type>(b);
     return static_cast<T>(res);
 }
+
+template <typename T>
+__aicore__ inline T Aligned(T value, T alignment)
+{
+    if (alignment == 0) {
+        return value;
+    }
+    return (value + alignment - 1) / alignment * alignment;
+}
+
 } // namespace
 
 constexpr int32_t VL_SIZE = NormCommonRegbase::GetVRegSize();

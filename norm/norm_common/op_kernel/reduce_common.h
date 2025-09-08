@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 /*!
  * \file reduce_common.h
  * \brief
@@ -15,7 +14,6 @@
 #ifndef REDUCE_COMMON_H_RMS_NORM
 #define REDUCE_COMMON_H_RMS_NORM
 #include "kernel_operator.h"
-
 using namespace AscendC;
 
 constexpr uint32_t MAX_REP_NUM = 255;
