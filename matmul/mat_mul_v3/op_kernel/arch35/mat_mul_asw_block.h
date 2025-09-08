@@ -89,7 +89,7 @@ public:
     template <
         typename IndexType, typename BaseNormCntType, typename BlockBaseType, typename BaseTailMainType,
         typename SplitAddrOffsetType>
-    __aicore__ inline uint64_t calculateOffset(
+    __aicore__ inline uint64_t CalculateOffset(
         IndexType cntIndex, BaseNormCntType baseNormCnt, BlockBaseType blockBase, BaseTailMainType baseTailMain,
         SplitAddrOffsetType splitAddrOffset);
 
@@ -167,7 +167,6 @@ __aicore__ inline void MatmulAswBlock::Init(const void *tilingData)
     }
 }
 
-// aswt模板当m切块是2或者是4的倍数，则可以偏移分核进行负载均衡
 __aicore__ inline uint64_t MatmulAswBlock::GetNewBlockIdx(uint64_t roundIdx)
 {
     uint64_t newBlockIdx = GetBlockIdx();
@@ -243,7 +242,7 @@ __aicore__ inline void MatmulAswBlock::UpdateBlockParams(uint64_t roundIdx)
 template <
     typename IndexType, typename BaseNormCntType, typename BlockBaseType, typename BaseTailMainType,
     typename SplitAddrOffsetType>
-__aicore__ inline uint64_t MatmulAswBlock::calculateOffset(
+__aicore__ inline uint64_t MatmulAswBlock::CalculateOffset(
     IndexType cntIndex, BaseNormCntType baseNormCnt, BlockBaseType blockBase, BaseTailMainType baseTailMain,
     SplitAddrOffsetType splitAddrOffset)
 {
@@ -256,9 +255,9 @@ __aicore__ inline uint64_t MatmulAswBlock::calculateOffset(
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatmulAswBlock::CalcGMOffset()
 {
-    uint64_t mOffset = calculateOffset(
+    uint64_t mOffset = CalculateOffset(
         params_.mCntIndex, params_.mBaseNormCnt, params_.blockBaseM, params_.mBaseTailMain, params_.mSplitAddrOffset);
-    uint64_t nOffset = calculateOffset(
+    uint64_t nOffset = CalculateOffset(
         params_.nCntIndex, params_.nBaseNormCnt, params_.blockBaseN, params_.nBaseTailMain, params_.nSplitAddrOffset);
     if constexpr (A_TYPE::isTrans) {
         offset_.offsetA = mOffset;
@@ -291,9 +290,9 @@ __aicore__ inline void MatmulAswBlock::CalcSplitKGMOffset(uint64_t splitKIndex)
     if (params_.splitKRound == 1) {
         return;
     }
-    uint64_t mOffset = calculateOffset(
+    uint64_t mOffset = CalculateOffset(
         params_.mCntIndex, params_.mBaseNormCnt, params_.blockBaseM, params_.mBaseTailMain, params_.mSplitAddrOffset);
-    uint64_t nOffset = calculateOffset(
+    uint64_t nOffset = CalculateOffset(
         params_.nCntIndex, params_.nBaseNormCnt, params_.blockBaseN, params_.nBaseTailMain, params_.nSplitAddrOffset);
     if constexpr (A_TYPE::isTrans) {
         offset_.offsetA = mOffset + splitKIndex * params_.singleCoreSplitK * matmulTilingData_->tCubeTiling.M;

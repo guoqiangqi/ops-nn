@@ -39,7 +39,7 @@ bool IsDisplayTilingdata(const string& case_name, size_t index, const uint64_t& 
     }
     // 基础API校验全部的tilingdata
     string tilingKey = std::to_string(tiling_key);
-    if (!tilingKey.empty() && tilingKey.find("10019") == 0UL) {
+    if (!tilingKey.empty() && tilingKey.find("100019") == 0UL) {
         return true;
     }
 
