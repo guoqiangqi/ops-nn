@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.norm.add_layer_norm_quant.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

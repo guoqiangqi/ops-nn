@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start dequant.bias.op_host.CMakeLists.txt ")
+add_graph_plugin_sources()

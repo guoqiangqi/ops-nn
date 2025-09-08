@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.activation.gelu_quant.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

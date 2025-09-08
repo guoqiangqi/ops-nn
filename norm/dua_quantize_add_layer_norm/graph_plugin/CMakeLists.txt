@@ -9,3 +9,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.norm.dual_quantize_add_layer_norm.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

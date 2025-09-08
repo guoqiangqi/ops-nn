@@ -101,6 +101,12 @@ function(gen_aclnn_with_opdef)
   # 将头文件安装到packages/vendors/vendor_name/op_api/include
   if(ENABLE_PACKAGE)
     install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
+    foreach(aclnn_header_path ${opbuild_out_headers})
+      string(REGEX REPLACE "^.*/" "" filename "${aclnn_header_path}")
+      list(APPEND aclnn_header_file "${filename}")
+    endforeach()
+    file(WRITE ${CMAKE_BINARY_DIR}/aclnn_header.cfg "${aclnn_header_file}")
+    install(FILES ${CMAKE_BINARY_DIR}/aclnn_header.cfg DESTINATION ${ACLNN_INC_INSTALL_DIR}/../../ OPTIONAL)
   endif()
 
   # ascendc_impl_gen depends opbuild_custom_gen_aclnn_all, for opbuild will generate .ini

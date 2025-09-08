@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.rnn.dynamic_rnn_v2.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.optim.apply_adam_w_v2.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

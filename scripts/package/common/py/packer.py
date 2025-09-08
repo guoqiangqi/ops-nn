@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+
+import os
+from argparse import Namespace
+from itertools import chain
+from pathlib import Path
+from typing import Callable, Dict, List, NamedTuple, Optional, Tuple, Union
+
+from .pkg_parser import PkgSoftlink
+
+
+class PackageName:
+    """包名。"""
+
+    def __init__(self,
+                 package_attr,
+                 args: Namespace,
+                 version: str):
+        self.chip_name = args.chip_name or package_attr.get('chip_name')
+        self.suffix = args.suffix or package_attr.get('suffix')
+        self.func_name = get_func_name(args.func_name, package_attr)
+        self.chip_plat = package_attr.get('chip_plat')
+        self.deploy_type = package_attr.get('deploy_type')
+        self.version = version.lower()
+        self.not_in_name_list = args.not_in_name.split(",")
+        self.os_arch = args.os_arch
+        self.package_suffix = args.package_suffix
+        self.ext_name = args.ext_name
+        if args.pkg_name_style == 'underline':
+            self.name_sep = '_'
+        else:
+            self.name_sep = '-'
+
+    def get_attribute(self, name: str) -> Optional[str]:
+        """获取属性。"""
+        if name in self.not_in_name_list:
+            return None
+        return getattr(self, name)
+
+    def getvalue(self) -> str:
+        chip_name = self.get_attribute('chip_name')
+        func_name = self.get_attribute('func_name')
+        version = self.get_attribute('version')
+        os_arch = self.get_attribute('os_arch')
+        chip_plat = self.get_attribute('chip_plat')
+        deploy_type = self.get_attribute('deploy_type')
+        ext_name = self.get_attribute('ext_name')
+        package_suffix = "debug" if self.package_suffix == "debug" else None
+
+        region1 = "-".join(filter(None, [chip_name, func_name]))
+        region2 = ".".join(filter(None, [version]))
+        package_name = self.name_sep.join(filter(None, [
+            region1, region2, os_arch, chip_plat, deploy_type, package_suffix, ext_name,
+        ]))
+
+        return f"{package_name}.{self.suffix}"
+
+
+class MakeselfPkgParams(NamedTuple):
+    """run包打包参数。"""
+    package_name: str
+    comments: str
+    cleanup: Optional[str] = None
+
+
+def get_func_name(func_name: str, package_attr) -> str:
+    """获取包func_name。"""
+    return func_name or package_attr.get('func_name')
+
+
+def softlink_before_package(pkg_soft_links: List[PkgSoftlink], release_dir: Union[str, Path]):
+    """打包前创建包内文件软链。"""
+    for pkg_softlink in pkg_soft_links:
+        src_path = os.path.join(release_dir, pkg_softlink.src_path)
+        dst_path = os.path.join(release_dir, pkg_softlink.dst_path)
+        os.symlink(
+            os.path.relpath(src_path, os.path.dirname(dst_path)), dst_path
+        )
+
+
+def compose_makeself_command(params: MakeselfPkgParams) -> str:
+    """组装makeself包打包命令。"""
+
+    def get_cleanup_commands() -> List[str]:
+        if params.cleanup:
+            return ['--cleanup', params.cleanup]
+        return []
+    
+    commands = chain(
+        [
+            '--pigz', '--complevel', '4',
+            '--nomd5', '--sha256', '--nooverwrite', '--chown', '--tar-format', 'gnu',
+            '--tar-extra', '--numeric-owner', '--tar-quietly'
+        ],
+        get_cleanup_commands(),
+        ['./', params.package_name, params.comments]
+    )
+    
+    command = ' '.join(commands)
+    return command
+
+
+def create_makeself_pkg_params_factory(package_name: str,
+                                       comments: str
+                                       ) -> Callable[[Dict], MakeselfPkgParams]:
+    """创建Makeself打包参数工厂。"""
+
+    def create_makeself_pkg_params(package_attr: Dict) -> MakeselfPkgParams:
+        """创建Makeself打包参数。"""
+        cleanup = package_attr.get('cleanup')
+        params = MakeselfPkgParams(
+            package_name=package_name,
+            comments=comments,
+            cleanup=cleanup,
+        )
+
+        return params
+
+    return create_makeself_pkg_params
+
+
+def create_run_package_command(params: MakeselfPkgParams
+                               ) -> Tuple[Optional[str], Optional[str]]:
+    """
+    功能描述: 组装打run包命令
+    返回值: command
+    """
+    return compose_makeself_command(params), None

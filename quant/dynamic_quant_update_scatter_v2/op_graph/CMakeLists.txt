@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug:start ops.quant.dynamic_quant_update_scatter_v2.op_graph.CMakeLists.txt")
+add_graph_plugin_sources()

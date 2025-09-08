@@ -17,19 +17,25 @@ import argparse
 
 
 def match_op_proto(file_path):
-    with open(file_path, 'r', encoding='utf-8') as f:
-        content = f.read()
+    with open(file_path, 'r', encoding='utf-8') as file:
+        lines = file.readlines()
 
-    op_def_pattern = re.compile(r"REG_OP\((.+)\).*OP_END_FACTORY_REG\(\1\)\;", re.DOTALL)
-    match = op_def_pattern.search(content)
+    start_line = None
+    end_line = None
 
-    if match:
-        op_name = match.group(1)
-        op_def = match.group(0)
-        return op_name, op_def
-    else:
-        return None, None
+    for i, line in enumerate(lines):
+        if "{" in line:
+            start_line = i+1
+            break
+    if start_line is not None:
+        for i, line in enumerate(lines[start_line:], start=start_line):
+            if "}" in line:
+                end_line = i
 
+    if start_line is not None and end_line is not None:
+        return ''.join(lines[start_line:end_line])
+    
+    return ""
 
 def merge_op_proto(protos_path, output_file):
     op_defs = []
@@ -37,7 +43,7 @@ def merge_op_proto(protos_path, output_file):
         if not proto_path.endswith("_proto.h"):
             continue
         print(f"proto_path: {proto_path}")
-        op_name, op_def = match_op_proto(proto_path)
+        op_def = match_op_proto(proto_path)
         if op_def:
             op_defs.append(op_def)
 

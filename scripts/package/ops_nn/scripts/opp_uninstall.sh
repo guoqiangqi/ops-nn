@@ -84,7 +84,7 @@ checkinstalledtype() {
     [ "${_type}" != "full" ] &&
     [ "${_type}" != "devel" ]; then
         logandprint "[ERROR]: ERR_NO:${UNAME_NOT_EXIST};ERR_DES:Install type \
-[${_ugroup}] of opp module is not right!"
+[${_ugroup}] of ops_nn module is not right!"
         return 1
     else
         return 0
@@ -99,7 +99,7 @@ getinstallpath() {
 }
 
 unsetenv() {
-    logandprint "[INFO]: Unset the environment path [ export ASCEND_OPS_NN_PATH=${relative_path_val}/${opp_platform_dir} ]."
+    logandprint "[INFO]: Unset the environment path [ export ASCEND_OPS_NN_PATH=${relative_path_val}/${ops_nn_platform_dir} ]."
     target_username=$(getinstalledinfo "${KEY_INSTALLED_UNAME}")
     target_usergroup=$(getinstalledinfo "${KEY_INSTALLED_UGROUP}")
     if [ "${is_docker_install}" = y ] ; then
@@ -107,12 +107,12 @@ unsetenv() {
     else
         uninstall_option=""
     fi
-    checkfileexist "${_ABS_INSTALL_PATH}/${opp_platform_dir}/bin/setenv.bash"
-    logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
-    checkfileexist "${_ABS_INSTALL_PATH}/${opp_platform_dir}/bin/setenv.csh"
-    logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
-    checkfileexist "${_ABS_INSTALL_PATH}/${opp_platform_dir}/bin/setenv.fish"
-    logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
+    checkfileexist "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/bin/setenv.bash"
+    logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
+    checkfileexist "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/bin/setenv.csh"
+    logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
+    checkfileexist "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/bin/setenv.fish"
+    logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 }
 
 installed_path="$1"
@@ -123,7 +123,7 @@ is_docker_install="$5"
 docker_root="$6"
 paramter_num="$#"
 
-logandprint "[INFO]: Command opp_uninstall"
+logandprint "[INFO]: Command ops_nn_uninstall"
 
 if [ "${paramter_num}" != 0 ]; then
     if [ "${installed_path}" = "" ] ||
@@ -137,17 +137,14 @@ fi
 
 SCENE_FILE="${_CURR_PATH}""/../scene.info"
 platform_data=$(grep -e "arch" "$SCENE_FILE" | cut --only-delimited -d"=" -f2-)
-#opp_platform_old_dir=opp_$platform_data-linux
-#opp_platform_dir=opp
-#CHANGE
-opp_platform_old_dir=ops_nn_$platform_data-linux
-opp_platform_dir=ops_nn
-upper_opp_platform=$(echo "${opp_platform_dir}" | tr 'a-z' 'A-Z')
+ops_nn_platform_old_dir=ops_nn_$platform_data-linux
+ops_nn_platform_dir=ops_nn
+upper_opp_platform=$(echo "${ops_nn_platform_dir}" | tr 'a-z' 'A-Z')
 _FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _COMMON_PARSER_FILE="${_CURR_PATH}""/install_common_parser.sh"
 _TARGET_INSTALL_PATH="${_CURR_PATH}""/../.."
-_INSTALL_INFO_SUFFIX="${opp_platform_dir}/ascend_install.info"
-_VERSION_INFO_SUFFIX="${opp_platform_dir}/version.info"
+_INSTALL_INFO_SUFFIX="${ops_nn_platform_dir}/ascend_install.info"
+_VERSION_INFO_SUFFIX="${ops_nn_platform_dir}/version.info"
 
 # avoid relative path casued errors by delete floders
 _ABS_INSTALL_PATH=$(cd ${_TARGET_INSTALL_PATH}; pwd)
@@ -158,7 +155,7 @@ _INSTALL_INFO_FILE="${_ABS_INSTALL_PATH}/${_INSTALL_INFO_SUFFIX}"
 if [ ! -f "${_INSTALL_INFO_FILE}" ]; then
     _INSTALL_INFO_FILE="/etc/ascend_install.info"
 fi
-
+# this is ops_nn verion info file
 _VERSION_INFO_FILE="${_ABS_INSTALL_PATH}/${_VERSION_INFO_SUFFIX}"
 
 # keys of infos in ascend_install.info
@@ -201,26 +198,26 @@ getinstalledinfo() {
     echo "${res}"
 }
 
-logandprint "[INFO]: Begin uninstall the opp module."
+logandprint "[INFO]: Begin uninstall the ops_nn module."
 
 # check install folder existed
 checkfileexist "${_INSTALL_INFO_FILE}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 checkfileexist "${_FILELIST_FILE}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 checkfileexist "${_COMMON_PARSER_FILE}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
-opp_sub_dir="${_ABS_INSTALL_PATH}""/${opp_platform_dir}"
-checkdirectoryexist "${opp_sub_dir}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
+ops_nn_sub_dir="${_ABS_INSTALL_PATH}""/${ops_nn_platform_dir}"
+checkdirectoryexist "${ops_nn_sub_dir}"
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 
 installed_type=$(getinstalledinfo "${KEY_INSTALLED_TYPE}")
 checkinstalledtype "${installed_type}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 
 _CUSTOM_PERM="755"
 _BUILTIN_PERM="555"
-# make the opp and the upper folder can write files
+# make the ops_nn and the upper folder can write files
 is_change_dir_mode="false"
 if [ "$(id -u)" != 0 ] && [ ! -w "${_TARGET_INSTALL_PATH}" ]; then
     chmod u+w "${_TARGET_INSTALL_PATH}" 2> /dev/null
@@ -228,18 +225,18 @@ if [ "$(id -u)" != 0 ] && [ ! -w "${_TARGET_INSTALL_PATH}" ]; then
 fi
 
 # change installed folder's permission except aicpu
-subdirs=$(ls "${_TARGET_INSTALL_PATH}/${opp_platform_dir}" 2> /dev/null)
+subdirs=$(ls "${_TARGET_INSTALL_PATH}/${ops_nn_platform_dir}" 2> /dev/null)
 for dir in ${subdirs}; do
     if [ "${dir}" != "Ascend310" ] && [ "${dir}" != "Ascend310RC" ] && [ "${dir}" != "Ascend910" ] && [ "${dir}" != "Ascend310P" ] && [ "${dir}" != "Ascend" ] && [ "${dir}" != "aicpu" ]; then
-        chmod -R "${_CUSTOM_PERM}" "${_TARGET_INSTALL_PATH}/${opp_platform_dir}/${dir}" 2> /dev/null
+        chmod -R "${_CUSTOM_PERM}" "${_TARGET_INSTALL_PATH}/${ops_nn_platform_dir}/${dir}" 2> /dev/null
     fi
 done
-chmod "${_CUSTOM_PERM}" "${_TARGET_INSTALL_PATH}/${opp_platform_dir}" 2> /dev/null
+chmod "${_CUSTOM_PERM}" "${_TARGET_INSTALL_PATH}/${ops_nn_platform_dir}" 2> /dev/null
 
 get_version "pkg_version" "$_VERSION_INFO_FILE"
 get_version_dir "pkg_version_dir" "$_VERSION_INFO_FILE"
 
-# delete opp source files
+# delete ops_nn source files
 unsetenv
 
 is_multi_version_pkg "pkg_is_multi_version" "$_VERSION_INFO_FILE "
@@ -254,92 +251,21 @@ else
     FINAL_INSTALL_PATH=$(cd ${TMP_PATH}; pwd)
 fi
 
-# delete *.pyc files
-pyc_path=$(find "${opp_sub_dir}/built-in/op_impl/ai_core/tbe/impl" -name "__pycache__" 2> /dev/null)
-for var in ${pyc_path}
-do
-    rm -rf -d "${var}" 2> /dev/null
-done
-
 # 赋可写权限
 chmod +w -R "${_COMMON_PARSER_FILE}"
 
-logandprint "[INFO]: Delete the installed opp source files in (${_ABS_INSTALL_PATH})."
-
-if [ -d ${_ABS_INSTALL_PATH}/opp_platform_old_dir/vendors ]; then
-    rm -fr ${_ABS_INSTALL_PATH}/opp_platform_old_dir
-    if [ "$?" = 0 ]; then
-        logandprint "[INFO]: Delete the version old platform dir (${_ABS_INSTALL_PATH}/opp_platform_old_dir)."
-    fi
-fi
-
-# delete config file
-config_file=${_ABS_INSTALL_PATH}/${opp_platform_dir}/vendors/config.ini
-if [ -f ${config_file} ]; then
-    found_vendors="$(grep -w "load_priority" "$config_file" | cut --only-delimited -d"=" -f2-)"
-    if [ "${found_vendors}" = "customize" ]; then
-        if [ ! -d ${_ABS_INSTALL_PATH}/${opp_platform_dir}/vendors/customize ]; then
-            rm -f ${config_file}
-        fi
-    fi
-fi
-
-# remove minios
-opp_minios_list="op_impl/ai_core/tbe/op_tiling op_proto"
-for opp_minios in ${opp_minios_list}; do
-    if [ -d "${_ABS_INSTALL_PATH}/${opp_platform_dir}/built-in/${opp_minios}/lib/minios" ]; then
-        rm -fr "${_ABS_INSTALL_PATH}/${opp_platform_dir}/built-in/${opp_minios}/lib/minios"
-        if [ "$?" = "0" ]; then
-            logandprint "[INFO]: Delete ${_ABS_INSTALL_PATH}/${opp_platform_dir}/built-in/${opp_minios}/lib/minios old custom data path."
-        else
-            logandprint "[ERROR]: Delete ${_ABS_INSTALL_PATH}/${opp_platform_dir}/built-in/${opp_minios}/lib/minios old custom data path failed."
-            exit 1
-        fi
-    fi
-done
-
-removesoftlink() {
-    ls  $1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/libcpu_kernels_context.a > /dev/null 2>&1
-    if [ $? -eq 0 ];then
-        rm -rf $1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/libcpu_kernels_context.a
-    fi
-}
-
-removesoftlink "${_ABS_INSTALL_PATH}"
-
-sh "${_COMMON_PARSER_FILE}" --package="${opp_platform_dir}" --uninstall --recreate-softlink --username="${target_username}" --usergroup="${target_usergroup}" --version=$pkg_version \
+sh "${_COMMON_PARSER_FILE}" --package="${ops_nn_platform_dir}" --uninstall --recreate-softlink --username="${target_username}" --usergroup="${target_usergroup}" --version=$pkg_version \
     --version-dir=$pkg_version_dir ${uninstall_option} "${installed_type}" "${FINAL_INSTALL_PATH}" "${_FILELIST_FILE}" "${_CHIP_TYPE}" --recreate-softlink
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 
 
 # delete install.info file
 if [ "${uninstall_mode}" != "upgrade" ]; then
     logandprint "[INFO]: Delete the install info file (${_INSTALL_INFO_FILE})."
     rm -f "${_INSTALL_INFO_FILE}"
-    logwitherrorlevel "$?" "warn" "[WARNING]Delete ops install info file failed, \
+    logwitherrorlevel "$?" "warn" "[WARNING]Delete ops_nn install info file failed, \
 please delete it by yourself."
 fi
-
-# delete the emtpy folders
-# aicpu_filter="${opp_sub_dir}/aicpu"
-# deleteemptyfolders "${opp_sub_dir}" "${aicpu_filter}"
-
-deleteleft(){
-    path="$1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/$2"
-    if [ -d "$path" ];then
-        while [ "$path" != "$1" ]
-        do
-            tmp=$(dirname "${path}")
-	    count=$(ls $path | wc -l)
-            if [ "$count" -ne "0" ];then
-                return 1
-            fi
-            rm -rf  "$path" > /dev/null 2>&1
-            path=$tmp
-        done
-    fi
-    return 0
-}
 
 deleteopp(){
     if [ -s "$1" -a -d "$1" ];then
@@ -358,63 +284,17 @@ deleteopp(){
     fi
 }
 
-
-deleteaicpudir(){
-    if [ "$2" = "Ascend310RC" ];then
-        if [ ! -f  "$1"/${opp_platform_dir}/"$2"/aicpu/Ascend310*-aicpu_*kernels.tar.gz ];then
-            if [ -d "$1"/${opp_platform_dir}/"$2"/aicpu ];then
-            rm -rf $1/${opp_platform_dir}/$2
-            fi
-        fi
-    else
-        if [ ! -f  "$1"/${opp_platform_dir}/"$2"/aicpu/$2-aicpu_*kernels.tar.gz ];then
-            if [ -d "$1"/${opp_platform_dir}/"$2"/aicpu ];then
-            rm -rf $1/${opp_platform_dir}/$2
-            fi
-        fi
-    fi
-    deleteleft $1 $2
-}
-if [ "$_CHIP_TYPE" = "All" ];then
-    deleteaicpudir $_ABS_INSTALL_PATH "Ascend310"
-    deleteaicpudir $_ABS_INSTALL_PATH "Ascend310RC"
-    deleteaicpudir $_ABS_INSTALL_PATH "Ascend910"
-    deleteaicpudir $_ABS_INSTALL_PATH "Ascend310P"
-    if [ -d "${_ABS_INSTALL_PATH}/${opp_platform_dir}/Ascend/" ]; then
-        deleteaicpudir $_ABS_INSTALL_PATH "Ascend"
-    fi
-else
-    deleteaicpudir $_ABS_INSTALL_PATH $_CHIP_TYPE
-fi
-
-# delete the empty opp folder it'self
-res_val=$(ls "${opp_sub_dir}" 2> /dev/null)
+# delete the empty ops_nn folder it'self
+res_val=$(ls "${ops_nn_sub_dir}" 2> /dev/null)
 if [ "${res_val}" = "" ]; then
-    rm -rf -d "${opp_sub_dir}" >> /dev/null 2>&1
+    rm -rf -d "${ops_nn_sub_dir}" >> /dev/null 2>&1
 fi
-
-# delete if empty
-opp_custom_list="op_impl op_proto framework"
-for opp_custom in ${opp_custom_list}; do
-    if [ -d "${_ABS_INSTALL_PATH}/${opp_platform_dir}/${opp_custom}/custom" ]; then
-        vals=$(ls -A "${_ABS_INSTALL_PATH}/${opp_platform_dir}/${opp_custom}/custom")
-        if [ "x${vals}" = "x" ]; then
-            rm -fr "${_ABS_INSTALL_PATH}/${opp_platform_dir}/${opp_custom}"
-            if [ "$?" = "0" ]; then
-                logandprint "[INFO]: Delete ${_ABS_INSTALL_PATH}/${opp_platform_dir}/${opp_custom} old custom data path."
-            else
-                logandprint "[ERROR]: Delete ${_ABS_INSTALL_PATH}/${opp_platform_dir}/${opp_custom} old custom data path failed."
-                exit 1
-            fi
-        fi
-    fi
-done
 
 # change installed folder's permission except aicpu
-subdirs_param=$(ls "${_ABS_INSTALL_PATH}/${opp_platform_dir}" 2> /dev/null)
+subdirs_param=$(ls "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}" 2> /dev/null)
 for dir in ${subdirs_param}; do
     if [ "${dir}" != "Ascend310" ] && [ "${dir}" != "Ascend310RC" ] && [ "${dir}" != "Ascend910" ] && [ "${dir}" != "Ascend310P" ] && [ "${dir}" != "Ascend" ] && [ "${dir}" != "aicpu" ]; then
-        chmod "${_BUILTIN_PERM}" "${_ABS_INSTALL_PATH}/${opp_platform_dir}/${dir}" 2> /dev/null
+        chmod "${_BUILTIN_PERM}" "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/${dir}" 2> /dev/null
     fi
 done
 
@@ -422,75 +302,47 @@ if [ "${is_change_dir_mode}" = "true" ]; then
     chmod u-w "${_ABS_INSTALL_PATH}" 2> /dev/null
 fi
 
-temp=$(ls "${_ABS_INSTALL_PATH}/${opp_platform_dir}" 2> /dev/null)
-if [ -d "${_ABS_INSTALL_PATH}/${opp_platform_dir}/" ]; then
+temp=$(ls "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}" 2> /dev/null)
+if [ -d "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/" ]; then
     # find custom file in path and print log
-    for file in $(ls -A ${_ABS_INSTALL_PATH}/${opp_platform_dir}/* 2> /dev/null)
+    for file in $(ls -A ${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/* 2> /dev/null)
     do
         if [ "${file##*.}" != "info" ] && [ "${file}" != "Ascend310" ] && [ "${file}" != "Ascend310RC" ] && [ "${file}" != "Ascend910" ] && [ "${file}" != "Ascend310P" ] && [ "${file}" != "Ascend" ] && [ "${file}" != "aicpu" ];then
             logandprint "[WARNING]: ${file}, has files changed by users, cannot be delete."
         fi
     done
 fi
-# delete scene.info
-scene_dir="${_ABS_INSTALL_PATH}/${opp_platform_dir}/scene.info"
+# delete scene.info 
+scene_dir="${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/scene.info"
 if [ -f ${scene_dir} ]; then
     rm -f ${scene_dir}
 fi
 
-subdirs_platform=$(ls "${_ABS_INSTALL_PATH}/${opp_platform_dir}" 2> /dev/null)
-if [ "${subdirs_platform}" = "" ]; then
-  rm -fr ${_ABS_INSTALL_PATH}/${opp_platform_dir}
-# delete soft link of ops
-  ops_soft_link="${_ABS_INSTALL_PATH}""/ops"
-  opp_soft_link="${_ABS_INSTALL_PATH}""/opp"
-  logandprint "[INFO]: Delete the ops soft link (${opp_soft_link})."
-  rm -rf -d "${opp_soft_link}"
-  logwitherrorlevel "$?" "warn" "[WARNING]Delete opp soft link failed, that may cause \
-some error to old version opp module."
-  logandprint "[INFO]: Delete the ops soft link (${ops_soft_link})."
-  rm -rf -d "${ops_soft_link}"
-  logwitherrorlevel "$?" "warn" "[WARNING]Delete ops soft link failed, that may cause \
-some error to old version opp module."
-fi
-
-# remove ops_nn symbolic link
-lib_nn_dir=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/
-opapi_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopapi_nn.so
-opgraph_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopgraph_nn.so
-ophost_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libophost_nn.so
-common_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libcommon_nn.so
-
-chmod u+w "${lib_nn_dir}" 2> /dev/null
-ops_nn_lib_files=("opapi_nn" "opgraph_nn" "ophost_nn" "common_nn")
-for lib_name in "${ops_nn_lib_files[@]}"
-do
-    dst_link="${lib_name}_lib_dst_path"
-    if [ -L "${!dst_link}" ]; then
-        logandprint "[INFO]: Delete the ops_nn soft link ("${!dst_link}")."
-        rm -rf "${!dst_link}"
-        logwitherrorlevel "$?" "warn" "[WARNING]Delete "${lib_name}" soft link failed, that may cause \
-        some error to ops_nn."
-    fi
-done
-chmod u-w "${lib_nn_dir}" 2> /dev/null
-
-aclnn_kernels_dst_dir=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/include/aclnn_kernels
-if [ -L "${aclnn_kernels_dst_dir}" ]; then
-    logandprint "[INFO]: Delete the ops_nn aclnn_kernels soft link ("${aclnn_kernels_dst_dir}")."
-    rm -rf "${aclnn_kernels_dst_dir}"
-    logwitherrorlevel "$?" "warn" "[WARNING]Delete "${aclnn_kernels_dst_dir}" soft link failed, that may cause \
-    some error to ops_nn."
-fi
-
-# todo: only delete ops_nn files
-opp_latest_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp
-if [ -L "${opp_latest_dst_dir}" ]; then
-    logandprint "[INFO]: Delete the opp soft link ("${opp_latest_dst_dir}")."
-    rm -rf "${opp_latest_dst_dir}"
-    logwitherrorlevel "$?" "warn" "[WARNING]Delete "${opp_latest_dst_dir}" soft link failed, that may cause \
-    some error to opp."
-fi
+# remote atvoss relete softlink
+# atvoss_dst_dir=${FINAL_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common
+# chmod u+w "${atvoss_dst_dir}" 2> /dev/null
+# atvoss_soft_link="${atvoss_dst_dir}""/atvoss"
+# if [ -L "${atvoss_soft_link}" ];then
+#     logandprint "[INFO]: Delete the atvoss soft link ("${atvoss_soft_link}")."
+#     rm -rf "${atvoss_soft_link}"
+#     logwitherrorlevel "$?" "warn" "[WARNING]Delete atvoss soft link failed, that may cause \
+# some error to atvoss."
+# fi
+# chmod u-w "${atvoss_dst_dir}" 2> /dev/null
+# atvoss_op_kernel_dst_dir=${FINAL_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common/op_kernel
+# chmod u+w "${atvoss_op_kernel_dst_dir}" 2> /dev/null
+# op_kernel_files="math_util.h platform_util.h"
+# for file_name in $op_kernel_files;
+# do
+#     op_kernel_soft_link="${atvoss_op_kernel_dst_dir}""/${file_name}"
+#     if [ -L "${op_kernel_soft_link}" ];then
+#         logandprint "[INFO]: Delete the op_kernel soft link (${op_kernel_soft_link})."
+#         rm -rf "${op_kernel_soft_link}"
+#         logwitherrorlevel "$?" "warn" "[WARNING]Delete op_kernel atvoss soft link failed, that may cause \
+#     some error to atvoss."
+#     fi
+# done
+# chmod u-w "${atvoss_op_kernel_dst_dir}" 2> /dev/null
 
 # delete the upper folder when it is empty
 dir_existed=$(ls "${_ABS_INSTALL_PATH}" 2> /dev/null)
@@ -503,6 +355,6 @@ if [ "${subdirs_param_install}" = "" ]; then
     [ -n "${installed_path}" ] && rm -rf "${installed_path}"
 fi
 
-logandprint "[INFO]: Opp package uninstalled successfully! Uninstallation takes effect immediately."
+logandprint "[INFO]: OPS_NN package uninstalled successfully! Uninstallation takes effect immediately."
 exit 0
 

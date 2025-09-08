@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.foreach.foreach_maximum_scalar_list.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

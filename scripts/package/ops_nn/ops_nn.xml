@@ -14,10 +14,11 @@
     <!-- <feature_config>
         <feature_list>feature_default.list</feature_list>
     </feature_config> -->
-<!--    <generate_info value="opp_version.h" dst_path="opp" install_path="$(TARGET_ENV)/include/version" install_mod="440" install_type="devel" generator="version_header">-->
-<!--        <OPP_VERSION>$(VERSION_DIR)</OPP_VERSION>-->
-<!--        <OPP_TIMESTAMP>$(TIMESTAMP_NO)</OPP_TIMESTAMP>-->
-<!--    </generate_info>-->
+    <generate_info value="ops_nn_version.h" dst_path="ops_nn" install_path="$(TARGET_ENV)/include/version" install_mod="440" install_type="devel" generator="version_header">
+       <OPP_VERSION>$(VERSION_DIR)</OPP_VERSION>
+       <OPP_TIMESTAMP>$(TIMESTAMP_NO)</OPP_TIMESTAMP>
+    </generate_info>
+
     <version_info install="true" install_path="ops_nn" install_own="$username:$usergroup" install_mod="440"/>
     <file_info value="ops_nn_script" copy_type="source" src_path="package/ops_nn/scripts" dst_path="ops_nn/script" install_path="ops_nn/script">
         <file value="cleanup.sh" src_path="build/release/scripts/package"/>
@@ -29,10 +30,10 @@
         <file value="ver_check.sh"/>
         <file value="opp_uninstall.sh"/>
         <file value="opp_upgrade.sh"/>
-        <file value="opp_custom_install.sh"/>
-        <file value="opp_custom_uninstall.sh"/>
-        <file value="opp_custom_create_softlink.sh" rename="opp_custom_create_softlink.sh"/>
-        <file value="opp_custom_remove_softlink.sh" rename="opp_custom_remove_softlink.sh"/>
+        <file value="ops_nn_custom_install.sh"/>
+        <file value="ops_nn_custom_uninstall.sh"/>
+        <file value="ops_nn_custom_create_softlink.sh" rename="ops_nn_custom_create_softlink.sh"/>
+        <file value="ops_nn_custom_remove_softlink.sh" rename="ops_nn_custom_remove_softlink.sh"/>
         <file value="filelist.csv" copy_type="delivery" src_path="" dst_path=""/>
         <file value="install_common_parser.sh" copy_type="delivery" src_path="" dst_path="ops_nn/script"/>
 <!--        <file value="config.inc" copy_type="delivery" src_path="" dst_path="ops_nn/script"/>-->
@@ -64,25 +65,16 @@
         <block name="EngineeringCommon"/>
         <block name="EngineeringFiles"/>
         <block name="OppScene"/>
-        <block name="OpsNN"/>
-        <block name="OpsNNInc"/>
+        <block name="OpsNN910BInfo"/>
+        <block name="OpsNNInfo"/>
     </block_info>
     <dir_info value="ops_nn" install_path="ops_nn" install_type="all">
         <path value="ops_nn/script" install_mod="555"/>
         <path value="ops_nn/bin" install_mod="555"/>
-        <path value="ops_nn/lib64" install_mod="555"/>
-        <path value="ops_nn/include" install_mod="555"/>
-        <path value="ops_nn/include/op_api" install_mod="555"/>
-        <path value="ops_nn/include/op_graph" install_mod="555"/>
-    </dir_info>
-    <dir_info value="ops_nn" install_path="" install_type="all">
-        <path value="$(TARGET_ENV)/lib64" install_mod="555"/>
-        <path value="$(TARGET_ENV)/include" install_mod="555"/>
-        <path value="opp/lib64" install_mod="555"/>
-        <path value="opp/built-in/op_api/lib/$(ARCH)" install_mod="555"/>
-        <path value="opp/built-in/op_graph/lib/$(ARCH)" install_mod="555"/>
-        <path value="opp/built-in/op_host/lib/$(ARCH)" install_mod="555"/>
-        <path value="opp/built-in/op_impl/ai_core/tbe/" install_mod="555"/>
-        <path value="opp/vendors" install_mod="555"/>
+        <path value="ops_nn/config" install_mod="555"/>
+        <path value="ops_nn/built-in" install_mod="555"/>
+        <path value="ops_nn/built-in/op_impl" install_mod="555"/>
+        <path value="ops_nn/built-in/op_impl/ai_core" install_mod="555"/>
+        <path value="ops_nn/built-in/op_impl/ai_core/tbe" install_mod="555"/>
     </dir_info>
 </config>

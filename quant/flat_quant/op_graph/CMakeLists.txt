@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start flat.quant.op_host.CMakeLists.txt ")
+add_graph_plugin_sources()

@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.activation.ge_glu_v2.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

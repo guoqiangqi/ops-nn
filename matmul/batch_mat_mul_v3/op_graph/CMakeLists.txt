@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.matmul.batch_mat_mul_v3.op_graph.CMakeLists.txt ")
+add_graph_plugin_sources()

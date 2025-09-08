@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.norm.batch_norm_v3.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

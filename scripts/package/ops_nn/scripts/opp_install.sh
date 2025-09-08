@@ -26,13 +26,13 @@ _FILELIST_FILE="${_CURR_PATH}""/../../filelist.csv"
 _COMMON_PARSER_FILE="${_CURR_PATH}""/install_common_parser.sh"
 SCENE_FILE="${_CURR_PATH}""/../scene.info"
 platform_data=$(grep -e "arch" "$SCENE_FILE" | cut --only-delimited -d"=" -f2-)
-opp_platform_old_dir=ops_nn_$platform_data-linux
-opp_platform_dir=ops_nn
-upper_opp_platform=$(echo "${opp_platform_dir}" | tr 'a-z' 'A-Z')
+ops_nn_platform_old_dir=ops_nn_$platform_data-linux
+ops_nn_platform_dir=ops_nn
+upper_ops_nn_platform=$(echo "${ops_nn_platform_dir}" | tr 'a-z' 'A-Z')
 
 
-_INSTALL_INFO_SUFFIX="${opp_platform_dir}/ascend_install.info"
-_VERSION_INFO_SUFFIX="${opp_platform_dir}/version.info"
+_INSTALL_INFO_SUFFIX="${ops_nn_platform_dir}/ascend_install.info"
+_VERSION_INFO_SUFFIX="${ops_nn_platform_dir}/version.info"
 
 _COMMON_INC_FILE="${_CURR_PATH}/common_func.inc"
 COMMON_FUNC_V2_PATH="${_CURR_PATH}/common_func_v2.inc"
@@ -78,7 +78,7 @@ checkascendinfo() {
         path_params=$(cat ${file_param} | grep "Opp_Install_Path_Param" | awk -F = '{print $2}')
         version_param=$(cat ${file_param} | grep "Opp_Version" | awk -F = '{print $2}')
         if [ "$inst_type" != "" ]; then
-            echo "${upper_opp_platform}_INSTALL_TYPE=${inst_type}" >> ${file_param}
+            echo "${upper_ops_nn_platform}_INSTALL_TYPE=${inst_type}" >> ${file_param}
         fi
         if [ "$uname_param" != "" ]; then
             echo "USERNAME=${uname_param}" >> ${file_param}
@@ -87,14 +87,14 @@ checkascendinfo() {
             echo "USERGROUP=${ugroup_param}" >> ${file_param}
         fi
         if [ "$path_param" != "" ]; then
-		echo "${upper_opp_platform}_INSTALL_PATH_VAL=${path_param}" >> ${file_param}
+		echo "${upper_ops_nn_platform}_INSTALL_PATH_VAL=${path_param}" >> ${file_param}
         fi
         if [ "$path_params" != "" ]; then
-            echo "${upper_opp_platform}_INSTALL_PATH_PARAM=${path_params}" >> ${file_param}
+            echo "${upper_ops_nn_platform}_INSTALL_PATH_PARAM=${path_params}" >> ${file_param}
         fi
 
         if [ "$version_param" != "" ]; then
-            echo "${upper_opp_platform}_VERSION=${version_param}" >> ${file_param}
+            echo "${upper_ops_nn_platform}_VERSION=${version_param}" >> ${file_param}
         fi
     fi
 }
@@ -102,11 +102,11 @@ checkascendinfo() {
 # keys of infos in ascend_install.info
 KEY_INSTALLED_UNAME="USERNAME"
 KEY_INSTALLED_UGROUP="USERGROUP"
-KEY_INSTALLED_TYPE="${upper_opp_platform}_INSTALL_TYPE"
-KEY_INSTALLED_FEATURE="${upper_opp_platform}_Install_Feature"
-KEY_INSTALLED_CHIP="${upper_opp_platform}_INSTALL_CHIP"
-KEY_INSTALLED_PATH="${upper_opp_platform}_INSTALL_PATH_VAL"
-KEY_INSTALLED_VERSION="${upper_opp_platform}_VERSION"
+KEY_INSTALLED_TYPE="${upper_ops_nn_platform}_INSTALL_TYPE"
+KEY_INSTALLED_FEATURE="${upper_ops_nn_platform}_Install_Feature"
+KEY_INSTALLED_CHIP="${upper_ops_nn_platform}_INSTALL_CHIP"
+KEY_INSTALLED_PATH="${upper_ops_nn_platform}_INSTALL_PATH_VAL"
+KEY_INSTALLED_VERSION="${upper_ops_nn_platform}_VERSION"
 getinstalledinfo() {
     _key="$1"
     _res=""
@@ -120,19 +120,19 @@ getinstalledinfo() {
         USERGROUP)
             res=$(cat ${_INSTALL_INFO_FILE} | grep "USERGROUP" | awk -F = '{print $2}')
             ;;
-        ${upper_opp_platform}_INSTALL_TYPE)
+        ${upper_ops_nn_platform}_INSTALL_TYPE)
             type="INSTALL_TYPE"
             res=$(cat ${_INSTALL_INFO_FILE} | grep "${type}" | awk -F = '{print $2}')
             ;;
-        ${upper_opp_platform}_INSTALL_PATH_VAL)
+        ${upper_ops_nn_platform}_INSTALL_PATH_VAL)
             val="INSTALL_PATH_VAL"
             res=$(cat ${_INSTALL_INFO_FILE} | grep ${val} | awk -F = '{print $2}')
             ;;
-        ${upper_opp_platform}_VERSION)
+        ${upper_ops_nn_platform}_VERSION)
             version="VERSION"
 	        res=$(cat ${_INSTALL_INFO_FILE} | grep ${version} | awk -F = '{print $2}')
             ;;
-        ${upper_opp_platform}_INSTALL_PATH_PARAM)
+        ${upper_ops_nn_platform}_INSTALL_PATH_PARAM)
             tmp_path_param="INSTALL_PATH_PARAM"
 	        res=$(cat ${_INSTALL_INFO_FILE} | grep ${param} | awk -F = '{print $2}')
             ;;
@@ -199,7 +199,7 @@ updatefeatureandchipinfo() {
     else
         echo "${_key_val}=${_val}" > "${_target_install_info}"
     fi
-
+ 
     chmod 644 "${_target_install_info}" 2> /dev/null
     if [ "$(id -u)" != "0" ]; then
         chmod 600 "${_target_install_info}" 2> /dev/null
@@ -226,21 +226,6 @@ updateinstallinfos() {
     updateinstallinfo "${KEY_INSTALLED_PATH}" "${_path}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
     updateinstallinfo "${KEY_INSTALLED_VERSION}" "${_version}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
     updatefeatureandchipinfo "${KEY_INSTALLED_CHIP}" "${chip_type_new}" "${_is_new_gen_param}" "${_INSTALL_INFO_SUFFIX}"
-}
-
-aicpuupdateinstallinfo(){
-    _uname_param="$1"
-    _ugroup_val="$2"
-    _type_param="$3"
-    _path_param="$4"
-    _target_install_path="${version_install_dir}$5"
-    if [ ! -f "${_target_install_path}" ]; then
-        _is_new_gen_res="true"
-    fi
-    updateinstallinfo "USERNAME" "${_uname_param}" "${_is_new_gen_res}" "$5"
-    updateinstallinfo "USERGROUP" "${_ugroup_val}" "${_is_new_gen_res}" "$5"
-    updateinstallinfo "Aicpu_Kernels_Install_Type" "${_type_param}" "${_is_new_gen_res}" "$5"
-    updateinstallinfo "Aicpu_Kernels_Install_Path_Param" "${_path_param}" "${_is_new_gen_res}" "$5"
 }
 
 checkfileexist() {
@@ -275,7 +260,7 @@ getinstallpath() {
 }
 
 setenv() {
-    logandprint "[INFO]: Set the environment path [ export ASCEND_OPS_NN_PATH=${relative_path_val}/${opp_platform_dir} ]."
+    logandprint "[INFO]: Set the environment path [ export ASCEND_OPS_NN_PATH=${relative_path_val}/${ops_nn_platform_dir} ]."
     if [ "${is_docker_install}" = y ] ; then
          install_option="--docker-root=${docker_root}"
     else
@@ -283,111 +268,6 @@ setenv() {
     fi
     if [ "${is_setenv}" = "y" ];then
         install_option="${install_option} --setenv"
-    fi
-}
-
-createasoftlink(){
-    if [ "$2" = "All" ];then
-        touch $1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/libcpu_kernels_context.a
-        ln -sf $1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/Ascend310/libcpu_kernels_context.a  $1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/libcpu_kernels_context.a
-    elif [ "$2" = "exec_mode" ];then
-        logandprint "[INFO]: Install only files required at runtime (not compile time), include [libopsproto.so] and [liboptiling.so]"
-    else
-        ln -sf $1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/$2/libcpu_kernels_context.a  $1/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/libcpu_kernels_context.a
-    fi
-}
-
-#mkdir custom to save custom asset
-#chmod 777 for custom dir to support Rl/Tiling files write in
-copy_custom_data(){
-    src_path=$1
-    package=$2
-    if [ -d "${src_path}/../temp_opp" ]; then
-        chmod -R 755 ${src_path}/../temp_opp
-        rm -fr "${src_path}/../temp_opp"
-        if [ "$?" = "0" ]; then
-            logandprint "[INFO]: Temp custom path delete success."
-        else
-            logandprint "[ERROR]: Temp custom path delete failed, please check."
-        fi
-    fi
-    if [ "${package}" = "opp" ]; then
-        asset_unit="op_impl op_proto fusion_pass fusion_rules framework data"
-        sub_unit="rl tiling"
-        for i in ${asset_unit}; do
-            custom_data=$(find ${src_path}/opp -name "custom" | grep ${i})
-            if [ ${i} = "data" ]; then
-                for unit in ${sub_unit}; do
-                    if [ -d "$src_path/opp/${i}/${unit}" ]; then
-                        chip_name=$(ls $src_path/opp/${i}/${unit})
-                        for name in ${chip_name}; do
-                            rl_tiling_data=$(find ${src_path}/opp -name "custom" | grep ${i} | grep ${unit} | grep ${name})
-                            if [ ${name} = "Ascend310" ]; then
-                                for recurrent in ${rl_tiling_data}; do
-                                    key_word=$(echo ${recurrent} | grep "310P")
-                                    val=$(ls -A ${recurrent})
-                                    if [ "x${val}" != "x" ] && [ "x${key_word}" = "x" ]; then
-                                        mkdir -p ${src_path}/../temp_opp/vendors/customize/${i}/${unit}/${name}
-                                        cp -f ${recurrent}/* ${src_path}/../temp_opp/vendors/customize/${i}/${unit}/${name}
-                                    fi
-                                done
-                            else
-                                vals=$(ls -A ${rl_tiling_data})
-                                if [ "x${vals}" != "x" ]; then
-                                    mkdir -p ${src_path}/../temp_opp/vendors/customize/${i}/${unit}/${name}
-                                    cp -f ${rl_tiling_data}/* ${src_path}/../temp_opp/vendors/customize/${i}/${unit}/${name}
-                                fi
-                            fi
-                        done
-                    fi
-                done
-            else
-                if [ "x${custom_data}" != "x" ]; then
-                    empty_val=$(ls -A ${custom_data})
-                else
-                    empty_val=""
-                fi
-                if [ "x${empty_val}" != "x" ]; then
-                  mkdir -p ${src_path}/../temp_opp/vendors/customize/${i}
-                  cp -rf $custom_data/* ${src_path}/../temp_opp/vendors/customize/${i}
-                  if [ "$i" = "op_impl" ]; then
-                    config_dir=$(find ${src_path}/../temp_opp/vendors/customize/${i} -name "ascend710")
-                    for rename_dir in ${config_dir};do
-                        if [ -d ${rename_dir} ]; then
-                            mv ${rename_dir} ${rename_dir}/../ascend310p
-                        fi
-                    done
-                    config_json=$(find ${src_path}/../temp_opp/vendors/customize/${i} -name "*ascend710*.json")
-                    for rename_file in ${config_json};do
-                        if [ -f ${rename_file} ]; then
-                            rename_cut=${rename_file%/*}
-                            mv ${rename_file} ${rename_cut}/aic-ascend310p-ops-info.json
-                        fi
-                    done
-                  fi
-                fi
-            fi
-        done
-    else
-        if [ -d ${src_path}/opp/vendors ]; then
-            vendors_res=$(ls -A ${src_path}/opp/vendors)
-            if [ -d "${src_path}/opp/vendors" ] && [ "x${vendors_res}" != "x" ]; then
-                mkdir ${src_path}/../temp_opp
-                cp -rfL ${src_path}/opp/vendors ${src_path}/../temp_opp
-            fi
-        fi
-    fi
-}
-
-copy_data(){
-    src_dir=$1
-    dst_dir=$2
-    cp -rfL ${src_dir} ${dst_dir}
-    if [ "$?" = 0 ]; then
-        logandprint "[INFO]: Copy opp vendors module successfully."
-    else
-        logandprint "[ERROR]: Copy opp vendors module fail."
-        exit 1
     fi
 }
 
@@ -410,7 +290,7 @@ chip_type_new="${15}"
 #getinstallpath
 #relative_path_val=${relative_path}
 
-logandprint "[INFO]: Command opp_install"
+logandprint "[INFO]: Command ops_nn_install"
 
 in_install_for_all=""
 if [ "${is_for_all}" = y ] ; then
@@ -426,10 +306,10 @@ fi
 
 get_version "pkg_version" "$_VERSION_INFO_FILE"
 get_version_dir "pkg_version_dir" "$_VERSION_INFO_FILE"
-get_package_upgrade_version_dir "upgrade_version_dir" "$_TARGET_INSTALL_PATH" "${opp_platform_dir}"
-get_package_upgrade_version_dir "upgrade_old_version_dir" "$_TARGET_INSTALL_PATH" "${opp_platform_old_dir}"
-get_package_last_installed_version "last_installed" "$_TARGET_INSTALL_PATH" "${opp_platform_dir}"
-get_package_last_installed_version "last_installed_old" "$_TARGET_INSTALL_PATH" "${opp_platform_old_dir}"
+get_package_upgrade_version_dir "upgrade_version_dir" "$_TARGET_INSTALL_PATH" "${ops_nn_platform_dir}"
+get_package_upgrade_version_dir "upgrade_old_version_dir" "$_TARGET_INSTALL_PATH" "${ops_nn_platform_old_dir}"
+get_package_last_installed_version "last_installed" "$_TARGET_INSTALL_PATH" "${ops_nn_platform_dir}"
+get_package_last_installed_version "last_installed_old" "$_TARGET_INSTALL_PATH" "${ops_nn_platform_old_dir}"
 last_installed_version=$(echo ${last_installed} | cut --only-delimited -d":" -f2-)
 last_installed_old_version=$(echo ${last_installed} | cut --only-delimited -d":" -f2-)
 
@@ -464,7 +344,7 @@ else
     _INSTALL_INFO_PERM="644"
 fi
 
-logandprint "[INFO]: Begin install opp module."
+logandprint "[INFO]: Begin install ops_nn module."
 checkfileexist "${_FILELIST_FILE}"
 if [ "$?" != 0 ]; then
     exit 1
@@ -488,7 +368,7 @@ if [ "${is_for_all}" = y ]; then
     _ONLYREAD_PERM="444"
 fi
 if [ "${_FIRST_NOT_EXIST_DIR}" != "" ]; then
-    mkdir -p "${version_install_dir}/${opp_platform_dir}" 2> /dev/null
+    mkdir -p "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null
     chmod -R "${_CREATE_DIR_PERM}" "${_FIRST_NOT_EXIST_DIR}" 2> /dev/null
     chown -R "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${_FIRST_NOT_EXIST_DIR}" 2> /dev/null
     if [ "$(id -u)" = "0" ] && [ "${is_the_last_dir_opp}" = "0" ]; then
@@ -496,7 +376,7 @@ if [ "${_FIRST_NOT_EXIST_DIR}" != "" ]; then
         chown -R "root":"root" "${_FIRST_NOT_EXIST_DIR}" 2> /dev/null
     fi
 fi
-# make the opp and the upper folder can write files
+# make the ops_nn and the upper folder can write files
 is_change_dir_mode="false"
 if [ "$(id -u)" != 0 ] && [ ! -w "${version_install_dir}" ]; then
     chmod u+w "${version_install_dir}" 2> /dev/null
@@ -504,37 +384,19 @@ if [ "$(id -u)" != 0 ] && [ ! -w "${version_install_dir}" ]; then
 fi
 
 # change installed folder's permission except aicpu
-subdirs_info=$(ls "${version_install_dir}/${opp_platform_dir}" 2> /dev/null)
+subdirs_info=$(ls "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null)
 for dir in ${subdirs_info}; do
     if [ "${dir}" != "Ascend310" ] && [ "${dir}" != "Ascend310RC" ] && [ "${dir}" != "Ascend910" ] && [ "${dir}" != "Ascend310P" ] && [ "${dir}" != "Ascend" ]  &&  [ "${dir}" != "aicpu" ] && [ "${dir}" != "script" ]; then
-        chmod -R "${_CUSTOM_PERM}" "${version_install_dir}/${opp_platform_dir}/${dir}" 2> /dev/null
+        chmod -R "${_CUSTOM_PERM}" "${version_install_dir}/${ops_nn_platform_dir}/${dir}" 2> /dev/null
     fi
 done
-chmod "${_CUSTOM_PERM}" "${version_install_dir}/${opp_platform_dir}" 2> /dev/null
+chmod "${_CUSTOM_PERM}" "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null
 
 logandprint "[INFO]: upgradePercentage:30%"
-# create opp path 、copy and chmod
-if [ -d $_TARGET_INSTALL_PATH/${last_installed_version}/opp/op_impl ] && [ ! -d $_TARGET_INSTALL_PATH/${last_installed_version}/opp/vendors ]; then
-    copy_custom_data $_TARGET_INSTALL_PATH/${last_installed_version} opp
-elif [ -d $_TARGET_INSTALL_PATH/${last_installed_version}/opp/op_impl ] && [ -d $_TARGET_INSTALL_PATH/${last_installed_version}/opp/vendors ]; then
-    vendor_content=$(ls -A $_TARGET_INSTALL_PATH/${last_installed_version}/opp/vendors)
-    if [ "x${vendor_content}" = "x" ]; then
-        copy_custom_data $_TARGET_INSTALL_PATH/${last_installed_version} opp
-    else
-        copy_custom_data $_TARGET_INSTALL_PATH/${last_installed_version}
-    fi
-elif [ "x${upgrade_old_version_dir}" != "x" ]; then
-    copy_custom_data $_TARGET_INSTALL_PATH/${last_installed_old_version}
-else
-    if [ -d ${version_install_dir}/${opp_platform_dir}/built-in ]; then
-        copy_custom_data  ${version_install_dir}
-    fi
-fi
-
 
 setenv
 
-logandprint "[INFO]: Update the opp install info."
+logandprint "[INFO]: Update the ops_nn install info."
 
 if [ "${in_feature_new}" = "" ]; then
     in_feature_1="--feature=all"
@@ -549,281 +411,89 @@ else
 fi
 
 updateinstallinfos "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}" "${install_type}" "${relative_path_val}" "${in_feature_new}" "${chip_type_new}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Update opp install info failed."
-sh "${_COMMON_PARSER_FILE}" --package="${opp_platform_dir}" --install --username="${_TARGET_USERNAME}" --usergroup="${_TARGET_USERGROUP}" --set-cann-uninstall \
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Update ops_nn install info failed."
+sh "${_COMMON_PARSER_FILE}" --package="${ops_nn_platform_dir}" --install --username="${_TARGET_USERNAME}" --usergroup="${_TARGET_USERGROUP}" --set-cann-uninstall \
     --version=$pkg_version --version-dir=$pkg_version_dir $install_option ${in_install_for_all} ${in_feature_1} ${chip_type_1}  "${install_type}" "${_TARGET_INSTALL_PATH}" "${_FILELIST_FILE}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Install opp module files failed."
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Install ops_nn module files failed."
 
-# minios opp
-PKG_FILE="${version_install_dir}/opp/built-in/Ascend-opp_rt-minios.aarch64.tar.gz"
-INSTALL_MINIOS_DIR="${version_install_dir}/temp_minios/"
-if [ -f ${PKG_FILE} ]; then
-    mkdir -p ${INSTALL_MINIOS_DIR}
+# # create atvoss softlink
+# atvoss_ops_nn_dir=${_TARGET_INSTALL_PATH}/latest/ops_nn/include/op_common
+# atvoss_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common
+# if [ ! -d "${atvoss_dst_dir}" ];then
+#     mkdir -p "${atvoss_dst_dir}"
+# fi
+# # require write permission
+# chmod u+w "${atvoss_dst_dir}" 2> /dev/null
+# logandprint "[INFO]: Creating ("${atvoss_dst_dir}""/atvoss") soft link from ("${atvoss_ops_nn_dir}""/atvoss")."
+# createsoftlink "${atvoss_ops_nn_dir}""/atvoss" "${atvoss_dst_dir}""/atvoss"
+# logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${atvoss_dst_dir}""/atvoss". That may \
+# cause some issues for atvoss."
 
-    hex_value=$(dd if=${PKG_FILE}  bs=1 skip=1144  count=4  2>/dev/null | od -t x1 -An | sed 's/\(..\) \(..\) \(..\) \(..\)/\4 \3 \2 \1/g' | tr -d ' ')
-    dec_value=$(printf "%d" "0x$hex_value")
-    count_num=$((dec_value - 256))
-
-    NEW_PKG_FILE="${version_install_dir}/temp_minios/Ascend-opp_rt_without_head-minios.aarch64.tar.gz"
-    dd if=${PKG_FILE} of=${NEW_PKG_FILE} bs=5M  skip=8448  count=${count_num} iflag=skip_bytes,count_bytes >>/dev/null 2>&1
-    if [ $? -ne 0 ]; then
-        logandprint "[ERROR]: Failed to remove the header from the Ascend-opp_rt-minios.aarch64.tar.gz."
-        rm -rf ${INSTALL_MINIOS_DIR}
-        exit 1
-    fi
-
-    tar  --no-same-owner -zxf ${NEW_PKG_FILE} -C ${INSTALL_MINIOS_DIR} >>/dev/null 2>&1
-    if [ $? -ne 0 ]; then
-        logandprint "[ERROR]: extract package(${PKG_FILE}) fail, installation failed."
-        which tar
-        if [ $? -ne 0 ]; then
-            logandprint "[ERROR]: can't find tar tool, please install tar tool first."
-        else
-            logandprint "[ERROR]: maybe the package is damaged, please check it."
-        fi
-        rm -rf ${INSTALL_MINIOS_DIR}
-        exit 1
-    else
-        FOLDING_DIR="${version_install_dir}/temp_minios/opp/built-in/op_impl/host_cpu/"
-        rm -rf "${FOLDING_DIR}/libconstant_folding_ops.so"
-        if [ "$(find "${FOLDING_DIR}" -mindepth 1 -type d)" = "" ] && \
-                [ "$(ls -A "${FOLDING_DIR}")" = "" ] >/dev/null; then
-                rm -rf -d "${FOLDING_DIR}" 2> /dev/null
-        fi
-        cp -rfL ${version_install_dir}/temp_minios/opp ${version_install_dir}/
-        if [ $? -eq 0 ]; then
-            logandprint "[INFO]: Copy opp minios module successfully."
-        else
-            logandprint "[ERROR]: Copy opp minios module fail."
-            exit 1
-        fi
-        rm -rf ${INSTALL_MINIOS_DIR}
-    fi
-fi
-
-# create softlink
-if [ "$platform_data" = "$(arch)" ]; then
-      logandprint "[INFO]: Creating ("${version_install_dir}""/ops") soft link from ("${version_install_dir}""/opp")."
-      cd "${version_install_dir}"
-      createsoftlink "opp" "ops"
-      logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for ops failed. That may \
-      cause some compatibility issues for old version envrionment."
-
-      if [ "$(id -u)" = "0" ]; then
-          chown -h "root":"root" "${version_install_dir}""/opp" 2> /dev/null
-          chown -h "root":"root" "${version_install_dir}""/ops" 2> /dev/null
-      else
-          chown -h "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${version_install_dir}""/opp" 2> /dev/null
-          chown -h "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${version_install_dir}""/ops" 2> /dev/null
-      fi
-      logwitherrorlevel "$?" "warn" "[WARNING]: Change [opp/ops] installed user or group failed. \
-      That may cause some compatibility issues for old version envrionment."
-fi
-
-# create ops_nn library symbolic link in latest
-opapi_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libopapi_nn.so
-opgraph_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libopgraph_nn.so
-ophost_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libophost_nn.so
-common_nn_lib_src_path=${version_install_dir}/${opp_platform_dir}/lib64/libcommon_nn.so
-opapi_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopapi_nn.so
-opgraph_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libopgraph_nn.so
-ophost_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libophost_nn.so
-common_nn_lib_dst_path=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/lib64/libcommon_nn.so
-
-ops_nn_lib_files=("opapi_nn" "opgraph_nn" "ophost_nn" "common_nn")
-for lib_name in "${ops_nn_lib_files[@]}"
-do
-    src_path="${lib_name}_lib_src_path"
-    dst_path="${lib_name}_lib_dst_path"
-    lib_relative_path=$(realpath --relative-to="${!dst_path%/*}" "${!src_path}")
-
-    chmod u+w "${!dst_path}"  2> /dev/null
-    logandprint "[INFO]: Creating soft link from ("${!src_path}") to ("${!dst_path}")."
-    createsoftlink "${lib_relative_path}" "${!dst_path}"
-    logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${!dst_path}" failed. \
-    That may cause some issues for ops_nn "${lib_name}"."
-done
-
-# create ops_nn aclnn_kernels include symbolic link in latest
-aclnn_kernels_src_dir=${version_install_dir}/${opp_platform_dir}/${platform_data}-linux/include/aclnn_kernels
-aclnn_kernels_dst_dir=${_TARGET_INSTALL_PATH}/latest/${platform_data}-linux/include/aclnn_kernels
-lib_relative_path=$(realpath --relative-to="${aclnn_kernels_dst_dir%/*}" "${aclnn_kernels_src_dir}")
-
-logandprint "[INFO]: Creating soft link from ("$aclnn_kernels_src_dir") to ("${aclnn_kernels_dst_dir}")."
-createsoftlink "${lib_relative_path}" "${aclnn_kernels_dst_dir}"
-logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${aclnn_kernels_dst_dir}" failed. That may cause some issues for ops_nn aclnn."
-chmod -R "${_BUILTIN_PERM}" "${aclnn_kernels_dst_dir}" 2> /dev/null
-
-# create opp symbolic link in latest
-opp_latest_src_dir=${version_install_dir}/opp
-opp_latest_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp
-opp_relative_path=$(realpath --relative-to="${opp_latest_dst_dir%/*}" "${opp_latest_src_dir}")
-
-logandprint "[INFO]: Creating soft link from ("$opp_latest_src_dir") to ("${opp_latest_dst_dir}")."
-createsoftlink "${opp_relative_path}" "${opp_latest_dst_dir}"
-logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${opp_latest_dst_dir}" failed. That may cause some issues for ops_nn."
-chmod -R "${_BUILTIN_PERM}" "${opp_latest_dst_dir}" 2> /dev/null
+# # create atvoss op_kernel softlink
+# atvoss_op_kernel_src_dir=${_TARGET_INSTALL_PATH}/latest/ops_nn/include/op_common/op_kernel
+# atvoss_op_kernel_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common/op_kernel
+# if [ ! -d "${atvoss_op_kernel_dst_dir}" ];then
+#     mkdir -p "${atvoss_op_kernel_dst_dir}"
+# fi
+# chmod u+w "${atvoss_op_kernel_dst_dir}" 2> /dev/null
+# op_kernel_files="math_util.h platform_util.h"
+# for file_name in $op_kernel_files;
+# do
+#     logandprint "[INFO]: Creating ("${atvoss_op_kernel_dst_dir}""/${file_name}") soft link from ("${atvoss_op_kernel_src_dir}""/${file_name}")."
+#     createsoftlink "${atvoss_op_kernel_src_dir}""/${file_name}" "${atvoss_op_kernel_dst_dir}""/${file_name}"
+#     logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${atvoss_op_kernel_dst_dir}""/${file_name}". That may \
+#     cause some issues for atvoss."
+# done
+# chmod -R "${_BUILTIN_PERM}" "${atvoss_dst_dir}" 2> /dev/null
 
 #chmod to support copy
-if [ -d "${version_install_dir}/${opp_platform_dir}/vendors" ] && [ "$(id -u)" != "0" ]; then
-    chmod -R "${_CUSTOM_PERM}" ${version_install_dir}/${opp_platform_dir}/vendors
+if [ -d "${version_install_dir}/${ops_nn_platform_dir}/vendors" ] && [ "$(id -u)" != "0" ]; then
+    chmod -R "${_CUSTOM_PERM}" ${version_install_dir}/${ops_nn_platform_dir}/vendors
 fi
-
-#create custom dir
-#copy custom backup data
-if [ -d "$_TARGET_INSTALL_PATH/temp_opp/vendors" ]; then
-    copy_data ${_TARGET_INSTALL_PATH}/temp_opp/vendors ${version_install_dir}/opp
-    if [ -d "${version_install_dir}/opp/vendors/customize" ] && [ ! -f "${version_install_dir}/opp/vendors/config.ini" ]; then
-        touch "${version_install_dir}/opp/vendors/config.ini"
-        echo "load_priority=customize" > "${version_install_dir}/opp/vendors/config.ini"
-    fi
-    tmp_val=$(find ${_TARGET_INSTALL_PATH} -name "temp_opp")
-    for val in ${tmp_val}; do
-        chmod -R 755 ${val}
-        rm -fr $val
-    done
-fi
-
-# delete config file
-config_file=${version_install_dir}/opp/vendors/config.ini
-if [ -f ${config_file} ]; then
-    found_vendors="$(grep -w "load_priority" "$config_file" | cut --only-delimited -d"=" -f2-)"
-    if [ "${found_vendors}" = "customize" ]; then
-        if [ ! -d ${version_install_dir}/opp/vendors/customize ]; then
-            rm -f ${config_file}
-        fi
-    fi
-fi
-
-#rename the custom_impl to impl
-if [ -d ${version_install_dir}/opp/vendors ]; then
-    res_custom_impl=$(find ${version_install_dir}/opp/vendors -name "custom_impl")
-    custom_file=${version_install_dir}/opp/vendors/config.ini
-    if [ "x${res_custom_impl}" != "x" ] && [ -f "${custom_file}" ]; then
-        for path_val in ${res_custom_impl}; do
-            custom_name=$(grep -w "load_priority" ${custom_file} | cut --only-delimited -d"=" -f2- | cut --only-delimited -d"," -f1)
-            rename_flag_aicore=$(echo $path_val | grep "ai_core" 2> /dev/null)
-            rename_flag_veccore=$(echo $path_val | grep "vector_core" 2> /dev/null)
-            rename_flag_cpu=$(echo $path_val | grep "cpu" 2> /dev/null)
-            if [ "x${rename_flag_aicore}" != "x" ] || [ "x${rename_flag_veccore}" != "x" ]; then
-                mv ${path_val} ${path_val}/../${custom_name}_impl
-                if [ "$?" != 0 ]; then
-                    echo "[ERROR]: Rename ${path_val} to impl failed"
-                    exit 1
-                fi
-            fi
-            if [ "x${rename_flag_cpu}" != "x" ]; then
-                mv ${path_val} ${path_val}/../impl
-            fi
-        done
-    fi
-fi
-
-cd - > /dev/null
-#CHANGED
-#createasoftlink ${version_install_dir} $_CHIP_TYPE
-
 
 logandprint "[INFO]: upgradePercentage:50%"
 
-
 logandprint "[INFO]: Copying version.info"
-cp -f "${_VERSION_INFO_FILE}" "$version_install_dir""/${opp_platform_dir}"
+cp -f "${_VERSION_INFO_FILE}" "$version_install_dir""/${ops_nn_platform_dir}"
 logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Copy version.info file failed."
-
-#if [ "$_CHIP_TYPE" = "All" ];then
-#    aicpuupdateinstallinfo "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}" "${install_type}" "${version_install_dir}" "${opp_platform_dir}/Ascend310/aicpu/ascend_install.info"
-#    chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" ${version_install_dir}/${opp_platform_dir}/Ascend310/aicpu/ascend_install.info >/dev/null 2>&1
-#    chmod  440 ${version_install_dir}/${opp_platform_dir}/Ascend310/aicpu/ascend_install.info >/dev/null 2>&1
-#    aicpuupdateinstallinfo "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}" "${install_type}" "${version_install_dir}" "${opp_platform_dir}/Ascend310RC/aicpu/ascend_install.info"
-#    chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" ${version_install_dir}/${opp_platform_dir}/Ascend310RC/aicpu/ascend_install.info >/dev/null 2>&1
-#    chmod  440 ${version_install_dir}/${opp_platform_dir}/Ascend310P/aicpu/ascend_install.info >/dev/null 2>&1
-#    aicpuupdateinstallinfo "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}" "${install_type}" "${version_install_dir}" "${opp_platform_dir}/Ascend310P/aicpu/ascend_install.info"
-#    chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" ${version_install_dir}/${opp_platform_dir}/Ascend310P/aicpu/ascend_install.info >/dev/null 2>&1
-#    aicpuupdateinstallinfo "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}" "${install_type}" "${version_install_dir}" "${opp_platform_dir}/Ascend910/aicpu/ascend_install.info"
-#    chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" ${version_install_dir}/${opp_platform_dir}/Ascend910/aicpu/ascend_install.info >/dev/null 2>&1
-#    chmod  440 ${version_install_dir}/${opp_platform_dir}/Ascend910/aicpu/ascend_install.info >/dev/null 2>&1
-#    if [ -d "${version_install_dir}/${opp_platform_dir}/Ascend/" ]; then
-#        aicpuupdateinstallinfo "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}" "${install_type}" "${version_install_dir}" "${opp_platform_dir}/Ascend/aicpu/ascend_install.info"
-#        chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" ${version_install_dir}/${opp_platform_dir}/Ascend/aicpu/ascend_install.info >/dev/null 2>&1
-#        chmod  440 ${version_install_dir}/${opp_platform_dir}/Ascend/aicpu/ascend_install.info >/dev/null 2>&1
-#    fi
-#elif [ "$_CHIP_TYPE" = "exec_mode" ];then
-#    logandprint "[INFO]: Install only files required at runtime (not compile time), include [libopsproto.so] and [liboptiling.so]"
-#else
-#    aicpuupdateinstallinfo "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}" "${install_type}" "${version_install_dir}" "${opp_platform_dir}/${_CHIP_TYPE}/aicpu/ascend_install.info"
-#    chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" ${version_install_dir}/${opp_platform_dir}/${_CHIP_TYPE}/aicpu/ascend_install.info >/dev/null 2>&1
-#    chmod 440 ${version_install_dir}/${opp_platform_dir}/${_CHIP_TYPE}/aicpu/ascend_install.info >/dev/null 2>&1
-#fi
 
 # change log dir and file owner and rights
 chmod "${_LOG_PATH_PERM}" "${_LOG_PATH}" 2> /dev/null
 chmod "${_LOG_FILE_PERM}" "${_INSTALL_LOG_FILE}" 2> /dev/null
 chmod "${_LOG_FILE_PERM}" "${_OPERATE_LOG_FILE}" 2> /dev/null
 
-# change installed folder's permission except aicpu
-chmod -R "${_BUILTIN_PERM}" "${version_install_dir}/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/lib" 2> /dev/null
-chmod -R "${_BUILTIN_PERM}" "${version_install_dir}/${opp_platform_dir}/built-in/op_proto/lib" 2> /dev/null
-# subdirs=$(ls "${version_install_dir}/${opp_platform_dir}" 2> /dev/null)
-# for dir in ${subdirs}; do
-#     if  [ "${dir}" != "Ascend310" ] && [ "${dir}" != "Ascend310RC" ] && [ "${dir}" != "Ascend910" ] && [ "${dir}" != "Ascend310P" ] && [ "${dir}" != "Ascend" ]  && [ "${dir}" != "aicpu" ] && [ "${dir}" != "script" ] && [ "${dir}" != "vendors" ]; then
-#         chmod -R "${_BUILTIN_PERM}" "${version_install_dir}/${opp_platform_dir}/${dir}" 2> /dev/null
-#     fi
-# done
-
 if [ "$(id -u)" = "0" ]; then
-    chmod "755" "${version_install_dir}/${opp_platform_dir}" 2> /dev/null
+    chmod "755" "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null
 else
-    chmod "${_BUILTIN_PERM}" "${version_install_dir}/${opp_platform_dir}" 2> /dev/null
+    chmod "${_BUILTIN_PERM}" "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null
 fi
 
-chmod "${_ONLYREAD_PERM}" "${version_install_dir}""/${opp_platform_dir}/scene.info" 2> /dev/null
-chmod "${_ONLYREAD_PERM}" "${version_install_dir}""/${opp_platform_dir}/version.info" 2> /dev/null
-chmod 600 "${version_install_dir}""/${opp_platform_dir}/ascend_install.info" 2> /dev/null
+chmod "${_ONLYREAD_PERM}" "${version_install_dir}""/${ops_nn_platform_dir}/scene.info" 2> /dev/null
+chmod "${_ONLYREAD_PERM}" "${version_install_dir}""/${ops_nn_platform_dir}/version.info" 2> /dev/null
+chmod 600 "${version_install_dir}""/${ops_nn_platform_dir}/ascend_install.info" 2> /dev/null
 
 if [ "${is_change_dir_mode}" = "true" ]; then
     chmod u-w "${version_install_dir}" 2> /dev/null
 fi
-#support sample to install
-opp_custom_list="op_impl op_proto framework"
-if [ "$(id -u)" != "0" ]; then
-    chmod u+w ${version_install_dir}/${opp_platform_dir}
-    for opp_custom in ${opp_custom_list}; do
-        if [ ! -d "${version_install_dir}/${opp_platform_dir}/${opp_custom}/custom" ]; then
-            mkdir -p "${version_install_dir}/${opp_platform_dir}/${opp_custom}/custom"
-            chmod 755 "${version_install_dir}/${opp_platform_dir}/${opp_custom}"
-            chmod "${_CUSTOM_PERM}" "${version_install_dir}/${opp_platform_dir}/${opp_custom}/custom"
-        fi
-    done
-    chmod u-w ${version_install_dir}/${opp_platform_dir}
-else
-    for opp_custom in ${opp_custom_list}; do
-        if [ ! -d "${version_install_dir}/${opp_platform_dir}/${opp_custom}/custom" ]; then
-            mkdir -p "${version_install_dir}/${opp_platform_dir}/${opp_custom}/custom"
-            chmod 755 "${version_install_dir}/${opp_platform_dir}/${opp_custom}"
-            chmod 755 "${version_install_dir}/${opp_platform_dir}/${opp_custom}/custom"
-        fi
-    done
-fi
 
 # change installed folder's owner and group except aicpu
-subdirs=$(ls "${version_install_dir}/${opp_platform_dir}" 2> /dev/null)
-chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${version_install_dir}/${opp_platform_dir}" 2> /dev/null
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Change opp onwership failed.."
+subdirs=$(ls "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null)
+chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null
+logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Change ops_nn onwership failed.."
 
 logandprint "[INFO]: upgradePercentage:100%"
 
 logandprint "[INFO]: Installation information listed below:"
-logandprint "[INFO]: Install path: (${version_install_dir}/${opp_platform_dir})"
+logandprint "[INFO]: Install path: (${version_install_dir}/${ops_nn_platform_dir})"
 logandprint "[INFO]: Install log file path: (${_INSTALL_LOG_FILE})"
 logandprint "[INFO]: Operation log file path: (${_OPERATE_LOG_FILE})"
 
 if [ "${is_setenv}" != "y" ];then
-    logandprint "[INFO]: Using requirements: when opp module install finished or \
-before you run the opp module, execute the command \
-[ export ASCEND_OPS_NN_PATH=${_TARGET_INSTALL_PATH}/latest/${opp_platform_dir} ] to set the environment path."
+    logandprint "[INFO]: Using requirements: when ops_nn module install finished or \
+before you run the ops_nn module, execute the command \
+[ export ASCEND_OPS_NN_PATH=${_TARGET_INSTALL_PATH}/latest/${ops_nn_platform_dir} ] to set the environment path."
 fi
 
-logandprint "[INFO]: Opp package installed successfully! The new version takes effect immediately."
+logandprint "[INFO]: OPS_NN package installed successfully! The new version takes effect immediately."
 exit 0
 

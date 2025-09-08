@@ -42,8 +42,6 @@ _OPP_COMMON_FILE="${_CURR_PATH}/opp_common.sh"
 . "${_OPP_COMMON_FILE}"
 platform_data=$(grep -e "arch" "$_RUN_PKG_INFO_FILE" | cut --only-delimited -d"=" -f2-)
 opp_old_platform_dir=ops_nn_$platform_data-linux
-#CHANGED
-#opp_platform_dir=opp
 opp_platform_dir=ops_nn
 upper_opp_platform=$(echo "${opp_platform_dir}" | tr 'a-z' 'A-Z')
 # defaluts info determinated by user's inputs
@@ -136,7 +134,7 @@ checkemtpyuser() {
     _ugroup_value="$3"
     if [ "${_uname_value}" != "" ] || [ "${_ugroup_value}" != "" ]; then
         logandprint "[ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Operation of \
-${_cmd_type} opp_nn not support specific user name or user group. Please \
+${_cmd_type} ops_nn not support specific user name or user group. Please \
 use [--help] to see the useage."notepadd
         return 1
     fi
@@ -291,7 +289,7 @@ precleanbeforeinstall() {
     fi
     _installed_path=$(getinstalledinfo "${KEY_INSTALLED_PATH}")
     _files_existed=1
-    # check the installation folder has files or opp module existed or not
+    # check the installation folder has files or ops_nn module existed or not
     _existed_files=$(find ${_opp_sub_dir} -path ${_opp_sub_dir}/aicpu -prune -o -type f -print 2> /dev/null)
     _arrs="aicpu Ascend310 Ascend910 Ascend310P Ascend"
 
@@ -316,16 +314,16 @@ precleanbeforeinstall() {
             fi
         done
     fi
-
+   
     if [ "${_files_existed}" = "0" ]; then
         if [ "${is_quiet}" = y ]; then
-            logandprint "[WARNING]: Directory has file existed or installed opp \
-module, are you sure to keep installing opp module in it? y"
+            logandprint "[WARNING]: Directory has file existed or installed ops_nn \
+module, are you sure to keep installing ops_nn module in it? y"
         else
             if [ ! -f  "${_opp_sub_dir}""/ascend_install.info" ]; then
                 logandprint "[INFO]: Directory has file existed, do you want to continue? [y/n]"
             else
-                logandprint "[INFO]: Opp package has been installed on the path $(getinstalledinfo "${KEY_INSTALLED_PATH}"), \
+                logandprint "[INFO]: OpsNN package has been installed on the path $(getinstalledinfo "${KEY_INSTALLED_PATH}"), \
 the version is $(getinstalledinfo "${KEY_INSTALLED_VERSION}"), \
 and the version of this package is $(getrunpkginfo "${KEY_RUNPKG_VERSION}"), do you want to continue? [y/n]"
             fi
@@ -333,7 +331,7 @@ and the version of this package is $(getrunpkginfo "${KEY_RUNPKG_VERSION}"), do 
             do
                 read yn
                 if [ "$yn" = n ]; then
-                    logandprint "[INFO]: Exit to install opp module."
+                    logandprint "[INFO]: Exit to install ops_nn module."
                     exitlog
                     exit 0
                 elif [ "$yn" = y ]; then
@@ -344,7 +342,7 @@ and the version of this package is $(getrunpkginfo "${KEY_RUNPKG_VERSION}"), do 
             done
         fi
     else
-        logandprint "[INFO]: Directory is empty, directly install opp module."
+        logandprint "[INFO]: Directory is empty, directly install ops_nn module."
     fi
 
     ret=0
@@ -376,11 +374,11 @@ Please install without quiet mode and check permission."
     fi
 
     if [ "${_files_existed}" = "0" ] && [ "${_installed_path}" = "${_path}" ]; then
-        logandprint "[INFO]: Clean the installed opp module before install."
+        logandprint "[INFO]: Clean the installed ops_nn module before install."
         if [ ! -f "${_UNINSTALL_SHELL_FILE}" ]; then
             logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST};ERR_DES:The file\
 (${_UNINSTALL_SHELL_FILE}) not exists. Please set the correct install \
-path or clean the previous version opp install info (/etc/ascend_install.info) and then reinstall it."
+path or clean the previous version ops_nn install info (/etc/ascend_install.info) and then reinstall it."
             return 1
         fi
 #        aicpuinfofile "remove"
@@ -486,7 +484,7 @@ getfirstnotexistdir() {
     arr=$(echo ${in_tmp_dir} | tr '/' "\n")
     index=0
     id=-1
-    for i in $arr;do
+    for i in $arr;do 
 	id=$((${id:=-1}+1))
 	eval arr_$id=$i
 	index=$(expr $index + 1)
@@ -538,7 +536,7 @@ matchfullpath() {
         absolute_path=${1}
         return
     fi
-    paths="/"*
+    paths="/"* 
     for i in ${paths}; do
         if [ "${1}" = "${i}" ] && [ "${1%/*}" = "" ]; then
             absolute_path="/${1##*/}"
@@ -701,9 +699,9 @@ show_relation () {
     req_pkg_name_val="$2"
     req_pkg_path="$3"
     if [ "$relation_situation" = "SUCC" ] ;then
-        logandprint "[INFO]: Relationship of opp with ${req_pkg_name_val} in path ${req_pkg_path} checked successfully"
+        logandprint "[INFO]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked successfully"
     else
-        logandprint "[WARNING]: Relationship of opp with ${req_pkg_name_val} in path ${req_pkg_path} checked failed."
+        logandprint "[WARNING]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked failed."
     fi
     return
 }
@@ -789,7 +787,7 @@ judgment_path() {
     . "${_COMMON_INC_FILE}"
     check_install_path_valid "${1}"
     if [ $? -ne 0 ]; then
-        echo "[OpsNN][ERROR]: The opp install path ${1} is invalid, only characters in [a-z,A-Z,0-9,-,_] are supported!"
+        echo "[OpsNN][ERROR]: The ops_nn install path ${1} is invalid, only characters in [a-z,A-Z,0-9,-,_] are supported!"
         exitlog
         exit 1
     fi
@@ -856,14 +854,14 @@ interact_pre_check() {
     exec_pre_check
     if [ "$?" != 0 ]; then
         if [ "${is_quiet}" = y ]; then
-            logandprint "[WARNING]: Precheck of opp module execute failed! do you want to continue install? y"
+            logandprint "[WARNING]: Precheck of ops_nn module execute failed! do you want to continue install? y"
         else
-            logandprint "[WARNING]: Precheck of opp module execute failed! do you want to continue install?  [y/n] "
+            logandprint "[WARNING]: Precheck of ops_nn module execute failed! do you want to continue install?  [y/n] "
             while true
             do
             read yn
             if [ "$yn" = "n" ]; then
-                echo "stop install opp module!"
+                echo "stop install ops_nn module!"
                 exit 1
             elif [ "$yn" = y ]; then
                 break;
@@ -967,13 +965,6 @@ repairaicpu(){
             if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
                 chmod 755 $1/${opp_platform_dir}/Ascend/aicpu/Ascend-aicpu_*kernels.tar.gz  > /dev/null 2>&1
             fi
-            chmod 444 $1/${opp_platform_dir}/Ascend310RC/aicpu/*.info
-            chmod 444 $1/${opp_platform_dir}/Ascend310/aicpu/*.info
-            chmod 444 $1/${opp_platform_dir}/Ascend310P/aicpu/*.info
-            chmod 444 $1/${opp_platform_dir}/Ascend910/aicpu/*.info
-            if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
-                chmod 444 $1/${opp_platform_dir}/Ascend/aicpu/*.info
-            fi
         fi
         if [ $(id -u) -ne 0 ];then
             chmod $num_value_param $1/${opp_platform_dir}/Ascend310P > /dev/null 2>&1
@@ -995,7 +986,7 @@ repairaicpu(){
         if [ "$is_for_all" = "y" ];then
             num_value_param=555
             chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1
+            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1 
         fi
         if [ $(id -u) -ne 0 ];then
             chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
@@ -1013,171 +1004,6 @@ repairaicpu(){
 #        fi
     fi
 
-}
-
-aicpuinfofile(){
-    if [ "$1" = "add" ];then
-        if [ "$in_feature" = "All" ];then
-            \cp ${target_dir}/${opp_platform_dir}/version.info ${target_dir}/${opp_platform_dir}/Ascend310/aicpu/  > /dev/null 2>&1
-            versioninfoadd "${target_dir}/${opp_platform_dir}/Ascend310/aicpu/version.info"
-            \cp ${target_dir}/${opp_platform_dir}/version.info ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/   > /dev/null 2>&1
-            versioninfoadd "${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/version.info"
-            \cp ${target_dir}/${opp_platform_dir}/version.info ${target_dir}/${opp_platform_dir}/Ascend910/aicpu/  > /dev/null 2>&1
-            versioninfoadd "${target_dir}/${opp_platform_dir}/Ascend910/aicpu/version.info"
-            \cp ${target_dir}/${opp_platform_dir}/version.info ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/   > /dev/null 2>&1
-            versioninfoadd "${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/version.info"
-            if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                \cp ${target_dir}/${opp_platform_dir}/version.info ${target_dir}/${opp_platform_dir}/Ascend/aicpu/  > /dev/null 2>&1
-                versioninfoadd "${target_dir}/${opp_platform_dir}/Ascend/aicpu/version.info"
-            fi
-            \cp ${target_dir}/${opp_platform_dir}/scene.info ${target_dir}/${opp_platform_dir}/Ascend310/aicpu/  > /dev/null 2>&1
-            \cp ${target_dir}/${opp_platform_dir}/scene.info ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/   > /dev/null 2>&1
-            \cp ${target_dir}/${opp_platform_dir}/scene.info ${target_dir}/${opp_platform_dir}/Ascend910/aicpu/  > /dev/null 2>&1
-            \cp ${target_dir}/${opp_platform_dir}/scene.info ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/   > /dev/null 2>&1
-            if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                \cp ${target_dir}/${opp_platform_dir}/scene.info ${target_dir}/${opp_platform_dir}/Ascend/aicpu/  > /dev/null 2>&1
-            fi
-            if [ $(id -u) -eq 0 ];then
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310P > /dev/null 2>&1
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend910 > /dev/null 2>&1
-               if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend > /dev/null 2>&1
-               fi
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310 > /dev/null 2>&1
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310RC > /dev/null 2>&1
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu > /dev/null 2>&1
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend910/aicpu > /dev/null 2>&1
-               if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend/aicpu > /dev/null 2>&1
-               fi
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310/aicpu > /dev/null 2>&1
-               chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu  > /dev/null 2>&1
-               chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend310/aicpu/version.info > /dev/null 2>&1
-               chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/version.info > /dev/null 2>&1
-               chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/version.info > /dev/null 2>&1
-               chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend910/aicpu/version.info > /dev/null 2>&1
-               if [ -d "${target_dir}/opp/Ascend/" ]; then
-                chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend/aicpu/version.info > /dev/null 2>&1
-               fi
-               chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend310/aicpu/scene.info > /dev/null 2>&1
-               chown "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/scene.info > /dev/null 2>&1
-               chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/scene.info > /dev/null 2>&1
-               chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend910/aicpu/scene.info > /dev/null 2>&1
-               if [ -d "${target_dir}/opp/Ascend/" ]; then
-                chown  "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/Ascend/aicpu/scene.info > /dev/null 2>&1
-               fi
-            else
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310P > /dev/null 2>&1
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend910 > /dev/null 2>&1
-                if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                    chmod 755 ${target_dir}/${opp_platform_dir}/Ascend > /dev/null 2>&1
-                fi
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310 > /dev/null 2>&1
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310RC > /dev/null 2>&1
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu > /dev/null 2>&1
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend910/aicpu > /dev/null 2>&1
-                if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                    chmod 755 ${target_dir}/${opp_platform_dir}/Ascend/aicpu > /dev/null 2>&1
-                fi
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310/aicpu > /dev/null 2>&1
-                chmod 755 ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu > /dev/null 2>&1
-            fi
-        elif [ "$in_feature" = "exec_mode" ];then
-            logandprint "[INFO]: Install only files required at runtime (not compile time), include [libopsproto.so] and [liboptiling.so]"
-        else
-            \cp ${target_dir}/${opp_platform_dir}/version.info ${target_dir}/${opp_platform_dir}/$in_feature/aicpu/  > /dev/null 2>&1
-            versioninfoadd "${target_dir}/${opp_platform_dir}/$in_feature/aicpu/version.info"
-            \cp ${target_dir}/${opp_platform_dir}/scene.info ${target_dir}/${opp_platform_dir}/$in_feature/aicpu/  > /dev/null 2>&1
-            if [ $(id -u) -eq 0 ];then
-                chmod 755 ${target_dir}/${opp_platform_dir}/$in_feature
-                chmod 755 ${target_dir}/${opp_platform_dir}/$in_feature/aicpu
-                chown "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/$in_feature/aicpu/scene.info > /dev/null 2>&1
-                chown "${_DEFAULT_USERNAME}":"${_DEFAULT_USERGROUP}" ${target_dir}/${opp_platform_dir}/$in_feature/aicpu/version.info > /dev/null 2>&1
-            else
-                chmod 750 ${target_dir}/${opp_platform_dir}/$in_feature
-                chmod 750 ${target_dir}/${opp_platform_dir}/$in_feature/aicpu
-            fi
-        fi
-        num=550
-        if [ "$is_for_all" = "y" ];then
-            num=555
-        fi
-        uname -m | grep x86 > /dev/null 2>&1
-        if [ $? -eq 0 ];then
-            chmod 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib  > /dev/null 2>&1
-            chmod -R 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/aarch64  > /dev/null 2>&1
-            rm -rf ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/aarch64 > /dev/null 2>&1
-        fi
-        uname -m | grep aarch64 > /dev/null 2>&1
-        if [ $? -eq 0 ];then
-            chmod 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib  > /dev/null 2>&1
-            chmod -R 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/x86  > /dev/null 2>&1
-            rm -rf ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/x86 > /dev/null 2>&1
-        fi
-        chmod $num ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib  > /dev/null 2>&1
-    else
-        if [ "$in_feature" = "All" ];then
-            if [ $(id -u) -ne 0 ];then
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend310P > /dev/null 2>&1
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend910 > /dev/null 2>&1
-                if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                    chmod 750 ${target_dir}/${opp_platform_dir}/Ascend > /dev/null 2>&1
-                fi
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend310 > /dev/null 2>&1
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend310RC > /dev/null 2>&1
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu > /dev/null 2>&1
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend910/aicpu > /dev/null 2>&1
-                if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                    chmod 750 ${target_dir}/${opp_platform_dir}/Ascend/aicpu > /dev/null 2>&1
-                fi
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend310/aicpu > /dev/null 2>&1
-                chmod 750 ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu > /dev/null 2>&1
-            fi
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310/aicpu/version.info  > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/version.info   > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend910/aicpu/version.info  > /dev/null 2>&1
-            if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                rm -rf  ${target_dir}/${opp_platform_dir}/Ascend/aicpu/version.info  > /dev/null 2>&1
-            fi
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/version.info   > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310/aicpu/scene.info  > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/scene.info   > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend910/aicpu/scene.info  > /dev/null 2>&1
-            if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                rm -rf  ${target_dir}/${opp_platform_dir}/Ascend/aicpu/scene.info  > /dev/null 2>&1
-            fi
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/scene.info   > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310/aicpu/ascend_install.info  > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310RC/aicpu/ascend_install.info   > /dev/null 2>&1
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend910/aicpu/ascend_install.info  > /dev/null 2>&1
-            if [ -d "${target_dir}/${opp_platform_dir}/Ascend/" ]; then
-                rm -rf  ${target_dir}/${opp_platform_dir}/Ascend/aicpu/ascend_install.info  > /dev/null 2>&1
-            fi
-            rm -rf  ${target_dir}/${opp_platform_dir}/Ascend310P/aicpu/ascend_install.info   > /dev/null 2>&1
-        elif [ "$in_feature" = "exec_mode" ];then
-            logandprint "[INFO]: Install only files required at runtime (not compile time), include [libopsproto.so] and [liboptiling.so]"
-        else
-            if [ $(id -u) -ne 0 ];then
-                chmod 750 ${target_dir}/${opp_platform_dir}/$in_feature > /dev/null 2>&1
-                chmod 750 ${target_dir}/${opp_platform_dir}/$in_feature/aicpu > /dev/null 2>&1
-            fi
-            rm -rf ${target_dir}/${opp_platform_dir}/$in_feature/aicpu/version.info > /dev/null 2>&1
-            rm -rf ${target_dir}/${opp_platform_dir}/$in_feature/aicpu/scene.info  > /dev/null 2>&1
-            rm -rf ${target_dir}/${opp_platform_dir}/$in_feature/aicpu/ascend_install.info  > /dev/null 2>&1
-        fi
-        uname -m | grep x86 > /dev/null 2>&1
-        if [ $? -eq 0 ];then
-            chmod 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib  > /dev/null 2>&1
-            chmod -R 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/x86  > /dev/null 2>&1
-            rm -rf ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/x86 > /dev/null 2>&1
-        fi
-        uname -m | grep aarch64 > /dev/null 2>&1
-        if [ $? -eq 0 ];then
-            chmod 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib  > /dev/null 2>&1
-            chmod -R 755 ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/aarch64  > /dev/null 2>&1
-            rm -rf ${target_dir}/${opp_platform_dir}/built-in/op_impl/aicpu/aicpu_kernel/lib/aarch64 > /dev/null 2>&1
-        fi
-    fi
 }
 
 check_dir_permission_for_common_user() {
@@ -1206,7 +1032,7 @@ check_dir_permission_for_common_user() {
                 do
                     read yn
                     if [ "$yn" = n ]; then
-                        logandprint "[INFO]: stop install opp module!"
+                        logandprint "[INFO]: stop install ops_nn module!"
                         exitlog
                         exit 1
                     elif [ "$yn" = y ]; then
@@ -1348,7 +1174,7 @@ do
         fi
         contain_feature "ret" "$feature_choice" "${_FILELIST_FILE}"
         if [ "$ret" = "false" ]; then
-            log "WARNING" "Opp package doesn't contain features $feature_choice, skip installation."
+            log "WARNING" "OpsNN package doesn't contain features $feature_choice, skip installation."
             exit 0
         fi
         is_feature=y
@@ -1413,7 +1239,7 @@ if [ "$(id -u)" = "0" ] ; then
 fi
 
 # pre-check
-if [ "${iter_i}" -eq 0 ] && [ "x${is_precheck}" = "xy" ]; then
+if [ "${iter_i}" -eq 0 ] && [ "x${is_precheck}" = "xy" ]; then 
     interact_pre_check
     exitlog
     exit 0
@@ -1454,9 +1280,9 @@ fi
 
 uninstall_none_multi_version "$_TARGET_INSTALL_PATH/${opp_platform_dir}"
 if [ "$?" = "0" ]; then
-    echo "[OpsNN] [$(getdate)] [INFO]: Uninstall the version before multi version of opp successfully!"
+    echo "[OpsNN] [$(getdate)] [INFO]: Uninstall the version before multi version of ops_nn successfully!"
 else
-    echo "[OpsNN] [$(getdate)] [ERROR]: Uninstall the version before multi version of opp failed!"
+    echo "[OpsNN] [$(getdate)] [ERROR]: Uninstall the version before multi version of ops_nn failed!"
     exit 1
 fi
 if [ "${is_input_path}" = y ]; then
@@ -1497,7 +1323,7 @@ if [ ! -f "${_OPERATE_LOG_FILE}" ]; then
 fi
 
 
-logandprint "[INFO]: Execute the opp run package."
+logandprint "[INFO]: Execute the ops_nn run package."
 logandprint "[INFO]: OperationLogFile path: ${_INSTALL_LOG_FILE}."
 logandprint "[INFO]: Input params: $in_cmd_list"
 
@@ -1518,7 +1344,7 @@ if [ "${is_check}"="y" ] && [ "${check_path}" != "" ]; then
     _VERCHECK_FILE="${_CURR_PATH}""/ver_check.sh"
     if [ ! -f "${_VERCHECK_FILE}" ]; then
         logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST};ERR_DES:The file\
-(${_VERCHECK_FILE}) not exists. Please make sure that the opp module\
+(${_VERCHECK_FILE}) not exists. Please make sure that the ops_nn module\
  installed in (${_VERCHECK_FILE}) and then set the correct install path."
     fi
     sh "${_VERCHECK_FILE}" "${check_path}"
@@ -1533,11 +1359,11 @@ installed_user=$(getinstalledinfo "${KEY_INSTALLED_UNAME}")
 installed_group=$(getinstalledinfo "${KEY_INSTALLED_UGROUP}")
 installed_feature=$(getinstalledinfo "${KEY_INSTALLED_FEATURE}")
 if [ "${installed_version}" = "" ]; then
-    logandprint "[INFO]: Version of installing opp module is ${runpkg_version}."
+    logandprint "[INFO]: Version of installing ops_nn module is ${runpkg_version}."
 else
     if [ "${runpkg_version}" != "" ]; then
-        logandprint "[INFO]: Existed opp module version is ${installed_version}, \
-the new opp module version is ${runpkg_version}."
+        logandprint "[INFO]: Existed ops_nn module version is ${installed_version}, \
+the new ops_nn module version is ${runpkg_version}."
     fi
 fi
 
@@ -1648,7 +1474,7 @@ if [ "${is_check}" = "y" ]; then
     if [ -z "$pkg_version_dir" ]; then
         preinstall_check --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
         if [ $? -ne 0 ]; then
-            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of opp package fail,please confirm the true version package."
+            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
             exit 1
 	fi
     fi
@@ -1693,7 +1519,7 @@ if [ "${is_install}" = "y" ];then
     if [ "${is_for_all}" = y ] && [ $(id -u) -ne 0 ]; then
         check_dir_permission_for_common_user "${target_dir}"
     fi
-    # precheck before install opp module
+    # precheck before install ops_nn module
     if [ "${is_precheck}" = "y" ];then
         interact_pre_check
     fi
@@ -1702,7 +1528,7 @@ if [ "${is_install}" = "y" ];then
     if [ "${in_install_type}" != "devel" ]; then
         checkusergrouprelationvalid "${_TARGET_USERNAME}" "${_TARGET_USERGROUP}"
         if [ "$?" != 0 ]; then
-            logandprint "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Installation of opp\
+            logandprint "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Installation of ops_nn\
  module execute failed!"
             logoperationretstatus "$(getoperationname)" "$(getoperationinstalltype)" "1" "${in_cmd_list}"
         fi
@@ -1724,7 +1550,7 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
                 do
                     read yn
                     if [ "$yn" = "n" ]; then
-                        logandprint "[INFO]: Exit to install opp module."
+                        logandprint "[INFO]: Exit to install ops_nn module."
                         logoperationretstatus "$(getoperationname)" "$(getoperationinstalltype)" "1" "${in_cmd_list}"
                     elif [ "$yn" = y ]; then
                         break;
@@ -1751,7 +1577,7 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
     fi
 
     _FIRST_NOT_EXIST_DIR=$(getfirstnotexistdir "${target_dir}/${opp_platform_dir}")
-    #getfirstnotexistdir "/usr/local/tmp/CANN-1.81/opp"
+    #getfirstnotexistdir "/usr/local/tmp/CANN-1.81/ops_nn"
     is_the_last_dir_opp=""
     if [ "${_FIRST_NOT_EXIST_DIR}" = "${target_dir}/${opp_platform_dir}" ]; then
         is_the_last_dir_opp=1
@@ -1790,17 +1616,17 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
             logoperationretstatus "upgrade" "${install_type}" "$?" "${in_cmd_list}"
         fi
     fi
-    # check the compatibility of opp
+    # check the compatibility of ops_nn
     if [ -z "$pkg_version_dir" ]; then
         preinstall_process --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
         if [ $? -ne 0 ]; then
-            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of opp package fail,please confirm the true version package."
+            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
             exit 1
         fi
     fi
     # call opp_install.sh
-    if [ -d "${target_dir}/opp" ] && [ ! -L "${target_dir}/opp" ] && [ -f "${target_dir}/opp/script/uninstall.sh" ]; then
-        bash "${target_dir}/opp/script/uninstall.sh"
+    if [ -d "${target_dir}/ops_nn" ] && [ ! -L "${target_dir}/ops_nn" ] && [ -f "${target_dir}/ops_nn/script/uninstall.sh" ]; then
+        bash "${target_dir}/ops_nn/script/uninstall.sh"
     fi
     sh "${_INSTALL_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" "${in_feature}" "${in_install_type}" "${is_quiet}" "${_FIRST_NOT_EXIST_DIR}" "${is_the_last_dir_opp}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "${is_input_path}" "${in_feature_new}" "${chip_type_new}"
     if [ "$?" != 0 ]; then
@@ -1819,12 +1645,12 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
 fi
 
 if [ "${is_upgrade}" = "y" ];then
-    # if latest dir has no opp module exit first!
+    # if latest dir has no ops_nn module exit first!
     if [ "$pkg_is_multi_version" = "true" ]; then
         get_package_upgrade_version_dir "upgrade_version_dir" "${_TARGET_INSTALL_PATH}" "${opp_platform_dir}"
         get_package_upgrade_version_dir "upgrade_old_version_dir" "${_TARGET_INSTALL_PATH}" "${opp_old_platform_dir}"
         if [ -z "${upgrade_version_dir}" ] && [ -z "${upgrade_old_version_dir}" ]; then
-            logandprint "[ERROR]: latest path has no opp module"
+            logandprint "[ERROR]: latest path has no ops_nn module"
             upgrade_path=$(ls "${_TARGET_INSTALL_PATH}" 2> /dev/null)
             if [ "${upgrade_path}" = "" ]; then
                 rm -rf "${_TARGET_INSTALL_PATH}"
@@ -1836,15 +1662,15 @@ if [ "${is_upgrade}" = "y" ];then
         check_dir_permission_for_common_user "${target_dir}"
     fi
     install_type=$(getinstalledinfo "${KEY_INSTALLED_TYPE}")
-    # precheck before upgrade opp module
+    # precheck before upgrade ops_nn module
     if [ "${is_precheck}" = "y" ];then
         interact_pre_check
     fi
-    # check the compatibility of opp
+    # check the compatibility of ops_nn
     if [ -z "$pkg_version_dir" ]; then
         preinstall_process --install-path="${target_dir}" --docker-root="${docker_root}" --script-dir="${_CURR_PATH}" --package="${opp_platform_dir}" --logfile="${_INSTALL_LOG_FILE}"
         if [ $? -ne 0 ]; then
-            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of opp package fail,please confirm the true version package."
+            logandprint "[ERROR]: ERR_NO:${OPP_COMPATIBILITY_CEHCK_ERR};ERR_DES:Check the compatibility of ops_nn package fail,please confirm the true version package."
             exit 1
         fi
     fi
@@ -1877,7 +1703,7 @@ if [ "${is_uninstall}" = "y" ];then
     aicpustatus=0
     if [ ! -f "${_UNINSTALL_SHELL_FILE}" ]; then
         logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST};ERR_DES:The file\
-    (${_UNINSTALL_SHELL_FILE}) not exists. Please make sure that the opp module\
+    (${_UNINSTALL_SHELL_FILE}) not exists. Please make sure that the ops_nn module\
     installed in (${target_dir}) and then set the correct install path."
 	uninstall_path=$(ls "${_TARGET_INSTALL_PATH}" 2> /dev/null)
         if [ "${uninstall_path}" = "" ]; then

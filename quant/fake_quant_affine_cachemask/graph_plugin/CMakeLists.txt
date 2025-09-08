@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.quant.fake_quant_affine_cachemask.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.loss.mse_loss_v2.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

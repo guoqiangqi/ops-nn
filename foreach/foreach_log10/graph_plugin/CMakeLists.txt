@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.foreach.foreach_log10.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

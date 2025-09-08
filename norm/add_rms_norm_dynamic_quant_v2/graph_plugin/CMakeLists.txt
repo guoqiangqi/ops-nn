@@ -8,3 +8,4 @@
 #/
 
 message(STATUS "=== Debug: start ops.norm.add_rms_norm_dynamic_quant_v2.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

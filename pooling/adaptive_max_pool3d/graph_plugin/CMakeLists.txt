@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.pooling.adaptive_max_pool3d.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()

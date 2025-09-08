@@ -207,7 +207,10 @@ checkopts() {
         noexec) ENABLE_UT_EXEC=FALSE ;;
         aicpu) AICPU_ONLY=TRUE ;;
         opkernel) ENABLE_BINARY=TRUE ;;
-        package) ENABLE_PACKAGE=TRUE ;;
+        package)
+          ENABLE_PACKAGE=TRUE 
+          ENABLE_BINARY=TRUE
+          ;;
         disable_asan) ENABLE_ASAN=FALSE ;;
         valgrind)
           ENABLE_VALGRIND=TRUE
@@ -337,17 +340,6 @@ build_lib() {
   echo $dotted_line
   echo "Build libs ${BUILD_LIBS[@]} success"
   echo $dotted_line
-
-  if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
-    echo "--------------- build package start ---------------"
-    all_targets=$(cmake --build . --target help)
-    if echo "${all_targets}" | grep -wq "ascendc_impl_gen"; then
-      cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
-    fi
-    cmake ${CMAKE_ARGS} .. # get impl python files after ascendc_impl_gen
-    cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
-    echo "--------------- build package end ---------------"
-  fi
 }
 
 build_binary() {
@@ -390,14 +382,6 @@ build_binary() {
 
 build_package() {
   echo "--------------- build package start ---------------"
-  if [[ "$ENABLE_BINARY" != "TRUE" && "$ENABLE_CUSTOM" != "TRUE" ]]; then
-    # gen impl python files
-    local all_targets=$(cmake --build . --target help)
-    if echo "${all_targets}" | grep -wq "ascendc_impl_gen"; then
-      cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
-      if [ $? -ne 0 ]; then exit 1; fi
-    fi
-  fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
   cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
   echo "--------------- build package end ---------------"
