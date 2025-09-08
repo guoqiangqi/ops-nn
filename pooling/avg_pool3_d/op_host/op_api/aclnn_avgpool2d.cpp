@@ -19,7 +19,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/framework_op.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 #include "level0/pooling.h"
@@ -533,13 +533,13 @@ static bool CheckAvgPool(AvgPoolInfo &avgPoolInfo)
     bool isDivisorOverrideValid = (avgPoolInfo.divisor >= AVGV2_DIVISOR_OVERRIDE_MIN) &&
         (avgPoolInfo.divisor <= AVGV2_DIVISOR_OVERRIDE_MAX);
 
-    if(IfSupport2dTo3d() && !isSupportKernel) {  
+    if(IfSupport2dTo3d() && !isSupportKernel) {
         return false;
     }
     else if(!isSupportKernel && avgPoolInfo.outputH != 1 && avgPoolInfo.outputW == 1) {
         return false;
     }
-  
+
     if (!aiCoreKsize) {
         return false;
     }
@@ -739,7 +739,7 @@ static aclnnStatus BuildAvgPool2dTo3dGraph(
     //执行L0算子
     auto avgpoolOut = l0op::AvgPool3D(avgpoolIn, kernelSize, stride, pad, ceilMode,
         countIncludePad, divisorOverride, dataFormat, uniqueExecutor.get());
-    CHECK_RET(avgpoolOut != nullptr, ACLNN_ERR_INNER_NULLPTR);   
+    CHECK_RET(avgpoolOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     //Transpose NDHWC->NCDHW
     FVector<int64_t> outputDims = { DIM0, DIM4, DIM1, DIM2, DIM3};
@@ -873,7 +873,7 @@ aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
 
     bool isSupport2dTo3d = IfSupport2dTo3d();
     OP_LOGD("Current isSupport2dTo3d flag is: %d", isSupport2dTo3d);
-    
+
     // 计算图构建
     if (CheckGlobalPool(avgPoolInfo)) {
         const aclTensor *cast4dTensor = nullptr;
@@ -910,7 +910,7 @@ aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
                 ceilModeInt, countIncludePad, divisorOverride, out), ACLNN_ERR_INNER);
         } else {
             // 构建走3D分支
-            
+
             const int64_t kD = 1;
             FVector<int64_t> newKernel3d { kD, kH, kW };
             const aclIntArray *kernelList = uniqueExecutor.get()->AllocIntArray(newKernel3d.data(), newKernel3d.size());
@@ -927,7 +927,7 @@ aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
                 ceilMode, countIncludePad, divisorOverride, out), ACLNN_ERR_INNER);
         }
     }
-    
+
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor

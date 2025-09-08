@@ -19,7 +19,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/framework_op.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 #include "avgpool3d.h"
@@ -308,7 +308,7 @@ static aclnnStatus BuildAvgPool3dGraph(
         avgpoolIn = l0op::Transpose(avgpoolIn, permPre, uniqueExecutor.get());
         CHECK_RET(avgpoolIn != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-    
+
     // 执行L0算子
     auto avgpoolOut = l0op::AvgPool3D(avgpoolIn, kernelSize, stride, pad, ceilMode,
         countIncludePad, divisorOverride, dataFormat, uniqueExecutor.get());

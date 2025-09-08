@@ -113,7 +113,7 @@ if(ENABLE_TEST)
 endif()
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-  add_subdirectory(inner)
+  add_subdirectory(common)
 endif()
 
 foreach(op_category ${OP_CATEGORY_LIST})

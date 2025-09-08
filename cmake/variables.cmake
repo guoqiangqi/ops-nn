@@ -41,7 +41,7 @@ set(COMPILED_OP_DIRS CACHE STRING "Compiled Ops Dirs" FORCE)
 
 # src path
 get_filename_component(OPS_NN_CMAKE_DIR           "${OPS_NN_DIR}/cmake"                               REALPATH)
-get_filename_component(OPS_NN_COMMON_INC          "${OPS_NN_DIR}/common/include"                      REALPATH)
+get_filename_component(OPS_NN_COMMON_INC          "${OPS_NN_DIR}/common/inc"                      REALPATH)
 get_filename_component(OPS_NN_COMMON_INC_COMMON   "${OPS_NN_COMMON_INC}/common"                       REALPATH)
 get_filename_component(OPS_NN_COMMON_INC_EXTERNAL "${OPS_NN_COMMON_INC}/external"                     REALPATH)
 get_filename_component(OPS_NN_COMMON_INC_HEADERS  "${OPS_NN_COMMON_INC_EXTERNAL}/aclnn_kernels"       REALPATH)
@@ -129,10 +129,10 @@ set(OPAPI_INCLUDE
   ${JSON_INCLUDE}
   ${OPS_NN_DIR}
   ${AICPU_INC_DIRS}
-  ${OPS_NN_DIR}/common/include
-  ${OPS_NN_DIR}/common/include/common
+  ${OPS_NN_DIR}/common/inc
+  ${OPS_NN_DIR}/common/inc/op_api
   ${TOP_DIR}/output/${PRODUCT}/aclnnop_resource
-  ${OPS_NN_DIR}/inner/ops_legacy/op_api
+  ${OPS_NN_DIR}/common/stub/op_api
 )
 
 set(OP_TILING_INCLUDE
@@ -144,8 +144,8 @@ set(OP_TILING_INCLUDE
   ${TILINGAPI_INC_DIRS}
   ${NPURUNTIME_INCLUDE_DIRS}
   ${OPS_NN_DIR}
-  ${OPS_NN_DIR}/common/include
-  ${OPS_NN_DIR}/inner/ops_legacy/op_tiling
+  ${OPS_NN_DIR}/common/inc
+  ${OPS_NN_DIR}/common/stub/op_tiling
 )
 
 set(OP_PROTO_INCLUDE
@@ -155,5 +155,5 @@ set(OP_PROTO_INCLUDE
   ${NPURUNTIME_INCLUDE_DIRS}
   ${OPS_NN_DIR}/matmul
   ${OPS_NN_DIR}/conv
-  ${OPS_NN_DIR}/common/include
+  ${OPS_NN_DIR}/common/inc
 )

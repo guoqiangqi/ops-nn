@@ -25,7 +25,7 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
-        ${CMAKE_CURRENT_SOURCE_DIR}/common/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/opensdk/opensdk/include/metadef
@@ -60,7 +60,7 @@ function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
-        ${CMAKE_CURRENT_SOURCE_DIR}/common/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/opensdk/opensdk/include/metadef

@@ -13,7 +13,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 #include "batch_matmul.h"
 #include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
 #include "level0/fill.h"

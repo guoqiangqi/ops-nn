@@ -18,7 +18,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 
 using namespace op;
 using namespace std;
@@ -121,7 +121,7 @@ TEST_F(l2_avgpool2d_test, test_avgpool2d_kernel_illegal_shape_2) {
     bool ceil_mode = true;
 
     vector<int64_t> self_dims = {1, 1, 16, 16};
-    vector<int64_t> kernel_dims = {1, 1}; 
+    vector<int64_t> kernel_dims = {1, 1};
     vector<int64_t> stride_dims = {2, 2};
     vector<int64_t> padding_dims = {1, 1};
     vector<int64_t> out_dims = {1, 1, 10, 10}; // outshape 不正确，正确的是{1,1,9,9}

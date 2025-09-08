@@ -11,7 +11,7 @@
 #include "add_layer_norm_quant.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"

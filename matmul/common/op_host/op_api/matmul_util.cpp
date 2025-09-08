@@ -34,7 +34,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/shape_utils.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
@@ -572,7 +572,7 @@ inline static bool CheckSmallKSupportSingleSplitKFp16Bf16(
     // 获取L2缓存大小
     uint64_t l2Size = GetL2Size(GetCurrentPlatformInfo().GetSocLongVersion());
     // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
-    bool isSmallKwithLargeMN = (kDim == SINGLE_CORE_SPLIT_SMALL_K) && 
+    bool isSmallKwithLargeMN = (kDim == SINGLE_CORE_SPLIT_SMALL_K) &&
                             (mDim % ALIGN_UNIT_128 == 0 && nDim % ALIGN_UNIT_128 == 0);
     // 条件2： N>>M 且 M = 384 或 M>>N 且 N = 384 ;
     bool isLargeNSmallM = (mDim == SINGLE_CORE_SPLIT_SMALL_MN && nDim >= SINGLE_CORE_SPLIT_LARGE_MN);
@@ -741,7 +741,7 @@ static bool CheckHitV3Shape(
             return true;
         }
     }
-    
+
     OP_LOGD("check Hit mat_mul_v3 l2 channel.sizeA:%lu, sizeB:%lu, sizeC:%lu", sizeA, sizeB, sizeC);
     if ((CheckSize(mDim, nDim) || CheckNetShape(mDim, nDim, kDim, x2->GetDataType() == DataType::DT_FLOAT)) &&
         CheckCacheL2(sizeA, sizeB, sizeC)) {

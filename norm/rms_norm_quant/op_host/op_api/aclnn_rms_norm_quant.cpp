@@ -24,7 +24,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/cast.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 #include "aclnn_rms_norm_quant.h"
 
 using namespace op;
