@@ -16,10 +16,10 @@
 #define FOREACH_NON_FINITE_CHECK_AND_UNSCALE_REGBASE_H
 
 #include "kernel_operator.h"
+#include "kernel_operator_list_tensor_intf.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
 #include "../inc/load_store_utils.h"
-#include "op_common/op_host/util/platform_util.h"
 
 namespace ForeachNonFiniteCheckAndUnscaleRegbase {
 using namespace AscendC;
@@ -33,8 +33,13 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
+__aicore__ inline constexpr uint32_t GetUbBlockSize()
+{
+    return 32U;
+}
+
 constexpr int32_t BUFFER_NUM = 2;
-constexpr uint32_t BYTE_BLOCK = Ops::Base::GetUbBlockSize();
+constexpr uint32_t BYTE_BLOCK = GetUbBlockSize();
 constexpr uint32_t TEM_BUFFER_REMAIN = 32;
 
 template <typename T>
@@ -141,14 +146,14 @@ template <typename T>
 __aicore__ inline void ForeachNonFiniteCheckAndUnscaleNDRegbase<T>::SingleTensorProcess(int64_t dataCount)
 {
     // Batch handling and calculation.
-    uint32_t copyTimes = Ops::Base::CeilDiv(dataCount, static_cast<int64_t>(maxDataCount_));
+    uint32_t copyTimes = CeilDivision(dataCount, static_cast<int64_t>(maxDataCount_));
     for (uint32_t i = 0; i < copyTimes; i++) {
         int64_t tempCount = maxDataCount_;
         if ((i + 1 == copyTimes) && (dataCount % maxDataCount_)) {
             tempCount = dataCount % maxDataCount_;
         }
         CopyIn(i, tempCount);
-        int64_t alignCount = Ops::Base::CeilDiv(tempCount, static_cast<int64_t>(perBlockCount_)) * perBlockCount_;
+        int64_t alignCount = CeilDivision(tempCount, static_cast<int64_t>(perBlockCount_)) * perBlockCount_;
         Compute(i, alignCount);
         CopyOut(i, tempCount);
     }
@@ -174,7 +179,7 @@ __aicore__ inline void ForeachNonFiniteCheckAndUnscaleNDRegbase<T>::CopyIn(uint1
         struct DataCopyParams copyParams = {1, 0, 0, 0};
         copyParams.blockLen = dataCount * sizeof(T);
         struct DataCopyPadParams padParams = {true, 0, 0, 0};
-        int64_t alignDataCount = Ops::Base::CeilDiv(dataCount, static_cast<int64_t>(perBlockCount_)) * perBlockCount_;
+        int64_t alignDataCount = CeilDivision(dataCount, static_cast<int64_t>(perBlockCount_)) * perBlockCount_;
         padParams.rightPadding = alignDataCount - dataCount;
         DataCopyPad(copyInLT, scaledGradsGM_[index * maxDataCount_], copyParams, padParams);
     } else {
