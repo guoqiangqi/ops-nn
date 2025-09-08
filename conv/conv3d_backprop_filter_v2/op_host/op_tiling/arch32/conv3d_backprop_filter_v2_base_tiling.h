@@ -24,9 +24,8 @@
 
 #include "../conv3d_backprop_filter_v2_tiling.h"
 
+#include <log/log.h>
 #include "common/op_host/op_tiling/tiling_base.h"
-#include "log/log.h"
-#include "op_util.h"
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
 
 using namespace Ops::NN::Conv;

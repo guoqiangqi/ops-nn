@@ -1,0 +1,157 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file conv3d_backprop_input_v2_base_tiling.h
+ * \brief
+ */
+
+#ifndef CONV3D_BACKPROP_INPUT_V2_BASE_TILING_H
+#define CONV3D_BACKPROP_INPUT_V2_BASE_TILING_H
+
+#include "../conv3d_backprop_input_v2_tiling.h"
+
+#include <log/log.h>
+#include "common/op_host/op_tiling/tiling_base.h"
+#include "common/op_host/op_tiling/tbe_tiling_api.h"
+
+using namespace Ops::NN::Conv;
+using namespace optiling;
+
+namespace optiling {
+
+struct TilingValue {
+    uint64_t coreNum;
+    uint32_t batchDim;
+    uint32_t groupDim;
+    uint32_t mDim;
+    uint32_t kDim;
+    uint32_t nDim;
+    uint32_t dDim;
+    uint64_t singleCoreBatch;
+    uint32_t singleCoreGroup;
+    uint64_t singleCoreM;
+    uint32_t singleCoreCout;
+    uint32_t singleCoreCout1;
+    uint64_t singleCoreCin;
+    uint32_t singleCoreCin1;
+    uint32_t singleCoreDin;
+    uint32_t singleCoreHo;
+    uint32_t al0Pbuffer;
+    uint32_t bl0Pbuffer;
+    uint32_t cl0Pbuffer;
+    uint32_t al1Pbuffer;
+    uint32_t bl1Pbuffer;
+    uint32_t baseM;
+    uint32_t baseK;
+    uint32_t baseN;
+    uint32_t baseD;
+    uint32_t baseBatch;
+    uint32_t baseGroup;
+    uint32_t stepM;
+    uint32_t stepN;
+    uint32_t stepKa;
+    uint32_t stepKb;
+    uint32_t stepBatch;
+    uint32_t stepGroup;
+    uint32_t iterateOrder;
+};
+
+class Conv3DBackpropInputV2Tiling : public TilingBaseClass {
+public:
+    explicit Conv3DBackpropInputV2Tiling(gert::TilingContext* context) : TilingBaseClass(context)
+    {
+        Reset();
+    }
+    ~Conv3DBackpropInputV2Tiling() override = default;
+
+    void Reset(gert::TilingContext* context) override
+    {
+        TilingBaseClass::Reset(context);
+        Reset();
+    }
+
+protected:
+    bool IsCapable() override;
+    // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
+    ge::graphStatus GetPlatformInfo() override;
+    // 2、获取INPUT/OUTPUT/ATTR信息
+    ge::graphStatus GetShapeAttrsInfo() override;
+    // 3、计算数据切分TilingData
+    ge::graphStatus DoOpTiling() override;
+    // 4、计算高阶API的TilingData
+    ge::graphStatus DoLibApiTiling() override;
+    // 5、计算TilingKey
+    uint64_t GetTilingKey() const override;
+    // 6、计算Workspace 大小
+    ge::graphStatus GetWorkspaceSize() override;
+    // 7、保存Tiling数据
+    ge::graphStatus PostTiling() override;
+
+    void Reset();
+    ge::graphStatus CheckContext();
+    bool AnalyzeDtype() const;
+    void InitCompileInfo() const;
+    void SetDxTilingFromTbeTiling();
+    void PrintTilingData();
+    void PrintTbeTiling();
+    int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLits) const;
+    int32_t CalFmapH(const int32_t& mL1Size) const;
+    void GetCoreDim(int32_t& batchDim, int32_t& dDim, int32_t& mDim, int32_t& nDim, const int32_t curCoreNum);
+    void UpdateBaseBlock(uint32_t& baseM, uint32_t& baseK, uint32_t& baseN, const TilingValue& tilingParams);
+    void UpdateBaseStep(uint32_t& stepKa, uint32_t& stepKb, TilingValue& tilingParams);
+    void CalCoreDimTiling(TilingValue& tilingParams, const uint32_t coreNum, bool& enableTbeBlock);
+    void SetTilingParamByDimInfo(
+        TilingValue& tilingParams, const int32_t batchDim, const int32_t dDim, const int32_t mDim, const int32_t nDim);
+    bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize);
+    void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
+    void UpdateStepFp32(uint32_t& stepKa, uint32_t& stepKb, TilingValue& tilingParams);
+    bool CalBaseBlockTiling(TilingValue& tilingParams);
+    void CalTbeBlockTiling(TilingValue& tilingParams);
+    void InitTilingValue(TilingValue& tilingParams, const uint32_t coreNum);
+    void SetRunInfoTiling(TConv3DInputV2Tiling& dxt);
+    void SetBackpropPadInfo(TConv3DInputV2Tiling& dxt);
+    void SetTilingValue(TConv3DInputV2Tiling& dxt, const TilingValue& tilingParams);
+    bool CheckKernelSplitEnable() const;
+
+    uint8_t loadB2Condition_ = 0;
+    bool enableKernelSplit_ = false;
+    bool c0DbFlag_ = false;
+    bool useBasicBlock_ = false;
+    int32_t coreNum_ = 1;
+
+    int32_t blockSize_ = 16;
+    uint32_t dtypeByte_ = 2;
+    const char* opName_ = "";
+    optiling::OpTypeV2 opType_ = OpTypeV2::kConv3DBackpropInputV2;
+    Conv3DBackpropInputV2TilingData tilingData_ = {};
+    optiling::Conv3dBpInputV2RunInfo runInfo_ = {};
+    optiling::Conv3dBackpropV2TBETilingData tbeTiling_ = {};
+};
+
+class Conv3DTransposeV2Tiling : public Conv3DBackpropInputV2Tiling {
+public:
+    explicit Conv3DTransposeV2Tiling(gert::TilingContext* context) : Conv3DBackpropInputV2Tiling(context)
+    {
+        Reset();
+        opType_ = OpTypeV2::kConv3DTransposeV2;
+    }
+    ~Conv3DTransposeV2Tiling() override = default;
+};
+
+} // namespace optiling
+
+#endif // CONV3D_BACKPROP_INPUT_V2_BASE_TILING_H

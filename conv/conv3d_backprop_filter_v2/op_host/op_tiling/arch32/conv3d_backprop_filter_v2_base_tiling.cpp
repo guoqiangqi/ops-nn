@@ -23,11 +23,12 @@
 
 #include <map>
 #include <numeric>
-#include "platform/platform_infos_def.h"
-#include "graph/utils/type_utils.h"
+#include <util/math_util.h>
+#include <platform/platform_infos_def.h>
+#include <graph/utils/type_utils.h>
+#include <log/log.h>
 #include "common/op_host/op_tiling/math_util.h"
 #include "error_util.h"
-#include "log/log.h"
 
 namespace {
 const size_t X_INDEX = 0;
@@ -79,7 +80,7 @@ int32_t CalcHi(int32_t ho, int32_t stride_h, int32_t kernel_h_dilation, int32_t 
 int32_t CalcHo(int64_t k, int32_t wo, const std::string &op_type) {
   OP_LOGE_IF((k == 0 || wo == 0), 0, op_type, "ho is 0 in CalcHo function.");
   // 完整K是ho*wo，k可能超int32，但是下面除完以后的wo不可能超int32
-  int32_t ho = static_cast<int32_t>(CeilDiv(k, static_cast<int64_t>(wo)));
+  int32_t ho = static_cast<int32_t>(Ops::Base::CeilDiv(k, static_cast<int64_t>(wo)));
   if (k % wo == 0 || wo % k == 0) {
     return ho;
   } else {
@@ -286,12 +287,12 @@ void Conv3DBackpropFilterV2Tiling::GetCoreDim(CoreDimDw& coreDim, uint32_t curCo
     int32_t remainFactor = curCoreNum / batchDepthMaxFactor;
     int64_t maxK = static_cast<int64_t>(runInfo_.ho) * runInfo_.wo;
     int64_t maxN = static_cast<int64_t>(runInfo_.ci1) * BLOCK_CUBE * runInfo_.kd * runInfo_.kh * runInfo_.kw;
-    int64_t iterK = CeilDiv(maxK, static_cast<int64_t>(BEST_BASE_K / dtypeByte_));
-    int64_t iterN = CeilDiv(maxN, static_cast<int64_t>(BEST_BASE_N));
-    int32_t singleCoreHo = CeilDiv(static_cast<int32_t>(runInfo_.ho), remainFactor);
-    int32_t kDim = CeilDiv(runInfo_.ho, static_cast<int32_t>(singleCoreHo));
-    int32_t singleCoreCin = CeilDiv(runInfo_.cin1_g, remainFactor) * BLOCK_CUBE;
-    int32_t nDim = CeilDiv(runInfo_.cin1_g * BLOCK_CUBE, singleCoreCin);
+    int64_t iterK = Ops::Base::CeilDiv(maxK, static_cast<int64_t>(BEST_BASE_K / dtypeByte_));
+    int64_t iterN = Ops::Base::CeilDiv(maxN, static_cast<int64_t>(BEST_BASE_N));
+    int32_t singleCoreHo = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.ho), remainFactor);
+    int32_t kDim = Ops::Base::CeilDiv(runInfo_.ho, static_cast<int32_t>(singleCoreHo));
+    int32_t singleCoreCin = Ops::Base::CeilDiv(runInfo_.cin1_g, remainFactor) * BLOCK_CUBE;
+    int32_t nDim = Ops::Base::CeilDiv(runInfo_.cin1_g * BLOCK_CUBE, singleCoreCin);
     bool kSplit = maxK >= static_cast<int64_t>(remainFactor) * (BEST_BASE_K / dtypeByte_) &&
                     runInfo_.ho >= remainFactor && kDim == remainFactor;
     bool nSplit = maxN >= remainFactor * static_cast<int64_t>(BEST_BASE_N) && runInfo_.ci1 >= remainFactor &&
@@ -321,21 +322,21 @@ void Conv3DBackpropFilterV2Tiling::GetCoreDim(CoreDimDw& coreDim, uint32_t curCo
 void Conv3DBackpropFilterV2Tiling::SetTilingParamByDimInfo(TilingValueDw& tilingParams, CoreDimDw& coreDim)
 {
     // singleCore
-    tilingParams.singleCoreBatch = static_cast<uint64_t>(CeilDiv(runInfo_.batch, coreDim.batchDim)) *
-                                    CeilDiv(runInfo_.dout, coreDim.dDim);
+    tilingParams.singleCoreBatch = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.batch, coreDim.batchDim)) *
+                                    Ops::Base::CeilDiv(runInfo_.dout, coreDim.dDim);
     tilingParams.singleCoreGroup = 1;
     tilingParams.singleCoreDk = 1;
-    tilingParams.singleCoreCout = CeilDiv(static_cast<int32_t>(runInfo_.cout1_g), coreDim.mDim) * BLOCK_CUBE;
-    tilingParams.singleCoreHo = CeilDiv(runInfo_.ho, coreDim.kDim);
-    int32_t singleCoreCin = CeilDiv(runInfo_.cin1_g, coreDim.nDim) * BLOCK_CUBE;
+    tilingParams.singleCoreCout = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.cout1_g), coreDim.mDim) * BLOCK_CUBE;
+    tilingParams.singleCoreHo = Ops::Base::CeilDiv(runInfo_.ho, coreDim.kDim);
+    int32_t singleCoreCin = Ops::Base::CeilDiv(runInfo_.cin1_g, coreDim.nDim) * BLOCK_CUBE;
     tilingParams.singleCoreCin = static_cast<int64_t>(singleCoreCin) * runInfo_.kd;
     tilingParams.batchDim = coreDim.batchDim * coreDim.dDim;
     tilingParams.groupDim = 1;
     tilingParams.dkDim = 1;
     tilingParams.mDim =
-        CeilDiv(runInfo_.cout1_g * BLOCK_CUBE, static_cast<int32_t>(tilingParams.singleCoreCout));
-    tilingParams.kDim = CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
-    tilingParams.nDim = CeilDiv(runInfo_.cin1_g * BLOCK_CUBE, singleCoreCin);
+        Ops::Base::CeilDiv(runInfo_.cout1_g * BLOCK_CUBE, static_cast<int32_t>(tilingParams.singleCoreCout));
+    tilingParams.kDim = Ops::Base::CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
+    tilingParams.nDim = Ops::Base::CeilDiv(runInfo_.cin1_g * BLOCK_CUBE, singleCoreCin);
 }
 
 void Conv3DBackpropFilterV2Tiling::InitCalTilingValue(TilingValueDw& tilingParams)
@@ -357,7 +358,7 @@ void Conv3DBackpropFilterV2Tiling::InitCalTilingValue(TilingValueDw& tilingParam
     tilingParams.bl1Pbuffer = static_cast<uint32_t>(tbeTiling_.db_bl1);
     // fix dbl1 tiling
     uint64_t singleCoreHoWo = static_cast<uint64_t>(tilingParams.singleCoreHo) * runInfo_.wo;
-    uint64_t kIter = CeilDiv(singleCoreHoWo, static_cast<uint64_t>(tilingParams.baseK));
+    uint64_t kIter = Ops::Base::CeilDiv(singleCoreHoWo, static_cast<uint64_t>(tilingParams.baseK));
     if (tilingParams.al1Pbuffer > 1 && tilingParams.stepKa >= kIter) {
         tilingParams.al1Pbuffer = 1;
     }
@@ -373,7 +374,7 @@ void Conv3DBackpropFilterV2Tiling::InitCalTilingValue(TilingValueDw& tilingParam
     // direction. Also, the same problem may appear in AL1, but currently
     // it is too troublesome to find a testcase to hit the condition. As
     // this is a temperary solution, we keep the fix for Bl1 only.
-    if (tilingParams.stepN > 1 && CeilDiv(kIter, static_cast<uint64_t>(tilingParams.stepKb)) >
+    if (tilingParams.stepN > 1 && Ops::Base::CeilDiv(kIter, static_cast<uint64_t>(tilingParams.stepKb)) >
         tilingParams.bl1Pbuffer) {
         tilingParams.stepN = 1;
         OP_LOGD(opName_, "stepN is set to be 1 when Ceil(kIter:%lu, stepKb:%d) > bl1Pbuffer:%d",
@@ -399,8 +400,8 @@ void Conv3DBackpropFilterV2Tiling::CalCoreDimTiling(TilingValueDw& tilingParams,
 uint32_t Conv3DBackpropFilterV2Tiling::CalCin(const uint32_t& nL1Size)
 {
     uint32_t kernelHW = runInfo_.kh * runInfo_.kw;
-    uint32_t bL1N = CeilDiv(nL1Size, static_cast<uint32_t>(BLOCK_CUBE));
-    uint32_t ci = CeilDiv(bL1N, kernelHW);
+    uint32_t bL1N = Ops::Base::CeilDiv(nL1Size, static_cast<uint32_t>(BLOCK_CUBE));
+    uint32_t ci = Ops::Base::CeilDiv(bL1N, kernelHW);
     uint32_t extendLine = 0;
     if (kernelHW > bL1N) {
         if (kernelHW % bL1N != 0) {
@@ -454,7 +455,7 @@ void Conv3DBackpropFilterV2Tiling::UpdateBaseStep(uint32_t &stepKa, uint32_t &st
     stepKb = std::max(static_cast<uint64_t>(MIN_STEPK),
                         hoB1 * static_cast<uint64_t>(runInfo_.wo) / tilingParams.baseK);
     // 计算stepK的最大值
-    uint64_t maxKIter = CeilDiv(tilingParams.singleCoreHo * static_cast<uint64_t>(runInfo_.wo),
+    uint64_t maxKIter = Ops::Base::CeilDiv(tilingParams.singleCoreHo * static_cast<uint64_t>(runInfo_.wo),
                                      static_cast<uint64_t>(tilingParams.baseK));
     stepKa = std::min(maxKIter, static_cast<uint64_t>(stepKa));
     stepKb = std::min(maxKIter, static_cast<uint64_t>(stepKb));
@@ -480,14 +481,14 @@ void Conv3DBackpropFilterV2Tiling::UpdateBaseBlock(uint32_t& baseM, uint32_t& ba
         if (baseM * num <= BEST_BASE_N && baseN * num <= BEST_BASE_N) {
             baseK = (maxSingleCoreK > static_cast<uint64_t>(BEST_BASE_K / dtypeByte_ * num)) ?
                     (BEST_BASE_K / dtypeByte_ * num) :
-                    CeilAlign(maxSingleCoreK, static_cast<uint64_t>(BLOCK_CUBE));
+                    Ops::Base::CeilAlign(maxSingleCoreK, static_cast<uint64_t>(BLOCK_CUBE));
         }
     }
     // 如果baseM <= 64 && maxSingleCoreN >= 512, 改用基本块组合SECOND_BASE_MKN:64 32 512
     if (baseM <= SECOND_BASE_M && maxSingleCoreK < maxSingleCoreN && SECOND_BASE_N <= maxSingleCoreN) {
             baseK = (maxSingleCoreK > static_cast<uint64_t>(SECOND_BASE_K / dtypeByte_)) ?
                     (SECOND_BASE_K / dtypeByte_) :
-                    CeilAlign(maxSingleCoreK, static_cast<uint64_t>(BLOCK_CUBE));
+                    Ops::Base::CeilAlign(maxSingleCoreK, static_cast<uint64_t>(BLOCK_CUBE));
             baseN = (maxSingleCoreN > static_cast<uint64_t>(SECOND_BASE_N)) ? (SECOND_BASE_N) : maxSingleCoreN;
     }
 }
@@ -542,40 +543,40 @@ void Conv3DBackpropFilterV2Tiling::InitTilingValue(TilingValueDw& tilingParams)
         }
     }
     // singleCore
-    tilingParams.singleCoreBatch = static_cast<uint64_t>(CeilDiv(runInfo_.batch, tbeTiling_.batch_dim)) *
-                            CeilDiv(runInfo_.dout, tbeTiling_.d_dim);
-    tilingParams.singleCoreGroup = CeilDiv(static_cast<int32_t>(runInfo_.real_g), tbeTiling_.group_dim);
+    tilingParams.singleCoreBatch = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.batch, tbeTiling_.batch_dim)) *
+                            Ops::Base::CeilDiv(runInfo_.dout, tbeTiling_.d_dim);
+    tilingParams.singleCoreGroup = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.real_g), tbeTiling_.group_dim);
 
     uint32_t c0 = tilingData_.dwTiling.get_channelSize();
     // group>1时cin要分group计算，无法和dk合并，单独分核处理
     if (runInfo_.real_g > 1 || runInfo_.dilation_d > 1 || enableDeterministic_) {
         tilingParams.dkDim = MathUtil::GetGcd(tbeTiling_.n_dim, runInfo_.kd);
-        tilingParams.singleCoreDk = CeilDiv(runInfo_.kd, static_cast<int32_t>(tilingParams.dkDim));
+        tilingParams.singleCoreDk = Ops::Base::CeilDiv(runInfo_.kd, static_cast<int32_t>(tilingParams.dkDim));
         tilingParams.nDim = tbeTiling_.n_dim / tilingParams.dkDim;
         tilingParams.singleCoreCin =
-            CeilDiv(static_cast<uint32_t>(runInfo_.cin1_g), tilingParams.nDim) * c0;
+            Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.cin1_g), tilingParams.nDim) * c0;
         tilingParams.nDim =
-            CeilDiv(static_cast<uint64_t>(runInfo_.cin1_g) * c0, tilingParams.singleCoreCin);
+            Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.cin1_g) * c0, tilingParams.singleCoreCin);
     } else {
         tilingParams.dkDim = 1;
         tilingParams.singleCoreDk = 1;
         tilingParams.singleCoreCin =
-            CeilDiv(static_cast<uint32_t>(runInfo_.cin1_g) * runInfo_.kd,
+            Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.cin1_g) * runInfo_.kd,
                 static_cast<uint32_t>(tbeTiling_.n_dim)) * c0;
         tilingParams.nDim =
-            CeilDiv(static_cast<uint64_t>(runInfo_.cin1_g) * c0 * runInfo_.kd, tilingParams.singleCoreCin);
+            Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.cin1_g) * c0 * runInfo_.kd, tilingParams.singleCoreCin);
     }
     tilingParams.singleCoreCout =
-            CeilAlign(CeilDiv(static_cast<int32_t>(runInfo_.cout1_g), tbeTiling_.m_dim) * c0,
+            Ops::Base::CeilAlign(Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.cout1_g), tbeTiling_.m_dim) * c0,
                 static_cast<uint32_t>(BLOCK_CUBE));
     tilingParams.mDim =
-            CeilDiv(runInfo_.cout1_g * c0, tilingParams.singleCoreCout);
-    tilingParams.singleCoreHo = CeilDiv(static_cast<int32_t>(runInfo_.ho), tbeTiling_.k_dim);
+            Ops::Base::CeilDiv(runInfo_.cout1_g * c0, tilingParams.singleCoreCout);
+    tilingParams.singleCoreHo = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.ho), tbeTiling_.k_dim);
     // core alloc
-    tilingParams.batchDim = CeilDiv(static_cast<int64_t>(runInfo_.batch) * runInfo_.dout,
+    tilingParams.batchDim = Ops::Base::CeilDiv(static_cast<int64_t>(runInfo_.batch) * runInfo_.dout,
                                          static_cast<int64_t>(runInfo_.batch_dout_single_core));
     tilingParams.groupDim = tbeTiling_.group_dim;
-    tilingParams.kDim = CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
+    tilingParams.kDim = Ops::Base::CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
     InitCalTilingValue(tilingParams);
 }
 

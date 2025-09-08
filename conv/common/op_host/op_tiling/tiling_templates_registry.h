@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef TILING_TEMPLATES_REGISTRY_H__
-#define TILING_TEMPLATES_REGISTRY_H__
+#ifndef CONV_TILING_TEMPLATES_REGISTRY
+#define CONV_TILING_TEMPLATES_REGISTRY
 
 #include <map>
 #include <string>
@@ -176,4 +176,4 @@ private:
     Register(#op_type).tiling<class_name>(priority)
 } // namespace optiling
 
-#endif  // TILING_TEMPLATES_REGISTRY_H__
+#endif  // CONV_TILING_TEMPLATES_REGISTRY

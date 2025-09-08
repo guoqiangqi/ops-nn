@@ -19,7 +19,7 @@
  * \brief Conv3DBackpropFilter ascendc impl
  */
 
-#include "register/op_def_registry.h"
+#include <register/op_def_registry.h>
 
 namespace ops {
 

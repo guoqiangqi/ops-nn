@@ -20,10 +20,39 @@
  */
 #include "conv_backprop_infershape.h"
 
+namespace {
+inline bool IsConstTensor(const gert::Tensor* input_tensor) {
+  if (input_tensor != nullptr) {
+    if (input_tensor->GetAddr() == nullptr) {
+      // empty tensor
+      return input_tensor->GetShapeSize() == 0;
+    }
+    return true;
+  }
+  return false;
+}
+
+constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
+
+/*
+ * @brief: check whether the output shape is unknown rank shape
+ * @param [out] output_shape: the output shape ptr
+ * @return bool
+ */
+inline bool IsUnknownShape(const gert::Shape* check_shape) {
+  for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
+    if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}
+
 namespace Ops {
 namespace NN {
 namespace Conv {
-
     constexpr size_t IDX_0 = 0;
     constexpr size_t IDX_1 = 1;
     constexpr size_t IDX_2 = 2;
@@ -34,23 +63,23 @@ namespace Conv {
     ge::graphStatus InferShapeForConvBackprop(
         gert::InferShapeContext* context, size_t const_tensor_idx, const char* const_tensor_name, size_t dim_num)
     {
-        OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
         const auto op_name = context->GetNodeName();
         auto y_shape = context->GetOutputShape(0);
-        OP_CHECK(y_shape == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "y shape"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "y shape"), return ge::GRAPH_FAILED);
         auto const_tensor = context->GetInputTensor(const_tensor_idx);
-        OP_CHECK(
+        OP_CHECK_IF(
             const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor", const_tensor_name),
             return ge::GRAPH_FAILED);
         size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
-        OP_CHECK(
+        OP_CHECK_IF(
             const_tensor_dim_num != dim_num,
             CUBE_INNER_ERR_REPORT(op_name, "%s dim num %zu invalid", const_tensor_name, const_tensor_dim_num),
             return ge::GRAPH_FAILED);
         y_shape->SetDimNum(dim_num);
     
         auto first_input_shape = context->GetInputShape(const_tensor_idx == IDX_0 ? IDX_1 : IDX_0);
-        OP_CHECK(
+        OP_CHECK_IF(
             first_input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor"), return ge::GRAPH_FAILED);
         if (IsUnknownShape(first_input_shape) || !IsConstTensor(const_tensor)) {
             for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
@@ -98,11 +127,11 @@ namespace Conv {
     
         OP_LOGD(context->GetNodeName(), "transfer from DepthwiseConv2DBackpropFilter, need to reset y shape");
         auto y_shape = context->GetOutputShape(0);
-        OP_CHECK(
+        OP_CHECK_IF(
             y_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y shape is null"), return ge::GRAPH_FAILED);
     
         const auto y_desc = context->GetOutputDesc(0);
-        OP_CHECK(
+        OP_CHECK_IF(
             y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
         const auto y_format = y_desc->GetOriginFormat();
         if (y_format == ge::FORMAT_NCHW) {
@@ -121,7 +150,7 @@ namespace Conv {
     {
         OP_LOGD(context->GetNodeName(), "InferDataTypeForConv2DBackpropFilterV2 enter");
         ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
-        OP_CHECK(
+        OP_CHECK_IF(
             ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
             return ge::GRAPH_FAILED);
         OP_LOGD(context->GetNodeName(), "InferDataTypeForConv2DBackpropFilterV2 enter");
@@ -133,7 +162,7 @@ namespace Conv {
         OP_LOGD(context->GetNodeName(), "InferDataTypeForConvBackpropInputV2 enter");
         auto filterDataType = context->GetInputDataType(IDX_1);
         ge::graphStatus ret = context->SetOutputDataType(IDX_0, filterDataType);
-        OP_CHECK(
+        OP_CHECK_IF(
             ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
             return ge::GRAPH_FAILED);
         OP_LOGD(context->GetNodeName(), "InferDataTypeForConvBackpropInputV2 end");
@@ -157,7 +186,7 @@ namespace Conv {
         OP_LOGD(context->GetNodeName(), "InferDataTypeForConvTransposeV2 enter");
         auto xDataType = context->GetInputDataType(1);
         ge::graphStatus ret = context->SetOutputDataType(0, xDataType);
-        OP_CHECK(
+        OP_CHECK_IF(
             ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
             return ge::GRAPH_FAILED);
         OP_LOGD(context->GetNodeName(), "InferDataTypeForConvTransposeV2 end");
@@ -167,18 +196,18 @@ namespace Conv {
     // Conv2DBackpropFilter/Conv2DBackpropInput/Conv2DTranspose 动态场景
     ge::graphStatus InferShapeForConvBackpropExtend3D(gert::InferShapeContext* context, size_t const_tensor_idx, const char* const_tensor_name)
     {
-        OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
         auto y_shape = context->GetOutputShape(0);
-        OP_CHECK(y_shape == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "y shape"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "y shape"), return ge::GRAPH_FAILED);
         auto const_tensor = context->GetInputTensor(const_tensor_idx);
         const auto op_name = context->GetNodeName();
-        OP_CHECK(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor", const_tensor_name), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor", const_tensor_name), return ge::GRAPH_FAILED);
         size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
-        OP_CHECK(const_tensor_dim_num != kConv2dDimSizeLimit,
+        OP_CHECK_IF(const_tensor_dim_num != kConv2dDimSizeLimit,
             CUBE_INNER_ERR_REPORT(op_name, "%s dim num %zu invalid", const_tensor_name, const_tensor_dim_num), return ge::GRAPH_FAILED);
         y_shape->SetDimNum(extendDimSizeLimit);
         auto input_shape = context->GetInputShape(const_tensor_idx == IDX_0 ? IDX_1 : IDX_0);
-        OP_CHECK(input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor"), return ge::GRAPH_FAILED);
         // 存在动态场景，推导的shape直接需修改为-1
         if (IsUnknownShape(input_shape) || !IsConstTensor(const_tensor)) {
             for (size_t idx = 0; idx < extendDimSizeLimit; ++idx) {
@@ -192,10 +221,10 @@ namespace Conv {
     ge::graphStatus SetOutputShapeDim(gert::InferShapeContext* context, const gert::Tensor* const_tensor, gert::Shape* y_shape)
     {
         const auto y_desc = context->GetOutputDesc(0);
-        OP_CHECK(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
         const auto y_format = y_desc->GetOriginFormat();
         int32_t d_index = GetConvBackpropIndex(y_format);
-        OP_CHECK(d_index == -1, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y format is not support"), return ge::GRAPH_FAILED);  
+        OP_CHECK_IF(d_index == -1, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y format is not support"), return ge::GRAPH_FAILED);  
         auto dtype = const_tensor->GetDataType();
         if (dtype == ge::DT_INT32) {
             auto tensor_data = const_tensor->GetData<int32_t>();

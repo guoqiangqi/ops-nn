@@ -1,0 +1,109 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2024. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file conv3d_dx_v2_basic_block_tiling.h
+ * \brief
+ */
+#ifndef CONV3D_DX_BASIC_BLOCK_TILING_H
+#define CONV3D_DX_BASIC_BLOCK_TILING_H
+
+#include "../conv3d_backprop_input_v2_tiling.h"
+#include "conv3d_backprop_input_v2_base_tiling.h"
+
+#include <register/tilingdata_base.h>
+#include <tiling/tiling_api.h>
+#include "common/op_host/op_tiling/tiling_base.h"
+
+using namespace Ops::NN::Conv;
+using namespace optiling;
+
+namespace optiling {
+
+struct BasicBlockTilingParams {
+    uint64_t coreNum;
+    uint64_t singleCoreM;
+    uint32_t singleCoreCout;
+    uint32_t singleCoreCout1;
+    uint64_t singleCoreCin;
+    uint32_t singleCoreCin1;
+    uint32_t al0Pbuffer;
+    uint32_t bl0Pbuffer;
+    uint32_t cl0Pbuffer;
+    uint32_t al1Pbuffer;
+    uint32_t bl1Pbuffer;
+    uint32_t baseM;
+    uint32_t baseK;
+    uint32_t baseN;
+    uint32_t stepM;
+    uint32_t stepN;
+    uint32_t stepKa;
+    uint32_t stepKb;
+    uint32_t iterateOrder;
+};
+
+struct MatMulInfo {
+    uint64_t mValue = 0;
+    uint64_t kValue = 0;
+    uint64_t nValue = 0;
+};
+
+class Conv3DDXV2BasicBlockTiling : public Conv3DBackpropInputV2Tiling {
+public:
+    explicit Conv3DDXV2BasicBlockTiling(gert::TilingContext* context) : Conv3DBackpropInputV2Tiling(context)
+    {
+        Reset();
+    }
+    ~Conv3DDXV2BasicBlockTiling() override = default;
+
+protected:
+    bool IsCapable() override;
+    // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
+    // 2、获取INPUT/OUTPUT/ATTR信息
+    ge::graphStatus GetShapeAttrsInfo() override;
+    // 3、计算数据切分TilingData
+    ge::graphStatus DoOpTiling() override;
+    // 4、计算高阶API的TilingData
+    ge::graphStatus DoLibApiTiling() override;
+    // 5、计算TilingKey
+    uint64_t GetTilingKey() const override;
+    // 6、计算Workspace 大小
+    // 7、保存Tiling数据
+
+    void CalStepMNK(BasicBlockTilingParams& tilingParams);
+    void LadderMatchStepKWithFullLoad(uint32_t& stepKa, const uint32_t& stepKb, BasicBlockTilingParams& tilingParams);
+    void LadderMatchStepMNK(uint32_t& stepKa, uint32_t& stepKb, BasicBlockTilingParams& tilingParams);
+    void EqualL1MatchStepMNK(uint32_t& stepKa, uint32_t& stepKb, BasicBlockTilingParams& tilingParams);
+    bool MultiCoreSplitMN(BasicBlockTilingParams& tilingParams);
+    bool IsStepL1Valid(const uint32_t& stepKa, const uint32_t& stepKb, const BasicBlockTilingParams& tilingParams);
+    void InitBaseMNK(BasicBlockTilingParams& tilingParams);
+    void AdjustBaseMNK(
+        const uint32_t l0abPingPong, const uint32_t l0cPingPong, uint32_t& baseM, uint32_t& baseN, uint32_t& baseK);
+    void SetSingleCoreInfo(BasicBlockTilingParams& tilingParams);
+    void LegalProtection(BasicBlockTilingParams& tilingParams);
+    void SetTilingData(const BasicBlockTilingParams& tilingParams);
+    bool IsL2Efficient(
+        const uint64_t singleCoreM, const uint64_t singleCoreN, const uint64_t singleCoreK,
+        const uint64_t transdataWorkSpace);
+    void ShrinkBasicBlock(BasicBlockTilingParams& tilingParams);
+
+    MatMulInfo mmInfo_;
+    uint64_t lenHkWkC0_;
+};
+
+} // namespace optiling
+
+#endif // CONV3D_DX_BASIC_BLOCK_TILING_H

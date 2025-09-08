@@ -25,9 +25,9 @@
 
 #include <map>
 #include <numeric>
-
-#include "graph/utils/type_utils.h"
-#include "log/log.h"
+#include <util/math_util.h>
+#include <graph/utils/type_utils.h>
+#include <log/log.h>
 #include "common/op_host/op_tiling/tiling_templates_registry.h"
 #include "error_util.h"
 
@@ -93,7 +93,7 @@ void Conv3DDWV2BasicBlockTiling::SetBasicBlockAttrsTiling()
     mmInfo_.mValue = static_cast<uint64_t>(runInfo_.cout1_g) * fractalSize0;
     mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kd) * runInfo_.kh * runInfo_.kw *
         runInfo_.cin1_g * fractalSize0;
-    mmInfo_.kValue = CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo,
+    mmInfo_.kValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo,
                                     static_cast<uint64_t>(fractalSize0));
     blockTiling_.usedCoreNum = coreNum_;
 }
@@ -134,9 +134,9 @@ void Conv3DDWV2BasicBlockTiling::UpdateSingleCoreInfo()
         blockTiling_.singleCoreK = mmInfo_.kValue;
     }
 
-    uint64_t mCnt = CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
-    uint64_t kCnt = CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.singleCoreK));
-    uint64_t nCnt = CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
+    uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
+    uint64_t kCnt = Ops::Base::CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.singleCoreK));
+    uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
     blockTiling_.totalCnt = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * mCnt * kCnt * nCnt;
 }
 
@@ -170,7 +170,7 @@ void Conv3DDWV2BasicBlockTiling::InitBaseMNK()
     blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN), mmInfo_.nValue);
 
     // K方向不够一个基本块，适应性调小BaseK，否则根据BaseM和BaseN的情况调大BaseK并进行搬运对齐
-    uint64_t alignedKValue = CeilAlign(mmInfo_.kValue, fractalSize0);
+    uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
     if (alignedKValue < blockTiling_.blockBaseK) {
         blockTiling_.blockBaseK = alignedKValue;
     } else {
@@ -203,9 +203,9 @@ void Conv3DDWV2BasicBlockTiling::UpdateStepMNK()
     uint64_t aL1Max = baseMK * blockTiling_.depthA1 / blockTiling_.dbL1A;
     uint64_t bL1Max = baseNK * blockTiling_.depthB1 / blockTiling_.dbL1B;
 
-    uint64_t maxMIter = CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.blockBaseM));
-    uint64_t maxNIter = CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.blockBaseN));
-    uint64_t maxKIter = CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.blockBaseK));
+    uint64_t maxMIter = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.blockBaseM));
+    uint64_t maxNIter = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.blockBaseN));
+    uint64_t maxKIter = Ops::Base::CeilDiv(mmInfo_.kValue, static_cast<uint64_t>(blockTiling_.blockBaseK));
     uint64_t minIter = 1;
 
     // 根据预置的StepM/StepN初始化StepKa和StepKb, 不超过K方向最大循环次数
@@ -339,8 +339,8 @@ uint64_t Conv3DDWV2BasicBlockTiling::CalculateL1SizeGap()
 uint32_t Conv3DDWV2BasicBlockTiling::CalculateBl1Cin1CopyLen(uint32_t newBaseN)
 {
     uint32_t kernelHW = static_cast<uint32_t>(runInfo_.kh * runInfo_.kw);
-    uint32_t bL1N = CeilDiv(newBaseN, tilingData_.dwTiling.get_channelSize());
-    uint32_t bL1Cin1CopyLen = CeilDiv(bL1N, kernelHW); // 向上取整，拖尾时默认多搬一行
+    uint32_t bL1N = Ops::Base::CeilDiv(newBaseN, tilingData_.dwTiling.get_channelSize());
+    uint32_t bL1Cin1CopyLen = Ops::Base::CeilDiv(bL1N, kernelHW); // 向上取整，拖尾时默认多搬一行
     if (kernelHW > bL1N && kernelHW % bL1N != 0) {
         ++bL1Cin1CopyLen; // 此时bL1Cin1CopyLen为1, 每个基本块不足一行，考虑拖尾最多搬两行
     } else if (NUM_HALF * bL1N % kernelHW != 0) {
@@ -359,11 +359,11 @@ bool Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseK()
 
     uint32_t bL1Cin1CopyLen = CalculateBl1Cin1CopyLen(blockTiling_.blockBaseN);
     // 基本块K方向每减小C0, L1B装载大小减小deltaAl1PerC0, 本身这个过程是阶跃的, 此处做线性处理
-    uint64_t deltaBl1PerC0 = CeilDiv(bL1Cin1CopyLen * fractalSize0 * runInfo_.wi * runInfo_.stride_h
+    uint64_t deltaBl1PerC0 = Ops::Base::CeilDiv(bL1Cin1CopyLen * fractalSize0 * runInfo_.wi * runInfo_.stride_h
                                             * fractalSize0 * dtypeByte_, static_cast<uint64_t>(runInfo_.wo));
 
     // 线性处理后, deltaBl1PerC0一定不小于实际每C0减小, 所以c0ShrinkCount不会大于实际需减小C0数量
-    uint64_t c0ShrinkCount = CeilDiv(deltaL1LoadSize, deltaAl1PerC0 + deltaBl1PerC0);
+    uint64_t c0ShrinkCount = Ops::Base::CeilDiv(deltaL1LoadSize, deltaAl1PerC0 + deltaBl1PerC0);
     uint64_t newBaseK = 0;
     if (blockTiling_.blockBaseK > c0ShrinkCount * fractalSize0) {
         newBaseK = blockTiling_.blockBaseK - c0ShrinkCount * fractalSize0;
@@ -406,7 +406,7 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseMN()
     int32_t hoCal = 0;
     int32_t kBl1Size = blockTiling_.blockBaseK * blockTiling_.stepKb;
     if (kBl1Size % runInfo_.wo == 0 || runInfo_.wo % kBl1Size == 0) {
-        hoCal = CeilDiv(kBl1Size, runInfo_.wo);
+        hoCal = Ops::Base::CeilDiv(kBl1Size, runInfo_.wo);
     } else if (kBl1Size > runInfo_.wo) {
         hoCal = kBl1Size / runInfo_.wo + NUM_HALF;
     } else {
@@ -414,9 +414,9 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseMN()
     }
     int32_t hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
     // 与K方向减小采用同样思路, 做线性化处理
-    uint64_t deltaBl1PerC0 = CeilDiv(static_cast<uint64_t>(hiCal) * runInfo_.wi * fractalSize0 * dtypeByte_, kernelHW);
+    uint64_t deltaBl1PerC0 = Ops::Base::CeilDiv(static_cast<uint64_t>(hiCal) * runInfo_.wi * fractalSize0 * dtypeByte_, kernelHW);
     uint64_t deltaL1LoadSize = CalculateL1SizeGap();
-    uint32_t c0ShrinkCount = CeilDiv(deltaL1LoadSize, deltaAl1PerC0 + deltaBl1PerC0);
+    uint32_t c0ShrinkCount = Ops::Base::CeilDiv(deltaL1LoadSize, deltaAl1PerC0 + deltaBl1PerC0);
     if (static_cast<uint64_t>(blockTiling_.blockBaseM) < (c0ShrinkCount + 1) * fractalSize0) {
         blockTiling_.blockBaseM = fractalSize0;
         blockTiling_.blockBaseN = fractalSize0;
@@ -468,7 +468,7 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBaseBlock()
     uint64_t aL0Max = L0A_SIZE / dtypeByte_ / DB_ON;
     uint64_t bL0Max = L0B_SIZE / dtypeByte_ / DB_ON;
 
-    uint64_t alignedKValue = CeilAlign(mmInfo_.kValue, fractalSize0);
+    uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
     if (alignedKValue < blockTiling_.blockBaseK) {
         blockTiling_.blockBaseK = alignedKValue;
     } else {
@@ -501,7 +501,7 @@ uint64_t Conv3DDWV2BasicBlockTiling::CalBL1Bound()
     int32_t hoCal = 0;
     int32_t kBl1Size = blockTiling_.blockBaseK * blockTiling_.stepKb;
     if (kBl1Size % runInfo_.wo == 0 || runInfo_.wo % kBl1Size == 0) {
-        hoCal = CeilDiv(kBl1Size, runInfo_.wo);
+        hoCal = Ops::Base::CeilDiv(kBl1Size, runInfo_.wo);
     } else if (kBl1Size > runInfo_.wo) {
         hoCal = kBl1Size / runInfo_.wo + NUM_HALF;
     } else {
@@ -509,8 +509,8 @@ uint64_t Conv3DDWV2BasicBlockTiling::CalBL1Bound()
     }
     int32_t hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
     uint32_t kernelHW = static_cast<uint32_t>(runInfo_.kh * runInfo_.kw);
-    uint32_t bL1N = CeilDiv(blockTiling_.stepN * blockTiling_.blockBaseN, tilingData_.dwTiling.get_channelSize());
-    uint32_t bL1Cin1CopyLen =CeilDiv(bL1N, kernelHW); // 向上取整，拖尾时默认多搬一行
+    uint32_t bL1N = Ops::Base::CeilDiv(blockTiling_.stepN * blockTiling_.blockBaseN, tilingData_.dwTiling.get_channelSize());
+    uint32_t bL1Cin1CopyLen =Ops::Base::CeilDiv(bL1N, kernelHW); // 向上取整，拖尾时默认多搬一行
     if (kernelHW > bL1N && kernelHW % bL1N != 0) {
         ++bL1Cin1CopyLen; // 此时bL1Cin1CopyLen为1, 每个基本块不足一行，考虑拖尾最多搬两行
     } else if (NUM_HALF * bL1N % kernelHW != 0) {
@@ -594,8 +594,6 @@ void Conv3DDWV2BasicBlockTiling::PrintBasickBlockTilingData()
 
     OP_LOGD(opName_, "api basic block tiling: %s", ss.str().c_str());
 }
-
-// using Conv3DBpFilterV2BasicBlockTiling = Ops::NN::Conv::Conv3DDWV2BasicBlockTiling;
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropFilterV2", Conv3DDWV2BasicBlockTiling, 0);
 

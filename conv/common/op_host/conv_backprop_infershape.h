@@ -22,17 +22,16 @@
 #ifndef OPS_CONV_BACKPROP_INFERSHAPE_H_
 #define OPS_CONV_BACKPROP_INFERSHAPE_H_
 
+#include <graph/utils/type_utils.h>
+#include <exe_graph/runtime/infer_shape_context.h>
+#include <log/log.h>
+#include <register/op_impl_registry.h>
 #include "error_util.h"
-#include "graph/utils/type_utils.h"
-#include "exe_graph/runtime/infer_shape_context.h"
-#include "log/log.h"
-#include "register/op_impl_registry.h"
-#include "op_util.h"
+#include "common/op_host/log_util.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
-
     ge::graphStatus InferShapeForConvBackprop(
         gert::InferShapeContext* context, size_t const_tensor_idx, const char* const_tensor_name, size_t dim_num);
     // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
