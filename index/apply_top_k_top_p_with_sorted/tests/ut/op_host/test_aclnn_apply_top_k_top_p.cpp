@@ -55,6 +55,24 @@ TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_empty_success)
              {4, 0}, ACL_FLOAT, ACL_FORMAT_ND, ACLNN_SUCCESS);
 }
 
+// p空tensor
+TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_p_empty_success)
+{
+    test_run({4, 1024}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1},
+             {0}, ACL_FLOAT, ACL_FORMAT_ND, {0, 1},
+             {4}, ACL_INT32, ACL_FORMAT_ND, {1, 10},
+             {4, 1024}, ACL_FLOAT, ACL_FORMAT_ND, ACLNN_SUCCESS);
+}
+
+// k空tensor
+TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_k_empty_success)
+{
+    test_run({4, 1024}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1},
+             {4}, ACL_FLOAT, ACL_FORMAT_ND, {0, 1},
+             {0}, ACL_INT32, ACL_FORMAT_ND, {1, 10},
+             {4, 1024}, ACL_FLOAT, ACL_FORMAT_ND, ACLNN_SUCCESS);
+}
+
 // 正常路径，float32
 TEST_F(l2_apply_top_k_top_p_test, l2_apply_top_k_top_p_test_fp32_success)
 {

@@ -42,10 +42,11 @@ namespace {
     constexpr uint32_t BYTES_B32 = 4;
     constexpr uint32_t BLOCK_BYTES = 32;
     constexpr uint32_t K_VALUE_MAX = 1024;
+    constexpr uint32_t ONLY_TOP_P_KEY = 2;
+    constexpr uint32_t ONLY_TOP_K_KEY = 1;
 } // namespace
 
 namespace optiling {
-namespace apply_top_k_top_p_with_sorted {
 class ApplyTopKTopPWithSortedTiling {
 public:
     explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context){};
@@ -54,6 +55,7 @@ public:
 private:
     ApplyTopKTopPWithSortedTilingData tilingData;
     gert::TilingContext* tilingcontext = nullptr;
+    ge::graphStatus CheckShape();
     void SetTilingKey();
     void GetUsedCore();
     void CalDataPerCore();
@@ -85,38 +87,23 @@ private:
     uint32_t ubFactorElementAligned_ = 0;
     uint32_t tailUbFactorElement_ = 0;
     uint32_t tailUbFactorElementAligned_ = 0;
+    uint32_t onlyTopK = 0;
+    uint32_t onlyTopP = 0;
 };
 
-ge::graphStatus ApplyTopKTopPWithSortedTiling::Init()
-{
-    opName_ = tilingcontext->GetNodeName();
-    OP_LOGD(opName_, "TilingForApplyTopKTopPWithSorted init.");
-    auto platformInfo = platform_ascendc::PlatformAscendC(tilingcontext->GetPlatformInfo());
-    coreNum_ = platformInfo.GetCoreNumAiv();
-    uint64_t platformUbSize = 0;
-    platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformUbSize);
-    OP_LOGD(opName_, "platformUbSize: %lu.", platformUbSize);
-    uint32_t avaliableUb = static_cast<uint32_t>(platformUbSize) - SYS_RESERVED_UB - SELECT_RESERVED_UB;
-    calUbSize_ = FloorAlign(avaliableUb, BLOCK_BYTES);
-
-    auto sortedValueShape = tilingcontext->GetInputShape(SORTED_VALUE_INPUT_INDEX)->GetStorageShape();
+ge::graphStatus ApplyTopKTopPWithSortedTiling::CheckShape() {
+    auto sortedValueShapePtr = tilingcontext->GetInputShape(SORTED_VALUE_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, sortedValueShapePtr);
+    auto sortedValueShape = sortedValueShapePtr->GetStorageShape();
     if (sortedValueShape.GetDimNum() != DIM_TWO) {
-        OP_LOGE(opName_, "the dimNum of sorted_value should be 2, but got %lu.", sortedValueShape.GetDimNum());
+        OP_LOGE(opName_, "the dimNum of sorted_value should be 2, but got %ld.", sortedValueShape.GetDimNum());
         return ge::GRAPH_FAILED;
     }
-    auto sortedIndicesShape = tilingcontext->GetInputShape(SORTED_INDICES_INPUT_INDEX)->GetStorageShape();
+    auto sortedIndicesShapePtr = tilingcontext->GetInputShape(SORTED_INDICES_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, sortedIndicesShapePtr);
+    auto sortedIndicesShape = sortedIndicesShapePtr->GetStorageShape();
     if (sortedIndicesShape.GetDimNum() != DIM_TWO) {
-        OP_LOGE(opName_, "the dimNum of sorted_indices should be 2, but got %lu.", sortedIndicesShape.GetDimNum());
-        return ge::GRAPH_FAILED;
-    }
-    auto pShape = tilingcontext->GetInputShape(P_INPUT_INDEX)->GetStorageShape();
-    if (pShape.GetDimNum() != DIM_ONE) {
-        OP_LOGE(opName_, "the dimNum of p should be 1, but got %lu.", pShape.GetDimNum());
-        return ge::GRAPH_FAILED;
-    }
-    auto kShape = tilingcontext->GetInputShape(K_INPUT_INDEX)->GetStorageShape();
-    if (kShape.GetDimNum() != DIM_ONE) {
-        OP_LOGE(opName_, "the dimNum of k should be 1, but got %lu.", kShape.GetDimNum());
+        OP_LOGE(opName_, "the dimNum of sorted_indices should be 2, but got %ld.", sortedIndicesShape.GetDimNum());
         return ge::GRAPH_FAILED;
     }
     batchSize_ = sortedValueShape.GetDim(DIM_INDEX0);
@@ -126,21 +113,60 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::Init()
         return ge::GRAPH_FAILED;
     }
 
-    if (batchSize_ != pShape.GetDim(DIM_INDEX0)) {
+    auto pShapePtr = tilingcontext->GetOptionalInputShape(P_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, pShapePtr);
+    auto pShape = pShapePtr->GetStorageShape();
+    auto pDimNum = pShape.GetDimNum();
+    if (pDimNum != DIM_ONE && pDimNum != 0) {
+        OP_LOGE(opName_, "the dimNum of p should be 1 or 0, but got %ld.", pDimNum);
+        return ge::GRAPH_FAILED;
+    }
+    if (pDimNum != 0 && batchSize_ != pShape.GetDim(DIM_INDEX0)) {
         OP_LOGE(opName_, "p.shape[0] should be equal to logits.shape[0].");
         return ge::GRAPH_FAILED;
     }
-    if (batchSize_ != kShape.GetDim(DIM_INDEX0)) {
+
+    auto kShapePtr = tilingcontext->GetOptionalInputShape(K_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, kShapePtr);
+    auto kShape = kShapePtr->GetStorageShape();
+    auto kDimNum = kShape.GetDimNum();
+    if (kDimNum != DIM_ONE && kDimNum != 0) {
+        OP_LOGE(opName_, "the dimNum of k should be 1 or 0, but got %ld.", kShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    if (kDimNum != 0 && batchSize_ != kShape.GetDim(DIM_INDEX0)) {
         OP_LOGE(opName_, "k.shape[0] should be equal to logits.shape[0].");
         return ge::GRAPH_FAILED;
     }
-
+    if (kDimNum == 0 && pDimNum == 0) {
+        OP_LOGE(opName_, "the dimNum of q and k should be 0 at the same time.");
+        return ge::GRAPH_FAILED;
+    }
+    onlyTopK = (kDimNum != 0 && pDimNum == 0) ? ONLY_TOP_K_KEY : 0;
+    onlyTopP = (pDimNum != 0 && kDimNum == 0) ? ONLY_TOP_P_KEY : 0;
     return ge::GRAPH_SUCCESS;
 }
 
-void ApplyTopKTopPWithSortedTiling::SetTilingKey()
-{
-    tilingKey_ = DTYPE_MAP[tilingcontext->GetInputDesc(SORTED_VALUE_INPUT_INDEX)->GetDataType()];
+ge::graphStatus ApplyTopKTopPWithSortedTiling::Init() {
+    opName_ = tilingcontext->GetNodeName();
+    OP_LOGD(opName_, "TilingForApplyTopKTopPWithSorted init.");
+    auto platformInfo = platform_ascendc::PlatformAscendC(tilingcontext->GetPlatformInfo());
+    coreNum_ = platformInfo.GetCoreNumAiv();
+    uint64_t platformUbSize = 0;
+    platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformUbSize);
+    OP_LOGD(opName_, "platformUbSize: %lu.", platformUbSize);
+    uint32_t avaliableUb = static_cast<uint32_t>(platformUbSize) - SYS_RESERVED_UB - SELECT_RESERVED_UB;
+    calUbSize_ = FloorAlign(avaliableUb, BLOCK_BYTES);
+    if (CheckShape() == ge::GRAPH_FAILED) {
+        OP_LOGE(opName_, "check shape failed.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+void ApplyTopKTopPWithSortedTiling::SetTilingKey() {
+    tilingKey_ += onlyTopK;
+    tilingKey_ += onlyTopP;
     tilingcontext->SetTilingKey(tilingKey_);
 }
 
@@ -273,5 +299,4 @@ static ge::graphStatus TilingPrepareForApplyTopKTopPWithSorted(gert::TilingParse
 IMPL_OP_OPTILING(ApplyTopKTopPWithSorted)
     .Tiling(TilingForApplyTopKTopPWithSorted)
     .TilingParse<TilingForApplyTopKTopPWithSortedCompileInfo>(TilingPrepareForApplyTopKTopPWithSorted);
-} // namespace apply_top_k_top_p_with_sorted
 } // namespace optiling

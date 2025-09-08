@@ -33,7 +33,12 @@ const aclTensor* ApplyTopKTopPWithSorted(
 {
     L0_DFX(ApplyTopKTopPWithSorted, sortedValue, sortedIndices, p, k);
     auto output = executor->AllocTensor(sortedValue->GetViewShape(), sortedValue->GetDataType());
-  
+    if (p == nullptr) {
+        p = executor->AllocTensor(sortedValue->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND);
+    }
+    if (k == nullptr) {
+        k = executor->AllocTensor(DataType::DT_INT32, Format::FORMAT_ND, Format::FORMAT_ND);
+    }
     ADD_TO_LAUNCHER_LIST_AICORE(ApplyTopKTopPWithSorted, OP_INPUT(sortedValue, sortedIndices, p, k), OP_OUTPUT(output));
 
     return output;

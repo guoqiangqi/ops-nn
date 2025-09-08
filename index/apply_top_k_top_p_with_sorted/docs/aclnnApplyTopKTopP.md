@@ -179,7 +179,7 @@ aclnnStatus aclnnApplyTopKTopP(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的logits、p、k或out是空指针。</td>
+      <td>传入的logits、out是空指针或p与k同为空指针。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
