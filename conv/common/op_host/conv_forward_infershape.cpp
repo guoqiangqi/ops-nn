@@ -804,7 +804,7 @@ static bool SetConvYDim(InferShapeContext* context, ConvOpInfo& opInfo, const ge
         return false;
     }
 
-    OP_LOGD(context->GetNodeName(), "yShape: %s ", Shape2String(*yShape).c_str());
+    OP_LOGD(context->GetNodeName(), "yShape: %s ", ops::Shape2String(*yShape).c_str());
     return true;
 }
 

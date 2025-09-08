@@ -46,29 +46,6 @@ namespace Ops {
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 constexpr int64_t UNKNOWN_RANK_DIM_VALUE_ = -2LL;
 
-/*
- * @brief: check whether the output shape is unknown rank shape
- * @param [out] output_shape: the output shape ptr
- * @return bool
- */
-inline bool IsUnknownShape(const gert::Shape* check_shape) {
-  for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
-    if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/*
- * @brief: check whether the output shape is unknown rank
- * @param [out] output_shape: the output shape ptr
- * @return ge::graphStatus
- */
-inline bool IsUnknownRank(const gert::Shape* check_shape) {
-  return check_shape->GetDimNum() == 1 && check_shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE_;
-}
-
 struct Conv3DInputShapes {
     int64_t in = 0;
     int64_t id = 0;
