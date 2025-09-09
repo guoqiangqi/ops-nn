@@ -20,6 +20,7 @@
  */
 #include "cube_util.h"
 #include "op_api/op_util.h"
+#include "util/shape_util.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
@@ -267,8 +268,8 @@ static bool GetConvXShape(const InferShapeContext* context, ge::Format xFormat, 
     const gert::Shape* xShape = context->GetInputShape(opInfo.paramIdx.fMapIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, xShape);
 
-    opInfo.unknownShapeX = IsUnknownShape(xShape);
-    opInfo.unknownRankX = IsUnknownRank(xShape);
+    opInfo.unknownShapeX = Ops::Base::IsUnknownShape(*xShape);
+    opInfo.unknownRankX = Ops::Base::IsUnknownRank(*xShape);
 
     OP_LOGD(context->GetNodeName(), "Conv UnknownShape X: %d, UnknownRank X: %d.",
         opInfo.unknownShapeX, opInfo.unknownRankX);
@@ -301,8 +302,8 @@ static bool GetConvFilterShape(const InferShapeContext* context, ge::Format filt
     const auto filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
 
-    opInfo.unknownShapeW = IsUnknownShape(filterShape);
-    opInfo.unknownRankW = IsUnknownRank(filterShape);
+    opInfo.unknownShapeW = Ops::Base::IsUnknownShape(*filterShape);
+    opInfo.unknownRankW = Ops::Base::IsUnknownRank(*filterShape);
     OP_LOGD(context->GetNodeName(), "Conv UnknownShape W: %d, UnknownRank W: %d.",
         opInfo.unknownShapeW, opInfo.unknownRankW);
     if (opInfo.unknownRankW) { // unknownRankW scene quit
