@@ -839,13 +839,13 @@ create_common_dirs_softlink_by_blocks() {
         "${filelist_path}" "${feature_param}" "filter_common_dirs,filter_blocks" "$blocks" "no" "normal" "${install_path}/${version_dir}"
     ret="$?" && [ ${ret} -ne 0 ] && return ${ret}
 
-    # 调用脚本创建自定义内容软链接到latest目录下
-    # if [ "$custom_create_softlink" != "" ] && [ -f "$custom_create_softlink" ]; then
-    #     chmod u+x "${custom_create_softlink}"
-    #     "${custom_create_softlink}" --install-path="${install_path}" --version-dir="${version_dir}" --latest-dir="${latest_dir}"
-    #     check_ret_error "$?" "Run ${package} custom create ${version_dir} softlink failed!"
-    #     ret="$?" && [ ${ret} -ne 0 ] && return ${ret}
-    # fi
+    #调用脚本创建自定义内容软链接到latest目录下
+    if [ "$custom_create_softlink" != "" ] && [ -f "$custom_create_softlink" ]; then
+        chmod u+x "${custom_create_softlink}"
+        "${custom_create_softlink}" --install-path="${install_path}" --version-dir="${version_dir}" --latest-dir="${latest_dir}"
+        check_ret_error "$?" "Run ${package} custom create ${version_dir} softlink failed!"
+        ret="$?" && [ ${ret} -ne 0 ] && return ${ret}
+    fi
 
     foreach_filelist_v2 "change_mod_and_own_dirs" "${install_type}" "${install_path}/${latest_dir}" "mkdir" \
         "${filelist_path}" "${feature_param}" "filter_common_dirs,filter_blocks" "$blocks" "reverse" "normal"

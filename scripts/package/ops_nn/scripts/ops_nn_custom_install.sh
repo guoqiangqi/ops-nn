@@ -62,7 +62,7 @@ create_ops_nn_opp_link() {
     link_to_file="$2"
     ops_path="$3"
     link_from_file="$4"
-    echo "create_ops_nn_opp_link ${opp_path} ${link_to_file} ${ops_path} ${link_from_file}"
+    logandprint "[INFO]: create_ops_nn_opp_link ${opp_path} ${link_to_file} ${ops_path} ${link_from_file}"
     if [ ! -d "${opp_path}" ]; then
         mkdir -p "${opp_path}"
     fi
@@ -99,6 +99,24 @@ install_ops_nn_opp_file() {
     fi
 }
 
+create_ops_nn_opp_link_list() {
+    opp_path="$1"
+    ops_path="$2"
+    logandprint "[INFO]: create_ops_nn_opp_link_list ${opp_path} ${ops_path}"
+    if [ ! -d "${opp_path}" ]; then
+        mkdir -p "${opp_path}"
+    fi
+    chmod u+w "${opp_path}" 2> /dev/null
+
+    for file in "$ops_path"/*; do
+        filename=$(basename "$file")
+        createrelativelysoftlink "$file" "$opp_path/$filename"
+        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for ("${opp_path}""/""${filename}"). That may \
+    cause some issues."
+    done
+}
+
+
 get_version_dir "ops_nn_version_dir" "$install_path/$version_dir/ops_nn/version.info"
 
 if [ -n "$ops_nn_version_dir" ]; then
@@ -115,14 +133,24 @@ if [ -n "$ops_nn_version_dir" ]; then
     ops_impl_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe
     create_ops_nn_opp_link ${opp_impl_path} "ops_nn" ${ops_impl_path} "impl"
 
+    opp_dynamic_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic
+    ops_dynamic_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/impl/dynamic
+    create_ops_nn_opp_link_list ${opp_dynamic_path} ${ops_dynamic_path}
+
+    opp_ascendc_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc
+    ops_ascendc_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/impl/ascendc
+    create_ops_nn_opp_link_list ${opp_ascendc_path} ${ops_ascendc_path}
+
     opp_kernel_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/ascend910b
     ops_kernel_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/kernel
     create_ops_nn_opp_link ${opp_kernel_path} "ops_nn" ${ops_kernel_path} "ascend910b"
+    create_ops_nn_opp_link_list ${opp_kernel_path} "${ops_kernel_path}/ascend910b"
 
     opp_config_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
     ops_config_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/kernel/config
     create_ops_nn_opp_link ${opp_config_path} "ops_nn" ${ops_config_path} "ascend910b"
-        
+    create_ops_nn_opp_link_list ${opp_config_path} "${ops_config_path}/ascend910b"
+
     opp_host_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
     ops_host_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
     create_ops_nn_opp_link ${opp_host_path} "libophost_nn.so" ${ops_host_path} "libophost_nn.so"
@@ -140,5 +168,5 @@ if [ -n "$ops_nn_version_dir" ]; then
     install_ops_nn_opp_file ${opp_api_lib_path} "libopapi_nn.so" ${ops_api_lib_path}
     
 
-    logandprint "[INFO]:Creeate latest ops_nn successfully."
+    logandprint "[INFO]:Create latest ops_nn successfully."
 fi

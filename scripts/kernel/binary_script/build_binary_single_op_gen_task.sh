@@ -200,7 +200,7 @@ main() {
     mkdir -p ${binary_compile_json_path}
   fi
   if [ -f "${binary_compile_json_file}" ]; then
-    echo "[WARNING] op:${op_type} will clean ${binary_compile_json_file}"
+    echo "[INFO] op:${op_type} will clean ${binary_compile_json_file}"
     rm -f {binary_compile_json_file}
   fi
 

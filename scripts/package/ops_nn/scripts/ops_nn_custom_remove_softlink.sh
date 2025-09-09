@@ -56,7 +56,7 @@ remove_empty_file() {
     fi
 }
 
-remove_ops_nn_opp() {
+remove_ops_nn_opp_file() {
     opp_path="$1"
     opp_file="$2"
     chmod u+w "${opp_path}" 2> /dev/null
@@ -66,6 +66,22 @@ remove_ops_nn_opp() {
         rm -rf "${opp_link_file}"
         logwitherrorlevel "$?" "warn" "[WARNING]Delete the latest ops_nn file ("${opp_link_file}") failed."
     fi
+    remove_empty_file ${opp_path}
+}
+
+remove_ops_nn_opp_link() {
+    opp_path="$1" 
+    chmod u+w "${opp_path}" 2> /dev/null
+    for file in "${opp_path}"/*; do
+        if [ -f "${file}" ] || [ -L "${file}" ]; then
+            logandprint "[INFO]: Delete the latest ops_nn file ("${file}")."
+            target_path=$(readlink -f "${file}")
+            if [[ "$target_path" == *"/ops_nn/"* ]]; then
+                rm -rf "${file}"
+                logwitherrorlevel "$?" "warn" "[WARNING]Delete the latest ops_nn file ("${file}") failed."
+            fi
+        fi
+    done
     remove_empty_file ${opp_path}
 }
 
@@ -105,31 +121,37 @@ get_version_dir "ops_nn_version_dir" "$install_path/$version_dir/ops_nn/version.
 if [ -n "$ops_nn_version_dir" ]; then
     logandprint "[INFO]: Start remove latest ops_nn ."
     opp_path=$install_path/latest
-    remove_ops_nn_opp ${opp_path} "ops_nn"
+    remove_ops_nn_opp_link ${opp_path} "ops_nn"
     opp_aic_info_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b
-    remove_ops_nn_opp ${opp_aic_info_path} "aic-ascend910b-ops-info-nn.json"
+    remove_ops_nn_opp_link ${opp_aic_info_path} "aic-ascend910b-ops-info-nn.json"
 
+    opp_dynamic_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic
+    remove_ops_nn_opp_link ${opp_dynamic_path}
+
+    opp_ascendc_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc
+    remove_ops_nn_opp_link ${opp_ascendc_path}
+    
     opp_impl_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl
-    remove_ops_nn_opp ${opp_impl_path} "ops_nn"
+    remove_ops_nn_opp_link ${opp_impl_path}
 
     opp_kernel_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/ascend910b
-    remove_ops_nn_opp ${opp_kernel_path} "ops_nn"
+    remove_ops_nn_opp_link ${opp_kernel_path}
 
     opp_config_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
-    remove_ops_nn_opp ${opp_config_path} "ops_nn"
-        
+    remove_ops_nn_opp_link ${opp_config_path} 
+
     opp_host_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
-    remove_ops_nn_opp ${opp_host_path} "libophost_nn.so"
+    remove_ops_nn_opp_link ${opp_host_path} "libophost_nn.so"
 
     opp_graph_inc_path=$install_path/latest/opp/built-in/op_graph/inc
-    remove_ops_nn_opp ${opp_graph_inc_path} "nn_ops.h"
+    remove_ops_nn_opp_link ${opp_graph_inc_path} "nn_ops.h"
 
     opp_api_inc_path=$install_path/latest/x86_64-linux/include/aclnnop
-    opS_api_header=$curpath/../built-in/op_api/aclnn_header.cfg
-    remove_ops_nn_header ${opp_api_inc_path} ${opS_api_header}
+    ops_api_header=$curpath/../built-in/op_api/aclnn_header.cfg
+    remove_ops_nn_header ${opp_api_inc_path} ${ops_api_header}
         
     opp_api_lib_path=$install_path/latest/x86_64-linux/lib64
-    remove_ops_nn_opp ${opp_api_lib_path} "libopapi_nn.so"
+    remove_ops_nn_opp_file ${opp_api_lib_path} "libopapi_nn.so"
 
     logandprint "[INFO]: Remove latest ops_nn successfully."
 fi

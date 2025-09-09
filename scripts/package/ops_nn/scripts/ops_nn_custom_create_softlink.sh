@@ -42,7 +42,7 @@ if [ -d "$install_path/$version_dir/opp" ]; then
     ln -srfn "$install_path/$version_dir/opp" "$install_path/$latest_dir/ops"
 fi
 
-get_version_dir "latest_version_dir" "$install_path/$latest_dir/opp_kernel/version.info"
+get_version_dir "ops_nn_version_dir" "$install_path/$latest_dir/ops_nn/version.info"
  
 # if [ -z "$latest_version_dir" ]; then
 #     # create op_api soft link
