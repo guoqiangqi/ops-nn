@@ -31,6 +31,7 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
         ${ASCEND_DIR}/opensdk/opensdk/include/metadef
         ${ASCEND_DIR}/opensdk/opensdk/include/metadef/exe_graph
         ${ASCEND_DIR}/opensdk/opensdk/include/metadef/graph
+        ${OPS_TEST_DIR}/ut/common/utils
     )
     target_link_libraries(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>

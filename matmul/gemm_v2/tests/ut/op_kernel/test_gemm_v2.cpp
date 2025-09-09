@@ -83,7 +83,7 @@ TEST_F(gemm_v2_test, gemm_v2_test_1) {
     memset(ref_c, 0, shape_c);
     memset(output, 0, shape_output);
 
-    system("cp -r ../../../../../../../ops/matmul/mat_mul_v3/tests/ut/op_kernel/gemm_v2_data ./");
+    system("cp -r ../../../../matmul/gemm_v2/tests/ut/op_kernel/gemm_v2_data ./");
     system("chmod -R 755 ./gemm_v2_data/");
     system("cd ./gemm_v2_data/ && rm -rf ./*bin");
     system("cd ./gemm_v2_data/ && python3 gen_data.py 16 16 16");

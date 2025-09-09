@@ -75,7 +75,7 @@ TEST_F(mat_mul_v3_test, mat_mul_v3_test_1) {
     memset(bGM, 0, shape_b);
     memset(output, 0, shape_output);
 
-    system("cp -r ../../../../../../../ops/matmul/mat_mul_v3/tests/ut/op_kernel/mat_mul_v3_data ./");
+    system("cp -r ../../../../matmul/mat_mul_v3/tests/ut/op_kernel/mat_mul_v3_data ./");
     system("chmod -R 755 ./mat_mul_v3_data/");
     system("cd ./mat_mul_v3_data/ && rm -rf ./*bin");
     system("cd ./mat_mul_v3_data/ && python3 gen_data_fp32.py 16 16 16");

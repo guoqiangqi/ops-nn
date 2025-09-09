@@ -28,6 +28,10 @@ else()
 endif()
 set(ASCEND_CANN_PACKAGE_PATH ${ASCEND_DIR})
 message(STATUS "Search libs under install path ${ASCEND_DIR}")
+set(OPENSDK_DIR ${ASCEND_DIR}/opensdk/opensdk)
+set(METADEF_DIR ${OPENSDK_DIR}/include/metadef)
+set(METADEF_INCLUDE ${METADEF_DIR})
+set(OPS_TEST_DIR ${OPS_NN_DIR}/tests)
 
 set(CMAKE_PREFIX_PATH ${ASCEND_DIR}/)
 

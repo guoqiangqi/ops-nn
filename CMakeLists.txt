@@ -78,6 +78,7 @@ include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
 include(cmake/intf_pub_linux.cmake)
+include(cmake/modules/Finddlog.cmake)
 
 if(ENABLE_TEST)
   if(OP_API_UT)
@@ -86,6 +87,7 @@ if(ENABLE_TEST)
   # ut common dependencies
   include(cmake/intf_pub_llt_gccnative.cmake)
   include(cmake/ut.cmake)
+  include(cmake/opkernel_ut.cmake)
   include(cmake/third_party/gtest.cmake)
 
   # op host ut
@@ -112,10 +114,11 @@ if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_KERNEL_UT)
     set(OP_KERNEL_MODULE_NAME ${PKG_NAME}_op_kernel_ut)
   endif()
-
+  set(UT_DONE OFF)
   add_subdirectory(tests/ut)
 endif()
 
+set(UT_DONE ON)
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
 endif()

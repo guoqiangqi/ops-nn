@@ -65,7 +65,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_711300_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -127,7 +127,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_611210_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -189,7 +189,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_611210_1)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -251,7 +251,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_311210_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -313,7 +313,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_611200_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -375,7 +375,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003021)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -437,7 +437,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000110000000003021)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -499,7 +499,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003020)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -561,7 +561,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003001)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -623,7 +623,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000110000000003001)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -685,7 +685,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003000)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -747,7 +747,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000100000000003021)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -809,7 +809,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000100000000003001)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -871,7 +871,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000101000000003020)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -933,7 +933,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_710300)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -995,7 +995,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_911300)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -1057,7 +1057,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000101000000003000)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -1119,7 +1119,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_610200_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -1181,7 +1181,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_610210_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -1243,7 +1243,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_20611210_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
@@ -1305,7 +1305,7 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_20610210_0)
 
     system(
         "cp -r "
-        "../../../../../../../ops/matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
         "weight_quant_batch_matmul_v2_data ./");
     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
