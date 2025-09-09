@@ -45,7 +45,7 @@ struct ConvolutionBackwardParams {
   const aclIntArray *dilation;
   const bool transposed;
   const aclIntArray *outputPadding;
-  const int64_t groups;
+  const int groups;
   const aclBoolArray *outputMask;
   const int8_t cubeMathType;
 };
