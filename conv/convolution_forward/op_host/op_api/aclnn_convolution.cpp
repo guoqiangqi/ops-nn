@@ -3449,17 +3449,17 @@ class ConvTransposed3dImpl : public ConvolutionImpl {
     return ACLNN_SUCCESS;
   };
 
-  aclnnStatus PostProcess() {
+  aclnnStatus _processConvOut(op::Format dstFormat) {
     if (!IsSupportND()) {
       // output format transdata
-      convOut = l0op::TransData(convOut, output->GetStorageFormat(), groups, executor);
+      convOut = l0op::TransData(convOut, dstFormat, groups, executor);
       CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     if (bias) {
       op::Shape biasShape = bias->GetViewShape();
       int64_t biasLength = biasShape.GetDim(0);
-      if (output->GetStorageFormat() == op::Format::FORMAT_NDHWC) {
+      if (dstFormat == op::Format::FORMAT_NDHWC) {
         bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor);
       } else {
         bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor);
@@ -3482,6 +3482,17 @@ class ConvTransposed3dImpl : public ConvolutionImpl {
       CHECK_RET(res == ACLNN_SUCCESS, res);
     }
 
+    return ACLNN_SUCCESS;
+  }
+
+  virtual aclnnStatus processConvOut() {
+    return _processConvOut(output->GetStorageFormat());
+  }
+
+  aclnnStatus PostProcess() {
+    auto res = processConvOut();
+    CHECK_RET(res == ACLNN_SUCCESS, res);
+
     auto result = l0op::ViewCopy(convOut, output, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
@@ -3493,28 +3504,82 @@ class ConvTransposed3dImpl : public ConvolutionImpl {
 
 class ConvTranspose2dTo3dImpl : public ConvTransposed3dImpl {
  public:
-  ConvTranspose2dTo3dImpl(const aclTensor *inputParam, const aclTensor *weightParam, const aclTensor *biasParam,             \
-                   const aclIntArray *strideParam, const aclIntArray *paddingParam, const aclIntArray *dilationParam, \
-                   const bool transposedParam, const aclIntArray *outputPaddingParam, const int64_t groupsParam,      \
-                   aclTensor *outputParam, bool useHf32Param, int8_t cubeMathTypeParam, aclOpExecutor *executorParam) \
-      : ConvTransposed3dImpl(inputParam, weightParam, biasParam, strideParam, paddingParam, dilationParam,                 \
-                        transposedParam, outputPaddingParam, groupsParam, outputParam, useHf32Param,                  \
+  ConvTranspose2dTo3dImpl(const aclTensor *inputParam, const aclTensor *weightParam, const aclTensor *biasParam,
+                   const aclIntArray *strideParam, const aclIntArray *paddingParam, const aclIntArray *dilationParam,
+                   const bool transposedParam, const aclIntArray *outputPaddingParam, const int64_t groupsParam,
+                   aclTensor *outputParam, bool useHf32Param, int8_t cubeMathTypeParam, aclOpExecutor *executorParam)
+      : ConvTransposed3dImpl(inputParam, weightParam, biasParam, strideParam, paddingParam, dilationParam,
+                        transposedParam, outputPaddingParam, groupsParam, outputParam, useHf32Param,
                         cubeMathTypeParam, executorParam) {}
-  aclnnStatus PostProcess() {
-    // output format transdata
-    convOut = l0op::TransData(convOut, op::Format::FORMAT_NCDHW, groups, executor);
-    CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    convOut = l0op::Cast(convOut, output->GetDataType(), executor);
-    CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  aclnnStatus PreProcess() {
+    constexpr int paddingDim = 6; // 3D padding Dim
+    std::vector<int64_t> data = {0, 0, (*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1]};
+    if (padding->Size() == CONV_4D_PAD_DIM) {
+      data = {0, 0, (*padding)[0], (*padding)[1], (*padding)[2], (*padding)[3]};
+    }
+    padding= executor->AllocIntArray(data.data(), paddingDim);
+    CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    outputPadding = View2dAs3dForAttr(outputPadding, 0, executor, false);
+    CHECK_RET(outputPadding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    stride = View2dAs3dForAttr(stride, 1, executor, false);
+    CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    dilation = View2dAs3dForAttr(dilation, 1, executor, false);
+    CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto changeRes = ChangeConv2dInputToConv3d(input, weight, executor);
+    CHECK_RET(changeRes == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    return ConvTransposed3dImpl::PreProcess();
+  };
+
+  aclnnStatus processConvOut() override {
+    auto res = ConvTransposed3dImpl::_processConvOut(op::Format::FORMAT_NCDHW);
+    CHECK_RET(res == ACLNN_SUCCESS, res);
     convOut = View5dAs4dForOutput(convOut, executor);
     CHECK_RET(convOut != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    auto result = l0op::ViewCopy(convOut, output, executor);
-    CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
     return ACLNN_SUCCESS;
   };
 
   ~ConvTranspose2dTo3dImpl() override = default;
+};
+
+class ConvTransposed1dTo3dImpl : public ConvTranspose2dTo3dImpl {
+ public:
+  ConvTransposed1dTo3dImpl(const aclTensor *inputParam, const aclTensor *weightParam, const aclTensor *biasParam,
+                   const aclIntArray *strideParam, const aclIntArray *paddingParam, const aclIntArray *dilationParam,
+                   const bool transposedParam, const aclIntArray *outputPaddingParam, const int64_t groupsParam,
+                   aclTensor *outputParam, bool useHf32Param, int8_t cubeMathTypeParam, aclOpExecutor *executorParam)
+      : ConvTranspose2dTo3dImpl(inputParam, weightParam, biasParam, strideParam, paddingParam, dilationParam,
+                        transposedParam, outputPaddingParam, groupsParam, outputParam, useHf32Param,
+                        cubeMathTypeParam, executorParam) {}
+  
+  aclnnStatus PreProcess() {
+    // 1d transpose: pad仅支持1维度
+    outputPadding = View1dAs2d(outputPadding, 0, executor);
+    CHECK_RET(outputPadding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    stride = View1dAs2d(stride, 1, executor);
+    CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    padding = View1dAs2d(padding, 0, executor);
+    CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    dilation = View1dAs2d(dilation, 1, executor);
+    CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    input = View3dAs4d(input, executor);
+    CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    weight = View3dAs4d(weight, executor);
+    CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ConvTranspose2dTo3dImpl::PreProcess();
+  };
+
+  aclnnStatus processConvOut() override {
+    auto res = ConvTranspose2dTo3dImpl::processConvOut(); // 先降为2D
+    CHECK_RET(res == ACLNN_SUCCESS, res);
+    convOut = View4dAs3d(convOut, executor);
+    CHECK_RET(convOut != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+    return ACLNN_SUCCESS;
+  };
+
+  ~ConvTransposed1dTo3dImpl() override = default;
 };
 
 std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(const aclTensor *input, const aclTensor *weight,
@@ -3557,19 +3622,22 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(const aclTensor *input, c
   }
   switch (inputDim) {
     case CONV_1D_DIM_SIZE: {
+      if (IsSupportConv1DTransposeTo3D()) {
+        return std::make_shared<ConvTransposed1dTo3dImpl>(input, weight, bias, stride, padding, dilation, transposed,
+                                                          outputPadding, groups, output, useHf32, cubeMathType, executor);
+      }
       return std::make_shared<ConvTransposed1dImpl>(input, weight, bias, stride, padding, dilation, transposed,
                                                     outputPadding, groups, output, useHf32, cubeMathType, executor);
     }
     case CONV_2D_DIM_SIZE: {
+      if (IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups, output)) {
+        return std::make_shared<ConvTranspose2dTo3dImpl>(input, weight, bias, stride, padding, dilation, transposed,
+                                                         outputPadding, groups, output, useHf32, cubeMathType, executor);
+      }
       return std::make_shared<ConvTransposed2dImpl>(input, weight, bias, stride, padding, dilation, transposed,
                                                     outputPadding, groups, output, useHf32, cubeMathType, executor);
     }
     case CONV_3D_DIM_SIZE: {
-      if(output->GetViewShape().GetDimNum() == CONV2D_SHAPE_SIZE)
-      {
-        return std::make_shared<ConvTranspose2dTo3dImpl>(input, weight, bias, stride, padding, dilation, transposed,
-                                                    outputPadding, groups, output, useHf32, cubeMathType, executor);
-      }
       return std::make_shared<ConvTransposed3dImpl>(input, weight, bias, stride, padding, dilation, transposed,
                                                     outputPadding, groups, output, useHf32, cubeMathType, executor);
     }
@@ -3625,21 +3693,6 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(const aclTensor *input, const aclTe
       auto resForBmm = CommonPostProcessForBmm(output, convTranspose1DOut, uniqueExecutor.get());
       CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
     } else {
-      auto inputDim = input->GetViewShape().GetDimNum();
-      SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-      if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) && inputDim == CONV2D_SHAPE_SIZE && transposed == true) {
-        bool isConv2DTransposeTo3D = IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups, output);
-        if(isConv2DTransposeTo3D) {
-          padding = ViewConv2dPad2dAs4d(padding, uniqueExecutor.get());
-          CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
-          outputPadding = View2dAs3dForAttr(outputPadding, 0, uniqueExecutor.get(), false);
-          CHECK_RET(outputPadding != nullptr, ACLNN_ERR_INNER_NULLPTR);
-          auto changeRes = ChangeConv2dAttrToConv3d(stride, padding, dilation, uniqueExecutor.get());
-          CHECK_RET(changeRes == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-          changeRes = ChangeConv2dInputToConv3d(input, weight, uniqueExecutor.get());
-          CHECK_RET(changeRes == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-        }
-      }
       std::shared_ptr<ConvolutionImpl> convImpl = CreateConvolutionImpl(input, weight, bias, stride, padding, dilation,
         transposed, false, outputPadding, groups, cubeMathType, output, uniqueExecutor.get());
       if (convImpl == nullptr) {

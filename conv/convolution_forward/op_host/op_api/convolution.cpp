@@ -396,15 +396,34 @@ bool IsSupportConv3DToConv3DV2()
            socVersion == SocVersion::ASCEND910_95;
 }
 
+bool IsSupportConv1DTransposeTo3D()
+{
+    SocVersion soc = GetCurrentPlatformInfo().GetSocVersion();
+    if (soc == SocVersion::ASCEND910_95) {
+      return true;
+    }
+
+    return false;
+}
+
 bool IsSupportConv2DTransposeTo3D(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                   const aclIntArray *stride, const aclIntArray *padding,
                                   const aclIntArray *dilation, const aclIntArray *outputPadding, 
                                   const int64_t groups, aclTensor *output)
 {
-    vector<int64_t> caseInfo2d;
-    Conv3DTransPoseV2Prarams params = {input, weight, output, stride, padding, dilation, outputPadding, static_cast<int>(groups)};
-    ConstructCaseInfo(params, caseInfo2d);
-    return IsConv2DTransposeV2WhiteListCase(caseInfo2d, CONV2D_TRANSPOSE_V2_WHITE_LIST) && bias == nullptr;
+    SocVersion soc = GetCurrentPlatformInfo().GetSocVersion();
+    if (soc == SocVersion::ASCEND910_95) {
+      return true;
+    }
+
+    if (soc == SocVersion::ASCEND910B || soc == SocVersion::ASCEND910_93) {
+        vector<int64_t> caseInfo2d;
+        Conv3DTransPoseV2Prarams params = {input, weight, output, stride, padding, dilation, outputPadding, static_cast<int>(groups)};
+        ConstructCaseInfo(params, caseInfo2d);
+        return IsConv2DTransposeV2WhiteListCase(caseInfo2d, CONV2D_TRANSPOSE_V2_WHITE_LIST) && bias == nullptr;
+    }
+
+    return false;
 }
 
 static aclIntArray* ConstructNewPad(const aclIntArray *padding, aclOpExecutor *executor)
@@ -1003,6 +1022,9 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
     }
 
     FVector<int64_t> newPad{(*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1], (*padding)[2], (*padding)[2]};
+    if (padding->Size() == PAD_DIM_6) {
+        newPad = {(*padding)[0], (*padding)[1], (*padding)[2], (*padding)[3], (*padding)[4], (*padding)[5]};
+    }
 
     auto pad5 = executor->AllocIntArray(newPad.data(), PAD_DIM_6);
     auto weightShape = weight->GetViewShape();

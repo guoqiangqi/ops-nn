@@ -138,6 +138,7 @@ const aclTensor *ConvTranspose3d6HdF8e4m3fn(const aclTensor *input, const aclTen
                                         aclOpExecutor *executor);
 
 bool IsSupportConv3DToConv3DV2();
+bool IsSupportConv1DTransposeTo3D();
 bool IsSupportConv2DTransposeTo3D(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                   const aclIntArray *stride, const aclIntArray *padding,
                                   const aclIntArray *dilation, const aclIntArray *outputPadding, 
