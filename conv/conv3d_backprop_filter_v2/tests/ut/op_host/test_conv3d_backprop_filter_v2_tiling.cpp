@@ -220,7 +220,7 @@ static Conv3DBpFilterV2TilingTestParam milan_binary_params[] = {
      {1, 156, 2, 184, 193}, {1, 2, 10, 184, 193, 16}, {92, 156, 1, 1, 45}, {450, 6, 16, 16}, {1, 92, 2, 184, 75}, {1, 2, 6, 184, 75, 16},
      ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::DT_BF16,
      {1, 1, 1, 1, 2}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 0,
-     true, true, 20, 0, "2 0 1 1 10 1 1 524288 1 156 92 10 6 2 184 75 2 184 193 1 1 45 1 1 1 2 0 0 0 0 0 0 1 1 1 16 2 2 1 1 1 96 48 240 16 16 16 1 1 29 29 1 123520 0 1 1 96 19 1 0 160 0 0 0 0 0 0 0 "},
+     true, true, 20, 0, "2 0 1 1 10 1 1 524288 1 156 92 10 6 2 184 75 2 184 193 1 1 45 1 1 1 2 0 0 0 0 0 0 1 1 1 16 2 2 1 1 1 96 48 240 16 16 16 1 1 29 29 1 61760 0 1 1 96 19 1 0 160 0 0 0 0 0 0 0 "},
 
     {"opensora_stdit_01_fp32", "Ascend910B2", "Ascend910B", R"({"_pattern": "Conv3d_backprop_filter", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "tiling_type": "binary", "max_core_num": 24, "binary_mode": 1})",
      {1, 4, 1, 32, 32}, {1, 1, 1, 32, 32, 16}, {1152, 4, 1, 2, 2}, {4, 72, 16, 16}, {1, 1152, 1, 16, 16}, {1, 1, 72, 16, 16, 16},
@@ -250,7 +250,7 @@ static Conv3DBpFilterV2TilingTestParam milan_binary_params[] = {
     {1, 512, 7, 32, 32}, {1, 7, 64, 32, 32, 8}, {8, 512, 3, 3, 3}, {1728, 1, 16, 8}, {1, 8, 5, 32, 32}, {1, 5, 1, 32, 32, 8},
     ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::DT_FLOAT,
     {1, 1, 1, 1, 1}, {0, 0, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, 1, "NCDHW", "SAME", 0,
-    true, true, 24, 0, "1 0 1 1 8 3 1 524288 1 512 8 64 2 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 1 1 1 8 2 2 2 1 1 16 16 512 16 8 16 1 1 8 8 1 18432 0 1 1 16 4 5 0 512 0 0 0 0 0 0 0 "},
+    true, true, 24, 0, "1 0 1 1 8 3 1 524288 1 512 8 64 2 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 1 1 1 8 2 2 2 1 1 16 16 512 16 8 16 1 1 8 8 1 15360 0 1 1 16 4 5 0 512 0 0 0 0 0 0 0 "},
 
     {"c256_detpthwise", "Ascend910B3", "Ascend910B", R"({"_pattern": "Conv3d_backprop_filter", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "tiling_type": "binary", "max_core_num": 20, "binary_mode": 1})",
     {1, 256, 11, 64, 64}, {1, 11, 16, 64, 64, 16}, {256, 1, 3, 3, 3}, {432, 1, 16, 16}, {1, 256, 9, 64, 64}, {1, 9, 16, 64, 64, 16},
@@ -347,6 +347,12 @@ static Conv3DBpFilterV2TilingTestParam milan_binary_params[] = {
      ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::DT_BF16,
      {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 255, 255}, 1, "NCDHW", "VALID", 0,
      true, false, 24, 0, ""},
+
+    {"conv3d_dilation_kernel1_test", "Ascend910B2", "Ascend910B", R"({"_pattern": "Conv3d_backprop_filter", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "tiling_type": "binary", "max_core_num": 24, "binary_mode": 1})",
+     {1, 32, 32, 32, 32}, {1, 32, 2, 32, 32, 16}, {16, 32, 1, 1, 1}, {8, 2, 16, 16}, {1, 16, 32, 32, 32}, {1, 32, 2, 32, 32, 16},
+     ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::FORMAT_NCDHW, ge::FORMAT_FRACTAL_Z_3D, ge::FORMAT_NCDHW, ge::FORMAT_NDC1HWC0, ge::DT_BF16,
+     {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 2, 2, 2}, 1, "NCDHW", "SAME", 0,
+     true, true, 24, 1, "8 0 1 1 3 1 1 524288 1 32 16 2 1 32 32 32 32 32 32 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 512 32 16 16 16 1 1 2 2 0 32768 0 1 1 16 32 4 0 32 0 1 24 16 32 1024 0 "},
 };
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam *params, size_t testcase_num, size_t thread_idx,

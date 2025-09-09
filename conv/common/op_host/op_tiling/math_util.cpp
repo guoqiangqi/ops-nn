@@ -52,6 +52,24 @@ void MathUtil::GetFactors(std::vector<int32_t> &factor_list, int64_t src_num, in
   }
 }
 
+int64_t MathUtil::Lcm(int64_t param1, int64_t param2) {
+  int64_t pram1_lcm = param1;
+  int64_t pram2_lcm = param2;
+  int64_t temp = pram1_lcm * pram2_lcm;
+  int64_t param1_temp = pram1_lcm;
+  while (pram1_lcm % pram2_lcm != 0) {
+    param1_temp = pram1_lcm;
+    pram1_lcm = pram2_lcm;
+    pram2_lcm = param1_temp % pram2_lcm;
+  }
+  return temp / pram2_lcm;
+}
+
+int64_t MathUtil::Lcm(int32_t param1, int32_t param2)
+{
+  return MathUtil::Lcm(static_cast<int64_t>(param1), static_cast<int64_t>(param2));
+}
+
 }  // namespace Conv
 }  // namespace NN
 }  // namespace Ops

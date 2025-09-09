@@ -19,6 +19,7 @@
  * \brief
  */
 #include "conv3d_backprop_filter_v2_base_tiling.h"
+#include "conv_backprop_filter_context_utils.h"
 #include "../conv3d_backprop_filter_v2_tiling.h"
 
 #include <map>
@@ -126,9 +127,14 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::DoOpTiling()
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
-    dtypeByte_ = runInfo_.a_dtype_bytes;
+
+    if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
+        OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
+        return ge::GRAPH_FAILED;
+    }
     aDtype_ = runInfo_.a_dtype;
-    coreNum_ = runInfo_.core_num;
+    dtypeByte_ = runInfo_.a_dtype_bytes;
+    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
 
     OP_TILING_CHECK(context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW,
         CUBE_INNER_ERR_REPORT(opName_, "Group, FP32, deterministic computing scenarios and 5D format scenarios are mutually exclusive"),
@@ -382,7 +388,7 @@ void Conv3DBackpropFilterV2Tiling::InitCalTilingValue(TilingValueDw& tilingParam
     }
 
     tilingParams.iterateOrder = 1;
-    tilingParams.bl1Bound = runInfo_.bl1_bound;
+    tilingParams.bl1Bound = CalBL1Bound(tilingParams);
 }
 
 void Conv3DBackpropFilterV2Tiling::CalCoreDimTiling(TilingValueDw& tilingParams, bool& enableTbeBlock)
@@ -400,7 +406,7 @@ void Conv3DBackpropFilterV2Tiling::CalCoreDimTiling(TilingValueDw& tilingParams,
 uint32_t Conv3DBackpropFilterV2Tiling::CalCin(const uint32_t& nL1Size)
 {
     uint32_t kernelHW = runInfo_.kh * runInfo_.kw;
-    uint32_t bL1N = Ops::Base::CeilDiv(nL1Size, static_cast<uint32_t>(BLOCK_CUBE));
+    uint32_t bL1N = Ops::Base::CeilDiv(nL1Size, static_cast<uint32_t>(tilingData_.dwTiling.get_channelSize()));
     uint32_t ci = Ops::Base::CeilDiv(bL1N, kernelHW);
     uint32_t extendLine = 0;
     if (kernelHW > bL1N) {
@@ -408,13 +414,15 @@ uint32_t Conv3DBackpropFilterV2Tiling::CalCin(const uint32_t& nL1Size)
             extendLine = 1;
         }
     } else {
-        if (2 * bL1N % kernelHW == 0) { // 2: 尾块0.5
+        if (bL1N % kernelHW == 0) {
+            extendLine = 0;
+        } else if (2 * bL1N % kernelHW == 0) { // 2: 尾块0.5
             extendLine = 1;
         } else {
             extendLine = ROW_NUM;
         }
     }
-    return (ci + extendLine) * BLOCK_CUBE;
+    return (ci + extendLine) * tilingData_.dwTiling.get_channelSize();
 }
 
 int64_t Conv3DBackpropFilterV2Tiling::CalBL1Bound(TilingValueDw &tilingParams)
@@ -423,7 +431,7 @@ int64_t Conv3DBackpropFilterV2Tiling::CalBL1Bound(TilingValueDw &tilingParams)
     int32_t hoCal = CalcHo(kBL1Size, runInfo_.wo, opName_);
     int32_t kernelHDilation = (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
     int32_t hiCal = CalcHi(hoCal, runInfo_.stride_h, kernelHDilation, runInfo_.hi);
-    int32_t ci = CalCin(tilingParams.baseN);
+    int32_t ci = CalCin(tilingParams.baseN * tilingParams.stepN);
     return static_cast<int64_t>(hiCal) * runInfo_.wi * ci;
 }
 
@@ -573,8 +581,8 @@ void Conv3DBackpropFilterV2Tiling::InitTilingValue(TilingValueDw& tilingParams)
             Ops::Base::CeilDiv(runInfo_.cout1_g * c0, tilingParams.singleCoreCout);
     tilingParams.singleCoreHo = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.ho), tbeTiling_.k_dim);
     // core alloc
-    tilingParams.batchDim = Ops::Base::CeilDiv(static_cast<int64_t>(runInfo_.batch) * runInfo_.dout,
-                                         static_cast<int64_t>(runInfo_.batch_dout_single_core));
+    int64_t batch_dout_single_core = Ops::Base::CeilDiv(runInfo_.batch, tbeTiling_.batch_dim) * (runInfo_.dout / tbeTiling_.d_dim);
+    tilingParams.batchDim = Ops::Base::CeilDiv(static_cast<int64_t>(runInfo_.batch) * runInfo_.dout, batch_dout_single_core);
     tilingParams.groupDim = tbeTiling_.group_dim;
     tilingParams.kDim = Ops::Base::CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
     InitCalTilingValue(tilingParams);

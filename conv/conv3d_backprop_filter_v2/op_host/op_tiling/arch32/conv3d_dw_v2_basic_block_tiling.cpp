@@ -71,9 +71,15 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
+
+    if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
+        OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
+        return ge::GRAPH_FAILED;
+    }
+
     dtypeByte_ = runInfo_.a_dtype_bytes;
     aDtype_ = runInfo_.a_dtype;
-    coreNum_ = runInfo_.core_num;
+    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
 
     TConv3DDwTiling &dwt = tilingData_.dwTiling;
     SetShapeTiling(dwt);
