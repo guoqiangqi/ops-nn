@@ -86,7 +86,7 @@ static bool GetNCDHWShape(const T &origin_shape, int64_t *ncdhw_shape, ge::Forma
         ncdhw_shape[idx++] = origin_shape[2];  // 2: W
         return true;
     } else {
-        OP_LOGE("Conv3DBackpropFilterV2", "this foramt %s is not supported.", ge::TypeUtils::FormatToSerialString(origin_format));
+        OP_LOGE("Conv3DBackpropFilterV2", "this foramt %s is not supported.", ge::TypeUtils::FormatToSerialString(origin_format).c_str());
         return false;
     }
 }
