@@ -129,6 +129,8 @@ function(pack_built_in)
         DESTINATION ops_nn/bin
     )
 
+    include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB.cmake)
+
     # ============= CPack =============
     set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")

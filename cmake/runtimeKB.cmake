@@ -1,0 +1,24 @@
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+#### CPACK runtime kb to package run #####
+
+set(OPS_RTKB_DIR ops_nn/built-in/data/op)
+set(RTKB_FILE_ALL)
+foreach(OP_RTKB_CATEGORY ${OP_CATEGORY_LIST})
+    if (IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${OP_RTKB_CATEGORY})
+        file(GLOB_RECURSE RTKB_FILE ${CMAKE_CURRENT_SOURCE_DIR}/${OP_RTKB_CATEGORY}/*/op_host/config/ascend910b/*_runtime_kb.json)
+        list(APPEND RTKB_FILE_ALL ${RTKB_FILE})
+    endif()
+endforeach()
+
+install(FILES ${RTKB_FILE_ALL}
+    DESTINATION ${OPS_RTKB_DIR}/ascend910b/unified_bank
+    OPTIONAL   
+) 

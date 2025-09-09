@@ -16,6 +16,10 @@
         <file value="ascend910b" entity="true"/>
     </file_info>
 
+    <file_info value="rtkb" copy_type="source" src_path="rtkb" dst_path="built-in/data/op/ascend910b" chip="Ascend910B" install_path="ops_nn/built-in/data/op/ascend910b">
+        <file value="unified_bank" entity="true"/>
+    </file_info>
+
     <dir_info value="Opp910BKernel" install_type="all">
         <path value="ops_nn/built-in/op_impl/ai_core/tbe/config" install_mod="750"/>
         <path value="ops_nn/built-in/op_impl/ai_core/tbe/config/ascend910b" install_mod="750"/>
@@ -26,5 +30,8 @@
         <path value="ops_nn/built-in/op_impl/ai_core/tbe/kernel/ascend910b" install_mod="750"/>
         <path value="ops_nn/built-in/op_impl/ai_core/tbe/kernel/config" install_mod="750"/>
         <path value="ops_nn/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b" install_mod="750"/>
+        <path value="ops_nn/built-in/data" install_mod="750"/>
+        <path value="ops_nn/built-in/data/op" install_mod="750"/>
+        <path value="ops_nn/built-in/data/op/ascend910b" install_mod="750"/>
     </dir_info>
 </block>
