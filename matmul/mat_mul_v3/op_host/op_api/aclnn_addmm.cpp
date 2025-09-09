@@ -421,6 +421,7 @@ aclnnStatus aclnnAddmmGetWorkspaceSize(
 
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
     auto ret = CheckParams(addmmTensor, cubeMathType);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

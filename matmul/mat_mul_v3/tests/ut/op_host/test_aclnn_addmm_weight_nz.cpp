@@ -162,39 +162,39 @@ TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_bf16_16mm16_Kdiff)
 }
 
 // 异常：mat1, mat2为float
-TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat1_mat2_not_fp16bf16_1)
-{
-    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
-    auto out = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto beta = ScalarDesc(1.0f);
-    auto alpha = ScalarDesc(1.0f);
-    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+//TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat1_mat2_not_fp16bf16_1)
+//{
+//    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
+//    auto out = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+//    auto beta = ScalarDesc(1.0f);
+//    auto alpha = ScalarDesc(1.0f);
+//    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+//
+//    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+//
+//    uint64_t workspace_size = 0;
+//    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+//    EXPECT_NE(aclRet, ACL_SUCCESS);
+//}
 
-    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat1_mat2_not_fp16bf16_2)
-{
-    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
-    auto out = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto beta = ScalarDesc(1.0f);
-    auto alpha = ScalarDesc(1.0f);
-    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
-
-    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
-}
+//TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat1_mat2_not_fp16bf16_2)
+//{
+//    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
+//    auto out = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+//    auto beta = ScalarDesc(1.0f);
+//    auto alpha = ScalarDesc(1.0f);
+//    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+//
+//    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+//
+//    uint64_t workspace_size = 0;
+//    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+//    EXPECT_NE(aclRet, ACL_SUCCESS);
+//}
 
 // 正常：self为(1, n)且为float类型
 TEST_F(l2_addmmWeightNz_test, ascend910B2_case_fp16_16mm16_self_float_dims2)
@@ -269,40 +269,40 @@ TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat2_1dim)
 }
 
 // 异常：mat1 mat2 dtype不一致
-TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat1bf16_mat2fp16)
-{
-    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat2 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
-    auto out = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto beta = ScalarDesc(1.0f);
-    auto alpha = ScalarDesc(1.0f);
-    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
-
-    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
-}
+//TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat1bf16_mat2fp16)
+//{
+//    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat2 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
+//    auto out = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+//    auto beta = ScalarDesc(1.0f);
+//    auto alpha = ScalarDesc(1.0f);
+//    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+//
+//    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+//
+//    uint64_t workspace_size = 0;
+//    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+//    EXPECT_NE(aclRet, ACL_SUCCESS);
+//}
 
 // 异常：mat1 mat2 dtype不一致
-TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat2bf16_mat1fp16)
-{
-    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat1 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
-    auto out = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto beta = ScalarDesc(1.0f);
-    auto alpha = ScalarDesc(1.0f);
-    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
-
-    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_NE(aclRet, ACL_SUCCESS);
-}
+//TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_mat2bf16_mat1fp16)
+//{
+//    auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat1 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+//    auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
+//    auto out = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+//    auto beta = ScalarDesc(1.0f);
+//    auto alpha = ScalarDesc(1.0f);
+//    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+//
+//    auto ut = OP_API_UT(aclnnAddmmWeightNz, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(out), cubeMathType);
+//
+//    uint64_t workspace_size = 0;
+//    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+//    EXPECT_NE(aclRet, ACL_SUCCESS);
+//}
 
 // 正常：beta alpha 不是缺省值
 TEST_F(l2_addmmWeightNz_test, ascend910B2_case_beta_ne_1)

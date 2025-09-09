@@ -91,6 +91,13 @@ function(add_opapi_modules)
     else()
       add_library(${OPHOST_NAME}_opapi_obj OBJECT)
     endif()
+
+    if(ENABLE_TEST)
+      set(opapi_ut_depends_inc ${UT_PATH}/op_api/depends)
+    endif()
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE
+            ${opapi_ut_depends_inc}
+            ${OPAPI_INCLUDE})
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${OPAPI_INCLUDE})
     target_compile_options(${OPHOST_NAME}_opapi_obj PRIVATE -Dgoogle=ascend_private -DACLNN_LOG_FMT_CHECK)
     target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE LOG_CPP)

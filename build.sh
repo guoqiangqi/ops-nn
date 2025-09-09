@@ -134,6 +134,9 @@ set_ut_mode() {
   if [[ "$UT_TEST_ALL" == "TRUE" ]] || [[ "$OP_HOST_UT" == "TRUE" ]]; then
     UT_TARGES+=("${REPOSITORY_NAME}_op_host_ut")
   fi
+  if [[ "$UT_TEST_ALL" == "TRUE" ]] || [[ "$OP_API_UT" == "TRUE" ]]; then
+    UT_TARGES+=("${REPOSITORY_NAME}_op_api_ut")
+  fi
 }
 
 checkopts() {
@@ -208,7 +211,7 @@ checkopts() {
         aicpu) AICPU_ONLY=TRUE ;;
         opkernel) ENABLE_BINARY=TRUE ;;
         package)
-          ENABLE_PACKAGE=TRUE 
+          ENABLE_PACKAGE=TRUE
           ENABLE_BINARY=TRUE
           ;;
         disable_asan) ENABLE_ASAN=FALSE ;;

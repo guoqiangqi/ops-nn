@@ -82,27 +82,108 @@ function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
     )
 endfunction()
 
+function(add_opapi_ut_modules OP_API_MODULE_NAME)
+    ## find HI_PYTHON_INC
+    find_package(Python3 COMPONENTS Interpreter)
+    set(HI_PYTHON ${Python3_EXECUTABLE})
+    message(STATUS "HI_PYTHON = ${Python3_EXECUTABLE}")
+
+    macro(get_python)
+        execute_process(COMMAND ${HI_PYTHON} -c "import sys; print(sys.executable)"
+                RESULT_VARIABLE result
+                OUTPUT_VARIABLE _TEMP_PYTHON_PATH
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if (result)
+            set(FATAL_ERROR "Please install python3 software first.")
+        endif()
+
+        execute_process(COMMAND ${HI_PYTHON} -c "import sysconfig; print(sysconfig.get_config_var('INCLUDEPY'))"
+                RESULT_VARIABLE result
+                OUTPUT_VARIABLE HI_PYTHON_INC_TEMP
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if (result)
+            set(HI_PYTHON_INC_TEMP "unknown")
+        endif()
+
+        execute_process(COMMAND ${HI_PYTHON} -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))"
+                RESULT_VARIABLE result
+                OUTPUT_VARIABLE HI_PYTHON_LIBDIR
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if (result)
+            set(HI_PYTHON_LIBDIR ".")
+        endif()
+
+        execute_process(COMMAND ${HI_PYTHON} -c "import sysconfig; print(sysconfig.get_config_var('BLDLIBRARY'))"
+                RESULT_VARIABLE result
+                OUTPUT_VARIABLE HI_PYTHON_LIB_TEMP
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if (result)
+            set(HI_PYTHON_LIB_TEMP "")
+        endif()
+        if(${HI_PYTHON_LIB_TEMP} MATCHES "^lib.*\\.a$")
+            set(HI_PYTHON_LIB_TEMP "${HI_PYTHON_LIBDIR}/${HI_PYTHON_LIB_TEMP}")
+        else()
+            STRING(REPLACE "-L." "-L${HI_PYTHON_LIBDIR}" HI_PYTHON_LIB_TEMP ${HI_PYTHON_LIB_TEMP})
+        endif()
+    endmacro(get_python)
+    get_python()
+    message(STATUS "HI_PYTHON_INC_TEMP = ${HI_PYTHON_INC_TEMP}")
+    message(STATUS "HI_PYTHON_LIB_TEMP = ${HI_PYTHON_LIB_TEMP}")
+    set(HI_PYTHON_INC ${HI_PYTHON_INC_TEMP} PARENT_SCOPE)
+    set(HI_PYTHON_LIB ${HI_PYTHON_LIB_TEMP} PARENT_SCOPE)
+
+    ## add opapi ut L2 obj
+    set(OP_API_UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/op_api/framework/op_api_ut_common/inc)
+    add_library(${OP_API_MODULE_NAME}_cases_obj OBJECT)
+    target_include_directories(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/op_api/depends
+            ${JSON_INCLUDE}
+            ${OPS_NN_COMMON_INC}
+            ${HI_PYTHON_INC_TEMP}
+            ${OP_API_UT_COMMON_INC}
+            ${ASCEND_DIR}/include
+            ${ASCEND_DIR}/include/aclnn
+            ${ASCEND_DIR}/include/aclnnop
+            )
+    set_source_files_properties(${ASCEND_DIR}/include/aclnn/opdev/make_op_executor.h PROPERTIES HEAD_FILE_ONLY TRUE)
+    target_link_libraries(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+            $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+            gtest
+            )
+endfunction()
+
+function(add_modules_llt_sources)
+    add_modules_ut_sources(${ARGN})
+endfunction()
+
 function(add_modules_ut_sources)
     set(options OPTION_RESERVED)
     set(oneValueArgs HOSTNAME MODE DIR)
     set(multiValueArgs MULIT_RESERVED)
 
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-    message(STATUS "=== Debug<add_modules_llt_sources>: ${MODULE_HOSTNAME} ${MODULE_MODE} ${MODULE_DIR}")
+    message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME} ${MODULE_MODE} ${MODULE_DIR}")
 
     if (TARGET ${MODULE_HOSTNAME}_cases_obj)
         string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
         if(${TILING_FOUND_INDEX} GREATER_EQUAL 0)
             file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp)
             target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
-            message(STATUS "=== Debug<add_modules_llt_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
         endif()
 
         string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
         if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0)
             file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
             target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
-            message(STATUS "=== Debug<add_modules_llt_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
+        endif()
+
+        string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
+        if(${OPAPI_FOUND_INDEX} GREATER_EQUAL 0)
+            file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp)
+            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
         endif()
     endif ()
 endfunction()

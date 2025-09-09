@@ -92,7 +92,7 @@ function(gen_opapi_symbol)
     )
 
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-    add_dependencies(${OPAPI_NAME} opapi)
+    target_link_directories(${OPAPI_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
   endif()
 
   target_link_libraries(
@@ -112,7 +112,7 @@ function(gen_cust_opapi_symbol)
   npu_op_library(cust_opapi ACLNN)
 
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-    add_dependencies(cust_opapi opapi)
+    target_link_directories(cust_opapi PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
   endif()
 
   target_sources(
