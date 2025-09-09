@@ -40,30 +40,41 @@
 
 - **参数说明：**
 
-  - x（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`x`，需要做量化的输入。维数仅支持1到8维。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。如果dstType为3，shape的最后一维需要能被8整除；如果dstType为29，shape的最后一维需要能被2整除。
+  - x（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`x`，需要做量化的输入。维数仅支持1到8维。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND和NZ。ND场景下，如果dstType为3，shape的最后一维需要能被8整除；如果dstType为29，shape的最后一维需要能被2整除。NZ场景下，shape只支持3维，shape的最后一维需要能被8整除。
+   - ND场景下支持的数据类型：
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
+    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
+   - NZ场景下支持的数据类型：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32。
+  - scale（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`scale`，量化中的scale值。scale支持1维张量或多维张量，shape与输入x和属性axis有关（当scale的shape为1维张量时，scale的第0维需要等于x的第axis维或等于1；当scale的shape为多维张量时，scale的维数需要和x保持一致，scale的第axis维需要等于x的第axis维或等于1，且scale其他维度为1）。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND和NZ。如果x的dtype不是FLOAT32，dtype需要和x的dtype一致。当x为NZ输入时，值为1。scale的数据类型和x保持一致。
+   - ND场景下支持的数据类型：
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
-  - scale（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`scale`，量化中的scale值。scale支持1维张量或多维张量，shape与输入x和属性axis有关（当scale的shape为1维张量时，scale的第0维需要等于x的第axis维或等于1；当scale的shape为多维张量时，scale的维数需要和x保持一致，scale的第axis维需要等于x的第axis维或等于1，且scale其他维度为1）。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。如果x的dtype不是FLOAT32，dtype需要和x的dtype一致。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
-  - offset（aclTensor*，计算输入）：可选参数，Device侧的aclTensor，对应公式中的`offset`，反向量化中的offset值。数据类型和shape需要与scale保持一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+   - NZ场景下支持的数据类型：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32。
+  - offset（aclTensor*，计算输入）：可选参数，Device侧的aclTensor，对应公式中的`offset`，反向量化中的offset值。数据类型和shape需要与scale保持一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。NZ场景下值为空，offset的数据类型和x保持一致。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
   - sqrtMode（bool，计算输入）：host侧的bool，对应公式中的`sqrtMode`，指定scale参与计算的逻辑，数据类型支持：BOOL。当取值为true时，公式为y = round((x * scale * scale) + offset)；当取值为false时，公式为y = round((x * scale) + offset)。
   - roundMode（char\*，计算输入）：host侧的string，指定cast到int8输出的转换方式。
+   - ND场景下：
     - <term>昇腾910_95 AI处理器</term>：dstType表示FLOAT8_E5M2或FLOAT8_E4M3FN时，只支持round。dstType表示HIFLOAT8时，支持round和hybrid。dstType表示其他类型时，支持round，ceil，trunc和floor。
     - <term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持取值round，ceil，trunc，floor。
+   - NZ场景下：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持取值round。 
   - dstType（int32_t，计算输入）：host侧的int32_t，指定输出的数据类型，该属性数据类型支持：int。
+   - ND场景下：
     - <term>昇腾910_95 AI处理器</term>：支持取值2，3，29，34，35，36，分别表示INT8、INT32、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持取值2，3，29，分别表示INT8、INT32、INT4。
     - <term>Atlas 推理系列产品</term>：支持取值2，表示INT8。
-  - axis（int32_t，计算输入）：host侧的int32_t，指定scale和offset对应x的维度，该属性数据类型支持：int。
+    - NZ场景下：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持取值3，表示INT32。
+  - axis（int32_t，计算输入）：host侧的int32_t，指定scale和offset对应x的维度，该属性数据类型支持：int。NZ场景下值为-1。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：支持指定x的最后两个维度（假设输入x维度是xDimNum，axis取值范围是[-2，-1]或[xDimNum-2，xDimNum-1]）。
     - <term>Atlas 推理系列产品</term>：只支持指定x的最后一个维度（假设输入x维度是xDimNum，axis取值是-1或xDimNum-1）。
-  - y（aclTensor\*，计算输出）：Device侧的aclTensor。对应公式中的`y`，类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致；其他类型时，shape与x一致。支持空Tensor，支持[非连续的Tensor](common/非连续的Tensor.md)。[数据格式](common/数据格式.md)支持ND。
+  - y（aclTensor\*，计算输出）：Device侧的aclTensor。对应公式中的`y`，类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致；其他类型时，shape与x一致。支持空Tensor，支持[非连续的Tensor](common/非连续的Tensor.md)。[数据格式](common/数据格式.md)支持ND和NZ。
+   - ND场景下支持的数据类型：
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8，INT32，INT4。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持INT8，INT32，INT4，HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
     - <term>Atlas 推理系列产品</term>：数据类型支持INT8。
+   - ND场景下支持的数据类型：
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32。 
   - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
 
