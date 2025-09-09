@@ -34,6 +34,8 @@
 #include "level0/padv3.h"
 #include "level0/sort.h"
 #include "level0/pooling.h"
+#include "level0/dilation.h"
+#include "level0/zero_op.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
 #include "level0/adaptive_avg_pool2d_assist_matrix.h"
@@ -222,6 +224,15 @@ const aclTensor* ReduceMean(const aclTensor* /*self*/, const aclIntArray* /*dim*
 }
 const aclTensor* ReduceMean(
     const aclTensor* /*self*/, const aclIntArray* /*dim*/, bool /*keepDim*/, bool /*noopWithEmptyAxes*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor *ZerosLike(const aclTensor* /*self*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+const aclTensor *Dilation(const aclTensor* /*x*/, const aclIntArray* /*dilations*/, const aclIntArray* /*pads*/,
+                          float /*paddingValue*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }

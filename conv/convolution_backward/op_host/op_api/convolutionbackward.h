@@ -17,7 +17,6 @@
 #define OP_API_OP_API_COMMON_INC_LEVEL0_OP_CONVOLUTIONBACKWARD_OP_H_
 
 #include "opdev/op_executor.h"
-#include "conv2d_backprop_input_util.h"
 namespace l0op {
 const int CONV1DINPUTDIM = 3;
 const int CONV2DINPUTDIM = 4;
@@ -31,6 +30,24 @@ struct ConvBackpropParams {
   const aclIntArray *padding;
   const aclIntArray *dilation;
   int groups;
+};
+
+struct ConvolutionBackwardInputTensor {
+  const aclTensor *gradOutput;
+  const aclTensor *input;
+  const aclTensor *weight;
+};
+
+struct ConvolutionBackwardParams {
+  const aclIntArray *biasSizes;
+  const aclIntArray *stride;
+  const aclIntArray *padding;
+  const aclIntArray *dilation;
+  const bool transposed;
+  const aclIntArray *outputPadding;
+  const int64_t groups;
+  const aclBoolArray *outputMask;
+  const int8_t cubeMathType;
 };
 
 // Conv2dBackpropInput
