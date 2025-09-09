@@ -1,0 +1,83 @@
+# BatchMatMulV3
+
+
+##  产品支持情况
+
+| 产品 | 是否支持 |
+| ---- | :----:|
+|昇腾910_95 AI处理器|√|
+|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
+|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+|Atlas 200I/500 A2推理产品|×|
+|Atlas 推理系列产品|√|
+|Atlas 训练系列产品|√|
+|Atlas 200/300/500 推理产品|×|
+
+## 功能说明
+
+- 算子功能：完成带batch的矩阵乘计算。
+- 计算公式：
+
+  $$
+  C=op(A) \times op(B) + bias
+  $$
+其中，$op(A)$，$op(B)$ 输入维度支持2~6维，最后两维做矩阵乘计算。例如，$op(A)$，$op(B)$ 输入维度分别为$(B, M, K)$，$(B, K, N)$ 时，$op(C)$ 维度为 $(B, M, K)$。$bias$ 是维度为$(B, 1, N)$的向量。
+
+## 算子规格
+
+<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 170px">
+  <col style="width: 310px">
+  <col style="width: 212px">
+  <col style="width: 100px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>a</td>
+      <td>输入</td>
+      <td>矩阵乘运算中的左矩阵。</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
+      <td>ND, FRACTAL_NZ</td>
+    </tr>
+    <tr>
+      <td>b</td>
+      <td>输入</td>
+      <td>矩阵乘运算中的右矩阵。</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
+      <td>ND, FRACTAL_NZ</td>
+    </tr>
+    <tr>
+      <td>bias</td>
+      <td>输入</td>
+      <td>矩阵乘运算后累加的偏置，对应公式中的bias。</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>c</td>
+      <td>输出</td>
+      <td>通用矩阵乘运算的计算结果。</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
+      <td>ND</td>
+    </tr>
+  </tbody></table>
+
+## 约束说明
+
+- 是否支持空tensor：不支持。
+- 是否支持非连续tensor：不支持。
+
+## 调用说明
+
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| aclnn接口  | [test_aclnn_batchmatmul](examples/test_aclnn_batchmatmul.cpp) | 通过<br> - [aclnnAddbmm&aclnnInplaceAddbmm](docs/aclnnAddbmm&aclnnInplaceAddbmm.md)<br> - [aclnnBaddbmm&aclnnInplaceBaddbmm](docs/aclnnBaddbmm&aclnnInplaceBaddbmm.md)<br> - [aclnnBatchMatMul](docs/aclnnBatchMatMul.md)<br>等方式调用BatchMatMulV3算子。 |
