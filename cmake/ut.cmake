@@ -12,7 +12,9 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
 
     # set variables
     set(UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/common)
-
+    set(UT_CONV3DV2_TILING_INC ${CMAKE_CURRENT_SOURCE_DIR}/common/stub/op_tiling
+                               ${CMAKE_CURRENT_SOURCE_DIR}
+                               ${CMAKE_CURRENT_SOURCE_DIR}/common/include)
     # add op tiling ut common obj
     add_library(${OP_TILING_MODULE_NAME}_common_obj OBJECT)
     add_dependencies(${OP_TILING_MODULE_NAME}_common_obj json)
@@ -22,6 +24,7 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
     add_dependencies(${OP_TILING_MODULE_NAME}_cases_obj json)
     target_include_directories(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
         ${UT_COMMON_INC}
+        ${UT_CONV3DV2_TILING_INC}
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}

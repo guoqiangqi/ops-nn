@@ -1,15 +1,21 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include <vector>
 #include "gtest/gtest.h"
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
+#include "ut_op_common.h"
 #include "kernel_run_context_facker.h"
-#include "error_util.h"
-#include "common/utils/ut_op_common.h"
+#include "log/log.h"
+
 
 const char* const DEFAULT_ATTR_VAL = "";
-
 class Conv3DV2RuntimeDynInferShape : public testing::Test {};
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dDynFmapC)
@@ -890,8 +896,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange0ToN)
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToN)
@@ -932,8 +938,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToN)
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1To1)
@@ -974,8 +980,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1To1)
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeNToN)
@@ -1016,8 +1022,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeNToN)
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToNWeightStc)
@@ -1058,8 +1064,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToNWeig
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToNFmapStc)
@@ -1100,8 +1106,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToNFmap
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangePadSame)
@@ -1142,8 +1148,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangePadSame)
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangePadSameLower)
@@ -1184,8 +1190,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangePadSameL
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangePadSameUpper)
@@ -1226,8 +1232,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangePadSameU
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeValid)
@@ -1268,8 +1274,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeValid)
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeInvalidStride)
@@ -1390,8 +1396,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeFmapNDyn
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeFmapNCDyn)
@@ -1432,8 +1438,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeFmapNCDy
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeFmapNCDDyn)
@@ -1474,8 +1480,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeFmapNCDD
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeFmapNCDHDyn)
@@ -1516,8 +1522,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeFmapNCDH
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightWDyn)
@@ -1558,8 +1564,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightWD
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightHWDyn)
@@ -1600,8 +1606,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightHW
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightDHWDyn)
@@ -1642,8 +1648,8 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightDH
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightCDHWDyn)
@@ -1684,6 +1690,6 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightCD
                             .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), ops::ToString(yShapeMin));
-    ASSERT_EQ(ops::ToString(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), ops::ToString(yShapeMax));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMin()), Ops::Base::ToString(yShapeMin));
+    ASSERT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)->GetMax()), Ops::Base::ToString(yShapeMax));
 }

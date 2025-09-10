@@ -1,11 +1,18 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include <vector>
 #include "gtest/gtest.h"
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
-#include "error_util.h"
+#include "ut_op_common.h"
+#include "log/log.h"
 
 const char* const DEFAULT_ATTR_VAL = "";
 
@@ -289,7 +296,7 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_N_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[0, 16, 2, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[0, 16, 2, 16, 16]");
 }
 
 TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Cin_Zero)
@@ -353,7 +360,7 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Din_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 0, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[2, 16, 0, 16, 16]");
 }
 
 TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Hin_Zero)
@@ -386,7 +393,7 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Hin_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 2, 0, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[2, 16, 2, 0, 16]");
 }
 
 TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Win_Zero)
@@ -419,7 +426,7 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Win_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 2, 16, 0]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[2, 16, 2, 16, 0]");
 }
 
 TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Cout_Zero)
@@ -452,7 +459,7 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Cout_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 0, 2, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[2, 0, 2, 16, 16]");
 }
 
 TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Cin_Zero)
@@ -1075,7 +1082,7 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_N_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[0, 2, 16, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[0, 2, 16, 16, 16]");
 }
 
 TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_Cin_Zero)
@@ -1139,5 +1146,5 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_Din_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 0, 16, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[2, 0, 16, 16, 16]");
 }
