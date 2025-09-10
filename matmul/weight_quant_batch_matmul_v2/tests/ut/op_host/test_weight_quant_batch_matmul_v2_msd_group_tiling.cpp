@@ -21,20 +21,21 @@
 #include <thread>
 #include <vector>
 
-#include "op_log.h"
+#include "log/log.h"
 
-#include "tiling_base/tiling_templates_registry.h"
+#include "platform/platform_infos_def.h"
+#include "register/op_impl_registry_base.h"
+#include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
-#include "weight_quant_batch_matmul_v2_tiling_custom.h"
-#include "../../../../../built-in/tests/ut/op_tiling_test/common_unittest.h"
-#include "../../../../../built-in/tests/ut/op_tiling_test/test_cube_util.h"
+#include "test_cube_util.h"
+#include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
 using namespace std;
 
-struct WeightQuantBatchMatmulV2TilingCustomTestParam {
+struct WeightQuantBatchMatmulV2TilingMsdGroupTestParam {
     string caseName;
 
     // output
@@ -42,13 +43,12 @@ struct WeightQuantBatchMatmulV2TilingCustomTestParam {
     uint64_t tilingKey;
 };
 
-class TestWeightQuantBatchMatmulV2TilingCustom
-    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingCustomTestParam>
+class TestWeightQuantBatchMatmulV2TilingMsdGroup
+    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingMsdGroupTestParam>
 {
 };
 
 using namespace ge;
-using namespace ut_util;
 using namespace optiling;
 
 static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
@@ -67,14 +67,14 @@ static void SplitStr2Vec(const string& input, const string& delimiter, vector<st
     }
 }
 
-static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomTestParam& param)
+static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestParam& param)
 {
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
     SplitStr2Vec(param.caseName.substr(param.caseName.find_first_of('_') + 1), "_", testParam);
-    map<string, ge::DataType> dtypeMap = {
-        {"FLOAT16", ge::DT_FLOAT16}, {"FLOAT", ge::DT_FLOAT},   {"BF16", ge::DT_BF16},  {"INT8", ge::DT_INT8},
-        {"INT4", ge::DT_INT4},       {"UINT64", ge::DT_UINT64}, {"INT32", ge::DT_INT32}};
+    map<string, ge::DataType> dtypeMap = {{"FLOAT16", ge::DT_FLOAT16}, {"FLOAT", ge::DT_FLOAT},
+                                          {"BF16", ge::DT_BF16},       {"INT8", ge::DT_INT8},
+                                          {"INT4", ge::DT_INT4},       {"UINT64", ge::DT_UINT64}};
 
     size_t idx = 0;
     int64_t m = stol(testParam[idx++]);
@@ -150,35 +150,18 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomTestParam
 
     if (transB) {
         if (bFormat == ge::FORMAT_FRACTAL_NZ) {
-            if (weightDtype == ge::DT_INT4) {
-                weigthShape.MutableStorageShape() = gert::Shape({(k + 63L) / 64L, (n + 15L) / 16L, 16L, 64L});
-            } else {
-                weigthShape.MutableStorageShape() = gert::Shape({(k + 31L) / 32L, (n + 15L) / 16L, 16L, 32L});
-            }
+            weigthShape.MutableStorageShape() = gert::Shape({(k + 31L) / 32L, (n + 15L) / 16L, 16L, 32L});
         } else {
             weigthShape.MutableStorageShape() = gert::Shape({n, k});
         }
-        if (weightDtype == ge::DT_INT32) {
-            weigthShape.MutableOriginShape() = gert::Shape({n, k / 8});
-        } else {
-            weigthShape.MutableOriginShape() = gert::Shape({n, k});
-        }
-
+        weigthShape.MutableOriginShape() = gert::Shape({n, k});
     } else {
         if (bFormat == ge::FORMAT_FRACTAL_NZ) {
-            if (weightDtype == ge::DT_INT4) {
-                weigthShape.MutableStorageShape() = gert::Shape({(n + 63L) / 64L, (k + 15L) / 16L, 16L, 64L});
-            } else {
-                weigthShape.MutableStorageShape() = gert::Shape({(n + 31L) / 32L, (k + 15L) / 16L, 16L, 32L});
-            }
+            weigthShape.MutableStorageShape() = gert::Shape({(n + 31L) / 32L, (k + 15L) / 16L, 16L, 32L});
         } else {
             weigthShape.MutableStorageShape() = gert::Shape({k, n});
         }
-        if (weightDtype == ge::DT_INT32) {
-            weigthShape.MutableOriginShape() = gert::Shape({k, n / 8});
-        } else {
-            weigthShape.MutableOriginShape() = gert::Shape({k, n});
-        }
+        weigthShape.MutableOriginShape() = gert::Shape({k, n});
     }
 
     int64_t groupSize = 0;
@@ -229,7 +212,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomTestParam
     // platform info
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    WeightQuantBatchMatmulV2CompileInfo compileInfo;
+    MatmulV3CompileInfo compileInfo;
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
@@ -293,9 +276,9 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomTestParam
     ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
 }
 
-TEST_P(TestWeightQuantBatchMatmulV2TilingCustom, generalTest)
+TEST_P(TestWeightQuantBatchMatmulV2TilingMsdGroup, generalTest)
 {
-    WeightQuantBatchMatmulV2TilingCustomTestParam param = GetParam();
+    WeightQuantBatchMatmulV2TilingMsdGroupTestParam param = GetParam();
     TestOneParamCase(param);
 }
 
@@ -304,96 +287,23 @@ TEST_P(TestWeightQuantBatchMatmulV2TilingCustom, generalTest)
 // Note: group value
 //       -1: per channel, 1: per tensor, > 1: per group
 
-static WeightQuantBatchMatmulV2TilingCustomTestParam casesParams2448[] = {
-    // custom
-    {"fuzzcase_255_255_255_0_1_0_1_0_0_0_BF16_INT8_UINT64_INT8", 24, 310100ULL},
-    {"int4fuzzcase_10112_8280_190_1_0_0_0_0_0_0_FLOAT16_INT4_UINT64_FLOAT16", 20, 311100UL},
-    {"x2case_96_11264_1664_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 22, 311110ULL},
-    {"x2case_96_11264_6912_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 24, 311110ULL},
-    {"x2case_96_1408_11264_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 24, 311110ULL},
-    {"x2case_96_6912_11264_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 24, 311110ULL},
-    {"x2case_1024_11264_1664_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 24, 311110ULL},
-    {"x2case_1024_11264_6912_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 24, 311110ULL},
-    {"x2case_1024_1408_11264_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 24, 311110ULL},
-    {"x2case_1024_6912_11264_1_0_0_0_0_1_0_BF16_INT8_UINT64_BF16", 24, 311110ULL},
-    {"int4fuzzcase_96_11264_1664_1_0_0_0_0_1_0_BF16_INT4_UINT64_BF16", 22, 311110UL},
-    {"Int4fuzzCase_64_65504_10208_0_0_0_0_0_0_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48", 24, 310200UL},
-    {"fuzzcase_14783_3004_214_0_0_0_0_0_0_-1_BF16_INT8_UINT64_BF16", 24, 310200ULL},
-    {"fuzzcase_10112_8280_190_1_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16", 22, 311200ULL},
-    {"fuzzcase_3_57713_1077_1_0_0_0_0_0_-1_BF16_INT8_UINT64_BF16", 24, 311200ULL},
-    {"fuzzcase_103_2659_2169_1_0_0_0_0_0_-1_BF16_INT8_UINT64_BF16", 24, 311200ULL},
-    {"int4fuzzCase_51_800_64_0_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48", 16, 310210UL},
-    {"Int4fuzzCase_64_65504_32_0_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48", 24, 310210UL},
-    {"networkCase_96_11264_6912_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"networkCase_96_1408_11264_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"networkCase_96_6912_11264_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"networkCase_1024_11264_1664_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"networkCase_1024_11264_6912_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"networkCase_1024_1408_11264_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"networkCase_1024_6912_11264_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_1024_6912_11264_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_96_11263_1663_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_3486_355_25600_1_0_0_1_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_8480_336_14128_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16", 17, 311210ULL},
-    {"fuzzcase_732_42131_73_1_0_0_1_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_800_17136_912_1_0_0_0_1_0_-1_BF16_INT8_UINT64_BF16", 24, 311201ULL},
-    {"fuzzcase_3248_480_42976_1_0_0_1_1_0_-1_BF16_INT8_UINT64_BF16", 22, 311201ULL},
-    {"fuzzcase_177_3311_3553_1_0_0_0_1_0_-1_BF16_INT8_UINT64_BF16", 23, 311201ULL},
-    {"fuzzcase_37204_2339_198_1_0_0_1_1_0_-1_FLOAT16_INT8_UINT64_FLOAT16", 24, 311201ULL},
-    {"fuzzcase_2768_592_58416_1_0_0_1_1_1_-1_BF16_INT8_UINT64_BF16", 22, 311211ULL},
-    {"fuzzcase_22_5698_73_1_0_0_0_1_1_-1_BF16_INT8_UINT64_BF16", 18, 311211ULL},
-    {"fuzzcase_127_2049_1023_1_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_24_48_supportL0C2Out_1", 24, 811200UL},
-    {"fuzzcase_6472_3_9313_1_0_0_1_0_0_-1_BF16_INT8_UINT64_BF16_24_48_supportL0C2Out_1", 23, 811200UL},
-    {"fuzzcase_108_15980_13_0_0_0_1_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_24_48_supportL0C2Out_1", 21, 810210UL},
-    {"fuzzcase_4096_8192_3584_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_24_48_supportL0C2Out_1", 24, 811210UL},
-    {"fuzzcase_4096_8192_32000_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_24_48_supportL0C2Out_1", 24, 811210UL},
-    {"fuzzcase_3712_176_2592_1_0_0_1_0_1_-1_BF16_INT8_UINT64_BF16_24_48_supportL0C2Out_1", 24, 811210UL},
-    {"fuzzcase_127_2049_1023_0_0_0_1_1_1_-1_FLOAT16_INT8_UINT64_FLOAT16_24_48_supportL0C2Out_1", 24, 810211UL},
-    {"fuzzcase_127_2049_1025_1_0_0_1_1_1_-1_BF16_INT8_UINT64_BF16_24_48_supportL0C2Out_1", 22, 811211UL},
-    {"fuzzcase_127_2049_1023_1_0_0_1_1_1_-1_BF16_INT8_UINT64_BF16_24_48_supportL0C2Out_1", 24, 811211UL},
-    {"fuzzcase_3631_3902_11074_1_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48_supportL0C2Out_1", 24, 811210ULL},
-    {"fuzzcase_3631_3902_11074_1_0_0_0_0_0_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48_supportL0C2Out_1", 24, 811200ULL},
-    {"fuzzcase_3631_3902_11074_1_0_0_0_0_1_-1_BF16_INT4_UINT64_BF16_24_48_supportL0C2Out_1", 24, 811210ULL},
-    {"fuzzcase_3631_3902_11074_1_0_0_0_0_0_-1_BF16_INT4_UINT64_BF16_24_48_supportL0C2Out_1", 24, 811200ULL},
-    {"xiaoyi_96_8192_1024_1_0_0_1_0_1_128_FLOAT16_INT32_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_96_8192_1024_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_96_5120_640_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 23, 311310ULL},
-    {"xiaoyi_451_8192_1024_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_2048_8192_1024_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_2977_8192_1024_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_4096_8192_1024_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_340_5120_640_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 23, 311310ULL},
-    {"xiaoyi_2048_5120_640_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_2142_5120_640_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_4096_5120_640_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310ULL},
-    {"xiaoyi_96_8192_1024_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"xiaoyi_96_5120_640_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 23, 311310ULL},
-    {"xiaoyi_451_8192_1024_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"xiaoyi_2048_8192_1024_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"xiaoyi_2977_8192_1024_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"xiaoyi_4096_8192_1024_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"xiaoyi_340_5120_640_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 23, 311310ULL},
-    {"xiaoyi_2048_5120_640_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"xiaoyi_2142_5120_640_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"xiaoyi_4096_5120_640_1_1_0_1_0_1_128_FLOAT16_INT4_UINT64_INT8", 24, 311310ULL},
-    {"fuzzQwen72B4_1_4096_8192_1_0_0_0_0_1_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310UL},
-    {"int4fuzzcase_255_23000_255_1_0_0_0_0_1_32_FLOAT16_INT4_UINT64_FLOAT16", 24, 311310UL},
-    {"fuzzcase_1024_6912_11264_1_0_0_0_0_1_128_BF16_INT4_UINT64_BF16", 24, 311310ULL},
-    {"fuzzQwen72B4_1_4096_8192_1_0_0_0_1_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 311301UL},
-    {"int4fuzzcase_573_4850_5040_1_0_0_0_1_1_3648_FLOAT16_INT4_UINT64_FLOAT16", 24, 311311UL},
-    {"int4fuzzcase_255_23000_256_1_0_0_0_0_0_32_FLOAT16_INT4_UINT64_FLOAT16", 24, 311300UL},
-    {"fuzzcase_1024_6912_11264_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_96_11263_1663_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_3486_355_25600_1_0_0_1_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_8480_336_14128_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16", 17, 311210ULL},
-    {"fuzzcase_732_42131_73_1_0_0_1_0_1_-1_BF16_INT8_UINT64_BF16", 24, 311210ULL},
-    {"fuzzcase_2997_3072_32004_1_1_0_1_1_1_-1_BF16_INT8_UINT64_INT8", 24, 321211ULL},
+static WeightQuantBatchMatmulV2TilingMsdGroupTestParam casesParams2448[] = {
+    {"qwen7B1_1_11008_4096_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 711300UL},
+    {"qwen7B2_1_4096_12288_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
+    {"qwen7B3_1_4096_22016_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 711300UL},
+    {"qwen7B4_1_4096_4096_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 711300UL},
+    {"qwen72B1_1_12288_8192_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
+    {"qwen72B2_1_8192_12288_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
+    {"qwen72B3_1_8192_24576_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
+    {"qwen72B4_1_4096_8192_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
+    {"msdgroup_1_12288_1792_1_0_0_0_0_0_64_BF16_INT8_UINT64_BF16_20_40", 20, 711300UL},
+
 };
 
-INSTANTIATE_TEST_CASE_P(MM2448, TestWeightQuantBatchMatmulV2TilingCustom, testing::ValuesIn(casesParams2448));
+INSTANTIATE_TEST_CASE_P(MM2448, TestWeightQuantBatchMatmulV2TilingMsdGroup, testing::ValuesIn(casesParams2448));
 
 static void ThreadFunc(
-    const WeightQuantBatchMatmulV2TilingCustomTestParam* params, size_t testcase_num, size_t thread_idx,
+    const WeightQuantBatchMatmulV2TilingMsdGroupTestParam* params, size_t testcase_num, size_t thread_idx,
     size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
@@ -402,7 +312,7 @@ static void ThreadFunc(
 }
 
 static void TestMultiThread(
-    const WeightQuantBatchMatmulV2TilingCustomTestParam* params, size_t testcase_num, size_t thread_num)
+    const WeightQuantBatchMatmulV2TilingMsdGroupTestParam* params, size_t testcase_num, size_t thread_num)
 {
     std::thread threads[thread_num];
     for (size_t idx = 0; idx < thread_num; ++idx) {
@@ -414,9 +324,9 @@ static void TestMultiThread(
     }
 }
 
-TEST_F(TestWeightQuantBatchMatmulV2TilingCustom, multi_thread_2448)
+TEST_F(TestWeightQuantBatchMatmulV2TilingMsdGroup, multi_thread_2448)
 {
     // 用3个线程测试
     TestMultiThread(
-        casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingCustomTestParam), 3);
+        casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdGroupTestParam), 3);
 }

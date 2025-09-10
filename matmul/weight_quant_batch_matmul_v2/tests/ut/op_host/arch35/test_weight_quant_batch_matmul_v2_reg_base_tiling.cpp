@@ -19,16 +19,17 @@
 #include <iostream>
 #include <thread>
 #include <vector>
-#include "op_log.h"
-#include "tiling_base/tiling_templates_registry.h"
-#include "common/utils/ut_op_util.h"
+#include "log/log.h"
+#include "register/op_impl_registry_base.h"
+#include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
 #include "arch35/weight_quant_batch_matmul_v2_reg_base_tiling.h"
-#include "../../../../../../built-in/tests/ut/op_tiling_test/common_unittest.h"
-#include "../../../../../../built-in/tests/ut/op_tiling_test/test_cube_util.h"
+#include "test_cube_util.h"
+#include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
 using namespace std;
 
@@ -45,7 +46,6 @@ class TestWeightQuantBatchMatmulV2Tiling : public testing::TestWithParam<WeightQ
 };
 
 using namespace ge;
-using namespace ut_util;
 using namespace optiling;
 
 static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
@@ -199,7 +199,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     // platform info
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    WeightQuantBatchMatmulV2CompileInfo compileInfo;
+    MatmulV3CompileInfo compileInfo;
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
@@ -405,7 +405,7 @@ TEST_F(TestWeightQuantBatchMatmulV2Tiling, test_init_compile_info)
     // platform info
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    WeightQuantBatchMatmulV2CompileInfo compileInfo;
+    MatmulV3CompileInfo compileInfo;
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)

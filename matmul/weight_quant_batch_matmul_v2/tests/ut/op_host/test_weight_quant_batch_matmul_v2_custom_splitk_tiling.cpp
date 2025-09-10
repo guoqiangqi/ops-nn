@@ -21,21 +21,21 @@
 #include <thread>
 #include <vector>
 
-#include "op_log.h"
+#include "log/log.h"
 
-#include "tiling_base/tiling_templates_registry.h"
-#include "common/utils/ut_op_util.h"
+#include "platform/platform_infos_def.h"
+#include "register/op_impl_registry_base.h"
+#include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
-#include "weight_quant_batch_matmul_v2_tiling_msd_group.h"
-#include "../../../../../built-in/tests/ut/op_tiling_test/common_unittest.h"
-#include "../../../../../built-in/tests/ut/op_tiling_test/test_cube_util.h"
+#include "test_cube_util.h"
+#include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
 using namespace std;
 
-struct WeightQuantBatchMatmulV2TilingMsdGroupTestParam {
+struct WeightQuantBatchMatmulV2TilingCustomSplitKTestParam {
     string caseName;
 
     // output
@@ -43,13 +43,12 @@ struct WeightQuantBatchMatmulV2TilingMsdGroupTestParam {
     uint64_t tilingKey;
 };
 
-class TestWeightQuantBatchMatmulV2TilingMsdGroup
-    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingMsdGroupTestParam>
+class TestWeightQuantBatcatmulV2TilingCustomSplitK
+    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingCustomSplitKTestParam>
 {
 };
 
 using namespace ge;
-using namespace ut_util;
 using namespace optiling;
 
 static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
@@ -68,7 +67,7 @@ static void SplitStr2Vec(const string& input, const string& delimiter, vector<st
     }
 }
 
-static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestParam& param)
+static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomSplitKTestParam& param)
 {
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
@@ -92,8 +91,8 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestPar
     ge::DataType weightDtype = dtypeMap[testParam[idx++]];
     ge::DataType quantScaleDtype = dtypeMap[testParam[idx++]];
     ge::DataType yDtype = dtypeMap[testParam[idx++]];
-    uint32_t aicNum = 24;
-    uint32_t aivNum = 48;
+    uint32_t aicNum = 20;
+    uint32_t aivNum = 40;
     if (testParam.size() >= 15) { // 第15、16个参数为核数
         aicNum = stoul(testParam[idx++]);
         aivNum = stoul(testParam[idx++]);
@@ -152,17 +151,17 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestPar
     if (transB) {
         if (bFormat == ge::FORMAT_FRACTAL_NZ) {
             weigthShape.MutableStorageShape() = gert::Shape({(k + 31L) / 32L, (n + 15L) / 16L, 16L, 32L});
+            weigthShape.MutableOriginShape() = gert::Shape({n, k});
         } else {
             weigthShape.MutableStorageShape() = gert::Shape({n, k});
         }
-        weigthShape.MutableOriginShape() = gert::Shape({n, k});
     } else {
         if (bFormat == ge::FORMAT_FRACTAL_NZ) {
             weigthShape.MutableStorageShape() = gert::Shape({(n + 31L) / 32L, (k + 15L) / 16L, 16L, 32L});
+            weigthShape.MutableOriginShape() = gert::Shape({k, n});
         } else {
             weigthShape.MutableStorageShape() = gert::Shape({k, n});
         }
-        weigthShape.MutableOriginShape() = gert::Shape({k, n});
     }
 
     int64_t groupSize = 0;
@@ -213,7 +212,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestPar
     // platform info
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    WeightQuantBatchMatmulV2CompileInfo compileInfo;
+    MatmulV3CompileInfo compileInfo;
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
@@ -277,9 +276,9 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestPar
     ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
 }
 
-TEST_P(TestWeightQuantBatchMatmulV2TilingMsdGroup, generalTest)
+TEST_P(TestWeightQuantBatcatmulV2TilingCustomSplitK, generalTest)
 {
-    WeightQuantBatchMatmulV2TilingMsdGroupTestParam param = GetParam();
+    WeightQuantBatchMatmulV2TilingCustomSplitKTestParam param = GetParam();
     TestOneParamCase(param);
 }
 
@@ -288,23 +287,23 @@ TEST_P(TestWeightQuantBatchMatmulV2TilingMsdGroup, generalTest)
 // Note: group value
 //       -1: per channel, 1: per tensor, > 1: per group
 
-static WeightQuantBatchMatmulV2TilingMsdGroupTestParam casesParams2448[] = {
-    {"qwen7B1_1_11008_4096_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 711300UL},
-    {"qwen7B2_1_4096_12288_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
-    {"qwen7B3_1_4096_22016_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 711300UL},
-    {"qwen7B4_1_4096_4096_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 711300UL},
-    {"qwen72B1_1_12288_8192_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
-    {"qwen72B2_1_8192_12288_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
-    {"qwen72B3_1_8192_24576_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
-    {"qwen72B4_1_4096_8192_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 711300UL},
-    {"msdgroup_1_12288_1792_1_0_0_0_0_0_64_BF16_INT8_UINT64_BF16_20_40", 20, 711300UL},
+static WeightQuantBatchMatmulV2TilingCustomSplitKTestParam casesParams2448[] = {
+    {"newworkcase1_80_4096_1536_0_0_0_1_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40_supportL0C2Out_1", 20,
+     1000010001000012001UL},
+    {"newworkcase2_80_1024_4096_0_0_0_1_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40_supportL0C2Out_1", 20,
+     1000010001000012001UL},
+    {"newworkcase3_256_1024_4096_0_0_0_1_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40_supportL0C2Out_1", 20,
+     1000010000000012001UL},
+    {"newworkcase4_128_4096_4096_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40_supportL0C2Out_1", 20,
+     1000010001000012021UL},
+    {"randomcase4_96_2048_4096_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16_20_40_supportL0C2Out_1", 20, 1000010001000012021UL},
+    {"randomcase5_100_1344_128_1_0_0_0_0_1_-1_BF16_INT8_UINT64_BF16_20_40_supportL0C2Out_1", 20, 1000010001000012021UL},
+    {"randomcase4_96_512_4096_1_0_0_0_0_1_-1_BF16_INT4_UINT64_BF16_20_40_supportL0C2Out_1", 20, 1000010001000012021UL}};
 
-};
-
-INSTANTIATE_TEST_CASE_P(MM2448, TestWeightQuantBatchMatmulV2TilingMsdGroup, testing::ValuesIn(casesParams2448));
+INSTANTIATE_TEST_CASE_P(MM2448, TestWeightQuantBatcatmulV2TilingCustomSplitK, testing::ValuesIn(casesParams2448));
 
 static void ThreadFunc(
-    const WeightQuantBatchMatmulV2TilingMsdGroupTestParam* params, size_t testcase_num, size_t thread_idx,
+    const WeightQuantBatchMatmulV2TilingCustomSplitKTestParam* params, size_t testcase_num, size_t thread_idx,
     size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
@@ -313,7 +312,7 @@ static void ThreadFunc(
 }
 
 static void TestMultiThread(
-    const WeightQuantBatchMatmulV2TilingMsdGroupTestParam* params, size_t testcase_num, size_t thread_num)
+    const WeightQuantBatchMatmulV2TilingCustomSplitKTestParam* params, size_t testcase_num, size_t thread_num)
 {
     std::thread threads[thread_num];
     for (size_t idx = 0; idx < thread_num; ++idx) {
@@ -325,9 +324,9 @@ static void TestMultiThread(
     }
 }
 
-TEST_F(TestWeightQuantBatchMatmulV2TilingMsdGroup, multi_thread_2448)
+TEST_F(TestWeightQuantBatcatmulV2TilingCustomSplitK, multi_thread_2448)
 {
     // 用3个线程测试
     TestMultiThread(
-        casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdGroupTestParam), 3);
+        casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingCustomSplitKTestParam), 3);
 }
