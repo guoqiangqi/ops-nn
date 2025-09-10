@@ -15,8 +15,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class AdvanceStep : public OpDef
-{
+constexpr uint32_t ADVANCE_STEP_VERSION_TWO = 2;
+
+class AdvanceStep : public OpDef {
 public:
     explicit AdvanceStep(const char* name) : OpDef(name)
     {
@@ -47,6 +48,18 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("block_tables")
             .ParamType(REQUIRED)
+            .DataType({ge::DT_INT64, ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        this->Input("spec_token")
+            .ParamType(OPTIONAL)
+            .Version(ADVANCE_STEP_VERSION_TWO)
+            .DataType({ge::DT_INT64, ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        this->Input("accepted_num")
+            .ParamType(OPTIONAL)
+            .Version(ADVANCE_STEP_VERSION_TWO)
             .DataType({ge::DT_INT64, ge::DT_INT64, ge::DT_INT64})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});

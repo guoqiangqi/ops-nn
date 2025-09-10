@@ -24,6 +24,10 @@ struct AdvanceStepTilingDataTest {
     int64_t numSeqs = 16;
     int64_t numQueries = 8;
     int64_t blockSize = 8;
+    int64_t perCoreSeqs = 8;
+    int64_t lastCoreSeqs = 8;
+    int64_t perLoopMaxSeqs = 8;
+    int64_t specNum = 8;
 };
 
 inline void IAdvanceStepTilingData(uint8_t* tiling, AdvanceStepTilingDataTest* const_data)
@@ -32,6 +36,6 @@ inline void IAdvanceStepTilingData(uint8_t* tiling, AdvanceStepTilingDataTest* c
 }
 
 #define GET_TILING_DATA(tilingData, tilingPointer) \
-    AdvanceStepTilingDataTest tilingData;          \
+    AdvanceStepTilingDataTest tilingData;              \
     IAdvanceStepTilingData(tilingPointer, &tilingData)
 #endif
