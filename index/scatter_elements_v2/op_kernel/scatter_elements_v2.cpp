@@ -12,7 +12,11 @@
  * \file scatter_elements_v2.cpp
  * \brief
  */
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
+#include "scatter_elements_v2_310p.h"
+#else
 #include "scatter_elements_v2.h"
+#endif
 
 #define CALL_OP_IMPL(...)                                    \
     do {                                                     \
@@ -30,8 +34,16 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
 {
     GET_TILING_DATA(tiling_data, tiling);
     const ScatterElementsV2TilingData* __restrict tilingDevice = &tiling_data;
-    TPipe pipe;
-
+    AscendC::TPipe pipe;
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
+#if (defined(DTYPE_VAR))
+    if (TILING_KEY_IS(0)) {
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
+    } else if (TILING_KEY_IS(1)) {
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
+    }
+#endif
+#else
     if (TILING_KEY_IS(111)) {
         CALL_OP_IMPL(float, int, 1);
     } else if (TILING_KEY_IS(112)) {
@@ -81,4 +93,5 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
     } else if (TILING_KEY_IS(622)) {
         CALL_OP_IMPL(bfloat16_t, long, 2);
     }
+#endif
 }

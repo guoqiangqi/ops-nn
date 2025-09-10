@@ -38,6 +38,7 @@ constexpr size_t BYTES_PER_BLOCK = 32;
 
 static const int32_t UBSIZE_910BC = 192 * 1024;  // ASCEND910B 和 ASCEND910_93的UB size
 static const int32_t UBSIZE_NORMAL = 256 * 1024; // 其余芯片的UB size
+static const int32_t VAR_TAIL_LENGTH = 48000; // 310P走aicore的尾轴上限
 
 static map<const op::DataType, const int32_t> DATA_BLOCK_LEN = {
     {op::DataType::DT_INT8, BLOCK_8},   {op::DataType::DT_UINT8, BLOCK_8},  {op::DataType::DT_FLOAT16, BLOCK_16},
@@ -50,6 +51,10 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32,
     op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_BF16};
+
+static const std::initializer_list<op::DataType> AICORE_310P_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
+    op::DataType::DT_UINT8};
 
 static const map<string, std::initializer_list<op::DataType>> AICORE_91095_DTYPE_SUPPORT_LIST = {
     {"none",
@@ -200,16 +205,53 @@ static bool CompareTensorShape(const aclTensor* a, const aclTensor* b)
     return false;
 }
 
+bool UseAicore310P(const aclTensor* data, const aclTensor* indices, int64_t axis,
+                   int64_t dataDimSize, const std::string& reduction) {
+    // aicore数据类型校验
+    if (!CheckType(data->GetDataType(), AICORE_310P_DTYPE_SUPPORT_LIST)) {
+        return false;
+    }
+    // 不支持mul模式
+    if (reduction == "mul") {
+        return false;
+    }
+    // 只支持尾轴
+    if (axis != dataDimSize - 1) {
+        return false;
+    }
+    // 尾轴过大aicore性能不如aicpu
+    if (data->GetViewShape().GetDim(axis) >= VAR_TAIL_LENGTH) {
+        return false;
+    }
+    // 支持二维
+    auto size_indices = indices->GetViewShape().GetDimNum();
+    if (size_indices != UB_DATA_RATIO_LAST_AXIS) {
+        return false;
+    }
+    size_t indicesM = 1;
+    for (size_t i = 0; i < size_indices - 1; i++) {
+        indicesM *= indices->GetViewShape()[i];
+    }
+    // 行数小于3 aicore性能不如aicpu
+    if (indicesM < 3) {
+        return false;
+    }
+    return true;
+}
+
 // 判断是否走ScatterElementsV2
 bool UseScatterElementsV2(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis, int64_t dataDimSize,
     const std::string& reduction)
 {
-    // Ascend310P无二进制，统一走acipu
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    OP_CHECK(
-        socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93,
-        OP_LOGD("ScatterElementsV2 only support ASCEND910B"), return false);
+    OP_CHECK(socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+             socVersion == SocVersion::ASCEND310P,
+        OP_LOGD("ScatterElementsV2 do not support this Soc."), return false);
+    
+    if (socVersion == SocVersion::ASCEND310P) {
+        return UseAicore310P(data, indices, axis, dataDimSize, reduction);
+    }
 
     // 如果dtype不支持
     if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
