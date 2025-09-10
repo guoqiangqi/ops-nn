@@ -398,6 +398,9 @@ class AdpBuilder(opdesc_parser.OpDesc):
                     arg += '="' + self.argsdefv[i + argidx] + '"'
                 elif self.attr_val.get(att).get('type') == 'bool':
                     arg += '=' + self.argsdefv[i + argidx].capitalize()
+                elif self.attr_val.get(att).get('type') == 'list_bool':
+                    arg += '=' + "[" + ", ".join(word.strip().capitalize() \
+                                for word in self.argsdefv[i + argidx].strip('[]').split(',')) + "]"           
                 else:
                     arg += '=' + self.argsdefv[i + argidx]
             args.append(arg)
