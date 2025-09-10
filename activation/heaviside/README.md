@@ -30,12 +30,12 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+<table style="undefined;table-layout: fixed; width: 813px"><colgroup>
+  <col style="width: 103px">
+  <col style="width: 144px">
+  <col style="width: 194px">
+  <col style="width: 256px">
+  <col style="width: 116px">
   </colgroup>
   <thead>
     <tr>

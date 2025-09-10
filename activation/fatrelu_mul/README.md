@@ -47,12 +47,12 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+<table style="undefined;table-layout: fixed; width: 851px"><colgroup>
+  <col style="width: 121px">
+  <col style="width: 144px">
+  <col style="width: 213px">
+  <col style="width: 257px">
+  <col style="width: 116px">
   </colgroup>
   <thead>
     <tr>

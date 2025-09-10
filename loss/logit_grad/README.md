@@ -29,12 +29,12 @@ $$
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+<table style="undefined;table-layout: fixed; width: 878px"><colgroup>
+  <col style="width: 91px">
+  <col style="width: 149px">
+  <col style="width: 266px">
+  <col style="width: 256px">
+  <col style="width: 116px">
   </colgroup>
   <thead>
     <tr>

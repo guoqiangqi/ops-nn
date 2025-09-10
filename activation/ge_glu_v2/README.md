@@ -32,12 +32,12 @@
   
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+<table style="undefined;table-layout: fixed; width: 919px"><colgroup>
+  <col style="width: 130px">
+  <col style="width: 144px">
+  <col style="width: 273px">
+  <col style="width: 256px">
+  <col style="width: 116px">
   </colgroup>
   <thead>
     <tr>
@@ -52,7 +52,7 @@
       <td>self</td>
       <td>输入</td>
       <td>公式中的输入self。</td>
-      <td><ul><li>Atlas 推理系列产品、Atlas 训练系列产品：数据类型支持FLOAT、FLOAT16</li><li>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件、Atlas A3 训练系列产品/Atlas A3 推理系列产品、昇腾910_95 AI处理器：数据类型支持FLOAT、FLOAT16、BFLOAT16</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -80,19 +80,20 @@
       <td>out</td>
       <td>输出</td>
       <td>公式中的dx。</td>
-      <td><ul><li>Atlas 推理系列产品、Atlas 训练系列产品：数据类型支持FLOAT、FLOAT16</li><li>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件、Atlas A3 训练系列产品/Atlas A3 推理系列产品、昇腾910_95 AI处理器：数据类型支持FLOAT、FLOAT16、BFLOAT16</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
      <td>outGelu</td>
       <td>输出</td>
       <td>公式中的outGelu。</td>
-      <td><ul><li>Atlas 推理系列产品、Atlas 训练系列产品：数据类型支持FLOAT、FLOAT16</li><li>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件、Atlas A3 训练系列产品/Atlas A3 推理系列产品、昇腾910_95 AI处理器：数据类型支持FLOAT、FLOAT16、BFLOAT16</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
 - Atlas 推理系列产品：不包含activateLeft参数。
+- Atlas 推理系列产品、Atlas 训练系列产品：self、out和outGelu的数据类型支持FLOAT、FLOAT16。
 
 ## 约束说明
 
