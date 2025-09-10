@@ -103,7 +103,7 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
    - python >= 3.7.0
    - gcc >= 7.3.0
    - cmake >= 3.16.0
-   - pigz >= 2.8
+   - pigz（可选，安装后可提升打包速度，建议版本 >= 2.8）
    - googletest（仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
 
    - 本项目需要使用的python依赖包，具体参见工程目录中requirements.txt，可通过如下命令一键安装：

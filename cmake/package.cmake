@@ -76,7 +76,6 @@ function(pack_built_in)
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/common_interface.csh
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/common_interface.fish
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/version_compatiable.inc
-        ${CMAKE_SOURCE_DIR}/scripts/package/common/py/merge_binary_info_config.py
     )
 
     install(FILES ${SCRIPTS_FILES}
@@ -85,7 +84,6 @@ function(pack_built_in)
     set(COMMON_FILES
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/install_common_parser.sh
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/common_func_v2.inc
-        ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/common_func_v3.inc
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/common_installer.inc
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/script_operator.inc
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/version_cfg.inc

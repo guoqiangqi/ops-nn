@@ -78,7 +78,7 @@ configure_file(
 )
 configure_file(
     ${CSV_OUTPUT}
-    ${STAGING_DIR}/
+    ${STAGING_DIR}/ops_nn/script/
     COPYONLY
 )
 configure_file(

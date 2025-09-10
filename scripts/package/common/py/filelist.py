@@ -223,7 +223,6 @@ def get_missing_dir_set(filelist: FileList) -> Set[str]:
         if is_relative_install_path(file_item.relative_install_path)
     }
 
-    
     mkdir_parent_dirs: Set[str] = set(
         itertools.chain.from_iterable(
             map(get_install_path_dirs, mkdir_installs)

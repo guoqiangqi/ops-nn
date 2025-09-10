@@ -11,12 +11,13 @@
 # ----------------------------------------------------------------------------
 
 import os
+import shutil
 from argparse import Namespace
 from itertools import chain
 from pathlib import Path
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple, Union
 
-from .pkg_parser import PkgSoftlink
+from .utils.comm_log import CommLog
 
 
 class PackageName:
@@ -78,14 +79,23 @@ def get_func_name(func_name: str, package_attr) -> str:
     return func_name or package_attr.get('func_name')
 
 
-def softlink_before_package(pkg_soft_links: List[PkgSoftlink], release_dir: Union[str, Path]):
-    """打包前创建包内文件软链。"""
-    for pkg_softlink in pkg_soft_links:
-        src_path = os.path.join(release_dir, pkg_softlink.src_path)
-        dst_path = os.path.join(release_dir, pkg_softlink.dst_path)
-        os.symlink(
-            os.path.relpath(src_path, os.path.dirname(dst_path)), dst_path
-        )
+def get_compress_tool() -> str:
+    tools = ["pigz", "gzip", "bzip2", "xz"]
+    for tool in tools:
+        path = shutil.which(tool)
+        if path:
+            return "--" + tool
+    CommLog.cilog_error("The system does not come with a compression tool pre-installed."
+                        "Please ensure at least one of the folllowing compression tools is available: %s", tools)
+    return ""
+
+
+def get_compress_format() -> str:
+    tar_format = "gnu"
+    path = shutil.which("bsdtar")
+    if path:
+        tar_format = "ustar"
+    return tar_format
 
 
 def compose_makeself_command(params: MakeselfPkgParams) -> str:
@@ -96,10 +106,12 @@ def compose_makeself_command(params: MakeselfPkgParams) -> str:
             return ['--cleanup', params.cleanup]
         return []
     
+    compress_tool = get_compress_tool()
+    tar_format = get_compress_format()
     commands = chain(
         [
-            '--pigz', '--complevel', '4',
-            '--nomd5', '--sha256', '--nooverwrite', '--chown', '--tar-format', 'gnu',
+            compress_tool, '--complevel', '4',
+            '--nomd5', '--sha256', '--nooverwrite', '--chown', '--tar-format', tar_format,
             '--tar-extra', '--numeric-owner', '--tar-quietly'
         ],
         get_cleanup_commands(),

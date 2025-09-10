@@ -20,7 +20,7 @@ if [ "$(id -u)" != "0" ]; then
 fi
 # run package's files info
 _CURR_PATH=$(dirname $(readlink -f $0))
-_FILELIST_FILE="${_CURR_PATH}""/../../filelist.csv"
+_FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _COMMON_PARSER_FILE="${_CURR_PATH}""/install_common_parser.sh"
 _VERSION_INFO_FILE="${_CURR_PATH}""/../../version.info"
 _INSTALL_SHELL_FILE="${_CURR_PATH}""/opp_install.sh"

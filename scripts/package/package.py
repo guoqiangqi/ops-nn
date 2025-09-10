@@ -18,7 +18,6 @@ from itertools import chain
 from typing import Dict, Iterator, List, Set, Tuple, TextIO
 import os
 import sys
-import subprocess
 import argparse
 import traceback
 import csv
@@ -30,7 +29,7 @@ from common.py.filelist import (
 )
 from common.py.packer import (
     PackageName, create_makeself_pkg_params_factory,
-    create_run_package_command, softlink_before_package
+    create_run_package_command
 )
 from common.py.pkg_parser import (
     ParseOption, XmlConfig, parse_xml_config, get_cann_version_info
@@ -129,41 +128,6 @@ def generate_version_info(version_info: VersionInfo,
     version_info_file.save(
         os.path.join(TOP_DIR, "build", "version.info")
     )
-
-
-def generate_hash_list(target_conf, hash_cfg_str, release_dir):
-    target_name = get_target_name(target_conf)
-    dst_path = os.path.join(release_dir, target_conf.get('dst_path', ''))
-
-    dst_full_path = os.path.join(dst_path, target_name)
-    hash_cmd = "sha256sum " + dst_full_path
-    stat, output = subprocess.getstatusoutput(hash_cmd)
-    if stat != SUCCESS:
-        CommLog.cilog_error("get_image_hash command: %s", hash_cmd)
-        CommLog.cilog_info("get_image_hash failed!(%s)", output)
-        return FAIL, None
-    hash_value = output.split()[0]
-    hash_cfg_str += f"{target_name}={hash_value}\n"
-    return SUCCESS, hash_cfg_str
-
-
-def generate_hash_file(delivery_dir, hash_list):
-    """
-    功能描述: 生成hash文件
-    参数: delivery_dir打包的临时目录
-          hash_list生成的cfg列表
-    """
-    hash_path = os.path.join(delivery_dir, "bin_hash.cfg")
-    if not os.path.exists(hash_path):
-        cmd = "touch " + hash_path
-        stat, output = subprocess.getstatusoutput(cmd)
-        if stat != SUCCESS:
-            CommLog.cilog_error("%s failed!", cmd)
-            CommLog.cilog_info("%s", output)
-            return FAIL, None
-    with open(os.path.join(hash_path), "w") as fw:
-        fw.write(hash_list)
-    return SUCCESS
 
 
 def generate_info_content(target_conf, ext_name) -> List[str]:
@@ -393,21 +357,6 @@ def execute_repack_process(xml_config: XmlConfig,
 
     if xml_config.package_attr.get('gen_version_info'):
         generate_version_info(xml_config.version_info, package_name, package_option)
-
-    hash_cfg_str = ""
-    for item in chain(xml_config.package_content_list, xml_config.move_content_list):
-        if get_target_name(item) == "bin_hash.cfg":
-            ret = generate_hash_file(delivery_dir, hash_cfg_str)
-            if ret != SUCCESS:
-                CommLog.cilog_error("generate hash file failed!")
-                return FAIL
-        if "is_hash" in item:
-            ret, hash_cfg_str = generate_hash_list(item, hash_cfg_str, release_dir)
-            if ret != SUCCESS:
-                CommLog.cilog_error("generate hash command %s failed!", get_target_name(item))
-                return FAIL
-
-    softlink_before_package(xml_config.pkg_soft_links, release_dir)
 
     # 校验包中文件或目录大小
     if pkg_args.check_size == "True":

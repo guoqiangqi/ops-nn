@@ -36,9 +36,6 @@ curpath="$(dirname $(readlink -f "${BASH_SOURCE:-$0}"))"
 common_func_v2_path="${curpath}/common_func_v2.inc"
 . "${common_func_v2_path}"
 
-common_func_v3_path="${curpath}/common_func_v3.inc"
-. "${common_func_v3_path}"
-
 # 导入common_func.inc
 # 不一定能source到common_func.inc
 # 例如driver包中的install_common_parser.sh与common_func.inc，不在同一个目录下

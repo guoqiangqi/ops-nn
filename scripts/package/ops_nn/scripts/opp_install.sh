@@ -22,7 +22,7 @@ fi
 # run package's files info
 _CURR_PATH=$(dirname $(readlink -f $0))
 _VERSION_INFO_FILE="${_CURR_PATH}""/../../version.info"
-_FILELIST_FILE="${_CURR_PATH}""/../../filelist.csv"
+_FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _COMMON_PARSER_FILE="${_CURR_PATH}""/install_common_parser.sh"
 SCENE_FILE="${_CURR_PATH}""/../scene.info"
 platform_data=$(grep -e "arch" "$SCENE_FILE" | cut --only-delimited -d"=" -f2-)

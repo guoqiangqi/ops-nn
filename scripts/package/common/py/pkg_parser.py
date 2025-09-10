@@ -32,8 +32,7 @@ from .utils import pkg_utils
 from .filelist import FileItem, FileList, fill_is_common_path
 from .utils.pkg_utils import (
     ContainAsteriskError, FAIL, BLOCK_CONFIG_PATH,
-    BlockConfigError, EnvNotSupported, ErrMsgs, IllegalVersionDir,
-    MultiPkgSoftlinkError, PackageError,
+    BlockConfigError, EnvNotSupported, ErrMsgs, IllegalVersionDir, PackageError,
     ParseOsArchError, each_file_line, config_feature_to_set,
     flatten, star_pipe, merge_dict, strip_lines, yield_if
 )
@@ -138,12 +137,6 @@ class FileInfoParsedResult(NamedTuple):
     expand_infos: List[Dict[str, str]]
 
 
-class PkgSoftlink(NamedTuple):
-    """包内软链接。"""
-    dst_path: str
-    src_path: str
-
-
 class BlockConfig(NamedTuple):
     """块配置。"""
 
@@ -151,7 +144,6 @@ class BlockConfig(NamedTuple):
     move_files: List[FileInfo]
     expand_content_list: List[Dict]
     package_content_list: List[Dict]
-    pkg_soft_links: List[PkgSoftlink]
     generate_infos: List[GenerateInfo]
 
 
@@ -191,10 +183,6 @@ class XmlConfig(NamedTuple):
     @property
     def package_content_list(self):
         return self._collect_list('package_content_list')
-
-    @property
-    def pkg_soft_links(self) -> List[PkgSoftlink]:
-        return self._collect_list('pkg_soft_links')
 
     @property
     def generate_infos(self) -> List[GenerateInfo]:
@@ -431,7 +419,7 @@ def get_os_arch_default_env_items() -> Iterator[Tuple[str, str]]:
     yield 'OS_VER', ''
     yield 'ARM', 'aarch64'
     yield 'TARGET_ENV', '$(TARGET_ENV)'
-    yield 'MACHINE_ENV', '$(MACHINE_ENV)'
+
 
 def get_env_items_by_os_arch(os_arch: str) -> Iterator[Tuple[str, str]]:
     """根据os_arch获取环境字典条目。"""
@@ -446,7 +434,6 @@ def get_env_items_by_os_arch(os_arch: str) -> Iterator[Tuple[str, str]]:
         else:
             yield 'ARM', 'aarch64'
         yield 'TARGET_ENV', f"{arch}-linux"
-        yield ('MACHINE_ENV', f"{arch}")
     else:
         yield from get_os_arch_default_env_items()
 
@@ -750,7 +737,7 @@ def evaluate_info(info: Dict[str, str],
             inner_softlink_new = [
                 join_pkg_inner_softlink(link_str.split(':'))
                 for link_str in value.split(';')
-                if link_str.split(':')[0] == loaded_block.dst_path
+                if ':' not in link_str or link_str.split(':')[0] == loaded_block.dst_path
             ]
             if inner_softlink_new:
                 return key, ';'.join(inner_softlink_new)
@@ -1028,59 +1015,6 @@ def parse_file_info_elements(loaded_block: LoadedBlockElement,
             )
 
 
-def get_path_infos(pkg_ele: ET.Element,
-                   default_config: Dict[str, str],
-                   loaded_block: LoadedBlockElement,
-                   env: ParseEnv) -> List[Dict[str, str]]:
-    """获取路径信息。"""
-    return invoke(
-        pipe(
-            list,
-            partial(map, attrgetter('attrib')),
-            partial(map, partial(merge_dict, default_config)),
-            partial(
-                map,
-                partial(evaluate_info, loaded_block=loaded_block, env_dict=env.env_dict)
-            ),
-        ),
-        pkg_ele
-    )
-
-
-def get_path_infos_by_elements(pkg_elements: List[ET.Element],
-                               default_config: Dict[str, str],
-                               loaded_block: LoadedBlockElement,
-                               env: ParseEnv) -> List[Dict[str, str]]:
-    """根据节点列表获取路径信息。"""
-    return flatten([
-        get_path_infos(pkg_ele, default_config, loaded_block, env)
-        for pkg_ele in pkg_elements
-    ])
-
-
-def parse_pkg_soft_links(path_infos: List[Dict[str, str]]) -> List[PkgSoftlink]:
-    """解析pkg_softlink元素。"""
-    return [
-        PkgSoftlink(
-            dst_path=path_info['value'],
-            src_path=path_info['src_path'],
-        )
-        for path_info in path_infos
-    ]
-
-
-def parse_paths_element(root_ele: ET.Element,
-                        tag_name: str,
-                        ex: PackageError,
-                        parse_func: Callable[[List[ET.Element]], List]) -> List:
-    """解析路径列表元素。"""
-    tag_elements = root_ele.findall(tag_name)
-    if len(tag_elements) > 1:
-        raise ex
-
-    return parse_func(tag_elements)
-
-
 def unique_infos(infos: Iterable) -> List[Dict[str, str]]:
     """infos去重。"""
     cache: Set[str] = set()
@@ -1118,20 +1052,6 @@ def parse_block_config(loaded_block: LoadedBlockElement,
         )
     )
 
-    get_path_infos_func = partial(
-        get_path_infos_by_elements,
-        default_config=default_config,
-        loaded_block=loaded_block,
-        env=parse_env
-    )
-
-    parse_pkg_soft_links_func = pipe(get_path_infos_func, parse_pkg_soft_links)
-    pkg_soft_links = parse_paths_element(
-        loaded_block.root_ele,
-        'pkg_softlink',
-        MultiPkgSoftlinkError(),
-        parse_pkg_soft_links_func,
-    )
 
     generate_infos = parse_generate_infos_by_loaded_block(
         loaded_block, default_config, parse_env.env_dict
@@ -1146,7 +1066,6 @@ def parse_block_config(loaded_block: LoadedBlockElement,
         list(flatten(map(attrgetter('move_infos'), file_info_results))),
         list(flatten(map(attrgetter('expand_infos'), file_info_results))),
         [result.file_info for result in file_info_results if result.file_info],
-        pkg_soft_links,
         generate_infos,
     )
 
