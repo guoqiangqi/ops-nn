@@ -47,10 +47,10 @@ namespace {
     constexpr size_t DEFAULT_C0 = 16;
     constexpr size_t DEFAULT_FP32_C0 = 8;
     constexpr size_t BLOCK_CUBE = 16;
-    constexpr size_t DILATION_LOWWER = 1;
-    constexpr size_t DILATION_UPPER = 255;
-    constexpr size_t STRIDE_LOWER = 1;
-    constexpr size_t STRIDE_UPPER = 63;
+    constexpr int32_t DILATION_LOWWER = 1;
+    constexpr int32_t DILATION_UPPER = 255;
+    constexpr int32_t STRIDE_LOWER = 1;
+    constexpr int32_t STRIDE_UPPER = 63;
     constexpr int32_t PAD_LOWWER = 0;
     constexpr int32_t PAD_UPPER = 255;
     constexpr int32_t SHAPE_LOWER = 1;
@@ -127,16 +127,16 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
 
     // check param limit
     OP_CHECK_IF(normalized_strides[NCDHW_N_INDEX] != 1 || normalized_strides[NCDHW_C_INDEX] != 1, OP_LOGE(op_name,
-        "stride_n and stride_c's dim must be 1, current stride_n is %d, stride_c is %d.",
+        "stride_n and stride_c's dim must be 1, current stride_n is %ld, stride_c is %ld.",
         normalized_strides[NCDHW_N_INDEX], normalized_strides[NCDHW_C_INDEX]), false);
     OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, SHAPE_UPPER),
-        OP_LOGE(op_name, "stride_d is invalid, current is %d, stride_d support range [%d, %d]",
+        OP_LOGE(op_name, "stride_d is invalid, current is %ld, stride_d support range [%d, %d]",
         normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, SHAPE_UPPER), false);
     OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_H_INDEX], STRIDE_LOWER, STRIDE_UPPER),
-        OP_LOGE(op_name, "stride_h is invalid, current is %d, stride_h support range [%d, %d]",
+        OP_LOGE(op_name, "stride_h is invalid, current is %ld, stride_h support range [%d, %d]",
         normalized_strides[NCDHW_H_INDEX], STRIDE_LOWER, STRIDE_UPPER), false);
     OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_W_INDEX], STRIDE_LOWER, STRIDE_UPPER),
-        OP_LOGE(op_name, "stride_w is invalid, current is %d, stride_w support range [%d, %d]",
+        OP_LOGE(op_name, "stride_w is invalid, current is %ld, stride_w support range [%d, %d]",
         normalized_strides[NCDHW_W_INDEX], STRIDE_LOWER, STRIDE_UPPER), false);
     // stride attrs
     runInfoV2.stride_d = normalized_strides[NCDHW_D_INDEX];
@@ -161,16 +161,16 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
 
     // check param limit
     OP_CHECK_IF(normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1, OP_LOGE(op_name,
-        "dilation_n and dilation_c's dim must be 1, current dilation_n is %d, dilation_c is %d.",
+        "dilation_n and dilation_c's dim must be 1, current dilation_n is %ld, dilation_c is %ld.",
         normalized_dilations[NCDHW_N_INDEX], normalized_dilations[NCDHW_C_INDEX]), false);
     OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER),
-        OP_LOGE(op_name, "dilation_d is invalid, current is %d, dilation_d support range [%d, %d]",
+        OP_LOGE(op_name, "dilation_d is invalid, current is %ld, dilation_d support range [%d, %d]",
         normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER), false);
     OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, DILATION_UPPER),
-        OP_LOGE(op_name, "dilation_h is invalid, current is %d, dilation_h support range [%d, %d]",
+        OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
         normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, DILATION_UPPER), false);
     OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, DILATION_UPPER),
-        OP_LOGE(op_name, "dilation_w is invalid, current is %d, dilation_w support range [%d, %d]",
+        OP_LOGE(op_name, "dilation_w is invalid, current is %ld, dilation_w support range [%d, %d]",
         normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, DILATION_UPPER), false);
     // dilation attrs
     runInfoV2.dilation_d = normalized_dilations[NCDHW_D_INDEX];
@@ -205,11 +205,11 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         groups = static_cast<int32_t>(actual_groups);
         OP_LOGD(op_name, "set groups=%d, fmap_channel(%d) / filter_channel(%d)", groups, runInfoV2.ci, filter_shape_c);
     } else if (actual_groups != static_cast<int64_t>(groups)) {
-        OP_LOGE(op_name, "fmap_channel(%ld) / filter_channel(%ld) != groups(%d)", runInfoV2.ci, filter_shape_c, groups);
+        OP_LOGE(op_name, "fmap_channel(%d) / filter_channel(%d) != groups(%d)", runInfoV2.ci, filter_shape_c, groups);
         return false;
     }
     if (runInfoV2.co % groups != 0) {
-        OP_LOGE(op_name, "out_channels(%ld) %% groups(%d) != 0", runInfoV2.co , groups);
+        OP_LOGE(op_name, "out_channels(%d) %% groups(%d) != 0", runInfoV2.co , groups);
         return false;
     }
     // groups attrs
@@ -279,7 +279,7 @@ bool SetFmapDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &ru
         OP_LOGE(op_name, "fmap_shape_w is invalid, current is %d, fmap_shape_w support range [%d, %d]", runInfoV2.wi, SHAPE_LOWER, SHAPE_UPPER), false);
 
     runInfoV2.a_dtype = inputDesc->GetDataType();
-    size_t a_dtype_bytes = ge::GetSizeByDataType(runInfoV2.a_dtype);
+    int32_t a_dtype_bytes = ge::GetSizeByDataType(runInfoV2.a_dtype);
     OP_CHECK_IF(a_dtype_bytes == -1, OP_LOGE(op_name, "fmap_shape dtype size is invalid"), false);
     runInfoV2.a_dtype_bytes = a_dtype_bytes;
 
@@ -328,7 +328,7 @@ bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunIn
         OP_LOGE(op_name, "out_backprop_w is invalid, current is %d, out_backprop_w support range [%d, %d]", runInfoV2.wo, SHAPE_LOWER, SHAPE_UPPER), false);
 
     runInfoV2.b_dtype = gradOutputDesc->GetDataType();
-    size_t b_dtype_bytes = ge::GetSizeByDataType(runInfoV2.b_dtype);
+    int32_t b_dtype_bytes = ge::GetSizeByDataType(runInfoV2.b_dtype);
     OP_CHECK_IF(b_dtype_bytes == -1, OP_LOGE(op_name, "filter_shape dtype size is invalid"), false);
     runInfoV2.b_dtype_bytes = b_dtype_bytes;
     return true;
@@ -368,7 +368,7 @@ bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &
         OP_LOGE(op_name, "output_shape_w is invalid, current is %d, output_shape_w support range [%d, %d]", runInfoV2.kw, SHAPE_LOWER, SHAPE_UPPER), false);
 
     runInfoV2.c_dtype = outputDesc->GetDataType();
-    size_t c_dtype_bytes = ge::GetSizeByDataType(runInfoV2.c_dtype);
+    int32_t c_dtype_bytes = ge::GetSizeByDataType(runInfoV2.c_dtype);
     OP_CHECK_IF(c_dtype_bytes == -1, OP_LOGE(op_name, "output_shape dtype size is invalid"), false);
     runInfoV2.c_dtype_bytes = c_dtype_bytes;
 
