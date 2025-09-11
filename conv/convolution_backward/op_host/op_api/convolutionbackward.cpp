@@ -118,7 +118,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // phenaki-cvivit
   {
     DataType::DT_BF16,   // input data type
     4, 3, 17, 229, 229,  // input shape
@@ -129,7 +128,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,             // dilation
     1                    // groups
   },
-  // VQVAE
   // 15
   {
     DataType::DT_BF16,
@@ -262,7 +260,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,            // dilation
     1                   // groups
   },
-  // 08 b2
   {
     DataType::DT_BF16,
     2, 512, 19, 128, 128,
@@ -273,7 +270,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 15 b2
   {
     DataType::DT_BF16,
     2, 4, 5, 32, 32,
@@ -284,7 +280,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 16 b2
   {
     DataType::DT_BF16,  // input data type
     2, 4, 7, 32, 32,    // input shape
@@ -295,7 +290,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,            // dilation
     1                   // groups
   },
-  // 17 b2
   {
     DataType::DT_BF16,
     2, 512, 5, 32, 32,
@@ -306,7 +300,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 18 b2
   {
     DataType::DT_BF16,
     2, 512, 5, 65, 65,
@@ -317,7 +310,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  //19 b2
   {
     DataType::DT_BF16,
     2, 512, 7, 32, 32,
@@ -328,7 +320,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 20 b2
   {
     DataType::DT_BF16,
     2, 256, 5, 64, 64,
@@ -339,7 +330,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 21 b2
   {
     DataType::DT_BF16,
     2, 256, 7, 64, 64,
@@ -350,7 +340,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 22 b2
   {
     DataType::DT_BF16,
     2, 512, 5, 64, 64,
@@ -361,7 +350,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 23 b2
   {
     DataType::DT_BF16,
     2, 512, 7, 64, 64,
@@ -372,7 +360,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 25 b2
   {
     DataType::DT_BF16,
     2, 512, 11, 64, 64,
@@ -383,7 +370,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 26 b2
   {
     DataType::DT_BF16,
     2, 512, 7, 32, 32,
@@ -394,7 +380,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // 27 b2
   {
     DataType::DT_BF16,  // input data type
     2, 8, 5, 32, 32,    // input shape
@@ -405,7 +390,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,            // dilation
     1                   // groups
   },
-  // MAGVIT_bs16 ID1~21
   {
     DataType::DT_BF16,
     16, 128, 20, 64, 64,
@@ -586,8 +570,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1,
   },
-
-  // MAGVIT_bs8 ID1~19, except 7 and 11
   {
     DataType::DT_BF16,
     8, 64, 22, 130, 130,
@@ -738,7 +720,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1,
   },
-  // videogpt f16_h240 ID:2,4,5,6
   {
     DataType::DT_BF16,
     1, 240, 6, 62, 62,
@@ -769,7 +750,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1,
   },
-  // videogpt f16_h256 ID1~6
   {
     DataType::DT_BF16,
     1, 128, 4, 60, 60,
@@ -820,7 +800,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1, 1,
     1,
   },
-  // videogpt f240_h256 ID1~6
   {
     DataType::DT_BF16,
     1, 128, 60, 64, 64,
@@ -885,7 +864,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_INPUT_V2_WHITE_LIST =
 
 const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_WHITE_LIST =
 {
-  //VQVAE  14
   {
     DataType::DT_BF16,
     1, 128, 19, 256, 256,
@@ -896,7 +874,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  //VQVAE  26
   {
     DataType::DT_BF16,
     1, 512, 7, 32, 32,
@@ -907,7 +884,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  //VQVAE  14 b2
   {
     DataType::DT_BF16,
     2, 128, 19, 256, 256,
@@ -918,7 +894,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // magvit_bs16_net_id_01
   {
     DataType::DT_BF16,
     16, 64, 22, 130, 130,
@@ -929,7 +904,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-  // magvit_bs16_net_id_03
   {
     DataType::DT_BF16,
     16, 64, 22, 130, 130,
@@ -940,7 +914,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_WHITE_LIST =
     1, 1, 1,
     1
   },
-   // magvit_bs16_net_id_22
   {
     DataType::DT_BF16,
     16, 3, 26, 134, 134,
@@ -955,7 +928,6 @@ const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_WHITE_LIST =
 
 const vector<vector<int64_t>> CONV3D_BACKPROP_FILTER_V2_TRANSDATA_MERGE_WHITE_LIST =
 {
-  // vqvae_net_ID_27
   {
     DataType::DT_BF16,
     1, 8, 5, 32, 32,

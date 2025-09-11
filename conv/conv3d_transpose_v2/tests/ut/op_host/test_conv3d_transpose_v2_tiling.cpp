@@ -22,7 +22,7 @@
 
 using namespace std;
 using namespace ge;
-
+namespace {
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
 
@@ -275,7 +275,7 @@ static Conv3DTransposeV2TilingTestParam general_20_core_num_cases_params[] = {
      "1 1 4 1 1 5 20 0 1 3 256 16 1 16 1 16 4 122 130 130 240 256 256 4 4 4 1 2 2 2 3 3 3 3 3 3 0 0 0 0 0 1 1 1 2 2 2 "
      "1 2 1 256 16 1 48 1 256 64 16 1 1 1 1 1 16 32 1 1 1 0 0 0 0 1 0 16384 0 16 0 "}};
 
-static Conv3DTransposeV2TilingTestParam general_cases_params[] =
+Conv3DTransposeV2TilingTestParam general_cases_params[] =
     {
         {"Conv3d_transpose_tiling_dynamic_batch_invalid_C",
          "Ascend910B2",
@@ -381,7 +381,7 @@ static Conv3DTransposeV2TilingTestParam general_cases_params[] =
          "4 1 1 1 1 5 20 0 64 256 64 4 16 4 16 16 4 3 3 3 5 5 5 2 2 2 1 2 2 2 0 1 0 1 0 1 0 1 0 1 0 1 1 1 2 2 1 1 2 1 "
          "64 4 16 1 1 32 64 256 1 1 1 1 1 4 2 1 1 1 0 0 0 0 16 0 25 0 256 0 "},
 
-        {"Conv3d_transpose_binary_test_onnx",
+        {"Conv3d_transpose_binary_test",
          "Ascend910B2",
          "Ascend910B",
          R"({"_pattern": "Conv3d_transpose_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1})",
@@ -630,3 +630,4 @@ INSTANTIATE_TEST_CASE_P(
     MilanBinary, Conv3DTransposeV2TilingRunTime2, testing::ValuesIn(general_cases_params));
 INSTANTIATE_TEST_CASE_P(
     MilanBinary2, Conv3DTransposeV2TilingRunTime2, testing::ValuesIn(general_20_core_num_cases_params));
+}

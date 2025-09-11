@@ -23,6 +23,7 @@
 using namespace std;
 using namespace ge;
 
+namespace{
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
 
@@ -185,7 +186,7 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
     ASSERT_EQ(tiling_data_result, param.tiling_data);
 }
 
-static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
+Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
     {"Conv3ddx_whitebox_3",
      "Ascend910B3",
      "Ascend910B",
@@ -218,7 +219,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      101,
      "1 1 1 1 1 1 20 0 1 17 15 1 2 1 2 16 4 10 30 30 20 60 60 2 2 2 1 2 2 2 0 0 0 0 0 0 1 1 1 1 1 1 1 1 2 2 1 2 2 1 16 "
      "1 2 1 1 256 64 32 1 1 1 1 1 1 1 1 1 1 0 0 0 0 1 0 3600 0 32 0 "},
-    {"conv3d_dx_x1_07",
+    {"conv3d_dx_07",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -250,7 +251,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      102,
      "1 1 1 1 1 1 20 0 1 512 256 16 32 16 32 16 4 17 128 128 17 128 128 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 "
      "1 2 1 1 256 16 8 1 1 256 64 128 1 1 1 1 1 4 4 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
-    {"conv3d_dx_x1_11",
+    {"conv3d_dx_11",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -282,7 +283,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      102,
      "1 1 1 1 1 1 20 0 1 128 256 16 8 16 8 16 4 9 128 128 9 128 128 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 "
      "1 1 256 16 8 1 1 256 64 128 1 1 1 1 1 4 4 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
-    {"conv3d_dx_x1_19",
+    {"conv3d_dx_19",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -314,7 +315,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      100,
      "1 1 1 1 1 1 20 0 1 512 512 32 32 32 32 16 4 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 2 1 1 1 1 1 1 1 2 2 1 2 2 "
      "1 512 32 8 1 1 256 48 128 1 1 1 1 1 36 9 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
-    {"conv3d_dx_x1_26",
+    {"conv3d_dx_26",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -346,7 +347,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      100,
      "1 1 1 1 1 1 20 0 1 512 8 1 32 1 32 16 4 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 2 1 1 1 1 1 1 1 2 2 1 2 2 1 16 "
      "1 8 1 1 256 48 128 1 1 1 1 1 3 3 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
-    {"conv3d_backprop_input_net_SVD_ID4565_bf16_7",
+    {"conv3d_backprop_input_net_ID4565_bf16_7",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -378,7 +379,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      102,
      "1 1 1 1 1 1 20 0 1 1280 1280 80 80 80 80 16 4 25 5 8 25 5 8 3 1 1 1 1 1 1 1 1 0 0 0 0 1 0 0 0 0 1 1 1 2 2 1 2 2 "
      "1 1280 80 16 1 1 48 64 256 1 1 1 1 1 20 4 1 1 1 0 0 0 0 1 0 48 0 256 0 "},
-    {"conv3d_backprop_input_net_SVD_ID4565_bf16_7_DN",
+    {"conv3d_backprop_input_net_ID4565_bf16_7_DN",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -410,7 +411,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      102,
      "1 1 1 1 1 1 20 0 25 1280 1280 80 80 80 80 16 4 1 5 8 1 5 8 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 2 1 "
      "1280 80 16 1 1 48 64 256 1 1 1 1 1 20 4 1 1 1 0 0 0 0 1 0 48 0 256 0 "},
-    {"conv3d_dx_x1_19_fp32",
+    {"conv3d_dx_19_fp32",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -442,7 +443,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      0,
      "1 1 2 1 1 7 14 0 1 512 512 64 64 64 64 8 3 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 2 1 1 1 1 1 1 1 2 2 1 2 2 1 "
      "512 64 64 1 1 128 24 256 1 1 1 1 1 54 6 1 1 1 0 0 0 0 1 0 512 0 512 0 "},
-    {"conv3d_dx_askj_050_fp32",
+    {"conv3d_dx_050_fp32",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -474,7 +475,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      100,
      "1 1 1 1 1 1 20 0 4 3 64 8 1 8 1 8 3 6 112 112 17 229 229 7 7 7 1 2 2 2 0 0 0 0 0 0 6 6 6 6 6 1 1 1 2 2 1 2 2 1 "
      "64 8 1 1 1 1024 8 16 1 1 1 1 1 49 196 1 1 1 0 0 0 0 1 0 10534 0 8 0 "},
-    {"conv3d_dx_x1_26_output_format_NCDHW",
+    {"conv3d_dx_26_output_format_NCDHW",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -506,7 +507,7 @@ static Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      100,
      "1 1 1 1 1 1 20 0 1 512 8 1 32 1 32 16 4 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 2 1 1 1 1 1 1 1 2 2 1 2 2 1 16 "
      "1 8 1 1 256 48 128 1 1 1 1 1 3 3 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
-    {"conv3d_dx_magvit_bs16_net_ID_11",
+    {"conv3d_dx_bs16_net_ID_11",
      "Ascend910B3",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20}, "block_dim": {"CORE_NUM": 20}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -572,7 +573,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      101,
      "1 1 1 1 1 1 24 0 64 256 64 4 16 4 16 16 4 2 15 15 3 16 16 2 2 2 1 1 1 1 0 0 0 0 0 0 1 1 1 1 1 1 1 1 2 2 1 2 2 1 "
      "64 4 8 1 1 256 64 128 1 1 1 1 1 4 4 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
-    {"conv3d_dx_x1_17",
+    {"conv3d_dx_17",
      "Ascend910B2",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -604,7 +605,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      102,
      "1 1 1 1 1 1 24 0 1 512 512 32 32 32 32 16 4 5 32 32 5 32 32 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 1 "
      "1 512 32 8 1 1 256 64 128 1 1 1 1 1 4 8 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
-    {"magvit_bs8_net_ID_5_m_factor",
+    {"net_ID_5_m_factor",
      "Ascend910B2",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -636,7 +637,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      100,
      "1 1 1 1 1 1 24 0 8 128 128 8 8 8 8 16 4 20 64 64 22 66 66 3 3 3 1 1 1 1 0 0 0 0 0 0 2 2 2 2 2 1 1 1 2 2 1 2 2 1 "
      "128 8 8 1 1 256 48 128 1 1 1 1 1 24 6 1 1 1 0 0 0 0 1 0 1452 0 128 0 "},
-    {"vqvae_magvit_net_ID_16_m_non_factor",
+    {"net_ID_16_m_non_factor",
      "Ascend910B2",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -700,7 +701,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      100,
      "1 1 1 1 1 1 24 0 1 960 48 3 60 3 60 16 4 4 6 6 10 14 14 4 4 4 1 2 2 2 0 0 0 0 0 0 3 3 3 3 3 1 1 1 2 2 1 2 2 1 48 "
      "3 16 1 1 128 64 256 1 1 1 1 1 12 4 1 1 1 0 0 0 0 1 0 126 0 256 0 "},
-    {"conv3d_dx_x1_17_fp32",
+    {"conv3d_dx_17_fp32",
      "Ascend910B2",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -732,7 +733,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      2,
      "1 1 4 1 1 5 20 0 1 512 512 64 64 64 64 8 3 5 32 32 5 32 32 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 2 1 "
      "512 64 64 1 1 128 32 256 1 1 1 1 1 8 1 1 1 1 0 0 0 0 1 0 256 0 512 0 "},
-    {"conv3d_dx_askj_050_fp32",
+    {"conv3d_dx_050_fp32",
      "Ascend910B2",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -764,7 +765,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      100,
      "1 1 1 1 1 1 24 0 4 3 64 8 1 8 1 8 3 6 112 112 17 229 229 7 7 7 1 2 2 2 0 0 0 0 0 0 6 6 6 6 6 1 1 1 2 2 1 2 2 1 "
      "64 8 1 1 1 1024 8 16 1 1 1 1 1 49 196 1 1 1 0 0 0 0 1 0 10534 0 8 0 "},
-    {"conv3d_dx_x1_17_hf32",
+    {"conv3d_dx_17_hf32",
      "Ascend910B2",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -891,7 +892,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      20,
      1,
      " "},
-    {"conv3d_dx_x1_13",
+    {"conv3d_dx_13",
      "Ascend910B2",
      "Ascend910B",
      R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary", "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24}, "block_dim": {"CORE_NUM": 24}, "aub_num": 0, "bub_num": 0, "cub_num": 0, "ub_size": 196608, "binary_mode": 1, "fusion_mode": 0})",
@@ -1026,3 +1027,4 @@ INSTANTIATE_TEST_CASE_P(
     MilanBinary, Conv3DBackpropInputV2TilingRunTime2, testing::ValuesIn(general_20_core_num_cases_params));
 INSTANTIATE_TEST_CASE_P(
     MilanBinary2, Conv3DBackpropInputV2TilingRunTime2, testing::ValuesIn(general_24_core_num_cases_params));
+}
