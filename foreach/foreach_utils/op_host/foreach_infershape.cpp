@@ -76,6 +76,82 @@ IMPL_OP_INFERSHAPE(ForeachAbs)
     .InferShape(ops::InferShape4ForeachCommon)
     .InferDataType(ops::InferDataType4ForeachCommon);
 
+IMPL_OP_INFERSHAPE(ForeachAcos)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddScalarList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddScalar)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddcdivList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddcdivScalar)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddcdivScalarList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddcmulList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddcmulScalar)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAddcmulScalarList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAsin)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachAtan)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachCopy)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachCos)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachCosh)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachDivList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachDivScalar)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachDivScalarList)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
+IMPL_OP_INFERSHAPE(ForeachErf)
+    .InferShape(ops::InferShape4ForeachCommon)
+    .InferDataType(ops::InferDataType4ForeachCommon);
+
 IMPL_OP_INFERSHAPE(ForeachMaximumScalarList)
     .InferShape(ops::InferShape4ForeachCommon)
     .InferDataType(ops::InferDataType4ForeachCommon);
@@ -152,17 +228,25 @@ IMPL_OP_INFERSHAPE(ForeachZeroInplace)
     .InferShape(ops::InferShape4ForeachCommon)
     .InferDataType(ops::InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSigmoid).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSigmoid)
+    .InferShape(InferShape4ForeachCommon)
+    .InferDataType(InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSinh).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSinh)
+    .InferShape(InferShape4ForeachCommon)
+    .InferDataType(InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSubList).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSubList)
+    .InferShape(InferShape4ForeachCommon)
+    .InferDataType(InferDataType4ForeachCommon);
 
 IMPL_OP_INFERSHAPE(ForeachSubScalarList)
     .InferShape(InferShape4ForeachCommon)
     .InferDataType(InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSubScalar).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSubScalar)
+    .InferShape(InferShape4ForeachCommon)
+    .InferDataType(InferDataType4ForeachCommon);
 
 IMPL_OP_INFERSHAPE(ForeachReciprocal)
     .InferShape(ops::InferShape4ForeachCommon)
