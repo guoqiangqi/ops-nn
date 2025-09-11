@@ -129,9 +129,9 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     OP_CHECK_IF(normalized_strides[NCDHW_N_INDEX] != 1 || normalized_strides[NCDHW_C_INDEX] != 1, OP_LOGE(op_name,
         "stride_n and stride_c's dim must be 1, current stride_n is %d, stride_c is %d.",
         normalized_strides[NCDHW_N_INDEX], normalized_strides[NCDHW_C_INDEX]), false);
-    OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, STRIDE_UPPER),
+    OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "stride_d is invalid, current is %d, stride_d support range [%d, %d]",
-        normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, STRIDE_UPPER), false);
+        normalized_strides[NCDHW_D_INDEX], STRIDE_LOWER, SHAPE_UPPER), false);
     OP_CHECK_IF(!CheckRange(normalized_strides[NCDHW_H_INDEX], STRIDE_LOWER, STRIDE_UPPER),
         OP_LOGE(op_name, "stride_h is invalid, current is %d, stride_h support range [%d, %d]",
         normalized_strides[NCDHW_H_INDEX], STRIDE_LOWER, STRIDE_UPPER), false);
@@ -163,9 +163,9 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     OP_CHECK_IF(normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1, OP_LOGE(op_name,
         "dilation_n and dilation_c's dim must be 1, current dilation_n is %d, dilation_c is %d.",
         normalized_dilations[NCDHW_N_INDEX], normalized_dilations[NCDHW_C_INDEX]), false);
-    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, DILATION_UPPER),
+    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER),
         OP_LOGE(op_name, "dilation_d is invalid, current is %d, dilation_d support range [%d, %d]",
-        normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, DILATION_UPPER), false);
+        normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER), false);
     OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, DILATION_UPPER),
         OP_LOGE(op_name, "dilation_h is invalid, current is %d, dilation_h support range [%d, %d]",
         normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, DILATION_UPPER), false);
@@ -429,10 +429,10 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
     }
     const char *padding = attrs->GetAttrPointer<char>(PADDING_INDEX);
     ReCalPaddings(runInfoV2, padding);
-    OP_CHECK_IF(!CheckRange(runInfoV2.pad_f, PAD_LOWWER, PAD_UPPER), OP_LOGE(op_name,
-        "pad_f is invalid, current is %d, pad_f support range [%d, %d]", runInfoV2.pad_f, PAD_LOWWER, PAD_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.pad_b, PAD_LOWWER, PAD_UPPER), OP_LOGE(op_name,
-        "pad_b is invalid, current is %d, pad_b support range [%d, %d]", runInfoV2.pad_b, PAD_LOWWER, PAD_UPPER), false);
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER), OP_LOGE(op_name,
+        "pad_f is invalid, current is %d, pad_f support range [%d, %d]", runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER), false);
+    OP_CHECK_IF(!CheckRange(runInfoV2.pad_b, PAD_LOWWER, SHAPE_UPPER), OP_LOGE(op_name,
+        "pad_b is invalid, current is %d, pad_b support range [%d, %d]", runInfoV2.pad_b, PAD_LOWWER, SHAPE_UPPER), false);
     OP_CHECK_IF(!CheckRange(runInfoV2.pad_u, PAD_LOWWER, PAD_UPPER), OP_LOGE(op_name,
         "pad_u is invalid, current is %d, pad_u support range is [%d, %d]", runInfoV2.pad_u, PAD_LOWWER, PAD_UPPER), false);
     OP_CHECK_IF(!CheckRange(runInfoV2.pad_d, PAD_LOWWER, PAD_UPPER), OP_LOGE(op_name,
