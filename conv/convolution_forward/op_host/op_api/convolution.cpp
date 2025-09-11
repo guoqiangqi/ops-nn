@@ -34,7 +34,6 @@ namespace l0op {
 OP_TYPE_REGISTER(Conv2D);
 OP_TYPE_REGISTER(Conv2DV2);
 OP_TYPE_REGISTER(Conv2DTranspose);
-OP_TYPE_REGISTER(Conv2DTransposeV2);
 OP_TYPE_REGISTER(DepthwiseConv2D);
 OP_TYPE_REGISTER(Conv3DTranspose);
 OP_TYPE_REGISTER(Conv3DTransposeV2);
@@ -968,29 +967,17 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor *input, const aclTens
     // 将inputSize刷新成预期的out的shape
     auto outputShapeVector = op::ToShapeVector(output->GetViewShape());
     inputSize = InitializeTensor(outputShapeVector, executor, input);
-    vector<int64_t> caseInfo2d;
-    Conv3DTransPoseV2Prarams params = {input, weight, output, stride, padding, dilation, outputPadding, static_cast<int>(groups)};
-    ConstructCaseInfo(params, caseInfo2d);
-    if (IsConv2DTransposeV2WhiteListCase(caseInfo2d, CONV2D_TRANSPOSE_V2_WHITE_LIST) && bias == nullptr ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
-        ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DTransposeV2, OP_INPUT(inputSize, input, weight, nullptr, nullptr), // bias在aclnn层增加add实现
-            OP_OUTPUT(output),
-            OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p, auto_pad, output_shape1, hf32));
-        OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                             "ConvTranspose2d ADD_TO_LAUNCHER_LIST_AICORE failed.");
+    if (bias) {
+        ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DTranspose, OP_INPUT(inputSize, input, weight, bias), OP_OUTPUT(output),
+                                    OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p,
+                                            auto_pad, output_shape1, hf32));
     } else {
-        if (bias) {
-            ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DTranspose, OP_INPUT(inputSize, input, weight, bias), OP_OUTPUT(output),
-                                        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p,
-                                                auto_pad, output_shape1, hf32));
-        } else {
-            ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DTranspose, OP_INPUT(inputSize, input, weight), OP_OUTPUT(output),
-                                        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p,
-                                                auto_pad, output_shape1, hf32));
-        }
-        OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                             "ConvTranspose2d ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DTranspose, OP_INPUT(inputSize, input, weight), OP_OUTPUT(output),
+                                    OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p,
+                                            auto_pad, output_shape1, hf32));
     }
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
+                                          "ConvTranspose2d ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return ACLNN_SUCCESS;
 }
 

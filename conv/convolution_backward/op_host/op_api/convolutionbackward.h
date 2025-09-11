@@ -97,12 +97,6 @@ const aclTensor *Conv2DBackpropFilterBf162Fp32(const aclTensor *input, const acl
                                                const aclIntArray *padding, const aclIntArray *dilation, int groups,
                                                aclOpExecutor *executor);
 
-// 1971 5HD->FZ_C04 with FP32, meantime support V2flag and HF32flag.
-const aclTensor *Conv2DBackpropFilter(const aclTensor *input, const aclTensor *weight,
-                                      const aclTensor *outBackprop, const aclIntArray *stride,
-                                      const aclIntArray *padding, const aclIntArray *dilation, int groups,
-                                      aclOpExecutor *executor, bool useHf32Flag, bool useV2Flag);
-
 // Conv3dBackpropFilter
 // 6HD->FZ_3D with Fp16
 const aclTensor *Conv3DBackpropFilterFp162Fp32(const aclTensor *input, const aclTensor *weight,
@@ -169,11 +163,9 @@ bool IsConv3DBackpropFilterV2(const ConvBackpropParams &params);
 
 bool IsInputTransdataWhiteListCase(const ConvBackpropParams &params);
 
-bool IsConv2DBackpropInputV2(const ConvBackpropParams &params);
+bool IsConv2DBackpropInputTo3DCase(const ConvBackpropParams &params);
 
-bool IsConv2DBackpropFilterV3(const ConvBackpropParams &params);
-
-bool IsConv2DBackpropFilterV3Case(const ConvBackpropParams &params);
+bool IsConv2DBpFilterTo3Dcase(const ConvBackpropParams &params);
 }  // namespace l0op
 
 #endif  // OP_API_OP_API_COMMON_INC_LEVEL0_OP_CONVOLUTIONBACKWARD_OP_H_

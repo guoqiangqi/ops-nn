@@ -873,191 +873,6 @@ static const aclTensor *ViewWithShapeAndReformatND(const aclTensor *tensor, cons
 }
 
 namespace {
-static bool IsConv2DBpSupportMatmulMode(const aclTensor *inputTensor, ConvolutionBackwardParams &params)
-{
-  // must be NCHW format
-  op::Format format = inputTensor->GetStorageFormat();
-  if (format != op::Format::FORMAT_NCHW) {
-    return false;
-  }
-  // padding
-  int64_t vecSize = params.padding->Size();
-  for (int64_t i = 0; i < vecSize; ++i) {
-    if ((*params.padding)[i] != 0) {
-      return false;
-    }
-  }
-  // outputpadding
-  vecSize = params.outputPadding->Size();
-  for (int64_t i = 0; i < vecSize; ++i) {
-    if ((*params.outputPadding)[i] != 0) {
-      return false;
-    }
-  }
-  // dilation
-  vecSize = params.dilation->Size();
-  for (int64_t i = 0; i < vecSize; ++i) {
-    if ((*params.dilation)[i] != 1) {
-      return false;
-    }
-  }
-  // attribute
-  if (params.transposed || params.groups != 1) {
-    return false;
-  }
-  return true;
-}
-
-static Conv3DBp2MmMode GetConv2DBp2MmMode(ConvolutionBackwardInputTensor &inputTensor,
-  ConvolutionBackwardParams &params)
-{
-  // matmul暂时不支持8bit
-  auto is8Bit = [](const aclTensor *tensor) -> bool {
-    auto dtype = tensor->GetDataType();
-    return dtype == DataType::DT_HIFLOAT8 || dtype == DataType::DT_FLOAT8_E4M3FN;
-  };
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 &&
-      (is8Bit(inputTensor.input) || is8Bit(inputTensor.weight) || is8Bit(inputTensor.gradOutput))) {
-    return Conv3DBp2MmMode::CONV3D_BP_NO_MM; 
-  }
-
-  const auto &inputShape = inputTensor.input->GetViewShape();
-  const auto &weightShape = inputTensor.weight->GetViewShape();
-  const auto &gradOutputShape = inputTensor.gradOutput->GetViewShape();
-  if (!IsConv2DBpSupportMatmulMode(inputTensor.input, params)) {
-    return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
-  }
-
-  bool isStrideEqKernel = true;
-  const vector<int64_t> dimIdxVec {2, 3}; // 2 : height 3 : width
-  const vector<int64_t> strideIdxVec {0, 1}; // 0 :  height 1 : width
-  const int64_t resolutionDimSize = (int64_t)(dimIdxVec.size());
-  for (int64_t idx = 0; idx < resolutionDimSize; ++idx) {
-    int64_t dimIdx = dimIdxVec[idx];
-    int64_t strideIdx = strideIdxVec[idx];
-    // conv1d会有不整除的情况，此场景不能转matmul
-    bool shapeCondition = weightShape[dimIdx] != 0 && 
-                          inputShape[dimIdx] % weightShape[dimIdx] == 0 &&
-                          inputShape[dimIdx] / weightShape[dimIdx] == gradOutputShape[dimIdx];
-    if (weightShape[dimIdx] != (*params.stride)[strideIdx] || !shapeCondition) {
-      isStrideEqKernel = false;
-    }
-  }
-
-  // kernel=1*1或2*2走拆分性能略好于matmul 
-  bool notKernelSplit = (*params.stride)[0] != (*params.stride)[1] || (*params.stride)[0] > 2;
-  if (isStrideEqKernel && notKernelSplit) {
-    return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
-  }
-  return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
-}
-
-static aclnnStatus GenDxInOutByConvBp2D2MmMode(BatchMatmulInput &batchMmInput,
-                                             ConvolutionBackwardInputTensor &inputTensor,
-                                             ConvolutionBackwardResult &outputTensor,
-                                             aclOpExecutor *executor,
-                                             Conv3DBp2MmMode conv2MmMode)
-{
-  auto gradOutput = inputTensor.gradOutput;
-  auto weight = inputTensor.weight;
-  auto gradInput = outputTensor.gradInput;
-  const int64_t bDimBMNIdx = 0; // batch in [batch, m, n] for mamtul
-  const int64_t mDimBMNIdx = 1; // m in [batch, m, n] for mamtul
-  const int64_t nDimBMNIdx = 2; // n in [batch, m, n] for mamtul
-  const vector<int64_t> hwIdxUnionVec {2, 3}; // 2 : height 3 : width;
-  const vector<int64_t> cihwIdxUnionVec {1, 2, 3}; // Ci, Hi, Wi
-  // input : gradOutput -- N, Co, HoWo
-  vector<int64_t> gradShapeVec = {gradOutput->GetViewShape()[0], gradOutput->GetViewShape()[1],
-      CalcCountByAxisVec(gradOutput->GetViewShape(), hwIdxUnionVec)};
-  
-  auto gradOutputND = ViewWithShapeAndReformatND(gradOutput,
-    {gradShapeVec[bDimBMNIdx], gradShapeVec[mDimBMNIdx], gradShapeVec[nDimBMNIdx]}, executor);
-  CHECK_RET(gradOutputND != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // input : weight -- 1, Co, CinHW
-  std::initializer_list<int64_t> weightShape {1, weight->GetViewShape()[0],
-    CalcCountByAxisVec(weight->GetViewShape(), cihwIdxUnionVec)};
-  auto weightND = ViewWithShapeAndReformatND(weight, weightShape, executor);
-  CHECK_RET(weightND != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  // output
-  vector<int64_t> outShapeVec {0, 0, 0};
-  // CONV3D_BP_MM_STRIDE_EQ_KERNEL's matmul output is N, HoWo, CinHkWk
-  outShapeVec = {gradInput->GetViewShape()[0],
-      CalcCountByAxisVec(gradOutput->GetViewShape(), hwIdxUnionVec),
-      CalcCountByAxisVec(weight->GetViewShape(), cihwIdxUnionVec)};
-
-  auto mmDxOutputND = ViewWithShapeAndReformatND(gradInput,
-    {outShapeVec[bDimBMNIdx], outShapeVec[mDimBMNIdx], outShapeVec[nDimBMNIdx]}, executor);
-  CHECK_RET(mmDxOutputND != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  batchMmInput.leftData = gradOutputND;
-  batchMmInput.isLeftTranspose = true;
-  batchMmInput.rightData = weightND;
-  batchMmInput.isRightTranspose = false;
-  batchMmInput.outputData = mmDxOutputND;
-  return ACLNN_SUCCESS;
-}
-
-static const aclTensor *DoPostMatmulForConv2dBpInput(const aclTensor *gradInputND,
-  ConvolutionBackwardInputTensor &inputTensor, ConvolutionBackwardResult &outputTensor,
-  aclOpExecutor *executor, Conv3DBp2MmMode conv2MmMode)
-{
-  // permute : to recover data arrangement : NHoWoCinHkWk -> NCinHoHkWoWk
-  const auto &gradOutputShape = inputTensor.gradOutput->GetViewShape();
-  const auto &weightShape = inputTensor.weight->GetViewShape();
-  op::Shape mmOutputExtendShape = op::Shape({
-    gradOutputShape[0], gradOutputShape[2], gradOutputShape[3],
-    weightShape[1], weightShape[2], weightShape[3]
-  });
-  auto mmOutputExtendND = ViewWithShape(gradInputND, mmOutputExtendShape, executor);
-  CHECK_RET(mmOutputExtendND != nullptr, nullptr);
-  std::vector<int64_t> permDimVec {0, 3, 1, 4, 2, 5}; // NHoWoCinHkWk -> NCinHoHkWoWk
-  gradInputND = Permute(mmOutputExtendND, permDimVec, executor);
-  
-  // ND -> NCHW
-  CHECK_RET(gradInputND != nullptr, nullptr);
-  auto gradInputNCHW = ViewWithShape(gradInputND, outputTensor.gradInput->GetViewShape(), executor);
-  CHECK_RET(gradInputNCHW != nullptr, nullptr);
-  gradInputNCHW = l0op::ReFormat(gradInputNCHW, op::Format::FORMAT_NCHW);
-  return gradInputNCHW;
-}
-
-
-static aclnnStatus CalculateConv2DBackwardByMatmulImpl(ConvolutionBackwardInputTensor &inputTensor,
-                                                       ConvolutionBackwardResult &outputTensor,
-                                                       ConvolutionBackwardParams &params,
-                                                       aclOpExecutor *executor,
-                                                       vector<bool> &conv3DBp2MatmulMask)
-{
-  OP_LOGD("Enter CalculateConv2DBackwardByMatmulImpl");
-  auto conv2MmMode = GetConv2DBp2MmMode(inputTensor, params);
-  if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM) {
-    return ACLNN_SUCCESS;
-  }
-  if ((*params.outputMask)[0]) {
-    BatchMatmulInput batchMmInput;
-    auto status = GenDxInOutByConvBp2D2MmMode(batchMmInput, inputTensor, outputTensor, executor, conv2MmMode);
-    CHECK_RET(status == ACLNN_SUCCESS, status);
-    OP_LOGD("Enter Conv2DBackpropInput Calculation By Matmul Implementation.");
-    auto gradInputND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, batchMmInput.outputData,
-      batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose, params.cubeMathType, executor);
-    OP_CHECK(
-        gradInputND != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Mamtul In Conv2DBackpropInput Return Nullptr."),
-        return ACLNN_ERR_INNER_NULLPTR);
-    auto gradInputNCHW = DoPostMatmulForConv2dBpInput(gradInputND, inputTensor, outputTensor, executor, conv2MmMode);
-    CHECK_RET(gradInputNCHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    status = OutputPostProcess(outputTensor.gradInput, gradInputNCHW, "gradInput", params.groups, executor);
-    CHECK_RET(status == ACLNN_SUCCESS, status);
-    conv3DBp2MatmulMask[0] = true;
-  }
-  // 当前dw暂不支持stride=kernel
-  
-  return ACLNN_SUCCESS;
-}
-}
-
-namespace {
 static bool Check2DTransTo1x1DwFlag(ConvolutionBackwardInputTensor &inputTensor,
   ConvolutionBackwardParams &params, aclOpExecutor *executor)
 { 
@@ -1205,16 +1020,15 @@ static aclnnStatus Conv2DBackpropFilterBy1x1DwReshapeResult(ConvolutionBackwardI
 static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &inputTensor,
                                            ConvolutionBackwardResult &outputTensor, ConvolutionBackwardParams &params,
                                            aclOpExecutor *executor) {
+  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+  // 910_95：无2D原型，直接抛错
+  OP_CHECK(socVersion != SocVersion::ASCEND910_95,
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
+           return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   vector<bool> conv2DBp2MatmulMask {false, false};
-  if (socVersion == SocVersion::ASCEND910_95) {
-    // 临时修改，后面需要将2d转matmul和3d转matmul抽象成一个接口
-    auto mmStatus = CalculateConv2DBackwardByMatmulImpl(inputTensor, outputTensor, params, executor, conv2DBp2MatmulMask);
-    CHECK_RET(mmStatus == ACLNN_SUCCESS, mmStatus);
-  }
   if((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) && (*params.outputMask)[1] && !conv2DBp2MatmulMask[1]) {
     bool transTo1x1DwFlag = false;
     const aclTensor *gradWeightFZ = nullptr;
@@ -1262,18 +1076,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
                      "The calculation with empty tensor failed, Conv2dBackpropInput return nullptr."),
              return ACLNN_ERR_INNER_NULLPTR);
-    bool outputTransdataFlag = true;
-    l0op::ConvBackpropParams conv2DBackpropPrarams = {inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
-      params.stride, params.padding, params.dilation, params.groups};
-    bool useV2Flag = l0op::IsConv2DBackpropInputV2(conv2DBackpropPrarams);
-    bool useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
-    if ((useV2Flag && !useHf32 && inputTensor.weight->GetDataType() != DataType::DT_FLOAT) ||
-        socVersion == SocVersion::ASCEND910_95) {
-      outputTransdataFlag = false; // V2，非HF32，非FP32，不在黑名单
-    }
-    aclnnStatus status = outputTransdataFlag ?
-      OutputPostProcess(outputTensor.gradInput, gradInputNC1HWC0, "gradInput", params.groups, executor)
-      : OutputPostProcessWithoutTransdata(outputTensor.gradInput, gradInputNC1HWC0, "gradInput", executor);
+    auto status = OutputPostProcess(outputTensor.gradInput, gradInputNC1HWC0, "gradInput", params.groups, executor);
     CHECK_RET(status == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
   }
 
@@ -1296,14 +1099,10 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
       gradWeightFZ = l0op::Conv2DBackpropFilterBf162Fp32(inputTensor.input, inputTensor.weight,
                                                           inputTensor.gradOutput, params.stride, params.padding,
                                                           params.dilation, params.groups, executor);
-    } else if (socVersion != SocVersion::ASCEND910_95) {
+    } else {
       gradWeightFZ = l0op::Conv2DBackpropFilterFp162Fp32(inputTensor.input, inputTensor.weight,
                                                           inputTensor.gradOutput, params.stride, params.padding,
                                                           params.dilation, params.groups, executor);
-    } else {
-      gradWeightFZ = l0op::Conv2DBackpropFilter(inputTensor.input, inputTensor.weight,
-                                                inputTensor.gradOutput, params.stride, params.padding,
-                                                params.dilation, params.groups, executor, useHf32, true);
     }
     OP_CHECK(gradWeightFZ != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
@@ -1328,36 +1127,25 @@ static aclnnStatus CalcConv2DBackTransposeInputGrad(ConvolutionBackwardInputTens
   OP_LOGD("Enter dx Calculate");
   const aclTensor *gradInputTmp = nullptr;
   aclnnStatus outputPostProcessRet = ACLNN_SUCCESS;
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
-    gradInputTmp = l0op::Conv2dV2NCHW(inputTensor.gradOutput, inputTensor.weight, nullptr,
-                                      inputTensor.weight->GetDataType(), params.stride, params.padding,
-                                      params.dilation, params.groups, useHf32, executor);
-    OP_CHECK(gradInputTmp != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv2dV2NCHW return nullptr."),
-             return ACLNN_ERR_INNER_NULLPTR);
-    outputPostProcessRet = OutputPostProcessTransposed(outputTensor.gradInput, gradInputTmp, "gradInput", executor);
+  if (useHf32) {
+    gradInputTmp = l0op::Conv2d5HdFp32(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
+                                          params.padding, params.dilation, params.groups, true, executor);
+  } else if (inputTensor.weight->GetDataType() == DataType::DT_FLOAT) {
+    gradInputTmp = l0op::Conv2d5HdFp32(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
+                                          params.padding, params.dilation, params.groups, false, executor);
+  } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
+    gradInputTmp = l0op::Conv2d5HdBf16(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
+                                          params.padding, params.dilation, params.groups, executor);
   } else {
-    if (useHf32) {
-      gradInputTmp = l0op::Conv2d5HdFp32(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
-                                            params.padding, params.dilation, params.groups, true, executor);
-    } else if (inputTensor.weight->GetDataType() == DataType::DT_FLOAT) {
-      gradInputTmp = l0op::Conv2d5HdFp32(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
-                                            params.padding, params.dilation, params.groups, false, executor);
-    } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
-      gradInputTmp = l0op::Conv2d5HdBf16(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
-                                            params.padding, params.dilation, params.groups, executor);
-    } else {
-      gradInputTmp = l0op::Conv2d5HdFp16(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
-                                            params.padding, params.dilation, params.groups, executor);
-    }
-    OP_CHECK(gradInputTmp != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The calculation with empty tensor failed, Conv2d5Hd return nullptr."),
-             return ACLNN_ERR_INNER_NULLPTR);
- 
-    outputPostProcessRet = OutputPostProcess(outputTensor.gradInput, gradInputTmp, "gradInput",
-                                             params.groups, executor);
+    gradInputTmp = l0op::Conv2d5HdFp16(inputTensor.gradOutput, inputTensor.weight, nullptr, params.stride,
+                                          params.padding, params.dilation, params.groups, executor);
   }
+  OP_CHECK(gradInputTmp != nullptr,
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The calculation with empty tensor failed, Conv2d5Hd return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
+
+  outputPostProcessRet = OutputPostProcess(outputTensor.gradInput, gradInputTmp, "gradInput",
+                                            params.groups, executor);
   CHECK_RET(outputPostProcessRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
@@ -1365,16 +1153,16 @@ static aclnnStatus CalcConv2DBackTransposeInputGrad(ConvolutionBackwardInputTens
 static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTensor &inputTensor,
                                                     ConvolutionBackwardResult &outputTensor,
                                                     ConvolutionBackwardParams &params, aclOpExecutor *executor) {
+  // 910_95：无2D原型，直接抛错
+  OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95,
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
+           return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
-  DataType promoteType;
-  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
-    promoteType = CalcPromoteTypeTransposed(inputTensor);
-  } else {
-    promoteType = CalcPromoteType(inputTensor);
-  }
+  DataType promoteType =  CalcPromoteType(inputTensor);
+  
   CHECK_RET(InputPreProcess(inputTensor.gradOutput, "gradOutput", params, promoteType, executor) == ACLNN_SUCCESS,
             ACLNN_ERR_INNER_NULLPTR);
 
@@ -1396,29 +1184,22 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
   if ((*params.outputMask)[1]) {
     OP_LOGD("Enter dw Calculate");
     const aclTensor *gradWeightFZ = nullptr;
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion != SocVersion::ASCEND910_95) {
-      if (useHf32) {
-        gradWeightFZ =
-            l0op::Conv2DBackpropFilterHf32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride,
-                                          params.padding, params.dilation, params.groups, executor);
-      } else if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
-        gradWeightFZ =
-            l0op::Conv2DBackpropFilterFp322Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
-                                         params.stride, params.padding, params.dilation, params.groups, executor);
-      } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
-        gradWeightFZ =
-            l0op::Conv2DBackpropFilterBf162Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
-                                          params.stride, params.padding, params.dilation, params.groups, executor);
-      } else {
-        gradWeightFZ =
-            l0op::Conv2DBackpropFilterFp162Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
+    if (useHf32) {
+      gradWeightFZ =
+          l0op::Conv2DBackpropFilterHf32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride,
+                                        params.padding, params.dilation, params.groups, executor);
+    } else if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
+      gradWeightFZ =
+          l0op::Conv2DBackpropFilterFp322Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
                                         params.stride, params.padding, params.dilation, params.groups, executor);
-      }
+    } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
+      gradWeightFZ =
+          l0op::Conv2DBackpropFilterBf162Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
+                                        params.stride, params.padding, params.dilation, params.groups, executor);
     } else {
-          gradWeightFZ = l0op::Conv2DBackpropFilter(inputTensor.gradOutput, inputTensor.weight,
-                                              inputTensor.input, params.stride, params.padding, params.dilation,
-                                              params.groups, executor, useHf32, true);
+      gradWeightFZ =
+          l0op::Conv2DBackpropFilterFp162Fp32(inputTensor.gradOutput, inputTensor.weight, inputTensor.input,
+                                      params.stride, params.padding, params.dilation, params.groups, executor);
     }
 
     OP_CHECK(gradWeightFZ != nullptr,
@@ -2417,9 +2198,9 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
     // 满足白名单时2D->3D
     l0op::ConvBackpropParams conv2DBackpropParams = {inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
       params.stride, params.padding, params.dilation, params.groups};
-    bool isConv2DV2WhiteListCase = l0op::IsConv2DBackpropInputV2(conv2DBackpropParams);
-    bool isConv2DV3WhiteListCase = l0op::IsConv2DBackpropFilterV3Case(conv2DBackpropParams);
-    return isConv2DV2WhiteListCase || isConv2DV3WhiteListCase;
+    bool gradInputWhiteListCase = l0op::IsConv2DBackpropInputTo3DCase(conv2DBackpropParams);
+    bool gradWeightWhiteListCase = l0op::IsConv2DBpFilterTo3Dcase(conv2DBackpropParams);
+    return gradInputWhiteListCase || gradWeightWhiteListCase;
   }
 
   return false;

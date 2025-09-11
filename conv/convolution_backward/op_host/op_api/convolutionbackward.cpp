@@ -1197,7 +1197,7 @@ static bool IsConv3DBackpropInputUseV2(const ConvBackpropParams &params)
   return CheckV2Perf(params);
 }
 
-bool IsConv2DBackpropInputV2(const ConvBackpropParams &params) {
+bool IsConv2DBackpropInputTo3DCase(const ConvBackpropParams &params) {
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -1207,24 +1207,7 @@ bool IsConv2DBackpropInputV2(const ConvBackpropParams &params) {
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_INPUT_V2_WHITE_LIST);
 }
 
-bool IsConv2DBackpropFilterV3Case(const ConvBackpropParams &params) {
-  vector<int64_t> caseInfo;
-  ConstructCaseInfo(params, caseInfo);
-  return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_FILTER_V3_WHITE_LIST);
-}
-
-bool IsConv2DBackpropFilterV3(const ConvBackpropParams &params) {
-  int64_t deterministicVal = 0;
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion == SocVersion::ASCEND910_95) {
-    return true;
-  }
-  rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicVal);
-  OP_CHECK(retRts != RT_ERROR_NONE,
-    OP_LOGD("Unable to get system param deterministic."), return false);
-  OP_CHECK(deterministicVal == 0,
-    OP_LOGD("Conv2DBackpropFilterV3 do not support deterministic now, and still keep Conv2DBackpropFilter."),
-    return false);
+bool IsConv2DBpFilterTo3Dcase(const ConvBackpropParams &params) {
   vector<int64_t> caseInfo;
   ConstructCaseInfo(params, caseInfo);
   return IsConv2DV2WhiteListCase(caseInfo, CONV2D_BACKPROP_FILTER_V3_WHITE_LIST);
@@ -1254,7 +1237,6 @@ static const aclTensor *GetOutputSize(const aclTensor *tensor, aclOpExecutor *ex
 }
 
 OP_TYPE_REGISTER(Conv2DBackpropInput);
-OP_TYPE_REGISTER(Conv2DBackpropInputV2);
 static aclnnStatus Conv2DBackpropInputWithFlag(const aclTensor *input, const aclTensor *weight,
                                               const aclTensor *outBackprop, const aclIntArray *stride,
                                               const aclIntArray *padding, const aclIntArray *dilation, int groups,
@@ -1276,14 +1258,6 @@ static aclnnStatus Conv2DBackpropInputWithFlag(const aclTensor *input, const acl
   const char *dataFormat = "NCHW";
   const char *paddingString = "";
 
-  ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
-  bool useV2Flag = IsConv2DBackpropInputV2(params);
-  SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (useV2Flag && useHf32Flag == 0 && weight->GetDataType() != DataType::DT_FLOAT &&
-    socVersion != SocVersion::ASCEND910_95) {
-    output->SetStorageFormat(op::Format::FORMAT_NCHW);
-  }
-
   auto inputSize = GetOutputSize(input, executor);
   OP_LOGD("inputSize is: %s", inputSize->ToString().GetString());
   auto ret = INFER_SHAPE(Conv2DBackpropInput, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
@@ -1292,18 +1266,10 @@ static aclnnStatus Conv2DBackpropInputWithFlag(const aclTensor *input, const acl
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv2DBackpropInput InferShape failed.");
     return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
   }
-  if (useV2Flag) {
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DBackpropInputV2, OP_INPUT(inputSize, weight, outBackprop),
-      OP_OUTPUT(output), OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, useHf32Flag));
-    // Conv2DBackpropInputV2的输入、输出、属性与Conv3DBackpropInputV2保持一致。
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                        "Conv2DBackpropInputV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  } else {
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DBackpropInput, OP_INPUT(inputSize, weight, outBackprop),
-      OP_OUTPUT(output), OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, useHf32Flag));
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                        "Conv2DBackpropInput ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  }
+  ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DBackpropInput, OP_INPUT(inputSize, weight, outBackprop),
+    OP_OUTPUT(output), OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, useHf32Flag));
+  OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
+                                      "Conv2DBackpropInput ADD_TO_LAUNCHER_LIST_AICORE failed.");
   return ACLNN_SUCCESS;
 }
 // fp16输入fp16输出
@@ -1378,7 +1344,6 @@ const aclTensor *Conv2DBackpropInput(const aclTensor *input, const aclTensor *we
   return output;
 }
 OP_TYPE_REGISTER(Conv2DBackpropFilter);
-OP_TYPE_REGISTER(Conv2DBackpropFilterV3);
 static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor *input, const aclTensor *weight,
                                                const aclTensor *outBackprop, const aclIntArray *stride,
                                                const aclIntArray *padding, const aclIntArray *dilation, int groups,
@@ -1408,22 +1373,11 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor *input, const ac
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv2DBackpropFilter InferShape failed.");
     return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
   }
-  ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
-  bool useV3Flag = IsConv2DBackpropFilterV3(params);
-  if (useV3Flag) {
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        Conv2DBackpropFilterV3, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
-    // Conv2DBackpropFilterV3的输入、输出、属性与Conv3DBackpropFilterV2保持一致。
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                        "Conv2DBackpropFilterV3 ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  } else {
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                        "Conv2DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  }
+  ret = ADD_TO_LAUNCHER_LIST_AICORE(
+      Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
+      OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
+  OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
+                                      "Conv2DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
   return ACLNN_SUCCESS;
 }
 
@@ -1487,44 +1441,6 @@ const aclTensor *Conv2DBackpropFilterBf162Fp32(const aclTensor *input, const acl
   return output;
 }
 
-const aclTensor *Conv2DBackpropFilter(const aclTensor *input, const aclTensor *weight,
-                                      const aclTensor *outBackprop, const aclIntArray *stride,
-                                      const aclIntArray *padding, const aclIntArray *dilation, int groups,
-                                      aclOpExecutor *executor, bool useHf32Flag, bool useV3Flag) {
-  L0_DFX(Conv2DBackpropFilter, input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, useV3Flag);
-  FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1]};
-  FVector<int64_t> newDilation{1, 1, (*dilation)[0], (*dilation)[1]};
-  FVector<int64_t> newPad{(*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1]};
-  if (padding->Size() == PAD_DIM_4) {
-    newPad = {(*padding)[0], (*padding)[1], (*padding)[2], (*padding)[3]};
-  }
-  auto stride4 = executor->AllocIntArray(newStrides.data(), 4);
-  OP_CHECK(stride4 != nullptr, OP_LOGD("newStrides alloc failed."), return nullptr);
-  auto dilation4 = executor->AllocIntArray(newDilation.data(), 4);
-  OP_CHECK(dilation4 != nullptr, OP_LOGD("newDilation alloc failed."), return nullptr);
-  auto pad4 = executor->AllocIntArray(newPad.data(), 4);
-  OP_CHECK(pad4 != nullptr, OP_LOGD("newPad alloc failed."), return nullptr);
-  const char *dataFormat = "NCHW";
-  const char *paddingString = "";
-  const bool fromDepthwise = false;
-  int64_t useHf32 = useHf32Flag == true ? 0x40 : 0x0;
-  auto weightSize = GetOutputSize(weight, executor);
-  OP_LOGD("weightSize is: %s", weightSize->ToString().GetString());
-  auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
-  auto ret =
-    INFER_SHAPE(Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-                OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32));
-  if (ret != ACLNN_SUCCESS) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv2DBackpropFilter InferShape failed.");
-    return nullptr;
-  }
-  ret = ADD_TO_LAUNCHER_LIST_AICORE(
-    Conv2DBackpropFilterV3, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-    OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32));
-  OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
-                                      "Conv2DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  return output;
-}
 OP_TYPE_REGISTER(Conv3DBackpropFilter);
 OP_TYPE_REGISTER(Conv3DBackpropFilterV2);
 struct tagAdaptParam {

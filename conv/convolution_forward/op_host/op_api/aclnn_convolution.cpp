@@ -3449,7 +3449,7 @@ class ConvTransposed3dImpl : public ConvolutionImpl {
     return ACLNN_SUCCESS;
   };
 
-  aclnnStatus _processConvOut(op::Format dstFormat) {
+  aclnnStatus ProcessBias(op::Format dstFormat) {
     if (!IsSupportND()) {
       // output format transdata
       convOut = l0op::TransData(convOut, dstFormat, groups, executor);
@@ -3485,12 +3485,12 @@ class ConvTransposed3dImpl : public ConvolutionImpl {
     return ACLNN_SUCCESS;
   }
 
-  virtual aclnnStatus processConvOut() {
-    return _processConvOut(output->GetStorageFormat());
+  virtual aclnnStatus ProcessConvOut() {
+    return ProcessBias(output->GetStorageFormat());
   }
 
   aclnnStatus PostProcess() {
-    auto res = processConvOut();
+    auto res = ProcessConvOut();
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
     auto result = l0op::ViewCopy(convOut, output, executor);
@@ -3531,8 +3531,8 @@ class ConvTranspose2dTo3dImpl : public ConvTransposed3dImpl {
     return ConvTransposed3dImpl::PreProcess();
   };
 
-  aclnnStatus processConvOut() override {
-    auto res = ConvTransposed3dImpl::_processConvOut(op::Format::FORMAT_NCDHW);
+  aclnnStatus ProcessConvOut() override {
+    auto res = ConvTransposed3dImpl::ProcessBias(op::Format::FORMAT_NCDHW);
     CHECK_RET(res == ACLNN_SUCCESS, res);
     convOut = View5dAs4dForOutput(convOut, executor);
     CHECK_RET(convOut != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -3570,8 +3570,8 @@ class ConvTransposed1dTo3dImpl : public ConvTranspose2dTo3dImpl {
     return ConvTranspose2dTo3dImpl::PreProcess();
   };
 
-  aclnnStatus processConvOut() override {
-    auto res = ConvTranspose2dTo3dImpl::processConvOut(); // 先降为2D
+  aclnnStatus ProcessConvOut() override {
+    auto res = ConvTranspose2dTo3dImpl::ProcessConvOut(); // 先降为2D
     CHECK_RET(res == ACLNN_SUCCESS, res);
     convOut = View4dAs3d(convOut, executor);
     CHECK_RET(convOut != nullptr, ACLNN_ERR_PARAM_NULLPTR);
