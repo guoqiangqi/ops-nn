@@ -14,11 +14,4 @@
 # limitations under the License.
 #/
 
-if(TARGET ${OPHOST_NAME}_infer_obj)
-    message(STATUS "Required target ${OPHOST_NAME}_infer_obj found!")
-    target_sources(${OPHOST_NAME}_infer_obj PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../common/op_host/cube_util.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../common/op_host/log_util.cpp
-    )
-endif()
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE common ACLNNTYPE aclnn_exclude)

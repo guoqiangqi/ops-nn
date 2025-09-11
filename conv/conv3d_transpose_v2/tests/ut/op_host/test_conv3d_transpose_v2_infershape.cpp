@@ -5,7 +5,6 @@
 #include "register/op_impl_registry_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "../../../../common/op_host/log_util.h"
 
 using ge::FORMAT_DHWCN;
 using ge::FORMAT_NCDHW;

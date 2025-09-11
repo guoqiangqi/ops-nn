@@ -25,9 +25,9 @@
 #include <graph/utils/type_utils.h>
 #include <exe_graph/runtime/infer_shape_context.h>
 #include <log/log.h>
+#include <util/shape_util.h>
 #include <register/op_impl_registry.h>
 #include "error_util.h"
-#include "common/op_host/log_util.h"
 
 namespace Ops {
 namespace NN {

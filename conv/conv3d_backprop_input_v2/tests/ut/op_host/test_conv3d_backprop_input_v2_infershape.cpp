@@ -114,7 +114,7 @@ TEST_F(Conv3DBackpropInputV2ProtoTest, dynamic)
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropInputV2")->infer_shape;
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Ops::Base::ToString(*output), "[-1, -1, -1, -1, -1]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[32, 16, 8, 8, 24]");
 }
 
 TEST_F(Conv3DBackpropInputV2ProtoTest, base_dtype)

@@ -182,23 +182,6 @@ inline bool IsUnknownRank(const gert::Shape* check_shape) {
   return check_shape->GetDimNum() == 1 && check_shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE_;
 }
 
-bool GetConv3DXShape(
-    const gert::InferShapeContext* context, size_t x_idx, ge::Format x_format, bool avg_pool3d, Conv3DInputShapes& shapes);
-bool GetConv3DFilterShape(const gert::InferShapeContext* context, size_t filter_idx, Conv3DInputShapes& shapes);
-bool GetConv3DStridesAndDilations(const gert::InferShapeContext* context, ge::Format x_format, Conv3DAttrs& attrs);
-bool GetConv3DPads(
-    const gert::InferShapeContext* context, const Conv3DInputShapes& shapes, size_t pads_idx, size_t padding_idx,
-    Conv3DAttrs& attrs);
-bool GetConvGroups(const gert::InferShapeContext* context, size_t groups_idx, Conv3DAttrs& attrs);
-bool GetConv2DXShape(const gert::InferShapeContext* context, size_t x_idx, ge::Format x_format, Conv2DInputShapes& shapes);
-bool GetConv2DFilterShape(const gert::InferShapeContext* context, size_t filter_idx, Conv2DInputShapes& shapes);
-bool GetConv2DStridesAndDilations(
-    const gert::InferShapeContext* context, ge::Format x_format, Conv2DAttrs& attrs, bool is_deconvolution);
-bool GetConv2DGroups(const gert::InferShapeContext* context, size_t groups_idx, Conv2DAttrs& attrs);
-bool GetConv2DPads(
-    const gert::InferShapeContext* context, const Conv2DInputShapes& shapes, const std::vector<size_t>& idx_vec,
-    Conv2DAttrs& attrs);
-
 }  // namespace Conv
 }  // namespace NN
 }  // namespace Ops

@@ -32,22 +32,6 @@ inline bool IsConstTensor(const gert::Tensor* input_tensor) {
   return false;
 }
 
-constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
-
-/*
- * @brief: check whether the output shape is unknown rank shape
- * @param [out] output_shape: the output shape ptr
- * @return bool
- */
-inline bool IsUnknownShape(const gert::Shape* check_shape) {
-  for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
-    if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
-      return true;
-    }
-  }
-  return false;
-}
-
 }
 
 namespace Ops {
@@ -81,7 +65,7 @@ namespace Conv {
         auto first_input_shape = context->GetInputShape(const_tensor_idx == IDX_0 ? IDX_1 : IDX_0);
         OP_CHECK_IF(
             first_input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor"), return ge::GRAPH_FAILED);
-        if (IsUnknownShape(first_input_shape) || !IsConstTensor(const_tensor)) {
+        if (Ops::Base::IsUnknownShape(*first_input_shape) || !IsConstTensor(const_tensor)) {
             for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
                 y_shape->SetDim(idx, UNKNOWN_SHAPE_DIM);
             }
@@ -106,7 +90,7 @@ namespace Conv {
             return ge::GRAPH_FAILED;
         }
     
-        OP_LOGD(context->GetNodeName(), "y_shape: %s", Shape2String(*y_shape).c_str());
+        OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());
         return ge::GRAPH_SUCCESS;
     }
     
@@ -142,7 +126,7 @@ namespace Conv {
             y_shape->SetDim(2, 1);
         }
     
-        OP_LOGD(context->GetNodeName(), "y_shape: %s", Shape2String(*y_shape).c_str());
+        OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());
         return ge::GRAPH_SUCCESS;
     }
     // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
@@ -209,7 +193,7 @@ namespace Conv {
         auto input_shape = context->GetInputShape(const_tensor_idx == IDX_0 ? IDX_1 : IDX_0);
         OP_CHECK_IF(input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor"), return ge::GRAPH_FAILED);
         // 存在动态场景，推导的shape直接需修改为-1
-        if (IsUnknownShape(input_shape) || !IsConstTensor(const_tensor)) {
+        if (Ops::Base::IsUnknownShape(*input_shape) || !IsConstTensor(const_tensor)) {
             for (size_t idx = 0; idx < extendDimSizeLimit; ++idx) {
                 y_shape->SetDim(idx, UNKNOWN_SHAPE_DIM);
             }
