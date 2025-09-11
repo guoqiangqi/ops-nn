@@ -33,7 +33,7 @@
   - self的维度数应该小于等于8。
   - index中对应维度dim的值大小必须在[0, self.size(dim)-1]之间。
 
-## 算子规格
+## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
   <col style="width: 170px">
@@ -91,9 +91,3 @@
 ## 约束说明
 
 无
-
-## 算子调用
-
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式调用 | [test_geir_scatter](./examples/op_graph/test_geir_scatter.cpp)   | 通过[算子IR](./op_graph/scatter_add_with_sorted_proto.h)构图方式调用ScatterAddWithSorted算子。 |

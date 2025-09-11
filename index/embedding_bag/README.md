@@ -15,36 +15,36 @@
 ## 功能说明
 
 - 算子功能：根据indices从weight中获得一组被聚合的数，然后根据offsets的偏移和mode指定的聚合模式对获取的数进行max、sum、mean聚合。其余参数则更细化了计算过程的控制。
-- shape推导方式如下：
-  假设:
-  ```
-  weight的shape为(numWeight, embeddingDim)
-  indices的shape为(bagIndices)
-  offsets的shape为(bagOffsets)
-  ```
-  - 当mode为sum模式：
+  - shape推导方式如下：
+    假设:
     ```
-    output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-   offset2bag的shape 为 (bagIndices,)
-    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-   maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+    weight的shape为(numWeight, embeddingDim)
+    indices的shape为(bagIndices)
+    offsets的shape为(bagOffsets)
     ```
-  - 当mode为mean模式：
-    ```
-    output的shape 为 includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-    offset2bag的shape 为 (bagIndices,)
-    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-    maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-    ```
-  - 当mode为max模式：
-    ```
-    output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-    offset2bag的shape 为 (bagIndices,)
-    bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-    maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-    ```
+    - 当mode为sum模式：
+      ```
+      output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+      offset2bag的shape 为 (bagIndices,)
+      bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+      maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+      ```
+    - 当mode为mean模式：
+      ```
+      output的shape 为 includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+      offset2bag的shape 为 (bagIndices,)
+      bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+      maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+      ```
+    - 当mode为max模式：
+      ```
+      output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+      offset2bag的shape 为 (bagIndices,)
+      bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+      maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+      ```
 
-## 算子规格
+## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
   <col style="width: 170px">
@@ -155,13 +155,13 @@
     </tr>
   </tbody></table>
 
-- Atlas 训练系列产品: 不支持BFLOAT16。
+- Atlas 训练系列产品:不支持BFLOAT16。
 
 ## 约束说明
 
 无
 
-## 算子调用
+## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|

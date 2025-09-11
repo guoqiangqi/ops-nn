@@ -17,7 +17,7 @@
 - 算子功能：将稀疏矩阵更新应用到变量引用中。
 
 
-## 算子规格
+## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
   <col style="width: 170px">
@@ -76,9 +76,9 @@
 
 无
 
-## 算子调用
+## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_abs](./examples/eager_mode/test_aclnn_scatter_list.cpp) | 通过[aclnnScatterList](./docs/aclnnScatterList.md)接口方式调用ScatterList算子。 |
-| 图模式调用 | [test_geir_scatter_list](./examples/op_graph/test_geir_scatter_list.cpp)   | 通过[算子IR](./op_graph/scatter_list_proto.h)构图方式调用ScatterList算子。 |
+| aclnn调用 | [test_aclnn_scatter_list](./examples/test_aclnn_scatter_list.cpp) | 通过[aclnnScatterList](./docs/aclnnScatterList.md)接口方式调用ScatterList算子。 |
+| 图模式调用 | [test_geir_scatter_list](./examples/test_geir_scatter_list.cpp)   | 通过[算子IR](./op_graph/scatter_list_proto.h)构图方式调用ScatterList算子。 |

@@ -16,7 +16,7 @@
 
 - 算子功能：将多维数组 / 矩阵的元素位置映射为单一整数的索引方式。
 
-## 算子规格
+## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
   <col style="width: 170px">
@@ -67,4 +67,3 @@
 ## 约束说明
 
 无
-

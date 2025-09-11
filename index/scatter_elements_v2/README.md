@@ -33,7 +33,7 @@
   - self的维度数应该小于等于8。
   - index中对应维度dim的值大小必须在[0, self.size(dim)-1]之间。
 
-## 算子规格
+## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
   <col style="width: 170px">
@@ -81,7 +81,7 @@
     <tr>
       <td>dim</td>
       <td>输入</td>
-      <td>：Host侧的整型，选择应用的reduction操作。</td>
+      <td>Host侧的整型，选择应用的reduction操作。</td>
       <td>int64_t</td>
       <td>-</td>
     </tr>
@@ -99,9 +99,9 @@
 
 无
 
-## 算子调用
+## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_scatter](./examples/eager_mode/test_aclnn_scatter.cpp) | 通过[aclnnAbs](./docs/aclnnScatter&aclnnInplaceScatter.md)接口方式调用ScatterElementsV2算子。 |
+| aclnn调用 | [test_aclnn_scatter](./examples/eager_mode/test_aclnn_scatter.cpp) | 通过[aclnnScatter&aclnnInplaceScatter](./docs/aclnnScatter&aclnnInplaceScatter.md)接口方式调用ScatterElementsV2算子。 |
 | 图模式调用 | [test_geir_scatter](./examples/op_graph/test_geir_scatter.cpp)   | 通过[算子IR](./op_graph/scatter_elements_v2_proto.h)构图方式调用ScatterElementsV2算子。 |
