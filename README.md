@@ -36,41 +36,41 @@ ops-nn在CANN架构中位置如下图所示：
 ops-nn项目的关键目录如下：
 
 ```
-├── build.sh                       # 项目工程编译脚本
-├── cmake                          # 项目工程编译目录
-├── CMakeLists.txt
-├── common
-│   ├── include                    # 项目公共头文件
-│   └── src                        # 项目公共接口实现源代码
-├── docs                           # 项目内算子使用说明和文档介绍
-├── example                        # 使用示例:算子分类目录
-│   ├── add_example                # 示例：算子名
-│   │   ├── CMakeLists.txt         # 算子编译配置文件，保留原文件即可
-│   │   ├── examples               # 算子使用示例
-│   │   ├── op_graph               # 算子构图相关目录
-│   │   ├── op_host                # 算子信息库、Tiling、InferShape相关实现目录
-│   │   ├── op_kernel              # 算子kernel目录
-│   │   └── README.md              # 算子说明文档
-│   └── CMakeLists.txt             # 算子编译配置文件，保留原文件即可
-├── LICENSE
-├── loss                     # loss类算子所有交付件，包括算子实现、构图等
-│   └── ......
-├── matmul                         # matmul类算子所有交付件，包括算子实现、构图等
-│   ├── weight_quant_batch_matmul_v2                 # matmul类算子中的weight_quant_batch_matmul_v2算子
-│   │   ├── CMakeLists.txt         # 算子编译配置文件
-│   │   ├── docs                   # 算子说明文档
-│   │   ├── examples               # 算子使用示例
-│   │   ├── op_graph               # 算子构图相关目录
-│   │   ├── op_host                # 算子信息库、Tiling、InferShape相关实现目录
-│   │   │   └── op_api             # 算子aclnn接口实现目录
-│   │   ├── op_kernel              # 算子kernel目录
-│   │   └── README.md              # 算子说明文档
-│   ├── ...
-│   └── CMakeLists.txt             # 算子编译配置文件
-├── tests                          # 测试用例目录
-├── README.md
-├── requirements.txt               # 本项目需要的第三方依赖包
-└── scripts                        # 脚本目录，包含自定义算子、kernel构建相关配置文件
+├── build.sh                          # 项目工程编译脚本
+├── cmake                             # 项目工程编译目录
+├── CMakeLists.txt   
+├── common   
+│   ├── include                       # 项目公共头文件
+│   └── src                           # 项目公共接口实现源代码
+├── docs                              # 项目内算子使用说明和文档介绍
+├── example                           
+│   ├── add_example                   # AI Core算子名
+│   │   ├── CMakeLists.txt            # 算子编译配置文件，保留原文件即可
+│   │   ├── examples                  # 算子使用示例
+│   │   ├── op_graph                  # 算子构图相关目录
+│   │   ├── op_host                   # 算子信息库、Tiling、InferShape相关实现目录
+│   │   ├── op_kernel                 # 算子Kernel目录
+│   │   └── README.md                 # 算子说明文档
+│   └── CMakeLists.txt                # 算子编译配置文件，保留原文件即可
+├── LICENSE   
+├── loss                              # loss类算子所有交付件，包括算子实现、构图等
+├── ...
+├── matmul                            # matmul类算子所有交付件，包括算子实现、构图等
+│   ├── weight_quant_batch_matmul_v2  # matmul类算子中的weight_quant_batch_matmul_v2算子
+│   │   ├── CMakeLists.txt            # 算子编译配置文件
+│   │   ├── docs                      # 算子说明文档
+│   │   ├── examples                  # 算子使用示例
+│   │   ├── op_graph                  # 算子构图相关目录
+│   │   ├── op_host                   # 算子信息库、Tiling、InferShape相关实现目录
+│   │   │   └── op_api                # 算子aclnn接口实现目录
+│   │   ├── op_kernel                 # 算子Kernel目录
+│   │   └── README.md                 # 算子说明文档
+│   ├── ...   
+│   └── CMakeLists.txt                # 算子编译配置文件
+├── tests                             # 测试用例目录
+├── README.md   
+├── requirements.txt                  # 本项目需要的第三方依赖包
+└── scripts                           # 脚本目录，包含自定义算子、Kernel构建相关配置文件
 ```
 
 ## 环境准备
@@ -154,8 +154,8 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
     bash build.sh --package --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op1,op2,...}
     ```
     - --soc：\$\{soc\_version\}表示NPU型号，可通过`npu-smi info`命令查询，在查询到的“Name”前增加ascend信息，例如“Name”取值为xxxyy，实际配置的soc\_version值为ascendxxxyy。
-    - --vendor_name：\$\{vendor\_name\}表示构建自定义算子包包名。
-    - --ops（可选）：**仅编译指定算子场景设置(若不设置则默认编译全部算子)**。\$\{op1,op2,...\}表示待编译的算子，多个算子之间使用英文逗号","分隔。
+    - --vendor_name：\$\{vendor\_name\}表示构建自定义算子包名称。
+    - --ops（可选）：**仅编译部分算子设置**。\$\{op1,op2,...\}表示待编译的算子，多个算子之间使用英文逗号","分隔。
 
     若提示如下信息，则说明编译成功。
     ```bash
@@ -177,8 +177,11 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
     进入本项目根目录，执行如下编译命令：
 
     ```bash
-    bash build.sh --package
+    bash build.sh --package [--jit] --soc=${soc_version}
     ```
+    - --jit（可选）：推荐设置，表示不编译算子的二进制文件。
+    - --soc：\$\{soc\_version\}表示NPU型号，可通过`npu-smi info`命令查询，在查询到的“Name”前增加ascend信息，例如“Name”取值为xxxyy，实际配置的soc\_version值为ascendxxxyy。
+  
     若提示如下信息，则说明编译成功。
 
     ```bash
@@ -196,38 +199,70 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
     ops-nn包默认安装路径为：`/usr/local/Ascend`，如需自定义安装路径，可使用"--install-path"参数指定。
 
 
-## 本地验证
-安装完编译生成的包后，可执行UT（Unit Test单元测试用例）验证功能是否正常。
+## 本地验证 
+通过根目录下的build.sh脚本可执行算子样例、UT用例等，build全量参数介绍参见[build参数说明](./docs/context/build参数说明.md#参数说明)。
 
-注意，执行UT用例依赖googletest单元测试框架，具体介绍请参见[googletest官网](https://google.github.io/googletest/advanced.html#running-a-subset-of-the-tests)。
+- **执行算子样例**
+   
+    安装完编译生成的包后，可执行项目中已有算子的调用样例。编译执行命令如下：
 
-这里以单算子UT用例的编译执行为例，快速验证单个算子功能是否正常。
+    ```bash
+    bash build.sh --run_example ${op} ${mode}
+    ```
+    - \$\{op\}：表示待执行样例的算子名。
+    - \$\{mode\}：表示执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
+    
+    执行完成后会打印运行结果。
 
- ```bash
-xxx  # 编译单算子的单元测试用例
-xxx  # 执行单算子的单元测试用例
- ```
+- **执行算子UT**
+
+   安装完编译生成的包后，可执行UT验证功能是否正常，具体命令如下：
+
+   > 说明：执行UT用例依赖googletest单元测试框架，介绍请参见[googletest官网](https://google.github.io/googletest/advanced.html#running-a-subset-of-the-tests)。
+
+   ```bash
+   # 方式1: 编译并执行所有的UT测试用例
+   bash build.sh -u
+   # 方式2: 编译所有的UT测试用例但不执行
+   bash build.sh -u --noexec
+   # 方式3: 编译并执行对应功能的UT测试用例（四选一）
+   bash build.sh -u --[opgraph|opapi|ophost|opkernel]
+   # 方式4: 编译对应功能的UT测试用例但不执行（四选一）
+   bash build.sh -u --noexec --[opgraph|opapi|ophost|opkernel]
+   ```
+   假设验证ophost功能是否正常，执行如下命令：
+   ```bash
+   bash bulid.sh -u --ophost
+   ```
+   执行完成后出现如下内容，表示执行成功。
+   ```bash
+   Global Environment TearDown
+   [==========] ${n} tests from ${m} test suites ran. (${x} ms total)
+   [  PASSED  ] ${n} tests.
+   [100%] Built target nn_op_host_ut
+   ```
+   其中\$\{n\}表示执行了n个用例，\$\{m\}表示m项测试，\$\{x\}表示执行用例消耗的时间，单位为毫秒。
 
 
-## 相关文档
+## 相关文档 
 
 为方便开发者学习本项目，请先访问[docs目录](docs/README.md)，按需获取对应文档，文档内容包括：
 
-| 文档                                        | 说明                                               |
-|-------------------------------------------|--------------------------------------------------|
-| [基本概念](docs/README.md#基本概念)               | 介绍项目相关的基础概念和特性，例如术语（包括量化、稀疏等）、算子数据类型或数据格式等。      |
-| [算子清单](docs/README.md#算子清单)               | 介绍项目包含的所有算子清单。                                   |
-| [算子接口（aclnn）](docs/README.md#算子接口（aclnn）) | 介绍项目包含的所有aclnn前缀的算子API，通过该API可直调算子。              |
-| [图融合规则](docs/README.md#图融合规则)             | 介绍项目支持的所有图融合规则。                                  |
+| 文档                                                  | 说明                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------ |
+| [基本概念](docs/README.md#基本概念)                   | 介绍项目相关的基础概念和特性，例如术语（包括量化、稀疏等）、算子数据类型或数据格式等。 |
+| [算子清单](docs/README.md#算子清单)                   | 介绍项目包含的所有算子清单。                                 |
+| [算子接口（aclnn）](docs/README.md#算子接口（aclnn）) | 介绍项目包含的所有aclnn前缀的算子API，通过该API可直调算子。  |
+| [图融合规则](docs/README.md#图融合规则)               | 介绍项目支持的所有图融合规则。                               |
 | [算子开发指南](docs/README.md#算子开发指南)           | 介绍实现本项目算子的开发流程，包括算子原型定义、Kernel实现、Tiling策略、接口开发等。 |
-| [算子调用](docs/README.md#算子调用)               | 介绍不同场景下调用算子的方式，方便您快速在AI业务中应用。                    |
-| [算子调试调优](docs/README.md#算子调试调优)           | 介绍算子调试、调优的方法。                                    |
-| [参考文档](docs/README.md#参考文档)               | 介绍项目相关的产品手册，例如《应用开发指南》、《算子加速库接口参考》等。             |
-| [附录](docs/README.md#附录)                   | 介绍项目中关键的工程脚本或文件、FAQ等，如build.sh参数说明。              |
+| [算子调用](docs/README.md#算子调用)                   | 介绍不同场景下调用算子的方式，方便您快速在AI业务中应用。     |
+| [算子调试调优](docs/README.md#算子调试调优)           | 介绍算子调试、调优的方法。                                   |
+| [参考文档](docs/README.md#参考文档)                   | 介绍项目相关的产品手册，例如《应用开发指南》、《算子加速库接口参考》等。 |
+| [附录](docs/README.md#附录)                           | 介绍项目中关键的工程脚本或文件、FAQ等，如**build.sh参数说明**。 |
 
 ## 贡献指南
 
-ops-nn项目欢迎广大开发者体验并参与贡献，在参与社区贡献之前。请参见[cann-community](https://gitcode.com/cann/community)了解行为准则，进行CLA协议签署，了解源码仓的贡献流程。
+本项目欢迎广大开发者体验并参与贡献，在参与社区贡献之前。请参见[cann-community](https://gitcode.com/cann/community)了解行为准则，进行CLA协议签署，了解源码仓的贡献流程。
 
 开发者准备本地代码与提交PR时需要重点关注如下几点：
 
@@ -235,82 +270,60 @@ ops-nn项目欢迎广大开发者体验并参与贡献，在参与社区贡献�
 2. 若您的修改不是简单的bug修复，而是涉及到新增特性、新增接口、新增配置参数或者修改代码流程等，请务必先通过Issue进行方案讨论，以避免您的代码被拒绝合入。若您不确定本次修改是否可被归为“简单的bug修复”，亦可通过提交Issue进行方案讨论。
 
 
-开发者贡献本项目的场景分类：
+开发者贡献场景主要包括：
 
-- 算子bug修复
+- 算子Bug修复
 
-  如果您在本仓库中发现了某些算子Bug，并想对其进行修复，欢迎您在仓库中新建Issue进行反馈和跟踪处理。
+  如果您在本项目中发现了某些算子Bug，希望对其进行修复，欢迎您新建Issue进行反馈和跟踪处理。
 
-  您可以按照[提交Issue/处理Issue任务](https://gitcode.com/cann/community#提交Issue处理Issue任务)指引新建 `Bug-Report|缺陷反馈` 类Issue对Bug进行描述，
-  然后在评论框中输入“/assign”或“/assign @yourself”将该Issue分配给您进行处理。
+  您可以按照[提交Issue/处理Issue任务](https://gitcode.com/cann/community#提交Issue处理Issue任务)指引新建 `Bug-Report|缺陷反馈` 类Issue对Bug进行描述，然后在评论框中输入“/assign”或“/assign @yourself”，将该Issue分配给您进行处理。
 
 - 算子优化
 
-  如果您对本仓库中某些算子实现有泛化性增强/性能优化思路，并想着手实现这些优化点，欢迎您对算子进行优化贡献。
+  如果您对本项目中某些算子实现有泛化性增强/性能优化思路，希望着手实现这些优化点，欢迎您对算子进行优化贡献。
 
   您可以按照[提交Issue/处理Issue任务](https://gitcode.com/cann/community#提交Issue处理Issue任务)指引新建 `Requirement|需求建议` 类Issue对优化点进行说明，并提供您的设计方案，
-  然后在评论框中输入“/assign”或“/assign @yourself”将该Issue分配给您进行跟踪优化。
+  然后在评论框中输入“/assign”或“/assign @yourself”，将该Issue分配给您进行跟踪优化。
 
 - 贡献新算子
 
-  如果您有全新的算子想基于NPU芯片进行设计实现，欢迎您在Issue中提出新的想法和设计。
+  如果您有全新的算子想基于NPU进行设计实现，欢迎您在Issue中提出新的想法和设计。
 
-  您可以按照[提交Issue/处理Issue任务](https://gitcode.com/cann/community#提交Issue处理Issue任务)指引新建 `Requirement|需求建议` 类Issue提供您的新算子说明和设计方案，
-  项目成员会与您进行沟通确认，并为您的算子提供一个合适的`contrib`目录分类，您可以将您的新算子贡献到对应分类目录下。
+  您可以按照[提交Issue/处理Issue任务](https://gitcode.com/cann/community#提交Issue处理Issue任务)指引新建 `Requirement|需求建议` 类Issue提供新增算子说明和设计方案，项目成员会与您进行沟通确认，并为您的算子提供一个合适的`contrib`目录分类，您可以将新增算子贡献到对应目录下。
 
   同时，您需要在提交的Issue中评论“/assign”或“/assign @yourself”，认领该Issue并在后续完成新算子上库。
 
-  新增算子时提交的算子文件通常比较多，您可以参考如下列表检查最小交付件集合，其中`${op_name}`表示您新增的算子名称：
+  新增算子的交付件通常比较多，您可以参考如下列表检查最小交付件集合，其中`${op_name}`表示新增算子名称。
   ```
-  ${op_name}                                              # 使用示例:算子分类目录
-  ├── add_example
-  │   ├── CMakeLists.txt                                  # 算子CMake构建配置文件
-  │   ├── examples                                        # 算子使用示例
-  │   │   ├── eager_mode                                  # eager_mode用例，即aclnn调用模式
-  │   │   │   ├── CMakeLists.txt
-  │   │   │   ├── README.md
-  │   │   │   ├── run.sh
-  │   │   │   └── test_aclnn_${op_name}.cpp
-  │   │   └── graph_mode                                  # graph_mode用例，即图调用模式
-  │   │       ├── CMakeLists.txt
-  │   │       ├── README.md
-  │   │       ├── run.sh
-  │   │       └── test_geir_${op_name}.cpp
-  │   ├── op_graph                                        # 算子构图相关目录
-  │   │   ├── ${op_name}_proto.h
-  │   │   ├── CMakeLists.txt
-  │   │   └── fusion_pass
-  │   │       └── CMakeLists.txt
-  │   ├── op_host                                         # 算子信息库、Tiling、InferShape相关实现目录
-  │   │   ├── ${op_name}_def.cpp                          # 算子信息库定义文件
-  │   │   ├── ${op_name}_infershape.cpp                   # 算子InferShape相关实现文件
-  │   │   ├── ${op_name}_tiling.cpp                       # 算子Tiling实现文件
-  │   │   ├── ${op_name}_tiling.h                         # 算子Tiling头文件
-  │   │   ├── CMakeLists.txt                              # 算子CMake构建配置文件
-  │   │   └── config                                      # 算子二进制配置文件所有目录
-  │   │   │   └── ascend910b                              # 芯片平台划分，此处为Ascend910B
-  │   │   │       ├── ${op_name}_binary.json              # 算子二进制配置文件
-  │   │   │       └── ${op_name}_simplified_key.ini       # 算子simplified_key配置文件
-  │   │   └──op_api                                       # 算子aclnn接口实现目录
-  │   ├── op_kernel                                       # 算子kernel目录
-  │   │   ├── ${op_name}.cpp                              # 算子kernel实现代码
-  │   │   └── ${op_name}.h                                # 算子kernel实现代友头文件
-  │   └── README.md                                       # 算子说明介绍文档
-  └── CMakeLists.txt                                      # CMake构建配置文件
+  ${op_class}                                          # 算子分类
+  ├── ${op_name}                                       # 算子名
+  │   ├── op_host                                      # 算子信息库、Tiling、InferShape相关实现
+  │   │   ├── ${op_name}_def.cpp                       # 算子信息库定义文件
+  │   │   ├── ${op_name}_tiling.cpp                    # 算子Tiling实现文件
+  │   │   └── CMakeLists.txt
+  │   ├── op_kernel                                    # 算子Kernel目录
+  │   │   ├── ${op_name}.cpp
+  │   │   ├── ${op_name}.h
+  │   │   ├── ${op_name}_tiling_data.h
+  │   │   └── ${op_name}_tiling_key.h
+  │   ├── CMakeLists.txt                               # 算子编译配置文件，保留原文件即可
+  │   └── README.md                                    # 算子说明文档
   ```
 
 - 文档纠错
 
-  如果您在仓库中发现某些算子文档描述错误，欢迎您在仓库中新建Issue进行反馈和修复。
+  如果您在本项目中发现某些算子文档描述错误，欢迎您新建Issue进行反馈和修复。
 
-  您可以按照[提交Issue/处理Issue任务](https://gitcode.com/cann/community#提交Issue处理Issue任务)指引新建 `Documentation|文档反馈` 类Issue指出对应文档中的问题，
-  然后在评论框中输入“/assign”或“/assign @yourself”将该Issue分配给您纠正对应文档描述。
+  您可以按照[提交Issue/处理Issue任务](https://gitcode.com/cann/community#提交Issue处理Issue任务)指引新建 `Documentation|文档反馈` 类Issue指出对应文档的问题，然后在评论框中输入“/assign”或“/assign @yourself”，将该Issue分配给您纠正对应文档描述。
 
 - 帮助解决他人Issue
 
   如果社区中他人遇到的问题您有合适的解决方法，欢迎您在Issue中发表评论交流，帮助他人解决问题和痛点，共同优化易用性。
 
-  如果对应Issue需要进行代码修改，您可以在Issue评论框中输入“/assign”或“/assign @yourself”将该Issue分配给您，跟踪协助解决问题。
+  如果对应Issue需要进行代码修改，您可以在Issue评论框中输入“/assign”或“/assign @yourself”，将该Issue分配给您，跟踪协助解决问题。
+
+## 安全声明
+[ops-nn 安全声明](SECURITY.md)
 
 ## 许可证
 [CANN Open Software License Agreement Version 1.0](LICENSE)

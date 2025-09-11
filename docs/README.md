@@ -53,21 +53,19 @@
 
 ## 算子开发指南
 
-本章以`AddExample`算子为例，介绍算子具体的开发过程和交付件，开发者请根据实际算子功能自行修改代码实现，具体过程请参见[算子开发样例](../example/add_example/README.md)。
-
+本章以`AddExample`算子为例，介绍算子具体的开发过程和交付件，开发者请根据实际算子功能自行修改代码实现。
+- [AI Core算子开发指南](../docs/context/AI%20Core算子开发指南.md)
+- [AI CPU算子开发指南](../docs/context/AI%20CPU算子开发指南.md)
 ## 算子调用
 
-本章提供了常见的算子调用方式：
+以`AddExample`算子为例，提供如下算子调用方式，开发者按需选择，算子详细调用流程参见[算子调用](./context/算子调用.md)。
 
 - aclnn调用算子 **（推荐）**：以aclnnXxx接口方式调用算子。
 - 图模式调用算子：以IR构图方式调用算子。
 
-开发者按需选择，不同方式下算子的调用流程和关键代码实现请参见[算子调用样例](./context/算子调用样例.md)。
-
 ## 算子调试调优
 
-本章提供了三种算子调试方式和一种算子调优方式
-开发者按需选择，具体细节可以参见[算子调试调优样例](./context/算子调试调优样例.md)。
+以`AddExample`算子为例，简单介绍常见算子调试、调优方法，开发者按需选择，使用方法参见[算子调试调优](./context/算子调试调优.md)。
 
 
 ## 参考文档
@@ -76,7 +74,7 @@
 
 - [《CANN 软件安装指南》](https://hiascend.com/document/redirect/CannCommunityInstSoftware)
 - [《应用开发（C&C++）》](https://hiascend.com/document/redirect/CannCommunityInferWizard)
-- [《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityAscendCQuick)
+- [《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)
 - [《AOL算子加速库接口》](https://hiascend.com/document/redirect/CannCommunityOplist)
 - [《Ascend Graph开发指南》](https://hiascend.com/document/redirect/CannCommunityAscendGraph)
 - [《图融合和UB融合规则参考》](https://hiascend.com/document/redirect/CannCommunitygraphubfusionref)
