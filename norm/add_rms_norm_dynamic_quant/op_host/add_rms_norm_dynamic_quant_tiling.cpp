@@ -50,9 +50,10 @@ constexpr uint32_t UB_TILING_POLICY_SLICE_D = 3;
 
 constexpr uint32_t SLICE_COL_LEN = 8864;
 
-constexpr uint32_t INT_ZERO = 0;
-constexpr uint32_t INT_ONE = 1;
-constexpr uint32_t INT_TWO = 2;
+constexpr int32_t INT_NEGATIVE_ONE = -1;
+constexpr int32_t INT_ZERO = 0;
+constexpr int32_t INT_ONE = 1;
+constexpr int32_t INT_TWO = 2;
 
 bool CheckOptionalShapeExisting(const gert::StorageShape* smoothShape)
 {
@@ -70,10 +71,10 @@ bool CheckOptionalBetaExisting(const gert::StorageShape* betaShape)
     return true;
 }
 
-size_t GetworkspaceRowsNum(uint32_t outQuant1Flag, uint32_t outQuant2Flag, uint32_t smoothNum1_, uint32_t smoothNum2_)
+size_t GetworkspaceRowsNum(int32_t outQuant1Flag, int32_t outQuant2Flag, uint32_t smoothNum1_, uint32_t smoothNum2_)
 {
     size_t workspaceRowsNum = INT_ZERO;
-    if ((outQuant1Flag == INT_ZERO && outQuant2Flag == INT_ZERO)) {
+    if ((outQuant1Flag == INT_NEGATIVE_ONE && outQuant2Flag == INT_NEGATIVE_ONE)) {
         workspaceRowsNum = (smoothNum1_ == INT_ZERO && smoothNum2_ == INT_ZERO) ? INT_ONE : INT_TWO;
     } else {
         workspaceRowsNum = (outQuant1Flag == INT_ONE || outQuant2Flag == INT_ONE) ? INT_TWO : INT_ONE;
@@ -195,10 +196,17 @@ bool AddRmsNormDynamicQuantTilingHelper::GetBaseInfo()
     if (epsPtr != nullptr) {
         this->eps_ = *epsPtr;
     }
-    const bool* outQuant1Attr = attrs->GetBool(OUT_QUANT_1_IDX);
-    this->outQuant1Flag = (*outQuant1Attr == true) ? 1 : 0;
-    const bool* outQuant2Attr = attrs->GetBool(OUT_QUANT_2_IDX);
-    this->outQuant2Flag = (*outQuant2Attr == true) ? 1 : 0;
+  
+    const gert::ContinuousVector* outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(OUT_QUANT_1_IDX);
+    if(outputMaskAttr != nullptr && outputMaskAttr->GetSize() == INT_TWO) {
+    const bool* scalesArray = reinterpret_cast<const bool*>(outputMaskAttr->GetData());
+    this->outQuant1Flag = (scalesArray[0] == true) ? 1 : 0;
+    this->outQuant2Flag = (scalesArray[1] == true) ? 1 : 0;
+    } else {
+    this->outQuant1Flag = -1;
+    this->outQuant2Flag = -1;
+    }
+    OP_LOGI("outputMask", "outQuant1Flag: %u, outQuant2Flag: %u", this->outQuant1Flag, this->outQuant2Flag);
     OP_TILING_CHECK(
         this->eps_ <= 0,
         OP_LOGE(context_->GetNodeName(), "Epsilon less or equal than zero, please check."),
@@ -264,7 +272,7 @@ bool AddRmsNormDynamicQuantTilingHelper::GetShapeInfo()
         Ops::Base::CeilDiv(numCol, static_cast<uint64_t>(BLOCK_SIZE)) * static_cast<uint64_t>(BLOCK_SIZE);
     this->avgFactor_ = 1.0 / ((float)this->numLastDim_);
 
-    if (this->outQuant1Flag == 0 && this->outQuant2Flag == 0) {
+    if (this->outQuant1Flag == INT_NEGATIVE_ONE && this->outQuant2Flag == INT_NEGATIVE_ONE) {
         OP_TILING_CHECK(
             (!smooth1Exist) && (smooth2Exist),
             OP_LOGE(context_->GetNodeName(), "Smooth2 exist but smooth1 not exist, bad input."),

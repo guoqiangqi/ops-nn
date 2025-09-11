@@ -35,7 +35,7 @@ public:
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2, beta);
         this->InitOutGlobalTensors(y1, y2, x, outScale1, outScale2);
 
-        if (this->oldDouble || this->outQuant2Flag) {
+        if (this->oldDouble || (this->outQuant2Flag == 1 || this->outQuant1Flag == 1)) {
             workspaceGm.SetGlobalBuffer((__gm__ float*)(workspace) + 2 * this->blockIdx_ * this->numLastDim);
         } else {
             workspaceGm.SetGlobalBuffer((__gm__ float*)(workspace) + this->blockIdx_ * this->numLastDim);
@@ -89,10 +89,10 @@ public:
             {
                 ComputeRmsNormAndSmoothMax(rowGmOffset, this->lastDimSliceLenTail, rstdLocalTemp);
             }
-            if (this->isOld || this->outQuant1Flag) {
+            if (this->isOld || (this->outQuant1Flag == 1)) {
                 this->localMax1 = DYNAMIC_QUANT_DIVIDEND / this->localMax1;
             }
-            if (this->smooth2Exist || this->outQuant2Flag) {
+            if (this->outQuant2Flag == 1 || this->oldDouble) {
                 this->localMax2 = DYNAMIC_QUANT_DIVIDEND / this->localMax2;
             }
             PIPE_S_V();
@@ -109,10 +109,10 @@ public:
                 CopyOutQuant(baseGmOffset, rowGmOffset, this->lastDimSliceLenTail);
             }
             LocalTensor<float> scalesTensor = scalesQue.template AllocTensor<float>();
-            if (this->isOld || this->outQuant1Flag) {
+            if (this->isOld || this->outQuant1Flag == 1) {
                 scalesTensor.SetValue(0, 1 / this->localMax1);
             }
-            if (this->oldDouble || this->outQuant2Flag) {
+            if (this->oldDouble || (this->outQuant2Flag == 1)) {
                 scalesTensor.SetValue(ELEM_PER_BLK_FP32, 1 / this->localMax2);
             }
             scalesQue.EnQue(scalesTensor);
@@ -127,46 +127,27 @@ private:
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        if (this->isOld) {
-            if (this->smooth2Exist) {
-                CopyInSmoothNorm(xLocalFp32, 0, rowGmOffset, elementCount, this->localMax1);
-                CopyInSmoothNorm(yLocalFp32, this->numLastDim, rowGmOffset, elementCount, this->localMax2);
-                LocalTensor<int8_t> y12Local = outRowQue.template AllocTensor<int8_t>();
-                auto y1Local = y12Local[0];
-                auto y2Local = y12Local[this->lastDimSliceLen];
-                RoundFloat2Int8(y1Local, xLocalFp32, elementCount);
-                RoundFloat2Int8(y2Local, yLocalFp32, elementCount);
-                outRowQue.template EnQue<int8_t>(y12Local);
-            } else {
-                CopyInSmoothNorm(xLocalFp32, 0, rowGmOffset, elementCount, this->localMax1);
-                LocalTensor<int8_t> yLocal = outRowQue.template AllocTensor<int8_t>();
-                RoundFloat2Int8(yLocal, xLocalFp32, elementCount);
-                outRowQue.template EnQue<int8_t>(yLocal);
-            }
-        } else {
-            LocalTensor<int8_t> y12Local = outRowQue.template AllocTensor<int8_t>();
-            if (this->outQuant1Flag) {
-                CopyInSmoothNorm(xLocalFp32, 0, rowGmOffset, elementCount, this->localMax1);
-                auto y1Local = y12Local[0];
-                RoundFloat2Int8(y1Local, xLocalFp32, elementCount);
-            }
-
-            if (this->outQuant2Flag) {
-                CopyInSmoothNorm(yLocalFp32, this->numLastDim, rowGmOffset, elementCount, this->localMax2);
-                auto y2Local = y12Local[this->lastDimSliceLen];
-                RoundFloat2Int8(y2Local, yLocalFp32, elementCount);
-            }
-            outRowQue.template EnQue<int8_t>(y12Local);
+        LocalTensor<int8_t> y12Local = outRowQue.template AllocTensor<int8_t>();
+        if (this->outQuant1Flag == 1 || this->isOld) {
+            CopyInSmoothNorm(xLocalFp32, 0, rowGmOffset, elementCount, this->localMax1);
+            auto y1Local = y12Local[0];
+            RoundFloat2Int8(y1Local, xLocalFp32, elementCount);
         }
+        if ((this->outQuant2Flag == 1) || this->oldDouble) {
+            CopyInSmoothNorm(yLocalFp32, this->numLastDim, rowGmOffset, elementCount, this->localMax2);
+            auto y2Local = y12Local[this->lastDimSliceLen];
+            RoundFloat2Int8(y2Local, yLocalFp32, elementCount);
+        }
+        outRowQue.template EnQue<int8_t>(y12Local);
     }
 
     __aicore__ inline void CopyOutQuant(int32_t baseGmOffset, int32_t rowGmOffset, int32_t elementCount)
     {
         LocalTensor<int8_t> yOut = outRowQue.template DeQue<int8_t>();
-        if (this->isOld || this->outQuant1Flag) {
+        if (this->isOld || this->outQuant1Flag == 1) {
             DataCopyEx(this->y1Gm[baseGmOffset + rowGmOffset], yOut, elementCount);
         }
-        if (this->oldDouble || this->outQuant2Flag) {
+        if (this->oldDouble || (this->outQuant2Flag == 1)) {
             DataCopyEx(this->y2Gm[baseGmOffset + rowGmOffset], yOut[this->lastDimSliceLen], elementCount);
         }
         outRowQue.FreeTensor(yOut);
@@ -175,11 +156,11 @@ private:
     __aicore__ inline void CopyOutScale(int32_t idx)
     {
         LocalTensor<float> scalesOut = scalesQue.template DeQue<float>();
-        if (this->isOld || this->outQuant1Flag) {
+        if (this->isOld || this->outQuant1Flag == 1) {
             DataCopyEx(this->outScale1Gm[idx], scalesOut[0], 1);
         }
 
-        if (this->oldDouble || this->outQuant2Flag) {
+        if (this->oldDouble || (this->outQuant2Flag == 1)) {
             DataCopyEx(this->outScale2Gm[idx], scalesOut[ELEM_PER_BLK_FP32], 1);
         }
         scalesQue.FreeTensor(scalesOut);
@@ -251,31 +232,18 @@ private:
 
     __aicore__ inline void CopyInSmooth(int32_t rowGmOffset, int32_t elementCount)
     {
-        if (this->isOld) {
-            if (this->smooth1Exist) {
-                LocalTensor<T> smooth12CopyIn = inRowsQue.template AllocTensor<T>();
+        if (this->newSingleFirst || this->newSingleSecond || (this->isOld && (this->smooth1Exist || this->smooth2Exist))) {
+            LocalTensor<T> smooth12CopyIn = inRowsQue.template AllocTensor<T>();
+            if (this->newSingleFirst || (this->isOld && this->smooth1Exist)) {
                 LocalTensor<T> smooth1In = smooth12CopyIn[0];
                 DataCopyEx(smooth1In, this->smooth1Gm[rowGmOffset], elementCount);
-                if (this->smooth2Exist) {
-                    LocalTensor<T> smooth2In = smooth12CopyIn[this->lastDimSliceLen];
-                    DataCopyEx(smooth2In, this->smooth2Gm[rowGmOffset], elementCount);
-                }
-                inRowsQue.EnQue(smooth1In);
             }
-        } else {
-            if ((this->smooth1Exist && this->outQuant1Flag) || (this->smooth2Exist && this->outQuant2Flag)) {
-                LocalTensor<T> smooth12CopyIn = inRowsQue.template AllocTensor<T>();
-                if (this->smooth1Exist && this->outQuant1Flag) {
-                    LocalTensor<T> smooth1In = smooth12CopyIn[0];
-                    DataCopyEx(smooth1In, this->smooth1Gm[rowGmOffset], elementCount);
-                }
 
-                if (this->smooth2Exist && this->outQuant2Flag) {
-                    LocalTensor<T> smooth2In = smooth12CopyIn[this->lastDimSliceLen];
-                    DataCopyEx(smooth2In, this->smooth2Gm[rowGmOffset], elementCount);
-                }
-                inRowsQue.EnQue(smooth12CopyIn);
+            if (this->newSingleSecond || this->oldDouble) {
+                LocalTensor<T> smooth2In = smooth12CopyIn[this->lastDimSliceLen];
+                DataCopyEx(smooth2In, this->smooth2Gm[rowGmOffset], elementCount);
             }
+            inRowsQue.EnQue(smooth12CopyIn);
         }
     }
 
@@ -294,68 +262,40 @@ private:
             PipeBarrier<PIPE_V>();
         }
         CopyInSmooth(rowGmOffset, elementCount);
-        if (this->isOld) {
-            if (this->smooth1Exist) {
-                LocalTensor<T> smooth12Local = inRowsQue.template DeQue<T>();
-                LocalTensor<T> smooth1Local = smooth12Local[0];
-                Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, elementCount); // yLocalFp32 <- smooth1
-                if (this->smooth2Exist) {
-                    LocalTensor<T> smooth2Local = smooth12Local[this->lastDimSliceLen];
-                    Cast(zLocalFp32, smooth2Local, RoundMode::CAST_NONE, elementCount); // zLocalFp32 <- smooth2
-                }
-                inRowsQue.FreeTensor(smooth12Local);
-                PipeBarrier<PIPE_V>();
-                Mul(yLocalFp32, xLocalFp32, yLocalFp32, elementCount); // yLocalFp32 <- norm * smooth1
-                PipeBarrier<PIPE_V>();
-                CopyOutSmoothNorm(yLocalFp32, 0, rowGmOffset, elementCount);
-                if (this->smooth2Exist) {
-                    Mul(zLocalFp32, xLocalFp32, zLocalFp32, elementCount); // zLocalFp32 <- norm * smooth2
-                    PipeBarrier<PIPE_V>();
-                    CopyOutSmoothNorm(zLocalFp32, this->numLastDim, rowGmOffset, elementCount);
-                }
-                PipeBarrier<PIPE_V>();
-            } else {
-                CopyOutSmoothNorm(xLocalFp32, 0, rowGmOffset, elementCount);
-            }
-        } else {
-            ComputeNormAndSmoothWithFlag(yLocalFp32, zLocalFp32, xLocalFp32, rowGmOffset, elementCount);
-        }
+        ComputeSmoothWithFlag(yLocalFp32, zLocalFp32, xLocalFp32, rowGmOffset, elementCount);
     }
 
-    __aicore__ inline void ComputeNormAndSmoothWithFlag(
-        LocalTensor<float> yLocalFp32, LocalTensor<float> zLocalFp32, LocalTensor<float> xLocalFp32,
+    __aicore__ inline void ComputeSmoothWithFlag(
+        LocalTensor<float> yLocalFp32, LocalTensor<float> zLocalFp32, LocalTensor<float> xLocalFp32, 
         int32_t rowGmOffset, int32_t elementCount)
     {
-        bool newSingleFirst = this->smooth1Exist && this->outQuant1Flag;
-        bool newSingleSecond = this->smooth2Exist && this->outQuant2Flag;
-
-        if (newSingleFirst || newSingleSecond) {
+        if (this->newSingleFirst || this->newSingleSecond || (this->isOld && (this->smooth1Exist || this->smooth2Exist))) {
             LocalTensor<T> smooth12Local = inRowsQue.template DeQue<T>();
-            if (newSingleFirst) {
+            if (this->newSingleFirst || (this->isOld && this->smooth1Exist)) {
                 LocalTensor<T> smooth1Local = smooth12Local[0];
-                Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, elementCount); // yLocalFp32 <- smooth1
+                Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, elementCount);     // yLocalFp32 <- smooth1
             }
-            if (newSingleSecond) {
+            if (this->newSingleSecond || this->oldDouble) {
                 LocalTensor<T> smooth2Local = smooth12Local[this->lastDimSliceLen];
-                Cast(zLocalFp32, smooth2Local, RoundMode::CAST_NONE, elementCount); // zLocalFp32 <- smooth2
+                Cast(zLocalFp32, smooth2Local, RoundMode::CAST_NONE, elementCount);     // zLocalFp32 <- smooth2
             }
             inRowsQue.FreeTensor(smooth12Local);
             PipeBarrier<PIPE_V>();
         }
-        if (this->outQuant1Flag) {
+        if (this->outQuant1Flag == 1 || this->isOld) {
             if (this->smooth1Exist) {
-                Mul(yLocalFp32, xLocalFp32, yLocalFp32, elementCount); // yLocalFp32 <- norm * smooth1
+                Mul(yLocalFp32, xLocalFp32, yLocalFp32, elementCount);                // yLocalFp32 <- norm * smooth1
             } else {
-                Muls(yLocalFp32, xLocalFp32, 1.0f, elementCount); // yLocalFp32 <- norm * smooth1
+                Muls(yLocalFp32, xLocalFp32, 1.0f, elementCount);                // yLocalFp32 <- norm * smooth1
             }
             PipeBarrier<PIPE_V>();
             CopyOutSmoothNorm(yLocalFp32, 0, rowGmOffset, elementCount);
         }
-        if (this->outQuant2Flag) {
+        if (this->outQuant2Flag == 1 || this->oldDouble) {
             if (this->smooth2Exist) {
-                Mul(zLocalFp32, xLocalFp32, zLocalFp32, elementCount); // zLocalFp32 <- norm * smooth2
+                Mul(zLocalFp32, xLocalFp32, zLocalFp32, elementCount);                // zLocalFp32 <- norm * smooth2
             } else {
-                Muls(zLocalFp32, xLocalFp32, 1.0f, elementCount); // zLocalFp32 <- norm * smooth2
+                Muls(zLocalFp32, xLocalFp32, 1.0f, elementCount);                // zLocalFp32 <- norm * smooth2
             }
             PipeBarrier<PIPE_V>();
             CopyOutSmoothNorm(zLocalFp32, this->numLastDim, rowGmOffset, elementCount);
@@ -367,29 +307,13 @@ private:
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
         LocalTensor<float> zLocalFp32 = zBufFp32.Get<float>();
-        if (this->isOld) {
-            if (this->smooth2Exist) {
-                float tmpMax1 = FindSliceMax(yLocalFp32, xLocalFp32, elementCount);
-                float tmpMax2 = FindSliceMax(zLocalFp32, xLocalFp32, elementCount);
-                this->localMax1 = (tmpMax1 > this->localMax1) ? tmpMax1 : localMax1;
-                this->localMax2 = (tmpMax2 > this->localMax2) ? tmpMax2 : localMax2;
-            } else if (this->smooth1Exist) {
-                float tmpMax = FindSliceMax(yLocalFp32, xLocalFp32, elementCount);
-                this->localMax1 = (tmpMax > this->localMax1) ? tmpMax : localMax1;
-            } else {
-                float tmpMax = FindSliceMax(xLocalFp32, yLocalFp32, elementCount);
-                this->localMax1 = (tmpMax > this->localMax1) ? tmpMax : localMax1;
-            }
-        } else {
-            if (this->smooth2Exist || this->outQuant2Flag) {
-                float tmpMax2 = FindSliceMax(zLocalFp32, xLocalFp32, elementCount);
-                this->localMax2 = (tmpMax2 > this->localMax2) ? tmpMax2 : localMax2;
-            }
-
-            if (this->smooth1Exist || this->outQuant1Flag) {
-                float tmpMax1 = FindSliceMax(yLocalFp32, xLocalFp32, elementCount);
-                this->localMax1 = (tmpMax1 > this->localMax1) ? tmpMax1 : localMax1;
-            }
+        if (this->outQuant2Flag == 1 || this->oldDouble) {
+            float tmpMax2 = FindSliceMax(zLocalFp32, xLocalFp32, elementCount);
+            this->localMax2 = (tmpMax2 > this->localMax2) ? tmpMax2 : localMax2;
+        }
+        if (this->outQuant1Flag == 1 || (this->isOld)) {
+            float tmpMax1 = FindSliceMax(yLocalFp32, xLocalFp32, elementCount);
+            this->localMax1 = (tmpMax1 > this->localMax1) ? tmpMax1 : localMax1;
         }
     }
 

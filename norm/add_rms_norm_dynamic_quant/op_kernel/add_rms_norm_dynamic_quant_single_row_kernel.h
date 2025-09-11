@@ -54,8 +54,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if ((!this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist) ||
-            (this->outQuant1Flag && this->smooth1Exist)) {
+        if ((this->isOld && this->smooth1Exist) || this->newSingleFirst) {
             LocalTensor<T> smooth1Local = smoothBuf.template Get<T>();
             DataCopyEx(smooth1Local, this->smooth1Gm, this->numLastDim);
         }
@@ -162,27 +161,6 @@ private:
 
     __aicore__ inline void ComputeDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut, int32_t gmOffset)
     {
-        if (!this->outQuant1Flag && !this->outQuant2Flag) {
-            if (!this->smooth1Exist) {
-                ComputeZeroDynamicQuant(idx, scalesLocalOut);
-            } else if (!this->smooth2Exist) {
-                ComputeSingleDynamicQuant(idx, scalesLocalOut);
-            } else {
-                ComputeDoubleDynamicQuant(idx, scalesLocalOut);
-            }
-        } else if (this->outQuant1Flag && this->outQuant2Flag && this->smooth1Exist && this->smooth2Exist) {
-            ComputeDoubleDynamicQuant(idx, scalesLocalOut);
-        } else if (this->outQuant1Flag && !this->outQuant2Flag && !this->smooth1Exist && !this->smooth2Exist) {
-            ComputeZeroDynamicQuant(idx, scalesLocalOut);
-        } else if (this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist) {
-            ComputeSingleDynamicQuant(idx, scalesLocalOut);
-        } else {
-            ComputeDynamicQuantByFlag(idx, scalesLocalOut);
-        }
-    }
-
-    __aicore__ inline void ComputeDynamicQuantByFlag(int32_t idx, LocalTensor<float>& scalesLocalOut)
-    {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
         LocalTensor<int8_t> yLocal = yQue.template AllocTensor<int8_t>();
@@ -193,7 +171,7 @@ private:
         auto y1Local = yLocal[0];
         auto y2Local = yLocal[this->numLastDimAligned];
 
-        if (this->outQuant2Flag) {
+        if ((this->outQuant2Flag == 1) || this->oldDouble) {
             if (this->smooth2Exist) {
                 Cast(yLocalFp32, smooth2Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth2
                 PipeBarrier<PIPE_V>();
@@ -211,7 +189,7 @@ private:
             RoundFloat2Int8(y2Local, yLocalFp32, this->numLastDim);
         }
 
-        if (this->outQuant1Flag) {
+        if ((this->outQuant1Flag == 1) || this->isOld) {
             if (this->smooth1Exist) {
                 Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth1
                 PipeBarrier<PIPE_V>();
@@ -226,71 +204,6 @@ private:
             PipeBarrier<PIPE_V>();
             RoundFloat2Int8(y1Local, yLocalFp32, this->numLastDim);
         }
-        PipeBarrier<PIPE_V>();
-        yQue.EnQue(yLocal);
-    }
-
-    __aicore__ inline void ComputeZeroDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut)
-    {
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
-        LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        LocalTensor<int8_t> yLocal = yQue.template AllocTensor<int8_t>();
-
-        ScaleTensor(xLocalFp32, yLocalFp32, scalesLocalOut, idx);
-        PipeBarrier<PIPE_V>();
-        RoundFloat2Int8(yLocal, xLocalFp32, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        yQue.EnQue(yLocal);
-    }
-
-    __aicore__ inline void ComputeSingleDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut)
-    {
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
-        LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        LocalTensor<int8_t> yLocal = yQue.template AllocTensor<int8_t>();
-
-        LocalTensor<T> smooth1Local = smoothBuf.template Get<T>();
-        Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        Mul(xLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        ScaleTensor(xLocalFp32, yLocalFp32, scalesLocalOut, idx);
-        PipeBarrier<PIPE_V>();
-        RoundFloat2Int8(yLocal, xLocalFp32, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        yQue.EnQue(yLocal);
-    }
-
-    __aicore__ inline void ComputeDoubleDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut)
-    {
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
-        LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        LocalTensor<int8_t> yLocal = yQue.template AllocTensor<int8_t>();
-
-        LocalTensor<T> smooth1Local = smoothBuf.template Get<T>();
-        LocalTensor<T> smooth2Local = inRowsQue.template DeQue<T>();
-        LocalTensor<float> tmpTensor = smooth2Local.template ReinterpretCast<float>();
-        auto y1Local = yLocal[0];
-        auto y2Local = yLocal[this->numLastDimAligned];
-
-        Cast(yLocalFp32, smooth2Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth2
-        PipeBarrier<PIPE_V>();
-        Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * yLocalFp32
-        PipeBarrier<PIPE_V>();
-        ScaleTensor(
-            yLocalFp32, tmpTensor, scalesLocalOut,
-            idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
-        PipeBarrier<PIPE_V>();
-        inRowsQue.FreeTensor(tmpTensor);
-        RoundFloat2Int8(y2Local, yLocalFp32, this->numLastDim);
-
-        Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth1
-        PipeBarrier<PIPE_V>();
-        Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth1
-        PipeBarrier<PIPE_V>();
-        ScaleTensor(yLocalFp32, xLocalFp32, scalesLocalOut, idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
-        PipeBarrier<PIPE_V>();
-        RoundFloat2Int8(y1Local, yLocalFp32, this->numLastDim);
         PipeBarrier<PIPE_V>();
         yQue.EnQue(yLocal);
     }
@@ -320,12 +233,11 @@ private:
         LocalTensor<int8_t> res12 = yQue.template DeQue<int8_t>();
         auto res1 = res12[0];
         auto res2 = res12[this->numLastDimAligned];
-        if ((!this->outQuant1Flag && !this->outQuant2Flag) || this->outQuant1Flag) {
+        if (this->isOld || (this->outQuant1Flag == 1)) {
             DataCopyEx(this->y1Gm[gmOffset], res1, this->numLastDim);
         }
 
-        if ((!this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist && this->smooth2Exist) ||
-            this->outQuant2Flag) {
+        if (this->oldDouble || (this->outQuant2Flag == 1)) {
             DataCopyEx(this->y2Gm[gmOffset], res2, this->numLastDim);
         }
         yQue.FreeTensor(res12);
@@ -336,11 +248,10 @@ private:
         LocalTensor<float> outScalesLocal = scalesQue.template DeQue<float>();
         LocalTensor<float> outScales1Local = outScalesLocal[0];
         LocalTensor<float> outScales2Local = outScalesLocal[ROW_FACTOR];
-        if ((!this->outQuant1Flag && !this->outQuant2Flag) || this->outQuant1Flag) {
+        if (this->isOld || (this->outQuant1Flag == 1)) {
             DataCopyEx(this->outScale1Gm[gmOffset], outScales1Local, copyInNums);
         }
-        if ((!this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist && this->smooth2Exist) ||
-            this->outQuant2Flag) {
+        if (this->oldDouble || (this->outQuant2Flag == 1)) {
             DataCopyEx(this->outScale2Gm[gmOffset], outScales2Local, copyInNums);
         }
         scalesQue.FreeTensor(outScalesLocal);
@@ -356,8 +267,7 @@ private:
 
     __aicore__ inline void CopyInSmooth()
     {
-        if ((!this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist && this->smooth2Exist) ||
-            (this->outQuant2Flag && this->smooth2Exist)) {
+        if (this->oldDouble || this->newSingleSecond) {
             LocalTensor<T> smoothCopyIn = inRowsQue.template AllocTensor<T>();
             DataCopyEx(smoothCopyIn[0], this->smooth2Gm, this->numLastDim);
             inRowsQue.EnQue(smoothCopyIn);

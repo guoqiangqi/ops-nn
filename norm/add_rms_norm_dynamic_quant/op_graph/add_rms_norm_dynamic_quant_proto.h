@@ -76,8 +76,7 @@ REG_OP(AddRmsNormDynamicQuant)
     .OUTPUT(scale1, TensorType({DT_FLOAT, DT_FLOAT}))
     .OUTPUT(scale2, TensorType({DT_FLOAT, DT_FLOAT}))
     .ATTR(epsilon, Float, 1e-6)
-    .ATTR(outQuant1Flag, Bool, false)
-    .ATTR(outQuant2Flag, Bool, false)
+    .ATTR(output_mask, ListBool, {})
     .OP_END_FACTORY_REG(AddRmsNormDynamicQuant)
 } // namespace ge
 

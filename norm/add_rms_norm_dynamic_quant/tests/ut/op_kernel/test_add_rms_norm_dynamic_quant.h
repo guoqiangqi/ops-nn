@@ -35,8 +35,8 @@ struct AddRmsNormDynamicQuantTilingData {
     uint32_t smoothNum = 0;
     float epsilon = 0;
     float avgFactor = 0;
-    uint32_t outQuant1Flag = 0;
-    uint32_t outQuant2Flag = 0;
+    int32_t outQuant1Flag = -1;
+    int32_t outQuant2Flag = -1;
 };
 
 #pragma pack()
@@ -48,7 +48,7 @@ struct AddRmsNormDynamicQuantTilingData {
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
-#define GET_TILING_DATA(tilingData, tilingPointer)                                        \
+#define GET_TILING_DATA(tilingData, tilingPointer) do {                                   \
     AddRmsNormDynamicQuantTilingData tilingData;                                          \
     INIT_TILING_DATA(AddRmsNormDynamicQuantTilingData, tilingDataPointer, tilingPointer); \
     (tilingData).useCore = tilingDataPointer->useCore;                                    \
@@ -65,5 +65,6 @@ struct AddRmsNormDynamicQuantTilingData {
     (tilingData).epsilon = tilingDataPointer->epsilon;                                    \
     (tilingData).avgFactor = tilingDataPointer->avgFactor;                                \
     (tilingData).outQuant1Flag = tilingDataPointer->outQuant1Flag;                        \
-    (tilingData).outQuant2Flag = tilingDataPointer->outQuant2Flag;
+    (tilingData).outQuant2Flag = tilingDataPointer->outQuant2Flag
+} while (0)
 #endif

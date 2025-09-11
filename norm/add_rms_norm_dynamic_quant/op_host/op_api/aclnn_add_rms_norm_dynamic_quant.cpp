@@ -109,7 +109,7 @@ aclnnStatus ComputeAddRmsNormDynamicQuant(
     aclTensor* xComputeOut = nullptr;
 
     auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
-        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, false, false, scale1Out, scale2Out,
+        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, scale1Out, scale2Out,
         executor);
     y1ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_0>(addRmsNormQuantOuts);
     y2ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_1>(addRmsNormQuantOuts);

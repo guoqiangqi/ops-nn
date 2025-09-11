@@ -261,17 +261,33 @@ static bool IsSocVersion910BC_310P()
     return false;
 }
 
-static inline bool CheckGamma310P(const aclTensor* tensor)
-{
-    const auto& xShape = tensor->GetViewShape();
-    int64_t totalNum = 1;
-    for (size_t i = 0; i < xShape.GetDimNum(); i++) {
-        totalNum = totalNum * xShape.GetDim(i);
-    }
-    if (totalNum < SIZE_MIN_LIMIT_310P) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The gamma tensor's size %ld is smaller than %ld.", totalNum, SIZE_MIN_LIMIT_310P);
+static inline bool CheckShapeGammaX(const aclTensor* x1, const aclTensor* gamma) {
+    const auto& xShape = x1->GetViewShape();
+    const auto& gammaShape = gamma->GetViewShape();
+    int64_t gammaDimNum = gammaShape.GetDimNum();
+    int64_t xDimNum = xShape.GetDimNum();
+    int64_t formerDimNum = xDimNum - gammaDimNum;
+    // gamma的dim必须小于x的dim
+    if(formerDimNum < 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The gamma tensor's dim %ld should not greater than x1 tensor's dim %ld.", gammaDimNum, xDimNum);
         return false;
+    }
+    int64_t totalGammaNum = 1;
+    for(int64_t i = 0; i < gammaDimNum; i++) {
+        // gamma和x的shape后N维，每一维对应的大小应该相等
+        if (xShape.GetDim(formerDimNum + i) != gammaShape.GetDim(i)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The gamma tensor's shape dim %ld is %ld, is not equal to x1 %ld.", i, gammaShape.GetDim(i), xShape.GetDim(formerDimNum + i));
+            return false;
+        } else {
+            totalGammaNum = totalGammaNum * gammaShape.GetDim(i);
+        }
+    }
+        
+    if(IsSocVersion310P()) {
+        if (totalGammaNum < SIZE_MIN_LIMIT_310P) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The gamma tensor's size %ld is smaller than %ld.", totalGammaNum, SIZE_MIN_LIMIT_310P);
+            return false;
+        }
     }
     return true;
 }
@@ -286,7 +302,7 @@ static aclnnStatus CheckParams(
 
     CHECK_RET(CheckOutputNotNull(y1Out, y2Out, xOut), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 3. 检查输入/输出的shape大小
+    // 2. 检查输入/输出的shape最大不超过8维，最小1维，每个维度的值不能大于int32
     CHECK_RET(CheckInputShapeDim(x1, x2, gamma, scales1), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(
         CheckOptionalParamShapeDim(scales2Optional, zeroPoints1Optional, zeroPoints2Optional, betaOptional),
@@ -294,14 +310,14 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckOutputShapeDim(y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
 
     if (IsSocVersion910BC_310P()) {
-        // 2. 检查输入/输出的数据类型是否合法
+        // 3. 检查输入/输出的数据类型是否合法
         CHECK_RET(
             CheckScalesZerosDtypeValid910BC(scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional),
             ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckXDtypeValid910BC(x1, x2, gamma, betaOptional, xOut), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckOutputDtypeValid910BC(y1Out, y2Out), ACLNN_ERR_PARAM_INVALID);
 
-        // 3. 检查输入输出shape的一致性
+        // 4. 检查输入输出shape的一致性
         CHECK_RET(CheckShapeSameWithX(x1, x2, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(
             CheckShapeSameWithGamma(gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional),
@@ -309,11 +325,8 @@ static aclnnStatus CheckParams(
         if (nullptr != betaOptional) {
             OP_CHECK_SHAPE_NOT_EQUAL(gamma, betaOptional, return ACLNN_ERR_PARAM_INVALID);
         }
-
-        // 检查310P的32限制
-        if (IsSocVersion310P()) {
-            CHECK_RET(CheckGamma310P(gamma), ACLNN_ERR_PARAM_INVALID);
-        }
+        // 检查x和gamma的shape关系
+        CHECK_RET(CheckShapeGammaX(x1, gamma), ACLNN_ERR_PARAM_INVALID);
     } else {
         // 2. 检查输入/输出的数据类型是否合法
         CHECK_RET(CheckInputDtypeValid(x1, x2, gamma, scales1), ACLNN_ERR_PARAM_INVALID);

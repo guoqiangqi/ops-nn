@@ -125,14 +125,9 @@
           "value": 0.000001
         },
         {
-          "name": "outQuant1Flag",
-          "dtype": "bool",
-          "value": false
-        },
-        {
-          "name": "outQuant2Flag",
-          "dtype": "bool",
-          "value": false
+          "name": "output_mask",
+          "dtype": "listBool",
+          "value": []
         }
       ]
     },
@@ -259,14 +254,9 @@
           "value": 0.000001
         },
         {
-          "name": "outQuant1Flag",
-          "dtype": "bool",
-          "value": false
-        },
-        {
-          "name": "outQuant2Flag",
-          "dtype": "bool",
-          "value": false
+          "name": "output_mask",
+          "dtype": "listBool",
+          "value": []
         }
       ]
     }

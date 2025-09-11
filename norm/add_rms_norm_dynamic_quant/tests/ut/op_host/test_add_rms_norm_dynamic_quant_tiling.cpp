@@ -42,16 +42,10 @@ protected:
 TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_001)
 {
     //dlog_setlevel(0, 0, 0);
-    gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
-    gert::StorageShape gamma_shape = {
-        {
-            11264,
-        },
-        {
-            11264,
-        }};
-    gert::StorageShape out_shape = {{24, 1, 11264}, {24, 1, 11264}};
-    gert::StorageShape reduce_shape = {{24, 1, 1}, {24, 1, 1}};
+      gert::StorageShape input_shape = {{1, 1, 16}, {1, 1, 16}};
+      gert::StorageShape gamma_shape = {{16,}, {16,}};
+      gert::StorageShape out_shape = {{1, 1, 16}, {1, 1, 16}};
+      gert::StorageShape reduce_shape = {{1, 1, 1}, {1, 1, 1}};
 
     string compile_info_string = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -120,9 +114,7 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_001)
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)},
-                                {"outQuant1Flag", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"outQuant2Flag", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -138,23 +130,17 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_001)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 2);
+    ASSERT_EQ(tiling_key, 1);
     //dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_002)
 {
     //dlog_setlevel(0, 0, 0);
-    gert::StorageShape input_shape = {{24, 1, 30000}, {24, 1, 30000}};
-    gert::StorageShape gamma_shape = {
-        {
-            30000,
-        },
-        {
-            30000,
-        }};
-    gert::StorageShape out_shape = {{24, 1, 30000}, {24, 1, 30000}};
-    gert::StorageShape reduce_shape = {{24, 1, 1}, {24, 1, 1}};
+    gert::StorageShape input_shape = {{1, 1, 30000}, {1, 1, 30000}};
+    gert::StorageShape gamma_shape = {{30000,}, {30000,}};
+    gert::StorageShape out_shape = {{1, 1, 30000}, {1, 1, 30000}};
+    gert::StorageShape reduce_shape = {{1, 1, 1}, {1, 1, 1}};
 
     string compile_info_string = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -223,9 +209,7 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_002)
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)},
-                                {"outQuant1Flag", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"outQuant2Flag", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -330,9 +314,7 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_regbase_t
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)},
-                                {"outQuant1Flag", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"outQuant2Flag", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -437,9 +419,7 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_regbase_t
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)},
-                                {"outQuant1Flag", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"outQuant2Flag", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -544,9 +524,7 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_regbase_t
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)},
-                                {"outQuant1Flag", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"outQuant2Flag", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -651,9 +629,7 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_regbase_t
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)},
-                                {"outQuant1Flag", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"outQuant2Flag", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -758,9 +734,7 @@ TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_regbase_t
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)},
-                                {"outQuant1Flag", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"outQuant2Flag", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"epsilon", ge::AnyValue::CreateFrom<float>(0.01)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

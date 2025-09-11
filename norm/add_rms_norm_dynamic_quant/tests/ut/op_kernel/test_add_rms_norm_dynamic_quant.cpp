@@ -60,7 +60,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
     uint8_t* outScale1 = (uint8_t*)AscendC::GmAlloc(reducedByteSize);
     uint8_t* outScale2 = (uint8_t*)AscendC::GmAlloc(reducedByteSize);
 
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024 + 1);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 4096 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
     uint32_t blockDim = 3;
 
@@ -81,8 +81,8 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
     tilingDatafromBin->lastDimSliceLenTail = D;
     tilingDatafromBin->smoothNum = 2;
     tilingDatafromBin->epsilon = 1e-5;
-    tilingDatafromBin->outQuant1Flag = false;
-    tilingDatafromBin->outQuant2Flag = false;
+    tilingDatafromBin->outQuant1Flag = -1;
+    tilingDatafromBin->outQuant2Flag = -1;
     tilingDatafromBin->avgFactor = (1.0 / D);
 
     // dual normal bf16/fp16

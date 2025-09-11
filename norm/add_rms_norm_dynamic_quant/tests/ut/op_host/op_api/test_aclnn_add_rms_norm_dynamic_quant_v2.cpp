@@ -53,7 +53,7 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910B_case_001)
 
     auto ut = OP_API_UT(aclnnAddRmsNormDynamicQuantV2, 
         INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma,
-            tensor_desc_s1, tensor_desc_s2, tensor_desc_beta, eps), 
+            tensor_desc_s1, tensor_desc_s2, tensor_desc_beta, eps, nullptr), 
         OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x, tensor_desc_scale1, tensor_desc_scale2)
     );
 
@@ -79,7 +79,7 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910B_case_002)
 
     auto ut = OP_API_UT(aclnnAddRmsNormDynamicQuantV2, 
         INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1,
-             tensor_desc_s2, tensor_desc_beta, eps), 
+             tensor_desc_s2, tensor_desc_beta, eps, nullptr), 
         OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x, tensor_desc_scale1, tensor_desc_scale2)
     );
 

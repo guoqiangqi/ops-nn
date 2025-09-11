@@ -87,9 +87,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
-        this->Attr("outQuant1Flag").AttrType(OPTIONAL).Bool(false);
-        this->Attr("outQuant2Flag").AttrType(OPTIONAL).Bool(false);
-
+        this->Attr("output_mask").AttrType(OPTIONAL).ListBool({});
+    
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)

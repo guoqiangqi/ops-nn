@@ -37,6 +37,7 @@ constexpr int IDX_1 = 1;
 constexpr int IDX_2 = 2;
 constexpr int IDX_3 = 3;
 constexpr int IDX_4 = 4;
+constexpr int OUTPUT_MASK_LEN = 2;
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -72,6 +73,38 @@ static bool CheckDtypeValid(
     return true;
 }
 
+static bool CheckFlag(const aclTensor* smoothScale1Optional, const aclTensor* smoothScale2Optional, const aclBoolArray* outputMask)
+{
+    if (outputMask != nullptr && outputMask->Size() == OUTPUT_MASK_LEN) {
+            // 只能为nullptr或者长度为2的数组
+        bool outquant1 = (*outputMask)[0];
+        bool outquant2 = (*outputMask)[1];
+        if(smoothScale1Optional != nullptr && !outquant1){
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SmoothScale1Optional is not nullptr but outputMask[0] is False.");
+            return false;
+        }
+        if(smoothScale2Optional != nullptr && !outquant2){
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SmoothScale2Optional is not nullptr but outputMask[1] is False.");
+            return false;
+        }
+        // 不能两个全部为false
+        if(!outquant1 && !outquant2){
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Do not support both outputMask[0] and outputMask[1] are False.");
+            return false;
+        }
+    } else if(outputMask != nullptr && outputMask->Size() != OUTPUT_MASK_LEN) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The length of outputMask must be 2, bug got %zu.", outputMask->Size());
+            return false;
+    } else {
+        // 老场景不支持只有smooth2
+        if(smoothScale1Optional == nullptr && smoothScale2Optional != nullptr){
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When outputMask is unavailable, it is not supported only smoothScale2Optional without smoothScale1Optional.");
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CheckNotNull(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out, aclTensor* y2Out,
     const aclTensor* xOut, const aclTensor* scale1Out, const aclTensor* scale2Out)
@@ -88,7 +121,7 @@ static bool CheckNotNull(
 }
 static aclnnStatus CheckParams(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* smoothScale1Optional,
-    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, aclTensor* y1Out, aclTensor* y2Out,
+    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, const aclBoolArray* outputMask, aclTensor* y1Out, aclTensor* y2Out,
     aclTensor* xOut, aclTensor* scale1Out, aclTensor* scale2Out)
 {
     // 1. 检查必选输入/输出是否为空指针
@@ -101,14 +134,15 @@ static aclnnStatus CheckParams(
             scale2Out),
         ACLNN_ERR_PARAM_INVALID);
 
+    CHECK_RET(CheckFlag(smoothScale1Optional, smoothScale2Optional, outputMask), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 } // namespace AddRmsNormDynamicQuantV2ACLNN
 
 aclnnStatus ComputeAddRmsNormDynamicQuantV2(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* smoothScale1Optional,
-    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, double epsilon, bool outQuant1Flag,
-    bool outQuant2Flag, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out, aclTensor* scale2Out,
+    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, double epsilon, 
+    const aclBoolArray* outputMask, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out, aclTensor* scale2Out,
     aclOpExecutor* executor)
 {
     aclTensor* y1ComputeOut = nullptr;
@@ -116,7 +150,7 @@ aclnnStatus ComputeAddRmsNormDynamicQuantV2(
     aclTensor* xComputeOut = nullptr;
 
     auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
-        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, epsilon, outQuant1Flag, outQuant2Flag,
+        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, epsilon, outputMask, 
         scale1Out, scale2Out, executor);
     y1ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_0>(addRmsNormQuantOuts);
     y2ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_1>(addRmsNormQuantOuts);
@@ -150,16 +184,15 @@ const aclTensor* ContiguousTensor(const aclTensor* opt, aclOpExecutor* executor)
 
 aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* smoothScale1Optional,
-    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, double epsilon, bool outQuant1Flag,
-    bool outQuant2Flag, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out, aclTensor* scale2Out,
+    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, double epsilon, const aclBoolArray* outputMask, 
+    aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out, aclTensor* scale2Out,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_LOGD("Enter aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize.");
     L2_DFX_PHASE_1(
         aclnnAddRmsNormDynamicQuantV2,
         DFX_IN(
-            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, epsilon, outQuant1Flag,
-            outQuant2Flag),
+            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, epsilon, outputMask),
         DFX_OUT(y1Out, y2Out, xOut, scale1Out, scale2Out));
 
     // 创建OpExecutor
@@ -168,7 +201,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
 
     // 参数检查
     auto ret = AddRmsNormDynamicQuantV2ACLNN::CheckParams(
-        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, y1Out, y2Out, xOut, scale1Out,
+        x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, outputMask, y1Out, y2Out, xOut, scale1Out,
         scale2Out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -195,7 +228,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     auto zCont = ContiguousTensor(betaOptional, uniqueExecutor.get());
 
     ret = ComputeAddRmsNormDynamicQuantV2(
-        x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, zCont, epsilon, outQuant1Flag, outQuant2Flag, y1Out, y2Out, xOut,
+        x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, zCont, epsilon, outputMask, y1Out, y2Out, xOut, 
         scale1Out, scale2Out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 

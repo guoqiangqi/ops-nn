@@ -40,16 +40,11 @@ TEST_F(AddRmsNormDynamicQuant, AddRmsNormDynamicQuant_infershape_case_dynamic)
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicQuant")->infer_shape;
 
     if (infer_shape_func != nullptr) {
-        gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
-        gert::StorageShape gamma_shape = {
-            {
-                11264,
-            },
-            {
-                11264,
-            }};
-        gert::StorageShape out_shape = {{24, 1, 11264}, {24, 1, 11264}};
-        gert::StorageShape reduce_shape = {{24, 1, 1}, {24, 1, 1}};
+
+        gert::StorageShape input_shape = {{1, 1, 16}, {1, 1, 16}};
+        gert::StorageShape gamma_shape = {{16,}, {16,}};
+        gert::StorageShape out_shape = {{1, 1, 16}, {1, 1, 16}};
+        gert::StorageShape reduce_shape = {{1, 1, 1}, {1, 1, 1}};
 
         auto holder = gert::InferShapeContextFaker()
                           .NodeIoNum(5, 5)
@@ -74,8 +69,13 @@ TEST_F(AddRmsNormDynamicQuant, AddRmsNormDynamicQuant_infershape_case_dynamic)
         auto context = holder.GetContext<gert::InferShapeContext>();
         EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
 
-        EXPECT_EQ(context->GetInputShape(0)->GetDim(0), 24);
-        EXPECT_EQ(context->GetInputShape(0)->GetDim(1), 1);
-        EXPECT_EQ(context->GetInputShape(0)->GetDim(2), 11264);
-    }
+        uint64_t dim_zero = 0;
+        uint64_t dim_one = 1;
+        uint64_t dim_two = 2;
+        uint64_t shape_size_fir = 1;
+        uint64_t shape_size_sec = 16;
+        EXPECT_EQ(context->GetInputShape(0)->GetDim(dim_zero), shape_size_fir);
+        EXPECT_EQ(context->GetInputShape(0)->GetDim(dim_one), shape_size_fir);
+        EXPECT_EQ(context->GetInputShape(0)->GetDim(dim_two), shape_size_sec);
+  }
 }

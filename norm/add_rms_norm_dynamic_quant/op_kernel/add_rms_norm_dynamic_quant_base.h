@@ -53,16 +53,17 @@ public:
         this->rowTail_ = (this->rowWork % this->rowStep == 0) ? this->rowStep : (this->rowWork % this->rowStep);
         this->gmOffset_ = this->firstDimPerCore * this->numLastDim;
 
-        this->smooth1Exist = tiling->smoothNum1 == 1;
+        this->smooth1Exist = tiling->smoothNum1;
         // 2 dynamic quant operator required 2 scale buffer.
-        this->smooth2Exist = tiling->smoothNum2 == 1;
+        this->smooth2Exist = tiling->smoothNum2;
 
-        this->outQuant1Flag = tiling->outQuant1Flag == 1;
-        this->outQuant2Flag = tiling->outQuant2Flag == 1;
+        this->outQuant1Flag = tiling->outQuant1Flag;
+        this->outQuant2Flag = tiling->outQuant2Flag;
 
-        this->isOld = !this->outQuant1Flag && !this->outQuant2Flag;
-        this->oldSingle = isOld && this->smooth1Exist && !this->smooth2Exist;
-        this->oldDouble = isOld && this->smooth1Exist && this->smooth2Exist;
+        this->isOld = (this->outQuant1Flag == -1) && (this->outQuant2Flag == -1);
+        this->oldDouble = this->isOld && this->smooth1Exist && this->smooth2Exist;
+        this->newSingleFirst = this->smooth1Exist && (this->outQuant1Flag == 1);
+        this->newSingleSecond = this->smooth2Exist && (this->outQuant2Flag == 1);
     }
 
     __aicore__ inline void InitInGlobalTensors(
@@ -126,12 +127,13 @@ protected:
 
     bool smooth1Exist;
     bool smooth2Exist;
-    bool outQuant1Flag;
-    bool outQuant2Flag;
+    int32_t outQuant1Flag;
+    int32_t outQuant2Flag;
 
     bool isOld;
-    bool oldSingle;
     bool oldDouble;
+    bool newSingleFirst;
+    bool newSingleSecond;
 };
 
 #endif // __ADD_RMS_NORM_DYNAMIC_QUANT_BASE_CLASS_H_

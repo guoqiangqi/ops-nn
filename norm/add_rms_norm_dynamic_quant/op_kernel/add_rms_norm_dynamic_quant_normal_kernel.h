@@ -151,13 +151,11 @@ private:
     {
         LocalTensor<T> gammaLocal = weightBuf01.template Get<T>();
         DataCopyEx(gammaLocal, this->gammaGm, this->numLastDim);
-        if ((!this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist) ||
-            (this->outQuant1Flag && this->smooth1Exist)) {
+        if ((this->isOld && this->smooth1Exist) || this->newSingleFirst) {
             LocalTensor<T> smooth1Local = weightBuf02.template Get<T>();
             DataCopyEx(smooth1Local, this->smooth1Gm, this->numLastDim);
         }
-        if ((!this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist && this->smooth2Exist) ||
-            (this->outQuant2Flag && this->smooth2Exist)) {
+        if (this->oldDouble || this->newSingleSecond) {
             LocalTensor<T> smooth2Local = weightBuf03.template Get<T>();
             DataCopyEx(smooth2Local, this->smooth2Gm, this->numLastDim);
         }
@@ -213,90 +211,19 @@ private:
 
     __aicore__ inline void ComputeDynamicQuant(int32_t nums, int32_t elementCount)
     {
-        if (!this->outQuant1Flag && !this->outQuant2Flag) { // 全false，走原实现，
-            if (!this->smooth1Exist) {
-                ComputeZeroDynamicQuant(nums, elementCount);
-            } else if (!this->smooth2Exist) {
-                ComputeSoleDynamicQuant(nums, elementCount);
-            } else {
-                ComputeDualDynamicQuant(nums, elementCount);
-            }
-        } else if (this->outQuant1Flag && this->outQuant2Flag && this->smooth1Exist && this->smooth2Exist) {
-            // all true
-            ComputeDualDynamicQuant(nums, elementCount);
-        } else if (this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist && !this->smooth2Exist) {
-            // s1=true,  s2=false o1=true  o2=false  不输出y2
-            ComputeSoleDynamicQuant(nums, elementCount);
-        } else if (this->outQuant1Flag && !this->outQuant2Flag && !this->smooth1Exist && !this->smooth2Exist) {
-            // s1=false, s2=false o1=true  o2=false  不输出y2
-            ComputeZeroDynamicQuant(nums, elementCount);
-        } else {                                                   // true + false  or  false + true
-            LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- y
-            LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
-            LocalTensor<float> zLocalFp32 = outRowsQue.template AllocTensor<float>();
-            LocalTensor<int8_t> outQuant01 = zLocalFp32.ReinterpretCast<int8_t>();
-            doQuant1withFlag(scaleLocal, xLocalFp32, outQuant01, nums, elementCount);
-            doQuant2withFlag(scaleLocal, xLocalFp32, outQuant01, nums, elementCount);
-            outRowsQue.EnQue(zLocalFp32);
-        }
-    }
-
-    __aicore__ inline void ComputeDualDynamicQuant(int32_t nums, int32_t elementCount)
-    {
+        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();  // xLocalFp32 <-- y
         LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
-        LocalTensor<float> scale1Local = scaleLocal[0];
-        LocalTensor<float> scale2Local = scaleLocal[this->numRowsAligned];
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- y
-        LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
         LocalTensor<float> zLocalFp32 = outRowsQue.template AllocTensor<float>();
         LocalTensor<int8_t> outQuant01 = zLocalFp32.ReinterpretCast<int8_t>();
-        LocalTensor<int8_t> outQuant02 = outQuant01[elementCount];
-        LocalTensor<T> smooth1Local = weightBuf02.Get<T>();
-        LocalTensor<T> smooth2Local = weightBuf03.Get<T>();
-
-        // compute smooth1
-        LocalTensor<float> smooth1Fp32 = yLocalFp32[(nums - 1) * this->numLastDimAligned];
-        LocalTensor<float> smooth2Fp32 = zLocalFp32[(nums - 1) * this->numLastDimAligned];
-        Cast(smooth1Fp32, smooth1Local, RoundMode::CAST_NONE, this->numLastDim);
-        Cast(smooth2Fp32, smooth2Local, RoundMode::CAST_NONE, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        for (int32_t rid = 0; rid < nums; ++rid) {
-            Mul(yLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], smooth1Fp32,
-                this->numLastDim); // yLocalFp32 <-- y * smooth1
-            Mul(zLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], smooth2Fp32,
-                this->numLastDim); // xLocalFp32 <-- y * smooth2
-        }
-        PipeBarrier<PIPE_V>();
-
-        ScaleTensor(yLocalFp32, xLocalFp32, scale1Local, elementCount, nums);
-        PipeBarrier<PIPE_V>();
-        ScaleTensor(zLocalFp32, xLocalFp32, scale2Local, elementCount, nums);
-        PipeBarrier<PIPE_V>();
-
-        Cast(yLocalFp32.ReinterpretCast<int32_t>(), yLocalFp32, RoundMode::CAST_RINT, elementCount);
-        Cast(xLocalFp32.ReinterpretCast<int32_t>(), zLocalFp32, RoundMode::CAST_RINT, elementCount);
-        PipeBarrier<PIPE_V>();
-        SetDeqScale((half)1.000000e+00f);
-        PipeBarrier<PIPE_V>();
-        Cast(
-            yLocalFp32.ReinterpretCast<half>(), yLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            elementCount);
-        Cast(
-            xLocalFp32.ReinterpretCast<half>(), xLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            elementCount);
-        PipeBarrier<PIPE_V>();
-        Cast(outQuant01, yLocalFp32.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, elementCount);
-        Cast(outQuant02, xLocalFp32.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, elementCount);
-        PipeBarrier<PIPE_V>();
+        doQuant1withFlag(scaleLocal, xLocalFp32, outQuant01, nums, elementCount);
+        doQuant2withFlag(scaleLocal, xLocalFp32, outQuant01, nums, elementCount);
         outRowsQue.EnQue(zLocalFp32);
     }
 
-    __aicore__ inline void doQuant1withFlag(
-        LocalTensor<float> scaleLocal, LocalTensor<float> xLocalFp32, LocalTensor<int8_t> outQuant01, int32_t nums,
-        int32_t elementCount)
+    __aicore__ inline void doQuant1withFlag(LocalTensor<float> scaleLocal, LocalTensor<float> xLocalFp32, LocalTensor<int8_t> outQuant01, int32_t nums, int32_t elementCount)
     {
-        if (!this->outQuant1Flag) {
-            return;
+        if (this->outQuant1Flag == 0 && !this->isOld) {
+            return ;
         }
         LocalTensor<float> tmpFp32 = inRowsQue.template AllocTensor<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -315,8 +242,8 @@ private:
         } else {
             for (int32_t rid = 0; rid < nums; ++rid) {
                 Muls(
-                    yLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], (float)(1.0),
-                    this->numLastDim); // yLocalFp32 <-- y * 1
+                     yLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], (float)(1.0),
+                     this->numLastDim); // yLocalFp32 <-- y * 1
             }
             PipeBarrier<PIPE_V>();
         }
@@ -333,14 +260,14 @@ private:
         Cast(outQuant01, yLocalFp32.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, elementCount);
         PipeBarrier<PIPE_V>();
         inRowsQue.FreeTensor(tmpFp32);
-    }
+  }
 
     __aicore__ inline void doQuant2withFlag(
         LocalTensor<float> scaleLocal, LocalTensor<float> xLocalFp32, LocalTensor<int8_t> outQuant01, int32_t nums,
         int32_t elementCount)
     {
-        if (!this->outQuant2Flag) {
-            return;
+        if (this->outQuant2Flag == 0 && !this->oldDouble) {
+            return ;
         }
         LocalTensor<float> tmpFp32 = inRowsQue.template AllocTensor<float>();
         LocalTensor<float> scale2Local = scaleLocal[this->numRowsAligned];
@@ -351,15 +278,15 @@ private:
             Cast(tmpFp32, smooth2Local, RoundMode::CAST_NONE, this->numLastDim);
             PipeBarrier<PIPE_V>();
             for (int32_t rid = 0; rid < nums; ++rid) {
-                Mul(xLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], tmpFp32,
-                    this->numLastDim); // yLocalFp32 <-- y * smooth2
+            Mul(xLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], tmpFp32,
+                this->numLastDim); // yLocalFp32 <-- y * smooth2
             }
             PipeBarrier<PIPE_V>();
         } else {
             for (int32_t rid = 0; rid < nums; ++rid) {
                 Muls(
-                    xLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], (float)(1.0),
-                    this->numLastDim); // yLocalFp32 <-- y * 1
+                     xLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], (float)(1.0),
+                     this->numLastDim); // yLocalFp32 <-- y * 1
             }
             PipeBarrier<PIPE_V>();
         }
@@ -370,8 +297,8 @@ private:
         SetDeqScale((half)1.000000e+00f);
         PipeBarrier<PIPE_V>();
         Cast(
-            xLocalFp32.ReinterpretCast<half>(), xLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            elementCount);
+             xLocalFp32.ReinterpretCast<half>(), xLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
+             elementCount);
         PipeBarrier<PIPE_V>();
         Cast(outQuant02, xLocalFp32.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, elementCount);
         PipeBarrier<PIPE_V>();
@@ -382,14 +309,13 @@ private:
     {
         LocalTensor<int8_t> outY12 = outRowsQue.template DeQue<int8_t>();
         LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
-        if ((!this->outQuant1Flag && !this->outQuant2Flag) || this->outQuant1Flag) {
+        if (this->isOld || (this->outQuant1Flag == 1)) {
             LocalTensor<int8_t> outQuant01 = outY12[0];
             LocalTensor<float> scale1Local = scaleLocal[0];
             DataCopyEx(this->y1Gm[gmOffset], outQuant01, this->numLastDim, rowCount);
             DataCopyEx(this->outScale1Gm[gmOffsetScale], scale1Local, rowCount);
         }
-        if ((!this->outQuant1Flag && !this->outQuant2Flag && this->smooth1Exist && this->smooth2Exist) ||
-            this->outQuant2Flag) {
+        if (this->oldDouble || (this->outQuant2Flag == 1)) {
             LocalTensor<int8_t> outQuant02 = outY12[rowCount * this->numLastDimAligned];
             LocalTensor<float> scale2Local = scaleLocal[this->numRowsAligned];
             DataCopyEx(this->y2Gm[gmOffset], outQuant02, this->numLastDim, rowCount);
@@ -422,43 +348,6 @@ private:
             auto srcSlice = srcTensor[rid * this->numLastDimAligned];
             Muls(srcSlice, srcSlice, scaleTemp, this->numLastDim);
         }
-    }
-
-    __aicore__ inline void ComputeZeroDynamicQuant(int32_t nums, int32_t elementCount)
-    {
-        LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- RmsNorm(x)
-        LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        ScaleTensor(xLocalFp32, yLocalFp32, scaleLocal, elementCount, nums);
-        PipeBarrier<PIPE_V>();
-        LocalTensor<int8_t> yLocal = outRowsQue.template AllocTensor<int8_t>();
-
-        RoundFloat2Int8(yLocal, xLocalFp32, elementCount);
-        PipeBarrier<PIPE_V>();
-        outRowsQue.EnQue(yLocal);
-    }
-
-    __aicore__ inline void ComputeSoleDynamicQuant(int32_t nums, int32_t elementCount)
-    {
-        LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- y
-        LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        LocalTensor<T> smoothLocal = weightBuf02.Get<T>();
-
-        // compute smooth1
-        auto smoothFp32 = yLocalFp32[(nums - 1) * this->numLastDimAligned];
-        Cast(smoothFp32, smoothLocal, RoundMode::CAST_NONE, this->numLastDim);
-        PipeBarrier<PIPE_V>();
-        for (int32_t rid = 0; rid < nums; ++rid) {
-            Mul(yLocalFp32[rid * this->numLastDimAligned], xLocalFp32[rid * this->numLastDimAligned], smoothFp32,
-                this->numLastDim);
-        }
-        PipeBarrier<PIPE_V>();
-        ScaleTensor(yLocalFp32, xLocalFp32, scaleLocal, elementCount, nums);
-        PipeBarrier<PIPE_V>();
-        LocalTensor<int8_t> yLocal = outRowsQue.template AllocTensor<int8_t>();
-        RoundFloat2Int8(yLocal, yLocalFp32, elementCount);
-        outRowsQue.EnQue(yLocal);
     }
 
 private:
