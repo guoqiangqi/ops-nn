@@ -466,7 +466,7 @@
     {"name":"Conv2DBackpropFilterV3", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false},
     {"name":"Conv3DBackpropFilterV2", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false},
     {"name":"BlendImagesCustom", "compute_units": ["ascend310p"], "auto_sync" : false},
-    {"name":"ScatterElementsV2", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
+    {"name":"ScatterElementsV2", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : false},
     {"name":"ScatterPaKvCache", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "" },
     {"name":"LinearIndex", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"ReduceLogSumExp", "compute_units": ["ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},
