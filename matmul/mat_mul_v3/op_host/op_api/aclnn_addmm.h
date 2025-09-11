@@ -16,14 +16,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-struct AclnnAddmmTensor {
-    const aclTensor* self;
-    const aclTensor* mat1;
-    const aclTensor* mat2;
-    const aclScalar* beta;
-    const aclScalar* alpha;
-    aclTensor* out;
-};
 
 /**
  * @brief aclnnAddmm的第一段接口，根据具体的计算流程，计算workspace大小。

@@ -200,7 +200,7 @@ bool InferShapeBatchMatMul::InferBias()
     // 2) infer n with bias
     OP_CHECK_IF(
         !InferNWithBias(op_name, shape_bias->GetDim(num_dim_bias - 1), shape_out.GetDim(num_dim - 1), shape_value_out),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] failed. infer N dim with bias"),
+        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to infer N dim with bias"),
         return false);
 
     shape_out.SetDim(num_dim - 1, shape_value_out);
@@ -212,7 +212,7 @@ bool InferShapeBatchMatMul::InferBias()
         for (auto i = valid_offset; i < num_dim - 2; ++i) {
             OP_CHECK_IF(
                 !BroadcastBatchDim(op_name, shape_bias->GetDim(i - valid_offset), shape_out.GetDim(i), shape_value_out),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShape] failed. broadcast batch dim"), return false);
+                CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to broadcast batch dim"), return false);
 
             shape_out.SetDim(i, shape_value_out);
         }
@@ -223,7 +223,7 @@ bool InferShapeBatchMatMul::InferBias()
     for (auto i = valid_offset; i < num_dim - 2; ++i) {
         OP_CHECK_IF(
             !BroadcastBatchDim(op_name, shape_bias->GetDim(i), shape_out.GetDim(i - valid_offset), shape_value_out),
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShape] failed. broadcast batch dim"), return false);
+            CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to broadcast batch dim"), return false);
 
         shape_out.SetDim(i, shape_value_out);
     }
@@ -278,7 +278,7 @@ bool InferShapeBatchMatMul::InferShape()
     }
     OP_CHECK_IF(
         !InferBatch(), 
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] failed. infer Batch."), 
+        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to infer Batch."), 
         return false);
 
     // using index - 2 to get m_dim in shape_out

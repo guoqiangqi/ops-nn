@@ -39,6 +39,15 @@ using namespace op;
 extern "C" {
 #endif
 namespace {
+struct AclnnAddmmTensor {
+    const aclTensor* self;
+    const aclTensor* mat1;
+    const aclTensor* mat2;
+    const aclScalar* beta;
+    const aclScalar* alpha;
+    aclTensor* out;
+};
+
 static const size_t LAST_SECOND_DIM_INDEX = 2;
 static const size_t LAST_FIRST_DIM_INDEX = 1;
 static const int NZ_STORAGE_PENULTIMATE_DIM = 16;

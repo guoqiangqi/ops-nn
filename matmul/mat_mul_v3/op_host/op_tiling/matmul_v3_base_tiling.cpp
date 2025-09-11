@@ -341,8 +341,8 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
         OP_LOGE(args.opName, "invalid input dim num");
         return ge::GRAPH_FAILED;
     }
-    int64_t camel_case = args.isATrans ? 0 : 1;
-    int64_t k = mkDims[camel_case];
+    int64_t kDimsIndex = args.isATrans ? 0 : 1;
+    int64_t k = mkDims[kDimsIndex];
     int64_t kRight = 0;
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ) {
         auto bOriginShape = context.GetInputShape(1)->GetOriginShape();
@@ -356,10 +356,10 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
         OP_LOGE(args.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", k, kRight);
         return ge::GRAPH_FAILED;
     }
-    camel_case = args.isATrans ? 1 : 0;
-    int64_t m = mkDims[camel_case];
-    camel_case = args.isBTrans ? 0 : 1;
-    int64_t n = knDims[camel_case];
+    int64_t mDimsIndex = args.isATrans ? 1 : 0;
+    int64_t m = mkDims[mDimsIndex];
+    int64_t nDimsIndex = args.isBTrans ? 0 : 1;
+    int64_t n = knDims[nDimsIndex];
     auto isValidDimValue = [](int64_t dim) -> bool {
         return (dim > 0) && (dim <= INT32_MAX);
     };
@@ -2295,9 +2295,9 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
     mTile = MathUtil::CeilDivision(args_.mValue, tmpRunInfo.stepM * tmpRunInfo.baseM);
     CalTileFactor(nTile); // nTile向上靠近aic_num的因子， 如ntile=5，aic_num=24，调整ntile为6
     if (mTile * nTile >= compileInfo_.aicNum) {
-        if(nTile == 0UL) {
+        if (nTile == 0UL) {
             mTile = 1UL;
-        }else {
+        } else {
             mTile = std::max(compileInfo_.aicNum / nTile, 1UL);
         }
         mTile = std::max(compileInfo_.aicNum / nTile, 1UL);

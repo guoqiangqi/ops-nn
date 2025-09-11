@@ -304,13 +304,15 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchBaseBlock::CalculateBatchOf
     params_.batchOffset = loopIndex * batchMatmulTilingData_->multiBatchInfo.batchTileBlock;
     params_.batchOffsetA = params_.batchOffset;
     params_.batchOffsetB = params_.batchOffset;
-    if ((nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_A) || 
-        static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB)) && !alignedA) {
+    if (((nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_A)) ||
+         (nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB))) &&
+        !alignedA) {
         //loopIndex % 2 == 1,pong时在workspace偏移一个batchTileBlock
         params_.batchOffsetA = batchMatmulTilingData_->multiBatchInfo.batchTileBlock * (loopIndex % 2);
     }
-    if ((nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_B) || 
-        static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB)) && !alignedB) {
+    if (((nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::ONLY_B)) ||
+         (nd2nzFlag_ == static_cast<int32_t>(ND2NZ_SELECT::BOTH_AB))) &&
+        !alignedB) {
         //loopIndex % 2 == 1,pong时在workspace偏移一个batchTileBlock
         params_.batchOffsetB = batchMatmulTilingData_->multiBatchInfo.batchTileBlock * (loopIndex % 2);
     }
