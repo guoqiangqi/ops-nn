@@ -243,7 +243,7 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(
     size_t usrWorkspaceSize = 0;
     if (isDeterministicKey == 1) {
         tilingParams->workSpaceSize = DivCeil(tilingParams->n, SPLIT_COUNT) * tilingParams->c;
-        usrWorkspaceSize = WORKSPACE_COPIES * tilingParams->workSpaceSize * FLOAT_DTYPE_BYTES;
+        usrWorkspaceSize = WORKSPACE_COPIES * static_cast<int64_t>(tilingParams->workSpaceSize) * FLOAT_DTYPE_BYTES;
         if (dtypeStr == ge::DT_FLOAT) {
             // task ReduceSum
             tilingParams->castEleNum =
@@ -284,7 +284,7 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(
             // task Cast
             tilingParams->castEleNum = Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed), STEP_SIZE);
             tilingParams->workSpaceSize = tilingParams->c;
-            usrWorkspaceSize = WORKSPACE_COPIES * tilingParams->workSpaceSize * FLOAT_DTYPE_BYTES;
+            usrWorkspaceSize = WORKSPACE_COPIES * static_cast<int64_t>(tilingParams->workSpaceSize) * FLOAT_DTYPE_BYTES;
             tilingParams->stage2CoreUsed = DivCeil(tilingParams->c, tilingParams->castEleNum);
             tilingParams->tailCastNum =
                 (tilingParams->stage2CoreUsed == 1) ?
