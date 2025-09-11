@@ -47,10 +47,10 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 312px">
+  <col style="width: 352px">
   <col style="width: 213px">
   <col style="width: 100px">
   </colgroup>
@@ -87,7 +87,7 @@
     <tr>
       <td>scales1</td>
       <td>输入</td>
-      <td>示量化过程中得到y1进行的scales张量，对应公式中的`scales1`。</td>
+      <td>表示量化过程中得到y1进行的scales张量，对应公式中的`scales1`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -122,21 +122,21 @@
     <tr>
       <td>axis</td>
       <td>可选属性</td>
-      <td><ul><li>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</li><li>默认值为-1。</li></td>
+      <td><ul><li>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</li><li>默认值为-1。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></td>
+      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>div_mode</td>
       <td>可选属性</td>
-      <td><ul><li>公式中决定量化公式是否使用除法的参数，对应公式中的`divMode`。</li><li>默认值为true。</li></td>
+      <td><ul><li>公式中决定量化公式是否使用除法的参数，对应公式中的`divMode`。</li><li>默认值为true。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

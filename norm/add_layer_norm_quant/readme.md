@@ -89,10 +89,10 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 312px">
+  <col style="width: 352px">
   <col style="width: 213px">
   <col style="width: 100px">
   </colgroup>
@@ -171,28 +171,28 @@
     <tr>
       <td>quant_mode</td>
       <td>可选属性</td>
-      <td><ul><li>用于确定融合算子融的是静态还是动态量化算子，对应公式中的`quantMode`。取值可以是 "static"或是 "dynamic"。</li><li>默认值为"dynamic"。</li></td>
+      <td><ul><li>用于确定融合算子融的是静态还是动态量化算子，对应公式中的`quantMode`。取值可以是 "static"或是 "dynamic"。</li><li>默认值为"dynamic"。</li></ul></td>
       <td>String</td>
       <td>-</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-5f。</li></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-5f。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>additional_output</td>
       <td>可选属性</td>
-      <td><ul><li>表示是否开启x=x1+x2+bias的输出。</li><li>默认值为false。</li></td>
+      <td><ul><li>表示是否开启x=x1+x2+bias的输出。</li><li>默认值为false。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>div_mode</td>
       <td>可选属性</td>
-      <td><ul><li>表示静态量化处理scale的方法是乘法或是除法，对应公式中的`divMode`。</li><li>默认值为true。</li></td>
+      <td><ul><li>表示静态量化处理scale的方法是乘法或是除法，对应公式中的`divMode`。</li><li>默认值为true。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

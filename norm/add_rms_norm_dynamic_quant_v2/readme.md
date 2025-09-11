@@ -74,10 +74,10 @@
   其中row\_max代表每行求最大值。
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 312px">
+  <col style="width: 352px">
   <col style="width: 213px">
   <col style="width: 100px">
   </colgroup>
@@ -128,7 +128,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></td>
+      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>

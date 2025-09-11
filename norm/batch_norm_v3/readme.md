@@ -28,10 +28,10 @@
   
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 312px">
+  <col style="width: 352px">
   <col style="width: 213px">
   <col style="width: 100px">
   </colgroup>
@@ -86,14 +86,14 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到方差中的小值以避免除以零，对应公式中的`ε`。</li><li>默认值为1e-5f。</li></td>
+      <td><ul><li>添加到方差中的小值以避免除以零，对应公式中的`ε`。</li><li>默认值为1e-5f。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>momentum</td>
       <td>可选属性</td>
-      <td><ul><li>动量参数，用于更新训练期间的均值和方差。</li><li>默认值为0.1f。</li></td>
+      <td><ul><li>动量参数，用于更新训练期间的均值和方差。</li><li>默认值为0.1f。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -158,7 +158,7 @@
 
 - <term>昇腾910_95 AI处理器</term>：
 
-  输出参数`save_rstd`保存的是x方差。
+  输出参数`save_rstd`保存的是x标准差的倒数。
   
 <!-- 
 - <term>昇腾910_95 AI处理器</term>：
@@ -181,5 +181,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnBatchNorm](docs/aclnnBatchNorm.md)接口方式调用BatchNorm算子。 |
+| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnBatchNorm](docs/aclnnBatchNorm.md)接口方式调用BatchNormV3算子。 |
 | 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/batch_norm_v3_proto.h)构图方式调用BatchNormV3算子。         |

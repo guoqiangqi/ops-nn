@@ -69,10 +69,10 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 312px">
+  <col style="width: 352px">
   <col style="width: 213px">
   <col style="width: 100px">
   </colgroup>
@@ -130,14 +130,14 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></td>
+      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>output_mask</td>
       <td>可选属性</td>
-      <td><ul><li>表示输出的掩码，对应公式中的`outputMask`。只支持空指针，或者长度为2的数组。</li><li>默认值为nullptr。</li></td>
+      <td><ul><li>表示输出的掩码，对应公式中的`outputMask`。只支持空指针，或者长度为2的数组。</li><li>默认值为nullptr。</li></ul></td>
       <td>LISTBOOL</td>
       <td>-</td>
     </tr>
