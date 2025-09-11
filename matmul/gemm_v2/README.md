@@ -21,9 +21,9 @@
   $$
   out=α(A @ B) + βC
   $$
-其中，$op(A)$，$op(B)$ 和 $op(C)$ 分别是维度为 $(M, K)$, $(K, N)$ 和 $(M, N)$的矩阵。$α$，$β$是一维tensor。
+  其中，$op(A)$，$op(B)$ 和 $op(C)$ 分别是维度为 $(M, K)$, $(K, N)$ 和 $(M, N)$的矩阵。$α$，$β$是一维tensor。
 
-## 算子规格
+## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
   <col style="width: 170px">
@@ -73,18 +73,18 @@
       <td>c</td>
       <td>输出</td>
       <td>输入input和输出，进行原地累加。</td>
-      <td>FLOAT16, BFLOAT16</td>
+      <td>FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
 ## 约束说明
 
-- 是否支持空tensor：不支持。
-- 是否支持非连续tensor：不支持。
+- 不支持空tensor。
+- 不支持非连续tensor。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| geir  | - | 通过-等方式调用GemmV2算子。 |
+| 图模式调用  | 参考统一样例 | 通过[算子IR](op_graph/gemm_v2_proto.h)等方式调用GemmV2算子。 |
