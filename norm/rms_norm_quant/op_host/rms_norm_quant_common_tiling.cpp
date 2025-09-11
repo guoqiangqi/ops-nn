@@ -26,7 +26,7 @@ namespace optiling {
 // const defination
 static constexpr uint32_t BYTE_32 = 32;
 
-static constexpr uint32_t SLICE_SIZE = 12288;          // 用于切分过长的行
+static constexpr uint32_t SLICE_SIZE = 8192;          // 用于切分过长的行
 static constexpr uint32_t SLICE_SIZE_WITH_BIAS = 8192; // 用于切分过长的行
 static constexpr uint32_t FP16_PER_BLOCK = 16;
 static constexpr size_t WORKAPCE_RESERVE = 16 * 1024 * 1024;
