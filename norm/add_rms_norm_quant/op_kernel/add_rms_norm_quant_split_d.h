@@ -288,12 +288,12 @@ private:
         LocalTensor<float> xFp32Local = xFp32Buf.Get<float>();
         LocalTensor<float> sqx = sqxBuf.Get<float>();
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         float rstdValue = rstdLocal.GetValue(iIIdx);
         event_t event_s_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        set_flag(PIPE_S, PIPE_V, event_s_v);
-        wait_flag(PIPE_S, PIPE_V, event_s_v);
+        SetFlag<HardEvent::S_V>(event_s_v);
+        WaitFlag<HardEvent::S_V>(event_s_v);
         PipeBarrier<PIPE_V>();
         Muls(xFp32Local, xFp32Local, rstdValue, num);
         PipeBarrier<PIPE_V>();
@@ -313,7 +313,7 @@ private:
             PipeBarrier<PIPE_V>();
         }
         if (hasBeta) {
-            pipe_barrier(PIPE_MTE2);
+            PipeBarrier<PIPE_MTE2>();
             Cast(sqx, betaLocal, RoundMode::CAST_NONE, num);
             PipeBarrier<PIPE_V>();
             Add(xFp32Local, xFp32Local, sqx, num);
@@ -343,16 +343,16 @@ private:
     __aicore__ inline void CopyOutY(uint32_t iIdx, uint32_t jIdx, uint32_t num)
     {
         LocalTensor<int8_t> y1Local = outQueueY1.DeQue<int8_t>();
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         DataCopyCustom<int8_t>(y1Gm[iIdx * numCol + jIdx * ubFactor], y1Local, num);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         outQueueY1.FreeTensor(y1Local);
 
         if (hasScales2) {
             LocalTensor<int8_t> y2Local = outQueueY2.DeQue<int8_t>();
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             DataCopyCustom<int8_t>(y2Gm[iIdx * numCol + jIdx * ubFactor], y2Local, num);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             outQueueY2.FreeTensor(y2Local);
         }
     }

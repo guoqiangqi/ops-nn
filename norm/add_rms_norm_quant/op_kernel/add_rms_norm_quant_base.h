@@ -16,7 +16,7 @@
 #define _ADD_RMS_NORM_QUANT_BASE_H_
 
 #include "kernel_operator.h"
-#include "../norm_common/reduce_common.h"
+#include "reduce_common.h"
 
 namespace AddRmsNormQuantBase {
 using namespace AscendC;
@@ -211,14 +211,14 @@ __aicore__ inline void DataCopyCustom(const U& dstTensor, const R& srcTensor, co
             } else {
                 int32_t num = count / numPerBlock * numPerBlock;
                 DataCopy(dstTensor, srcTensor, num);
-                set_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
-                wait_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
+                SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
                 for (int32_t i = 0; i < numPerBlock; i++) {
                     T tensorValue = srcTensor.GetValue(count - numPerBlock + i);
                     srcTensor.SetValue(i, tensorValue);
                 }
-                set_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
-                wait_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
+                SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+                WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
                 DataCopy(dstTensor[count - numPerBlock], srcTensor, numPerBlock);
             }
         }
@@ -248,8 +248,8 @@ __aicore__ inline void CopyInScales(
         LocalTensor<bfloat16_t> scales1Bf16 = scalesBuf.Get<bfloat16_t>()[ubFactor];
         DataCopyCustom<bfloat16_t>(scales1Bf16, scalesGm, num);
         event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        set_flag(PIPE_MTE2, PIPE_V, eventMte2V);
-        wait_flag(PIPE_MTE2, PIPE_V, eventMte2V);
+        SetFlag<HardEvent::MTE2_V>(eventMte2V);
+        WaitFlag<HardEvent::MTE2_V>(eventMte2V);
         Cast(scales1Local, scales1Bf16, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
     }
@@ -268,16 +268,16 @@ __aicore__ inline void CopyInZeroPoints(
         LocalTensor<int32_t> zeroPointsInt32 = zeroPointsBuf.Get<int32_t>();
         DataCopyCustom<int32_t>(zeroPointsInt32, zeroPointsGm, num);
         event_t eventMte2V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        set_flag(PIPE_MTE2, PIPE_V, eventMte2V2);
-        wait_flag(PIPE_MTE2, PIPE_V, eventMte2V2);
+        SetFlag<HardEvent::MTE2_V>(eventMte2V2);
+        WaitFlag<HardEvent::MTE2_V>(eventMte2V2);
         Cast(zeroPointsFp32, zeroPointsInt32, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
     } else {
         LocalTensor<bfloat16_t> zeroPointsBf16 = zeroPointsBuf.Get<bfloat16_t>()[ubFactor];
         DataCopyCustom<bfloat16_t>(zeroPointsBf16, zeroPointsGm, num);
         event_t eventMte2V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        set_flag(PIPE_MTE2, PIPE_V, eventMte2V2);
-        wait_flag(PIPE_MTE2, PIPE_V, eventMte2V2);
+        SetFlag<HardEvent::MTE2_V>(eventMte2V2);
+        WaitFlag<HardEvent::MTE2_V>(eventMte2V2);
         Cast(zeroPointsFp32, zeroPointsBf16, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
     }

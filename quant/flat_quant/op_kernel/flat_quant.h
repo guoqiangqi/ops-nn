@@ -139,16 +139,14 @@ public:
             DataCopyPad(p1Tensor, p1GM[shape.pstart * shape.M], copyParams, padParams);
         }
 
-        set_flag(PIPE_MTE2, PIPE_V, (event_t)NUM_FIVE);
-
-        wait_flag(PIPE_MTE2, PIPE_V, (event_t)NUM_FIVE);
+        SetFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
+        WaitFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
         // nd2zz
         for (int j = 0; j < shape.Mceil / NUM_ONE_SIX; ++j) {
             copy_ubuf_to_ubuf((__ubuf__ void*)p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX].GetPhyAddr(), (__ubuf__ void*)p1Tensor[j * NUM_ONE_SIX].GetPhyAddr(), 0, NUM_ONE_SIX, 1, shape.Mceil / NUM_ONE_SIX - 1, 0);
         }
-        set_flag(PIPE_V, PIPE_MTE3, (event_t)NUM_FIVE);
-
-        wait_flag(PIPE_V, PIPE_MTE3, (event_t)NUM_FIVE);
+        SetFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
+        WaitFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
         DataCopy(p1nzGM[shape.pstart * shape.Mceil], p1nzTensor, NUM_ONE_SIX * shape.Mceil);
     }
 
@@ -161,16 +159,14 @@ public:
             DataCopyPad(p1Tensor, p2GM[shape.pstart * shape.N], copyParams, padParams);
         }
 
-        set_flag(PIPE_MTE2, PIPE_V, (event_t)NUM_FIVE);
-
-        wait_flag(PIPE_MTE2, PIPE_V, (event_t)NUM_FIVE);
+        SetFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
+        WaitFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
         // nd2zz
         for (int j = 0; j < shape.Nceil / NUM_ONE_SIX; ++j) {
             copy_ubuf_to_ubuf((__ubuf__ void*)p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX].GetPhyAddr(), (__ubuf__ void*)p1Tensor[j * NUM_ONE_SIX].GetPhyAddr(), 0, NUM_ONE_SIX, 1, shape.Nceil / NUM_ONE_SIX - 1, 0);
         }
-        set_flag(PIPE_V, PIPE_MTE3, (event_t)NUM_FIVE);
-
-        wait_flag(PIPE_V, PIPE_MTE3, (event_t)NUM_FIVE);
+        SetFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
+        WaitFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
         DataCopy(p2nzGM[shape.pstart * shape.Nceil], p1nzTensor, NUM_ONE_SIX * shape.Nceil);
     }
 
@@ -232,8 +228,8 @@ public:
             Cast(floatTensor, qscaleTensor, RoundMode::CAST_NONE, shape.K2 - shape.K1);
             PipeBarrier<PIPE_V>();
             Muls(floatTensor, floatTensor, shape.clipRatio / NUM_FLOAT_SEVEN, shape.K2 - shape.K1);
-            set_flag(PIPE_V, PIPE_MTE3, (event_t)0);
-            wait_flag(PIPE_V, PIPE_MTE3, (event_t)0);
+            SetFlag<HardEvent::V_MTE3>((event_t)0);
+            WaitFlag<HardEvent::V_MTE3>((event_t)0);
             if ((shape.K2 - shape.K1) % NUM_EIGHT == 0) {
                 DataCopy(qscaleGM[shape.K1], floatTensor, shape.K2 - shape.K1);
             } else {

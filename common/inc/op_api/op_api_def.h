@@ -8,11 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
- * \file op_api_def.h
- * \brief
- */
-
 #ifndef OP_API_DEF_H_
 #define OP_API_DEF_H_
 

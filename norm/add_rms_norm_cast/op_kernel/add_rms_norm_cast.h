@@ -124,12 +124,12 @@ private:
             PipeBarrier<PIPE_V>();
         }
         event_t eventVMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, eventVMte3);
-        wait_flag(PIPE_V, PIPE_MTE3, eventVMte3);
+        SetFlag<HardEvent::V_MTE3>(eventVMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventVMte3);
         DataCopyCustom<T>(xGm[gm_bias], x1Local_in, numCol);
         event_t eventMte3Mte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-        set_flag(PIPE_MTE3, PIPE_MTE2, eventMte3Mte2);
-        wait_flag(PIPE_MTE3, PIPE_MTE2, eventMte3Mte2);
+        SetFlag<HardEvent::MTE3_MTE2>(eventMte3Mte2);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventMte3Mte2);
         inQueueX.FreeTensor(x1Local);
     }
 
@@ -144,7 +144,7 @@ private:
             DataCopyCustom<T>(gammaLocal, gammaGm, numCol);
         }
         event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        set_flag(PIPE_MTE2, PIPE_V, eventMte2V);
+        SetFlag<HardEvent::MTE2_V>(eventMte2V);
 
         Mul(sqx, xFp32, xFp32, numCol);
         PipeBarrier<PIPE_V>();
@@ -163,17 +163,17 @@ private:
         Div(reduceBufLocal, reduceBufLocal, sqx, 1);
         PipeBarrier<PIPE_V>();
         event_t eventVMte31 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, eventVMte31);
-        wait_flag(PIPE_V, PIPE_MTE3, eventVMte31);
+        SetFlag<HardEvent::V_MTE3>(eventVMte31);
+        WaitFlag<HardEvent::V_MTE3>(eventVMte31);
         Brcb(sqx, reduceBufLocal, 1, {1, 8});
         DataCopyCustom<float>(rstdGm[outer_progress * rowFactor + inner_progress], reduceBufLocal, 1);
         event_t eventMte3V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        set_flag(PIPE_MTE3, PIPE_V, eventMte3V1);
+        SetFlag<HardEvent::MTE3_V>(eventMte3V1);
 
         PipeBarrier<PIPE_V>();
         uint32_t repeat = (numCol + VL - 1) / VL;
         uint64_t mask = VL;
-        wait_flag(PIPE_MTE2, PIPE_V, eventMte2V);
+        WaitFlag<HardEvent::MTE2_V>(eventMte2V);
         Mul(xFp32, xFp32, sqx, mask, repeat, {1, 1, 0, 8, 8, 0});
         PipeBarrier<PIPE_V>();
         Cast(sqx, gammaLocal, RoundMode::CAST_NONE, numCol);
@@ -187,10 +187,10 @@ private:
         Cast(resFp32, yLocal, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
         event_t eventVMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, eventVMte3);
-        wait_flag(PIPE_V, PIPE_MTE3, eventVMte3);
+        SetFlag<HardEvent::V_MTE3>(eventVMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventVMte3);
         DataCopyCustom<float>(y1Gm[progress], resFp32, numCol);
-        wait_flag(PIPE_MTE3, PIPE_V, eventMte3V1);
+        WaitFlag<HardEvent::MTE3_V>(eventMte3V1);
     }
 
     __aicore__ inline void Computefp16(uint32_t outer_progress, uint32_t inner_progress, uint32_t progress)
@@ -204,7 +204,7 @@ private:
             DataCopyCustom<T>(gammaLocal, gammaGm, numCol);
         }
         event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        set_flag(PIPE_MTE2, PIPE_V, eventMte2V);
+        SetFlag<HardEvent::MTE2_V>(eventMte2V);
 
         Mul(sqx, xFp32, xFp32, numCol);
         PipeBarrier<PIPE_V>();
@@ -224,12 +224,12 @@ private:
         Div(sqx, reduceBufLocal, sqx, 1);
         PipeBarrier<PIPE_V>();
         event_t eventVMte31 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, eventVMte31);
-        wait_flag(PIPE_V, PIPE_MTE3, eventVMte31);
+        SetFlag<HardEvent::V_MTE3>(eventVMte31);
+        WaitFlag<HardEvent::V_MTE3>(eventVMte31);
         Brcb(reduceBufLocal, sqx, 1, {1, 8});
         DataCopyCustom<float>(rstdGm[outer_progress * rowFactor + inner_progress], sqx, 1);
         event_t eventMte3V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        set_flag(PIPE_MTE3, PIPE_V, eventMte3V1);
+        SetFlag<HardEvent::MTE3_V>(eventMte3V1);
         PipeBarrier<PIPE_V>();
         uint32_t repeat = (numCol + VL - 1) / VL;
         uint64_t mask = VL;
@@ -239,7 +239,7 @@ private:
         LocalTensor<half> yLocal = outQueueY.AllocTensor<half>();
         Cast(yLocal, xFp32, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
-        wait_flag(PIPE_MTE2, PIPE_V, eventMte2V);
+        WaitFlag<HardEvent::MTE2_V>(eventMte2V);
 
         Mul(yLocal, gammaLocal, yLocal, numCol);
         PipeBarrier<PIPE_V>();
@@ -247,10 +247,10 @@ private:
         Cast(resFp32, yLocal, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
         event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
-        wait_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
+        SetFlag<HardEvent::V_MTE3>(event_v_mte3);
+        WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
         DataCopyCustom<float>(y1Gm[progress], resFp32, numCol);
-        wait_flag(PIPE_MTE3, PIPE_V, eventMte3V1);
+        WaitFlag<HardEvent::MTE3_V>(eventMte3V1);
     }
 
     __aicore__ inline void CopyOutY(uint32_t progress)

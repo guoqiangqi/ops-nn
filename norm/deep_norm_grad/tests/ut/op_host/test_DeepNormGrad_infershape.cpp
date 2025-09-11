@@ -11,7 +11,7 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
-#include "../../../graph_plugin/deep_norm_grad_proto.h"
+#include "../../../op_graph/deep_norm_grad_proto.h"
 
 class DeepNormGrad : public testing::Test
 {

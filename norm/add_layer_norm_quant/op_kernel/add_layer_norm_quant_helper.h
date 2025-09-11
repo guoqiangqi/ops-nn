@@ -93,14 +93,14 @@ __aicore__ inline void DataCopyEx(
             int32_t num = elementCount / numPerBlock * numPerBlock;
             DataCopy(dst, src, num);
             if (elementCount != num) {
-                set_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
-                wait_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
+                SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
                 for (int32_t i = 0; i < numPerBlock; i++) {
                     auto tensorValue = src.GetValue(elementCount - numPerBlock + i);
                     src.SetValue(i, tensorValue);
                 }
-                set_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
-                wait_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
+                SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+                WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
                 DataCopy(dst[elementCount - numPerBlock], src, numPerBlock);
             }
         }
@@ -121,8 +121,8 @@ __aicore__ inline float ReduceMaxFP32(const LocalTensor<float>& src_local, int32
         set_vector_mask(0, count);
         vcmax(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), 1, 1, 1, 8, Order_t::ONLY_VALUE);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         uint64_t reg_val = get_max_min_cnt();
         value = *reinterpret_cast<float*>(&reg_val);
         set_mask_norm();
@@ -172,8 +172,8 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
         set_vector_mask(0, count);
         vcadd(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), 1, 1, 1, 8, true);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         uint64_t acc_val = GetAccVal();
         value = *reinterpret_cast<float*>(&acc_val);
         set_mask_norm();

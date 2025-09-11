@@ -11,7 +11,7 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
-#include "../../../graph_plugin/quantize_add_layer_norm_proto.h"
+#include "../../../op_graph/quantize_add_layer_norm_proto.h"
 
 class QuantizeAddLayerNorm : public testing::Test
 {

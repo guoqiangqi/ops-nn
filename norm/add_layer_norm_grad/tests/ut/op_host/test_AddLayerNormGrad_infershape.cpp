@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include "ut_op_common.h"
-#include "../../../graph_plugin/add_layer_norm_grad_proto.h"
+#include "../../../op_graph/add_layer_norm_grad_proto.h"
 #include "infershape_test_util.h"
 
 class AddLayerNormGrad : public testing::Test {

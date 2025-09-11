@@ -15,7 +15,7 @@
 #include "array_ops.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "../../../graph_plugin/layer_norm_v4_proto.h"
+#include "../../../op_graph/layer_norm_v4_proto.h"
 
 class LayerNormV4Test : public testing::Test {
 protected:

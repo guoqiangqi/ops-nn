@@ -11,7 +11,7 @@
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
 #include "log/log.h"
-#include "../../../graph_plugin/ascend_quant_v2_proto.h"
+#include "../../../op_graph/ascend_quant_v2_proto.h"
 
 using namespace ge;
 using namespace op;

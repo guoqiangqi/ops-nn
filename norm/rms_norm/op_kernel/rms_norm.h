@@ -65,14 +65,14 @@ public:
         LocalTensor<float> temp_zero_tensor = outTmpZeroBuf.Get<float>();
         Duplicate(temp_zero_tensor, (float)0.0, row_factor_align);
 
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         uint32_t i_o_max = CeilDiv(row_work, row_factor);
         uint32_t row_tail = row_work - (i_o_max - 1) * row_factor;
         for (uint32_t i_o = 0; i_o < i_o_max - 1; i_o++) {
             DataCopy(rstdGm[i_o * row_factor], temp_zero_tensor, row_factor_align);
         }
         DataCopy(rstdGm[(i_o_max - 1) * row_factor], temp_zero_tensor, ROUND_UP(row_tail, NUM_PER_BLK_FP32));
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void InitVar(const RMSNormTilingData* tiling)
@@ -200,12 +200,12 @@ private:
 
         // 2. Rstd = 1 / sqrt(1 / reduceDim * reducesum(x^2) + eps)
         float reduceOut = ReduceSumHalfInterval(sqx, num_col);
-        set_flag(PIPE_V, PIPE_S, eventVS);
-        wait_flag(PIPE_V, PIPE_S, eventVS);
+        SetFlag<HardEvent::V_S>(eventVS);
+        WaitFlag<HardEvent::V_S>(eventVS);
         float rstdValue = 1 / sqrt(reduceOut * avg_factor + epsilon);
         rstdLocal.SetValue(innerProgress, rstdValue);
-        set_flag(PIPE_S, PIPE_V, eventSV);
-        wait_flag(PIPE_S, PIPE_V, eventSV);
+        SetFlag<HardEvent::S_V>(eventSV);
+        WaitFlag<HardEvent::S_V>(eventSV);
 
         // 3. Y = x * rstd * gamma
         if constexpr (is_same<T, float>::value) { // fp32 use inQueueX store x

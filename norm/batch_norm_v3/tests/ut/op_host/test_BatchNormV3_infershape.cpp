@@ -10,7 +10,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include "infershape_test_util.h"
-#include "../../../graph_plugin/batch_norm_v3_proto.h"
+#include "../../../op_graph/batch_norm_v3_proto.h"
 #include "graph/debug/ge_attr_define.h"
 #include "graph/common_error_codes.h"
 #include "graph/utils/type_utils.h"

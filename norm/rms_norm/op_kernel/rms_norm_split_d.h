@@ -69,14 +69,14 @@ public:
         LocalTensor<float> temp_zero_tensor = outTmpZeroBuf.Get<float>();
         Duplicate(temp_zero_tensor, (float)0.0, row_factor_align);
 
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         uint32_t i_o_max = CeilDiv(row_work, row_factor);
         uint32_t row_tail = row_work - (i_o_max - 1) * row_factor;
         for (uint32_t i_o = 0; i_o < i_o_max - 1; i_o++) {
             DataCopy(rstdGm[i_o * row_factor], temp_zero_tensor, row_factor_align);
         }
         DataCopy(rstdGm[(i_o_max - 1) * row_factor], temp_zero_tensor, ROUND_UP(row_tail, NUM_PER_BLK_FP32));
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void InitVar(const RMSNormTilingData* tiling)
@@ -188,13 +188,13 @@ private:
                     CopyIn(rowIndex, jOuterIdx * jInnerMax + jInnerIdx, ub_factor);
                     ComputeSumPrecision(sumLocal[jInnerIdx * NUM_PER_BLK_FP32], ub_factor);
                 }
-                set_flag(PIPE_V, PIPE_S, eventVS);
-                wait_flag(PIPE_V, PIPE_S, eventVS);
+                SetFlag<HardEvent::V_S>(eventVS);
+                WaitFlag<HardEvent::V_S>(eventVS);
                 for (uint32_t jInnerIdx = 0; jInnerIdx < jInnerMax; jInnerIdx++) {
                     reduceOut += sumLocal.GetValue(jInnerIdx * NUM_PER_BLK_FP32);
                 }
-                set_flag(PIPE_S, PIPE_V, eventSV);
-                wait_flag(PIPE_S, PIPE_V, eventSV);
+                SetFlag<HardEvent::S_V>(eventSV);
+                WaitFlag<HardEvent::S_V>(eventSV);
             }
             // 2. jInner main loop
             uint32_t outerOffsetIdx = (jOuterMax - 1) * jInnerMax;
@@ -202,22 +202,22 @@ private:
                 CopyIn(rowIndex, outerOffsetIdx + jInnerIdx, ub_factor);
                 ComputeSumPrecision(sumLocal[jInnerIdx * NUM_PER_BLK_FP32], ub_factor);
             }
-            set_flag(PIPE_V, PIPE_S, eventVS);
-            wait_flag(PIPE_V, PIPE_S, eventVS);
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             for (uint32_t jInnerIdx = 0; jInnerIdx < jInnerTail - 1; jInnerIdx++) {
                 reduceOut += sumLocal.GetValue(jInnerIdx * NUM_PER_BLK_FP32);
             }
-            set_flag(PIPE_S, PIPE_V, eventSV);
-            wait_flag(PIPE_S, PIPE_V, eventSV);
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
             // 3. jInner tail loop
             CopyIn(rowIndex, outerOffsetIdx + jInnerTail - 1, jTail);
             ComputeSumPrecision(sumLocal[0], jTail);
-            set_flag(PIPE_V, PIPE_S, eventVS);
-            wait_flag(PIPE_V, PIPE_S, eventVS);
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             reduceOut += sumLocal.GetValue(0);
             rstdLocal.SetValue(iInner, reduceOut);
-            set_flag(PIPE_S, PIPE_V, eventSV);
-            wait_flag(PIPE_S, PIPE_V, eventSV);
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
         }
     }
 
@@ -327,11 +327,11 @@ private:
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         LocalTensor<T> xLocal = inQueueX.DeQue<T>();
         LocalTensor<float> sqx = sqx_buf.Get<float>();
-        set_flag(PIPE_V, PIPE_S, eventVS);
-        wait_flag(PIPE_V, PIPE_S, eventVS);
+        SetFlag<HardEvent::V_S>(eventVS);
+        WaitFlag<HardEvent::V_S>(eventVS);
         float rstdValue = rstdLocal.GetValue(rstdIdx);
-        set_flag(PIPE_S, PIPE_V, eventSV);
-        wait_flag(PIPE_S, PIPE_V, eventSV);
+        SetFlag<HardEvent::S_V>(eventSV);
+        WaitFlag<HardEvent::S_V>(eventSV);
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
         // 1. Cast x and Mul rstd
         if constexpr (is_same<T, float>::value) {

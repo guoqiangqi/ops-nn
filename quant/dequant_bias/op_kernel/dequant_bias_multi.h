@@ -151,7 +151,7 @@ __aicore__ inline void DequantBiasMultiImpl<XTYPE, WSTYPE, BIASTYPE, YTYPE, IFBI
 
     // activate scale
     DataCopyInActivateScale();
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();
 
     int64_t startRowOffset = blockIdx_ * mainCoreRow_;
     for (int64_t colIdx = 0; colIdx < (N_ + PART_LEN - 1) / PART_LEN; colIdx++) {
@@ -160,10 +160,10 @@ __aicore__ inline void DequantBiasMultiImpl<XTYPE, WSTYPE, BIASTYPE, YTYPE, IFBI
         int64_t weightOffset = colIdx * PART_LEN;
 
         // update weight_scale and bias
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         DataCopyInBias(weightOffset, nProcess);
         DataCopyInWeightScale(weightOffset, nProcess);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
 
         if (curCoreLoops_ > 0) {
             SetFlag<HardEvent::MTE3_MTE2>(pingId_);

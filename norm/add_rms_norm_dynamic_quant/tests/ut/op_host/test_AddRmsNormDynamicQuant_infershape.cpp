@@ -18,7 +18,7 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
-#include "../../../graph_plugin/add_rms_norm_dynamic_quant_proto.h"
+#include "../../../op_graph/add_rms_norm_dynamic_quant_proto.h"
 
 class AddRmsNormDynamicQuant : public testing::Test
 {

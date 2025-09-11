@@ -16,7 +16,7 @@
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_V2_HELPER_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_V2_HELPER_H_
 
-#include "../norm_common/reduce_common.h"
+#include "reduce_common.h"
 #if __CCE_AICORE__ == 220
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
 #endif
@@ -95,8 +95,8 @@ __aicore__ inline float ReduceMaxFP32(const LocalTensor<float>& srcLocal, int32_
         vcmax(nullptr, (__ubuf__ float*)srcLocal.GetPhyAddr(), 1, 1, 1, 8, Order_t::ONLY_VALUE);
         PipeBarrier<PIPE_V>();
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         uint64_t reg_val = get_max_min_cnt();
         value = *reinterpret_cast<float*>(&reg_val);
         set_mask_norm();
@@ -149,8 +149,8 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& srcLocal, int32_
         vcadd(nullptr, (__ubuf__ float*)srcLocal.GetPhyAddr(), 1, 1, 1, 8, true);
         PipeBarrier<PIPE_V>();
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         uint64_t acc_val = GetAccVal();
         value = *reinterpret_cast<float*>(&acc_val);
         set_mask_norm();

@@ -226,12 +226,12 @@ private:
         Div(sqx, reduceLocal, sqx, 1);
         PipeBarrier<PIPE_V>();
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         float rstdValue = sqx.GetValue(0);
         event_t event_s_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        set_flag(PIPE_S, PIPE_V, event_s_v);
-        wait_flag(PIPE_S, PIPE_V, event_s_v);
+        SetFlag<HardEvent::S_V>(event_s_v);
+        WaitFlag<HardEvent::S_V>(event_s_v);
         Muls(xFp32Local, xFp32Local, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
 
@@ -250,7 +250,7 @@ private:
             PipeBarrier<PIPE_V>();
         }
         if (hasBeta) {
-            pipe_barrier(PIPE_MTE2);
+            PipeBarrier<PIPE_MTE2>();
             LocalTensor<float> betaFp32 = sqxBuf.Get<float>();
             Cast(betaFp32, betaLocal, RoundMode::CAST_NONE, numCol);
             PipeBarrier<PIPE_V>();
@@ -263,8 +263,8 @@ private:
     __aicore__ inline void doQuant(LocalTensor<float> xFp32Local)
     {
         event_t event_v_mte = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-        set_flag(PIPE_V, PIPE_MTE2, event_v_mte);
-        wait_flag(PIPE_V, PIPE_MTE2, event_v_mte);
+        SetFlag<HardEvent::V_MTE2>(event_v_mte);
+        WaitFlag<HardEvent::V_MTE2>(event_v_mte);
         // do quant2
         if (hasScales2) {
             LocalTensor<float> tmpFp32 = tmpBuf.Get<float>();

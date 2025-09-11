@@ -145,8 +145,8 @@ public:
                 AscendCUtils::SetMask<float>(elementNumPerRep);
                 vcadd(nullptr, (__ubuf__ float*)srcLocal.GetPhyAddr(), repeatTimes, 1, 1, REDUCE_REP_STRIDE, true);
                 event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-                set_flag(PIPE_V, PIPE_S, event_v_s);
-                wait_flag(PIPE_V, PIPE_S, event_v_s);
+                SetFlag<HardEvent::V_S>(event_v_s);
+                WaitFlag<HardEvent::V_S>(event_v_s);
 #ifdef __CCE_KT_TEST__
                 uint64_t accVal = get_acc_val();
 #else
@@ -158,8 +158,8 @@ public:
                 AscendCUtils::SetMask<float>(tailCount);
                 vcadd(nullptr, (__ubuf__ float*)srcLocal[bodyCount].GetPhyAddr(), 1, 1, 1, REDUCE_REP_STRIDE, true);
                 event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-                set_flag(PIPE_V, PIPE_S, event_v_s);
-                wait_flag(PIPE_V, PIPE_S, event_v_s);
+                SetFlag<HardEvent::V_S>(event_v_s);
+                WaitFlag<HardEvent::V_S>(event_v_s);
 #ifdef __CCE_KT_TEST__
                 uint64_t accVal = get_acc_val();
 #else
@@ -178,8 +178,8 @@ public:
 #else
         ReduceSum(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         float rstd_value = src_local.GetValue(0);
         return rstd_value;
 #endif
@@ -409,7 +409,7 @@ public:
             } else {
                 Duplicate(dbeta, 0.0f, maxCopyLenth);
             }
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             for (uint32_t idx = 0; idx < loopNum; idx++) {
                 uint32_t curOffset = idx * maxCopyLenth;
                 DataCopy(outputPdGammaGm[curOffset], dbeta, maxCopyLenth);
@@ -426,7 +426,7 @@ public:
                     DataCopy(outputPdBetaGm[maxCopyLenth * loopNum], dbeta, this->BlockAlign(tail, FLOAT_BLOCK_ELEM));
                 }
             }
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
         }
 #endif
     }
@@ -459,15 +459,15 @@ __aicore__ inline void DataCopyCustom(
         }
         DataCopy(dstTensor[curOffset], srcTensor[idx * RoundUp(processElem, blockNumel)], blkLength);
         if (tail != 0) {
-            set_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
-            wait_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
+            SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
             for (uint32_t i = 0; i < blockNumel; i++) {
                 T tensorValue =
                     srcTensor.GetValue(idx * RoundUp(processElem, blockNumel) + processElem - blockNumel + i);
                 srcTensor.SetValue(idx * RoundUp(processElem, blockNumel) + i, tensorValue);
             }
-            set_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
-            wait_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
+            SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
             DataCopy(
                 dstTensor[curOffset + processElem - blockNumel], srcTensor[idx * RoundUp(processElem, blockNumel)],
                 blockNumel);

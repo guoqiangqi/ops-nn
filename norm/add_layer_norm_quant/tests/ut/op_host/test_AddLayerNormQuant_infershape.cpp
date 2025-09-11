@@ -18,7 +18,7 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
-#include "../../../graph_plugin/add_layer_norm_quant_proto.h"
+#include "../../../op_graph/add_layer_norm_quant_proto.h"
 
 class AddLayerNormQuant : public testing::Test {
 protected:

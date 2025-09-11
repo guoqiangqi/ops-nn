@@ -12,7 +12,7 @@
 #include <gtest/gtest.h>
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "../../../graph_plugin/rms_norm_grad_proto.h"
+#include "../../../op_graph/rms_norm_grad_proto.h"
 
 class RmsNormGrad : public testing::Test {
 protected:

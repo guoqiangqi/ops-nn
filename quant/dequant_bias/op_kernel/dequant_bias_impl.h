@@ -149,7 +149,7 @@ __aicore__ inline void DequantBiasImpl<XTYPE, WSTYPE, BIASTYPE, YTYPE, IFBIAS>::
 
     // weight_scale/active_scale/bias
     ScaleBiasCopyIn();
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();
 
     if (curCoreLoops_ > 0) {
         SetFlag<HardEvent::MTE3_MTE2>(pingId_);

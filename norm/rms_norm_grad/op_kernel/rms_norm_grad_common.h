@@ -16,7 +16,7 @@
 #define RMS_NORM_GRAD_BASE_H
 #include "kernel_operator.h"
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
-#include "../norm_common/reduce_common.h"
+#include "reduce_common.h"
 
 using namespace AscendC;
 static volatile __gm__ uint32_t fixed_output_sync[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};

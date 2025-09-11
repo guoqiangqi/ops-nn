@@ -19,7 +19,7 @@
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
 #include "log/log.h"
-#include "../../../graph_plugin/add_layer_norm_proto.h"
+#include "../../../op_graph/add_layer_norm_proto.h"
 
 class AddLayerNorm : public testing::Test {
 protected:

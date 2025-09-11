@@ -13,7 +13,7 @@
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
 #include "log/log.h"
-#include "../../../graph_plugin/trans_quant_param_v2_proto.h"
+#include "../../../op_graph/trans_quant_param_v2_proto.h"
 
 class TransQuantParamV2Test : public testing::Test {
 protected:

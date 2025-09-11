@@ -153,13 +153,13 @@ public:
             if (offsetLength_ > 1) {
                 CalOffset(eachLength, eachLength * loopidx, resTensor);
             }
-            set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-            wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
             DataCopy(yGm_[eachLength * loopidx], resTensor, ub2GmParams);
-            set_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
-            wait_flag(PIPE_MTE3, PIPE_S, EVENT_ID0);
+            SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
         }
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         for (uint32_t idx = 0; idx < tailLength; ++idx) {
             CalQuantPreScale(eachLength * loops + idx, idx, resTensor);
             if (offsetLength_ == 1) {
@@ -173,8 +173,8 @@ public:
             DataCopyParams ub2GmParams1;
             SetCopyParams(ub2GmParams1);
             ub2GmParams1.blockLen = tailLength * sizeof(uint64_t);
-            set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-            wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
             DataCopyGlobal(yGm_[eachLength * loops], resTensor, ub2GmParams1);
         }
     }
@@ -247,14 +247,14 @@ protected:
         gm2UbParams.blockLen = 1 * sizeof(float);
         SetCopyParams(gm2UbParams);
         DataCopyLocal(offsetFp32_, offsetGm_, gm2UbParams);
-        set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-        wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
         Cast(offsetInt32_, offsetFp32_, RoundMode::CAST_RINT, 1); // round to nearest, tie to even
         PipeBarrier<PIPE_V>();
         Maxs(offsetInt32_, offsetInt32_, MIN_INT9, 1);
         PipeBarrier<PIPE_V>();
         Mins(offsetInt32_, offsetInt32_, MAX_INT9, 1);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         int offsetVal = offsetInt32_.GetValue(0);
         offetInt9Bit_ = (static_cast<uint64_t>(offsetVal) & QUANT_MASK_0) << OFFSET_DEVIATION;
     }
@@ -309,14 +309,14 @@ protected:
         LocalTensor<uint64_t> resTensor, LocalTensor<int32_t> offsetInt32, LocalTensor<float> offsetFp32,
         uint32_t length)
     {
-        set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-        wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
         Cast(offsetInt32, offsetFp32, RoundMode::CAST_RINT, length); // round to nearest, tie to even
         PipeBarrier<PIPE_V>();
         Maxs(offsetInt32, offsetInt32, MIN_INT9, length);
         PipeBarrier<PIPE_V>();
         Mins(offsetInt32, offsetInt32, MAX_INT9, length);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         for (uint32_t idx = 0; idx < length; ++idx) {
             int offsetVal = offsetInt32.GetValue(idx);
             uint64_t int9bits = (static_cast<uint64_t>(offsetVal) & QUANT_MASK_0) << OFFSET_DEVIATION;

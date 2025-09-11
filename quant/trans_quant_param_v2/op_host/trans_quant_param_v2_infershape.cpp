@@ -38,6 +38,12 @@ static ge::graphStatus InferShape4TransQuantParamV2(gert::InferShapeContext* con
     gert::Shape* outYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outYShape);
 
+    OP_LOGD(context->GetNodeName(), "scaleShape: %s", Ops::Base::ToString(*scaleShape).c_str());
+    OP_LOGD(context->GetNodeName(), "outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
+    if (offsetShape != nullptr) {
+        OP_LOGD(context->GetNodeName(), "offsetShape: %s", Ops::Base::ToString(*offsetShape).c_str());
+    }
+
     *outYShape = *scaleShape;
     OP_CHECK(
         Ops::Base::IsUnknownRank(*scaleShape) || (offsetShape != nullptr && Ops::Base::IsUnknownRank(*offsetShape)),
