@@ -28,14 +28,14 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "tiling_base/tiling_templates_registry.h"
+#include "pool_tiling_templates_registry.h"
 
-using Ops::NN::Optiling::TilingRegistry;
+using optiling::PoolTilingRegistry;
 
 namespace {
 constexpr int32_t SHAPE_SIZE_6D = 6;
 constexpr size_t X_INDEX = 0;
-constexpr size_t Y_INDEX = 0;
+constexpr size_t Y_INDEX = 0;                                  
 constexpr size_t KSIZE_INDEX = 0;
 constexpr size_t STRIDES_INDEX = 1;
 constexpr size_t PADS_INDEX = 2;
@@ -194,9 +194,9 @@ inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseConte
   return parsed_object_cinfo;
 }
 
-ge::graphStatus Tiling4AvgPool3DRegBase(gert::TilingContext* context)
+ge::graphStatus Tiling4AvgPool3DNNRegBase(gert::TilingContext* context)
 {
-    return TilingRegistry::GetInstance().DoTilingImpl(context);
+    return PoolTilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static void ComputeCoreTilingStrategy(TilingParams& params, int32_t& usedCoreNum) {
@@ -690,8 +690,10 @@ ge::graphStatus Tiling4AvgPool3D(gert::TilingContext *context)
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3D", "context is null"), return ge::GRAPH_FAILED);
     auto compileInfo = static_cast<const Conv3DCompileInfo *>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_LOGD("Enter Luwang 693");
+    std::cout << "Enter Luwang Tiling4AvgPool3D"<<std::endl;
     if (compileInfo->is_regbase) {
-        return Tiling4AvgPool3DRegBase(context);
+        return Tiling4AvgPool3DNNRegBase(context);
     } else if (compileInfo->is_ascend_c) {
         return Tiling4AvgPool3DVec(context);
     } else {

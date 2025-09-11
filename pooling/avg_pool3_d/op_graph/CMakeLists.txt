@@ -9,3 +9,4 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.pooling.avg_pool3_d.graph_plugin.CMakeLists.txt ")
+add_graph_plugin_sources()
