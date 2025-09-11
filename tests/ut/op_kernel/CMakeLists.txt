@@ -102,7 +102,6 @@ if(UT_TEST_ALL OR OP_KERNEL_UT)
             tiling_api
             -Wl,--no-whole-archive
             c_sec
-            json
             platform
             mmpa
             )
@@ -125,6 +124,7 @@ if(UT_TEST_ALL OR OP_KERNEL_UT)
     target_link_libraries(tiling_test_common PUBLIC
             ${tiling_ut_link_libs}
             )
+    add_dependencies(tiling_test_common json)
 
     set(test_helper_flag uth)
 
