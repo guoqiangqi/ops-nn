@@ -30,7 +30,7 @@
 ## aclnnQuantConvolutionGetWorkspaceSize
 
 - **参数说明：**
-  
+
   * input（aclTensor *，计算输入）：表示卷积输入。公式中的`input`，device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。input、weight、output的维度需要相同。不支持空tensor输入。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8。[数据格式](common/数据格式.md)仅支持NCDHW。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持INT8，FLOAT8_E4M3FN、HIFLOAT8。[数据格式](common/数据格式.md)支持NCHW、NCDHW。
@@ -297,7 +297,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnConvolution第一段接口
-  ret = aclnnQuantConvolutionGetWorkspaceSize(input, weight, bias, scale, nullptr, strides, pads, dilations, 
+  ret = aclnnQuantConvolutionGetWorkspaceSize(input, weight, bias, scale, nullptr, strides, pads, dilations,
                                               false, outPads, 1, 0, nullptr, result, &workspaceSize, &executor);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantConvolutionGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存

@@ -223,7 +223,7 @@ int aclnnConvDepthwise2dTest(int32_t deviceId, aclrtStream& stream)
   std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> weightTensorPtr(weight, aclDestroyTensor);
   std::unique_ptr<void, aclError (*)(void *)> deviceDataWeightPtr(deviceDataWeight, aclrtFree);
   CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
-  
+
   // 创建bias aclTensor
   ret = CreateAclTensor(biasData, shapeBias, &deviceDataBias, aclDataType::ACL_FLOAT, &bias);
   std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> biasTensorPtr(bias, aclDestroyTensor);
