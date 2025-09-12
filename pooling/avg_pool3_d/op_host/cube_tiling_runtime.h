@@ -29,16 +29,20 @@ namespace optiling {
 namespace avg_pool3_d_tiling_compile_info {
 constexpr uint64_t kInvalidTilingId = std::numeric_limits<uint64_t>::max();
 
-constexpr uint32_t kVarBatchN = 0x0001;  // conv2d dx, conv3d, conv3d dx
+constexpr uint32_t kVarBatchN = 0x0001; // conv2d dx, conv3d, conv3d dx
 
-constexpr uint32_t kVarFmapH = 0x0010;  // conv2d dw, conv3d
-constexpr uint32_t kVarFmapW = 0x0020;  // conv2d dw, conv3d
-constexpr uint32_t kVarFmapD = 0x0040;  // conv2d dw, conv3d
+constexpr uint32_t kVarFmapH = 0x0010; // conv2d dw, conv3d
+constexpr uint32_t kVarFmapW = 0x0020; // conv2d dw, conv3d
+constexpr uint32_t kVarFmapD = 0x0040; // conv2d dw, conv3d
+constexpr uint32_t kVarDedyD = 0x0080; // conv3d dx
+constexpr uint32_t kVarDedyH = 0x0100; // conv3d dx
+constexpr uint32_t kVarDedyW = 0x0200; // conv3d dx
 
-const std::map<std::string, uint32_t> kVar2Flag = {{"batch_n", kVarBatchN}, {"fmap_h", kVarFmapH},
-                                                   {"fmap_w", kVarFmapW},   {"fmap_d", kVarFmapD}};
+const std::map<std::string, uint32_t> kVar2Flag = {
+    {"batch_n", kVarBatchN}, {"fmap_h", kVarFmapH}, {"fmap_w", kVarFmapW}, {"fmap_d", kVarFmapD}};
 
-enum CubeTilingType {
+enum CubeTilingType
+{
     CUBE_DYNAMIC_SHAPE_TILING,
     CUBE_DEFAULT_TILING,
     CUBE_BINARY_TILING,
@@ -49,22 +53,22 @@ public:
     CubeCompileInfo() = default;
     virtual ~CubeCompileInfo() = default;
 
-    bool AnalyzeCompileInfo(const char *op_name, const char *compile_info_str);
+    bool AnalyzeCompileInfo(const char* op_name, const char* compile_info_str);
     bool CheckRangeSize(size_t shape_dim_num) const;
     static void GetChipFeature(
-        fe::PlatFormInfos &platform_info, const string &lable, const string &platform_info_key,
-        const string &true_value, bool &value);
+        fe::PlatFormInfos& platform_info, const string& lable, const string& platform_info_key,
+        const string& true_value, bool& value);
     static void GetLocalMemSize(
-        fe::PlatFormInfos &platform_info, const string &lable, const string &mem_type, uint64_t &size);
-    static void GetAICoreIntrinsicDtype(fe::PlatFormInfos &platform_info, const string &intrinsic_name, bool &value);
-    void ParseRuntimePlatformInfo(const char *op_name, fe::PlatFormInfos &platform_info);
-    uint64_t CheckTilingInRepo(const char *op_name, const int64_t *shape, size_t dim_num, bool conv = false) const;
-    uint64_t CheckTilingInCostModel(const char *op_name, const int64_t *shape, size_t dim_num) const;
-    uint64_t CheckDefaultTiling(const char *op_name, const int64_t *shape, size_t dim_num) const;
-    uint64_t CubeTilingBatch(const char *op_name, const int64_t *shape) const;
+        fe::PlatFormInfos& platform_info, const string& lable, const string& mem_type, uint64_t& size);
+    static void GetAICoreIntrinsicDtype(fe::PlatFormInfos& platform_info, const string& intrinsic_name, bool& value);
+    void ParseRuntimePlatformInfo(const char* op_name, fe::PlatFormInfos& platform_info);
+    uint64_t CheckTilingInRepo(const char* op_name, const int64_t* shape, size_t dim_num, bool conv = false) const;
+    uint64_t CheckTilingInCostModel(const char* op_name, const int64_t* shape, size_t dim_num) const;
+    uint64_t CheckDefaultTiling(const char* op_name, const int64_t* shape, size_t dim_num) const;
+    uint64_t CubeTilingBatch(const char* op_name, const int64_t* shape) const;
 
-    virtual bool AnalyzeExtendInfo(const nlohmann::json &compile_info) = 0;
-    bool AnalyzeCommonCompileInfo(const nlohmann::json &compile_info);
+    virtual bool AnalyzeExtendInfo(const nlohmann::json& compile_info) = 0;
+    bool AnalyzeCommonCompileInfo(const nlohmann::json& compile_info);
 
     bool correct_range_flag = false;
     CubeTilingType tiling_type = CUBE_DYNAMIC_SHAPE_TILING;
@@ -73,10 +77,10 @@ public:
     std::vector<std::vector<int64_t>> repo_seeds;
     std::vector<std::vector<int64_t>> repo_range;
     std::vector<std::vector<int64_t>> cost_range;
-    std::vector<std::vector<int64_t>> batch_range;  // for dynamic batch
+    std::vector<std::vector<int64_t>> batch_range; // for dynamic batch
     std::vector<uint64_t> repo_tiling_ids;
     std::vector<uint64_t> cost_tiling_ids;
-    std::vector<uint64_t> batch_tiling_ids;  // for dynamic batch
+    std::vector<uint64_t> batch_tiling_ids; // for dynamic batch
     std::map<uint64_t, uint32_t> block_dim;
     std::string soc_version = "";
     platform_ascendc::SocVersion shortSocVersion;
@@ -106,7 +110,7 @@ public:
     Conv3DCompileInfo() = default;
     ~Conv3DCompileInfo() override = default;
 
-    bool AnalyzeExtendInfo(const nlohmann::json &compile_info) override;
+    bool AnalyzeExtendInfo(const nlohmann::json& compile_info) override;
     bool repo_binary_flag = false;
     int32_t binary_mode = 1;
     uint32_t var_bit_flags = 0;
@@ -116,36 +120,57 @@ public:
     platform_ascendc::SocVersion platform_soc_version;
 };
 
+class Conv3DBackPropInputCompileInfo : public CubeCompileInfo {
+public:
+    Conv3DBackPropInputCompileInfo() = default;
+    ~Conv3DBackPropInputCompileInfo() override = default;
+
+    bool AnalyzeExtendInfo(const nlohmann::json& compile_info) override;
+    bool repo_binary_flag = false;
+    uint32_t var_bit_flags = 0;
+    int64_t dedy_c1 = -1;
+    int32_t binary_mode = 1;
+    int32_t fusion_mode = 0;
+    std::string soc_version = "";
+    bool is_ascend_c = false;
+};
+
 template <class CompileInfo, size_t range_size>
-ge::graphStatus ParseCubeCompileInfo(gert::TilingParseContext *context) {
+ge::graphStatus ParseCubeCompileInfo(gert::TilingParseContext* context)
+{
     OP_CHECK_IF(context == nullptr, OP_LOGE("nil", "context is null"), return ge::GRAPH_FAILED);
     auto op_name = context->GetNodeName();
     OP_CHECK_IF(op_name == nullptr, OP_LOGE("nil", "compute_node_info is null"), return ge::GRAPH_FAILED);
     auto compile_info = context->GetCompiledInfo<CompileInfo>();
     auto json_str = context->GetCompiledJson();
-    fe::PlatFormInfos *platform_info = context->GetPlatformInfo();
-    OP_CHECK_IF(compile_info == nullptr || json_str == nullptr || platform_info == nullptr,
-                OP_LOGE(op_name, "compile_info/json/PlatFormInfos is null"), return ge::GRAPH_FAILED);
+    fe::PlatFormInfos* platform_info = context->GetPlatformInfo();
+    OP_CHECK_IF(
+        compile_info == nullptr || json_str == nullptr || platform_info == nullptr,
+        OP_LOGE(op_name, "compile_info/json/PlatFormInfos is null"), return ge::GRAPH_FAILED);
     compile_info->ParseRuntimePlatformInfo(op_name, *platform_info);
-    OP_CHECK_IF(!compile_info->AnalyzeCompileInfo(op_name, json_str),
-                OP_LOGE(op_name, "failed to analyze compile info"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!compile_info->CheckRangeSize(range_size),
-                OP_LOGE(op_name, "repo_range/repo_seeds/cost_range invalid"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !compile_info->AnalyzeCompileInfo(op_name, json_str), OP_LOGE(op_name, "failed to analyze compile info"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !compile_info->CheckRangeSize(range_size), OP_LOGE(op_name, "repo_range/repo_seeds/cost_range invalid"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus CubeTiling(
-    const int64_t *input_shape, size_t input_shape_dim_num, const gert::Shape &var_value,
-    const CubeCompileInfo &compile_info, gert::TilingContext *context);
+    const int64_t* input_shape, size_t input_shape_dim_num, const gert::Shape& var_value,
+    const CubeCompileInfo& compile_info, gert::TilingContext* context);
 
-std::string TensorDesc2String(const gert::StorageShape *shape, const gert::CompileTimeTensorDesc *tensor);
-std::string DebugTilingContext(gert::TilingContext *context);
+std::string TensorDesc2String(const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor);
+std::string DebugTilingContext(gert::TilingContext* context);
 
 ge::graphStatus TilingForConv3D(
-    gert::TilingContext *context, const gert::StorageShape *fmap_shape, const gert::StorageShape *out_shape,
+    gert::TilingContext* context, const gert::StorageShape* fmap_shape, const gert::StorageShape* out_shape,
     bool check_c1);
-} // namepsace avg_pool3_d_tiling_compile_info
+
+ge::graphStatus TilingForConv3DBpInput(gert::TilingContext* context, size_t dedy_idx, bool check_c1);
+} // namespace avg_pool3_d_tiling_compile_info
 } // namespace optiling
 
-#endif  // OPS_BUILT_IN_OP_TILING_CUBE_TILING_RUNTIME_H_
+#endif // OPS_BUILT_IN_OP_TILING_CUBE_TILING_RUNTIME_H_
