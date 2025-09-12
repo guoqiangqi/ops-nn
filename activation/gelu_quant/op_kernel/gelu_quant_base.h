@@ -206,8 +206,8 @@ __aicore__ inline void GeluQuantBase::ComputeReduceMax(
         FP32_BLOCK_NUM, ReduceOrder::ORDER_ONLY_VALUE);
 
     event_t curEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    set_flag(PIPE_V, PIPE_S, curEventID);
-    wait_flag(PIPE_V, PIPE_S, curEventID);
+    SetFlag<HardEvent::V_S>(curEventID);
+    WaitFlag<HardEvent::V_S>(curEventID);
 
     maxValue = static_cast<float>(tempRes.GetValue(0));
 }
