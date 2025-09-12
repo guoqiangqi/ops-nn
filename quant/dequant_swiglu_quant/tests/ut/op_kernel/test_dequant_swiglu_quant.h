@@ -43,16 +43,26 @@ struct SwiGluTilingData {
 #pragma pack()
 
 struct DequantSwigluQuantBaseTilingData {
-  int64_t inDimx = 8;
-  int64_t inDimy = 1;
-  int64_t outDimy = 128;
-  int64_t UbFactorDimx = 128 * 4;
-  int64_t UbFactorDimy = 128 * 2;
-  int64_t usedCoreNum = 128;
-  int64_t maxCoreNum = 15;
-  int64_t inGroupNum = 1024;
-  int64_t quantMode = 1;
-  int64_t actRight = 128*8;
+  int64_t inDimx;
+  int64_t inDimy;
+  int64_t outDimy;
+  int64_t UbFactorDimx;
+  int64_t UbFactorDimy;
+  int64_t usedCoreNum;
+  int64_t maxCoreNum;
+  int64_t inGroupNum;
+  int64_t quantMode;
+  int64_t actRight;
+  int64_t quantScaleDtype;
+  int64_t groupIndexDtype;
+  int64_t needSmoothScale;
+  int64_t speGroupType;
+  int64_t activationScaleIsEmpty;
+  int64_t quantIsOne;
+  int64_t swigluMode;
+  float clampLimit;
+  float gluAlpha;
+  float gluBias;
 };
 
 inline void IDequantSwigluQuantTilingData(uint8_t* tiling, SwiGluTilingData* constData)

@@ -43,6 +43,11 @@ namespace ge {
 * @li dst_type: Type is Int32. Declare the output y dtype. Support 2:int8, 35:fp8_e5m2, 36:fp8_e4m3fn, 40:fp4x2_e2m1, 41:fp4x2_e1m2, Defaults to 2, only used for Ascend 910_95 AI Processors.
 * @li round_mode: Type is String. The round mode to use: 'rint', 'round, 'floor', 'ceil', 'trunc', defalut is 'rint', only used for Ascend 910_95 AI Processors.
 * @li activate_dim: Type is Int32. Describing the split dimension in Glu algorithm: value in [-xDim, xDim-1], defalut is -1, only used for Ascend 910_95 AI Processors.
+* @li swiglu_mode: Type is int. Optional parameter, default is 0. The SWIGLU computation mode to use: 
+*     '0' (default) for standard SWIGLU, '1' for a variant using odd-even blocking, which requires support for clamp_limit, activation coefficient, and bias. This attribute is not supported in Ascend 910_95 AI Processors.
+* @li clamp_limit: Type is float. Optional parameter, default is 7.0. The threshold limit for SWIGLU input. This attribute is not supported in Ascend 910_95 AI Processors.
+* @li glu_alpha: Type is float. Optional parameter, default is 1.702. The activation coefficient for the GLU activation function. This attribute is not supported in Ascend 910_95 AI Processors.
+* @li glu_bias: Type is float. Optional parameter, default is 1.0. The bias applied during SWIGLU linear computation. This attribute is not supported in Ascend 910_95 AI Processors.
 
 * @attention Constraints:
 * @li When the type of x is int32, weight_scale must be input.
@@ -53,10 +58,14 @@ namespace ge {
 * @li When activate_dim is not the last dimension of x, group_index must be None.
 * @li The input quant_offset is not supported in Ascend 910_95 AI Processors only.
 * @li The type of output y is fp8_e5m2, fp8_e4m3fn, fp4x2_e2m1 and fp4x2_e1m2 only supported in Ascend 910_95 AI Processors.
-* @li The attribute quant_mode is only support 'dynamic' in Ascend 910_95 AI Processors.
-* @li The attribute dst_type is only support in Ascend 910_95 AI Processors.
-* @li The attribute round_mode is only support in Ascend 910_95 AI Processors.
-* @li The attribute activate_dim is only support in Ascend 910_95 AI Processors.
+* @li The attribute quant_mode is only supported 'dynamic' in Ascend 910_95 AI Processors.
+* @li The attribute dst_type is only supported in Ascend 910_95 AI Processors.
+* @li The attribute round_mode is only supported in Ascend 910_95 AI Processors.
+* @li The attribute activate_dim is only supported in Ascend 910_95 AI Processors.
+* @li The attribute swiglu_mode is not supported in Ascend 910_95 AI Processors.
+* @li The attribute clamp_limit is not supported in Ascend 910_95 AI Processors.
+* @li The attribute glu_alpha is not supported in Ascend 910_95 AI Processors.
+* @li The attribute glu_bias is not supported in Ascend 910_95 AI Processors.
 
 * @par Restrictions:
 * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
@@ -76,6 +85,10 @@ REG_OP(DequantSwigluQuant)
     .ATTR(dst_type, Int, DT_INT8)
     .ATTR(round_mode, String, "rint")
     .ATTR(activate_dim, Int, -1)
+    .ATTR(swiglu_mode, Int, 0)
+    .ATTR(clamp_limit, Float, 7.0)
+    .ATTR(glu_alpha, Float, 1.702)
+    .ATTR(glu_bias, Float, 1.0)
     .OP_END_FACTORY_REG(DequantSwigluQuant)
 } // namespace ge
 

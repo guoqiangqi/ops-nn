@@ -54,6 +54,11 @@ def gen_golden_data_simple(params_list):
     data_weight = torch.randn(x_shape[-1], dtype=torch.float32)
     data_act_scale = torch.randn((x_shape[0], 1), dtype=torch.float32)
     data_bias = None
+    if params_list["bias_dtype"] is not None:
+        if params_list["bias_dtype"] is torch.int32:
+            data_bias = torch.randint(-10, 10, x_shape[-1], dtype=params_list["bias_dtype"])
+        else:
+            data_bias = torch.randn(x_shape[-1], dtype=params_list["bias_dtype"])
     data_quant_scale = torch.randn((1, x_shape[-1] // 2), dtype=params_list["quant_scale_dtype"])
     data_quant_offset = None
     data_group_index = torch.tensor([x_shape[0]], dtype=torch.int64)
@@ -66,6 +71,7 @@ def gen_golden_data_simple(params_list):
     data_x.tofile("./input_x.bin")
     data_weight.cpu().numpy().tofile("./input_weight.bin")
     data_act_scale.cpu().numpy().tofile("./input_act_scale.bin")
+    data_bias.cpu().numpy().tofile("./input_bias.bin")
     data_quant_scale.cpu().numpy().tofile("./input_quant_scale.bin")
     data_group_index.cpu().numpy().tofile("./input_group_index.bin")
     
@@ -74,13 +80,24 @@ def gen_golden_data_simple(params_list):
 
 
 params_info = {
-    "test_dequant_swiglu_quant_1": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16},
-    "test_dequant_swiglu_quant_2": {"x_shape": [128, 2048], "x_dtype": torch.bfloat16, "quant_scale_dtype": torch.float32},
-    "test_dequant_swiglu_quant_3": {"x_shape": [128, 2048], "x_dtype": torch.bfloat16, "quant_scale_dtype": torch.bfloat16},
-    "test_dequant_swiglu_quant_4": {"x_shape": [128, 2048], "x_dtype": torch.bfloat16, "quant_scale_dtype": torch.float16},
+    "test_dequant_swiglu_quant_1": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16, "bias_dtype": None},
+    "test_dequant_swiglu_quant_2": {"x_shape": [128, 2048], "x_dtype": torch.bfloat16, "quant_scale_dtype": torch.float32, "bias_dtype": None},
+    "test_dequant_swiglu_quant_3": {"x_shape": [128, 2048], "x_dtype": torch.bfloat16, "quant_scale_dtype": torch.bfloat16, "bias_dtype": None},
+    "test_dequant_swiglu_quant_4": {"x_shape": [128, 2048], "x_dtype": torch.bfloat16, "quant_scale_dtype": torch.float16, "bias_dtype": None},
+    "test_dequant_swiglu_quant_8": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float32, "bias_dtype": torch.int32},
+    "test_dequant_swiglu_quant_9": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.bfloat16, "bias_dtype": torch.int32},
+    "test_dequant_swiglu_quant_10": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16, "bias_dtype": torch.int32},
+    "test_dequant_swiglu_quant_11": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float32, "bias_dtype": torch.float32},
+    "test_dequant_swiglu_quant_12": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.bfloat16, "bias_dtype": torch.float32},
+    "test_dequant_swiglu_quant_13": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16, "bias_dtype": torch.float32},
+    "test_dequant_swiglu_quant_14": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float32, "bias_dtype": torch.float16},
+    "test_dequant_swiglu_quant_15": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.bfloat16, "bias_dtype": torch.float16},
+    "test_dequant_swiglu_quant_16": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16, "bias_dtype": torch.float16},
+    "test_dequant_swiglu_quant_17": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float32, "bias_dtype": torch.bfloat16},
+    "test_dequant_swiglu_quant_18": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.bfloat16, "bias_dtype": torch.bfloat16},
+    "test_dequant_swiglu_quant_19": {"x_shape": [128, 2048], "x_dtype": torch.int32, "quant_scale_dtype": torch.float16, "bias_dtype": torch.bfloat16},
 }
 
 if __name__ == "__main__":
     params_list = params_info[sys.argv[1]]
     gen_golden_data_simple(params_list)
-

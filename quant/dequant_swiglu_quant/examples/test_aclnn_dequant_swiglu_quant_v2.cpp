@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
+ 
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -76,39 +76,80 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> xShape = {2, 32};
-  std::vector<int64_t> scaleShape = {16};
+  std::vector<int64_t> xShape = {2, 64};
+  std::vector<int64_t> weightScaleShape = {1, 64};
+  std::vector<int64_t> activationScaleShape = {2};
+  std::vector<int64_t> biasShape = {1, 64};
+  std::vector<int64_t> scaleShape = {1, 32}; // quantscale
   std::vector<int64_t> offsetShape = {1};
-  std::vector<int64_t> outShape = {2, 16};
+  std::vector<int64_t> groupIndexShape = {1};
+  std::vector<int64_t> outShape = {2, 32};
   std::vector<int64_t> scaleOutShape = {2};
+
   void* xDeviceAddr = nullptr;
+  void* weightScaleDeviceAddr = nullptr;
+  void* activationScaleDeviceAddr = nullptr;
+  void* biasDeviceAddr = nullptr;
+
   void* scaleDeviceAddr = nullptr;
   void* offsetDeviceAddr = nullptr;
+  void* groupIndexDeviceAddr = nullptr;
   void* outDeviceAddr = nullptr;
   void* scaleOutDeviceAddr = nullptr;
+
   aclTensor* x = nullptr;
+  aclTensor* weightScale = nullptr;
+  aclTensor* activationScale= nullptr;
+  aclTensor* bias = nullptr;
+
   aclTensor* scale = nullptr;
   aclTensor* offset = nullptr;
+  aclTensor* groupIndex = nullptr;
   aclTensor* out = nullptr;
   aclTensor* scaleOut = nullptr;
-  std::vector<float> xHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+
+  std::vector<int32_t> xHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+                                    23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
+                                    43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 
+                                    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
                                     23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                     43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63};
+  std::vector<float> weightScaleData = {1.0};
+  std::vector<float> activationScaleData = {1.0};
+  std::vector<float> biasData = {1.0};
+  std::vector<int64_t> groupIndexData = {1};
   std::vector<float> scaleHostData = {1};
   std::vector<float> offsetHostData = {1};
   std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   std::vector<float> scaleOutHostData = {0, 0};
+  
+  bool activateLeft = true;
   int64_t dstType = 2;
   int64_t activateDim = -1;
-  
+  int64_t swigluMode = 1;
+  float clampLimit = 7.0;
+  float gluAlpha = 1.0;
+  float gluBias = 1.702;
+
   // 创建x aclTensor
-  ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
+  ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_INT32, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-   // 创建scale aclTensor
+  // 创建weightScale
+  ret = CreateAclTensor(weightScaleData, weightScaleShape, &weightScaleDeviceAddr, aclDataType::ACL_FLOAT, &weightScale);
+  // 创建activationScale
+  ret = CreateAclTensor(activationScaleData, activationScaleShape, &activationScaleDeviceAddr, aclDataType::ACL_FLOAT, &activationScale);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建bias
+  ret = CreateAclTensor(biasData, biasShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建scale aclTensor
   ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-   // 创建offset aclTensor
+  // 创建offset aclTensor
   ret = CreateAclTensor(offsetHostData, offsetShape, &offsetDeviceAddr, aclDataType::ACL_FLOAT, &offset);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建groupIndex aclTensor
+  ret = CreateAclTensor(groupIndexData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64, &groupIndex);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_INT8, &out);
@@ -120,7 +161,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnDequantSwigluQuantV2第一段接口
-  ret = aclnnDequantSwigluQuantV2GetWorkspaceSize(x, nullptr, nullptr, nullptr, scale, nullptr, nullptr, false, "dynamic", dstType, "rint", activateDim, out, scaleOut, &workspaceSize, &executor);
+  ret = aclnnDequantSwigluQuantV2GetWorkspaceSize(x, weightScale, activationScale, bias, scale, nullptr, groupIndex, activateLeft, "dynamic", dstType, "rint", activateDim, swigluMode, clampLimit, gluAlpha, gluBias, out, scaleOut, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDequantSwigluQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;

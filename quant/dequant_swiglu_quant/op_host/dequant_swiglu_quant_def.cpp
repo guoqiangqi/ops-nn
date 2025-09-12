@@ -19,7 +19,8 @@
 namespace ops
 {
 constexpr uint32_t DEQUANT_SWIGLU_QUANT_VERSION_TWO = 2;
-
+constexpr float CLAMP_LIMIT_DEFAULT_VALUE = 7.0;
+constexpr float GLU_ALPHA_DEFAULT_VALUE = 1.702;
 class DequantSwigluQuant : public OpDef
 {
   public:
@@ -94,6 +95,10 @@ class DequantSwigluQuant : public OpDef
     this->Attr("dst_type").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Int(2);
     this->Attr("round_mode").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).String("rint");
     this->Attr("activate_dim").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Int(-1);
+    this->Attr("swiglu_mode").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Int(0);
+    this->Attr("clamp_limit").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Float(CLAMP_LIMIT_DEFAULT_VALUE); // default value
+    this->Attr("glu_alpha").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Float(GLU_ALPHA_DEFAULT_VALUE); // default value
+    this->Attr("glu_bias").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Float(1.0);
 
     this->AICore().AddConfig("ascend910b");
     this->AICore().AddConfig("ascend910_93");

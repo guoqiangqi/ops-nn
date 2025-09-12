@@ -43,24 +43,44 @@ TILING_DATA_FIELD_DEF(int64_t, UbFactorDimy);  // cut for output dim
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, maxCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, inGroupNum);
+TILING_DATA_FIELD_DEF(int64_t, hasBias);
 TILING_DATA_FIELD_DEF(int64_t, quantMode);
 TILING_DATA_FIELD_DEF(int64_t, actRight);
 TILING_DATA_FIELD_DEF(int64_t, quantScaleDtype);
 TILING_DATA_FIELD_DEF(int64_t, groupIndexDtype);
 TILING_DATA_FIELD_DEF(int64_t, needSmoothScale);
+TILING_DATA_FIELD_DEF(int64_t, biasDtype);
 TILING_DATA_FIELD_DEF(int64_t, speGroupType);
+TILING_DATA_FIELD_DEF(int64_t, activationScaleIsEmpty);
+TILING_DATA_FIELD_DEF(int64_t, quantIsOne);
+// data field for SwiGLU used by GPT-OSS
+TILING_DATA_FIELD_DEF(int64_t, swigluMode);
+TILING_DATA_FIELD_DEF(float, clampLimit);
+TILING_DATA_FIELD_DEF(float, gluAlpha);
+TILING_DATA_FIELD_DEF(float, gluBias);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100000000, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100001000, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100002000, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100003000, DequantSwigluQuantBaseTilingData)
+
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100000100, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100001100, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100002100, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100003100, DequantSwigluQuantBaseTilingData)
+
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100000200, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100001200, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100002200, DequantSwigluQuantBaseTilingData)
+REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_100003200, DequantSwigluQuantBaseTilingData)
+
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_200000000, DequantSwigluQuantBaseTilingData)
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_200000100, DequantSwigluQuantBaseTilingData)
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_200000200, DequantSwigluQuantBaseTilingData)
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_110000000, DequantSwigluQuantBaseTilingData)
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_110000100, DequantSwigluQuantBaseTilingData)
 REGISTER_TILING_DATA_CLASS(DequantSwigluQuant_110000200, DequantSwigluQuantBaseTilingData)
-
 
 BEGIN_TILING_DATA_DEF(DequantSwigluQuantV35BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, inDimx);
@@ -131,6 +151,12 @@ class DequantSwigluQuantDskTiling : public TilingBaseClass
   bool hasGroupIndex_ = false;
   bool speGroupType_ = false;
 
+  // variable for SwiGLU used by GPT-OSS
+  int64_t swigluMode_ = 0;
+  float clampLimit_ = 0.0;
+  float gluAlpha_ = 0.0;
+  float gluBias_ = 0.0;
+  
   protected:
   bool IsCapable() override;
   ge::graphStatus GetPlatformInfo() override;
@@ -142,11 +168,23 @@ class DequantSwigluQuantDskTiling : public TilingBaseClass
   ge::graphStatus PostTiling() override;
   void DumpTilingInfo() override;
   ge::graphStatus GetAttr();
-  ge::graphStatus CheckDtype();
-  ge::graphStatus CheckForModeDynamic();
+  ge::graphStatus CheckBias();
+  ge::graphStatus CheckWeightScale();
+  ge::graphStatus CheckActivationScale();
+  ge::graphStatus CheckXAndGroupIndexDtype();
+  ge::graphStatus CheckForDequant();
+  ge::graphStatus CheckForQuant();
+  ge::graphStatus CheckForDynamicQuant();
+  ge::graphStatus CheckForStaticQuant();
+  ge::graphStatus CheckQuantScaleDtype();
+  ge::graphStatus CheckStaticQuantShape(const int64_t quantInputIdx, int64_t& colLen);
+  ge::graphStatus CheckIllegalParam();
+  void CountTilingKey();
+  ge::graphStatus CountMaxDim(int64_t&);
   ge::graphStatus CheckScaleShapeWithDim(const int64_t scaleInputIdx, const int64_t expectDim);
   bool IsPerformanceAndGroupIndexBrach();
   ge::graphStatus GetShapeAttrsInfoInner();
+  static bool CheckOptionalShapeExisting(const gert::StorageShape* storageShape);
 
   private:
   uint64_t tilingKey_ = 0;
