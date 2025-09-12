@@ -344,8 +344,8 @@ public:
         LocalTensor<DY_TYPE> dyLocal1 = dyQueue_.template AllocTensor<DY_TYPE>();
         LocalTensor<X_TYPE> xLocal1 = xQueue_.template AllocTensor<X_TYPE>();
         LocalTensor<float> dgammaOutLocal1 = dgammaQueue1_.template AllocTensor<float>();
-
-        CopyInputsToUB(dyLocal1, xLocal1, rstdLocal1, tailDyXOffset, colsPerUB_, rowsPerUB_, tailRstdOffset);
+        int32_t tailRowsNum = i == tiling_->tailBlockCountWithoutPadDG ? rows_ % rowsPerUB_ : rowsPerUB_;
+        CopyInputsToUB(dyLocal1, xLocal1, rstdLocal1, tailDyXOffset, colsPerUB_, tailRowsNum, tailRstdOffset);
         xQueue_.EnQue(xLocal1);
         rstdQueue_.EnQue(rstdLocal1);
         dyQueue_.EnQue(dyLocal1);
@@ -365,7 +365,6 @@ public:
         rstdQueue_.FreeTensor(rstdLocal1);
 
         if (i == tiling_->tailBlockCountWithoutPadDG) {
-            int32_t tailRowsNum = rows_ % rowsPerUB_;
             VFDuplicateRows(dgammaOutAddr1, vlFp32_, tailRowsNum * vlFp32_);
             VFHandleTailRowsWithTwoBuffer(dgammaOutAddr, dgammaOutAddr1, tailRowsNum);
         } else {
