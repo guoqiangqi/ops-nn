@@ -91,12 +91,6 @@ static inline bool CheckSocVersionIsSupportBf16(void)
            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
 }
 
-static inline bool CheckSocVersionIsSupportBmm2Mul(void)
-{
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910_93;
-}
-
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
 {
@@ -845,6 +839,73 @@ const aclTensor* TransBmm2Mm(
     return l0op::Reshape(mmOut, outShapeIntArray, executor);
 }
 
+bool CheckSocIfBatchMatMulToMulDefault(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+{
+    return false;
+}
+
+bool CheckSocIfBatchMatMulToMul910B(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+{
+    if (self->GetDataType() == DataType::DT_BF16 || mat2->GetDataType() == DataType::DT_BF16) {
+        return checkBF16SizeValid(mat2, adjX2);
+    }
+    return true;
+}
+
+bool CheckIfIterBatchTemplate(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+{
+}
+
+bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+{
+    // now only basic api iterbatch temp not need convert to mul
+    uint64_t aicoreNum = static_cast<uint64_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
+    uint64_t dtypeSize = static_cast<uint64_t>(op::TypeSize(self->GetDataType()));
+    uint64_t c0 = static_cast<uint64_t>(BLOCK_BYTE_SIZE) / dtypeSize;
+    constexpr uint64_t floatSize = 4UL;
+    constexpr uint64_t pingPong = 2UL;
+    constexpr uint64_t l0aSize = 64 * KB_SIZE;
+    constexpr uint64_t l0bSize = 64 * KB_SIZE;
+    constexpr uint64_t l0cSize = 256 * KB_SIZE;
+    constexpr uint64_t l1Size = 512 * KB_SIZE;
+
+    uint64_t mDim = adjX1 ? self->GetViewShape()[self->GetViewShape().GetDimNum() - 1] :
+                           self->GetViewShape()[self->GetViewShape().GetDimNum() - NUM_TWO];
+    uint64_t kDim = adjX1 ? self->GetViewShape()[self->GetViewShape().GetDimNum() - NUM_TWO] :
+                           self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
+    uint64_t nDim = adjX2 ? mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - NUM_TWO] :
+                           mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - 1];
+
+    bool batchEqual = IsBatchEqual(GetBatchDim(self), GetBatchDim(mat2));
+    bool batchLargerThanAicNum = GetBatchDimAll(self) > aicoreNum;
+    uint64_t alignMValue = CeilAlign(mDim, BLOCK_CUBE);
+    uint64_t alignKaValue = adjX1 ? CeilAlign(kDim, BLOCK_CUBE) : CeilAlign(kDim, c0);
+    uint64_t alignKbValue = adjX2 ? CeilAlign(kDim, c0) : CeilAlign(kDim, BLOCK_CUBE);
+    uint64_t alignNValue = CeilAlign(nDim, BLOCK_CUBE);
+    bool lessThanL0a = (alignMValue * alignKaValue * dtypeSize * pingPong <= l0aSize);
+    bool lessThanL0b = (alignKbValue * alignNValue * dtypeSize * pingPong <= l0bSize);
+    bool lessThanL0c = alignMValue * alignNValue * floatSize * pingPong <= l0cSize;
+    bool lessThanL1 = (alignMValue * alignKaValue + alignKbValue * alignNValue) * dtypeSize * pingPong <= l1Size;
+    OP_LOGI("Checking If IterBatch Template in this socversion: %ld", static_cast<int64_t>(batchEqual &&
+            batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1));
+    return !(batchEqual && batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1);
+}
+
+using CheckSocIfBatchMatMulToMulFunc = bool (*)(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2);
+const static std::map<SocVersion, CheckSocIfBatchMatMulToMulFunc> CheckSocIfBatchMatMulToMulFuncMap = {
+    {SocVersion::ASCEND910_95, CheckSocIfBatchMatMulToMul91095},
+    {SocVersion::ASCEND910B, CheckSocIfBatchMatMulToMul910B},
+    {SocVersion::ASCEND910_93, CheckSocIfBatchMatMulToMul910B},
+};
+
+bool CheckSocIfBatchMatMulToMul(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
+{
+    auto iter = (CheckSocIfBatchMatMulToMulFuncMap.find(GetCurrentPlatformInfo().GetSocVersion()) ==
+                    CheckSocIfBatchMatMulToMulFuncMap.end()) ? CheckSocIfBatchMatMulToMulDefault :
+                    CheckSocIfBatchMatMulToMulFuncMap.at(GetCurrentPlatformInfo().GetSocVersion());
+    return iter(self, mat2, adjX1, adjX2);
+}
+
 const aclTensor* GetBatchMatmulOp(
     const aclTensor* selfTransdata, const aclTensor* mat2Transdata, const aclTensor* bias, const MmOpInfo& matmulOpInfo,
     bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor)
@@ -912,11 +973,8 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     // k,m,n=1特殊场景
     auto selfReshape = selfCast;
     auto mat2Reshape = mat2Cast;
-    bool ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) && CheckSocVersionIsSupportBmm2Mul();
-    if (matmulOpInfo.support_info.self_dtype == DataType::DT_BF16 ||
-        matmulOpInfo.support_info.mat2_dtype == DataType::DT_BF16) {
-        ifKEqual1 = ifKEqual1 && checkBF16SizeValid(mat2Cast, adjX2);
-    }
+    bool ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
+                     CheckSocIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different soc
     if (ifKEqual1) {
         aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
         CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, nullptr);

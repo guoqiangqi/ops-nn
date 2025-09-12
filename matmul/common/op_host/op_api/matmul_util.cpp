@@ -259,10 +259,10 @@ static aclnnStatus SetMatmulOpSupportInfo(
 
     // 判断当前Shape是否支持使用ND输入输出
     SetMmSupportFormat(self, mat2, mmOpInfo);
-    
+
     TensorInfo SpTensor_sefl = {self, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.self_format};
     TensorInfo SpTensor_mat2 = {mat2, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_format};
-        
+
     if (IsSplitk(&SpTensor_sefl, &SpTensor_mat2)) {
         mmOpInfo.supporSplitK = true;
         if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
