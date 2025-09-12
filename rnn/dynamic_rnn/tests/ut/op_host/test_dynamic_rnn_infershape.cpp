@@ -24,13 +24,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../graph_plugin/dynamic_rnn_proto.h"
-
-// #include "ut_op_common.h"
-// // #include "array_ops.h"
-// // #include "util/util.h"
-// #include "graph/utils/graph_utils.h"
-// #include "graph/utils/op_desc_utils.h"
+#include "../../../op_graph/dynamic_rnn_proto.h"
 
 using namespace ge;
 

@@ -11,7 +11,7 @@
 
 #include <gtest/gtest.h>
 #include <vector>
-#include "../../../graph_plugin/dynamic_rnnv2_proto.h"
+#include "../../../op_graph/dynamic_rnnv2_proto.h"
 #include "ut_op_common.h"
 
 class DynamicRnnV2Test : public testing::Test {

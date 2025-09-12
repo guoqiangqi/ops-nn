@@ -690,8 +690,6 @@ ge::graphStatus Tiling4AvgPool3D(gert::TilingContext *context)
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3D", "context is null"), return ge::GRAPH_FAILED);
     auto compileInfo = static_cast<const Conv3DCompileInfo *>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    OP_LOGD("Enter Luwang 693");
-    std::cout << "Enter Luwang Tiling4AvgPool3D"<<std::endl;
     if (compileInfo->is_regbase) {
         return Tiling4AvgPool3DNNRegBase(context);
     } else if (compileInfo->is_ascend_c) {

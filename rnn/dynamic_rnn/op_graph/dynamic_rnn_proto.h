@@ -10,7 +10,7 @@
  */
 
 /*!
- * \file is_finite_proto.h
+ * \file dynamic_rnn_proto.h
  * \brief
  */
 #ifndef OPS_OP_PROTO_INC_IS_FINITE_H_
