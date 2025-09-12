@@ -61,11 +61,11 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::UpdateCache(Lo
  {
     const int64_t cacheID = bcnt1(index ^ (index +1)) - 1;
     int64_t elementOneRepeat = platform::GetVRegSize() / sizeof(float);
-    const int64_t stride = Ops::Base::CeilAlign(dimA, elementOneRepeat);
+    const int64_t stride = ops::CeilAlign(dimA, elementOneRepeat);
 
     // count A轴的大小 * vlSize
     const uint16_t outerLoopTimes =
-        Ops::Base::CeilDiv(static_cast<int64_t>(dimA * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize()));
+        ops::CeilDiv(static_cast<int64_t>(dimA * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize()));
     const uint16_t innerLoopTimes = static_cast<uint16_t>(cacheID);
     const uint32_t outerLoopStride = platform::GetVRegSize() / sizeof(float);
     const uint32_t innerLoopStride = static_cast<uint32_t>(stride);  // cacahe的每一个idex的块的大小， A轴的大小
