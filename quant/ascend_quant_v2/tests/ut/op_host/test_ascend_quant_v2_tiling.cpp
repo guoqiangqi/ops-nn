@@ -162,7 +162,7 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling1)
     ASSERT_EQ(block_dim, 48);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, "47244640304 1 8 10240 1 6 1792 1280 1 1792 1 ");
+    ASSERT_EQ(tiling_data_result, "47244640304 1 8 10240 1 6 1792 1280 1 1792 1 0 0 0 0 ");
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling2)
@@ -252,7 +252,7 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling2)
     ASSERT_EQ(block_dim, 48);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, "48 0 5120 1024 1 1 107 91 36 1024 1 ");
+    ASSERT_EQ(tiling_data_result, "48 0 5120 1024 1 1 107 91 36 1024 1 0 0 0 0 ");
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling3)
@@ -426,7 +426,7 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling4)
     ASSERT_EQ(block_dim, 48);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, "47244640304 1 12 11264 1 4 2816 2816 1 2816 1 ");
+    ASSERT_EQ(tiling_data_result, "47244640304 1 12 11264 1 4 2816 2816 1 2816 1 0 0 0 0 ");
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling5)
@@ -517,7 +517,7 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling5)
     ASSERT_EQ(block_dim, 48);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, "8589934640 2 1 12 11264 4 2816 2816 1 2816 1 ");
+    ASSERT_EQ(tiling_data_result, "8589934640 2 1 12 11264 4 2816 2816 1 2816 1 0 0 0 0 ");
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling6)
@@ -608,7 +608,7 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling6)
     ASSERT_EQ(block_dim, 48);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, "48 0 48 48 8 1 1 1 48 128 1 ");
+    ASSERT_EQ(tiling_data_result, "48 0 48 48 8 1 1 1 48 128 1 0 0 0 0 ");
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling7)
@@ -699,7 +699,7 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling7)
     ASSERT_EQ(block_dim, 48);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    ASSERT_EQ(tiling_data_result, "4294967342 1 1 368 4768 46 8 8 3 4864 1 ");
+    ASSERT_EQ(tiling_data_result, "4294967342 1 1 368 4768 46 8 8 3 4864 1 0 0 0 0 ");
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling_error_shape1)

@@ -47,6 +47,10 @@ TILING_DATA_FIELD_DEF(int16_t, hasOffset);
 TILING_DATA_FIELD_DEF(int16_t, sqrtMode);
 TILING_DATA_FIELD_DEF(int16_t, roundMode);
 TILING_DATA_FIELD_DEF(int16_t, reserve1);
+TILING_DATA_FIELD_DEF(int64_t, E);
+TILING_DATA_FIELD_DEF(int64_t, K);
+TILING_DATA_FIELD_DEF(int64_t, N);
+TILING_DATA_FIELD_DEF(int64_t, needCoreNum);
 
 END_TILING_DATA_DEF;
 
@@ -73,12 +77,14 @@ enum class QuantKey
     KEY_PER_CHANNEL = 0,
     KEY_PER_TENSOR = 1,
     KEY_PER_HEAD = 2,
+    KEY_NZ = 3,
 };
 
 class AscendQuantV2 {
 public:
     explicit AscendQuantV2(gert::TilingContext* context) : context_(context){};
     ge::graphStatus DoAscendQuantV2Tiling();
+    ge::graphStatus DoAscendQuantV2NZTiling();
 
 protected:
     ge::graphStatus GetCompileInfo();
@@ -87,6 +93,7 @@ protected:
     ge::graphStatus CheckAttrs(const gert::Shape& xShape);
     RoundMode GetRoundMode(std::string& roundMode);
     void MergeInputShape(const gert::Shape& input);
+    void MergeInputShapeNz(const gert::Shape& input);
     uint32_t GetCoreNum(int64_t factor, int64_t coreNum) const;
     uint32_t GetCoreNumDoubleCut(int64_t shape0, int64_t shape1, int64_t coreNum) const;
     void CalcBlockFactor(int64_t size);
@@ -96,9 +103,11 @@ protected:
     int64_t GetNewShape0(int64_t shape0, int64_t shape1);
     void CalcTiling();
     void CalcTilingKey();
+    void CalcTilingNz();
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcMaxN(int64_t ubSize, int64_t base) const;
     void WriteTilingData();
+    void WriteTilingDataNz();
     void CalcPerHeadTiling();
     void CalcPerHeadBlockFactor();
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
@@ -139,6 +148,10 @@ private:
     uint64_t tilingKey_{0};
     bool isPerTensor_{false};
     bool isPerHead_{false};
+    int64_t E_{};
+    int64_t K_{};
+    int64_t N_{};
+    int64_t needCoreNum_{};
 };
 } // namespace ascendquantv2
 } // namespace optiling

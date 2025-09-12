@@ -30,6 +30,9 @@ constexpr int64_t g_CacheLineV220 = 512;
 constexpr int64_t g_BaseLen = 128;
 constexpr int64_t g_BlockSize = 32;
 constexpr int64_t g_HalfBase = 2;
+constexpr int64_t nz_format = 29;
+constexpr int64_t dim_2 = 2;
+constexpr int64_t length = 16;
 constexpr int32_t g_AxisMax = 2;
 constexpr size_t g_FirstShapeDim = 0;
 constexpr size_t g_SecondShapeDim = 1;
@@ -49,6 +52,21 @@ ge::graphStatus AscendQuantV2::DoAscendQuantV2Tiling()
     CalcTiling();
     CalcTilingKey();
     WriteTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AscendQuantV2::DoAscendQuantV2NZTiling()
+{
+    OP_CHECK_IF(
+        (GetCompileInfo() != ge::GRAPH_SUCCESS),
+        OP_LOGE(context_->GetNodeName(), "DoAscendQuantV2NZTiling GetCompileInfo Failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (GetOpParam() != ge::GRAPH_SUCCESS),
+        OP_LOGE(context_->GetNodeName(), "DoAscendQuantV2NZTiling GetOpParam Failed."), return ge::GRAPH_FAILED);
+
+    CalcTilingNz();
+    CalcTilingKey();
+    WriteTilingDataNz();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -239,6 +257,17 @@ void AscendQuantV2::MergeInputShape(const gert::Shape& input)
     OP_LOGI(context_->GetNodeName(), "merge shape0:%ld, shape1:%ld, shape2:%ld", shape0, shape1, shape2);
 }
 
+void AscendQuantV2::MergeInputShapeNz(const gert::Shape& input) {
+    int64_t shape0 = input.GetDim(0);
+    int64_t shape1 = input.GetDim(1);
+    int64_t shape2 = input.GetDim(dim_2);
+    
+    xInputShape_.SetDim(g_FirstShapeDim, shape0);
+    xInputShape_.SetDim(g_SecondShapeDim, shape1);
+    xInputShape_.SetDim(g_ThirdShapeDim, shape2);
+    OP_LOGI(context_->GetNodeName(), "merge shape0:%ld, shape1:%ld, shape2:%ld", shape0, shape1, shape2);
+}
+
 const gert::Shape& AscendQuantV2::EnsureNotScalar(const gert::Shape& inShape)
 {
     if (inShape.IsScalar()) {
@@ -261,6 +290,7 @@ ge::graphStatus AscendQuantV2::GetOpParam()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputDesc);
     xDtype_ = xInputDesc->GetDataType();
     auto yInputDesc = context_->GetOutputDesc(0);
+    auto xFormat = xInputDesc->GetFormat().GetStorageFormat();
     OP_CHECK_NULL_WITH_CONTEXT(context_, yInputDesc);
     yDtype_ = yInputDesc->GetDataType();
 
@@ -294,7 +324,11 @@ ge::graphStatus AscendQuantV2::GetOpParam()
         isPerHead_ = isAscend910B_;
     }
 
-    MergeInputShape(xInputShape);
+    if(xFormat != nz_format){
+        MergeInputShape(xInputShape);
+    }else {
+        MergeInputShapeNz(xInputShape);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -487,6 +521,19 @@ void AscendQuantV2::CalcTiling()
     }
 }
 
+void AscendQuantV2::CalcTilingNz()
+{
+    E_ = xInputShape_.GetDim(0);
+    K_ = xInputShape_.GetDim(1);
+    N_ = xInputShape_.GetDim(dim_2);
+    int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
+    needCoreNum_ = K_ / length;
+    if(needCoreNum_ >= static_cast<int64_t>(coreNum_)){
+        needCoreNum_ = static_cast<int64_t>(coreNum_);
+    }
+}
+
 void AscendQuantV2::CalcPerHeadTiling()
 {
     int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
@@ -602,11 +649,17 @@ void AscendQuantV2::CalcPerHeadUBFactor(int64_t cacheLineNum)
 void AscendQuantV2::CalcTilingKey()
 {
     tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_CHANNEL);
-    if (isPerTensor_) {
+    auto xInputDesc = context_->GetInputDesc(g_XInputIndex);
+    auto xFormat = xInputDesc->GetFormat().GetStorageFormat();
+    if(xFormat != nz_format){
+        if (isPerTensor_) {
         tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_TENSOR);
-    }
-    if (isPerHead_) {
-        tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_HEAD);
+        }
+        if (isPerHead_) {
+            tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_HEAD);
+        }
+    }else{
+        tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_NZ);
     }
 }
 
@@ -640,6 +693,27 @@ void AscendQuantV2::WriteTilingData()
     tilingData_.set_dim0(xInputShape_.GetDim(g_FirstShapeDim));
     tilingData_.set_dim1(xInputShape_.GetDim(g_SecondShapeDim));
     tilingData_.set_dim2(xInputShape_.GetDim(g_ThirdShapeDim));
+    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    currentWorkspace[0] = static_cast<size_t>(g_SyncWorkSpaceSize);
+}
+
+void AscendQuantV2::WriteTilingDataNz()
+{
+    OP_LOGD(context_->GetNodeName(), "coreNum:%d, tilingKey:%lu", coreNum_, tilingKey_);
+    context_->SetBlockDim(coreNum_);
+    context_->SetTilingKey(tilingKey_);
+
+    OP_LOGI(context_->GetNodeName(), "actCoreNum:%d, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld,"
+            "ubAxis:%d, baseN:%ld, baseLen:%ld",
+            actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
+    tilingData_.set_E(E_);
+    tilingData_.set_K(K_);
+    tilingData_.set_N(N_);
+    tilingData_.set_needCoreNum(needCoreNum_);
+    
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 
@@ -682,8 +756,16 @@ static ge::graphStatus Tiling4AscendQuantV2(gert::TilingContext* context)
         ge::graphStatus status = tiling.DoAscendQuantV2Tiling();
         return status;
     }
+    auto xInputDesc = context->GetInputDesc(0);
+    auto xFormat = xInputDesc->GetFormat().GetStorageFormat();
+    ge::graphStatus status;
     ascendquantv2::AscendQuantV2 tiling(context);
-    ge::graphStatus status = tiling.DoAscendQuantV2Tiling();
+    if(xFormat == optiling::ascendquantv2::nz_format){
+        status = tiling.DoAscendQuantV2NZTiling();
+    }
+    else{
+        status = tiling.DoAscendQuantV2Tiling();
+    }
     return status;
 }
 
