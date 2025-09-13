@@ -232,7 +232,7 @@ def gen_ops_config(json_file, soc, config):
 
 
 def del_params_info_not_same_op(config):
-    print('[WARNING] op_type[{}] params info is not same, cannot be write into \
+    print('[INFO] op_type[{}] params info is not same, cannot be write into \
           binary_info_config.json'.format(need_to_cut_op))
     for op in need_to_cut_op:
         if config.get(op) is not None:
@@ -240,7 +240,7 @@ def del_params_info_not_same_op(config):
 
 
 def del_simply_mode_not_same(config):
-    print(f'[WARNING] op_type[{simplified_mode_not_same_op}] simplifiedKeyMode is not same, cannot be write into \
+    print(f'[INFO] op_type[{simplified_mode_not_same_op}] simplifiedKeyMode is not same, cannot be write into \
           binary_info_config.json')
     for op in simplified_mode_not_same_op:
         if config.get(op) is not None:
@@ -248,7 +248,7 @@ def del_simply_mode_not_same(config):
 
 
 def del_null_simply_key_op(config):
-    print('[WARNING] op_type[{}] simplifiedKey is none, cannot be write into \
+    print('[INFO] op_type[{}] simplifiedKey is none, cannot be write into \
           binary_info_config.json'.format(no_simpliy_key_op))
     for op in no_simpliy_key_op:
         if config.get(op) is not None:

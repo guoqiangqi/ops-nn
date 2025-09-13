@@ -105,8 +105,6 @@ function(gen_aclnn_with_opdef)
       string(REGEX REPLACE "^.*/" "" filename "${aclnn_header_path}")
       list(APPEND aclnn_header_file "${filename}")
     endforeach()
-    file(WRITE ${CMAKE_BINARY_DIR}/aclnn_header.cfg "${aclnn_header_file}")
-    install(FILES ${CMAKE_BINARY_DIR}/aclnn_header.cfg DESTINATION ${ACLNN_INC_INSTALL_DIR}/../../ OPTIONAL)
   endif()
 
   # ascendc_impl_gen depends opbuild_custom_gen_aclnn_all, for opbuild will generate .ini

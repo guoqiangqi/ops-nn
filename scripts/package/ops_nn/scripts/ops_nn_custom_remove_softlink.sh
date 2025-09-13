@@ -15,6 +15,9 @@ common_func_path="${curpath}/common_func.inc"
 . "${OPP_COMMON}"
 . "${common_func_path}"
 
+architecture=$(uname -m)
+architectureDir="${architecture}-linux"
+
 while true; do
     case "$1" in
     --install-path=*)
@@ -56,102 +59,82 @@ remove_empty_file() {
     fi
 }
 
-remove_ops_nn_opp_file() {
-    opp_path="$1"
-    opp_file="$2"
-    chmod u+w "${opp_path}" 2> /dev/null
-    opp_link_file=${opp_path}/${opp_file}
-    if [ -f "${opp_link_file}" ] || [ -L "${opp_link_file}" ]; then
-        logandprint "[INFO]: Delete the latest ops_nn file ("${opp_link_file}")."
-        rm -rf "${opp_link_file}"
-        logwitherrorlevel "$?" "warn" "[WARNING]Delete the latest ops_nn file ("${opp_link_file}") failed."
-    fi
-    remove_empty_file ${opp_path}
-}
-
 remove_ops_nn_opp_link() {
     opp_path="$1" 
     chmod u+w "${opp_path}" 2> /dev/null
-    for file in "${opp_path}"/*; do
-        if [ -f "${file}" ] || [ -L "${file}" ]; then
-            logandprint "[INFO]: Delete the latest ops_nn file ("${file}")."
-            target_path=$(readlink -f "${file}")
-            if [[ "$target_path" == *"/ops_nn/"* ]]; then
-                rm -rf "${file}"
-                logwitherrorlevel "$?" "warn" "[WARNING]Delete the latest ops_nn file ("${file}") failed."
-            fi
-        fi
-    done
+    if [ -f "${opp_path}" ] || [ -L "${opp_path}" ] || [ -d "${opp_path}" ]; then
+        find ${opp_path} -type l -lname "*/ops_nn/*" -delete
+    fi
+    logandprint "[INFO]: Delete the latest ops_nn link ("${opp_path}")."
     remove_empty_file ${opp_path}
-}
-
-remove_ops_nn_header() {
-    latest_path="$1"
-    header_cfg="$2"
-    if [ ! -d "$latest_path" ]; then
-        logandprint "[INFO]: Delete the latest ops_nn file ("${latest_path}") not exist."
-        return 0
-    fi
-    chmod u+w "${latest_path}" 2> /dev/null
-
-    if [ ! -f "$header_cfg" ]; then
-        logandprint "[INFO]: Delete the latest ops_nn file ("${header_cfg}") not exist."
-        return 0
-    fi
-
-    awk -F';' '{for(i=1;i<=NF;i++){gsub(/^[ \t]+|[ \t]+$/, "", $i); if ($i != "") print $i}}' ${header_cfg} | while read file; do
-        if [ -f "$latest_path/$file" ]; then
-            rm -f "$latest_path/$file"
-        fi
-    done
-
-    while IFS= read -r line; do
-        IFS=';' read -ra FILENAMES <<< "$line"        
-        for filename in "${FILENAMES[@]}"; do
-            if [[ -f "$latest_path/$filename" ]]; then
-                rm "$latest_path/$filename"
-            fi
-        done
-    done < "$header_cfg"
-    remove_empty_file ${latest_path}
 }
 
 get_version_dir "ops_nn_version_dir" "$install_path/$version_dir/ops_nn/version.info"
 
 if [ -n "$ops_nn_version_dir" ]; then
     logandprint "[INFO]: Start remove latest ops_nn ."
+    opp_original_perms="555"
+    arch_original_perms="555"
+    
+    opp_dst_dir=$install_path/latest/opp
+    ops_nn_dst_dir=$install_path/latest/ops_nn
+    arch_dst_dir=$install_path/latest/${architectureDir}
+
+    if [ -d "${opp_dst_dir}" ]; then
+        opp_original_perms=$(stat -c "%a" "$opp_dst_dir")
+        chmod -R 770 ${opp_dst_dir} 2> /dev/null
+    fi
+
+    if [ -d "${arch_dst_dir}" ]; then
+        arch_original_perms=$(stat -c "%a" "$arch_dst_dir")
+        chmod -R 770 ${arch_dst_dir} 2> /dev/null
+    fi
+
     opp_path=$install_path/latest
     remove_ops_nn_opp_link ${opp_path} "ops_nn"
-    opp_aic_info_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b
+    opp_aic_info_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/config/ascend910b
     remove_ops_nn_opp_link ${opp_aic_info_path} "aic-ascend910b-ops-info-nn.json"
 
-    opp_dynamic_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic
+    opp_dynamic_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl/dynamic
     remove_ops_nn_opp_link ${opp_dynamic_path}
 
-    opp_ascendc_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc
+    opp_ascendc_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl/ascendc
     remove_ops_nn_opp_link ${opp_ascendc_path}
     
-    opp_impl_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl
+    opp_impl_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl
     remove_ops_nn_opp_link ${opp_impl_path}
 
-    opp_kernel_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/ascend910b
+    opp_kernel_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/ascend910b
     remove_ops_nn_opp_link ${opp_kernel_path}
 
-    opp_config_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
+    opp_config_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
     remove_ops_nn_opp_link ${opp_config_path} 
 
-    opp_host_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
+    opp_host_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
     remove_ops_nn_opp_link ${opp_host_path} "libophost_nn.so"
 
-    opp_graph_inc_path=$install_path/latest/opp/built-in/op_graph/inc
+    opp_graph_inc_path=${opp_dst_dir}/built-in/op_graph/inc
     remove_ops_nn_opp_link ${opp_graph_inc_path} "nn_ops.h"
 
-    opp_api_inc_path=$install_path/latest/x86_64-linux/include/aclnnop
-    ops_api_header=$curpath/../built-in/op_api/aclnn_header.cfg
-    remove_ops_nn_header ${opp_api_inc_path} ${ops_api_header}
-        
-    opp_api_lib_path=$install_path/latest/x86_64-linux/lib64
-    remove_ops_nn_opp_file ${opp_api_lib_path} "libopapi_nn.so"
+    latest_api_inc_path=${arch_dst_dir}/include/aclnnop
+    opp_api_inc_path=${opp_dst_dir}/include/aclnnop
+    opp_api_level2_inc_path=${opp_dst_dir}/include/aclnnop/level2
+    remove_ops_nn_opp_link ${latest_api_inc_path}
+    remove_ops_nn_opp_link ${opp_api_inc_path}
+    remove_ops_nn_opp_link ${opp_api_level2_inc_path}
+
+    latest_api_lib_path=${arch_dst_dir}/lib64   
+    opp_api_lib_path=${opp_dst_dir}/lib64
+    remove_ops_nn_opp_link ${latest_api_lib_path}
+    remove_ops_nn_opp_link ${opp_api_lib_path}
+
+    if [ -d "${opp_dst_dir}" ]; then
+        chmod "${opp_original_perms}" "$opp_dst_dir"
+    fi
+
+    if [ -d "${arch_dst_dir}" ]; then
+        chmod "${arch_original_perms}" "$arch_dst_dir"
+    fi    
 
     logandprint "[INFO]: Remove latest ops_nn successfully."
 fi

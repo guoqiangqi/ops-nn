@@ -42,21 +42,6 @@ while true; do
     esac
 done
 
-createsoftlink() {
-    _src_path="$1"
-    _dst_path="$2"
-    if [ -L "$2" ]; then
-        logandprint "[WARNING]: Soft link for ops is existed. Cannot create new soft link."
-        return 0
-    fi
-    ln -s "${_src_path}" "${_dst_path}" 2> /dev/null
-    if [ "$?" != "0" ]; then
-        return 1
-    else
-        return 0
-    fi
-}
-
 create_ops_nn_opp_link() {
     opp_path="$1"
     link_to_file="$2"
@@ -64,39 +49,15 @@ create_ops_nn_opp_link() {
     link_from_file="$4"
     logandprint "[INFO]: create_ops_nn_opp_link ${opp_path} ${link_to_file} ${ops_path} ${link_from_file}"
     if [ ! -d "${opp_path}" ]; then
-        mkdir -p "${opp_path}"
+        mkdir -p "${opp_path}" || { echo "Failed to create directory $opp_path" >&2; return 1;}
     fi
-    chmod u+w "${opp_path}" 2> /dev/null
 
-    if [ -f ${opp_path}/${link_to_file} ] || [ -L ${opp_path}/${link_to_file} ]; then
+    if [ -f ${opp_path}/${link_to_file} ] || [ -L ${opp_path}/${link_to_file} ] || [ -d ${opp_path}/${link_to_file} ]; then
         rm -rf ${opp_path}/${link_to_file}
     fi
     createrelativelysoftlink "${ops_path}""/""${link_from_file}" "${opp_path}""/""${link_to_file}"
     logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${opp_path}""/""${link_to_file}". That may \
     cause some issues."
-}
-
-install_ops_nn_opp_file() {
-    opp_path="$1"
-    cp_file="$2"
-    ops_path="$3"
-    dir=$(dirname "$opp_path")
-    if [ -d "${dir}" ]; then
-        original_perms=$(stat -c "%a" "$dir")
-        chmod u+w "${dir}" 2> /dev/null
-    fi
-
-    if [ ! -d "${opp_path}" ]; then   
-        mkdir -p "${opp_path}"
-    fi
-
-    chmod u+w "${opp_path}" 2> /dev/null
-    logandprint "[INFO]: install ("${ops_path}""/""${cp_file}") to ("${opp_path}""/")."
-    cp -f ${ops_path}/${cp_file} ${opp_path}/
-    logwitherrorlevel "$?" "error" "[ERROR]: Copy ("${ops_path}""/""${cp_file}") to ("${opp_path}""/") failed."
-    if [ -n "${original_perms}" ]; then
-        chmod "${original_perms}" "$dir"
-    fi
 }
 
 create_ops_nn_opp_link_list() {
@@ -106,67 +67,91 @@ create_ops_nn_opp_link_list() {
     if [ ! -d "${opp_path}" ]; then
         mkdir -p "${opp_path}"
     fi
-    chmod u+w "${opp_path}" 2> /dev/null
 
-    for file in "$ops_path"/*; do
+    for file in $(find "$ops_path" -maxdepth 1 | grep -v "$ops_path$"); do
         filename=$(basename "$file")
+        if [ -f ${opp_path}/${filename} ] || [ -L ${opp_path}/${filename} ] || [ -d ${opp_path}/${filename} ]; then
+            if [ "$filename" == "binary_info_config.json" ]; then
+                continue
+            fi
+            rm -rf ${opp_path}/${filename}
+        fi
         createrelativelysoftlink "$file" "$opp_path/$filename"
-        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for ("${opp_path}""/""${filename}"). That may \
+        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${opp_path}""/""${filename}"). That may \
     cause some issues."
     done
 }
-
 
 get_version_dir "ops_nn_version_dir" "$install_path/$version_dir/ops_nn/version.info"
 
 if [ -n "$ops_nn_version_dir" ]; then
     logandprint "[INFO]: Start create latest ops_nn."
-    opp_path=$install_path/latest
-    ops_path=$install_path/$version_dir
-    create_ops_nn_opp_link ${opp_path} "ops_nn" ${ops_path} "ops_nn"
+    opp_original_perms="555"
+    arch_original_perms="555"
+    opp_dst_dir=$install_path/latest/opp
+    ops_nn_dst_dir=$install_path/latest/ops_nn
+    arch_dst_dir=$install_path/latest/${architectureDir}
 
-    opp_aic_info_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/config/ascend910b
-    ops_aic_info_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/config/ascend910b
+    if [ -d "${opp_dst_dir}" ]; then
+        opp_original_perms=$(stat -c "%a" "$opp_dst_dir")
+        chmod -R 770 ${opp_dst_dir} 2> /dev/null
+    fi
+
+    if [ -d "${arch_dst_dir}" ]; then
+        arch_original_perms=$(stat -c "%a" "$arch_dst_dir")
+        chmod -R 770 ${arch_dst_dir} 2> /dev/null
+    fi
+
+    create_ops_nn_opp_link $install_path/latest "ops_nn" $install_path/$version_dir "ops_nn"
+
+    opp_aic_info_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/config/ascend910b
+    ops_aic_info_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/config/ascend910b
     create_ops_nn_opp_link ${opp_aic_info_path} "aic-ascend910b-ops-info-nn.json" ${ops_aic_info_path} "aic-ascend910b-ops-info-nn.json"
 
-    opp_impl_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl
-    ops_impl_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe
+    opp_impl_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl
+    ops_impl_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe
     create_ops_nn_opp_link ${opp_impl_path} "ops_nn" ${ops_impl_path} "impl"
 
-    opp_dynamic_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic
-    ops_dynamic_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/impl/dynamic
+    opp_dynamic_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl/dynamic
+    ops_dynamic_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/impl/dynamic
     create_ops_nn_opp_link_list ${opp_dynamic_path} ${ops_dynamic_path}
 
-    opp_ascendc_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc
-    ops_ascendc_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/impl/ascendc
+    opp_ascendc_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl/ascendc
+    ops_ascendc_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/impl/ascendc
     create_ops_nn_opp_link_list ${opp_ascendc_path} ${ops_ascendc_path}
 
-    opp_kernel_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/ascend910b
-    ops_kernel_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/kernel
+    opp_kernel_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/ascend910b
+    ops_kernel_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/kernel
     create_ops_nn_opp_link ${opp_kernel_path} "ops_nn" ${ops_kernel_path} "ascend910b"
     create_ops_nn_opp_link_list ${opp_kernel_path} "${ops_kernel_path}/ascend910b"
 
-    opp_config_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
-    ops_config_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/kernel/config
+    opp_config_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
+    ops_config_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config
     create_ops_nn_opp_link ${opp_config_path} "ops_nn" ${ops_config_path} "ascend910b"
     create_ops_nn_opp_link_list ${opp_config_path} "${ops_config_path}/ascend910b"
 
-    opp_host_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
-    ops_host_path=$install_path/latest/ops_nn/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
+    opp_host_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
+    ops_host_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
     create_ops_nn_opp_link ${opp_host_path} "libophost_nn.so" ${ops_host_path} "libophost_nn.so"
     
-    opp_graph_inc_path=$install_path/latest/opp/built-in/op_graph/inc
-    ops_graph_inc_path=$install_path/latest/ops_nn/built-in/op_graph/inc
+    opp_graph_inc_path=${opp_dst_dir}/built-in/op_graph/inc
+    ops_graph_inc_path=${ops_nn_dst_dir}/built-in/op_graph/inc
     create_ops_nn_opp_link ${opp_graph_inc_path} "nn_ops.h" ${ops_graph_inc_path} "nn_ops.h"
 
-    opp_api_inc_path=$install_path/latest/x86_64-linux/include/aclnnop
-    ops_api_inc_path=$curpath/../built-in/op_api/include/aclnnop
-    install_ops_nn_opp_file ${opp_api_inc_path} "*" ${ops_api_inc_path}
+    latest_api_inc_path=${arch_dst_dir}/include/aclnnop
+    opp_api_inc_path=${opp_dst_dir}/include/aclnnop
+    opp_api_level2_inc_path=${opp_dst_dir}/include/aclnnop/level2
+    ops_api_inc_path=${ops_nn_dst_dir}/built-in/op_api/include/aclnnop
+    create_ops_nn_opp_link_list ${latest_api_inc_path} ${ops_api_inc_path}
+    create_ops_nn_opp_link_list ${opp_api_inc_path} ${ops_api_inc_path}
+    create_ops_nn_opp_link_list ${opp_api_level2_inc_path} ${ops_api_inc_path}
 
-    opp_api_lib_path=$install_path/latest/x86_64-linux/lib64
-    ops_api_lib_path=$curpath/../built-in/op_api/lib64/x86_64
-    install_ops_nn_opp_file ${opp_api_lib_path} "libopapi_nn.so" ${ops_api_lib_path}
-    
-
+    latest_api_lib_path=${arch_dst_dir}/lib64
+    opp_api_lib_path=${opp_dst_dir}/lib64
+    ops_api_lib_path=${ops_nn_dst_dir}/built-in/op_api/lib64/${architecture}
+    create_ops_nn_opp_link_list ${opp_api_lib_path} ${ops_api_lib_path}
+    create_ops_nn_opp_link_list ${latest_api_lib_path} ${ops_api_lib_path}
+    chmod "${opp_original_perms}" "$opp_dst_dir"
+    chmod "${arch_original_perms}" "$arch_dst_dir"
     logandprint "[INFO]:Create latest ops_nn successfully."
 fi

@@ -18,7 +18,14 @@ foreach(OP_RTKB_CATEGORY ${OP_CATEGORY_LIST})
     endif()
 endforeach()
 
-install(FILES ${RTKB_FILE_ALL}
-    DESTINATION ${OPS_RTKB_DIR}/ascend910b/unified_bank
-    OPTIONAL   
-) 
+foreach(RTKB_DATA_FILE ${RTKB_FILE_ALL})
+    string(FIND "${RTKB_DATA_FILE}" "/" last_slash_pos REVERSE)
+    string(SUBSTRING "${RTKB_DATA_FILE}" ${last_slash_pos} -1 RTKB_DATA_FILE_NAME)
+    string(FIND "${RTKB_DATA_FILE_NAME}" "_" first_underscore_pos)
+    string(SUBSTRING "${RTKB_DATA_FILE_NAME}" 0 ${first_underscore_pos} fileSocPath)
+
+    install(FILES ${RTKB_DATA_FILE}
+        DESTINATION ${OPS_RTKB_DIR}${fileSocPath}/unified_bank
+        OPTIONAL
+    )
+endforeach()
