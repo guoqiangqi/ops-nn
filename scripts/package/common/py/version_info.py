@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -291,25 +291,10 @@ class CompatibleElement(NamedTuple):
         return cls(items=items)
 
 
-def read_version_conf(top_dir: str, version: str) -> str:
-    full_path = os.path.join(top_dir, version)
-    if os.path.isfile(full_path):
-        with open(full_path, 'r') as file:
-            return file.readlines()[0].strip()
-    CommLog.cilog_error("the version(%s) option is incorrectly configured !", version)
-    sys.exit(-1)
-
-
 def is_version_number(version: str) -> bool:
     """字符串是否为版本号。"""
     has_slash = '/' in version
     return not has_slash and len(version.split(".")) >= 3
-
-
-def parse_version_conf(top_source_dir: str, version: str) -> str:
-    if is_version_number(version):
-        return version
-    return read_version_conf(top_source_dir, version)
 
 
 class VersionXml(NamedTuple):
@@ -322,33 +307,6 @@ class VersionXml(NamedTuple):
     def match(cls, filepath: Union[Path, str]) -> bool:
         """文件路径是否匹配版本信息文件。"""
         return str(filepath).endswith('.xml')
-
-    @classmethod
-    def parse(cls, filepath: Path, top_dir: str):
-        """解析版本号定义文件。"""
-        tree = ET.parse(filepath)
-        root_ele = tree.getroot()
-        # 支持version.xml中version属性配置文件路径
-        release_version = parse_version_conf(top_dir, root_ele.attrib['version'])
-        cur_ver = ".".join(release_version.split(".")[:2])
-        version_dir = root_ele.get('version_dir')
-        if version_dir is not None:
-            version_dir = version_dir.replace("$(CUR_VER)", cur_ver)
-
-        packages = {}
-        for package_ele in root_ele.findall("./package"):
-            pkg_name = package_ele.attrib['name']
-            if pkg_name in packages:
-                raise DuplicatedPkgConfig(pkg_name)
-
-            compatible_ele = package_ele.find("./compatible")
-            if compatible_ele is None:
-                compatible = CompatibleElement(items=[])
-            else:
-                compatible = CompatibleElement.parse(compatible_ele, cur_ver)
-            packages[pkg_name] = compatible
-
-        return cls(release_version, version_dir, packages)
 
     @classmethod
     def parse_version(cls, version_str: str):

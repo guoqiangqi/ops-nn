@@ -48,7 +48,7 @@ execute_process(
 )
 message(STATUS "package.py result: ${code}")
 if (NOT code EQUAL 0)
-    message(FATAL_ERROR "Filelist generation failed: ${error}")
+    message(FATAL_ERROR "Filelist generation failed: ${result}")
 else ()
     message(STATUS "Filelist generated successfully: ${result}")
 
@@ -56,21 +56,13 @@ else ()
         message(FATAL_ERROR "Output file not created: ${CSV_OUTPUT}")
     endif ()
 endif ()
-
-set(VERSION_OUT_PUT
-    ${CPACK_CMAKE_BINARY_DIR}/version.info
-)
 set(SCENE_OUT_PUT
     ${CPACK_CMAKE_BINARY_DIR}/scene.info
 )
 set(NN_VERSION_OUT_PUT
     ${CPACK_CMAKE_BINARY_DIR}/ops_nn_version.h
 )
-configure_file(
-    ${VERSION_OUT_PUT}
-    ${STAGING_DIR}/
-    COPYONLY
-)
+
 configure_file(
     ${SCENE_OUT_PUT}
     ${STAGING_DIR}/ops_nn/

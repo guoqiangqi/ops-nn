@@ -531,10 +531,6 @@ if [ -f "${install_version_dir}/${ops_nn_platform_dir}" ]; then
     installed directory (${install_version_dir}) failed."
 fi
 
-logandprint "[INFO]: Copying version.info"
-cp -f "${_VERSION_INFO_FILE}" "$install_version_dir""/${ops_nn_platform_dir}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Copy version.info file failed."
-
 logandprint "[INFO]: Update the ops_nn install info."
 
 # change installed folder's permission except aicpu

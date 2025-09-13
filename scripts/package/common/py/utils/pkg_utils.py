@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -28,8 +28,6 @@ BLOCK_CONFIG_PATH = 'package/module'
 SUCCESS = 0
 FAIL = -1
 
-
-ErrMsgs = List[str]
 
 A = TypeVar('A')
 
@@ -143,12 +141,6 @@ def pairwise(iterable):
     return zip(a, b)
 
 
-def each_file_line(filepath: str) -> Iterator[str]:
-    """文件每一行。"""
-    with open(filepath, encoding='utf-8') as file:
-        yield from file
-
-
 def path_join(base: Optional, *others: str) -> Optional:
     """路径联合。"""
     if base is None:
@@ -184,7 +176,3 @@ def config_feature_to_string(features: Set[str]) -> str:
     if not features:
         return 'all'
     return ';'.join(sorted(features))
-
-
-# 移除每一行的首尾空白
-strip_lines = partial(map, methodcaller('strip'))

@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -32,14 +32,14 @@ from .utils import pkg_utils
 from .filelist import FileItem, FileList, fill_is_common_path
 from .utils.pkg_utils import (
     ContainAsteriskError, FAIL, BLOCK_CONFIG_PATH,
-    BlockConfigError, EnvNotSupported, ErrMsgs, IllegalVersionDir, PackageError,
-    ParseOsArchError, each_file_line, config_feature_to_set,
-    flatten, star_pipe, merge_dict, strip_lines, yield_if
+    BlockConfigError, EnvNotSupported, IllegalVersionDir, PackageError,
+    ParseOsArchError, config_feature_to_set,
+    flatten, star_pipe, merge_dict, yield_if
 )
 from .utils.funcbase import constant, dispatch, invoke, pipe, star_apply
 from .utils.comm_log import CommLog
 from .version_info import (
-    VersionInfo, VersionXml, get_version_dir, is_multi_version, parse_version_conf
+    VersionInfo, VersionXml, VersionFormatNotMatch, is_multi_version
 )
 
 # 环境变量字典
@@ -188,10 +188,6 @@ class XmlConfig(NamedTuple):
     def generate_infos(self) -> List[GenerateInfo]:
         return self._collect_list('generate_infos')
 
-    @property
-    def block_name(self):
-        return self.default_config.get('name', '')
-
 
 # 默认包属性
 DEFAULT_PACKAGE_ATTR = {
@@ -281,16 +277,6 @@ def parse_version(version: str, top_dir: str) -> Tuple[str, Optional[VersionXml]
     if ret:
         return version_xml.get_release_version(), version_xml
     return parse_version_conf(top_dir, version), None
-
-
-def parse_version_by_package_info_and_option(parse_option: ParseOption,
-                                             package_attr: PackageAttr,
-                                             top_dir: str) -> Tuple[str, Optional[VersionXml]]:
-    """解析版本号。"""
-    if parse_option.pkg_version:
-        return parse_version(parse_option.pkg_version, top_dir)
-
-    return parse_version(package_attr.get('version'), top_dir)
 
 
 def render_cann_version(a_ver: int,
@@ -469,84 +455,6 @@ def parse_env_dict(os_arch: str,
     return env_dict
 
 
-# 跳过空行
-skip_empty_lines = partial(filter, bool)
-
-# 跳过注释行
-skip_comment_lines = partial(filterfalse, methodcaller('startswith', '#'))
-
-# 跳过空行和注释行
-skip_empty_and_comment_lines = pipe(
-    skip_empty_lines,
-    skip_comment_lines,
-)
-
-
-def load_itf_version_conf(itf_conf: str,
-                          replace_env_func: Callable[[str], str]) -> List[str]:
-    """加载接口版本配置。"""
-    load_func = pipe(
-        each_file_line,
-        strip_lines,
-        skip_empty_and_comment_lines,
-        partial(map, replace_env_func),
-        list,
-    )
-    return load_func(itf_conf)
-
-
-def parse_itf_version_paths(version_info_ele: Optional[ET.Element]
-                            ) -> Tuple[ErrMsgs, List[str]]:
-    """解析接口版本路径列表。"""
-
-    def has_itf_version(ele: ET.Element) -> bool:
-        return bool(ele.attrib.get('itf_version'))
-
-    if version_info_ele is None:
-        return [], []
-
-    interface_elements = version_info_ele.findall('./interface')
-
-    err_msgs = [
-        'interface element does\'t have itf_version attribute!'
-        for ele in interface_elements if not has_itf_version(ele)
-    ]
-
-    itf_version_paths = [
-        ele.attrib['itf_version']
-        for ele in interface_elements if has_itf_version(ele)
-    ]
-
-    return err_msgs, itf_version_paths
-
-
-def parse_itf_versions(version_info_ele: Optional[ET.Element],
-                       top_dir: str,
-                       replace_env_func: Callable[[str], str]) -> Tuple[ErrMsgs, List[str]]:
-    """解析itf_versions。"""
-
-    def itf_conf_exists(path: str) -> bool:
-        return os.path.isfile(os.path.join(top_dir, path))
-
-    err_msgs, itf_version_paths = parse_itf_version_paths(version_info_ele)
-    if err_msgs:
-        return err_msgs, []
-
-    err_msgs = [
-        f'{path} does\'t exist!'
-        for path in itf_version_paths if not itf_conf_exists(path)
-    ]
-    if err_msgs:
-        return err_msgs, []
-
-    itf_versions = flatten([
-        load_itf_version_conf(os.path.join(top_dir, path), replace_env_func)
-        for path in itf_version_paths
-    ])
-
-    return err_msgs, itf_versions
-
-
 def get_timestamp(args: Namespace) -> Optional[str]:
     """获取触发时间戳。"""
     if 'tag' not in args:
@@ -562,37 +470,6 @@ def get_timestamp(args: Namespace) -> Optional[str]:
     else:
         timestamp = None
     return timestamp
-
-
-def parse_version_info_by_root(root_ele: ET.Element,
-                               env_dict: EnvDict,
-                               version: str,
-                               version_xml: Optional[VersionXml],
-                               timestamp: str,
-                               ) -> Tuple[ErrMsgs, VersionInfo]:
-    """解析version_info元素。"""
-    version_info_ele = root_ele.find('version_info')
-    if version_info_ele is None:
-        err_msgs, itf_versions = [], []
-        attr_info = {}
-    else:
-        evaluate_info_func = partial(
-            evaluate_info, loaded_block=make_loaded_block_element(root_ele), env_dict=env_dict
-        )
-        err_msgs, itf_versions = parse_itf_versions(
-            version_info_ele, pkg_utils.TOP_SOURCE_DIR, partial(replace_env, env_dict)
-        )
-        attr_info = evaluate_info_func(version_info_ele.attrib)
-    version_info = VersionInfo(
-        True,
-        attr_info,
-        itf_versions,
-        version,
-        version_xml,
-        timestamp
-    )
-
-    return err_msgs, version_info
 
 
 def extract_element_attrib(ele: ET.Element) -> Dict:
@@ -1052,7 +929,6 @@ def parse_block_config(loaded_block: LoadedBlockElement,
         )
     )
 
-
     generate_infos = parse_generate_infos_by_loaded_block(
         loaded_block, default_config, parse_env.env_dict
     )
@@ -1173,6 +1049,20 @@ def parse_blocks(root_ele: ET.Element,
     ]
 
 
+def read_version_info() -> Tuple[str, str]:
+    version_path = os.path.join(pkg_utils.TOP_SOURCE_DIR, "package/version.info")
+    with open(version_path, 'r') as file:
+        line1 = file.readline().strip()
+        line2 = file.readline().strip()
+    version = line1.split("=")[1]
+    version_dir = line2.split("=")[1]
+    m = re.match(r'[.a-zA-Z0-9]+$', version)
+    if not m:
+        raise VersionFormatNotMatch()
+    
+    return version, version_dir
+
+
 def parse_xml_config(filepath: str,
                      delivery_dir: str,
                      parse_option: ParseOption,
@@ -1188,10 +1078,9 @@ def parse_xml_config(filepath: str,
     default_config = xml_root.attrib.copy()
 
     package_attr = parse_package_attr(xml_root, args)
-    version, version_xml = parse_version_by_package_info_and_option(
-        parse_option, package_attr, pkg_utils.TOP_SOURCE_DIR
-    )
-    version_dir = get_version_dir(version_xml, args.disable_multi_version, args.version_dir)
+    version, version_dir = read_version_info()
+    if args.disable_multi_version:
+        version_dir = None
     timestamp = get_timestamp(args)
     try:
         env_dict = parse_env_dict(
@@ -1202,15 +1091,6 @@ def parse_xml_config(filepath: str,
             "os_arch %s is not correctly configured: %s!",
             parse_option.os_arch, filepath
         )
-        sys.exit(FAIL)
-
-    err_msgs, version_info = parse_version_info_by_root(
-        xml_root, env_dict, version, version_xml,
-        timestamp
-    )
-    if err_msgs:
-        for err_msg in err_msgs:
-            CommLog.cilog_error(err_msg)
         sys.exit(FAIL)
 
     parse_env = ParseEnv(
@@ -1229,6 +1109,6 @@ def parse_xml_config(filepath: str,
         fill_is_common_path_func = iter
 
     return XmlConfig(
-        default_config, package_attr, version_info, blocks, version, version_xml,
+        default_config, package_attr, None, blocks, version, None,
         PackerConfig(fill_is_common_path_func)
     )

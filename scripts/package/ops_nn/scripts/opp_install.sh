@@ -453,10 +453,6 @@ fi
 
 logandprint "[INFO]: upgradePercentage:50%"
 
-logandprint "[INFO]: Copying version.info"
-cp -f "${_VERSION_INFO_FILE}" "$version_install_dir""/${ops_nn_platform_dir}"
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Copy version.info file failed."
-
 # change log dir and file owner and rights
 chmod "${_LOG_PATH_PERM}" "${_LOG_PATH}" 2> /dev/null
 chmod "${_LOG_FILE_PERM}" "${_INSTALL_LOG_FILE}" 2> /dev/null

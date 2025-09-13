@@ -3,18 +3,16 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import os
 import shutil
 from argparse import Namespace
 from itertools import chain
-from pathlib import Path
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple, Union
 
 from .utils.comm_log import CommLog
@@ -27,6 +25,7 @@ class PackageName:
                  package_attr,
                  args: Namespace,
                  version: str):
+        self.product_name = package_attr.get('product_name')
         self.chip_name = args.chip_name or package_attr.get('chip_name')
         self.suffix = args.suffix or package_attr.get('suffix')
         self.func_name = get_func_name(args.func_name, package_attr)
@@ -49,6 +48,7 @@ class PackageName:
         return getattr(self, name)
 
     def getvalue(self) -> str:
+        product_name = self.get_attribute('product_name')
         chip_name = self.get_attribute('chip_name')
         func_name = self.get_attribute('func_name')
         version = self.get_attribute('version')
@@ -58,11 +58,10 @@ class PackageName:
         ext_name = self.get_attribute('ext_name')
         package_suffix = "debug" if self.package_suffix == "debug" else None
 
-        region1 = "-".join(filter(None, [chip_name, func_name]))
+        region1 = "-".join(filter(None, [product_name, chip_name, func_name]))
         region2 = ".".join(filter(None, [version]))
-        package_name = self.name_sep.join(filter(None, [
-            region1, region2, os_arch, chip_plat, deploy_type, package_suffix, ext_name,
-        ]))
+        region3 = "-".join(filter(None, [os_arch, chip_plat, deploy_type, package_suffix, ext_name]))
+        package_name = "_".join(filter(None, [region1, region2, region3]))
 
         return f"{package_name}.{self.suffix}"
 

@@ -3,24 +3,24 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import os
+import sys
+import argparse
+import traceback
+import csv
 from argparse import Namespace
 from collections import namedtuple
 from datetime import datetime, timezone
 from functools import partial
 from itertools import chain
 from typing import Dict, Iterator, List, Set, Tuple, TextIO
-import os
-import sys
-import argparse
-import traceback
-import csv
 
 from common.py.utils import pkg_utils
 from common.py.filelist import (
@@ -28,8 +28,7 @@ from common.py.filelist import (
     get_transform_nested_path_func,
 )
 from common.py.packer import (
-    PackageName, create_makeself_pkg_params_factory,
-    create_run_package_command
+    PackageName, create_makeself_pkg_params_factory, create_run_package_command
 )
 from common.py.pkg_parser import (
     ParseOption, XmlConfig, parse_xml_config, get_cann_version_info
@@ -41,7 +40,6 @@ from common.py.utils.pkg_utils import (
 )
 from common.py.utils.funcbase import invoke, pipe
 from common.py.utils.comm_log import CommLog
-from common.py.version_info import VersionInfo, VersionInfoFile, get_version_dir
 
 
 def get_comments(package_name: PackageName) -> str:
@@ -105,29 +103,6 @@ class PackageOption(PrivatePackageOption):
 
     def __new__(cls, *package_option_args, **kwargs):
         return super().__new__(cls, *package_option_args, **kwargs)
-
-
-def generate_version_info(version_info: VersionInfo,
-                          package_name: PackageName,
-                          package_option: PackageOption):
-    """生成版本信息。"""
-    if version_info.version_xml:
-        requires = version_info.version_xml.collect_requires(package_name.func_name)
-    else:
-        requires = []
-
-    itf_version_info = '\n'.join(version_info.itf_versions)
-    version_dir = get_version_dir(
-        version_info.version_xml, package_option.disable_multi_version, package_option.version_dir
-    )
-
-    version_info_file = VersionInfoFile(
-        version_info.version, itf_version_info, requires,
-        version_dir=version_dir, timestamp=version_info.timestamp
-    )
-    version_info_file.save(
-        os.path.join(TOP_DIR, "build", "version.info")
-    )
 
 
 def generate_info_content(target_conf, ext_name) -> List[str]:
@@ -256,36 +231,6 @@ def get_pkg_inner_softlink(target_config) -> List[str]:
     return softlink_str.split(';')
 
 
-def create_version_info_install_info(version_info_attrib: Dict, block: str) -> FileItem:
-    """创建version.info文件的安装信息。"""
-    module = 'NA'
-    operation = 'copy'
-    target_name = 'version.info'
-    relative_install_path = os.path.join(version_info_attrib.get('install_path', ''), target_name)
-    is_in_docker = 'TRUE'
-    install_type = 'all'
-
-    return create_file_item(
-        module,
-        operation,
-        target_name,
-        relative_install_path,
-        is_in_docker,
-        get_permission(version_info_attrib),
-        get_owner_group(version_info_attrib),
-        install_type,
-        get_softlink(version_info_attrib),
-        get_feature(version_info_attrib),
-        'N',
-        get_configurable(version_info_attrib),
-        get_hash_value(version_info_attrib),
-        block,
-        get_pkg_inner_softlink(version_info_attrib),
-        get_chip(version_info_attrib),
-        False,
-    )
-
-
 def parse_install_info(infos: List,
                        operate_type,
                        filter_key) -> Iterator[FileItem]:
@@ -354,9 +299,6 @@ def execute_repack_process(xml_config: XmlConfig,
     for item in xml_config.generate_infos:
         if generate_customized_file(item, package_option.ext_name):
             return FAIL
-
-    if xml_config.package_attr.get('gen_version_info'):
-        generate_version_info(xml_config.version_info, package_name, package_option)
 
     # 校验包中文件或目录大小
     if pkg_args.check_size == "True":
@@ -535,13 +477,6 @@ def gen_file_install_list(xml_config: XmlConfig,
     all_filelist = list(chain(collect_filelist, del_filelist))
     for file_item in all_filelist:
         file_install_list.append(file_item)
-
-    if xml_config.version_info.install_version_info:
-        file_install_list.append(
-            create_version_info_install_info(
-                xml_config.version_info.install_version_info_attrib, xml_config.block_name
-            )
-        )
 
     return file_install_list, []
 
