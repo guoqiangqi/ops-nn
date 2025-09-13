@@ -28,7 +28,8 @@
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
 #include <log/log.h>
-#include "common/op_host/op_tiling/tiling_templates_registry.h"
+#include "conv/common/op_host/op_tiling/tiling_templates_registry.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
 
 namespace {
@@ -79,7 +80,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
 
     dtypeByte_ = runInfo_.a_dtype_bytes;
     aDtype_ = runInfo_.a_dtype;
-    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+    coreNum_ = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
 
     TConv3DDwTiling &dwt = tilingData_.dwTiling;
     SetShapeTiling(dwt);

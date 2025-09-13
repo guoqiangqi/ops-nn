@@ -14,10 +14,11 @@
 #define protected public
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "platform/platform_infos_def.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
-#include "../../../../common/op_host/op_tiling/tbe_tiling_api.h"
+#include "../../../../common/op_host/op_tiling/platform_util.h"
 #include "register/op_impl_registry_base.h"
 
 using namespace std;
@@ -93,7 +94,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    optiling::Conv3DBackpropV2CompileInfo compile_info;
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)

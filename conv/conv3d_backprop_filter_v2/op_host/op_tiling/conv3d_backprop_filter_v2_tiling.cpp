@@ -44,7 +44,7 @@ static ge::graphStatus TilingParseForConv3DBackpropFilterV2(gert::TilingParseCon
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
 
-    auto compileInfoPtr = context->GetCompiledInfo<Conv3DBackpropV2CompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfo is null");
 
     // 此函数会将platformInfoPtr中的soc_version传递给compileInfoPtr，在tiling中尽量使用compileInfoPtr->soc_version来获取平台信息
@@ -58,7 +58,7 @@ static ge::graphStatus TilingParseForConv3DBackpropFilterV2(gert::TilingParseCon
 
 IMPL_OP_OPTILING(Conv3DBackpropFilterV2)
     .Tiling(Conv3DBackpropFilterV2TilingFunc)
-    .TilingParse<Conv3DBackpropV2CompileInfo>(TilingParseForConv3DBackpropFilterV2);
+    .TilingParse<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>(TilingParseForConv3DBackpropFilterV2);
 
 }  // namespace Conv
 }  // namespace NN

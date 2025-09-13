@@ -45,7 +45,7 @@ static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext 
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
-    auto compileInfoPtr = context->GetCompiledInfo<Conv3DBackpropV2CompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfo is null");
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();
@@ -56,7 +56,7 @@ static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext 
 
 IMPL_OP_OPTILING(Conv3DTransposeV2)
     .Tiling(Conv3DTransposeV2TilingFunc)
-    .TilingParse<Conv3DBackpropV2CompileInfo>(TilingParseForConv3DTransposeV2);
+    .TilingParse<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>(TilingParseForConv3DTransposeV2);
 
 }  // namespace Conv
 }  // namespace NN

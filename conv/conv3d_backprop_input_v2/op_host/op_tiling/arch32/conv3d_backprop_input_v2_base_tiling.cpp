@@ -30,7 +30,8 @@
 #include <log/log.h>
 #include "error_util.h"
 #include "tiling_base/tiling_key.h"
-#include "common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -235,9 +236,9 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetPlatformInfo()
 
 ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
             platform_ascendc::SocVersion::ASCEND910_95 ||
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
             platform_ascendc::SocVersion::ASCEND910_55) {
         return ge::GRAPH_SUCCESS;
     }
@@ -249,9 +250,9 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 
 bool Conv3DBackpropInputV2Tiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
             platform_ascendc::SocVersion::ASCEND910_95 ||
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
             platform_ascendc::SocVersion::ASCEND910_55) {
         return false;
     }
@@ -294,8 +295,8 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetWorkspaceSize()
         context_->GetOutputDesc(Y_INDEX) == nullptr,
         CUBE_INNER_ERR_REPORT(opName_, "failed to get y tensor desc from context"), return ge::GRAPH_FAILED);
     if (context_->GetOutputDesc(Y_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
-        size_t singleCoreUsrSpaceSize = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->l0c_size;
-        uint32_t coreNum = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+        size_t singleCoreUsrSpaceSize = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->l0c_size;
+        uint32_t coreNum = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
         size_t usrSpaceSize = coreNum * singleCoreUsrSpaceSize;
         workspaces[0] += usrSpaceSize;
         OP_LOGD(opName_, "output storage format is FORMAT_NCDHW, usrSpaceSize = %ld", usrSpaceSize);
@@ -923,7 +924,7 @@ void Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
                       std::to_string(runInfo_.pad_r) + "_" + std::to_string(runInfo_.dilation_d) + "_" +
                       std::to_string(runInfo_.dilation_h) + "_" + std::to_string(runInfo_.dilation_w);
 
-    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+    coreNum_ = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
 
     OP_TILING_CHECK(
         coreNum_ <= 0,

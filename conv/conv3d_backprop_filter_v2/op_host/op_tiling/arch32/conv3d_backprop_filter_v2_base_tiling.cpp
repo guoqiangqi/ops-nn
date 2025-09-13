@@ -28,7 +28,8 @@
 #include <platform/platform_infos_def.h>
 #include <graph/utils/type_utils.h>
 #include <log/log.h>
-#include "common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
 
 namespace {
@@ -93,7 +94,7 @@ int32_t CalcHo(int64_t k, int32_t wo, const std::string &op_type) {
 namespace optiling {
 bool Conv3DBackpropFilterV2Tiling::IsSocVersion91095()
 {
-    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion
+    return context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion
         == platform_ascendc::SocVersion::ASCEND910_95;
 }
 
@@ -134,7 +135,7 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::DoOpTiling()
     }
     aDtype_ = runInfo_.a_dtype;
     dtypeByte_ = runInfo_.a_dtype_bytes;
-    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+    coreNum_ = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
 
     OP_TILING_CHECK(context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW,
         CUBE_INNER_ERR_REPORT(opName_, "Group, FP32, deterministic computing scenarios and 5D format scenarios are mutually exclusive"),

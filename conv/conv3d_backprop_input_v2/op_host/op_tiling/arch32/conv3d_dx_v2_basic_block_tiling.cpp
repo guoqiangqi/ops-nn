@@ -29,8 +29,9 @@
 #include <log/log.h>
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
-#include "common/op_host/op_tiling/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/tiling_templates_registry.h"
+#include "conv/common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
 #include "tiling_base/tiling_key.h"
 
@@ -67,7 +68,7 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
     }
     blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
     dtypeByte_ = runInfo_.a_dtype_bytes;
-    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
+    coreNum_ = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
 
     OP_TILING_CHECK(
         coreNum_ <= 0,
@@ -88,9 +89,9 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2BasicBlockTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
             platform_ascendc::SocVersion::ASCEND910_95 ||
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
             platform_ascendc::SocVersion::ASCEND910_55) {
         return false;
     }

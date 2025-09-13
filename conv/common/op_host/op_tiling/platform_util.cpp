@@ -70,7 +70,7 @@ void PlatformUtil::GetAICoreIntrinsicDtype(fe::PlatFormInfos &platform_info, con
   }
 }
 
-void PlatformUtil::ParseRuntimePlatformInfo(optiling::Conv3DBackpropV2CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
+void PlatformUtil::ParseRuntimePlatformInfo(Conv3DBackpropV2CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
   std::string cube_freq_str;
   compileInfo.core_num = platform_info.GetCoreNum();
   platform_info.GetLocalMemSize(fe::LocalMemType::UB, compileInfo.ub_size);

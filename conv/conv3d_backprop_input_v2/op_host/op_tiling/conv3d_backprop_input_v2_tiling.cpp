@@ -26,9 +26,9 @@
 #include <numeric>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
-#include "common/op_host/op_tiling/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/platform_util.h"
-#include "common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/tiling_templates_registry.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/math_util.h"
 #include "error_util.h"
 
 namespace Ops {
@@ -40,7 +40,7 @@ REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2Tiling, 1
 static ge::graphStatus Conv3DBackpropInputV2TilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "Conv3DBackpropInputV2", "context is null");
-    auto compileInfoPtr = context->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    auto compileInfoPtr = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfo is null");
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
@@ -51,7 +51,7 @@ static ge::graphStatus TilingParseForConv3DBackpropInputV2(gert::TilingParseCont
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
-    auto compileInfoPtr = context->GetCompiledInfo<Conv3DBackpropV2CompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfo is null");
 
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
@@ -63,7 +63,7 @@ static ge::graphStatus TilingParseForConv3DBackpropInputV2(gert::TilingParseCont
 
 IMPL_OP_OPTILING(Conv3DBackpropInputV2)
     .Tiling(Conv3DBackpropInputV2TilingFunc)
-    .TilingParse<Conv3DBackpropV2CompileInfo>(TilingParseForConv3DBackpropInputV2);
+    .TilingParse<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>(TilingParseForConv3DBackpropInputV2);
 
 } // namespace Conv
 } // namespace NN

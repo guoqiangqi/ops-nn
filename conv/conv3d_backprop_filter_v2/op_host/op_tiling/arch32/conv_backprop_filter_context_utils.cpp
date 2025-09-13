@@ -20,7 +20,7 @@
 
 #include <log/log.h>
 #include <util/math_util.h>
-#include "common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv_backprop_filter_context_utils.h"
 
 namespace {
@@ -91,9 +91,9 @@ static bool GetNCDHWShape(const T &origin_shape, int64_t *ncdhw_shape, ge::Forma
     }
 }
 
-static inline bool CheckRange(int32_t val, int32_t lower, int32_t upper) 
+static inline bool CheckRange(int32_t val, int32_t lower, int32_t upper)
 {
-    return val >= lower && val <= upper; 
+    return val >= lower && val <= upper;
 }
 
 namespace {
@@ -176,7 +176,7 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     runInfoV2.dilation_d = normalized_dilations[NCDHW_D_INDEX];
     runInfoV2.dilation_h = normalized_dilations[NCDHW_H_INDEX];
     runInfoV2.dilation_w = normalized_dilations[NCDHW_W_INDEX];
-    
+
     // recal dilation, if kernel d/h/w is equal to 1, dilation d/h/w should be set to 1
     if (runInfoV2.kd == 1) {
         runInfoV2.dilation_d = 1;
@@ -266,16 +266,16 @@ bool SetFmapDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &ru
     runInfoV2.di = normalized_input_shape[NCDHW_D_INDEX];
     runInfoV2.hi = normalized_input_shape[NCDHW_H_INDEX];
     runInfoV2.wi = normalized_input_shape[NCDHW_W_INDEX];
-    OP_CHECK_IF(!CheckRange(runInfoV2.batch, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.batch, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "fmap_shape_batch is invalid, current is %d, fmap_shape_batch support range [%d, %d]",
         runInfoV2.batch, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.ci, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.ci, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "fmap_shape_c is invalid, current is %d, fmap_shape_c support range [%d, %d]", runInfoV2.ci, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.di, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.di, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "fmap_shape_d is invalid, current is %d, fmap_shape_d support range [%d, %d]", runInfoV2.di, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.hi, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.hi, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "fmap_shape_h is invalid, current is %d, fmap_shape_h support range [%d, %d]", runInfoV2.hi, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.wi, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.wi, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "fmap_shape_w is invalid, current is %d, fmap_shape_w support range [%d, %d]", runInfoV2.wi, SHAPE_LOWER, SHAPE_UPPER), false);
 
     runInfoV2.a_dtype = inputDesc->GetDataType();
@@ -315,16 +315,16 @@ bool SetGradOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunIn
     runInfoV2.ho = normalized_dedy_shape[NCDHW_H_INDEX];
     runInfoV2.wo = normalized_dedy_shape[NCDHW_W_INDEX];
 
-    OP_CHECK_IF(!CheckRange(runInfoV2.batch, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.batch, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "out_backprop_batch is invalid, current is %d, out_backprop_batch support range [%d, %d]",
         runInfoV2.batch, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.co, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.co, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "out_backprop_c is invalid, current is %d, out_backprop_c support range [%d, %d]", runInfoV2.co, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.dout, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.dout, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "out_backprop_d is invalid, current is %d, out_backprop_d support range [%d, %d]", runInfoV2.dout, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.ho, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.ho, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "out_backprop_h is invalid, current is %d, out_backprop_h support range [%d, %d]", runInfoV2.ho, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.wo, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.wo, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "out_backprop_w is invalid, current is %d, out_backprop_w support range [%d, %d]", runInfoV2.wo, SHAPE_LOWER, SHAPE_UPPER), false);
 
     runInfoV2.b_dtype = gradOutputDesc->GetDataType();
@@ -360,11 +360,11 @@ bool SetOutputDesc(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &
     runInfoV2.kh = normalized_output_shape[NCDHW_H_INDEX];
     runInfoV2.kw = normalized_output_shape[NCDHW_W_INDEX];
 
-    OP_CHECK_IF(!CheckRange(runInfoV2.kd, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.kd, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "output_shape_d is invalid, current is %d, output_shape_d support range [%d, %d]", runInfoV2.kd, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.kh, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.kh, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "output_shape_h is invalid, current is %d, output_shape_h support range [%d, %d]", runInfoV2.kh, SHAPE_LOWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.kw, SHAPE_LOWER, SHAPE_UPPER), 
+    OP_CHECK_IF(!CheckRange(runInfoV2.kw, SHAPE_LOWER, SHAPE_UPPER),
         OP_LOGE(op_name, "output_shape_w is invalid, current is %d, output_shape_w support range [%d, %d]", runInfoV2.kw, SHAPE_LOWER, SHAPE_UPPER), false);
 
     runInfoV2.c_dtype = outputDesc->GetDataType();
@@ -398,14 +398,14 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo &runInfoV2, const char *padding)
         runInfoV2.pad_l = pad_w / 2;  // 2 means pad_up is half size of pad_w
         runInfoV2.pad_r = pad_w - runInfoV2.pad_l;
     }
-} 
+}
 
 bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     // set strides
     SetStridesAttr(context, runInfoV2);
     // set dilation
-    SetDilationsAttr(context, runInfoV2);    
+    SetDilationsAttr(context, runInfoV2);
     // set pads
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     const auto attrs = context->GetAttrs();

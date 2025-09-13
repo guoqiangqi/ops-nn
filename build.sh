@@ -385,6 +385,13 @@ check_param() {
   fi
 }
 
+COLOR_RESET="\033[0m"
+COLOR_GREEN="\033[32m"
+print_success() {
+  local msg="$1"
+  echo -e "${COLOR_GREEN}[SUCCESS] ${msg}${COLOR_RESET}"
+}
+
 set_create_libs() {
   if [[ "$ENABLE_TEST" == "TRUE" ]]; then
     return
@@ -722,10 +729,11 @@ build_lib() {
   if [[ "$ENABLE_CONVERAGE" =~ "TRUE" ]]; then
     cmake --build . --target generate_ops_cpp_cov -- -j $THREAD_NUM
   fi
+  echo
   echo $dotted_line
-  echo "Build libs ${BUILD_LIBS[@]} success"
+  print_success "Build libs ${BUILD_LIBS[@]} success!"
   echo $dotted_line
-
+  echo
 }
 
 build_binary() {
@@ -760,10 +768,12 @@ build_binary() {
     cmake --build . --target gen_bin_info_config -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then exit 1; fi
   fi
-  echo "--------------- binary build end ---------------"
 
-  echo "Build binary success"
+  echo
   echo $dotted_line
+  print_success "Build binary success!"
+  echo $dotted_line
+  echo
 }
 
 build_package() {
