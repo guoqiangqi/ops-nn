@@ -6,6 +6,7 @@
 #include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "error_util.h"
+#include "log/log.h"
 
 const char* const DEFAULT_ATTR_VAL = "";
 
@@ -604,7 +605,7 @@ TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Fmap_N_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[0, 16, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output).c_str(), "[0, 16, 16, 16]");
 }
 
 TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Fmap_Cin_Zero)
@@ -669,7 +670,7 @@ TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Fmap_Hin_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 0, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output).c_str(), "[2, 16, 0, 16]");
 }
 
 TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Fmap_Win_Zero)
@@ -702,7 +703,7 @@ TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Fmap_Win_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 16, 16, 0]");
+    ASSERT_EQ(Ops::Base::ToString(*output).c_str(), "[2, 16, 16, 0]");
 }
 
 TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Weight_Cout_Zero)
@@ -735,7 +736,7 @@ TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Weight_Cout_Zero)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[2, 0, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output).c_str(), "[2, 0, 16, 16]");
 }
 
 TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Weight_Cin_Zero)
@@ -985,7 +986,7 @@ TEST_F(Conv2DV2RuntimeInferShape, Conv2dv2_Format_NCHW_Fmap_N_Zero_Hif8)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(ge::Shape2String(*output), "[0, 16, 16, 16]");
+    ASSERT_EQ(Ops::Base::ToString(*output).c_str(), "[0, 16, 16, 16]");
 }
 
 

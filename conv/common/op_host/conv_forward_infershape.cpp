@@ -19,12 +19,12 @@
  * \brief
  */
 #include "cube_util.h"
-#include "op_api/op_util.h"
 #include "util/shape_util.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
+#include "log/log.h"
 
 #define OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, ptr)                                               \
     if ((ptr) == nullptr) {                                                                          \
@@ -805,7 +805,7 @@ static bool SetConvYDim(InferShapeContext* context, ConvOpInfo& opInfo, const ge
         return false;
     }
 
-    OP_LOGD(context->GetNodeName(), "yShape: %s ", ops::Shape2String(*yShape).c_str());
+    OP_LOGD(context->GetNodeName(), "yShape: %s ", Ops::Base::ToString(*yShape).c_str());
     return true;
 }
 
