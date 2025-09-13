@@ -281,7 +281,9 @@ ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilin
     // set tiling key
     uint32_t tilingKey = static_cast<uint32_t>(this->ubTilingPolicy_);
     context_->SetTilingKey(tilingKey);
-
+    if (tilingKey == 1) {
+        tilingData->set_needCoreNum(this->aivNum_);
+    }
     tilingData->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData->GetDataSize());
 
