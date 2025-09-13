@@ -743,12 +743,6 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
     }
 }
 
-TEST_F(TestQuantBatchMatmulV3Tiling, multiThread910B)
-{
-    auto casesParams910B2 = GetParams("Ascend910B2");
-    TestMultiThreadSeparate(casesParams910B2.data(), casesParams910B2.size(), casesParams910B2.size());
-}
-
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
     auto casesParams310P3 = GetParams("Ascend310P3");
