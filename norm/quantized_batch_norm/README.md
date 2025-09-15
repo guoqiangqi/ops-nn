@@ -14,9 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：
-  
-  将输入Tensor做一个反量化的计算，再根据输入的weight、bias、epsilon做归一化，最后根据输出的outputScale以及outputZeroPoint做量化。
+- 算子功能：将输入Tensor做一个反量化的计算，再根据输入的weight、bias、epsilon做归一化，最后根据输出的outputScale以及outputZeroPoint做量化。
 - 计算公式：
   
   1.反量化计算：
@@ -142,5 +140,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnQuantizeBatchNorm](docs/aclnnQuantizeBatchNorm.md)接口方式调用QuantizeBatchNorm算子。 |
-<!--| 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/xxx_proto.h)构图方式调用QuantizeBatchNorm算子。-->         |
+| aclnn接口  | [test_aclnn_quantized_batch_norm](examples/test_aclnn_quantized_batch_norm.cpp) | 通过[aclnnQuantizeBatchNorm](docs/aclnnQuantizeBatchNorm.md)接口方式调用QuantizeBatchNorm算子。 |
+<!--| 图模式 | [test_geir_quantized_batch_norm](examples/test_geir_quantized_batch_norm.cpp)  | 通过[算子IR](op_graph/quantized_batch_norm_proto.h)构图方式调用QuantizeBatchNorm算子。-->         |

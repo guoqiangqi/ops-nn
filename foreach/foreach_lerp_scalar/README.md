@@ -47,14 +47,14 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第一个输入张量列表，对应公式中的`x1`。数据类型、数据格式与入参`x2`、出参`y`一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行线性插值计算的第一个输入张量列表，对应公式中的`x1`。数据类型、数据格式和shape与入参`x2`一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第二个输入张量列表，对应公式中的`x2`。数据类型、数据格式跟入参`x1`的数据类型、数据格式一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行线性插值计算的第二个输入张量列表，对应公式中的`x2`。数据类型、数据格式和shape跟入参`x1`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -68,7 +68,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行线性插值计算的输出张量列表，对应公式中的`y`。数据类型、数据格式跟入参`x1`的数据类型、数据格式一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行线性插值计算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shapesize大于等于入参`x1`的shapesize。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -85,5 +85,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnForeachLerpScalar](docs/aclnnForeachLerpScalar.md)接口方式调用ForeachLerpScalar算子。 |
-| 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/foreach_lerp_scalar_proto.h)构图方式调用ForeachLerpScalar算子。         |
+| aclnn接口  | [test_aclnn_foreach_lerp_scalar](examples/test_aclnn_foreach_lerp_scalar.cpp) | 通过[aclnnForeachLerpScalar](docs/aclnnForeachLerpScalar.md)接口方式调用ForeachLerpScalar算子。 |
+| 图模式 | [test_geir_foreach_lerp_scalar](examples/test_geir_foreach_lerp_scalar.cpp)  | 通过[算子IR](op_graph/foreach_lerp_scalar_proto.h)构图方式调用ForeachLerpScalar算子。         |

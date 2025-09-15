@@ -49,7 +49,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示取最大值运算的输入张量列表，对应公式中的`x1`。shape与出参`y`的shape一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示取最大值运算的输入张量列表，对应公式中的`x1`。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -63,7 +63,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型、数据格式和shape与入参`x`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shapesize大于等于入参`x`的shapesize。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -77,5 +77,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnForeachMaximumScalarList](docs/aclnnForeachMaximumScalarList.md)接口方式调用ForeachMaximumScalarList算子。 |
-| 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/foreach_maximum_scalar_list_proto.h)构图方式调用ForeachMaximumScalarList算子。         |
+| aclnn接口  | [test_aclnn_foreach_maximum_scalar_list](examples/test_aclnn_foreach_maximum_scalar_list.cpp) | 通过[aclnnForeachMaximumScalarList](docs/aclnnForeachMaximumScalarList.md)接口方式调用ForeachMaximumScalarList算子。 |
+| 图模式 | [test_geir_foreach_maximum_scalar_list](examples/test_geir_foreach_maximum_scalar_list.cpp)  | 通过[算子IR](op_graph/foreach_maximum_scalar_list_proto.h)构图方式调用ForeachMaximumScalarList算子。         |

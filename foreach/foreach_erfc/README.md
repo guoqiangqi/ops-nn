@@ -14,8 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：
-  返回一个和输入张量列表同样形状大小的新张量列表，按元素做误差函数运算（也称之为高斯误差函数，error function or Gaussian error function）。
+- 算子功能：返回一个和输入张量列表同样形状大小的新张量列表，按元素做误差函数运算（也称之为高斯误差函数，error function or Gaussian error function）。
 - 计算公式：
 
   $$
@@ -48,14 +47,14 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示进行误差函数运算的输入张量列表，对应公式中的`x`。shape与出参`y`的shape一致，该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行误差函数运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行误差函数运算的输出张量列表，对应公式中的`y`。数据类型、数据格式和shape与入参`x`的数据类型、数据格式和shape一致，该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行误差函数运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shapesize大于等于入参`x`的shapesize。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -69,5 +68,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnForeachErfc](docs/aclnnForeachErfc.md)接口方式调用ForeachErfc算子。 |
-| 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/foreach_erfc_proto.h)构图方式调用ForeachErfc算子。         |
+| aclnn接口  | [test_aclnn_foreach_erfc](examples/test_aclnn_foreach_erfc.cpp) | 通过[aclnnForeachErfc](docs/aclnnForeachErfc.md)接口方式调用ForeachErfc算子。 |
+| 图模式 | [test_geir_foreach_erfc](examples/test_geir_foreach_erfc.cpp)  | 通过[算子IR](op_graph/foreach_erfc_proto.h)构图方式调用ForeachErfc算子。         |
