@@ -86,7 +86,7 @@
   161002 (ACLNN_ERR_PARAM_INVALID)：
     - 传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的shape维度不符合要求。
     - 传入x、weight、antiquantScale、antiquantOffsetOptional、quantScaleOptional、quantOffsetOptional、biasOptional、y的数据类型不在支持的范围之内。
-    - x、weight的reduce维度(k)不相等。
+    - x、weight的Reduce维度(k)不相等。
     - antiquantOffsetOptional存在输入时，shape与antiquantScale不相同。
     - quantOffsetOptional存在输入时，shape与quantScale不相同。
     - biasOptional的shape不符合要求。
