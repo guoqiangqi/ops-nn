@@ -716,5 +716,9 @@ static ge::graphStatus TilingPrepare4AvgPool3D(gert::TilingParseContext* context
 IMPL_OP_OPTILING(AvgPool3D)
     .Tiling(Tiling4AvgPool3D)
     .TilingParse<Conv3DCompileInfo>(TilingPrepare4AvgPool3D);
+
+IMPL_OP_OPTILING(AvgPool3DV2)
+.Tiling(Tiling4AvgPool3D)
+.TilingParse<Conv3DCompileInfo>(TilingPrepare4AvgPool3D);
 } // namespace avg_pool3_d
 } // namespace optiling
