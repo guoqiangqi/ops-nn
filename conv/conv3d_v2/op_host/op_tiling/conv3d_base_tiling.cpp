@@ -452,7 +452,7 @@ ge::graphStatus Conv3dBaseTiling::CheckScaleShape()
     auto weightShape = weightShapePtr->GetOriginShape();
     if (scaleShapePtr->GetStorageShape().GetDim(0) != weightShape.GetDim(originalFormat_.FORMAT_WEIGHT_N_INDEX)) {
         OP_LOGE(context_->GetNodeName(),
-                "Conv3D AscendC: input illegal scale shape: %ld, which must euqal to Cout: %ld.",
+                "Conv3D AscendC: input illegal scale shape: %ld, which must equal to Cout: %ld.",
                 scaleShapePtr->GetStorageShape().GetDim(0), weightShape.GetDim(originalFormat_.FORMAT_WEIGHT_N_INDEX));
         return ge::GRAPH_FAILED;
     }
@@ -477,7 +477,7 @@ ge::graphStatus Conv3dBaseTiling::CheckBiasShape()
     auto weightShape = weightShapePtr->GetOriginShape();
     if (biasShapePtr->GetStorageShape().GetDim(0) != weightShape.GetDim(originalFormat_.FORMAT_WEIGHT_N_INDEX)) {
         OP_LOGE(context_->GetNodeName(),
-                "Conv3D AscendC: input illegal bias shape: %ld, which must euqal to Cout: %ld.",
+                "Conv3D AscendC: input illegal bias shape: %ld, which must equal to Cout: %ld.",
                 biasShapePtr->GetStorageShape().GetDim(0), weightShape.GetDim(originalFormat_.FORMAT_WEIGHT_N_INDEX));
         return ge::GRAPH_FAILED;
     }

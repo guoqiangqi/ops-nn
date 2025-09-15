@@ -338,7 +338,7 @@ static bool GetConvFilterShape(const InferShapeContext* context, ge::Format filt
     return true;
 }
 
-static bool CheckConvBiasUnknowRank(const InferShapeContext* context, const gert::Shape* biasShape, ConvOpInfo &opInfo)
+static bool CheckConvBiasUnknownRank(const InferShapeContext* context, const gert::Shape* biasShape, ConvOpInfo &opInfo)
 {
     opInfo.unknownRankBias = IsUnknownRank(biasShape);
     OP_LOGD(context->GetNodeName(), "Conv UnknownRank Bias: %d. ", opInfo.unknownRankBias);
@@ -400,7 +400,7 @@ static bool CheckConvBias(InferShapeContext* context, ConvOpInfo &opInfo)
         OP_LOGD(context->GetNodeName(), "No bias.");
         return true;
     }
-    if (CheckConvBiasUnknowRank(context, biasShape, opInfo)) {
+    if (CheckConvBiasUnknownRank(context, biasShape, opInfo)) {
         return true;
     }
     if (!CheckConvBiasDimLegal(context, biasShape, opInfo)) {
@@ -638,14 +638,14 @@ static bool GetConvPads(const T* context, ConvOpInfo& opInfo)
         opInfo.padr = padsListData[idx++];
     }
 
-    OP_LOGD(context->GetNodeName(), "pads before padmode update, which is [%ld, %ld, %ld, %ld, %ld, %ld]. ",
+    OP_LOGD(context->GetNodeName(), "pads before pad_mode update, which is [%ld, %ld, %ld, %ld, %ld, %ld]. ",
         opInfo.padh, opInfo.padt, opInfo.padu, opInfo.padd, opInfo.padl, opInfo.padr);
 
     if (!GetPadModeAndUpdatePad(context, opInfo)) {
         return false;
     }
 
-    OP_LOGD(context->GetNodeName(), "pads after padmode update, which is [%ld, %ld, %ld, %ld, %ld, %ld]. ",
+    OP_LOGD(context->GetNodeName(), "pads after pad_mode update, which is [%ld, %ld, %ld, %ld, %ld, %ld]. ",
         opInfo.padh, opInfo.padt, opInfo.padu, opInfo.padd, opInfo.padl, opInfo.padr);
 
     return CheckPositivePads(context->GetNodeName(), opInfo);
