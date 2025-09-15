@@ -60,7 +60,7 @@
                                    9. padding的数值中存在小于0或者大于kernelSize/2的值。
                                    10. dilation的数值不等于1。
                                    11. 平台不支持
-                                   12. depth * height * width > max int32，超出了indices的表达范围。
+                                   12. depth * height * width > max INT32，超出了indices的表达范围。
   ```
 
 ## aclnnMaxPool3dWithArgmaxBackward
@@ -84,8 +84,8 @@
   * DOUBLE：指令不支持DOUBLE。
   * 是否支持空tensor：不支持空进空出。
 - **边界值场景说明**
-  * 当输入是inf时，输出为inf。
-  * 当输入是nan时，输出为nan。
+  * 当输入是INF时，输出为INF。
+  * 当输入是NAN时，输出为NAN。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。

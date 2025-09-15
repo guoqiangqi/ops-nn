@@ -18,7 +18,7 @@
 
 - 计算公式：
   - 对输入logits按最后一轴进行升序排序，得到对应的排序结果sortedValue和sortedIndices。
-  $$sortedValue, sortedIndices = sort(logits, dim=-1, descend=false, stable=true)$$
+  $$sortedValue, sortedIndices = sort(logits, dim=-1, descending=false, stable=true)$$
   - 计算保留的阈值（第k大的值）。
   $$topKValue[b][v] = sortedValue[b][sortedValue.size(1) - k[b]]$$
   - 生成top-k需要过滤的mask。

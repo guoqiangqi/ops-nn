@@ -50,7 +50,7 @@
                                       3. gradOutput和self数据格式不一致。
                                       4. gradOutput和self维度不一致。
                                       5. gradOutput或self的维度不等于3或4。
-                                      6. gradOutput或self为空tensor。
+                                      6. gradOutput或self为空Tensor。
                                       7. gradOutput的shape不满足单向广播self的shape(仅支持HW维度，NC维度需要保持一致)
 ```
 
