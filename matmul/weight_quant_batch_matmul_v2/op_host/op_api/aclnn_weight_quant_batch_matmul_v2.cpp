@@ -22,6 +22,7 @@
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
 
+#include <limits>
 #include "graph/types.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
@@ -554,6 +555,17 @@ static bool CheckXWeight(const aclTensor* x, const aclTensor* weight, bool trans
     return true;
 }
 
+bool CheckMultiplyOverflow(int64_t a, int64_t b)
+{
+    if (a == 0 || b == 0) {
+        return false;
+    }
+    if (a > 0 && b > 0) {
+        return a > std::numeric_limits<int64_t>::max() / b;
+    }
+    return false;
+}
+
 static bool CheckXWeightY(const aclTensor* x, const aclTensor* weight, const aclTensor* y, int antiquantGroupSize)
 {
     size_t kDimX = x->GetViewShape().GetDimNum() - 1;
@@ -565,6 +577,10 @@ static bool CheckXWeightY(const aclTensor* x, const aclTensor* weight, const acl
     int64_t nY = y->GetViewShape().GetDim(nDimY);
 
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && antiquantGroupSize > 0) {
+        OP_CHECK(
+            !CheckMultiplyOverflow(mX, kX),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "m * k (%ld * %ld) is overflow of int64.", mX, kX),
+        return false);
         if (mX * kX > MAX_MK_VALUE) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "m*k shouldn't be larger than %ld, actual m is %ld, k is %ld.", MAX_MK_VALUE,
