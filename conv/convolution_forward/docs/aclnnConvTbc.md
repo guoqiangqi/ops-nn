@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：实现输入输出维度为 **T**(时间或空间维度)、**B**(批次)、**C**(通道)的一维卷积。
+- 算子功能：实现输入输出维度为 **T**（时间或空间维度）、**B**（批次）、**C**（通道）的一维卷积。
 - 计算公式：
   假定输入（input）的 shape 是($H_{\text{in}},N,C_{\text{in}}$)，输出（output）的 shape 是($H_{\text{out}},N,C_{\text{out}}$)，那输出将被表示为：
 
@@ -100,10 +100,10 @@ aclnnStatus aclnnConvTbc(
     - `cubeMathType` 为 3(USE_HF32) 时暂不支持。
 
   - 昇腾 910_95 AI 处理器：
-    - `self`、`weight` 支持 N、C 维度大于等于 0，支持 L 维度大于等于 0（等于 0 的场景仅在 `output` 推导的 L 维度也等于 0 时支持）。
+    - `self`、`weight` 支持 N、C 维度大于等于 0，支持 L 维度大于等于 0（等于 0 的场景仅在 `out` 推导的 L 维度也等于 0 时支持）。
     - 当 `self` 数据类型为 HIFLOAT8 时，`bias` 数据类型最终会转成 FLOAT 参与计算。
-    - `weight` 支持 N 维度大于等于 0（等于 0 的场景仅在 `bias` 的 N 维度和 `output` 的 C 维度也等于 0 时支持），C 维度大小的支持情况与 `self` 的 C 维度一致，L 维度的大小应该在 [1,255] 的范围内。
-    - `out` 支撑 N 维度大于等于 0，支持 C 维度大于等于 0（等于 0 的场景仅在 `weight` 的 N 维度等于 0 时支持），支持 L 维度大于等于 0（等于 0 的场景仅在 `self` 的 L 维度等于 0 时支持）。
+    - `weight` 支持 N 维度大于等于 0（等于 0 的场景仅在 `bias` 的 N 维度和 `out` 的 C 维度也等于 0 时支持），C 维度大小的支持情况与 `self` 的 C 维度一致，L 维度的大小应该在 [1,255] 的范围内。
+    - `out` 支持 N 维度大于等于 0，支持 C 维度大于等于 0（等于 0 的场景仅在 `weight` 的 N 维度等于 0 时支持），支持 L 维度大于等于 0（等于 0 的场景仅在 `self` 的 L 维度等于 0 时支持）。
     - `cubeMathType` 为 0(KEEP_DTYPE) 时无限制。
     - `cubeMathType` 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
     - `cubeMathType` 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
@@ -130,8 +130,8 @@ aclnnStatus aclnnConvTbc(
   <td align="left">self、weight、bias、output 的数据类型和格式不在支持的范围内。</td>
   </tr>
   <tr><td align="left">self、weight、output 数据类型不一致。</td></tr>
-  <tr><td align="left">output 的 shape 不满足 infershape 结果。</td></tr>
-  <tr><td align="left">output 的 shape 中存在小于 0 的情况。</td></tr>
+  <tr><td align="left">out 的 shape 不满足 infershape 结果。</td></tr>
+  <tr><td align="left">out 的 shape 中存在小于 0 的情况。</td></tr>
   <tr><td align="left">self 的 dim 不为 3。</td></tr>
   <tr><td align="left">weight 的 dim 不为 3。</td></tr>
   <tr><td align="left">bias 的 dim 不为 1。</td></tr>

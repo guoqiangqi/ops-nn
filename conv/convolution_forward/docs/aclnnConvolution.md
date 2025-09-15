@@ -150,7 +150,7 @@ aclnnStatus aclnnConvolution(
   <td align="left">input、weight、bias、output数据类型和数据格式不在支持的范围之内。</td>
   </tr>
   <tr><td align="left">stride、padding、dilation、outputPadding输入shape不对。</td></tr>
-  <tr><td align="left">input和output数据类型不一致；transpose=false时，支持input和output数据类型不一致，不会触发该类型报错。</td></tr>
+  <tr><td align="left">input和output数据类型不一致；transposed=false时，支持input和output数据类型不一致，不会触发该类型报错。</td></tr>
   <tr><td align="left">groups为0情况下不满足要求；或者大于0的情况下，weight和input通道数不满足要求。</td></tr>
   <tr><td align="left">output的shape不满足infershape结果。</td></tr>
   <tr><td align="left">outputPadding值不满足要求。</td></tr>

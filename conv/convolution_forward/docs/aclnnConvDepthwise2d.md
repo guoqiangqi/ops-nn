@@ -134,8 +134,8 @@ aclnnStatus aclnnConvDepthwise2d(
   <tr><td align="left">`self`，`weight`，`out` 数据类型不一致。</td></tr>
   <tr><td align="left">stride, padding, dilation 输入 shape 不对。</td></tr>
   <tr><td align="left">`weight` 和 `self` 通道数不满足要求。</td></tr>
-  <tr><td align="left">`out` 的 shape 不满足 infershape 结果。</td></tr>
-  <tr><td align="left">`self`, `weight`，`bias`，`output` 为不支持的空 tensor 输入或输出。</td></tr>
+  <tr><td align="left">`out` 的 shape 不满足 infer_shape 结果。</td></tr>
+  <tr><td align="left">`self`, `weight`，`bias`，`out` 为不支持的空 tensor 输入或输出。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
   <td align="left">561103</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <tr>
   <td align="left">ACLNN_ERR_RUNTIME_ERROR</td>
   <td align="left">361001</td>
-  <td align="left">API 调用 npu runtime 的接口异常，如 SocVersion 不支持。</td>
+  <td align="left">API 调用 npu runtime 的接口异常，如 soc_version 不支持。</td>
   </tr>
   </table>
 

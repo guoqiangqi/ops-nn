@@ -74,6 +74,8 @@
 ## 约束说明
 
 - Atlas A2 训练系列产品 / Atlas 800I A2 推理产品 / A200I A2 Box 异构组件、Atlas A3 训练系列产品 / Atlas A3 推理系列产品：
+  - `filter` 的 `H`、`W` 维度范围：[1,511]。
+  - 不支持空 `tensor`。
 
 | 张量    | `x`        | `filter`   | `bias`     | `scale`   | `offset`  | `y`       |
 | :-----: | :--------: | :--------: | :--------: | :-------: | :-------: | :-------: |
@@ -83,10 +85,13 @@
 |         | `INT8`     | `INT8`     | `FLOAT`    | `FLOAT`   | `FLOAT`   | `BFLOAT16` |
 | 数据格式 | `NCDHW`、`NDC1HWC0` | `NCDHW`、`FRACTAL_Z_3D` | `ND`       | `ND`      | `ND`      | `NCDHW`、`NDC1HWC0` |
 
-  - `filter` 的 `H`、`W` 维度范围：[1,511]。
-  - 不支持空 `tensor`。
-
 - 昇腾 910_95 AI 处理器：
+  - 当 `x` 数据类型为 `HIFLOAT8` 时，`filter` 的数据类型必须与 `x` 一致。
+  - 对于 `filter` 输入，`H`、`W` 的大小应该在 [1, 255] 的范围内。`N` 维度大小应该大于等于 0（等于 0 的场景仅在 `bias`、`output` 的 `N` 维度也等于 0 时支持），`C` 维度大小的支持情况与输入 `x` 的 `C` 维度一致。
+  - 当 `x` 和 `filter` 数据类型是 `HIFLOAT8` 时，`bias` 数据类型会转成 `FLOAT` 参与计算。
+  - 不支持空 `tensor`。
+  - 不支持 `scale` 参数。
+
 
 | 张量    | `x`        | `filter`   | `bias`     | `y`       |
 | :-----: | :--------: | :--------: | :--------: | :-------: |
@@ -96,12 +101,6 @@
 |         | `HIFLOAT8` | `HIFLOAT8` | `FLOAT`    | `HIFLOAT8` |
 | 数据格式 | `NCDHW`、`NDC1HWC0` | `NCDHW`、`FRACTAL_Z_3D` | `ND`       | `NCDHW`、`NDC1HWC0` |
 |         | `NDHWC`               | `DHWCN`                 | `ND`       | `NDHWC`               |
-
-  - 当 `x` 数据类型为 `HIFLOAT8` 时，`filter` 的数据类型必须与 `x` 一致。
-  - 对于 `filter` 输入，`H`、`W` 的大小应该在 [1, 255] 的范围内。`N` 维度大小应该大于等于 0（等于 0 的场景仅在 `bias`、`output` 的 `N` 维度也等于 0 时支持），`C` 维度大小的支持情况与输入 `x` 的 `C` 维度一致。
-  - 当 `x` 和 `filter` 数据类型是 `HIFLOAT8` 时，`bias` 数据类型会转成 `FLOAT` 参与计算。
-  - 不支持空 `tensor`。
-  - 不支持 `scale` 参数。
 
 - 当 `groups` 为 1, `dilation` 全为 1，`padding` 全为 0，`filter` 没有为 1 的维度， `x` 的 `D` * `H` * `W` 小于 65536，`bias` 为 `FLOAT32` 时，会进入 `Pointwise` 分支，可以使用 `NCDHW` 格式。
 
