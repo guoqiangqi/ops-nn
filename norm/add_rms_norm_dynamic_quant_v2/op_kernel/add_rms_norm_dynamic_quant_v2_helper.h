@@ -82,35 +82,6 @@ __aicore__ inline void DataCopyEx(
 }
 
 /*
- * support count in (0, 255 * 64)
- * very very slow
- */
-__aicore__ inline float ReduceMaxFP32(const LocalTensor<float>& srcLocal, int32_t count)
-{
-    float value = 0.0;
-#if __CCE_AICORE__ == 220
-    if (g_coreType == AIV) {
-        set_mask_count();
-        set_vector_mask(0, count);
-        vcmax(nullptr, (__ubuf__ float*)srcLocal.GetPhyAddr(), 1, 1, 1, 8, Order_t::ONLY_VALUE);
-        PipeBarrier<PIPE_V>();
-        event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(event_v_s);
-        WaitFlag<HardEvent::V_S>(event_v_s);
-        uint64_t reg_val = get_max_min_cnt();
-        value = *reinterpret_cast<float*>(&reg_val);
-        set_mask_norm();
-        set_vector_mask(static_cast<uint64_t>(-1), static_cast<uint64_t>(-1));
-    }
-#else
-    ReduceMax(srcLocal, srcLocal, srcLocal, count);
-    PipeBarrier<PIPE_V>();
-    value = srcLocal.GetValue(0);
-#endif
-    return value;
-}
-
-/*
  * only support count in (128, 255 * 64)
  * about 20us faster than above in case fp16:(1024, 11264) on 910B
  */
@@ -133,35 +104,6 @@ __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& srcLocal, int3
     // 8 is rep stride
     WholeReduceMax(srcLocal, srcLocal, mask, 1, 8, 1, 8);
     PipeBarrier<PIPE_V>();
-}
-
-/*
- * only support count <= 255 * 64 = 16320
- * very fast
- */
-__aicore__ inline float ReduceSumFP32(const LocalTensor<float>& srcLocal, int32_t count)
-{
-    float value = 0.0;
-#if __CCE_AICORE__ == 220
-    if (g_coreType == AIV) {
-        set_mask_count();
-        set_vector_mask(0, count);
-        vcadd(nullptr, (__ubuf__ float*)srcLocal.GetPhyAddr(), 1, 1, 1, 8, true);
-        PipeBarrier<PIPE_V>();
-        event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(event_v_s);
-        WaitFlag<HardEvent::V_S>(event_v_s);
-        uint64_t acc_val = GetAccVal();
-        value = *reinterpret_cast<float*>(&acc_val);
-        set_mask_norm();
-        set_vector_mask(static_cast<uint64_t>(-1), static_cast<uint64_t>(-1));
-    }
-#else
-    ReduceSum(srcLocal, srcLocal, srcLocal, count);
-    PipeBarrier<PIPE_V>();
-    value = srcLocal.GetValue(0);
-#endif
-    return value;
 }
 
 /*
