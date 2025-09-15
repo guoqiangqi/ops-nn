@@ -55,10 +55,6 @@ struct FlatQuantShapeInfo {
     float clipRatio;
 };
 
-#define gmfloat __gm__ float *
-#define gmhalf __gm__ half *
-#define gmu8 __gm__ uint8_t *
-#define gmbf __gm__ bfloat16_t *
 #define aifunc __aicore__ inline
 
 /* ------------- Events ------------- */
@@ -159,117 +155,8 @@ private:
     int set_cnt = 0;
 };
 
-template <pipe_t p1, pipe_t p2>
-class TEvent {
-public:
-    aifunc TEvent()
-    {}
-    aifunc TEvent(int e_id1, int e_id2, int e_id3)
-    {
-        id1 = (event_t)e_id1;
-        id2 = (event_t)e_id2;
-        id3 = (event_t)e_id3;
-    }
-    aifunc TEvent(event_t e_id1, event_t e_id2, event_t e_id3)
-    {
-        id1 = e_id1;
-        id2 = e_id2;
-        id3 = e_id3;
-    }
-    aifunc void wait()
-    {
-        if (wait_cnt % NUM_THREE == 0) {
-            wait_flag(p1, p2, id1);
-        }
-        if (wait_cnt % NUM_THREE == 1) {
-            wait_flag(p1, p2, id2);
-        }
-        if (wait_cnt % NUM_THREE == NUM_TWO) {
-            wait_flag(p1, p2, id3);
-        }
-        wait_cnt++;
-    }
-    aifunc void set()
-    {
-        if (set_cnt % NUM_THREE == 0) {
-            set_flag(p1, p2, id1);
-        }
-        if (set_cnt % NUM_THREE == 1) {
-            set_flag(p1, p2, id2);
-        }
-        if (set_cnt % NUM_THREE == NUM_TWO) {
-            set_flag(p1, p2, id3);
-        }
-        set_cnt++;
-    }
-    aifunc void setall()
-    {
-        set();
-        set();
-        set();
-    }
-    aifunc void release()
-    {
-        for (int i = wait_cnt; i < set_cnt; ++i) {
-            wait();
-        }
-    }
-
-private:
-    event_t id1 = (event_t)0;
-    event_t id2 = (event_t)1;
-    event_t id3 = (event_t)NUM_TWO;
-    int wait_cnt = 0;
-    int set_cnt = 0;
-};
-
-/* ------------- Events ------------- */
-
-template <typename DType>
-__aicore__ inline void copy_gm_to_cbuf(LocalTensor<DType> dst, GlobalTensor<DType> src, uint8_t sid, uint16_t nBurst,
-    uint16_t lenBurst, uint16_t srcStride, uint16_t dstStride, pad_t padMode)
-{
-    DataCopy(dst, src, DataCopyParams(nBurst, lenBurst, srcStride, dstStride));
-}
-
-template <typename DType>
-__aicore__ inline void load_cbuf_to_ca(LocalTensor<DType> dst, LocalTensor<DType> src, uint16_t baseIdx,
-    uint8_t repeat, uint16_t srcStride, uint8_t sid, bool transpose)
-{
-    LoadData(dst, src, LoadData2DParams(baseIdx, repeat, srcStride, sid, 0, transpose, 0));
-}
-
-template <typename DType>
-__aicore__ inline void load_cbuf_to_cb(LocalTensor<DType> dst, LocalTensor<DType> src, uint16_t baseIdx,
-    uint8_t repeat, uint16_t srcStride, uint8_t sid, bool transpose)
-{
-    LoadData(dst, src, LoadData2DParams(baseIdx, repeat, srcStride, sid, 0, transpose, 0));
-}
-
 template <typename CType, typename DType>
-__aicore__ inline void copy_matrix_cc_to_cbuf(LocalTensor<DType> dst, LocalTensor<CType> src, uint8_t sid,
-    uint16_t NSize, uint16_t MSize, uint32_t dstStride_dst_D, uint16_t srcStride, uint8_t UnitFlagMode,
-    QuantMode_t QuantPRE, uint8_t ReLUPRE, bool channelSplit, bool NZ2ND_EN)
-{
-    DataCopyCO12DstParams dataCopyParams(
-        NSize, MSize, dstStride_dst_D, srcStride, QuantPRE, ReLUPRE, channelSplit, NZ2ND_EN);
-    dataCopyParams.unitFlag = UnitFlagMode;
-    DataCopy(dst, src, dataCopyParams);
-}
-
-template <typename CType, typename DType>
-__aicore__ inline void copy_matrix_cc_to_gm(GlobalTensor<DType> dst, LocalTensor<CType> src, uint8_t sid,
-    uint16_t NSize, uint16_t MSize, uint32_t dstStride_dst_D, uint16_t srcStride, uint8_t UnitFlagMode,
-    QuantMode_t QuantPRE, uint8_t ReLUPRE, bool channelSplit, bool NZ2ND_EN)
-{
-    DataCopyCO12DstParams dataCopyParams(
-        NSize, MSize, dstStride_dst_D, srcStride, QuantPRE, ReLUPRE, channelSplit, NZ2ND_EN);
-    dataCopyParams.unitFlag = UnitFlagMode;
-    DataCopy(dst, src, dataCopyParams);
-}
-
-template <typename CType, typename DType>
-__aicore__ inline void mad(LocalTensor<CType> c, LocalTensor<DType> a, LocalTensor<DType> b, uint16_t m, uint16_t k,
+__aicore__ inline void CalMatrix(LocalTensor<CType> c, LocalTensor<DType> a, LocalTensor<DType> b, uint16_t m, uint16_t k,
     uint16_t n, uint8_t unitFlag, bool kDirectionAlign, bool cmatrixSource, bool cmatrixInitVal)
 {
     MmadParams mmadParams;

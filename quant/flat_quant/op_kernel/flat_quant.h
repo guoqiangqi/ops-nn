@@ -57,7 +57,6 @@ public:
         xTensor = tmp.ReinterpretCast<T>();
         x2Tensor = tmp[shape.Mceil * shape.Nceil * sizeof(T)].ReinterpretCast<T>();
         p1Tensor = tmp.ReinterpretCast<T>();
-        p2Tensor = tmp[shape.Mceil * shape.Mceil * sizeof(T)].ReinterpretCast<T>();
 
         // 64~128kb, output area
         offset = NUM_SIX_FOUR * NUM_ONE_ZERO_TWO_FOUR;
@@ -65,8 +64,6 @@ public:
         xnz2Tensor = tmp[offset + shape.Mceil * shape.Nceil * sizeof(T)].ReinterpretCast<T>();
         offset = NUM_SIX_FOUR * NUM_ONE_ZERO_TWO_FOUR;
         p1nzTensor = tmp[offset].ReinterpretCast<T>();
-        offset = offset + static_cast<int64_t>(shape.Mceil) * static_cast<int64_t>(shape.Mceil) * static_cast<int64_t>(sizeof(T));
-        p2nzTensor = tmp[offset].ReinterpretCast<T>();
 
         // >128kb: other buffers
         offset = NUM_ONE_TWO_EIGHT * NUM_ONE_ZERO_TWO_FOUR;
@@ -143,7 +140,8 @@ public:
         WaitFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
         // nd2zz
         for (int j = 0; j < shape.Mceil / NUM_ONE_SIX; ++j) {
-            copy_ubuf_to_ubuf((__ubuf__ void*)p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX].GetPhyAddr(), (__ubuf__ void*)p1Tensor[j * NUM_ONE_SIX].GetPhyAddr(), 0, NUM_ONE_SIX, 1, shape.Mceil / NUM_ONE_SIX - 1, 0);
+            Copy(p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX], p1Tensor[j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX, 
+                 {1, 1, 1, static_cast<uint16_t>(shape.Mceil / NUM_ONE_SIX)});
         }
         SetFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
         WaitFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
@@ -163,7 +161,8 @@ public:
         WaitFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
         // nd2zz
         for (int j = 0; j < shape.Nceil / NUM_ONE_SIX; ++j) {
-            copy_ubuf_to_ubuf((__ubuf__ void*)p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX].GetPhyAddr(), (__ubuf__ void*)p1Tensor[j * NUM_ONE_SIX].GetPhyAddr(), 0, NUM_ONE_SIX, 1, shape.Nceil / NUM_ONE_SIX - 1, 0);
+            Copy(p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX], p1Tensor[j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX, 
+                 {1, 1, 1, static_cast<uint16_t>(shape.Nceil / NUM_ONE_SIX)});
         }
         SetFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
         WaitFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
@@ -255,8 +254,9 @@ public:
         // x should be ZN (mnmn)
         for (int i = 0; i < shape.Mceil / NUM_ONE_SIX; ++i) {
             for (int j = 0; j < shape.Nceil / NUM_ONE_SIX; ++j) {
-                copy_ubuf_to_ubuf((__ubuf__ void*)GetXNZTensor(k)[(i * (shape.Nceil / NUM_ONE_SIX) + j) * NUM_ONE_SIX * NUM_ONE_SIX].GetPhyAddr(), 
-                (__ubuf__ void*)GetXTensor(k)[i * NUM_ONE_SIX * shape.Nceil + j * NUM_ONE_SIX].GetPhyAddr(), 0, NUM_ONE_SIX, 1, shape.Nceil / NUM_ONE_SIX - 1, 0);
+                Copy(GetXNZTensor(k)[(i * (shape.Nceil / NUM_ONE_SIX) + j) * NUM_ONE_SIX * NUM_ONE_SIX], 
+                     GetXTensor(k)[i * NUM_ONE_SIX * shape.Nceil + j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX, 
+                     {1, 1, 1, static_cast<uint16_t>(shape.Nceil / NUM_ONE_SIX)});
             }
         }
         in_empty.set();
@@ -291,9 +291,9 @@ public:
         int64_t realCount = static_cast<int64_t>(shape.M) * static_cast<int64_t>(shape.N);
         Abs(absTensor, GetXTensor(k).template ReinterpretCast<half>(), realCount);
         PipeBarrier<PIPE_V>();
-        vcmax((__ubuf__ half *)maxTensor.GetPhyAddr(), (__ubuf__ half*)absTensor.GetPhyAddr(), shape.Mceil * shape.Nceil/NUM_ONE_TWO_EIGHT, 1, 1, NUM_EIGHT, ONLY_VALUE);
+        WholeReduceMax(maxTensor, absTensor, NUM_ONE_TWO_EIGHT, shape.Mceil * shape.Nceil/NUM_ONE_TWO_EIGHT, 1, 1, NUM_EIGHT, ReduceOrder::ORDER_ONLY_VALUE);
         PipeBarrier<PIPE_V>();
-        vcmax((__ubuf__ half *)qscaleTensor[k - shape.K1].GetPhyAddr(), (__ubuf__ half*)maxTensor.GetPhyAddr(), 1, 1, 1, NUM_EIGHT, ONLY_VALUE);
+        WholeReduceMax(qscaleTensor[k - shape.K1], maxTensor, NUM_ONE_TWO_EIGHT, 1, 1, 1, NUM_EIGHT, ReduceOrder::ORDER_ONLY_VALUE);
         SetFlag<HardEvent::V_S>(eventIdVS);
         WaitFlag<HardEvent::V_S>(eventIdVS);
         float maxValue = static_cast<float>(qscaleTensor.GetValue(k - shape.K1));
@@ -339,11 +339,9 @@ private:
     LocalTensor<T> xTensor;
     LocalTensor<T> x2Tensor;
     LocalTensor<T> p1Tensor;
-    LocalTensor<T> p2Tensor;
     LocalTensor<T> xnzTensor;
     LocalTensor<T> xnz2Tensor;
     LocalTensor<T> p1nzTensor;
-    LocalTensor<T> p2nzTensor;
 
     LocalTensor<half> maxTensor;
     LocalTensor<half> qscaleTensor;
@@ -368,8 +366,6 @@ public:
         shape.N = tilingData->N;
         shape.K = tilingData->K;
         tiling();
-
-        set_nd_para((((uint64_t)shape.Nceil << NUM_THREE_TWO) | 0x10001));  // set nd2nz parameters for fixpipe
 
         int offset = 0;
         xnzGM.SetGlobalBuffer((__gm__ T *)workspace_ + offset);
@@ -422,8 +418,8 @@ public:
 
         // pre-load p1 and p2
         CrossCoreWaitFlag(NUM_FOUR);
-        copy_gm_to_cbuf(l1p1Tensor, p1nzGM, 0, 1, shape.Mceil * shape.Mceil / NUM_ONE_SIX, 0, 0, (pad_t)0);
-        copy_gm_to_cbuf(l1p2Tensor, p2nzGM, 0, 1, shape.Nceil * shape.Nceil / NUM_ONE_SIX, 0, 0, (pad_t)0);
+        DataCopy(l1p1Tensor, p1nzGM, DataCopyParams(1, shape.Mceil * shape.Mceil / NUM_ONE_SIX, 0, 0));
+        DataCopy(l1p2Tensor, p2nzGM, DataCopyParams(1, shape.Nceil * shape.Nceil / NUM_ONE_SIX, 0, 0));
 
         // process K_PER_VEC in each iter
         for (int kk = shape.K1; kk < shape.K2; kk += K_PER_VEC) {
@@ -457,42 +453,46 @@ public:
 
     aifunc void ProcessXP2(int k){
         l1empty.wait();
-        copy_gm_to_cbuf(GetL1XTensor(k), xnzGM[(k)*shape.Mceil * shape.Nceil], 0, 1, shape.Mceil * shape.Nceil / NUM_ONE_SIX, 0, 0, (pad_t)0);
+        DataCopy(GetL1XTensor(k), xnzGM[k * shape.Mceil * shape.Nceil], DataCopyParams(1, shape.Mceil * shape.Nceil / NUM_ONE_SIX, 0, 0));
         l1ready.set();
 
         l0empty.wait();
         l1ready.wait();
-        load_cbuf_to_ca(GetL0aTensor(k), GetL1XTensor(k), 0, shape.Mceil * shape.Nceil / NUM_ONE_SIX / NUM_ONE_SIX, 1, 0, false);
-        load_cbuf_to_cb(GetL0bTensor(k), l1p2Tensor, 0, shape.Nceil * shape.Nceil / NUM_ONE_SIX / NUM_ONE_SIX, 1, 0, true);
+        LoadData(GetL0aTensor(k), GetL1XTensor(k), LoadData2DParams(0, shape.Mceil * shape.Nceil / NUM_ONE_SIX / NUM_ONE_SIX, 1, 0, 0, false, 0));
+        LoadData(GetL0bTensor(k), l1p2Tensor, LoadData2DParams(0, shape.Nceil * shape.Nceil / NUM_ONE_SIX / NUM_ONE_SIX, 1, 0, 0, true, 0));
         l0ready.set();
         l1empty.set();
 
         outempty.wait();
         l0ready.wait();
-        mad(GetL0cTensor(k), GetL0aTensor(k), GetL0bTensor(k), shape.Mceil, shape.Nceil, shape.Nceil, UFMode3, false, false, true);
+        CalMatrix(GetL0cTensor(k), GetL0aTensor(k), GetL0bTensor(k), shape.Mceil, shape.Nceil, shape.Nceil, UFMode3, false, false, true);
 
-        if constexpr (std::is_same<T, bfloat16_t>::value) {
-            copy_matrix_cc_to_cbuf(GetL1X2Tensor(k), GetL0cTensor(k), 0, shape.Mceil, shape.Nceil, shape.Nceil, shape.Nceil, UFMode3, F322BF16, 0, false, false);
-        } else {
-            copy_matrix_cc_to_cbuf(GetL1X2Tensor(k), GetL0cTensor(k), 0, shape.Mceil, shape.Nceil, shape.Nceil, shape.Nceil, UFMode3, F322F16, 0, false, false);
+        QuantMode_t quantMode = F322F16;
+        if constexpr(std::is_same<T, bfloat16_t>::value) {
+            quantMode = F322BF16;
         }
+        DataCopyCO12DstParams dataCopyParams(shape.Mceil, shape.Nceil, shape.Nceil, shape.Nceil, quantMode, 0, false, false);
+        dataCopyParams.unitFlag = UFMode3;
+        DataCopy(GetL1X2Tensor(k), GetL0cTensor(k), dataCopyParams);
         x2ready.set();
     }
 
     aifunc void ProcessP1X(int k){
         x2ready.wait();
-        load_cbuf_to_ca(GetL0aTensor(k), l1p1Tensor, 0, shape.Mceil * shape.Mceil / NUM_ONE_SIX / NUM_ONE_SIX, 1, 0, false);
+        LoadData(GetL0aTensor(k), l1p1Tensor, LoadData2DParams(0, shape.Mceil * shape.Mceil / NUM_ONE_SIX / NUM_ONE_SIX, 1, 0, 0, false, 0));
         // NZ2ZN
         for (int mblk = 0; mblk < shape.Mceil / NUM_ONE_SIX; ++mblk) {
-            load_cbuf_to_cb(GetL0bTensor(k)[mblk * (shape.Nceil / NUM_ONE_SIX) * NUM_ONE_SIX * NUM_ONE_SIX], GetL1X2Tensor(k)[mblk * NUM_ONE_SIX * NUM_ONE_SIX], 0, shape.Nceil / NUM_ONE_SIX, shape.Mceil / NUM_ONE_SIX, 0, true);
+            LoadData(GetL0bTensor(k)[mblk * shape.Nceil * NUM_ONE_SIX], GetL1X2Tensor(k)[mblk * NUM_ONE_SIX * NUM_ONE_SIX], LoadData2DParams(0, shape.Nceil / NUM_ONE_SIX, shape.Mceil / NUM_ONE_SIX, 0, 0, true, 0));
         }
         x2p1ready.set();
 
         x2p1ready.wait();
-        mad(GetL0cTensor(k), GetL0aTensor(k), GetL0bTensor(k), shape.M, shape.M, shape.N, UFMode3, false, false, true);
+        CalMatrix(GetL0cTensor(k), GetL0aTensor(k), GetL0bTensor(k), shape.M, shape.M, shape.N, UFMode3, false, false, true);
         l0empty.set();
 
-        copy_matrix_cc_to_gm(outnzGM[k * shape.Mceil * shape.Nceil], GetL0cTensor(k), 0, shape.N, shape.Mceil, shape.N, shape.Mceil, UFMode3, F322F16, 0, false, true);  // enable NZ2ND
+        DataCopyCO12DstParams dataCopyParams(shape.N, shape.Mceil, shape.N, shape.Mceil, F322F16, 0, false, true);
+        dataCopyParams.unitFlag = UFMode3;
+        DataCopy(outnzGM[k * shape.Mceil * shape.Nceil], GetL0cTensor(k), dataCopyParams);
         outempty.set();
     }
 
