@@ -44,6 +44,8 @@ static constexpr uint32_t COEXIST_FP32_TENSOR_INPUT16_D_1 = 2;    // rstd_que/me
 static constexpr uint32_t COEXIST_FP16_TENSOR_INPUT16_ONLY_D = 1; // gamma_que/
 static constexpr uint32_t COEXIST_FP16_TENSOR_INPUT16_WITH_N = 5; // dy_que/x_1_que/x_2_que/output_d_x_que/dx_input_que
 static constexpr uint32_t COEXIST_FP16_TENSOR_INPUT16_D_1 = 0;
+static constexpr uint32_t NUMBER_TWO = 2;
+static constexpr uint32_t FP32_SIZE = 4;
 constexpr int32_t INPUT_DY_INDEX = 0;
 constexpr int32_t INPUT_X1_INDEX = 1;
 constexpr int32_t INPUT_X2_INDEX = 2;
@@ -442,6 +444,7 @@ void SetTiling(
     tiling.set_roundUpNumLastDimDtype(roundUpNumLastDimDtype);
     tiling.set_roundUp1Dtype(tilingStruct.roundUp1Dtype);
     tiling.set_roundUpNumLastDimFloat(tilingStruct.roundUpNumLastDimFloat);
+    tiling.set_isDeterministicKey(tilingStruct.isDeterministicKey);
 }
 
 static void TilingLog(AddLayerNormGradTilingData& tiling, const uint32_t& tilingKey)
@@ -567,10 +570,11 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
         .roundUpNumLastDimDtype = roundUpNumLastDimDtype};
     AddLayerNormGradGetTilingKey(tilingKeyParam, tilingStruct, hasDxInput);
     SetTilingDataPart1(&tilingStruct, tilingKeyParam.roundUpNumLastDimDtype);
+    tilingStruct.isDeterministicKey = context->GetDeterministic();
 
     SetTiling(tilingStruct, tiling, numCore, numFirstDim, tilingKeyParam.roundUpNumLastDimDtype);
     context->SetTilingKey(tilingKeyParam.tilingKey);
-    context->SetBlockDim(numCore);
+    context->SetBlockDim(maxCoreNum); 
 
     TilingLog(tiling, tilingKeyParam.tilingKey);
 
@@ -580,8 +584,9 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     // set Workspace
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     size_t usrWorkSpaceSize = 20 * 1024 * 1024;
+    size_t deterministicWorkSpaceSize = numCore * tilingStruct.roundUpNumLastDimFloat * NUMBER_TWO;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = sysWorkspaceSize + usrWorkSpaceSize;
+    currentWorkspace[0] = sysWorkspaceSize + usrWorkSpaceSize + tilingStruct.isDeterministicKey * deterministicWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 

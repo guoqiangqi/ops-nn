@@ -31,6 +31,7 @@ template <typename Tp>
 struct is_same<Tp, Tp> : public true_type {
 };
 
+namespace AddLayerNormGrad {
 using namespace AscendC;
 
 constexpr uint32_t TAIL_BUFFER_SIZE = 32;
@@ -41,6 +42,15 @@ constexpr uint32_t BLOCK_AlIGN = 32;
 constexpr float ZERO = 0;
 constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
 constexpr uint32_t MAX_COPY_LENTH = 2000;
+constexpr int32_t CONSTANT_TWO = 2;
+constexpr int32_t CONSTANT_EIGHT = 8;
+constexpr uint32_t FULL_ALIGN_BLOCK = 64;
+constexpr uint32_t MASK_BIT_COUNT = 64;
+constexpr uint32_t FP32_SIZE = 4;
+constexpr uint32_t FP16_SIZE = 2;
+constexpr uint64_t DUPLICATE_FP32_MASK = 0x8080808080808080;
+constexpr uint64_t DUPLICATE_FP16_MASK = (static_cast<uint64_t>(0x80) << 8) | (static_cast<uint64_t>(0x80) << 24) | (static_cast<uint64_t>(0x80) << 40) | (static_cast<uint64_t>(0x80) << 56);
+
 // define num_last_dim => reduce(gamma_axis)
 // define num_first_dim => reduce(input_axis except gamma_axis)
 
@@ -183,6 +193,37 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
     return value;
 }
 
+template <typename T>
+__aicore__ inline uint64_t* DuplicateWithMask(uint32_t maskCount, uint32_t maskCalcCount, uint64_t* mask)
+{
+    if(sizeof(T) == FP16_SIZE) {
+        mask[0] = DUPLICATE_FP16_MASK;
+        mask[1] = DUPLICATE_FP16_MASK;
+    } else {
+        mask[0] = DUPLICATE_FP32_MASK;
+        mask[1] = 0;
+    }
+    for (uint32_t idx = 0; idx < maskCount - 1; idx++) {
+        mask[0] |= mask[0] >> 1;
+    }
+    if (sizeof(T) == FP16_SIZE) {
+        mask[1] = mask[0];
+    }
+    if(sizeof(T) == FP16_SIZE) {
+        if (maskCalcCount < MASK_BIT_COUNT) {
+            mask[1] = 0;
+            mask[0] &= (static_cast<uint64_t>(1) << maskCalcCount) - 1;
+        } else if (maskCalcCount < FP16_SIZE * MASK_BIT_COUNT) {
+            mask[1] &= (static_cast<uint64_t>(1) << (maskCalcCount - 64)) - 1;
+        }
+    } else if (sizeof(T) == FP32_SIZE) {
+        if (maskCalcCount < MASK_BIT_COUNT) {
+            mask[0] &= (static_cast<uint64_t>(1) << maskCalcCount) - 1;
+        }
+    }
+    return mask;
+}
+
 __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int32_t count)
 {
 #if __CCE_AICORE__ == 220
@@ -197,9 +238,61 @@ __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int
 #endif
 }
 
-template <typename T, typename U, typename R>
+template <typename T>
+__aicore__ inline void DataCopyCustomWithSmallShape(
+    GlobalTensor<T>& dstTensor, LocalTensor<T>& srcTensor, const uint32_t processElem, const uint32_t offset,
+    const uint16_t blockCount)
+{
+    int32_t blockNumel = BLOCK_AlIGN / sizeof(T);
+    int32_t blockNum = processElem / blockNumel;
+    int32_t tail = processElem % blockNumel;
+    int32_t blkLength = blockNum * blockNumel;
+    int32_t repeatTimes = blockCount / CONSTANT_EIGHT;
+    int32_t repeatTimesTail = blockCount % CONSTANT_EIGHT;
+    bool canCompute = tail * blockCount > blockNumel;   //如果cancompute为false理论上必越界
+    if(tail == 0) {
+        return;
+    } else {
+        if (repeatTimes != 0) {
+            uint64_t mask[2];
+            DuplicateWithMask<T>(blockNumel - tail, 256 / sizeof(T), mask);
+            Duplicate(srcTensor, static_cast<T>(0.0), mask, repeatTimes, 1, CONSTANT_EIGHT);
+        }
+        if (repeatTimesTail != 0) {
+            uint64_t maskTail[2];
+            DuplicateWithMask<T>(blockNumel - tail, repeatTimesTail * 32 / sizeof(T), maskTail);
+            if (maskTail[0] != 0 || maskTail[1] != 0) {
+                Duplicate(srcTensor[repeatTimes * BLOCK_AlIGN / sizeof(T) * CONSTANT_EIGHT], static_cast<T>(0.0), maskTail, 1, 1, CONSTANT_EIGHT);
+            }
+        }
+        PipeBarrier<PIPE_ALL>();
+    }
+    for (uint32_t idx = 0; idx < blockCount; idx++) {
+        uint32_t curOffset = offset + idx * processElem;
+        if (idx == blockCount - 1 && canCompute) {
+            SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
+            for (uint32_t i = 0; i < blockNumel; i++) {   // 这里换别的搬运方法会卡死
+                T tensorValue = srcTensor.GetValue(idx * ROUND_UP(processElem, blockNumel) + processElem - blockNumel + i);
+                srcTensor.SetValue((idx - 1) * ROUND_UP(processElem, blockNumel) + i, tensorValue);
+            }
+            SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
+            SetAtomicAdd<T>();
+            DataCopy(dstTensor[curOffset + processElem - blockNumel], srcTensor[(idx - 1) * ROUND_UP(processElem, blockNumel)],
+            blockNumel);
+            SetAtomicNone();
+        } else {
+            SetAtomicAdd<T>();
+            DataCopy(dstTensor[curOffset], srcTensor[idx * ROUND_UP(processElem, blockNumel)], blockNumel);
+            SetAtomicNone();
+        }
+    }
+}
+
+template <typename T>
 __aicore__ inline void DataCopyCustom(
-    const U& dstTensor, const R& srcTensor, const uint32_t processElem, const uint32_t offset, bool is_float,
+    GlobalTensor<T>& dstTensor, LocalTensor<T>& srcTensor, const uint32_t processElem, const uint32_t offset, bool is_float,
     const uint16_t blockCount)
 {
 #if __CCE_AICORE__ == 220
@@ -211,6 +304,7 @@ __aicore__ inline void DataCopyCustom(
     int32_t tail = processElem % blockNumel;
     int32_t blkLength = blockNum * blockNumel;
     if (blockNum == 0) {
+        DataCopyCustomWithSmallShape(dstTensor, srcTensor, processElem, offset, blockCount);
         return;
     }
     for (uint32_t idx = 0; idx < blockCount; idx++) {
@@ -250,40 +344,69 @@ __aicore__ inline void InitGmData(
     LocalTensor<float> dbeta, uint32_t elemWithDInUBFp32)
 {
 #if __CCE_AICORE__ == 220
-    if (GetBlockIdx() == 0) {
-        InitOutput<float>(outputPdGammaGm, dDimNum, 0);
-        InitOutput<float>(outputPdBetaGm, dDimNum, 0);
-    }
+    InitOutput<float>(outputPdGammaGm, dDimNum, 0);
+    InitOutput<float>(outputPdBetaGm, dDimNum, 0);
 #else
-    if (GetBlockIdx() == 0) {
-        uint32_t maxCopyLenth = elemWithDInUBFp32 - FLOAT_BLOCK_ELEM;
-        maxCopyLenth = MAX(maxCopyLenth, FLOAT_BLOCK_ELEM);
-        uint32_t loopNum = dDimNum / maxCopyLenth;
-        uint32_t tail = dDimNum % maxCopyLenth;
-        if (loopNum == 0) {
-            Duplicate(dbeta, 0.0f, ROUND_UP(dDimNum, FLOAT_BLOCK_ELEM));
+    uint32_t maxCopyLenth = elemWithDInUBFp32 - FLOAT_BLOCK_ELEM;
+    maxCopyLenth = MAX(maxCopyLenth, FLOAT_BLOCK_ELEM);
+    uint32_t loopNum = dDimNum / maxCopyLenth;
+    uint32_t tail = dDimNum % maxCopyLenth;
+    if (loopNum == 0) {
+        Duplicate(dbeta, 0.0f, ROUND_UP(dDimNum, FLOAT_BLOCK_ELEM));
+    } else {
+        Duplicate(dbeta, 0.0f, elemWithDInUBFp32);
+    }
+    PipeBarrier<PIPE_ALL>();
+    for (uint32_t idx = 0; idx < loopNum; idx++) {
+        uint32_t curOffset = idx * maxCopyLenth;
+        SafeDataCopy(outputPdGammaGm[curOffset], dbeta, maxCopyLenth);
+        SafeDataCopy(outputPdBetaGm[curOffset], dbeta, maxCopyLenth);
+    }
+    if (tail != 0) {
+        if (loopNum >= 1) {
+            uint32_t rollbackTail = FLOAT_BLOCK_ELEM + tail;
+            SafeDataCopy(outputPdGammaGm[maxCopyLenth * loopNum - FLOAT_BLOCK_ELEM], dbeta, rollbackTail);
+            SafeDataCopy(outputPdBetaGm[maxCopyLenth * loopNum - FLOAT_BLOCK_ELEM], dbeta, rollbackTail);
         } else {
-            Duplicate(dbeta, 0.0f, elemWithDInUBFp32);
+            SafeDataCopy(outputPdGammaGm[maxCopyLenth * loopNum], dbeta, tail);
+            SafeDataCopy(outputPdBetaGm[maxCopyLenth * loopNum], dbeta, tail);
         }
-        PipeBarrier<PIPE_ALL>();
-        for (uint32_t idx = 0; idx < loopNum; idx++) {
-            uint32_t curOffset = idx * maxCopyLenth;
-            SafeDataCopy(outputPdGammaGm[curOffset], dbeta, maxCopyLenth);
-            SafeDataCopy(outputPdBetaGm[curOffset], dbeta, maxCopyLenth);
-        }
-        if (tail != 0) {
-            if (loopNum >= 1) {
-                uint32_t rollbackTail = FLOAT_BLOCK_ELEM + tail;
-                SafeDataCopy(outputPdGammaGm[maxCopyLenth * loopNum - FLOAT_BLOCK_ELEM], dbeta, rollbackTail);
-                SafeDataCopy(outputPdBetaGm[maxCopyLenth * loopNum - FLOAT_BLOCK_ELEM], dbeta, rollbackTail);
-            } else {
-                SafeDataCopy(outputPdGammaGm[maxCopyLenth * loopNum], dbeta, tail);
-                SafeDataCopy(outputPdBetaGm[maxCopyLenth * loopNum], dbeta, tail);
+    }
+    PipeBarrier<PIPE_ALL>();
+#endif
+}
+
+template <typename T>
+__aicore__ inline void InitSingleData(GlobalTensor<T> dstGmTensor, LocalTensor<T> srcLocalTensor, uint32_t elemWithDInUBFp32)
+{
+#if __CCE_AICORE__ == 220
+    InitOutput<T>(dstGmTensor, elemWithDInUBFp32, 0);
+#else
+    uint32_t alignLength = 32 / sizeof(T);
+    uint32_t maxCopyLenth = ROUND_UP(elemWithDInUBFp32 + 1, alignLength) - alignLength;
+    maxCopyLenth = MAX(maxCopyLenth, alignLength);
+    uint32_t loopNum = elemWithDInUBFp32 / maxCopyLenth;
+    uint32_t tail = elemWithDInUBFp32 % maxCopyLenth;
+
+    Duplicate<T>(srcLocalTensor, 0.0, maxCopyLenth);
+    PipeBarrier<PIPE_ALL>();
+    for (uint32_t idx = 0; idx < loopNum; idx++) {
+        uint32_t curOffset = idx * maxCopyLenth;
+        SafeDataCopy(dstGmTensor[curOffset], srcLocalTensor, maxCopyLenth);
+    }
+    if (tail != 0) {
+        if (loopNum >= 1) {
+            uint32_t rollbackTail = alignLength + tail;
+            SafeDataCopy(dstGmTensor[maxCopyLenth * loopNum - alignLength], srcLocalTensor, rollbackTail);
+        } else {
+            for (uint32_t i = 0; i < tail; i++) {
+                dstGmTensor.SetValue(i, static_cast<T>(0.0));
             }
         }
-        PipeBarrier<PIPE_ALL>();
     }
+    PipeBarrier<PIPE_ALL>();
 #endif
+}
 }
 
 #endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_ADD_LAYER_NORM_GRAD_ADD_LAYER_NORM_GRAD_UTILS_H

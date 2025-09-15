@@ -16,6 +16,7 @@
 #include "add_layer_norm_grad_cut_n.h"
 
 using namespace AscendC;
+using namespace AddLayerNormGrad;
 
 /* ******************************************************************************
  * @brief: AddLayerNormGrad

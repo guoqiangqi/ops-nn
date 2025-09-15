@@ -15,7 +15,9 @@
 #ifndef OPS_BUILT_IN_TBE_IMPL_ASCENDC_ADD_LAYER_NORM_GRAD_ADD_LAYER_NORM_GRAD_CUT_D
 #define OPS_BUILT_IN_TBE_IMPL_ASCENDC_ADD_LAYER_NORM_GRAD_ADD_LAYER_NORM_GRAD_CUT_D
 #include "add_layer_norm_grad_utils.h"
+#include "add_layer_norm_determinstic_compute.h"
 
+namespace AddLayerNormGrad {
 using namespace AscendC;
 
 template <typename T, int TILING_KEY>
@@ -29,22 +31,33 @@ public:
         GM_ADDR d_gamma, GM_ADDR d_beta, const AddLayerNormGradTilingData tiling, GM_ADDR workspace)
     {
         InitVar(tiling);
-        InitInputGmBuffer(dy, x_1, x_2, rstd, mean, gamma, dsum);
-        InitInputQueue();
+        if(selfTiling.isDeterministicKey) {
+            deterministicWorkSpaceSize = roundUpNumLastDimFloatLen * CONSTANT_TWO * selfTiling.numCore;
+            workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, deterministicWorkSpaceSize);
+        }
         InitOutputQueue();
-        InitTmpBuffer(workspace);
-        InitOuputGmBuffer(d_x, d_gamma, d_beta);
+        InitOuputGmBuffer(d_gamma, d_beta);
+
+        if(isComputedCore) {
+            if(selfTiling.isDeterministicKey) {
+                InitWorkspaceGmBuffer(workspace);
+            }
+            InitInputGmBuffer(dy, x_1, x_2, rstd, mean, gamma, dsum);
+            InitInputQueue();
+            InitTmpBuffer(workspace);
+            dXGm.SetGlobalBuffer((__gm__ T *)d_x + GetBlockIdx() * selfTiling.nInOneCoreLength * selfTiling.numLastDim, gmOneCoreElemXY);
+        }
 #if __CCE_AICORE__ == 220
         SyncAll();
 #else
         uint32_t each_core_handle_num = BLOCK_AlIGN / sizeof(int32_t);
-        GlobalTensor<int32_t> syncGlobal_;
-        syncGlobal_.SetGlobalBuffer((__gm__ int32_t*)workspace, numCore * FLOAT_BLOCK_ELEM);
+        syncGlobal_.SetGlobalBuffer((__gm__ int32_t*)workspace + selfTiling.isDeterministicKey * deterministicWorkSpaceSize, GetBlockNum() * FLOAT_BLOCK_ELEM);
+        syncGlobal1_.SetGlobalBuffer((__gm__ int32_t*)workspace + selfTiling.isDeterministicKey * deterministicWorkSpaceSize + GetBlockNum() * FLOAT_BLOCK_ELEM, GetBlockNum() * FLOAT_BLOCK_ELEM);
 
         LocalTensor<int32_t> tmp_init_buf = dBetaQue.AllocTensor<int32_t>();
         Duplicate(tmp_init_buf, 0, each_core_handle_num);
         DataCopy(syncGlobal_[each_core_handle_num * GetBlockIdx()], tmp_init_buf, each_core_handle_num);
-
+        DataCopy(syncGlobal1_[each_core_handle_num * GetBlockIdx()], tmp_init_buf, each_core_handle_num);
         LocalTensor<int32_t> workLocal = dGammaQue.AllocTensor<int32_t>();
         SyncAll(syncGlobal_, workLocal);
         dGammaQue.FreeTensor(workLocal);
@@ -53,247 +66,253 @@ public:
     }
     __aicore__ inline void InitVar(AddLayerNormGradTilingData tiling)
     {
-        numCore = tiling.numCore;
-        numLastDim = tiling.numLastDim;
-        numFirstDim = tiling.numFirstDim;
-        nInOnecoreLength = tiling.nInOneCoreLength;
-        nInOnecoreLengthTail = tiling.nInOneCoreLengthTail;
-        nAvailInUb = tiling.nAvailInUb;
-        dInnerLength = tiling.dInnerLength;
-        dInnerLengthTail = tiling.dInnerLengthTail;
-        dOuterLength = tiling.dOuterLength;
+        selfTiling = tiling;
+        roundUpNumLastDimFloatLen = selfTiling.roundUpNumLastDimFloat / sizeof(float);
 
-        nInOneCore = (GetBlockIdx() != numCore - 1) ? nInOnecoreLength : nInOnecoreLengthTail;
-        gmOneCoreElemXY = nInOneCore * numLastDim;
+        nInOneCore = (GetBlockIdx() != selfTiling.numCore - 1) ? selfTiling.nInOneCoreLength : selfTiling.nInOneCoreLengthTail;
+        gmOneCoreElemXY = nInOneCore * selfTiling.numLastDim;
 
         blockNumber = BLOCK_AlIGN / sizeof(float);
-#if __CCE_AICORE__ == 220
-        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
-#else
-        if constexpr (is_same<T, half>::value) {
-#endif
+        if constexpr (!is_same<T, float>::value) {
             blockNumberTdtype = BLOCK_AlIGN / sizeof(half);
         } else {
             blockNumberTdtype = BLOCK_AlIGN / sizeof(float);
         }
-        eachCoreHandleNum = BLOCK_AlIGN / sizeof(int32_t);
 
-        offsetGmXY = GetBlockIdx() * nInOnecoreLength * numLastDim;
-        offsetGmMeanVar = GetBlockIdx() * nInOnecoreLength;
-        offsetGmGamma = 0;
+        if(GetBlockIdx() < selfTiling.numCore) {
+            isComputedCore = true;
+        }
     }
 
     __aicore__ inline void InitInputGmBuffer(
         GM_ADDR dy, GM_ADDR x_1, GM_ADDR x_2, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR dsum)
     {
-        dyGm.SetGlobalBuffer((__gm__ T*)dy + GetBlockIdx() * nInOnecoreLength * numLastDim, gmOneCoreElemXY);
-        x1Gm.SetGlobalBuffer((__gm__ T*)x_1 + GetBlockIdx() * nInOnecoreLength * numLastDim, gmOneCoreElemXY);
-        x2Gm.SetGlobalBuffer((__gm__ T*)x_2 + GetBlockIdx() * nInOnecoreLength * numLastDim, gmOneCoreElemXY);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * nInOnecoreLength, nInOneCore);
-        meanGm.SetGlobalBuffer((__gm__ float*)mean + GetBlockIdx() * nInOnecoreLength, nInOneCore);
-        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numLastDim);
+        dyGm.SetGlobalBuffer((__gm__ T*)dy + GetBlockIdx() * selfTiling.nInOneCoreLength * selfTiling.numLastDim, gmOneCoreElemXY);
+        x1Gm.SetGlobalBuffer((__gm__ T*)x_1 + GetBlockIdx() * selfTiling.nInOneCoreLength * selfTiling.numLastDim, gmOneCoreElemXY);
+        x2Gm.SetGlobalBuffer((__gm__ T*)x_2 + GetBlockIdx() * selfTiling.nInOneCoreLength * selfTiling.numLastDim, gmOneCoreElemXY);
+        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * selfTiling.nInOneCoreLength, nInOneCore);
+        meanGm.SetGlobalBuffer((__gm__ float*)mean + GetBlockIdx() * selfTiling.nInOneCoreLength, nInOneCore);
+        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, selfTiling.numLastDim);
         if constexpr (HAS_ADDITIONAL_INPUT) {
-            dSumGm.SetGlobalBuffer((__gm__ T*)dsum + GetBlockIdx() * nInOnecoreLength * numLastDim, gmOneCoreElemXY);
+            dSumGm.SetGlobalBuffer((__gm__ T*)dsum + GetBlockIdx() * selfTiling.nInOneCoreLength * selfTiling.numLastDim, gmOneCoreElemXY);
         }
     }
 
-    __aicore__ inline void InitOuputGmBuffer(GM_ADDR d_x, GM_ADDR d_gamma, GM_ADDR d_beta)
-    {
-        dXGm.SetGlobalBuffer((__gm__ T*)d_x + GetBlockIdx() * nInOnecoreLength * numLastDim, gmOneCoreElemXY);
-        dGammaGm.SetGlobalBuffer((__gm__ float*)d_gamma, numLastDim);
-        dBetaGm.SetGlobalBuffer((__gm__ float*)d_beta, numLastDim);
+    __aicore__ inline void InitWorkspaceGmBuffer(GM_ADDR workspace) {
+        workspaceGmGamma.SetGlobalBuffer((__gm__ float*)workspace + GetBlockIdx() * CONSTANT_TWO * roundUpNumLastDimFloatLen, roundUpNumLastDimFloatLen);
+        workspaceGmBeta.SetGlobalBuffer((__gm__ float*)workspace + (1 + GetBlockIdx() * CONSTANT_TWO) * roundUpNumLastDimFloatLen, roundUpNumLastDimFloatLen);
         LocalTensor<float> temp_local_tensor = dGammaQue.AllocTensor<float>();
-        InitGmData(dGammaGm, dBetaGm, numLastDim, temp_local_tensor, ROUND_UP(dInnerLength, blockNumber));
+        InitGmData(workspaceGmGamma, workspaceGmBeta, roundUpNumLastDimFloatLen, temp_local_tensor, ROUND_UP(selfTiling.dInnerLength, blockNumber));
         dGammaQue.FreeTensor(temp_local_tensor);
+    }
+
+    __aicore__ inline void InitOuputGmBuffer(GM_ADDR d_gamma, GM_ADDR d_beta)
+    {
+        dGammaGm.SetGlobalBuffer((__gm__ float*)d_gamma, selfTiling.numLastDim);
+        dBetaGm.SetGlobalBuffer((__gm__ float*)d_beta, selfTiling.numLastDim);
+        if (GetBlockIdx() == 0) {
+            LocalTensor<float> temp_local_tensor = dGammaQue.AllocTensor<float>();
+            InitGmData(dGammaGm, dBetaGm, selfTiling.numLastDim, temp_local_tensor, ROUND_UP(selfTiling.dInnerLength, blockNumber));
+            dGammaQue.FreeTensor(temp_local_tensor);
+        }
     }
 
     __aicore__ inline void InitInputQueue()
     {
-        pipe.InitBuffer(dyQue, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumberTdtype) * sizeof(T));
-        pipe.InitBuffer(x1Que, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumberTdtype) * sizeof(T));
-        pipe.InitBuffer(x2Que, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumberTdtype) * sizeof(T));
+        pipe.InitBuffer(dyQue, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumberTdtype) * sizeof(T));
+        pipe.InitBuffer(x1Que, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumberTdtype) * sizeof(T));
+        pipe.InitBuffer(x2Que, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumberTdtype) * sizeof(T));
         pipe.InitBuffer(rstdQue, BUFFER_NUM, ROUND_UP(1, blockNumber) * sizeof(float));
         pipe.InitBuffer(meanQue, BUFFER_NUM, ROUND_UP(1, blockNumber) * sizeof(float));
-        pipe.InitBuffer(gammaQue, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumberTdtype) * sizeof(T));
+        pipe.InitBuffer(gammaQue, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumberTdtype) * sizeof(T));
         if constexpr (HAS_ADDITIONAL_INPUT) {
-            pipe.InitBuffer(dSumQue, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumberTdtype) * sizeof(T));
+            pipe.InitBuffer(dSumQue, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumberTdtype) * sizeof(T));
         }
     }
 
     __aicore__ inline void InitOutputQueue()
     {
-        pipe.InitBuffer(dXQue, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumberTdtype) * sizeof(T));
-        pipe.InitBuffer(dGammaQue, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
-        pipe.InitBuffer(dBetaQue, BUFFER_NUM, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
+        pipe.InitBuffer(dXQue, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumberTdtype) * sizeof(T));
+        pipe.InitBuffer(dGammaQue, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
+        pipe.InitBuffer(dBetaQue, BUFFER_NUM, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
     }
 
     __aicore__ inline void InitTmpBuffer(GM_ADDR workspace)
     {
         pipe.InitBuffer(tmpMeanPdBuf, ROUND_UP(1, blockNumber) * sizeof(float));
         pipe.InitBuffer(tmpVarPdBuf, ROUND_UP(1, blockNumber) * sizeof(float));
-        if constexpr (is_same<T, float>::value) {
-        } else {
-            pipe.InitBuffer(dyFp32Buf, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
-            pipe.InitBuffer(x1Fp32Buf, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
-            pipe.InitBuffer(x2Fp32Buf, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
-            pipe.InitBuffer(dgammaFp32Buf, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
-            pipe.InitBuffer(dXFp32Buf, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
+        if constexpr (!is_same<T, float>::value) {
+            pipe.InitBuffer(dyFp32Buf, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
+            pipe.InitBuffer(x1Fp32Buf, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
+            pipe.InitBuffer(x2Fp32Buf, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
+            pipe.InitBuffer(dgammaFp32Buf, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
+            pipe.InitBuffer(dXFp32Buf, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
             if constexpr (HAS_ADDITIONAL_INPUT) {
-                pipe.InitBuffer(dSumFp32Buf, ROUND_UP(dInnerLength, blockNumber) * sizeof(float));
+                pipe.InitBuffer(dSumFp32Buf, ROUND_UP(selfTiling.dInnerLength, blockNumber) * sizeof(float));
             }
         }
     }
 
     __aicore__ inline void CutDProcess()
     {
-        LocalTensor<float> tmpMeanPdLocal = tmpMeanPdBuf.Get<float>();
-        LocalTensor<float> tmpVarPdLocal = tmpVarPdBuf.Get<float>();
-        LocalTensor<float> dyFp32Local;
-        LocalTensor<float> x1Fp32Local;
-        LocalTensor<float> x2Fp32Local;
-        LocalTensor<float> gammaFp32Local;
-        LocalTensor<float> dXLocal;
-        LocalTensor<float> dSumFp32Local;
+        if(isComputedCore){
+            LocalTensor<float> tmpMeanPdLocal = tmpMeanPdBuf.Get<float>();
+            LocalTensor<float> tmpVarPdLocal = tmpVarPdBuf.Get<float>();
+            LocalTensor<float> dyFp32Local;
+            LocalTensor<float> x1Fp32Local;
+            LocalTensor<float> x2Fp32Local;
+            LocalTensor<float> gammaFp32Local;
+            LocalTensor<float> dXLocal;
+            LocalTensor<float> dSumFp32Local;
 #if __CCE_AICORE__ == 220
-        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
+            if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
 #else
-        if constexpr (is_same<T, half>::value) {
+            if constexpr (is_same<T, half>::value) {
 #endif
-            dyFp32Local = dyFp32Buf.Get<float>();
-            x1Fp32Local = x1Fp32Buf.Get<float>();
-            x2Fp32Local = x2Fp32Buf.Get<float>();
-            gammaFp32Local = dgammaFp32Buf.Get<float>();
-            dXLocal = dXFp32Buf.Get<float>();
-            if constexpr (HAS_ADDITIONAL_INPUT) {
-                dSumFp32Local = dSumFp32Buf.Get<float>();
+                dyFp32Local = dyFp32Buf.Get<float>();
+                x1Fp32Local = x1Fp32Buf.Get<float>();
+                x2Fp32Local = x2Fp32Buf.Get<float>();
+                gammaFp32Local = dgammaFp32Buf.Get<float>();
+                dXLocal = dXFp32Buf.Get<float>();
+                if constexpr (HAS_ADDITIONAL_INPUT) {
+                    dSumFp32Local = dSumFp32Buf.Get<float>();
+                }
+            }
+            for (int32_t nInnerIndex = 0; nInnerIndex < nInOneCore; ++nInnerIndex) {
+                Duplicate(tmpMeanPdLocal, 0.0f, blockNumber);
+                Duplicate(tmpVarPdLocal, 0.0f, blockNumber);
+                PipeBarrier<PIPE_V>();
+                for (int32_t DOuterUbIndex = 0; DOuterUbIndex < selfTiling.dOuterLength; ++DOuterUbIndex) {
+                    uint32_t DInOnceUb = (DOuterUbIndex != selfTiling.dOuterLength - 1) ? selfTiling.dInnerLength : selfTiling.dInnerLengthTail;
+                    uint32_t offsetUbXY = DOuterUbIndex * selfTiling.dInnerLength + nInnerIndex * selfTiling.numLastDim;
+                    uint32_t offsetUbMeanVar = nInnerIndex;
+                    uint32_t offsetUbGamma = DOuterUbIndex * selfTiling.dInnerLength;
+                    uint32_t elemCoutXYUb = DInOnceUb;
+
+                    CopyIn(offsetUbXY, offsetUbMeanVar, elemCoutXYUb, 1, selfTiling.nAvailInUb, offsetUbGamma);
+                    event_t event_mte2_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+                    SetFlag<HardEvent::MTE2_V>(event_mte2_v);
+                    WaitFlag<HardEvent::MTE2_V>(event_mte2_v);
+                    LocalTensor<T> inputDy = dyQue.DeQue<T>();
+                    LocalTensor<T> inputX1 = x1Que.DeQue<T>();
+                    LocalTensor<T> inputX2 = x2Que.DeQue<T>();
+                    LocalTensor<float> inputRstd = rstdQue.DeQue<float>();
+                    LocalTensor<float> inputMean = meanQue.DeQue<float>();
+                    LocalTensor<T> inputGamma = gammaQue.DeQue<T>();
+
+                    LocalTensor<T> outputDx = dXQue.AllocTensor<T>();
+                    LocalTensor<float> outputDgamma = dGammaQue.AllocTensor<float>();
+                    LocalTensor<float> outputDbeta = dBetaQue.AllocTensor<float>();
+#if __CCE_AICORE__ == 220
+                    if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
+#else
+                    if constexpr (is_same<T, half>::value) {
+#endif
+                        Cast(dyFp32Local, inputDy, RoundMode::CAST_NONE, elemCoutXYUb);
+                        Cast(x1Fp32Local, inputX1, RoundMode::CAST_NONE, elemCoutXYUb);
+                        Cast(x2Fp32Local, inputX2, RoundMode::CAST_NONE, elemCoutXYUb);
+                        Cast(gammaFp32Local, inputGamma, RoundMode::CAST_NONE, elemCoutXYUb);
+                        MainComputeFirstPart(dyFp32Local, x1Fp32Local, x2Fp32Local, inputRstd, inputMean, gammaFp32Local, outputDgamma,
+                            outputDbeta, dXLocal, tmpVarPdLocal, tmpMeanPdLocal, elemCoutXYUb);
+                    } else {
+                        MainComputeFirstPart(inputDy, inputX1, inputX2, inputRstd, inputMean, inputGamma, outputDgamma, outputDbeta,
+                            outputDx, tmpVarPdLocal, tmpMeanPdLocal, elemCoutXYUb);
+                    }
+                    dyQue.FreeTensor(inputDy);
+                    x1Que.FreeTensor(inputX1);
+                    x2Que.FreeTensor(inputX2);
+                    rstdQue.FreeTensor(inputRstd);
+                    meanQue.FreeTensor(inputMean);
+                    gammaQue.FreeTensor(inputGamma);
+                    dXQue.FreeTensor(outputDx);
+                    dGammaQue.EnQue(outputDgamma);
+                    dBetaQue.EnQue(outputDbeta);
+                    event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+                    SetFlag<HardEvent::V_MTE3>(event_v_mte3);
+                    WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
+                    CopyOutBetaGamma(offsetUbGamma, elemCoutXYUb);
+                    PipeBarrier<PIPE_ALL>();
+                }
+
+                for (int32_t DOuterUbIndex = 0; DOuterUbIndex < selfTiling.dOuterLength; ++DOuterUbIndex) {
+                    uint32_t DInOnceUb = (DOuterUbIndex != selfTiling.dOuterLength - 1) ? selfTiling.dInnerLength : selfTiling.dInnerLengthTail;
+                    uint32_t offsetUbXY = DOuterUbIndex * selfTiling.dInnerLength + nInnerIndex * selfTiling.numLastDim;
+                    uint32_t offsetUbMeanVar = nInnerIndex;
+                    uint32_t offsetUbGamma = DOuterUbIndex * selfTiling.dInnerLength;
+                    uint32_t elemCoutXYUb = DInOnceUb;
+
+                    CopyIn(offsetUbXY, offsetUbMeanVar, elemCoutXYUb, 1, selfTiling.nAvailInUb, offsetUbGamma, true);
+                    event_t event_mte2_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+                    SetFlag<HardEvent::MTE2_V>(event_mte2_v);
+                    WaitFlag<HardEvent::MTE2_V>(event_mte2_v);
+                    LocalTensor<T> inputDy = dyQue.DeQue<T>();
+                    LocalTensor<T> inputX1 = x1Que.DeQue<T>();
+                    LocalTensor<T> inputX2 = x2Que.DeQue<T>();
+                    LocalTensor<float> inputRstd = rstdQue.DeQue<float>();
+                    LocalTensor<float> inputMean = meanQue.DeQue<float>();
+                    LocalTensor<T> inputGamma = gammaQue.DeQue<T>();
+                    LocalTensor<T> inputDx;
+                    LocalTensor<T> outputDx = dXQue.AllocTensor<T>();
+                    if constexpr (HAS_ADDITIONAL_INPUT) {
+                        inputDx = dSumQue.DeQue<T>();
+                    }
+#if __CCE_AICORE__ == 220
+                    if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
+#else
+                    if constexpr (is_same<T, half>::value) {
+#endif
+                        Cast(dyFp32Local, inputDy, RoundMode::CAST_NONE, elemCoutXYUb);
+                        Cast(x1Fp32Local, inputX1, RoundMode::CAST_NONE, elemCoutXYUb);
+                        Cast(x2Fp32Local, inputX2, RoundMode::CAST_NONE, elemCoutXYUb);
+                        Cast(gammaFp32Local, inputGamma, RoundMode::CAST_NONE, elemCoutXYUb);
+                        if constexpr (HAS_ADDITIONAL_INPUT) {
+                            Cast(dSumFp32Local, inputDx, RoundMode::CAST_NONE, elemCoutXYUb);
+                        }
+                        PipeBarrier<PIPE_V>();
+                        MainComputeSecondPart(
+                            dyFp32Local, x1Fp32Local, x2Fp32Local, inputRstd, inputMean, gammaFp32Local, dSumFp32Local,
+                            dXLocal, tmpVarPdLocal, tmpMeanPdLocal, elemCoutXYUb);
+                        if constexpr (is_same<T, half>::value) {
+                            Cast(outputDx, dXLocal, RoundMode::CAST_NONE, elemCoutXYUb);
+                            PipeBarrier<PIPE_V>();
+                        } else {
+                            Cast(outputDx, dXLocal, RoundMode::CAST_RINT, elemCoutXYUb);
+                            PipeBarrier<PIPE_V>();
+                        }
+                    } else {
+                        MainComputeSecondPart(inputDy, inputX1, inputX2, inputRstd, inputMean, inputGamma, inputDx, outputDx, tmpVarPdLocal,
+                            tmpMeanPdLocal, elemCoutXYUb);
+                    }
+
+                    dyQue.FreeTensor(inputDy);
+                    x1Que.FreeTensor(inputX1);
+                    x2Que.FreeTensor(inputX2);
+                    rstdQue.FreeTensor(inputRstd);
+                    meanQue.FreeTensor(inputMean);
+                    gammaQue.FreeTensor(inputGamma);
+                    if constexpr (HAS_ADDITIONAL_INPUT) {
+                        dSumQue.FreeTensor(inputDx);
+                    }
+                    dXQue.EnQue(outputDx);
+                    event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+                    SetFlag<HardEvent::V_MTE3>(event_v_mte3);
+                    WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
+                    CopyOutX(offsetUbXY, elemCoutXYUb, selfTiling.nAvailInUb);
+                }
             }
         }
-        for (int32_t nInnerIndex = 0; nInnerIndex < nInOneCore; ++nInnerIndex) {
-            Duplicate(tmpMeanPdLocal, 0.0f, blockNumber);
-            Duplicate(tmpVarPdLocal, 0.0f, blockNumber);
-            PipeBarrier<PIPE_V>();
-            for (int32_t DOuterUbIndex = 0; DOuterUbIndex < dOuterLength; ++DOuterUbIndex) {
-                uint32_t DInOnceUb = (DOuterUbIndex != dOuterLength - 1) ? dInnerLength : dInnerLengthTail;
-                uint32_t offsetUbXY = DOuterUbIndex * dInnerLength + nInnerIndex * numLastDim;
-                uint32_t offsetUbMeanVar = nInnerIndex;
-                uint32_t offsetUbGamma = DOuterUbIndex * dInnerLength;
-                uint32_t elemCoutXYUb = DInOnceUb;
-                uint32_t DRstdInUb = 1;
-
-                CopyIn(offsetUbXY, offsetUbMeanVar, elemCoutXYUb, DRstdInUb, nAvailInUb, offsetUbGamma);
-                event_t event_mte2_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                SetFlag<HardEvent::MTE2_V>(event_mte2_v);
-                WaitFlag<HardEvent::MTE2_V>(event_mte2_v);
-                LocalTensor<T> inputDy = dyQue.DeQue<T>();
-                LocalTensor<T> inputX1 = x1Que.DeQue<T>();
-                LocalTensor<T> inputX2 = x2Que.DeQue<T>();
-                LocalTensor<float> inputRstd = rstdQue.DeQue<float>();
-                LocalTensor<float> inputMean = meanQue.DeQue<float>();
-                LocalTensor<T> inputGamma = gammaQue.DeQue<T>();
-
-                LocalTensor<T> outputDx = dXQue.AllocTensor<T>();
-                LocalTensor<float> outputDgamma = dGammaQue.AllocTensor<float>();
-                LocalTensor<float> outputDbeta = dBetaQue.AllocTensor<float>();
+        if(selfTiling.isDeterministicKey) {
 #if __CCE_AICORE__ == 220
-                if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
+            SyncAll();
 #else
-                if constexpr (is_same<T, half>::value) {
+            LocalTensor<int32_t> workLocal = dGammaQue.AllocTensor<int32_t>();
+            SyncAll(syncGlobal1_, workLocal);
+            dGammaQue.FreeTensor(workLocal);
 #endif
-                    Cast(dyFp32Local, inputDy, RoundMode::CAST_NONE, elemCoutXYUb);
-                    Cast(x1Fp32Local, inputX1, RoundMode::CAST_NONE, elemCoutXYUb);
-                    Cast(x2Fp32Local, inputX2, RoundMode::CAST_NONE, elemCoutXYUb);
-                    Cast(gammaFp32Local, inputGamma, RoundMode::CAST_NONE, elemCoutXYUb);
-                    MainComputeFirstPart(
-                        dyFp32Local, x1Fp32Local, x2Fp32Local, inputRstd, inputMean, gammaFp32Local, outputDgamma,
-                        outputDbeta, dXLocal, tmpVarPdLocal, tmpMeanPdLocal, elemCoutXYUb);
-                } else {
-                    MainComputeFirstPart(
-                        inputDy, inputX1, inputX2, inputRstd, inputMean, inputGamma, outputDgamma, outputDbeta,
-                        outputDx, tmpVarPdLocal, tmpMeanPdLocal, elemCoutXYUb);
-                }
-                dyQue.FreeTensor(inputDy);
-                x1Que.FreeTensor(inputX1);
-                x2Que.FreeTensor(inputX2);
-                rstdQue.FreeTensor(inputRstd);
-                meanQue.FreeTensor(inputMean);
-                gammaQue.FreeTensor(inputGamma);
-                dXQue.FreeTensor(outputDx);
-                dGammaQue.EnQue(outputDgamma);
-                dBetaQue.EnQue(outputDbeta);
-                event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-                SetFlag<HardEvent::V_MTE3>(event_v_mte3);
-                WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
-                CopyOutBetaGamma(offsetUbGamma, elemCoutXYUb);
-                PipeBarrier<PIPE_ALL>();
-            }
-
-            for (int32_t DOuterUbIndex = 0; DOuterUbIndex < dOuterLength; ++DOuterUbIndex) {
-                uint32_t DInOnceUb = (DOuterUbIndex != dOuterLength - 1) ? dInnerLength : dInnerLengthTail;
-                uint32_t offsetUbXY = DOuterUbIndex * dInnerLength + nInnerIndex * numLastDim;
-                uint32_t offsetUbMeanVar = nInnerIndex;
-                uint32_t offsetUbGamma = DOuterUbIndex * dInnerLength;
-                uint32_t elemCoutXYUb = DInOnceUb;
-                uint32_t DRstdInUb = 1;
-
-                CopyIn(offsetUbXY, offsetUbMeanVar, elemCoutXYUb, DRstdInUb, nAvailInUb, offsetUbGamma, true);
-                event_t event_mte2_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                SetFlag<HardEvent::MTE2_V>(event_mte2_v);
-                WaitFlag<HardEvent::MTE2_V>(event_mte2_v);
-                LocalTensor<T> inputDy = dyQue.DeQue<T>();
-                LocalTensor<T> inputX1 = x1Que.DeQue<T>();
-                LocalTensor<T> inputX2 = x2Que.DeQue<T>();
-                LocalTensor<float> inputRstd = rstdQue.DeQue<float>();
-                LocalTensor<float> inputMean = meanQue.DeQue<float>();
-                LocalTensor<T> inputGamma = gammaQue.DeQue<T>();
-                LocalTensor<T> inputDx;
-                LocalTensor<T> outputDx = dXQue.AllocTensor<T>();
-                if constexpr (HAS_ADDITIONAL_INPUT) {
-                    inputDx = dSumQue.DeQue<T>();
-                }
-#if __CCE_AICORE__ == 220
-                if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value) {
-#else
-                if constexpr (is_same<T, half>::value) {
-#endif
-                    Cast(dyFp32Local, inputDy, RoundMode::CAST_NONE, elemCoutXYUb);
-                    Cast(x1Fp32Local, inputX1, RoundMode::CAST_NONE, elemCoutXYUb);
-                    Cast(x2Fp32Local, inputX2, RoundMode::CAST_NONE, elemCoutXYUb);
-                    Cast(gammaFp32Local, inputGamma, RoundMode::CAST_NONE, elemCoutXYUb);
-                    if constexpr (HAS_ADDITIONAL_INPUT) {
-                        Cast(dSumFp32Local, inputDx, RoundMode::CAST_NONE, elemCoutXYUb);
-                    }
-                    PipeBarrier<PIPE_V>();
-                    MainComputeSecondPart(
-                        dyFp32Local, x1Fp32Local, x2Fp32Local, inputRstd, inputMean, gammaFp32Local, dSumFp32Local,
-                        dXLocal, tmpVarPdLocal, tmpMeanPdLocal, elemCoutXYUb);
-                    if constexpr (is_same<T, half>::value) {
-                        Cast(outputDx, dXLocal, RoundMode::CAST_NONE, elemCoutXYUb);
-                        PipeBarrier<PIPE_V>();
-                    } else {
-                        Cast(outputDx, dXLocal, RoundMode::CAST_RINT, elemCoutXYUb);
-                        PipeBarrier<PIPE_V>();
-                    }
-                } else {
-                    MainComputeSecondPart(
-                        inputDy, inputX1, inputX2, inputRstd, inputMean, inputGamma, inputDx, outputDx, tmpVarPdLocal,
-                        tmpMeanPdLocal, elemCoutXYUb);
-                }
-
-                dyQue.FreeTensor(inputDy);
-                x1Que.FreeTensor(inputX1);
-                x2Que.FreeTensor(inputX2);
-                rstdQue.FreeTensor(inputRstd);
-                meanQue.FreeTensor(inputMean);
-                gammaQue.FreeTensor(inputGamma);
-                if constexpr (HAS_ADDITIONAL_INPUT) {
-                    dSumQue.FreeTensor(inputDx);
-                }
-                dXQue.EnQue(outputDx);
-                event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-                SetFlag<HardEvent::V_MTE3>(event_v_mte3);
-                WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
-                CopyOutX(offsetUbXY, elemCoutXYUb, nAvailInUb);
-            }
+            pipe.Reset();
+            AddLayerNormGradDeterminsticCompute op;
+            op.initBuffer(pipe, dGammaGm, dBetaGm, workspaceGMOri, CONSTANT_TWO);
+            op.FinalProcessDeterministic(roundUpNumLastDimFloatLen, selfTiling.numCore, selfTiling.numLastDim);
         }
     }
 
@@ -332,27 +351,21 @@ private:
         }
 #else
         for (uint32_t idx = 0; idx < n_in_once_ub; idx++) {
-            DataCopy(
-                dyLocal[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], dyGm[offsetUbXY + idx * d_y_in_ub],
+            DataCopy(dyLocal[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], dyGm[offsetUbXY + idx * d_y_in_ub],
                 ROUND_UP(d_y_in_ub, blockNumberTdtype));
-            DataCopy(
-                x1Local[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], x1Gm[offsetUbXY + idx * d_y_in_ub],
+            DataCopy(x1Local[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], x1Gm[offsetUbXY + idx * d_y_in_ub],
                 ROUND_UP(d_y_in_ub, blockNumberTdtype));
-            DataCopy(
-                x2Local[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], x2Gm[offsetUbXY + idx * d_y_in_ub],
+            DataCopy(x2Local[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], x2Gm[offsetUbXY + idx * d_y_in_ub],
                 ROUND_UP(d_y_in_ub, blockNumberTdtype));
 
-            DataCopy(
-                rstdLocal[idx * ROUND_UP(DRstdInUb, blockNumber)], rstdGm[offsetUbMeanVar + idx * DRstdInUb],
+            DataCopy(rstdLocal[idx * ROUND_UP(DRstdInUb, blockNumber)], rstdGm[offsetUbMeanVar + idx * DRstdInUb],
                 ROUND_UP(DRstdInUb, blockNumber));
-            DataCopy(
-                meanLocal[idx * ROUND_UP(DRstdInUb, blockNumber)], meanGm[offsetUbMeanVar + idx * DRstdInUb],
+            DataCopy(meanLocal[idx * ROUND_UP(DRstdInUb, blockNumber)], meanGm[offsetUbMeanVar + idx * DRstdInUb],
                 ROUND_UP(DRstdInUb, blockNumber));
 
             if (HAS_ADDITIONAL_INPUT && has_dsum) {
                 dSumLocal = dSumQue.AllocTensor<T>();
-                DataCopy(
-                    dSumLocal[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], dSumGm[offsetUbXY + idx * d_y_in_ub],
+                DataCopy(dSumLocal[idx * ROUND_UP(d_y_in_ub, blockNumberTdtype)], dSumGm[offsetUbXY + idx * d_y_in_ub],
                     ROUND_UP(d_y_in_ub, blockNumberTdtype));
             }
         }
@@ -372,8 +385,7 @@ private:
         }
     }
 
-    __aicore__ inline void MainComputeFirstPart(
-        const LocalTensor<float>& inputDy, const LocalTensor<float>& inputX1, const LocalTensor<float>& inputX2,
+    __aicore__ inline void MainComputeFirstPart(const LocalTensor<float>& inputDy, const LocalTensor<float>& inputX1, const LocalTensor<float>& inputX2,
         const LocalTensor<float>& inputRstd, const LocalTensor<float>& inputMean, const LocalTensor<float>& inputGamma,
         const LocalTensor<float>& outputDgamma, const LocalTensor<float>& outputDbeta,
         const LocalTensor<float>& outputDx, const LocalTensor<float>& tmpVarPdLocal,
@@ -451,8 +463,8 @@ private:
         //           pd_var * (2.0 / reduceAxisSize) * x2Tensor +
         //           pd_mean * (1.0 / reduceAxisSize)
         float reduceAxisSize = 1.0f;
-        if (numLastDim != 0) {
-            reduceAxisSize = 1.0f / numLastDim;
+        if (selfTiling.numLastDim != 0) {
+            reduceAxisSize = 1.0f / selfTiling.numLastDim;
         }
         float inputRstdNum = tmpVarPdLocal.GetValue(0) * -reduceAxisSize;
         Muls(inputX2, inputX1, inputRstdNum, elem_cout_d_x_y);
@@ -481,12 +493,20 @@ private:
         LocalTensor<float> d_beta_local = dBetaQue.DeQue<float>();
 
         SetAtomicAdd<float>();
-        DataCopyAutomicAdd(dGammaGm, d_gammaLocal, elem_cout_d_x_y, offsetUbGamma, (uint16_t)1);
+        if(selfTiling.isDeterministicKey){
+            DataCopyAutomicAdd(workspaceGmGamma, d_gammaLocal, elem_cout_d_x_y, offsetUbGamma, (uint16_t)1);
+        } else {
+            DataCopyAutomicAdd(dGammaGm, d_gammaLocal, elem_cout_d_x_y, offsetUbGamma, (uint16_t)1);
+        }
         PipeBarrier<PIPE_ALL>();
         SetAtomicNone();
 
         SetAtomicAdd<float>();
-        DataCopyAutomicAdd(dBetaGm, d_beta_local, elem_cout_d_x_y, offsetUbGamma, (uint16_t)1);
+        if(selfTiling.isDeterministicKey){
+            DataCopyAutomicAdd(workspaceGmBeta, d_beta_local, elem_cout_d_x_y, offsetUbGamma, (uint16_t)1);
+        } else {
+            DataCopyAutomicAdd(dBetaGm, d_beta_local, elem_cout_d_x_y, offsetUbGamma, (uint16_t)1);
+        }
         PipeBarrier<PIPE_ALL>();
         SetAtomicNone();
 
@@ -506,6 +526,7 @@ private:
 
 private:
     TPipe pipe;
+    AddLayerNormGradTilingData selfTiling;
     TQue<QuePosition::VECIN, BUFFER_NUM> dyQue;
     TQue<QuePosition::VECIN, BUFFER_NUM> x1Que;
     TQue<QuePosition::VECIN, BUFFER_NUM> x2Que;
@@ -529,31 +550,27 @@ private:
     GlobalTensor<float> meanGm;
     GlobalTensor<float> dGammaGm;
     GlobalTensor<float> dBetaGm;
+    GlobalTensor<float> workspaceGmGamma;
+    GlobalTensor<float> workspaceGmBeta;
+    GlobalTensor<float> workspaceGMOri;
     GlobalTensor<T> dyGm;
     GlobalTensor<T> x1Gm;
     GlobalTensor<T> x2Gm;
     GlobalTensor<T> gammaGm;
     GlobalTensor<T> dXGm;
     GlobalTensor<T> dSumGm;
+    GlobalTensor<int32_t> syncGlobal_;
+    GlobalTensor<int32_t> syncGlobal1_;
 
-    uint32_t numCore;
-    uint32_t numFirstDim;
-    int32_t numLastDim;
-    uint32_t nInOnecoreLength;
-    uint32_t nInOnecoreLengthTail;
-    uint32_t nAvailInUb;
-    uint32_t dInnerLength;
-    uint32_t dInnerLengthTail;
-    uint32_t dOuterLength;
-    uint32_t offsetGmXY;
-    uint32_t offsetGmMeanVar;
-    uint32_t offsetGmGamma;
+    uint32_t roundUpNumLastDimFloatLen;
 
     uint32_t nInOneCore;
     uint32_t gmOneCoreElemXY;
     uint32_t blockNumber;
     uint32_t blockNumberTdtype;
-    uint32_t eachCoreHandleNum;
+    uint32_t deterministicWorkSpaceSize = 0;
+    bool isComputedCore = false;
 };
+}
 
 #endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_ADD_LAYER_NORM_GRAD_ADD_LAYER_NORM_GRAD_CUT_D
