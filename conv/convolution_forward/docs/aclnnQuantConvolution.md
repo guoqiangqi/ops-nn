@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
+| <term>昇腾 910_95 AI 处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -14,98 +14,163 @@
 
 ## 功能说明
 
-- 算子功能：完成per-tensor量化的2D、3D卷积计算，其中卷积计算过程与aclnnConvolution接口一致。
+- 算子功能：完成 per-channel 量化的 2D、3D 卷积计算，其中卷积计算过程与 `aclnnConvolution` 接口一致。
 
 - 计算公式：
-  我们假定输入（input）的shape是 $(N, C_{\text{in}}, D, H, W)$ ，weight的shape是 $(C_{\text{out}}, C_{\text{in}}, K_d, K_h, K_w)$，scale的shape是 $(C_{\text{out}})$ ，bias的shape是 $C_{\text{out}}$, 输出（output）的shape是 $(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$，其中$N$表示批次大小，$C$是通道数，$D$、$H$和$W$分别是样本的深度、高度和宽度，$K_d$、$K_h$和$K_w$分别是卷积核的深度、高度和宽度，那输出将被表示为：
+  我们假定输入（input）的 shape 是 $(N, C_{\text{in}}, D, H, W)$，weight 的 shape 是 $(C_{\text{out}}, C_{\text{in}}, K_d, K_h, K_w)$，scale 的 shape 是 $(C_{\text{out}})$，bias 的 shape 是 $C_{\text{out}}$，输出（output）的 shape 是 $(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$，其中 $N$ 表示批次大小，$C$ 是通道数，$D$、$H$ 和 $W$ 分别是样本的深度、高度和宽度，$K_d$、$K_h$ 和 $K_w$ 分别是卷积核的深度、高度和宽度，那输出将被表示为：
   $$
-  output=conv(input, weight)*scale+bias
+  output = conv(input, weight) * scale + bias
   $$
 
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnQuantConvolutionGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantConvolution”接口执行计算。
-- `aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor* input, const aclTensor* weight, const aclTensor* bias, const aclTensor *scale, const aclTensor *offset, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool transposed, const aclIntArray* outputPadding, int64_t groups, int32_t offsetx, const char* roundMode, aclTensor* output, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnQuantConvolution(void *workspace, const uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用 `aclnnQuantConvolutionGetWorkspaceSize` 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 `aclnnQuantConvolution` 接口执行计算。
+```cpp
+aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(
+    const aclTensor* input,
+    const aclTensor* weight,
+    const aclTensor* bias,
+    const aclTensor *scale,
+    const aclTensor *offset,
+    const aclIntArray* stride,
+    const aclIntArray* padding,
+    const aclIntArray* dilation,
+    bool transposed,
+    const aclIntArray* outputPadding,
+    int64_t groups,
+    int32_t offsetx,
+    const char* roundMode,
+    aclTensor* output,
+    uint64_t* workspaceSize,
+    aclOpExecutor** executor)
+```
+
+```cpp
+aclnnStatus aclnnQuantConvolution(
+    void *workspace,
+    const uint64_t workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream stream)
+```
 
 ## aclnnQuantConvolutionGetWorkspaceSize
 
 - **参数说明：**
 
-  * input（aclTensor *，计算输入）：表示卷积输入。公式中的`input`，device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。input、weight、output的维度需要相同。不支持空tensor输入。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8。[数据格式](common/数据格式.md)仅支持NCDHW。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT8，FLOAT8_E4M3FN、HIFLOAT8。[数据格式](common/数据格式.md)支持NCHW、NCDHW。
-  * weight（aclTensor *，计算输入）：表示卷积权重。公式中的`weight`，device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)，其shape的C维度需要与input的C维度保持一致。不支持空tensor输入。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8。[数据格式](common/数据格式.md)仅支持NCDHW。
-    - <term>昇腾910_95 AI处理器</term>：数据类型和input一致。[数据格式](common/数据格式.md)支持NCHW、NCDHW。
-  * bias（aclTensor *，计算输入）：表示卷积偏置。公式中的`bias`，device侧的aclTensor。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，shape支持一维且与weight的第一维cout相等。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
-    - <term>昇腾910_95 AI处理器</term>：如果input的数据类型是INT8，则bias的数据类型仅支持INT32，如果input的数据类型是FLOAT8_E4M3FN、HIFLOAT8，则bias的数据类型仅支持FLOAT。
-  * scale（aclTensor*，计算输入）：表示量化参数，公式中的`scale`，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND，shape是1维且与weight的第一维cout一致。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型仅支持FLOAT。
-    - <term>昇腾910_95 AI处理器</term>：数据类型仅支持INT64、UINT64。
-  * offset（aclTensor*，计算输入）：预留量化参数，device侧的aclTensor。目前暂不支持，传入空指针nullptr即可。
-  * stride（aclIntArray *，计算输入）：卷积扫描步长，2d场景下数组长度需等于2，3d场景下数组长度需等于3。strideH和strideW应该在[1，63]的范围内。conv3d场景下，strideD的大小应该在[1，1000000]的范围内。
-  * padding（aclIntArray *，计算输入）：对input的填充。其值应该大于等于0，paddingH和paddingW应该在[0，255]的范围内。conv3d场景下，paddingD的大小应该在[0，1000000]的范围内。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：padding的数组长度需要等于3。
-    - <term>昇腾910_95 AI处理器</term>：3d场景下，padding的数组长度可以为3和6。2d场景下，padding的数组长度可以为2和4。
-  * dilation（aclIntArray *，计算输入）：卷积核中元素的间隔，2d场景下数组长度需等于2，3d场景下数组长度需等于3。其值应该大于0，dilationH和dilationW应该在[1，255]的范围内。conv3d场景下，dilationD的大小应该在[1，1000000]的范围内。
-  * transposed（bool，计算输入）：预留参数。表示是否为转置量化卷积。目前暂不支持，传入false即可。
-  * outputPadding（aclIntArray *，计算输入）：预留参数。表示转置卷积情况下，对输出所有边的填充，非转置卷积情况下，忽略该属性配置。目前暂不支持，传入空指针nullptr即可。
-  * groups（int64_t，计算输入）：表示从输入通道到输出通道的块链接个数。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数值必须为1。
-    - <term>昇腾910_95 AI处理器</term>：数值应该在[1,65535]的范围内。
-  * offsetx（int32_t，计算输入）：表示量化因子。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：暂不支持，传入0值即可。
-    - <term>昇腾910_95 AI处理器</term>：当input数据类型为HIFLOAT8、FLOAT8_E4M3FN时，仅支持传入0，当input数据类型为INT8时，数值应该在[-128，127]的范围内。
-  * roundMode（char *，计算输入）：表示取整模式。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：暂不支持，传入空指针nullptr。
-    - <term>昇腾910_95 AI处理器</term>：当output数据类型为FLOAT8_E4M3FN时，仅支持传入rint。当output数据类型为HIFLOAT8时，仅支持传入round。当output为其他数据类型时，不做要求，建议传入空指针nullptr。
-  * output（aclTensor *，计算输出）：表示卷积输出。公式中的`out`，其shape满足卷积的推导规则。不支持空tensor输出。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16。[数据格式](common/数据格式.md)仅支持NCDHW。
-    - <term>昇腾910_95 AI处理器</term>：当input数据类型为INT8时，output数据类型仅支持FLOAT16，当input数据类型为FLOAT8_E4M3FN时，output数据类型支持FLOAT8_E4M3FN、FLOAT16、BFLOAT16、FLOAT，当input数据类型为HIFLOAT8时，output数据类型支持HIFLOAT8、FLOAT16、BFLOAT16、FLOAT。[数据格式](common/数据格式.md)支持NCHW、NCDHW。
-  * workspaceSize（uint64_t *，出参）：返回需要在Device侧申请的workspace大小。
-  * executor（aclOpExecutor **，出参）：返回op执行器，包含了算子计算流程。
+  | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度（shape） | 非连续 tensor |
+  |--------|-----------|------|----------|----------|----------|---------------|----------------|
+  | input | 输入 | 公式中的 `input`，表示卷积输入。 | - device 侧的 `aclTensor`，支持[非连续的 Tensor](../../../docs/context/非连续的 Tensor.md)<br>- input、weight、output 的维度需要相同<br>- 支持空 Tensor<br>- 数据类型与 weight 的数据类型需满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)） | INT8、FLOAT8_E4M3FN、HIFLOAT8 | NCHW、NCDHW | 4 维(2D)/5 维(3D) | √ |
+  | weight | 输入 | 公式中的 `weight`，表示卷积权重。 | - device 侧的 `aclTensor`，支持[非连续的 Tensor](../../../docs/context/非连续的 Tensor.md)<br>- 其 shape 的 C 维度需要与 input 的 C 维度保持一致<br>- 支持空 Tensor<br>- 数据类型与 input 的数据类型需满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)） | INT8、FLOAT8_E4M3FN、HIFLOAT8 | NCHW、NCDHW | 4 维(2D)/5 维(3D) | √ |
+  | bias | 输入 | 公式中的 `bias`，表示卷积偏置。 | device 侧的 `aclTensor`，支持[非连续的 Tensor](../../../docs/context/非连续的 Tensor.md) | BFLOAT16、FLOAT16、FLOAT、INT32 | ND | 1 维 | √ |
+  | scale | 输入 | 公式中的 `scale`，表示量化参数。 | device 侧的 `aclTensor` | FLOAT、INT64、UINT64 | ND | 1 维 | √ |
+  | offset | 输入 | 预留量化参数。 | 目前暂不支持，传入空指针 `nullptr` 即可。 | - | - | - | - |
+  | stride | 输入 | 卷积扫描步长。 | - | INT32 | - | - | - |
+  | padding | 输入 | 对 input 的填充。 | - | INT32 | - | - | - |
+  | dilation | 输入 | 卷积核中元素的间隔。 | - | INT32 | - | - | - |
+  | transposed | 输入 | 预留参数。表示是否为转置量化卷积。 | 目前暂不支持，传入 `false` 即可。 | BOOL | - | - | - |
+  | outputPadding | 输入 | 预留参数。表示转置卷积情况下，对输出所有边的填充。 | 非转置卷积情况下，忽略该属性配置。目前暂不支持，传入空指针 `nullptr` 即可。 | INT32 | - | - | - |
+  | groups | 输入 | 表示从输入通道到输出通道的块链接个数。 | - | INT64 | - | - | - |
+  | offsetx | 输入 | 表示量化因子。 | - | INT32 | - | - | - |
+  | roundMode | 输入 | 表示取整模式。 | - | CHAR* | - | - | - |
+  | output | 输出 | 公式中的 `out`，表示卷积输出。 | - 其 shape 满足卷积的推导规则<br>- 不支持空 tensor 输出 | BFLOAT16、FLOAT16、FLOAT、FLOAT8_E4M3FN、HIFLOAT8 | NCHW、NCDHW | 4 维(2D)/5 维(3D) | √ |
+  | workspaceSize | 输出 | 返回需要在 Device 侧申请的 workspace 大小。 | - | - | - | - | - |
+  | executor | 输出 | 返回 op 执行器，包含算子计算流程。 | - | - | - | - | - |
+
+  - `input`：N≥0，C≥1，D≥0，H≥0，W≥0。
+  - `weight`：所有维度≥1，H、W 维度应在 [1,255] 范围内。
+  - `bias`：一维且与 weight 第一维相等。
+  - `scale`：一维且与 weight 第一维相等。
+  - `stride`：2d 场景下数组长度=2，3d 场景下数组长度=3，strideH 和 strideW 应在 [1,63] 范围内，conv3d 场景下 strideD 应在 [1,1000000] 范围内。
+  - `padding`：值应≥0，paddingH 和 paddingW 应在 [0,255] 范围内，conv3d 场景下 paddingD 应在 [0,1000000] 范围内。
+  - `dilation`：2d 场景下数组长度=2，3d 场景下数组长度=3，值应>0，dilationH 和 dilationW 应在 [1,255] 范围内，conv3d 场景下 dilationD 应在 [1,1000000] 范围内。
+  - `groups`：值≥1，且满足 groups*weight 的 C 维度=input 的 C 维度。
+  - `offsetx`：[-128,127] 或 0。
+  - `roundMode`：rint、round 或 nullptr。
+  - `output`：通道数等于 weight 第一维，其他维度≥0。
+
+  - Atlas A2 训练系列产品 / Atlas 800I A2 推理产品 / A200I A2 Box 异构组件、Atlas A3 训练系列产品 / Atlas A3 推理系列产品：
+    - `input`、`weight` 数据类型不支持 `FLOAT8_E4M3FN`、`HIFLOAT8`，数据格式不支持 `NCHW`。
+    - `bias` 数据类型不支持 `INT32`，`conv1d`、`conv2d`、`conv3d` 正向场景下会转成 `FLOAT` 参与计算。
+    - `scale` 数据类型不支持 `INT64`、`UINT64`。
+    - `padding` 的数组长度需要等于 3。
+    - `groups` 数值必须为 1。
+    - `offsetx` 暂不支持，传入 0 值即可。
+    - `roundMode` 暂不支持，传入空指针 `nullptr`。
+    - `output` 数据类型支持 `BFLOAT16`、`FLOAT16`，数据格式仅支持 `NCDHW`。
+
+  - 昇腾 910_95 AI 处理器：
+    - `bias` 数据类型：当 `input` 的数据类型是 `INT8` 时，仅支持 `INT32`；当 `input` 的数据类型是 `FLOAT8_E4M3FN`、`HIFLOAT8` 时，仅支持 `FLOAT`。
+    - `scale` 数据类型不支持 `FLOAT`。
+    - 3d 场景下，`padding` 的数组长度可以为 3 和 6；2d 场景下，`padding` 的数组长度可以为 2 和 4。
+    - `groups` 数值应该在 [1,65535] 范围内。
+    - 当 `input` 数据类型为 `HIFLOAT8`、`FLOAT8_E4M3FN` 时，`offsetx` 仅支持传入 0；当 `input` 数据类型为 `INT8` 时，数值应该在 [-128,127] 范围内。
+    - 当 `output` 数据类型为 `FLOAT8_E4M3FN` 时，仅支持传入 `rint`；当 `output` 数据类型为 `HIFLOAT8` 时，仅支持传入 `round`；当 `output` 为其他数据类型时，建议传入空指针 `nullptr`。
+    - `output` 数据类型：当 `input` 数据类型为 `INT8` 时，仅支持 `FLOAT16`；当 `input` 数据类型为 `FLOAT8_E4M3FN` 时，支持 `FLOAT8_E4M3FN`、`FLOAT16`、`BFLOAT16`、`FLOAT`；当 `input` 数据类型为 `HIFLOAT8` 时，支持 `HIFLOAT8`、`FLOAT16`、`BFLOAT16`、`FLOAT`。
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见 [aclnn 返回码](../../../docs/context/aclnn返回码.md)。
 
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR)：1. 传入的指针类型入参是空指针。
-  返回161002 (ACLNN_ERR_PARAM_INVALID)：1. input、weight、bias、scale、offset、output数据类型和数据格式不在支持的范围之内。
-                                        2. stride、padding、dilation输入shape不对。
-                                        3. groups输入不对的情况。
-                                        4. scale和bias输入shape不对。
-                                        5. output的shape不满足infershape结果。
-                                        6. 传入tensor中任意维度为零的均不满足要求。
-                                        7. input空间尺度在padding操作后小于weight(经过dilation扩张（如存在dilation>1的情况）)的空间尺度。
-                                        8. weight和input通道数不满足要求
-                                        9. stride、dilation小于0情况下不满足要求。
-                                        10. 当前处理器不支持卷积。
-  返回561103 ACLNN_ERR_INNER_NULLPTR：1. API内部校验错误，通常由于输入数据或属性的规格不在支持的范围之内导致。
-  返回361001 ACLNN_ERR_RUNTIME_ERROR：1. API调用npu runtime的接口异常，如SocVersion不支持。
-  ```
+  <table>
+  <tr>
+  <td align="center">返回值</td>
+  <td align="center">错误码</td>
+  <td align="center">描述</td>
+  </tr>
+  <tr>
+  <td align="left">ACLNN_ERR_PARAM_NULLPTR</td>
+  <td align="left">161001</td>
+  <td align="left">传入的指针类型入参是空指针。</td>
+  </tr>
+  <tr>
+  <td rowspan="10" align="left">ACLNN_ERR_PARAM_INVALID</td>
+  <td rowspan="10" align="left">161002</td>
+  <td align="left">input、weight、bias、scale、offset、output 数据类型和数据格式不在支持的范围之内。</td>
+  </tr>
+  <tr><td align="left">stride、padding、dilation 输入 shape 不对。</td></tr>
+  <tr><td align="left">groups 输入不对的情况。</td></tr>
+  <tr><td align="left">scale 和 bias 输入 shape 不对。</td></tr>
+  <tr><td align="left">output 的 shape 不满足 infershape 结果。</td></tr>
+  <tr><td align="left">传入 tensor 中任意维度为零的均不满足要求。</td></tr>
+  <tr><td align="left">input 空间尺度在 padding 操作后小于 weight(经过 dilation 扩张（如存在 dilation>1 的情况）)的空间尺度。</td></tr>
+  <tr><td align="left">weight 和 input 通道数不满足要求。</td></tr>
+  <tr><td align="left">stride、dilation 小于 0 情况下不满足要求。</td></tr>
+  <tr><td align="left">当前处理器不支持卷积。</td></tr>
+  <tr>
+  <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
+  <td align="left">561103</td>
+  <td align="left">API 内部校验错误，通常由于输入数据或属性的规格不在支持的范围之内导致。</td>
+  </tr>
+  <tr>
+  <td align="left">ACLNN_ERR_RUNTIME_ERROR</td>
+  <td align="left">361001</td>
+  <td align="left">API 调用 npu runtime 的接口异常，如 SocVersion 不支持。</td>
+  </tr>
+  </table>
 
 ## aclnnQuantConvolution
 
 - **参数说明：**
-  - workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnQuantConvolutionGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+
+  | 参数名 | 输入/输出 | 描述 |
+  |--------|-----------|------|
+  | workspace | 输入 | 在 Device 侧申请的 workspace 内存地址。 |
+  | workspaceSize | 输入 | 在 Device 侧申请的 workspace 大小，由第一段接口 aclnnQuantConvolutionGetWorkspaceSize 获取。 |
+  | executor | 输入 | op 执行器，包含了算子计算流程。 |
+  | stream | 输入 | 指定执行任务的 Stream。 |
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见 [aclnn 返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
   - 算子仅支持在推理场景下调用。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：input, weight, bias, scale, offset中每一组tensor的每一维大小都应小于int32的最大值2147483647(INT32_MAX)。
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：input, weight, bias, scale, offset 中每一组 tensor 的每一维大小都应小于 int32 的最大值 2147483647(INT32_MAX)。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
-不同产品型号请参考使用不同的main函数。
+示例代码如下，仅供参考，具体编译和执行过程请参考 [编译与运行样例](../../../docs/context/编译与运行样例.md)。
+不同产品型号请参考使用不同的 main 函数。
 
 ```Cpp
 #include <iostream>
@@ -157,11 +222,11 @@ template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor) {
   auto size = GetShapeSize(shape) * sizeof(T);
-  // 调用aclrtMalloc申请device侧内存
+  // 调用 aclrtMalloc 申请 device 侧内存
   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-  // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+  // 调用 aclrtMemcpy 将 host 侧数据拷贝到 device 侧内存上
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
@@ -181,11 +246,11 @@ template <typename T>
 int CreateAclTensorND(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                       aclDataType dataType, aclTensor** tensor) {
   auto size = GetShapeSize(shape) * sizeof(T);
-  // 调用aclrtMalloc申请device侧内存
+  // 调用 aclrtMalloc 申请 device 侧内存
   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-  // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+  // 调用 aclrtMemcpy 将 host 侧数据拷贝到 device 侧内存上
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
@@ -214,7 +279,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   // check根据自己的需要处理
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出，需要根据API的接口自定义构造
+  // 2. 构造输入与输出，需要根据 API 的接口自定义构造
   std::vector<int64_t> shapeInput = {2, 2, 32, 32, 32};
   std::vector<int64_t> shapeWeight = {2, 2, 3, 3, 3};
   std::vector<int64_t> shapeScale = {2};
@@ -293,7 +358,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> dilationsPtr(dilations, aclDestroyIntArray);
   CHECK_FREE_RET(dilations != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-  // 3. 调用CANN算子库API，需要修改为具体的API
+  // 3. 调用 CANN 算子库 API，需要修改为具体的 API
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnConvolution第一段接口
@@ -316,7 +381,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   ret = aclrtSynchronizeStream(stream);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+  // 5. 获取输出的值，将 device 侧内存上的结果拷贝至 host 侧，需要根据具体 API 的接口定义修改
   auto size = GetShapeSize(shapeResult);
   std::vector<uint16_t> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), deviceDataResult,
@@ -333,7 +398,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 ```
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1. （固定写法）device/stream 初始化，参考 acl API 手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -350,7 +415,7 @@ int main() {
 - <term>昇腾910_95 AI处理器</term>：
 ```
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1. （固定写法）device/stream 初始化，参考 acl API 手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
