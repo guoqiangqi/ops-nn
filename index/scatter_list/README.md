@@ -58,7 +58,7 @@
     <tr>
       <td>dim</td>
       <td>输入</td>
-      <td>：Host侧的整型，选择应用的reduction操作。</td>
+      <td>Host侧的整型，选择应用的reduction操作。</td>
       <td>int64_t</td>
       <td>-</td>
     <tr>

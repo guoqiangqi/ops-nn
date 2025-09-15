@@ -41,8 +41,7 @@ constexpr uint32_t DOUBLE_TIME = 2;
 const int32_t DIVISION_BY_ZERO_LOG = -100000;
 constexpr float MASK_SIZE_RATE = 1.0f / 4;
 
-class GatherElementsV2LastDimTiling
-{
+class GatherElementsV2LastDimTiling {
 public:
     explicit GatherElementsV2LastDimTiling(gert::TilingContext* context) : context_(context)
     {}
@@ -122,6 +121,12 @@ ge::graphStatus GatherElementsV2LastDimTiling::MergeAxis(
     gert::Shape xOriginShape = xShape->GetStorageShape();
     gert::Shape indexOriginShape = indexShape->GetStorageShape();
     auto xDimNum = static_cast<int>(xOriginShape.GetDimNum());
+    auto indexDimNum = static_cast<int>(indexOriginShape.GetDimNum());
+
+    OP_CHECK_IF(
+        xDimNum != indexDimNum,
+        OP_LOGE(context_, "The dim %d of x and the dim %d of index are not equal.", xDimNum, indexDimNum),
+        return ge::GRAPH_FAILED);
 
     int i = 0;
     // 合轴，将相邻且相同大小的轴和为一个轴。

@@ -257,13 +257,13 @@ static bool IfUseGatherElementsV2(
         int64_t selfDim = selfShape.GetDim(i);
         indexShapeProduct *= indexDim;
         selfShapeProduct *= selfDim;
+        if (i != dim && selfDim != indexDim) {
+            dtypeAndSocCheckFlag = false;
+        }
         // 方案将收集轴前后进行合轴，若非0、dim、dim+1轴shape不一致，会导致无法连续搬运，因此存在dim限制
         if ((i != 0 && i != dim && i != dim + 1) && indexDim != selfDim) {
             dimCheck = false;
             break;
-        }
-        if (i != dim && selfDim != indexDim) {
-            dtypeAndSocCheckFlag = false;
         }
         if (i > dim) {
             selfPostDim *= selfDim;

@@ -51,7 +51,7 @@
     <tr>
       <td>value_size</td>
       <td>输入</td>
-      <td>值得大小。</td>
+      <td>值的大小。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
