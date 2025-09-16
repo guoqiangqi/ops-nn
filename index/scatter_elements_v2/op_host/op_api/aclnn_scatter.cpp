@@ -573,7 +573,6 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
-
     return ret;
 }
 

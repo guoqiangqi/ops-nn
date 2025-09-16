@@ -322,8 +322,10 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     uint32_t inputDataAlign = dataAlign / inputSize;
     uint32_t indexDataAlign = dataAlign / indicesSize;
 
-    int dim = *(attrs->GetAttrPointer<int>(0));
+    const int* dim = (attrs->GetAttrPointer<int>(0));
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
     const char* reduce = attrs->GetAttrPointer<char>(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reduce);
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
@@ -348,10 +350,10 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     }
 
     uint32_t realDim = 0;
-    if (dim < 0) {
-        realDim = dim + inputDimNum;
+    if (*dim < 0) {
+        realDim = *dim + inputDimNum;
     } else {
-        realDim = dim;
+        realDim = *dim;
     }
 
     if (realDim != inputDimNum - 1) {
