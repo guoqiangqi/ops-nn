@@ -525,31 +525,32 @@ bool InferRangeBias(const char* op_name, std::vector<std::pair<int64_t, int64_t>
             CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] bias min/max shape is null"),
             return false);
         size_t num_dim_bias = bias_min_shape->GetDimNum();
-        std::pair<int64_t, int64_t> src_shape_range_bias_n;
-        src_shape_range_bias_n.first = bias_min_shape->GetDim(num_dim_bias - 1);
-        src_shape_range_bias_n.second = bias_max_shape->GetDim(num_dim_bias - 1);
-        if (!GetKNIntersection(
-                op_name, src_shape_range_bias_n, new_shape_range_x2[idx_n], new_shape_range_out[num_dim_out - 1])) {
-            return false;
-        }
         // 初始化bias，转为vector形式
-        std::vector<std::pair<int64_t, int64_t>> new_shape_range_bias;
+        std::vector<std::pair<int64_t, int64_t>> tmp_shape_range_bias;
         if (num_dim_out > num_dim_bias) {
             // 把前面差的轴补上
             for (size_t i = 0; i < num_dim_out - num_dim_bias; ++i) {
-                new_shape_range_bias.emplace_back(std::make_pair(1, 1));
+                tmp_shape_range_bias.emplace_back(std::make_pair(1, 1));
             }
         }
         for (size_t i = 0; i < num_dim_bias; ++i) {
             std::pair<int64_t, int64_t> new_dim = {bias_min_shape->GetDim(i), bias_max_shape->GetDim(i)};
-            new_shape_range_bias.emplace_back(new_dim);
+            tmp_shape_range_bias.emplace_back(new_dim);
         }
+        std::vector<std::pair<int64_t, int64_t>> new_shape_range_bias;
+        OP_CHECK_IF(!InitializeRange(num_dim_out, tmp_shape_range_bias, new_shape_range_bias),
+            CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] InitializeRange bias failed."),
+            return false);
         // 按bias的batch轴校验并扩充，除去最后的2维，继承原有rt1.0逻辑
         for (size_t i = 0; i < num_dim_out - 2; ++i) {
             OP_CHECK_IF(
                 !GetBatchIntersection(op_name, new_shape_range_out[i], new_shape_range_bias[i], new_shape_range_out[i]),
                 CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer bias batch range incorrect at dim[%ld].", i),
                 return false);
+        }
+        if (!GetKNIntersection(op_name, new_shape_range_bias[num_dim_out - 1], new_shape_range_x2[idx_n],
+                               new_shape_range_out[num_dim_out - 1])) {
+            return false;
         }
     }
     return true;
