@@ -484,6 +484,11 @@ ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
     args_.nd2nzB = args_.nd2nzB || mataConflictFlag || mataConflictFlag2;
     OP_LOGI(args_.opName, "After judging nd2nz tiling condition, matrix A need vnchw mode nd2nz = %u, matrix B = %u.",
             static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
+    if (args_.nd2nzA && NeedNd2NzVnchw(outerSizeA, innerSizeA, supportNd2NzOnTheWayA, aDtypeSize_, args_.aFormat)) {
+        args_.unAlignProcessType = 1;
+    } else {
+        args_.unAlignProcessType = 0;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -601,8 +606,7 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
     uint64_t baseKCheck = BASIC_BLOCK_SIZE_128 / aDtypeSize_;
     constexpr uint64_t aicNumCheck = 24;
     bool baseMNKFlag = runInfo_.baseM * runInfo_.baseN == baseMNCheck && runInfo_.baseK == baseKCheck;
-    bool disableMixNd2nz = !IsMixNd2nz(); // 1: disable mix nd2nz 0: enable mix nd2nz
-    tilingKey_ = GET_TILINGKEY(disableMixNd2nz, tilingEnable_.tilingEnableSplitCore,
+    tilingKey_ = GET_TILINGKEY(GetMixNd2nzType(), tilingEnable_.tilingEnableSplitCore,
                                 tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti);
     bool tilingKeyCheckFlag = tilingKey_ == 10000000000000000001UL || tilingKey_ == 10000000000000000000UL;
     bool aicNumCheckFlag = compileInfo_.aicNum == aicNumCheck;
@@ -647,8 +651,7 @@ void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
     constexpr uint64_t MNCheck = 768;
     constexpr uint64_t mataCheck = 16384;
     constexpr uint64_t aicNumCheck = 24;
-    bool disableMixNd2nz = !IsMixNd2nz(); // 1: disable mix nd2nz 0: enable mix nd2nz
-    tilingKey_ = GET_TILINGKEY(disableMixNd2nz, tilingEnable_.tilingEnableSplitCore,
+    tilingKey_ = GET_TILINGKEY(GetMixNd2nzType(), tilingEnable_.tilingEnableSplitCore,
                                 tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti); // tilingKey reverse:  01->10
     bool baseMNKFlag = runInfo_.baseM * runInfo_.baseN == baseMNCheck && runInfo_.baseK == baseKCheck;
     bool alignFlag = args_.mValue % alignCheck == 0 && args_.nValue % alignCheck == 0 && args_.kValue % alignCheck == 0 &&
@@ -1832,6 +1835,7 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
     }
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BL1_FULL_LOAD;
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::BASE;
+    args_.nd2nzB = false;
     // fine tune tiling
     runInfo_.stepM = 1;
     runInfo_.baseN = std::min(args_.nValue, runInfo_.baseN);
@@ -2070,7 +2074,7 @@ void MatmulV3BaseTiling::DoIncreTiling()
         OP_LOGI(args_.opName, "M > 128, doesn't belong to IncreShape.");
         return;
     }
-    if (IsMixNd2nz()) { // 对应要求 N和K < 65536，K 256B对齐
+    if (GetMixNd2nzType() != MixNd2NzType::NO_ND2NZ) { // 对应要求 N和K < 65536，K 256B对齐
         OP_LOGI(args_.opName, "IncreShape shouldn't be MixNd2nz, please check shape size.");
         return;
     }
@@ -2104,16 +2108,21 @@ void MatmulV3BaseTiling::DoIncreTiling()
         runInfo_.stepKa, runInfo_.stepKb, runInfo_.dbL0c);
 }
 
-bool MatmulV3BaseTiling::IsMixNd2nz() // check different platform
+MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
 {
-    bool nd2nz = false;
     if (compileInfo_.supportL12BtBf16) {
-        return nd2nz; // current not support mix kernel
+        return MixNd2NzType::NO_ND2NZ; // current not support mix kernel
     }
     if (compileInfo_.supportL0c2out) {
-        nd2nz = args_.nd2nzA || args_.nd2nzB;
+        if (args_.nd2nzA && !args_.nd2nzB && args_.unAlignProcessType > 0 &&
+            tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BL1_FULL_LOAD) {
+            return MixNd2NzType::V_PARALELL_ND2NZ;
+        }
+        if (args_.nd2nzA || args_.nd2nzB) {
+            return MixNd2NzType::V_HEAD_ND2NZ;
+        }
     }
-    return nd2nz;
+    return MixNd2NzType::NO_ND2NZ;
 }
 
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const
@@ -2193,7 +2202,7 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
 
 void MatmulV3BaseTiling::IsGmToL1ByShape()
 {
-    bool disableMixNd2nz = !IsMixNd2nz();
+    bool disableMixNd2nz = (GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ);
     uint64_t aMatrix;
     uint64_t bMatrix;
     if (disableMixNd2nz) {
@@ -2596,7 +2605,7 @@ uint64_t MatmulV3BaseTiling::GetTilingKey() const
 void MatmulV3BaseTiling::DoTilingKey()
 {
     // 1: disable mix nd2nz 0: enable mix nd2nz
-    uint64_t disableMixNd2nz = !IsMixNd2nz();
+    uint64_t disableMixNd2nz = static_cast<uint64_t>(GetMixNd2nzType());
     tilingKey_ = GET_TILINGKEY(disableMixNd2nz, tilingEnable_.tilingEnableSplitCore,
                                tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti); // tilingKey reverse:  01->10
     OP_LOGI(args_.opName, "DoTilingKey: %lu", tilingKey_);
