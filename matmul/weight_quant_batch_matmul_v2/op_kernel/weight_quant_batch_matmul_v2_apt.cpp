@@ -30,12 +30,14 @@
     ((defined(DT_FLOAT16) && ORIG_DTYPE_X == DT_FLOAT16))
 #define A16
 #endif
-#if defined(ORIG_DTYPE_WEIGHT) && (defined(DT_INT4) && ORIG_DTYPE_WEIGHT == DT_INT4)
-#define S4
-#endif
 #if defined(ORIG_DTYPE_WEIGHT) && defined(DT_INT32) && ORIG_DTYPE_WEIGHT == DT_INT32
 #undef DTYPE_WEIGHT
 #define DTYPE_WEIGHT AscendC::int4b_t
+#undef ORIG_DTYPE_WEIGHT
+#define ORIG_DTYPE_WEIGHT DT_INT4
+#endif
+#if defined(ORIG_DTYPE_WEIGHT) && (defined(DT_INT4) && ORIG_DTYPE_WEIGHT == DT_INT4)
+#define S4
 #endif
 
 #if defined(A16) && defined(S4)
