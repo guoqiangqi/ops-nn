@@ -81,9 +81,11 @@ configure_file(
 # makeself打包
 file(STRINGS ${CPACK_CMAKE_BINARY_DIR}/makeself.txt script_output)
 string(REPLACE " " ";" makeself_param_string "${script_output}")
+string(REGEX MATCH "cann.*\\.run" package_name "${makeself_param_string}")
 
 message(STATUS "script output: ${script_output}")
 message(STATUS "makeself: ${makeself_param_string}")
+message(STATUS "package: ${package_name}")
 
 execute_process(COMMAND bash ${MAKESELF_EXE}
         --header ${MAKESELF_HEADER_EXE}
@@ -98,3 +100,9 @@ if(NOT EXEC_RESULT EQUAL 0)
     message(FATAL_ERROR "makeself packaging failed: ${EXEC_ERROR}")
 endif()
 
+execute_process(
+    COMMAND mkdir -p ${CPACK_CMAKE_INSTALL_PREFIX}
+    COMMAND mv ${STAGING_DIR}/${package_name} ${CPACK_CMAKE_INSTALL_PREFIX}/
+    COMMAND echo "Move ${STAGING_DIR}/${package_name} to ${CPACK_CMAKE_INSTALL_PREFIX}/"
+    WORKING_DIRECTORY ${STAGING_DIR}
+)
