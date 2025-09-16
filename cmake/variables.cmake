@@ -16,9 +16,6 @@ set(OPHOST_NAME ophost_${PKG_NAME})
 set(OPAPI_NAME opapi_${PKG_NAME})
 set(OPGRAPH_NAME opgraph_${PKG_NAME})
 set(GRAPH_PLUGIN_NAME graph_plugin_${PKG_NAME})
-if(NOT "${ASCEND_OP_NAME}" STREQUAL "")
-  set(SUB_OP_BUILD on)
-endif()
 
 if(NOT CANN_3RD_LIB_PATH)
   set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/third_party)
@@ -97,7 +94,7 @@ set(OP_BUILD_TOOL ${ASCEND_DIR}/tools/opbuild/op_build)
 
 # tmp path
 set(ASCEND_TMP_PATH ${CMAKE_BINARY_DIR}/tmp)
-set(ASCEND_SUB_CONFIG_PATH ${ASCEND_TMP_PATH}/sub_config.txt)
+set(ASCEND_SUB_CONFIG_PATH ${ASCEND_TMP_PATH}/ops_config.txt)
 file(MAKE_DIRECTORY ${ASCEND_TMP_PATH})
 file(REMOVE ${ASCEND_SUB_CONFIG_PATH})
 set(UT_PATH ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut)

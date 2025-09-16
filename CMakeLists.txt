@@ -124,20 +124,7 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
 endif()
 
-foreach(op_category ${OP_CATEGORY_LIST})
-  if (IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${op_category})
-    add_subdirectory(${op_category})
-  endif()
-endforeach()
-
-if(${SUB_OP_BUILD})
-  set(SUB_OP_BUILD off)
-  complete_sub_op_dependency()
-  file(STRINGS ${ASCEND_SUB_CONFIG_PATH} ARGNS)
-  foreach(ARGN ${ARGNS})
-    add_modules_sources(${ARGN})
-  endforeach()
-endif()
+add_category_subdirectory()
 
 message(STATUS "Ops for this compilation contains: ${COMPILED_OPS}")
 

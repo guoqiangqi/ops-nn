@@ -183,22 +183,60 @@ function(add_graph_plugin_modules)
   endif()
 endfunction()
 
-# 子包单独构建补全依赖算子
-function(complete_sub_op_dependency)
-  execute_process(COMMAND python3 ${CMAKE_SOURCE_DIR}/scripts/util/dependency_parser.py --ops "${ASCEND_OP_NAME}" -p "${ASCEND_SUB_CONFIG_PATH}"
-                  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-                  OUTPUT_VARIABLE result)
-  set(ASCEND_OP_NAME ${result} PARENT_SCOPE)
-endfunction()
+macro(add_op_subdirectory)
+  file(GLOB CURRENT_DIRS RELATIVE ${OP_DIR} ${OP_DIR}/*)
+  list(FIND ASCEND_OP_NAME ${OP_NAME} INDEX)
+  if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1)
+    # 非指定算子，只编译不测试
+    set(OP_ONLY_COMPILE on)
+  else()
+    set(OP_ONLY_COMPILE off)
+  endif()
+  if((NOT ENABLE_TEST AND NOT BENCHMARK) OR OP_ONLY_COMPILE)
+      list(REMOVE_ITEM CURRENT_DIRS tests)
+  endif()
+  foreach(SUB_DIR ${CURRENT_DIRS})
+      if(EXISTS "${OP_DIR}/${SUB_DIR}/CMakeLists.txt")
+          add_subdirectory(${OP_DIR}/${SUB_DIR})
+      endif()
+  endforeach()
+endmacro()
+
+# useage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
+# ASCEND_OP_NAME 指定的算子 ASCEND_COMPILE_OPS  编译需要的算子
+macro(add_category_subdirectory)
+  foreach(op_category ${OP_CATEGORY_LIST})
+    set(op_category_dir ${CMAKE_CURRENT_SOURCE_DIR}/${op_category})
+    if (IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${op_category})
+      file(GLOB CURRENT_DIRS RELATIVE ${op_category_dir} ${op_category_dir}/*)
+      foreach(SUB_DIR ${CURRENT_DIRS})
+        set(OP_DIR ${op_category_dir}/${SUB_DIR})
+        set(OP_NAME "${SUB_DIR}")
+        if(${OP_NAME} STREQUAL "common")
+          set(OP_NAME "${op_category}.common")
+        endif()
+        list(FIND ASCEND_COMPILE_OPS ${OP_NAME} INDEX)
+        if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1)
+          # ASCEND_OP_NAME 为空表示全部编译
+          continue()
+        endif()
+        if(EXISTS "${OP_DIR}/CMakeLists.txt")
+            add_op_subdirectory()
+        else()
+            if (EXISTS "${OP_DIR}/op_host/CMakeLists.txt")
+                add_subdirectory(${OP_DIR}/op_host)
+            endif()
+        endif()
+      endforeach()
+    endif()
+  endforeach()
+endmacro()
 
 # useage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # 需一一对应
 function(add_modules_sources)
-  if (${SUB_OP_BUILD})
-    file(APPEND ${ASCEND_SUB_CONFIG_PATH} "${ARGN}\n")
-    return()
-  endif()
+  file(APPEND ${ASCEND_SUB_CONFIG_PATH} "OP_CATEGORY;${op_category};${ARGN}\n")
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES)
   set(oneValueArgs DIR)
 
@@ -217,14 +255,9 @@ function(add_modules_sources)
     target_sources(${OPHOST_NAME}_aclnn_exclude_headers INTERFACE ${OPAPI_HEADERS})
   endif()
 
-  # 获取算子层级目录名称，判断是否编译该算子
+  # 获取算子层级目录名称
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
-  list(FIND ASCEND_OP_NAME ${OP_NAME} INDEX)
-  if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND INDEX EQUAL -1 AND NOT ${OP_NAME} STREQUAL "common")
-    # ASCEND_OP_NAME 为空表示全部编译
-    return()
-  endif()
   # 记录全局的COMPILED_OPS和COMPILED_OP_DIRS，其中COMPILED_OP_DIRS只记录到算子名，例如math/abs，common不记录
   if (NOT ${OP_NAME} STREQUAL "common")
     set(COMPILED_OPS

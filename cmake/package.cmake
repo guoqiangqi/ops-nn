@@ -31,11 +31,17 @@ function(pack_custom)
       ENABLE_DEFAULT_PACKAGE_NAME_RULE False
   )
 
+  set(op_package_list cust_opapi)
+  if(TARGET ${OPHOST_NAME}_infer_obj)
+    list(APPEND op_package_list cust_proto)
+  endif()
+  if(TARGET ${OPHOST_NAME}_tiling_obj)
+    list(APPEND op_package_list cust_opmaster)
+  endif()
+
   npu_op_package_add(${pack_custom_name}
     LIBRARY
-      cust_opapi
-      cust_opmaster
-      cust_proto
+      ${op_package_list}
   )
 endfunction()
 

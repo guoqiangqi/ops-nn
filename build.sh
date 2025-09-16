@@ -12,6 +12,7 @@ set -e
 RELEASE_TARGETS=("ophost" "opapi" "opgraph")
 UT_TARGETS=("ophost_test" "opapi_test" "opgraph_test" "opkernel_test")
 SUPPORT_COMPUTE_UNIT_SHORT=("ascend910b" "ascend910_93" "ascend910_95" "ascend310p" "ascend910")
+TRIGER_UTS=()
 
 # 所有支持的短选项
 SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
@@ -419,6 +420,7 @@ set_ut_mode() {
   if [[ "$ENABLE_TEST" != "TRUE" ]]; then
     return
   fi
+  ENABLE_CUSTOM=FALSE
   UT_TEST_ALL=TRUE
   if [[ "$OP_HOST" == "TRUE" ]]; then
     OP_HOST_UT=TRUE
@@ -641,59 +643,37 @@ checkopts() {
 custom_cmake_args() {
   if [[ -n $COMPILED_OPS ]]; then
     COMPILED_OPS="${COMPILED_OPS//,/;}"
-    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=$COMPILED_OPS"
-
+    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=${COMPILED_OPS}"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_OP_NAME"
   fi
   if [[ -n $VENDOR_NAME ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DVENDOR_NAME=$VENDOR_NAME"
+    CMAKE_ARGS="$CMAKE_ARGS -DVENDOR_NAME=${VENDOR_NAME}"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -UVENDOR_NAME"
   fi
 }
 
 assemble_cmake_args() {
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH"
-  if [[ "$ENABLE_ASAN" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_ASAN=TRUE"
-  fi
-  if [[ "$ENABLE_VALGRIND" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_VALGRIND=TRUE"
-  fi
-  if [[ "$ENABLE_DEBUG" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_DEBUG=TRUE"
-  fi
-  if [[ "$ENABLE_TEST" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_TEST=TRUE"
-  fi
-  if [[ "$ENABLE_UT_EXEC" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_UT_EXEC=TRUE"
-  fi
-  if [[ "$ENABLE_BINARY" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_BINARY=TRUE"
-  fi
+  CMAKE_ARGS="-DBUILD_PATH=${BUILD_PATH}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_ASAN=${ENABLE_ASAN}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_VALGRIND=${ENABLE_VALGRIND}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_DEBUG=${ENABLE_DEBUG}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_TEST=${ENABLE_TEST}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_UT_EXEC=${ENABLE_UT_EXEC}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_CUSTOM=${ENABLE_CUSTOM}"
+  custom_cmake_args
   if [[ "$ENABLE_CUSTOM" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_CUSTOM=TRUE -DENABLE_BINARY=TRUE"
-    custom_cmake_args
+    ENABLE_BINARY=TRUE
   fi
-  if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DENABLE_PACKAGE=TRUE"
-  fi
-  if [[ "x$BUILD_MODE" != "x" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DBUILD_MODE=${BUILD_MODE}"
-  fi
-  if [[ "$OP_HOST_UT" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DOP_HOST_UT=TRUE"
-  fi
-  if [[ "$OP_API_UT" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DOP_API_UT=TRUE"
-  fi
-  if [[ "$OP_GRAPH_UT" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DOP_GRAPH_UT=TRUE"
-  fi
-  if [[ "$OP_KERNEL_UT" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_UT=TRUE"
-  fi
-  if [[ "$UT_TEST_ALL" == "TRUE" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DUT_TEST_ALL=TRUE"
-  fi
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_BINARY=${ENABLE_BINARY}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_PACKAGE=${ENABLE_PACKAGE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DBUILD_MODE=${BUILD_MODE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DOP_HOST_UT=${OP_HOST_UT}"
+  CMAKE_ARGS="$CMAKE_ARGS -DOP_API_UT=${OP_API_UT}"
+  CMAKE_ARGS="$CMAKE_ARGS -DOP_GRAPH_UT=${OP_GRAPH_UT}"
+  CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_UT=${OP_KERNEL_UT}"
+  CMAKE_ARGS="$CMAKE_ARGS -DUT_TEST_ALL=${UT_TEST_ALL}"
   if [[ -n $COMPUTE_UNIT ]]; then
     IFS=',' read -ra COMPUTE_UNIT <<<"$COMPUTE_UNIT"
     COMPUTE_UNIT_SHORT=""
@@ -708,6 +688,8 @@ assemble_cmake_args() {
     done
     echo "COMPUTE_UNIT: ${COMPUTE_UNIT_SHORT}"
     CMAKE_ARGS="$CMAKE_ARGS -DASCEND_COMPUTE_UNIT=$COMPUTE_UNIT_SHORT"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_COMPUTE_UNIT"
   fi
 }
 
@@ -716,9 +698,6 @@ build_lib() {
   echo "Start to build libs ${BUILD_LIBS[@]}"
 
   git submodule init && git submodule update
-  if [ ! -d "${BUILD_PATH}" ]; then
-    mkdir -p "${BUILD_PATH}"
-  fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
 
   for lib in "${BUILD_LIBS[@]}"; do
@@ -805,6 +784,38 @@ build_package() {
   echo "--------------- build package end ---------------"
 }
 
+parse_op_dependencies() {
+  echo $dotted_line
+  echo "Start to parse op dependencies for ${COMPILED_OPS}"
+
+  cd "${BUILD_PATH}"
+  python3 ${BASE_PATH}/scripts/util/dependency_parser.py --ops ${COMPILED_OPS} -p ${BUILD_PATH}
+  echo $dotted_line
+  echo "End to parse op dependencies"
+}
+
+set_ci_mode() {
+  cd ${BASE_PATH}
+  if [[ "$ENABLE_TEST" == "TRUE" ]]; then
+    {
+      result=$(python3 ${BASE_PATH}/scripts/util/parse_changed_files.py ${CHANGED_FILES})
+    } || {
+      echo $result && exit 1
+    }
+    for line in $result; do
+      TRIGER_UTS+=($line)
+    done
+  else
+    {
+      result=$(python3 ${BASE_PATH}/scripts/util/parse_compile_changed_files.py ${CHANGED_FILES})
+    } || {
+      echo $result && exit 1
+    }
+    args=(${result//:/ })
+    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=${args[0]} -DASCEND_COMPILE_OPS=${args[1]}"
+  fi
+}
+
 build_ut() {
   echo $dotted_line
   echo "Start to build ut"
@@ -814,7 +825,17 @@ build_ut() {
     mkdir -p "${BUILD_PATH}"
   fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
-  cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
+  if [[ "$CI_MODE" == "TRUE" ]]; then
+    # ci 模式
+    for triger_option in "${TRIGER_UTS[@]}"; do
+      ut_args=(${triger_option//:/ })
+      echo "Triger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
+      cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
+      cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
+    done
+  else
+    cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
+  fi
   if [[ "$cov" =~ "TRUE" ]]; then
     cmake --build . --target generate_ops_cpp_cov -- -j $THREAD_NUM
   fi
@@ -851,6 +872,19 @@ main() {
   assemble_cmake_args
   echo "CMAKE_ARGS: ${CMAKE_ARGS}"
   mkdir -p "${BUILD_PATH}"
+  cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake ..
+
+  if [[ "$CI_MODE" == "TRUE" ]]; then
+    set_ci_mode
+  elif [[ -n $COMPILED_OPS ]]; then
+    parse_op_dependencies
+  fi
+
+  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
+
+  if [[ "$ENABLE_TEST" == "TRUE" ]]; then
+    build_ut
+  fi
   if [ "$ENABLE_CREATE_LIB" == "TRUE" ]; then
     build_lib
   fi
@@ -859,9 +893,6 @@ main() {
   fi
   if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
     build_package
-  fi
-  if [[ "$ENABLE_TEST" == "TRUE" ]]; then
-    build_ut
   fi
   if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
     build_example
