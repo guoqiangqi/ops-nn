@@ -26,7 +26,7 @@
   $$
 
   $$ 
-  yFp32=cast(y)
+  yFP32=cast(y)
   $$
 
   - 若smoothScale1Optional和smoothScale2Optional均不输入，则y2Out和scale2Out输出无实际意义。计算过程如下所示：
@@ -93,35 +93,35 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，公式中的`x1`。</td>
+      <td>表示标准化过程中的源数据张量，对应公式中的`x1`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，公式中的`x2`。</td>
+      <td>表示标准化过程中的源数据张量，对应公式中的`x2`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量，公式中的`gamma`。shape需要与`x1`最后一维一致。</td>
+      <td>表示标准化过程中的权重张量，对应公式中的`gamma`。shape需要与`x1`最后一维一致。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>smoth_sacle1</td>
+      <td>smooth_scale1</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y1使用的smoothScale张量，公式中的`smoothScale1Optional`。</td>
+      <td>表示量化过程中得到y1使用的smoothScale张量，对应公式中的`smoothScale1Optional`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>smoth_sacle2</td>
+      <td>smooth_scale2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2使用的smoothScale张量，公式中的`smoothScale2Optional`。</td>
+      <td>表示量化过程中得到y2使用的smoothScale张量，对应公式中的`smoothScale2Optional`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -135,49 +135,49 @@
     <tr>
       <td>y1</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，公式中的`y1Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，公式中的`y2Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y3</td>
       <td>输出</td>
-      <td>表示rmsNorm的FLOAT32类型输出Tensor，公式中的`yFp32`。</td>
+      <td>表示rmsNorm的FLOAT32类型输出Tensor，对应公式中的`yFP32`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y4</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，公式中的`y`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输出</td>
-      <td>表示x1和x2的和，公式中的`x`。</td>
+      <td>表示x1和x2的和，对应公式中的`x`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scale1</td>
       <td>输出</td>
-      <td>第一路量化的输出，公式中的`scale1Out`。</td>
+      <td>第一路量化的输出，对应公式中的`scale1Out`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scale2</td>
       <td>输出</td>
-      <td>第二路量化的输出，公式中的`scale2Out`。</td>
+      <td>第二路量化的输出，对应公式中的`scale2Out`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

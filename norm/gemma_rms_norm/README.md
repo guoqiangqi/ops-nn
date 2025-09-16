@@ -63,7 +63,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td><ul><li>归一化后的输出数据，对应公式中的GemmaRmsNorm(x)。</li><li>数据类型、shepe与输入x的保持一致。</li></ul></td>
+      <td><ul><li>归一化后的输出数据，对应公式中的GemmaRmsNorm(x)。</li><li>数据类型、shape与输入x的保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

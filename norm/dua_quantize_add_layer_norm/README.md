@@ -23,19 +23,19 @@
   $$
 
   $$
-  rstd = {{1}\over\sqrt {Var(x)+eps}}
+  rstd = {{1}\over\sqrt {Var(x)+epsilon}}
   $$
 
   $$
-  norm_out = (x-\bar{x}) * rstd * gamma + beta
+  norm\_out = (x-\bar{x}) * rstd * gamma + beta
   $$
 
   $$
-  out1 = round((norm_out/scales1)+zero_points1)
+  out1 = round((norm\_out/scales1)+zero\_points1)
   $$
 
   $$
-  out2 = round((norm_out/scales2)+zero_points2)
+  out2 = round((norm\_out/scales2)+zero\_points2)
   $$
 
  
@@ -137,7 +137,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，对应公式中的`eps`。</li><li>默认值为1e-5f。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，对应公式中的`epsilon`。</li><li>默认值为1e-5f。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>

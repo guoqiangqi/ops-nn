@@ -106,14 +106,14 @@
     <tr>
       <td>mean</td>
       <td>输出</td>
-      <td>输出LayerNorm算过程中（x1 + x2 + biasOptional）的结果的均值，对应公式中的x的平均值。</td>
+      <td>输出LayerNorm计算过程中（x1 + x2 + biasOptional）的结果的均值，对应公式中的x的平均值。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td>输出LayerNorm算过程中`rstd`的结果，对应公式中的`rstd`。</td>
+      <td>输出LayerNorm计算过程中`rstd`的结果，对应公式中的`rstd`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

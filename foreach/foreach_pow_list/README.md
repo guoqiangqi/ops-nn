@@ -48,7 +48,7 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示进行x2次方运算的底数，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行x2次方运算的底数，对应公式中的`x1`。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>

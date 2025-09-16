@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的1个或2个DynamicQuant算子融合起来，减少搬入搬出操作。AddRmsNormDynamicQuantV2算子相较于AddRmsNormDynamicQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的beta，以及新增输出配置项output_mask参数，用于配置是否输出对应位置的量化结果 。
+- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的1个或2个DynamicQuant算子融合起来，减少搬入搬出操作。AddRmsNormDynamicQuantV2算子相较于AddRmsNormDynamicQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算对应公式中的beta，以及新增输出配置项output_mask参数，用于配置是否输出对应位置的量化结果 。
 
 - 计算公式：
 
@@ -88,49 +88,49 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，公式中的`x1`。</td>
+      <td>表示标准化过程中的源数据张量，对应公式中的`x1`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，公式中的`x2`。</td>
+      <td>表示标准化过程中的源数据张量，对应公式中的`x2`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量，公式中的`gamma`。shape需要与x1最后一维一致。</td>
+      <td>表示标准化过程中的权重张量，对应公式中的`gamma`。shape需要与x1最后一维一致。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>smooth_sacle1</td>
+      <td>smooth_scale1</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y1使用的smoothScale张量，公式中的`smoothScale1Optional`。</td>
+      <td>表示量化过程中得到y1使用的smoothScale张量，对应公式中的`smoothScale1Optional`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>smooth_sacle2</td>
+      <td>smooth_scale2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2使用的smoothScale张量，公式中的`smoothScale2Optional`。</td>
+      <td>表示量化过程中得到y2使用的smoothScale张量，对应公式中的`smoothScale2Optional`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>可选输入</td>
-      <td>表示标准化过程中的偏置项，公式中的`beta`。</td>
+      <td>表示标准化过程中的偏置项，对应公式中的`beta`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>用于防止除0错误，对应对应公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -144,35 +144,35 @@
     <tr>
       <td>y1</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，公式中的`y1Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，公式中的`y2Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输出</td>
-      <td>表示x1和x2的和，公式中的`x`。</td>
+      <td>表示x1和x2的和，对应公式中的`x`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scale1</td>
       <td>输出</td>
-      <td>第一路量化的输出，公式中的`scale1Out`。</td>
+      <td>第一路量化的输出，对应公式中的`scale1Out`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scale2</td>
       <td>输出</td>
-      <td>第二路量化的输出，公式中的`scale2Out`。</td>
+      <td>第二路量化的输出，对应公式中的`scale2Out`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -182,9 +182,9 @@
 
 ## 约束说明
 
-- 当output_mask不为空时，参数smooth_sacle1有值时，则output_mask[0]必须为True。参数smooth_sacle2有值时，则output_mask[1]必须为True。
+- 当output_mask不为空时，参数smooth_scale1有值时，则output_mask[0]必须为True。参数smooth_scale2有值时，则output_mask[1]必须为True。
 
-- 当output_mask为空时，参数smooth_sacle2有值时，参数smooth_sacle1不能为空。
+- 当output_mask为空时，参数smooth_scale2有值时，参数smooth_scale1不能为空。
 
 ## 调用说明
 

@@ -87,28 +87,28 @@
     <tr>
       <td>scales1</td>
       <td>输入</td>
-      <td>表示量化过程中得到y1进行的scales张量，对应公式中的`scales1`。</td>
+      <td>表示量化过程中得到y1的scales张量，对应公式中的`scales1`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2进行的scales张量，对应公式中的`scales2`。</td>
+      <td>表示量化过程中得到y2的scales张量，对应公式中的`scales2`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points1</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y1进行的offset张量，对应公式中的`zero_points1`。</td>
+      <td>表示量化过程中得到y1的offset张量，对应公式中的`zero_points1`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2进行的offset张量，对应公式中的`zero_points2`。</td>
+      <td>表示量化过程中得到y2的offset张量，对应公式中的`zero_points2`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

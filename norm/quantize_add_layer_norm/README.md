@@ -100,7 +100,7 @@
     <tr>
       <td>zero_points1</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y1进行的offset张量，对应公式中的`zero_points1`。shape与`gamma`的shape保持一致。</td>
+      <td>表示量化过程中得到y的offset张量，对应公式中的`zero_points1`。shape与`gamma`的shape保持一致。</td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -115,7 +115,7 @@
     <tr>
       <td>axis</td>
       <td>可选属性</td>
-      <td><ul><li>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</li><li>默认值为-1。</li></ul></td>
+      <td><ul><li>表示需要进行量化的element-wise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</li><li>默认值为-1。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
