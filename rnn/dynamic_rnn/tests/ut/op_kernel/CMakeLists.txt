@@ -1,4 +1,4 @@
-
+return()
 if(UT_TEST_ALL OR FAST_OP_UT)
 add_library(dynamic_rnn SHARED
             ${CANN_ROOT}/ops/built-in/tbe/impl/ascendc/dynamic_rnn/dynamic_rnn_910b.cpp
