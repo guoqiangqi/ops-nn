@@ -20,7 +20,7 @@
 - 计算公式：
 
   $$
-  \text{heaviside}(\text{input},   \text{values}) =
+  \text{Heaviside}(\text{input},   \text{values}) =
   \begin{cases}
   0, & \text{如果 input} < 0 \\
   \text{values}, & \text{如果  input} = 0 \\
@@ -63,7 +63,7 @@
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的heaviside。</td>
+      <td>公式中的Heaviside。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>

@@ -16,7 +16,7 @@
 
 - 算子功能：
 
-  将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行Gelu计算，将计算结果与x2相乘。
+  将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行GELU计算，将计算结果与x2相乘。
 
 - 计算公式：
   
@@ -73,7 +73,7 @@
     <tr>
       <td>approximateOptional</td>
       <td>可选属性</td>
-      <td>Gelu计算的模式，只支持“none”和“tanh”，分别对应Gelu的erf模式和tanh模式，输入为空指针时为“none”。</td>
+      <td>GELU计算的模式，只支持“none”和“tanh”，分别对应GELU的erf模式和tanh模式，输入为空指针时为“none”。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>

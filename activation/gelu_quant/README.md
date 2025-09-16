@@ -5,10 +5,10 @@
 
 ## 功能说明
 
-- 算子功能：将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行gelu激活后，对激活的结果进行量化，输出量化后的结果。
+- 算子功能：将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行GELU激活后，对激活的结果进行量化，输出量化后的结果。
 
 - 计算公式：
-1. 先计算gelu计算得到geluOut
+1. 先计算GELU计算得到geluOut
   - approximate = tanh
   $$
   geluOut=Gelu(self)=self × Φ(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
@@ -87,7 +87,7 @@
     <tr>
       <td>approximate</td>
       <td>属性</td>
-      <td><ul><li>gelu激活函数的模式。</li><li>approximate仅支持{"none", "tanh"}。</li></ul></td>
+      <td><ul><li>GELU激活函数的模式。</li><li>approximate仅支持{"none", "tanh"}。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
     </tr>

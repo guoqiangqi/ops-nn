@@ -16,18 +16,18 @@
 
 - 算子功能：
 
-  `SquaredReLU` 函数是一个基于标准ReLU函数的变体，其主要特点是**对ReLU函数的输出进行平方**，常作为模型的激活函数。
+  SquaredRelu函数是一个基于标准Relu函数的变体，其主要特点是对Relu函数的输出进行平方，常作为模型的激活函数。
 
 - 计算公式：
 
   $$
-  y_i=(ReLU(x_i))^2
+  y_i=(Relu(x_i))^2
   $$
 
-  其中ReLU的计算公式：
+  其中Relu的计算公式：
 
   $$
-  ReLU(x_i)=max(0,x_i)
+  Relu(x_i)=max(0,x_i)
   $$
 
 ## 参数说明
