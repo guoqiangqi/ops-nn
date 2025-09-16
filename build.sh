@@ -740,9 +740,31 @@ build_binary() {
   echo $dotted_line
   echo "Start to build binary"
 
-  if [ ! -d "${BUILD_PATH}" ]; then
-    mkdir -p "${BUILD_PATH}"
-  fi
+  mkdir -p "${BUILD_PATH}"
+  echo "--------------- build tiling start ---------------"
+  local tilingLib="ophost_${REPOSITORY_NAME}"
+  local tilingSo="${BUILD_PATH}/lib${tilingLib}.so"
+  rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
+  local TMP_BUILD_LIBS=${BUILD_LIBS}
+  local TMP_CMAKE_ARGS=${CMAKE_ARGS}
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE"
+  BUILD_LIBS+=("${tilingLib}")
+  build_lib
+  BUILD_LIBS=${TMP_BUILD_LIBS}
+  CMAKE_ARGS=${TMP_CMAKE_ARGS}
+
+  export ASCEND_OPP_PATH=${BUILD_PATH}/opp
+  export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${BUILD_PATH}/common/stub/op_tiling
+  local fakeTilingSoPath=${BUILD_PATH}/opp/op_impl/built-in/ai_core/tbe/op_tiling/lib/linux/$(arch)
+  mkdir -p ${fakeTilingSoPath}
+  ln -sf ${tilingSo} ${fakeTilingSoPath}/liboptiling.so
+  ln -sf ${tilingSo} ${fakeTilingSoPath}/libopmaster_ct.so
+  rm -f ${BUILD_PATH}/opp/scene.info
+  echo "os=linux"     >> ${BUILD_PATH}/opp/scene.info
+  echo "os_version="  >> ${BUILD_PATH}/opp/scene.info
+  echo "arch=$(arch)" >> ${BUILD_PATH}/opp/scene.info
+  echo "--------------- build tiling end ---------------"
+
   cd "${BUILD_PATH}" && cmake .. ${CMAKE_ARGS}
 
   echo "--------------- prepare build start ---------------"
@@ -792,9 +814,9 @@ build_ut() {
     mkdir -p "${BUILD_PATH}"
   fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
-  cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $core_nums
+  cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
   if [[ "$cov" =~ "TRUE" ]]; then
-    cmake --build . --target generate_ops_cpp_cov -- -j $core_nums
+    cmake --build . --target generate_ops_cpp_cov -- -j $THREAD_NUM
   fi
 }
 
