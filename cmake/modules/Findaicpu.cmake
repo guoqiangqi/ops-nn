@@ -35,7 +35,7 @@ find_path(CCE_INC_DIR
 )
 
 set(CPU_KERNEL_SEARCH_PATHS
-  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include/aicpu/
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include/aicpu_common/context/common/
   ${TOP_DIR}/ops-base/include/aicpu_common/context/common    # compile with ci
 )
 
