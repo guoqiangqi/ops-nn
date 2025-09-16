@@ -51,14 +51,14 @@
   indicesOut(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{argmax} input(N,C,i,j,k)
   $$
 
-## 算子规格
+## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+<table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
+  <col style="width: 150px">
+  <col style="width: 150px">
+  <col style="width: 500px">
+  <col style="width: 250px">
+  <col style="width: 200px">
   </colgroup>
   <thead>
     <tr>
@@ -112,4 +112,4 @@ Shape描述：
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnAdaptiveMaxPool3d](docs/aclnnAdaptiveMaxPool3d.md)接口方式调用AdaptiveMaxPool3d算子。 |
+| aclnn接口  | [test_aclnn_adaptive_max_pool3d.cpp](examples/test_aclnn_adaptive_max_pool3d.cpp) | 通过[aclnnAdaptiveMaxPool3d](docs/aclnnAdaptiveMaxPool3d.md)接口方式调用AdaptiveMaxPool3d算子。 |

@@ -17,14 +17,14 @@
 - 算子功能：在指定三维输出shape信息的情况下，完成输入张量的3D自适应平均池化计算。
 
 
-## 算子规格
+## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+<table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
+  <col style="width: 150px">
+  <col style="width: 150px">
+  <col style="width: 350px">
+  <col style="width: 250px">
+  <col style="width: 200px">
   </colgroup>
   <thead>
     <tr>
@@ -73,5 +73,5 @@ Shape描述：
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnAdaptiveAvgPool3d](docs/aclnnAdaptiveAvgPool3d.md)接口方式调用AdaptiveAvgPool3d算子。 |
-| 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/adaptive_avg_pool3d_proto.h)构图方式调用AdaptiveAvgPool3d算子。         |
+| aclnn接口  | [test_aclnn_adaptive_avg_pool3d.cpp](examples/test_aclnn_adaptive_avg_pool3d.cpp) | 通过[aclnnAdaptiveAvgPool3d](docs/aclnnAdaptiveAvgPool3d.md)接口方式调用AdaptiveAvgPool3d算子。 |
+| 图模式 | [test_geir_adaptive_avg_pool3d.cpp](examples/test_geir_adaptive_avg_pool3d.cpp)  | 通过[算子IR](op_graph/adaptive_avg_pool3d_proto.h)构图方式调用AdaptiveAvgPool3d算子。         |

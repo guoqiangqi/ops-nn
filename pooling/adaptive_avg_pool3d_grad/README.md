@@ -17,14 +17,14 @@
 - 算子功能：AdaptiveAvgPool3d的反向计算。
 
 
-## 算子规格
+## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+<table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
+  <col style="width: 150px">
+  <col style="width: 150px">
+  <col style="width: 500px">
+  <col style="width: 250px">
+  <col style="width: 200px">
   </colgroup>
   <thead>
     <tr>
@@ -67,4 +67,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnAdaptiveAvgPool3dBackward](docs/aclnnAdaptiveAvgPool3dBackward.md)接口方式调用AdaptiveAvgPool3d算子。 |
+| aclnn接口  | [test_aclnn_adaptive_avg_pool3d_backward.cpp](examples/test_aclnn_adaptive_avg_pool3d_backward.cpp) | 通过[aclnnAdaptiveAvgPool3dBackward](docs/aclnnAdaptiveAvgPool3dBackward.md)接口方式调用AdaptiveAvgPool3d算子。 |
