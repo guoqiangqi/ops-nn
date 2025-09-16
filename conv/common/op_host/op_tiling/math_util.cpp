@@ -65,8 +65,7 @@ int64_t MathUtil::Lcm(int64_t param1, int64_t param2) {
   return temp / pram2_lcm;
 }
 
-int64_t MathUtil::Lcm(int32_t param1, int32_t param2)
-{
+int64_t MathUtil::Lcm(int32_t param1, int32_t param2) {
   return MathUtil::Lcm(static_cast<int64_t>(param1), static_cast<int64_t>(param2));
 }
 

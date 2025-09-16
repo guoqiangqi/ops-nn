@@ -27,6 +27,7 @@
 #include <log/log.h>
 #include "common/op_host/op_tiling/tiling_base.h"
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
+#include "conv_backprop_input_context_utils.h"
 
 using namespace Ops::NN::Conv;
 using namespace optiling;
@@ -138,7 +139,7 @@ protected:
     const char* opName_ = "";
     optiling::OpTypeV2 opType_ = OpTypeV2::kConv3DBackpropInputV2;
     Conv3DBackpropInputV2TilingData tilingData_ = {};
-    optiling::Conv3dBpInputV2RunInfo runInfo_ = {};
+    Conv3dBpInputV2RunInfo runInfo_ = {};
     optiling::Conv3dBackpropV2TBETilingData tbeTiling_ = {};
 };
 

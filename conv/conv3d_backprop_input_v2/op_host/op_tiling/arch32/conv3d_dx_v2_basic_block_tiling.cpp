@@ -62,7 +62,11 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    if (!GetTbeTiling(context_, runInfo_, tbeTiling_, opType_)) {
+    if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
+        OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
+        return ge::GRAPH_FAILED;
+    }
+    if (!GetTbeTiling(context_, tbeTiling_, opType_)) {
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }

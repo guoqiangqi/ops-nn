@@ -32,11 +32,11 @@
 #include "tiling_base/tiling_key.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv_backprop_input_context_utils.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
 namespace {
-constexpr size_t OUTPUT_PADDING_DIM = 5;
 constexpr int32_t BYTE_BLOCK = 32;
 constexpr uint32_t DB_ON = 2;
 constexpr uint32_t B16_BITS = 4;
@@ -64,18 +64,9 @@ constexpr float CORE_USED_THRESHOLD = 0.6f;
 const size_t Y_INDEX = 0;
 const size_t FILTER_INDEX = 1;
 const size_t OUTPUT_BP_INDEX = 2;
-const size_t BAIS_INDEX = 3;
-const size_t OFFSET_W_INDEX = 4;
-const size_t OUTPUT_PADDING_INDEX = 5;
-const size_t OFFSET_X_INDEX = 6;
 
-const int32_t DIM_LOW = 1;
 const int32_t PAD_DIM_LOW = 0;
 const int32_t PAD_DIM_UP = 255;
-const int32_t STRIDES_DIM_HW_UP = 63;
-const int32_t STRIDES_DIM_DEPTH_UP = 255;
-const int32_t GROUPS_LOW = 1;
-const int32_t GROUPS_UP = 65535;
 const int32_t K_START_POSITION_MAX = 65535;
 
 const std::vector<int32_t> CORE_FACTOR_910B3 = {20, 10, 5, 4, 2};
@@ -261,7 +252,11 @@ bool Conv3DBackpropInputV2Tiling::IsCapable()
 
 ge::graphStatus Conv3DBackpropInputV2Tiling::DoOpTiling()
 {
-    if (!GetTbeTiling(context_, runInfo_, tbeTiling_, opType_)) {
+    if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
+        OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
+        return ge::GRAPH_FAILED;
+    }
+    if (!GetTbeTiling(context_, tbeTiling_, opType_)) {
         OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
