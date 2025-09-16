@@ -25,6 +25,7 @@
 |---------|------------------------------------------|------------------------------------------------------------------------------------------------|---------------------------------|
 |matmul      | gemm_v2                               |  [GemmV2](../matmul/gemm_v2/op_graph/gemm_v2_proto.h) |实现张量的矩阵乘运算|
 |matmul      | mat_mul_v3                            |  [MatMulV3](../matmul/mat_mul_v3/op_graph/mat_mul_v3_proto.h) |实现张量的矩阵乘运算|
+|norm        | [masked_softmax_with_rel_pos_bias](../norm/masked_softmax_with_rel_pos_bias/readme.md)      |  [MaskedSoftmaxWithRelPosBias](../norm/masked_softmax_with_rel_pos_bias/graph_plugin/masked_softmax_with_rel_pos_bias_proto.h) |替换在swinTransformer中使用window attention计算softmax的部分|
 |xxxx        | xxxx                                  |  [XXXX](../XXX/XXX/XXX/XXX_proto.h)  |XXXX|
 
 ## 算子接口（aclnn）
@@ -38,7 +39,8 @@
 | [aclnnAddmm](../matmul/mat_mul_v3/docs/aclnnAddmm&aclnnInplaceAddmm.md) |计算α 乘以mat1与mat2的乘积，再与β和self的乘积求和|
 | [aclnnMatmul](../matmul/mat_mul_v3/docs/aclnnMatmul.md) |完成张量self与张量mat2的矩阵乘计算|
 | [aclnnMatmulWeightNz](../matmul/mat_mul_v3/docs/aclnnMatmulWeightNz.md) |完成张量self与张量mat2的矩阵乘计算|
-| [aclnnMm](../matmul/mat_mul_v3/docs/aclnnMm.md) |完成张量self与张量mat2的矩阵乘计算。|
+| [aclnnMnnMm](../matmul/mat_mul_v3/docs/aclnnMm.md) |完成张量self与张量mat2的矩阵乘计算。|
+| [aclnnMaskedSoftmaxWithRelPosBias](../norm/masked_softmax_with_rel_pos_bias/docs/aclnnMaskedSoftmaxWithRelPosBias.md) |替换在swinTransformer中使用window attention计算softmax的部分|
 
 ## 图融合规则
 
