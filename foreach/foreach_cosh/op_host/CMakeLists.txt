@@ -16,4 +16,4 @@
 
 message(STATUS "=== Debug: start ops.foreach.foreach_cosh.op_host.CMakeLists.txt ")
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_cosh ACLNNTYPE aclnn)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_cosh ACLNNTYPE aclnn DEPENDENCIES foreach_utils)
