@@ -269,7 +269,7 @@ usage() {
       run_example)
         echo "Run example Options:"
         echo $dotted_line
-        echo "    --run_example op_type  mode[eager:graph]      Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
+        echo "    --run_example op_name example  mode[eager:graph]      Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --run_example mat_mul_v3 mm eager"

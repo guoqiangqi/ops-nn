@@ -207,9 +207,10 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
     安装完编译生成的包后，可执行项目中已有算子的调用样例。编译执行命令如下：
 
     ```bash
-    bash build.sh --run_example ${op} ${mode}
+    bash build.sh --run_example ${op} ${example} ${mode}
     ```
     - \$\{op\}：表示待执行样例的算子名。
+    - \$\{example\}：表示待执行样例名。
     - \$\{mode\}：表示执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
     
     执行完成后会打印运行结果。
