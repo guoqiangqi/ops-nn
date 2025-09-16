@@ -8,12 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file test_quant_conv3d_dyn_infershape.cpp
+ * \brief
+ */
+
 #include <vector>
 #include "gtest/gtest.h"
-#include "ut_op_common.h"
 #include "kernel_run_context_facker.h"
+#include "ut_op_common.h"
 #include "log/log.h"
-
 
 const char* const DEFAULT_ATTR_VAL = "";
 class Conv3DV2RuntimeDynInferShape : public testing::Test {};
@@ -88,40 +92,40 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dDynWeightC)
     ASSERT_EQ(inferDtypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);
 }
 
-// TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dDynGroups)
-// {
-//     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantConv3D")->infer_shape;
+TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dDynGroups)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantConv3D")->infer_shape;
 
-//     gert::StorageShape xShape = {{1, 2, 1, 16, 16}, {}};
-//     gert::StorageShape wShape = {{1, -1, 1, 3, 3}, {}};
-//     gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape xShape = {{1, 2, 1, 16, 16}, {}};
+    gert::StorageShape wShape = {{1, -1, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
 
-//     auto holder = gert::InferShapeContextFaker()
-//                       .NodeIoNum(2, 1)
-//                       .IrInstanceNum({1, 1})
-//                       .NodeInputTd(0, ge::DT_INT8, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-//                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-//                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-//                       .NodeAttrs({
-//                           {"dtype", ge::AnyValue::CreateFrom<int64_t>(1)},
-//                           {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-//                           {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-//                           {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-//                           {"groups", ge::AnyValue::CreateFrom<int64_t>(-3)},
-//                           {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-//                           {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-//                           {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-//                           {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-//                       })
-//                       .InputShapes({&xShape, &wShape})
-//                       .OutputShapes({&yShape})
-//                       .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_INT8, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          {"dtype", ge::AnyValue::CreateFrom<int64_t>(1)},
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(-3)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
 
-//     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 
-//     auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantConv3D")->infer_datatype;
-//     ASSERT_EQ(inferDtypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);
-// }
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantConv3D")->infer_datatype;
+    ASSERT_EQ(inferDtypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);
+}
 
 TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dFmapUnknownShape)
 {
