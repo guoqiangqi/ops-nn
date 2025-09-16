@@ -72,6 +72,14 @@ create_ops_nn_opp_link_list() {
         filename=$(basename "$file")
         if [ -f ${opp_path}/${filename} ] || [ -L ${opp_path}/${filename} ] || [ -d ${opp_path}/${filename} ]; then
             if [ "$filename" == "binary_info_config.json" ]; then
+                local binary_json_mode=$(stat -c %a ${opp_path}/${filename})
+                if [ "$(id -u)" != 0 ] && [ ! -w "${opp_path}/${filename}" ]; then
+                    chmod u+w "${opp_path}/${filename}" 2>/dev/null
+                fi
+                python3 ${curpath}/merge_binary_info_config.py --base-file ${opp_path}/${filename} \
+                    --update-file ${file} --output-file ${opp_path}/${filename}
+
+                chmod ${binary_json_mode} ${opp_path}/${filename} 2>/dev/null
                 continue
             fi
             rm -rf ${opp_path}/${filename}
