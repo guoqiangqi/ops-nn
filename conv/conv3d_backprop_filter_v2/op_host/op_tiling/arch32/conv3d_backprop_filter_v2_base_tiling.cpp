@@ -19,7 +19,7 @@
  * \brief
  */
 #include "conv3d_backprop_filter_v2_base_tiling.h"
-#include "conv_backprop_filter_context_utils.h"
+#include "../common/conv_backprop_filter_context_utils.h"
 #include "../conv3d_backprop_filter_v2_tiling.h"
 
 #include <map>
@@ -124,13 +124,13 @@ bool Conv3DBackpropFilterV2Tiling::IsCapable()
 
 ge::graphStatus Conv3DBackpropFilterV2Tiling::DoOpTiling()
 {
-    if (!GetTbeTiling(context_, runInfo_, tbeTiling_)) {
-        OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
-        return ge::GRAPH_FAILED;
-    }
-
     if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
         OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
+        return ge::GRAPH_FAILED;
+    }
+    
+    if (!GetTbeTiling(context_, tbeTiling_, OpTypeV2::kConv3DBackpropFilterV2)) {
+        OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
         return ge::GRAPH_FAILED;
     }
     aDtype_ = runInfo_.a_dtype;

@@ -23,7 +23,7 @@
 #define CONV3D_BACKPROP_FILTER_V2_BASE_TILING_H
 
 #include "../conv3d_backprop_filter_v2_tiling.h"
-#include "conv_backprop_filter_context_utils.h"
+#include "../common/conv_backprop_filter_context_utils.h"
 
 #include <log/log.h>
 #include "common/op_host/op_tiling/tiling_base.h"

@@ -21,6 +21,7 @@
 #include <log/log.h>
 #include <util/math_util.h>
 #include "conv/common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 #include "conv_backprop_filter_context_utils.h"
 
 namespace {
@@ -98,17 +99,6 @@ static inline bool CheckRange(int32_t val, int32_t lower, int32_t upper)
 
 namespace {
 bool enableGroupEnlarger_ = true;
-
-// 判断芯片是否是910_95
-bool IsSocVersion91095(const gert::TilingContext *context)
-{
-  OP_CHECK_IF(context == nullptr, OP_LOGE("Conv3DBackpropFilterV2", "context is null"), ge::GRAPH_FAILED);
-  fe::PlatFormInfos *platformInfo = context->GetPlatformInfo();
-  OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context->GetNodeName(), "platformInfoPtr is null"), ge::GRAPH_FAILED);
-  auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-  platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-  return socVersion == platform_ascendc::SocVersion::ASCEND910_95;
-}
 
 bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
@@ -220,7 +210,8 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         int64_t mag_factor0 = MathUtil::Lcm(runInfoV2.ci / groups, runInfoV2.k0) / (runInfoV2.ci / groups);
         int64_t mag_factor1 = MathUtil::Lcm(runInfoV2.co / groups, BLOCK_CUBE) / (runInfoV2.co / groups);
         mag_factor = std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
-        if (IsSocVersion91095(context) && !enableGroupEnlarger_) {
+        if (context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion == platform_ascendc::SocVersion::ASCEND910_95 
+            && !enableGroupEnlarger_) {
             mag_factor = 1;
         }
         OP_CHECK_IF(mag_factor <= 0, OP_LOGE(op_name, "mag_factor [%d] should be greater than 0.", mag_factor), false);
