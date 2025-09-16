@@ -220,11 +220,11 @@ function(gen_cust_aicpu_kernel_symbol)
     OUTPUT ${ARM_SO_OUTPUT}
     COMMAND ${ARM_CXX_COMPILER} -shared ${ALL_OBJECTS}
       -Wl,--whole-archive
-      ${ASCEND_DIR}/ops_base/lib64/libbase_cpu_kernels_context.a
+      ${ASCEND_DIR}/ops_base/lib64/libaicpu_context.a
       ${ASCEND_DIR}/ops_base/lib64/libbase_ascend_protobuf.a
       -Wl,--no-whole-archive
       -Wl,-Bsymbolic
-      -Wl,--exclude-libs=libascend_protobuf.a
+      -Wl,--exclude-libs=libbase_ascend_protobuf.a
       -s
       -o ${ARM_SO_OUTPUT}
     DEPENDS ${AICPU_CUST_OBJ_TARGETS}
