@@ -30,7 +30,6 @@
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-
 using namespace Ops::NN;
 using namespace op;
 
@@ -57,6 +56,7 @@ extern "C" {
 */
 namespace {
 static const int32_t SHAPE_LIMIT = 3;
+static const int32_t SHAPE_LIMIT_NZ = 5;
 static const int32_t FIRST_DIM = 0;
 static const int32_t PENULTIMATE_DIM = 2;
 static const int32_t LAST_DIM = 1;
@@ -73,6 +73,8 @@ static const std::vector<uint64_t> SUPPORT_ND2NZ_GM2L0_WITHOUT32B = {64, 96, 128
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {
+    op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> DTYPE_LIST_HALF = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -130,6 +132,50 @@ static bool CheckDtypeValid(
             "Self's dtype [%s] and mat2's dtype [%s] are not equal. Promotion of Data Type will be applied",
             op::ToString(self->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
     }
+    return true;
+}
+
+static bool CheckDtypeValidWeightNz(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
+{
+    bool bf16flag = CheckSocVersionIsSupportBf16();
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (!(socVersion == SocVersion::ASCEND910B || socVersion ==SocVersion::ASCEND910_93)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "batchmatmulweightnz is unsupported in this SOC version [%s]",
+            op::ToString(socVersion).GetString());
+        return false;
+    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    if (self->GetDataType() != mat2->GetDataType()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "self's dtype [%s] and mat2's dtype [%s] are not equal.",
+            op::ToString(self->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
+            return false;
+    }
+
+    if (self->GetDataType() != out->GetDataType()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "self's dtype [%s] and out's dtype [%s] are not equal.",
+            op::ToString(self->GetDataType()).GetString(), op::ToString(out->GetDataType()).GetString());
+            return false;
+    }
+    return true;
+}
+
+static bool CheckStorageShape(const aclTensor* otherTensor)
+{
+    auto storageShape = otherTensor->GetStorageShape();
+    auto storageShapeDim = storageShape.GetDimNum();
+    OP_CHECK(
+        storageShapeDim == 5,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support mat2 storageShapeDim is 5, which are [%zu].", storageShapeDim),
+        return false);
     return true;
 }
 
@@ -226,6 +272,27 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* mat2, con
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CheckParamsWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
+{
+    // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
+    // 1. 检查参数是否为空指针
+    CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
+
+    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    CHECK_RET(CheckDtypeValidWeightNz(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查self和mat2的shape是否符合要求
+    CHECK_RET(CheckShape(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查mat2的storageshape是否符合要求
+    CHECK_RET(CheckStorageShape(mat2), ACLNN_ERR_PARAM_INVALID);
+
+    // 5. 检查cubeMathType
+    CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus SetBatchMatMulOpSupportInfo(
     const aclTensor* self, const aclTensor* mat2, MmOpInfo& matmulOpInfo, int8_t cubeMathType)
 {
@@ -236,7 +303,11 @@ static aclnnStatus SetBatchMatMulOpSupportInfo(
     if (CheckSocVersionIsSupportBf16()) {
         matmulOpInfo.support_info.output_format = Format::FORMAT_ND;
         matmulOpInfo.support_info.self_format = Format::FORMAT_ND;
-        matmulOpInfo.support_info.mat2_format = Format::FORMAT_ND;
+        if (matmulOpInfo.ori_info.mat2_format == Format::FORMAT_FRACTAL_NZ) {
+            matmulOpInfo.support_info.mat2_format = Format::FORMAT_FRACTAL_NZ;
+        } else {
+            matmulOpInfo.support_info.mat2_format = Format::FORMAT_ND;
+        }
     } else {
         SetMmSupportFormat(self, mat2, matmulOpInfo);
     }
@@ -768,6 +839,11 @@ static bool CheckAscendCScenario(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool adjX1,
     const bool adjX2)
 {
+    if (mmOpInfo.support_info.self_format == ge::FORMAT_ND && 
+        mmOpInfo.support_info.mat2_format != ge::FORMAT_ND) {
+        OP_LOGI("Hit batch_mat_mul_v3 weightnz");
+        return true;
+    }    
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
         return true;
     }
@@ -792,6 +868,7 @@ static bool CheckAscendCScenario(
         OP_LOGI("batch_mat_mul_v3 case does not support bias yet");
         return false;
     }
+
     return CheckHitV3Shape(x1, x2, bias, mmOpInfo, adjX1, adjX2);
 }
 
@@ -1021,13 +1098,25 @@ const aclTensor* ExecBatchMatmulOp(
     return ExecBatchMatmulOpWithBiasAndAttrs(self, mat2, nullptr, out, adjX1, adjX2, cubeMathType, executor);
 }
 
+static aclnnStatus CheckBmmOp(
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
+{
+    CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
+    if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        CHECK_RET(CheckDtypeValidWeightNz(self, mat2, bias, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    } else {
+        CHECK_RET(CheckDtypeValid(self, mat2, bias, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    }
+    CHECK_RET(CheckDtypeValid(self, mat2, bias, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);    
+    return ACLNN_SUCCESS;
+}
+
 const aclTensor* ExecBmmOpWithBias(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
     aclOpExecutor* executor)
 {
-    CHECK_RET(CheckNotNull(self, mat2, out), nullptr);
-    CHECK_RET(CheckDtypeValid(self, mat2, bias, out, cubeMathType), nullptr);
-    CHECK_RET(CheckMathType(self, mat2, cubeMathType), nullptr);
+    CHECK_RET(CheckBmmOp(self, mat2, bias, out, cubeMathType) == ACLNN_SUCCESS, nullptr);
     if (self->IsEmpty() || mat2->IsEmpty()) {
         auto emptyOut = ProcessEmptyTensor(self, mat2, executor);
         CHECK_RET(emptyOut != nullptr, nullptr);
@@ -1037,8 +1126,13 @@ const aclTensor* ExecBmmOpWithBias(
     // reformat，全部转成ND
     auto reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
     CHECK_RET(reformatSelf != nullptr, nullptr);
-    auto reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
-    CHECK_RET(reformatMat2 != nullptr, nullptr);
+    const aclTensor* reformatMat2 = nullptr;
+    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
+        reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
+    } else {
+        reformatMat2 = mat2;
+    }
     auto reformatOut = l0op::ReFormat(out, op::Format::FORMAT_ND);
     CHECK_RET(reformatOut != nullptr, nullptr);
 
@@ -1061,6 +1155,11 @@ const aclTensor* ExecBmmOpWithBias(
         contiguousMat2 = l0op::Contiguous(mat2, executor);
     }
     CHECK_RET(contiguousMat2 != nullptr, nullptr);
+
+    // weightnz storageshape刷新
+    if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        contiguousMat2->SetStorageShape(mat2->GetStorageShape());
+    }
 
     // bias非连续转连续以及转换dtype
     auto contiguousBias = bias;
@@ -1127,6 +1226,48 @@ aclnnStatus aclnnBatchMatMul(void* workspace, uint64_t workspaceSize, aclOpExecu
     L2_DFX_PHASE_2(aclnnBatchMatMul);
     // 固定写法，调用框架能力，完成计算
     OP_LOGD("Entering aclnnBatchMatmul");
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* mat2, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnBatchMatMulWeightNz, DFX_IN(self, mat2, cubeMathType), DFX_OUT(out));
+
+    // 固定写法，创建OpExecutor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 固定写法，参数检查
+    auto ret = CheckParamsWeightNz(self, mat2, out, cubeMathType);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 从最初的接口进入bmm计算
+    auto bmmOut = ExecBmmOp(self, mat2, out, cubeMathType, uniqueExecutor.get());
+    CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    if (bmmOut->IsEmpty()) {
+        // 当输出为空tensor的场景，空tensor处理
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    auto viewCopyResult = l0op::ViewCopy(bmmOut, out, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，获取计算过程中需要使用的workspace大小
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnBatchMatMulWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnBatchMatMulWeightNz);
+    // 固定写法，调用框架能力，完成计算
+    OP_LOGD("Entering aclnnBatchMatMulWeightNz");
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

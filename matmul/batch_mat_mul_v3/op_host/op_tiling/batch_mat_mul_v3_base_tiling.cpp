@@ -322,7 +322,8 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     DoL1FullLoadTiling();
     DoL2CacheAndCalOrderTiling();
     if (compileInfo_.supportL0c2out && tilingSelect_ != TilingCalcSelect::COMMON &&
-        std::string(context_->GetNodeType()) != "TransposeBatchMatMul") {
+        std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
+        args_.bFormat != ge::FORMAT_FRACTAL_NZ) {
         DoMultiBatchTiling();
         if (IsMultiBatchAL1FullLoad()) { // 多batch AL1全载
             DoMultiBatchL1FullLoadTiling();
