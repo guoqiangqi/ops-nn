@@ -5,10 +5,12 @@
 #include "securec.h"
 #include "runtime/base.h"
 #include "runtime/kernel.h"
-#include "runtime/rts/rts_kernel.h"
 #include "runtime/mem.h"
 #include "runtime/context.h"
 #include "runtime/stream.h"
+
+using rtKernelLaunchCfg_t = void;
+using rtLoadBinaryConfig_t = void;
 
 using namespace std;
 class UtStub {

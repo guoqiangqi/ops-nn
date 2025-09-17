@@ -16,7 +16,6 @@ add_library(runtime_stub SHARED ${runtime_stub_src})
 target_include_directories(runtime_stub PRIVATE
         ${ASCEND_DIR}/include/experiment/runtime
         ${ASCEND_DIR}/include/experiment/msprof
-        ${ASCEND_DIR}/opensdk/opensdk/include/runtime
         )
 
 target_link_libraries(runtime_stub PRIVATE
