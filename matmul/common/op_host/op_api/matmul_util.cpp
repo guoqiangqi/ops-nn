@@ -578,6 +578,62 @@ inline static bool CheckSmallKSupportSingleSplitKFp16Bf16(
     return (isSmallKwithLargeMN && (isLargeNSmallM || isLargeMSmallN) && isL2Enough);
 }
 
+inline static bool IsMKNAlign512BFp16Bf16(
+    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1,
+    const bool transposeX2)
+{   
+    // 256 means 512Byte / 2Byte, 
+    constexpr int64_t alig512BFp16 = 256L;
+    if(mDim % alig512BFp16 != 0 || kDim % alig512BFp16 != 0 || nDim % alig512BFp16 != 0) {
+        return false;
+    }
+    // 1792, 3328, 4864, 6400 obtained from experiments
+    const std::vector<uint64_t> supportMX1X2Trans = {1792, 3328, 4864, 6400};
+    bool isSupportMX1X2Trans =
+        std::find(supportMX1X2Trans.begin(), supportMX1X2Trans.end(), mDim) != supportMX1X2Trans.end();
+    // 3072 is DinN threshold obtained from experiments
+    bool isNAboveThreshold = nDim >= 3072;
+    // 2560, 1152, 2048 is DimM/DimK obtained from experiments. Beyond this range, V3 shows more regression cases.
+    bool isNoTransSence = !transposeX1 && !transposeX2 && mDim >= 2560 && kDim >= 2048 && isNAboveThreshold;
+    bool isX1TransSence = !transposeX1 && transposeX2 && mDim >= 2560 && kDim >= 2560 && isNAboveThreshold;
+    bool isX2TransSence = transposeX1 && !transposeX2 && mDim >= 1152 && kDim >= 2048 && isNAboveThreshold;
+    bool isX1X2TransSence = transposeX1 && transposeX2 && isSupportMX1X2Trans && kDim >= 2048 && isNAboveThreshold;
+    if(isNoTransSence || isX1TransSence || isX2TransSence || isX1X2TransSence) {
+        return true;
+    }
+    return false;
+}
+
+inline static bool IsMKNAlign512BFp32(
+    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1,
+    const bool transposeX2)
+{   
+    // 128 means 512Byte / 4Byte, 
+    constexpr int64_t alig512BFp32 = 128L;
+    if(mDim % alig512BFp32 != 0 || kDim % alig512BFp32 != 0 || nDim % alig512BFp32 != 0) {
+        return false;
+    }
+    // 2048 is DinK threshold obtained from experiments
+    bool isKAboveThreshold = kDim >= 2048;
+    // when m or n align 640, lots of V3 case regression
+    bool mLimit = mDim % 640 != 0;
+    bool nLimit = nDim % 640 != 0;
+    // 2560, 5760, 3840 is DimM/DimN obtained from experiments. Beyond this range, V3 shows more regression cases.
+    bool isNoTransSence = !transposeX1 && !transposeX2 && mDim >= 2560 && isKAboveThreshold && 
+                        nDim>= 5760 && mLimit && nLimit;
+    bool isX1TransSence = !transposeX1 && transposeX2 && mDim >= 2560 && isKAboveThreshold && 
+                        nDim>= 5760 && mLimit && nLimit;
+    bool isX2TransSence = transposeX1 && !transposeX2 && mDim >= 2560 && isKAboveThreshold && 
+                        nDim>= 3840 && mLimit && nLimit;
+    // when n equal 6272 or 7552, lots of V3 case regression
+    bool isX1X2TransSence = transposeX1 && transposeX2 && mDim >= 3072 && isKAboveThreshold && 
+                        nDim>= 3072 && mLimit && nLimit && nDim != 6272 && nDim != 7552;
+    if(isNoTransSence || isX1TransSence || isX2TransSence || isX1X2TransSence) {
+        return true;
+    }
+    return false;
+}
+
 static bool CheckHitV3Shape(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2)
@@ -646,6 +702,11 @@ static bool CheckHitV3Shape(
         if ((CheckSize(mDim, nDim) || CheckNetShape(mDim, nDim, kDim, x2->GetDataType() == DataType::DT_FLOAT))
             && CheckCacheL2(sizeA, sizeB, sizeC)) {
             OP_LOGI("Hit mat_mul_v3 NDNZ l2 channel.");
+            return true;
+        }
+
+        if ((x1DtypeFlag == FP16_BF16_FLAG) && IsMKNAlign512BFp16Bf16(mDim, kDim, nDim, transposeX1, transposeX2)) {
+            OP_LOGI("Hit mat_mul_v3 MKN align 512B Fp16Bf16 shape channel.");
             return true;
         }
 
@@ -747,6 +808,16 @@ static bool CheckHitV3Shape(
          CheckSupportVnchwconv(outerBDim, innerBDim, dtypeBSize)) &&
         innerADim != 1 && innerBDim != 1) { // avoid innerdim = 1 goes in mmv3
         OP_LOGI("Hit mat_mul_v3 unalign optimization process when innersize of each matrix below 512B.");
+        return true;
+    }
+
+    if ((x1DtypeFlag == FP16_BF16_FLAG) && IsMKNAlign512BFp16Bf16(mDim, kDim, nDim, transposeX1, transposeX2)) {
+        OP_LOGI("Hit mat_mul_v3 MKN align 512B Fp16Bf16 shape channel.");
+        return true;
+    }
+
+    if ((x1DtypeFlag == FP32_FLAG) && IsMKNAlign512BFp32(mDim, kDim, nDim, transposeX1, transposeX2)) {
+        OP_LOGI("Hit mat_mul_v3 MKN align 512B Fp32 shape channel.");
         return true;
     }
 
