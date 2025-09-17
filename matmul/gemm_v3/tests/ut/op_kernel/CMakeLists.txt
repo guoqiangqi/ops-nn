@@ -1,0 +1,1 @@
+# AddFastOpTestCase(gemm_v3 "ascend910_9599")

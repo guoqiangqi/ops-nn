@@ -402,7 +402,7 @@ endfunction()
 # get op_type from *_binary.json
 ###################################################################################################
 function(get_op_type_from_binary_json BINARY_JSON OP_TYPE)
-  execute_process(COMMAND grep op_type ${BINARY_JSON} OUTPUT_VARIABLE op_type)
+  execute_process(COMMAND grep -w op_type ${BINARY_JSON} OUTPUT_VARIABLE op_type)
   string(REGEX REPLACE "\"op_type\"" "" op_type ${op_type})
   string(REGEX MATCH "\".+\"" op_type ${op_type})
   string(REGEX REPLACE "\"" "" op_type ${op_type})

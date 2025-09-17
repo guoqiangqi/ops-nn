@@ -1,0 +1,94 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef OPS_BUILT_IN_TESTS_UT_OPS_TEST_FUSED_MATMUL_CASE_PROTO_H_
+#define OPS_BUILT_IN_TESTS_UT_OPS_TEST_FUSED_MATMUL_CASE_PROTO_H_
+
+#include <cstdlib>
+#include <tuple>
+#include <vector>
+
+#include "../../../op_graph/fused_mat_mul_proto.h"
+#include "graph/types.h"
+
+#define OP_TUPLE std::tuple<std::vector<int64_t>, ge::DataType, std::vector<std::pair<int64_t, int64_t>>>
+#define RES_TUPLE std::tuple<std::vector<int64_t>, std::vector<std::pair<int64_t, int64_t>>, ge::DataType, bool>
+#define CASE_TUPLE \
+  std::tuple<OP_TUPLE, OP_TUPLE, OP_TUPLE, OP_TUPLE, bool, bool, bool, std::string, RES_TUPLE>
+
+ge::op::FusedMatMul CreateFusedMatmulOp(OP_TUPLE x1, OP_TUPLE x2, OP_TUPLE bias, OP_TUPLE x3,
+                                                          const bool &transpose_x1,
+                                                          const bool &transpose_x2,
+                                                          const bool &enable_hf32,
+                                                          const std::string &fused_op_type);
+
+const static std::vector<CASE_TUPLE> testcase_fusedmatmul_runtime = {
+    // static shape
+    //   pass cases
+    CASE_TUPLE{OP_TUPLE{{4, 5}, ge::DT_FLOAT16, {}},
+               OP_TUPLE{{5, 4}, ge::DT_FLOAT16, {}},
+               {},
+               {},
+               false,
+               false,
+               false,
+               "",
+               RES_TUPLE{{4, 4}, {}, ge::DT_FLOAT16, false}},
+    CASE_TUPLE{OP_TUPLE{{6, 8}, ge::DT_BF16, {}},
+               OP_TUPLE{{8, 6}, ge::DT_BF16, {}},
+               {},
+               {},
+               false,
+               false,
+               false,
+               "add",
+               RES_TUPLE{{6, 6}, {}, ge::DT_BF16, false}},
+    CASE_TUPLE{OP_TUPLE{{2, 3}, ge::DT_BF16, {}},
+               OP_TUPLE{{2, 3}, ge::DT_BF16, {}},
+               OP_TUPLE{{3}, ge::DT_BF16, {}},
+               {},
+               true,
+               false,
+               false,
+               "gelu_tanh",
+               RES_TUPLE{{3, 3}, {}, ge::DT_BF16, true}},
+    // failed case 1: wrong fused_op_type no fused_op_type called gelu
+    CASE_TUPLE{OP_TUPLE{{4, 5}, ge::DT_FLOAT16, {}},
+               OP_TUPLE{{5, 4}, ge::DT_FLOAT16, {}},
+               {},
+               {},
+               false,
+               false,
+               false,
+               "gelu",
+               RES_TUPLE{{4, 4}, {}, ge::DT_FLOAT16, false}},
+    // failed case 2 : wrong shape of x3
+    CASE_TUPLE{OP_TUPLE{{4, 5}, ge::DT_FLOAT16, {}},
+               OP_TUPLE{{5, 4}, ge::DT_FLOAT16, {}},
+               {},
+               OP_TUPLE{{4, 3}, ge::DT_FLOAT16, {}},
+               false,
+               false,
+               false,
+               "mul",
+               RES_TUPLE{{4, 4}, {}, ge::DT_FLOAT16, false}},
+    // failed case 4: wrong shape of x1 or x2
+    CASE_TUPLE{OP_TUPLE{{5, 4}, ge::DT_FLOAT16, {}},
+               OP_TUPLE{{5, 4}, ge::DT_FLOAT16, {}},
+               {},
+               OP_TUPLE{{4, 4}, ge::DT_FLOAT16, {}},
+               false,
+               false,
+               false,
+               "mul",
+               RES_TUPLE{{4, 4}, {}, ge::DT_FLOAT16, false}},
+
+};
+#endif
