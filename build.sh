@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-set -e
+set -ex
 RELEASE_TARGETS=("ophost" "opapi" "opgraph")
 UT_TARGETS=("ophost_test" "opapi_test" "opgraph_test" "opkernel_test")
 SUPPORT_COMPUTE_UNIT_SHORT=("ascend910b" "ascend910_93" "ascend910_95" "ascend310p" "ascend910")
