@@ -14,5 +14,5 @@
 # limitations under the License.
 #/
 
-message(STATUS "=== Debug: start ops.foreach.foreach_add_list.graph_plugin.CMakeLists.txt ")
+message(STATUS "=== Debug: start ops.foreach.foreach_add_list.op_graph.CMakeLists.txt ")
 add_graph_plugin_sources()
