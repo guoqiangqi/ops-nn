@@ -153,7 +153,7 @@ add_example                                   # 替换为实际算子名，小�
 
 因NPU中AI Core内部存储空间有限，无法一次性将整个张量数据加载到计算单元中处理，因此需要将输入张量切分为多个小块（Tile），逐块进行计算，这一过程称为Tiling。
 
-用于指导数据切分的算法称为Tiling策略或Tiling算法，其决定了如何将输入数据切分为多个计算快，并指导Kernel如何分配内存、调度计算任务。Tiling与Kernel之间通过`TilingData`结构体进行信息传递。
+用于指导数据切分的算法称为Tiling策略或Tiling算法，其决定了如何将输入数据切分为多个计算块，并指导Kernel如何分配内存、调度计算任务。Tiling与Kernel之间通过`TilingData`结构体进行信息传递。
 
 Tiling流程如下图所示：
 
@@ -213,7 +213,7 @@ OP_CHECK_IF(
     inputShapeX.GetDimNum() != DIMS_LIMIT || inputShapeY.GetDimNum() != DIMS_LIMIT ||
         outShapeZ.GetDimNum() != DIMS_LIMIT,
     OP_LOGE(
-        context, "AddExample: inputx,inputy,outputz shape dim = %zu, %zu, %zu, should be equal 4",
+        context, "AddExample: inputX,inputY,outputZ shape dim = %zu, %zu, %zu, should be equal 4",
         inputShapeX.GetDimNum(), inputShapeY.GetDimNum(), outShapeZ.GetDimNum()),
     return ge::GRAPH_FAILED);
 
@@ -468,7 +468,7 @@ private:
 
     // 总数据长度
     int64_t blockLength_ = 0;
-    // 每个blocal被划分多少块
+    // 每个block被划分多少块
     int64_t tileNum_ = 0;
     // 每个tile处理数据长度
     uint32_t tileLength_ = 0;
@@ -525,9 +525,9 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
 
 操作步骤如下：
 
-**1. 注册InferShape与InferData。**
+**1. 注册InferShape与InferDataType。**
 
-   实现两个目标函数之前，需要先进行注册，告诉框架算子的shape和data type推导逻辑由哪两个函数来处理。
+   实现两个目标函数之前，需要先进行注册，告诉框架算子的shape和dataType推导逻辑由哪两个函数来处理。
 
 **2. InferShape推导实现。**
 
@@ -535,7 +535,7 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
 
 **3. InferDataType推导实现。**
 
-   InferDataType函数的作用是根据输入的data type推导输出的data type。
+   InferDataType函数的作用是根据输入的dataType推导输出的dataType。
 
 根据上述步骤，编写`AddExample`算子的推导实现，示例代码如下：
 
@@ -571,7 +571,7 @@ static ge::graphStatus InferDataTypeAddExample(gert::InferDataTypeContext* conte
     ....
 }
 
-// 注册InferShape与InferData
+// 注册InferShape与InferDataType
 IMPL_OP_INFERSHAPE(AddExample).
     InferShape(InferShapeAddExample).
     InferDataType(InferDataTypeAddExample);
@@ -591,7 +591,7 @@ IMPL_OP_INFERSHAPE(AddExample).
 
     1. 在`example/add_example/op_host`目录新建`config/${soc_version}`文件夹，用于存放配置文件。
     
-    2. 在`${soc_version}`目录新建json文件，命名为`${op_name}_binary.json`，用于描述算子相关信息，包括算子输入、输出、shape、data type、format等信息，完整定义请参考 [add_example_binary.json](../../example/add_example/op_host/config/ascend910b/add_example_binary.json)。
+    2. 在`${soc_version}`目录新建json文件，命名为`${op_name}_binary.json`，用于描述算子相关信息，包括算子输入、输出、shape、dataType、format等信息，完整定义请参考 [add_example_binary.json](../../example/add_example/op_host/config/ascend910b/add_example_binary.json)。
     
     3. 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下：
 
@@ -640,7 +640,7 @@ IMPL_OP_INFERSHAPE(AddExample).
     Self-extractable archive "CANN-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
     ```
 
-    若未指定`${vendor_name}`默认使用`customize`作为包名。编译成功后，生成的自定义算子\*\.run包存放于build_out目录。
+    若未指定`${vendor_name}`默认使用`custom`作为包名。编译成功后，生成的自定义算子\*\.run包存放于build_out目录。
 
     注意，构建过程文件在`build`目录，关键文件如下：
 
@@ -713,4 +713,4 @@ IMPL_OP_INFERSHAPE(AddExample).
 
 开发好的算子可通过aclnn、图模式等方式验证算子功能，详细的调用流程请参见[算子调用](./算子调用.md)。
 
-同时，支持开发者使用第三方框架或主流AI框架对接本项目算子，如适配过程遇到困难，可通过issue方式联系技术支持。
+同时，支持开发者使用第三方框架或主流AI框架对接本项目算子，如适配过程遇到困难，可通过Issue方式联系技术支持。

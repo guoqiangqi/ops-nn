@@ -35,9 +35,9 @@ bash build.sh --help
 |-O${n}|可选| 指定编译优化级别，支持O0/O1/O2/O3，${n}为优化级别标识。                                          |
 |-u|可选| 启用单元测试（UT）编译模式，编译所有UT目标。                                                     |
 |--help，-h|可选| 打印脚本使用帮助信息。                                                                  |
-|--ops|可选| 指定要编译的自定义算子，如：add，add_lora，多个算子用英文逗号“,”分隔，不可与--ophost、--opapi、--opgraph同时使用。 |
+|--ops|可选| 指定要编译的自定义算子，如：mat_mul_v3，mse_loss，多个算子用英文逗号“,”分隔，不可与--ophost、--opapi、--opgraph同时使用。 |
 |--soc|可选| 指定编译目标NPU芯片型号，多个SoC用英文逗号“,”分隔。                                                 |
-|--vendor_name|可选| 指定自定义算子包的名称，默认值为customize。   |
+|--vendor_name|可选| 指定自定义算子包的名称，默认值为custom。   |
 |--debug|可选| 启用调试模式。                  |
 |--cov|可选| 预留参数，开发者暂不需要关注。                                                       |
 |--noexec|可选| 仅编译单元测试二进制文件，不自动执行编译后的UT可执行文件。                                               |
@@ -55,3 +55,4 @@ bash build.sh --help
 |--opapi_test|可选| 编译opapi相关单元测试。                                                               |
 |--opgraph_test|可选| 编译opgraph相关单元测试。                                                             |
 |--opkernel_test|可选| 编译opkernel相关单元测试。                                                            |
+| --run_example    | 可选     | 编译指定算子及模式的样例并执行编译后的可执行文件。                                                   |

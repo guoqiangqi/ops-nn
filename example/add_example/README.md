@@ -8,23 +8,23 @@
 │   └── add_example_proto.h                         // 算子原型
 ├── op_host                                         // 算子Host侧实现目录
 │   ├── config                                      // 配置相关目录
-│   │   └─ ascend910b                               // 910b 相关配置
-│   │       ├─ add_example_binary.json              // 910b 二进制配置
-│   │       └─ add_example_simplified_key.ini       // 910b kernel编译 simplified_key_mode 值配置
+│   │   └─ ascend910b                               // 910b相关配置
+│   │       ├─ add_example_binary.json              // 二进制配置
+│   │       └─ add_example_simplified_key.ini       // Kernel编译 simplified_key_mode 值配置
 │   ├── add_example_def.cpp                         // 算子信息库
 │   ├── add_example_infershape.cpp                  // 算子InferShape实现
 │   ├── add_example_tiling.cpp                      // 算子tiling实现
 │   └── add_example_tiling.h                        // 算子tiling头文件
 └── op_kernel                                       // 算子Device侧Kernel实现目录
-    ├── add_example.cpp                             // 算子kernel入口文件
-    └── add_example.h                               // 算子kernel实现文件
+    ├── add_example.cpp                             // 算子Kernel入口文件
+    └── add_example.h                               // 算子Kernel实现文件
 ```
 
 ## 算子交付件介绍
 
 算子区分图模式，单算子模式。
 
-`单算子`指的是在深度学习模型中，一个单独的计算操作（Operator），如`Add`,`Relu`，每个算子都有明确的输入核输出。
+`单算子`指的是在深度学习模型中，一个单独的计算操作（Operator），如`Add`,`Relu`，每个算子都有明确的输入和输出。
 
 `图模式`是指将整个模型或者部分模型表示为一个计算图，然后一次性编译并执行整个图。图模式会将算子连接构成图。
 
@@ -67,7 +67,7 @@
 </tr>
 </table>
 
-注册算子类型后，框架会根据算子类型获取算子注册信息，同时在编译和运行时按照一定的规则匹配算子实现文件名称和kernel侧核函数名称。为了保证正确匹配，算子类型、算子实现文件名称和核函数名称需要遵循一定的规则，算子类型由大驼峰命名，其他相关文件以小写字母加下划线的形式对应，不同交付件补充以特定后缀或者前缀，如`_def`,`_proto`,`_tiling` 等。具体在每个章节介绍。
+注册算子类型后，框架会根据算子类型获取算子注册信息，同时在编译和运行时按照一定的规则匹配算子实现文件名称和Kernel侧核函数名称。为了保证正确匹配，算子类型、算子实现文件名称和核函数名称需要遵循一定的规则，算子类型由大驼峰命名，其他相关文件以小写字母加下划线的形式对应，不同交付件补充以特定后缀或者前缀，如`_def`,`_proto`,`_tiling` 等。具体在每个章节介绍。
 
 ### 算子原型
 
@@ -115,7 +115,7 @@ tiling文件以`{算子名小写下划线格式}_tiling`加文件后缀格式命
 
 Kernel实现即算子核函数实现，在Kernel函数内部通过解析Host侧传入的Tiling结构体获取Tiling信息，根据Tiling信息控制数据搬入搬出Local Memory的流程；通过调用计算、数据搬运、内存管理、任务同步API，实现算子逻辑。其核心逻辑基本上都为计算密集型任务，需要在NPU上执行。
 
-kernel入口文件以`{算子名小写下划线格式}.cpp`命名，如`add_example.cpp`。kernel核心实现在`.h`头文件中编写。
+Kernel入口文件以`{算子名小写下划线格式}.cpp`命名，如`add_example.cpp`。Kernel核心实现在`.h`头文件中编写。
 
 样例参考[add_example.h](./op_kernel/add_example.h)。文档参考[Kernel侧算子实现](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/82RC1/opdevg/Ascendcopdevg/atlas_ascendc_10_0063.html)。
 

@@ -75,7 +75,7 @@ y[i] = x1[i] + x2[i]
 - 参数说明：
 
         - x1: 第一个输入张量
-        - x2: 第一个输入张量
+        - x2: 第二个输入张量
         - y: 输出张量
 核函数的参数顺序为：输入1，输入2，输出。
 
@@ -149,7 +149,7 @@ y[i] = x1[i] + x2[i]
 
 ## 工程创建
 
-工程创建时算子开发中的重要步骤，它为后续的代码编写、编译构建和调试提供统一的目录结构和文件组织方式。后续支持使用工具一键生成项目目录结构。当前手动创建。
+工程创建是算子开发中的重要步骤，它为后续的代码编写、编译构建和调试提供统一的目录结构和文件组织方式。后续支持使用工具一键生成项目目录结构。当前手动创建。
 
 以下是`AddExample`样例算子的工程目录结构说明：
 
@@ -163,8 +163,8 @@ y[i] = x1[i] + x2[i]
 │   ├── add_example_infershape.cpp                  // 算子InferShape实现
 │   └── CMakeLists.txt                              // host侧cmakelist文件
 └── op_kernel_aicpu                                 // 算子Device侧Kernel实现目录
-│   ├── add_example.cpp                             // 算子kernel入口文件
-│   └── add_example.h                               // 算子kernel实现文件
+│   ├── add_example.cpp                             // 算子Kernel入口文件
+│   └── add_example.h                               // 算子Kernel实现文件
 └── CMakeLists.txt                                  // 算子cmakelist入口
 ```
 
@@ -185,17 +185,17 @@ y[i] = x1[i] + x2[i]
 - `CMakeLists.txt`: 用于配置`op_host`模块的构建规则。
 
 3、`op_kernel`目录
-- `add_example.cpp`: 算子kernel的入口文件，包含主函数和调度逻辑。
-- `add_example.h`: 定义kernel的头文件，包含函数声明，结构定义及逻辑实现。
+- `add_example.cpp`: 算子Kernel的入口文件，包含主函数和调度逻辑。
+- `add_example.h`: 定义Kernel的头文件，包含函数声明，结构定义及逻辑实现。
 
 ## 算子Kernel实现
-### kernel简介
+### Kernel简介
 
 Kernel实现即算子核函数实现，AICPU算子的开发接口即为原生c++接口，开发完成后在NPU上执行。
 
-kernel入口文件以`{算子名小写下划线格式}.cpp`命名，如`add_example.cpp`。kernel核心实现在`.h`头文件中编写。
+Kernel入口文件以`{算子名小写下划线格式}.cpp`命名，如`add_example.cpp`。Kernel核心实现在`.h`头文件中编写。
 
-完整样例参考[add_example.h](../../example/add_example_aicpu/op_kernel_aicpu/add_aicpu_example.h)。文档参考[Kernel侧算子实现](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/82RC1/opdevg/tbeaicpudevg/atlasopdev_10_0072.html)。
+完整样例参考[add_example.h](../../example/add_example_aicpu/op_kernel_aicpu/add_aicpu_example.h)。文档参考[Kernel侧算子实现](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/83RC1alpha002/opdevg/tbeaicpudevg/atlasopdev_10_0072.html)。
 
 ## InferShape与InferDataType实现
 
@@ -233,7 +233,7 @@ IMPL_OP(AddExample).
 - dataType推导实现文件：`算子名小写下划线+graph_plugin.cpp`，如[add_example_graph_plugin.cpp](../../example/add_example/op_graph/add_example_graph_plugin.cpp)。
 
 ### 2、InferShape推导实现
-Infershape函数的作用是根据输入的shape推导输出的shape。对于`AddExample`样例算子来说，其逻辑是两个数相加，因此输出的shape与输入的shape一致。
+InferShape函数的作用是根据输入的shape推导输出的shape。对于`AddExample`样例算子来说，其逻辑是两个数相加，因此输出的shape与输入的shape一致。
 ```C++
 // 获取输入shape
 const gert::Shape* xShape = context->GetInputShape(IDX_0);
@@ -328,7 +328,7 @@ Self-extractable archive "CANN-ops-nn-${vendor_name}-linux-${arch}.run" successf
 
 如果未指定`${vendor_name}`则默认使用`custom`作为名称。编译成功后，生成的`.run`包存放于build_out目录下。
 
-构建过程文件见在`build`目录中，部分说明：
+构建过程文件在`build`目录中，部分说明：
 
 - `libcust_opapi.so`：包含aclnn接口相关实现。
 - `libcust_opmaster_rt2.0.so`：包含tiling相关实现。
@@ -368,7 +368,7 @@ Self-extractable archive "CANN-ops-nn-${vendor_name}-linux-${arch}.run" successf
 │           ├── custom_impl
 │           │   ├── ascendc
 │           │   │   ├── add_example
-│           │   ├── add_example.cpp                     // kernel实现
+│           │   ├── add_example.cpp                     // Kernel实现
 │           │   │   ├── add_example.h
 │           │   └── dynamic
 │           │       └── add_example.py
@@ -401,4 +401,4 @@ Self-extractable archive "CANN-ops-nn-${vendor_name}-linux-${arch}.run" successf
 
 ## 算子验证
 
-开发好的算子可通过多种方式调用，本项目已提供常见的调用方式（如单算子模式、图模式、AI框架调用（如PyTorch）等），详细的算子调用流程请参见[算子调用示例](./算子调用样例.md)。同时，也支持开发者对接自身业务框架调用，如有调用遇到困难可通过issue方式联系技术支持。
+开发好的算子可通过多种方式调用，本项目已提供常见的调用方式（如单算子模式、图模式、AI框架调用（如PyTorch）等），详细的算子调用流程请参见[算子调用](./算子调用.md)。同时，也支持开发者对接自身业务框架调用，如有调用遇到困难可通过issue方式联系技术支持。

@@ -13,7 +13,7 @@ ops-nn在CANN架构中位置如下图所示：
 
 ![原理图](docs/figures/architecture.png)
 
-算子库提供丰富且深度优化、硬件亲和的高性能算子，为AI网络在NPU上加速计算奠定基础。算子分为高阶算子、基础算子和算子框架层，自上而下，上层算子运行依赖下层算子。具体来说，高阶算子依赖基础算子，而所有算子都依赖底层框架。
+算子库提供丰富且深度优化、硬件亲和的高性能算子，为AI网络在NPU上加速计算奠定基础。算子分为高阶算子、基础算子和算子框架层，自上而下，上层算子运行依赖下层算子。具体来说，高阶算子依赖基础算子，而所有算子都依赖算子框架层。
 
 算子库按功能划分为：
 
@@ -96,11 +96,19 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
 
    基础环境的搭建请参见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》，按要求完成NPU驱动和固件、`Ascend-cann-${package}_${cann_version}_linux-${arch}.run`软件包的安装。
 
-3. **安装依赖**
+3. **源码下载**
+   
+   开发者可通过如下命令下载本项目源码：
+    ```bash
+    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
+    ```
+    \$\{tag\_version\}请替换为具体的标签名称，本项目与CANN版本配套关系请参见[开放项目与CANN版本配套表](https://gitee.com/ascend/cann-community/blob/master/README.md#cannversionmap)。
+
+4. **安装依赖**
 
    ops-nn源码编译用到的依赖如下，请确保已安装并且满足版本要求。
 
-   - python >= 3.7.0
+   - Python >= 3.7.0
    - gcc >= 7.3.0
    - cmake >= 3.16.0
    - pigz（可选，安装后可提升打包速度，建议版本 >= 2.8）
@@ -111,7 +119,7 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
      pip3 install -r requirements.txt
      ```
 
-4. **环境变量配置**
+5. **环境变量配置**
 
     根据实际场景，选择合适的命令。
 
@@ -121,13 +129,6 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
     # 指定路径安装
     source ${install-path}/ascend-toolkit/set_env.sh
     ```
-
-## 源码下载
-开发者可通过如下命令下载本项目源码：
-  ```bash
-git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
-  ```
-\$\{tag\_version\}请替换为具体的标签名称，本项目与CANN版本配套关系请参见[开放项目与CANN版本配套表](https://gitee.com/ascend/cann-community/blob/master/README.md#cannversionmap)。
 
 ## 编译执行
 > 说明：
@@ -177,15 +178,14 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
     进入本项目根目录，执行如下编译命令：
 
     ```bash
-    bash build.sh --package [--jit] --soc=${soc_version}
+    bash build.sh --package --soc=${soc_version}
     ```
-    - --jit（可选）：推荐设置，表示不编译算子的二进制文件。
     - --soc：\$\{soc\_version\}表示NPU型号，可通过`npu-smi info`命令查询，在查询到的“Name”前增加ascend信息，例如“Name”取值为xxxyy，实际配置的soc\_version值为ascendxxxyy。
   
     若提示如下信息，则说明编译成功。
 
     ```bash
-    Self-extractable archive "CANN-ops-nn-${cann_version}-linux.${arch}.run" successfully created.
+    Self-extractable archive "cann-${soc_version}-ops-nn_${cann_version}_linux.${arch}.run" successfully created.
     ```
 
     编译成功后，run包存放于build_out目录下。
@@ -193,7 +193,7 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
 2. **安装ops-nn包。**
 
     ```bash
-    ./CANN-ops-nn-${cann_version}-linux.${arch}.run --full --quiet
+    ./cann-${soc_version}-ops-nn_${cann_version}_linux.${arch}.run --full --quiet
     ```
 
     ops-nn包默认安装路径为：`/usr/local/Ascend`，如需自定义安装路径，可使用"--install-path"参数指定。
@@ -233,7 +233,7 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-nn-dev.git
    ```
    假设验证ophost功能是否正常，执行如下命令：
    ```bash
-   bash bulid.sh -u --ophost
+   bash build.sh -u --ophost
    ```
    执行完成后出现如下内容，表示执行成功。
    ```bash

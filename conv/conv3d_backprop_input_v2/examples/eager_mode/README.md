@@ -28,7 +28,7 @@ aclnnStatus aclnnConvolutionBackward(void *workspace, uint64_t workspaceSize, ac
 
 ## 运行样例算子
 **请确保已根据算子包编译部署步骤完成本算子的编译部署动作。**
-- 按照自定义算子包安装后的提示信息设置动态库的搜索路径，{vendor_name}设置为算子编译时的vendor_name参数路径，默认为customize。
+- 按照自定义算子包安装后的提示信息设置动态库的搜索路径，{vendor_name}设置为算子编译时的vendor_name参数路径，默认为custom。
   ```bash
   export LD_LIBRARY_PATH={install}/latest/opp/vendors/{vendor_name}/op_api/lib/:${LD_LIBRARY_PATH}
   ```
