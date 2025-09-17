@@ -23,7 +23,7 @@
 #include "opdev/op_log.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/platform.h"
-#include "acl/acl.h"
+#include "runtime/context.h"
 #include "aclnn_embedding_dense_backward.h"
 
 using namespace op;
@@ -175,7 +175,7 @@ static aclnnStatus CheckParams(
 static bool CheckIsSmallDimMode(const uint64_t embeddingDim, const uint64_t numWeights)
 {
     int64_t deterministicValue = 0;
-    aclError retRts = aclrtCtxGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != ACL_ERROR_NONE) {
         deterministicValue = 0;
     }
