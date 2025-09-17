@@ -64,7 +64,7 @@ static aclTensor *NonzeroAiCore(const aclTensor *self, aclTensor *out, bool tran
       return out;
   }
   // outShapeTensor用于执行期放置实际shape，并用于刷新out的大小。
-  Shape outShapeShape{out->GetViewShape().GetDimNum() + 1};
+  Shape outShapeShape{static_cast<int64_t>(out->GetViewShape().GetDimNum()) + 1};
   auto outShapeTensor = executor->AllocTensor(outShapeShape, DataType::DT_INT32, Format::FORMAT_ND);
   // 使用框架宏ADD_TO_LAUNCHER_LIST_AICORE，将NonZero算子加入任务队列
   // NonZero是算子的OpType，self是算子的输入，out是算子的输出
