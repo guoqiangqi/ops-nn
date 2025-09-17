@@ -33,3 +33,15 @@ aclnnStatus ProcessEmptyTensorWithValue(aclTensor* src, float initValue, aclOpEx
 
 op::DataType CombineCategories(op::DataType higher, op::DataType lower);
 } // namespace op
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+aclnnStatus BatchNorm(const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* runningMean,
+                      aclTensor* runningVar, bool training, float momentum, float eps, aclTensor** output,
+                      aclTensor* saveMean, aclTensor* saveInvstd, aclOpExecutor* executor);
+
+#ifdef __cplusplus
+}
+#endif

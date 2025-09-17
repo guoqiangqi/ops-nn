@@ -15,7 +15,6 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
-#include "op_util.h"
 
 static constexpr int INPUT_SCALE_INDEX = 0;
 static constexpr int INPUT_OFFSET_INDEX = 1;
@@ -27,7 +26,7 @@ namespace ops {
 static ge::graphStatus InferShape4TransQuantParamV2(gert::InferShapeContext* context)
 {
     // infer shape
-    OP_CHECK(context == nullptr, OP_LOGE("TransQuantParamV2", "InferShapeContext is nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("TransQuantParamV2", "InferShapeContext is nullptr"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "Begin to do InferShape4TransQuantParamV2.");
 
     const gert::Shape* scaleShape = context->GetInputShape(INPUT_SCALE_INDEX);
@@ -45,14 +44,19 @@ static ge::graphStatus InferShape4TransQuantParamV2(gert::InferShapeContext* con
     }
 
     *outYShape = *scaleShape;
-    OP_CHECK(
+    OP_LOGD(context->GetNodeName(), "Now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
+    OP_CHECK_IF(
         Ops::Base::IsUnknownRank(*scaleShape) || (offsetShape != nullptr && Ops::Base::IsUnknownRank(*offsetShape)),
         OP_LOGI(context->GetNodeName(), "End to do InferShape4TransQuantParamV2, input is unknownrank."),
         return GRAPH_SUCCESS);
 
+    OP_LOGD(context->GetNodeName(), "Now scaleShape: %s", Ops::Base::ToString(*scaleShape).c_str());
+
     if (offsetShape != nullptr && offsetShape->GetDimNum() > scaleShape->GetDimNum()) {
+        OP_LOGD(context->GetNodeName(), "offsetShape: %s", Ops::Base::ToString(*offsetShape).c_str());
         *outYShape = *offsetShape;
     }
+    OP_LOGD(context->GetNodeName(), "Now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
 
     OP_LOGD(context->GetNodeName(), "End to do InferShape4TransQuantParamV2.");
     return ge::GRAPH_SUCCESS;
