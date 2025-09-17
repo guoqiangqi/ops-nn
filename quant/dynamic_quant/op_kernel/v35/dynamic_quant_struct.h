@@ -16,25 +16,24 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#ifndef TPL_CONSTANTS_H
-#define TPL_CONSTANTS_H
+#ifndef TPL_USE_DB_FALSE
 
-constexpr uint32_t TPL_USE_DB_FALSE = 0;
-constexpr uint32_t TPL_USE_DB_TRUE = 1;
+#define TPL_USE_DB_FALSE 0
+#define TPL_USE_DB_TRUE 1
 
-constexpr uint32_t TPL_COMMON_FULL_LOAD = 0;
-constexpr uint32_t TPL_COMMON_LARGE_SHAPE = 1;
-constexpr uint32_t TPL_MOE_FULL_LOAD = 2;
-constexpr uint32_t TPL_MOE_LARGE_SHAPE = 3;
-constexpr uint32_t TPL_PER_TENSOR_FULL_LOAD = 4;
-constexpr uint32_t TPL_PER_TENSOR_LARGE_SHAPE = 5;
-constexpr uint32_t TPL_EMPTY_TENSOR = 6;
+#define TPL_COMMON_FULL_LOAD 0
+#define TPL_COMMON_LARGE_SHAPE 1
+#define TPL_MOE_FULL_LOAD 2
+#define TPL_MOE_LARGE_SHAPE 3
+#define TPL_PER_TENSOR_FULL_LOAD 4
+#define TPL_PER_TENSOR_LARGE_SHAPE 5
+#define TPL_EMPTY_TENSOR 6
 
-constexpr uint32_t TPL_HAS_SMOOTH_FALSE = 0;
-constexpr uint32_t TPL_HAS_SMOOTH_TRUE = 1;
+#define TPL_HAS_SMOOTH_FALSE 0
+#define TPL_HAS_SMOOTH_TRUE 1
 
-constexpr uint32_t TPL_IS_SYMMERTRICAL_FALSE = 0;
-constexpr uint32_t TPL_IS_SYMMERTRICAL_TRUE = 1;
+#define TPL_IS_SYMMERTRICAL_FALSE 0
+#define TPL_IS_SYMMERTRICAL_TRUE 1
 
 #endif
 
