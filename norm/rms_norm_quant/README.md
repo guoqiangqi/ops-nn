@@ -95,7 +95,7 @@
     <tr>
       <td>gemma_mode</td>
       <td>可选属性</td>
-      <td><ul><li>是否使用gamma模式。预留参数，暂未使用。</li><li>默认值为false。</li></ul></td>
+      <td><ul><li>是否使用gemma模式。预留参数，暂未使用。</li><li>默认值为false。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -108,7 +108,7 @@
     </tr>
   </tbody></table>
 
-<term>Atlas 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：输入参数`x`、`gamma`、`bate`、`scale`的数据类型不支持BFLOAT16。
+<term>Atlas 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：输入参数`x`、`gamma`、`bete`、`scale`的数据类型不支持BFLOAT16。
 
 ## 约束说明
 

@@ -65,14 +65,14 @@
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示层归一化中的`gamma`参数，对应公式中的γ。shape与`x1`需要norm的维度值相同。</td>
+      <td>表示层归一化中的`gamma`参数，对应公式中的γ。shape与`x1`的norm的维度值相同。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示层归一化中的`beta`参数，对应公式中的β。shape与`x1`需要norm的维度值相同。</td>
+      <td>表示层归一化中的`beta`参数，对应公式中的β。shape与`x1`的norm的维度值相同。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

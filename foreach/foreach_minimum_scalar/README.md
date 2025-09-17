@@ -46,7 +46,7 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>x1</td>
+      <td>x</td>
       <td>输入</td>
       <td>表示取最小值运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>

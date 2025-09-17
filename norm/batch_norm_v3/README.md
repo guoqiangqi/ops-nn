@@ -119,7 +119,7 @@
     <tr>
       <td>running_var</td>
       <td>输出</td>
-      <td><ul><li>只训练场景输出，训练期间训练期间动量更新后的方差。</li><li>数据类型、shape与输入running_var保持一致。</li></ul></td>
+      <td><ul><li>只训练场景输出，训练期间动量更新后的方差。</li><li>数据类型、shape与输入running_var保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
