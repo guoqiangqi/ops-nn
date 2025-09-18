@@ -92,7 +92,7 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             failed_json_file = kernel_output + failed_json_file_name + ".json"
             if os.path.exists(failed_json_file):
                 os.remove(failed_json_file)
-            raise FileNotFoundError()
+            continue
         for opc_json_file_path in opc_json_outputs:
             with open(opc_json_file_path, "r") as file_opc:
                 opc_info_json = json.load(file_opc)

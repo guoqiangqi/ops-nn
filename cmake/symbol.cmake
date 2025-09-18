@@ -215,7 +215,6 @@ function(gen_cust_aicpu_kernel_symbol)
   message(STATUS "Linking cust_aicpu_kernels with ARM toolchain: ${ARM_CXX_COMPILER}")
   message(STATUS "Objects: ${ALL_OBJECTS}")
   message(STATUS "Output: ${ARM_SO_OUTPUT}")
-
   add_custom_command(
     OUTPUT ${ARM_SO_OUTPUT}
     COMMAND ${ARM_CXX_COMPILER} -shared ${ALL_OBJECTS}

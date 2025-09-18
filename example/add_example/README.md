@@ -155,7 +155,7 @@ AddExample,add_example.json,6
 
 1、安装`ops-base`包，参考[ops-base-dev](https://gitcode.com/cann/ops-base-dev)
 
-2、在项目根路径下找到`cmake`文件夹，在`variables.cmake`文件中`set(OP_CATEGORY_LIST "activation" "conv" "foreach" "fusedop" "index" "loss" "matmul" "norm" "optim" "pooling" "quant" "rnn")`变量中加入`"example"`示例算子目录名
+2、在项目根路径下找到`cmake`文件夹，在`variables.cmake`文件中`set(OP_CATEGORY_LIST "activation" "conv" "foreach" "fusedop" "index" "loss" "matmul" "norm" "optim" "pooling" "quant" "rnn" "control")`变量中加入`"example"`示例算子目录名
 
 3、配置环境变量
 

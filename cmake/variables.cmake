@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------
 
 # 算子类别清单
-set(OP_CATEGORY_LIST "activation" "conv" "foreach" "fusedop" "index" "loss" "matmul" "norm" "optim" "pooling" "quant" "rnn")
+set(OP_CATEGORY_LIST "activation" "conv" "foreach" "fusedop" "index" "loss" "matmul" "norm" "optim" "pooling" "quant" "rnn", "control")
 
 set(COMMON_NAME common_${PKG_NAME})
 set(OPHOST_NAME ophost_${PKG_NAME})
@@ -160,4 +160,32 @@ set(OP_PROTO_INCLUDE
   ${OPS_NN_DIR}/conv
   ${OPS_NN_DIR}/fusedop
   ${OPS_NN_DIR}/common/inc
+)
+
+set(AICPU_INCLUDE
+  ${OPBASE_INC_DIRS}
+  ${AICPU_INC_DIRS}
+  ${C_SEC_INCLUDE}
+  ${NNOPBASE_INCLUDE_DIRS}
+  ${HCCL_EXTERNAL_INCLUDE}
+  ${OPS_CV_DIR}/common/include/common
+  ${METADEF_INCLUDE_DIRS}
+)
+
+set(AICPU_DEFINITIONS
+  -O2
+  -std=c++14
+  -fstack-protector-all
+  -fvisibility-inlines-hidden
+  -fvisibility=hidden
+  -frename-registers
+  -fpeel-loops
+  -DEIGEN_NO_DEBUG
+  -DEIGEN_MPL2_ONLY
+  -DNDEBUG
+  -DEIGEN_HAS_CXX11_MATH
+  -DEIGEN_OS_GNULINUX
+  -DEigen=ascend_Eigen
+  -fno-common
+  -fPIC
 )

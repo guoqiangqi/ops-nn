@@ -126,7 +126,6 @@ function(add_aicpu_kernel_modules)
       ${OPHOST_NAME}_aicpu_obj
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
-              # fixme ${AICPU_LINK}
       )
   endif()
 endfunction()
