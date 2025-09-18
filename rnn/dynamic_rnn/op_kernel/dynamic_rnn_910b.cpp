@@ -20,7 +20,6 @@ extern "C" __global__ __aicore__ void dynamic_rnn(GM_ADDR inputX, GM_ADDR weight
                                                   GM_ADDR mask, GM_ADDR outputY, GM_ADDR outputH, GM_ADDR outputC,
                                                   GM_ADDR outputI, GM_ADDR outputJ, GM_ADDR outputF, GM_ADDR outputO,
                                                   GM_ADDR outputTanhC, GM_ADDR workspace, GM_ADDR rnnTiling) {
-  set_mask_norm();
   GET_TILING_DATA(tiling_data, rnnTiling);
   const DynamicRNNTilingData* __restrict tilingData = &tiling_data;
   const TCubeTiling* __restrict inputMMTiling = &(tilingData->inputMMParam);
