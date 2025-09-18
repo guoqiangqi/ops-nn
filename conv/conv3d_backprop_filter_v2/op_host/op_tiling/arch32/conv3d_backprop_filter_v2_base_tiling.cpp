@@ -550,6 +550,11 @@ void Conv3DBackpropFilterV2Tiling::InitTilingValue(TilingValueDw& tilingParams)
         if (!enableTbeBlock && CalBaseBlockTiling(tilingParams)) {
             return;
         }
+    } else if (enableDeterministic_ && runInfo_.real_g > 1){
+        tbeTiling_.batch_dim = 1;
+        tbeTiling_.group_dim = 1;
+        tbeTiling_.d_dim = 1;
+        tbeTiling_.k_dim = 1;
     }
     // singleCore
     tilingParams.singleCoreBatch = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.batch, tbeTiling_.batch_dim)) *
