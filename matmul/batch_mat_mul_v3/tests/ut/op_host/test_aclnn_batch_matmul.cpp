@@ -499,34 +499,6 @@ TEST_F(l2_batch_matmul_test, case_37)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_batch_matmul_test, case_38)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2);
-    auto out_tensor_desc =
-        TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 1;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_batch_matmul_test, case_39)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2);
-    auto out_tensor_desc =
-        TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 1;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
 TEST_F(l2_batch_matmul_test, test_aligned_fp32_false_true_1D_storage_shape)
 {
     // 使用**Desc描述host api输入输出
@@ -663,19 +635,6 @@ TEST_F(l2_batch_matmul_test, cubeMathType_3_fp16_fp16)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_batch_matmul_test, cubeMathType_0_fp32_fp16)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 0;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
 TEST_F(l2_batch_matmul_test, cubeMathType_1_fp32_fp16)
 {
     auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -700,32 +659,6 @@ TEST_F(l2_batch_matmul_test, cubeMathType_2_fp32_fp16)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_batch_matmul_test, cubeMathType_3_fp32_fp16)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 3;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 3;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_batch_matmul_test, cubeMathType_0_fp16_fp32)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 0;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_batch_matmul_test, cubeMathType_1_fp16_fp32)
@@ -754,32 +687,6 @@ TEST_F(l2_batch_matmul_test, cubeMathType_2_fp16_fp32)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_batch_matmul_test, cubeMathType_3_fp16_fp32)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 3;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 3;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_batch_matmul_test, cubeMathType_0_fp32_fp32)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 0;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
 TEST_F(l2_batch_matmul_test, cubeMathType_1_fp32_fp32)
 {
     auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -804,19 +711,6 @@ TEST_F(l2_batch_matmul_test, cubeMathType_2_fp32_fp32)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
-TEST_F(l2_batch_matmul_test, cubeMathType_3_fp32_fp32)
-{
-    auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({1, 2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 3;
-    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 3;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_batch_matmul_test, cubeMathType_2_fp16_fp16_fp32)

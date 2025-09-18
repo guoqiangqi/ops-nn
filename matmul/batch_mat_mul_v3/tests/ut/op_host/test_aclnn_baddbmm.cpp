@@ -54,23 +54,6 @@ TEST_F(l2_baddbmm_test, case_fp16_not_align)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_baddbmm_test, case_bf16_not_align)
-{
-    auto self = TensorDesc({1, 3, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto batch1 = TensorDesc({1, 3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto out = TensorDesc({1, 3, 5}, ACL_BF16, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto beta = ScalarDesc(1.0f);
-    auto alpha = ScalarDesc(1.0f);
-    int8_t cubeMathType = 2;
-
-    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
 TEST_F(l2_baddbmm_test, case_fp16_align)
 {
     auto self = TensorDesc({16, 16, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);

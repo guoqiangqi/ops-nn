@@ -88,13 +88,6 @@ static inline bool CheckDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(batch2, dtypeList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
     OP_CHECK_DTYPE_NOT_MATCH(self, out->GetDataType(), return false);
-    if (cubeMathType == KEEP_DTYPE &&
-        (out->GetDataType() == op::DataType::DT_FLOAT16 || out->GetDataType() == op::DataType::DT_BF16) &&
-        batch1->GetDataType() == op::DataType::DT_FLOAT) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Input tensor's dtype[DT_FLOAT] should be same with output's dtype[DT_FLOAT16].");
-        return false;
-    }
     if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || batch1->GetDataType() == op::DataType::DT_BF16 ||
                       batch2->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE(

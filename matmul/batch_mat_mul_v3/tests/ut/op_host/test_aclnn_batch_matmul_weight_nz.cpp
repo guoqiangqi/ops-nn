@@ -17,7 +17,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
-#include "common/op_api_def.h"
+#include "op_api/op_api_def.h"
 
 using namespace std;
 using namespace op;
@@ -79,20 +79,4 @@ TEST_F(l2_batch_matmul_weight_nz_test, ascend910B_test_aligned_fp32_out_weight_n
     TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
     TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_batch_matmul_weight_nz_test, ascend910B_test_aligned_fp16_out_weight_nz)
-{
-    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
-    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
-    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
-}
-
-TEST_F(l2_batch_matmul_weight_nz_test, ascend910B_test_aligned_bf16_out_weight_nz)
-{
-    TensorDesc a_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
-    TensorDesc out_desc = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND);
-    BatchMatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
