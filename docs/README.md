@@ -23,10 +23,15 @@
 
 | 算子分类    | 算子目录                                     | 算子IR                                                                                           | 说明                             |
 |---------|------------------------------------------|------------------------------------------------------------------------------------------------|---------------------------------|
+|conv      | [conv3d_backprop_filter_v2](../conv/conv3d_backprop_filter_v2/README.md)  |  [Conv3DBackpropFilterV2](../conv/conv3d_backprop_filter_v2/op_graph/conv3d_backprop_filter_v2_proto.h)  |计算三维卷积核权重张量$w$的梯度|
+|conv      | [conv3d_backprop_input_v2](../conv/conv3d_backprop_input_v2/README.md) |  [Conv3DBackpropInputV2](../conv/conv3d_backprop_input_v2/op_graph/conv3d_backprop_input_v2_proto.h)  |计算三维卷积正向的输入张量$x$对损失函数$L$的梯度|
+|conv      | [conv3d_transpose_v2](../conv/conv3d_transpose_v2/README.md)|  [Conv3DTransposeV2](../conv/conv3d_transpose_v2/op_graph/conv3d_transpose_v2_proto.h)  |计算三维卷积的转置（反卷积）相对于输入的梯度|
+|conv     | [convolution_backward](../conv/convolution_backward/README.md) | [ConvolutionBackward](../conv/convolution_backward/docs/aclnnConvolutionBackward.md) | 实现卷积的反向传播 |
 |matmul      | gemm_v2                               |  [GemmV2](../matmul/gemm_v2/op_graph/gemm_v2_proto.h) |实现张量的矩阵乘运算|
 |matmul      | mat_mul_v3                            |  [MatMulV3](../matmul/mat_mul_v3/op_graph/mat_mul_v3_proto.h) |实现张量的矩阵乘运算|
 |norm        | [masked_softmax_with_rel_pos_bias](../norm/masked_softmax_with_rel_pos_bias/readme.md)      |  [MaskedSoftmaxWithRelPosBias](../norm/masked_softmax_with_rel_pos_bias/graph_plugin/masked_softmax_with_rel_pos_bias_proto.h) |替换在swinTransformer中使用window attention计算softmax的部分|
 |xxxx        | xxxx                                  |  [XXXX](../XXX/XXX/XXX/XXX_proto.h)  |XXXX|
+
 
 ## 算子接口（aclnn）
 
@@ -41,6 +46,9 @@
 | [aclnnMatmulWeightNz](../matmul/mat_mul_v3/docs/aclnnMatmulWeightNz.md) |完成张量self与张量mat2的矩阵乘计算|
 | [aclnnMnnMm](../matmul/mat_mul_v3/docs/aclnnMm.md) |完成张量self与张量mat2的矩阵乘计算。|
 | [aclnnMaskedSoftmaxWithRelPosBias](../norm/masked_softmax_with_rel_pos_bias/docs/aclnnMaskedSoftmaxWithRelPosBias.md) |替换在swinTransformer中使用window attention计算softmax的部分|
+| [aclnnConvolutionBackward](../conv/convolution_backward/docs/aclnnConvolutionBackward.md) |实现卷积的反向传播。|
+| [aclnnConvTbcBackward](../conv/convolution_backward/docs/aclnnConvTbcBackward.md) |用于计算时序卷积的反向传播|
+
 
 ## 图融合规则
 
