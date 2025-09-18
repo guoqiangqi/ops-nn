@@ -23,10 +23,13 @@
 #include "include/matmul/block/block_scheduler_policy.h"
 #include "include/matmul/block/block_scheduler_utils.h"
 #include "arch35/block_scheduler_aswt.h"
+#include "arch35/block_scheduler_streamk.h"
 #include "include/epilogue/block_epilogue_empty.h"
 #include "include/matmul/block/block_mmad_builder.h"
 #include "include/matmul/kernel/kernel_matmul_without_que.h"
+#include "include/matmul/kernel/kernel_matmul_streamk.h"
 #include "arch35/mat_mul_pingpong_basic_act.h"
+#include "arch35/mat_mul_streamk_basic_act.h"
 
 using namespace Act;
 using namespace Act::Gemm;
@@ -114,8 +117,55 @@ extern "C" __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_AD
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    }
-    else if (TILING_KEY_IS(10000900009000090000UL)) {
+    } else if (TILING_KEY_IS(10001900009000290000UL)) {
+        KERNEL_TASK_TYPE(10001900009000290000UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor,
+                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001900009000290001UL)) {
+        KERNEL_TASK_TYPE(10001900009000290001UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor,
+                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001900009000290002UL)) {
+        KERNEL_TASK_TYPE(10001900009000290002UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor,
+                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001900009000290003UL)) {
+        KERNEL_TASK_TYPE(10001900009000290003UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor,
+                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001902009000290000UL)) {
+        KERNEL_TASK_TYPE(10001902009000290000UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor,
+                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001902009000290001UL)) {
+        KERNEL_TASK_TYPE(10001902009000290001UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor,
+                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001902009000290002UL)) {
+        KERNEL_TASK_TYPE(10001902009000290002UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor,
+                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10001902009000290003UL)) {
+        KERNEL_TASK_TYPE(10001902009000290003UL, KERNEL_TYPE_MIX_AIC_1_2);
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor,
+                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if (TILING_KEY_IS(10000900009000090000UL)) {
         MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
                               MM_CFG_NO_PRELOAD);
     } else if (TILING_KEY_IS(10000900009000090001UL)) {

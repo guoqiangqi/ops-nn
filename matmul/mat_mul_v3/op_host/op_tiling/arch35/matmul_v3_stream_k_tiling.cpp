@@ -15,7 +15,7 @@
  */
 
 #include "matmul_v3_stream_k_tiling.h"
-#include "./matmul_tiling_registry.h"
+#include "matmul_tiling_registry.h"
 #include "matmul_v3_tiling_strategy.h"
 #include "matmul/common/op_host/math_util.h"
 
