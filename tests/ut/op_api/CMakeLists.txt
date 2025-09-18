@@ -23,6 +23,10 @@ if(UT_TEST_ALL OR OP_API_UT)
     endif()
   endforeach()
 
+  include(${PROJECT_SOURCE_DIR}/cmake/modules/FindPython.cmake)
+
+  add_opapi_ut_modules(${OP_API_MODULE_NAME})
+
   ## add opapi so
   add_library(${OPHOST_NAME}_opapi SHARED
           $<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>
@@ -36,7 +40,7 @@ if(UT_TEST_ALL OR OP_API_UT)
           )
 
   ## make ophost ut exe
-  set(OP_API_UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/framework/op_api_ut_common/inc)
+  set(OP_API_UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/op_api_ut_common/inc CACHE STRING "opapi ut common include path" FORCE)
   set(OP_API_UT_EXE ${PKG_NAME}_op_api_ut)
   add_executable(${OP_API_UT_EXE}
           ut_main.cpp
@@ -58,10 +62,8 @@ if(UT_TEST_ALL OR OP_API_UT)
               op_api_ut_common
               ${OPHOST_NAME}_opapi
               nnopbase
-              platform
           -Wl,--no-as-needed
-          runtime_stub
-          platform_stub
+          graph
           gtest
           -Wl,--no-whole-archive
           )

@@ -82,9 +82,6 @@ include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
 
 if(ENABLE_TEST)
-  if(OP_API_UT)
-    set(ENABLE_ASAN on)
-  endif()
   # ut common dependencies
   include(cmake/intf_pub_llt_gccnative.cmake)
   include(cmake/ut.cmake)
@@ -103,7 +100,6 @@ if(ENABLE_TEST)
   # op api ut
   if(UT_TEST_ALL OR OP_API_UT)
     set(OP_API_MODULE_NAME ${PKG_NAME}_op_api_ut)
-    add_opapi_ut_modules(${OP_API_MODULE_NAME})
   endif()
 
   # op graph ut
