@@ -178,6 +178,10 @@ bool CheckDataTypeValidForGradBias();
 
 bool CheckDtypeValidFor8bit(const DataType& dType);
 
+bool InterceptConvFor8bit();
+
+bool IsConv8bit(const DataType& dType);
+
 bool CheckDtypeValidForBpFilter8bit(const DataType& dType);
 
 bool CheckParamsValidForBpFilter8bit();
@@ -195,6 +199,8 @@ bool CheckConvChannelAndGroup();
 bool CheckConvShapePlus();
 
 inline bool CheckNotNull();
+
+aclnnStatus CheckParamsFor8Bit();
 
 aclnnStatus CheckParams();
 

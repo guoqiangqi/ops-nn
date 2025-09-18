@@ -1944,7 +1944,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Fp8e4m3fn_pad
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_Conv2DBackward_transposedTrue_fp16_keep_dtype_pad4dim) {
@@ -2145,7 +2145,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Hifp8_NotKeep
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   cubeMathType = 2; // USE_FP16
   ut = OP_API_UT(aclnnConvolutionBackward,
@@ -2156,7 +2156,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Hifp8_NotKeep
   // SAMPLE: only test GetWorkspaceSize
   workspace_size = 0;
   aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   cubeMathType = 3; // USE_HF32
   ut = OP_API_UT(aclnnConvolutionBackward,
@@ -2167,7 +2167,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Hifp8_NotKeep
   // SAMPLE: only test GetWorkspaceSize
   workspace_size = 0;
   aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Fp8e4m3_NotKeepType) {
@@ -2197,7 +2197,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Fp8e4m3_NotKe
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   cubeMathType = 2; // USE_FP16
   ut = OP_API_UT(aclnnConvolutionBackward,
@@ -2208,7 +2208,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Fp8e4m3_NotKe
   // SAMPLE: only test GetWorkspaceSize
   workspace_size = 0;
   aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   cubeMathType = 3; // USE_HF32
   ut = OP_API_UT(aclnnConvolutionBackward,
@@ -2219,7 +2219,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Fp8e4m3_NotKe
   // SAMPLE: only test GetWorkspaceSize
   workspace_size = 0;
   aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_Conv1DBackward_Fp16_keep_dtype) {
@@ -2374,7 +2374,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv1DBackward_Hifp8_keep_dt
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_Conv1DBackward_Fp8e4m3fn_keep_dtype) {
@@ -2405,7 +2405,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv1DBackward_Fp8e4m3fn_kee
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_Fp8e4m3_Output_Padding) {
@@ -2716,7 +2716,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv2DBackward_hf8_matmul) {
 
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_hf8_matmul) {
@@ -2745,7 +2745,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_hf8_matmul) {
 
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_Conv3DBackward_DwStrideEqualKernelTransToKernel1x1x1) {
@@ -2957,7 +2957,7 @@ TEST_F(convolution_backward_test, ascend910_95_test_Conv1DBackpropInput_hifp8_gr
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(convolution_backward_test, ascend910_95_test_ConvBack1D_all_valid_type)
@@ -2997,7 +2997,12 @@ TEST_F(convolution_backward_test, ascend910_95_test_ConvBack1D_all_valid_type)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-        EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+        // float8 expect ACLNN_ERR_PARAM_INVALID
+        if (ValidList[i] == ACL_HIFLOAT8 || ValidList[i] == ACL_FLOAT8_E4M3FN) {
+            EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+        } else {
+            EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+        }
     }
 }
 

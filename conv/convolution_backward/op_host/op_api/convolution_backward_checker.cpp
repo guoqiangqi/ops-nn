@@ -302,6 +302,35 @@ bool ConvolutionBackwardChecker::CheckParamsValidForBpFilter8bit() {
   return true;
 }
 
+bool ConvolutionBackwardChecker::InterceptConvFor8bit()
+{
+  // transposed=true时且为dx算子支持8bit，transposed=false，dw,dx算子均不支持8bit
+  if (params_.transposed && (*params_.outputMask)[0]) {
+    return true;
+  }
+
+  if (IsConv8bit(inputTensor_.gradOutput->GetDataType()) || IsConv8bit(inputTensor_.input->GetDataType()) ||
+      IsConv8bit(inputTensor_.weight->GetDataType()) || IsConv8bit(outputTensor_.gradInput->GetDataType()) ||
+      IsConv8bit(outputTensor_.gradWeight->GetDataType())) {
+    OP_LOGE(
+        ACLNN_ERR_PARAM_INVALID,
+        "The dtype of DT_HIFLOAT8 is not supported now, "
+        "currently gradOutput is %s, input is %s, weight is %s, gradInput is %s, "
+        "gradWeight is %s. ",
+        op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
+        op::ToString(inputTensor_.input->GetDataType()).GetString(),
+        op::ToString(inputTensor_.weight->GetDataType()).GetString(),
+        op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
+        op::ToString(outputTensor_.gradWeight->GetDataType()).GetString());
+    return false;
+  }
+  return true;
+}
+
+bool ConvolutionBackwardChecker::IsConv8bit(const DataType& dType) {
+  return dType == DataType::DT_HIFLOAT8 || dType == DataType::DT_FLOAT8_E4M3FN;
+}
+
 // -----------------------------------------------------------------------------------------------------------------
 bool ConvolutionBackwardChecker::CheckDtypeValidFor8bit(const DataType& dType) {
   bool isGradOutput8bit = inputTensor_.gradOutput->GetDataType() == dType;
@@ -663,6 +692,21 @@ inline bool ConvolutionBackwardChecker::CheckNotNull() {
     return true;
 }
 
+aclnnStatus ConvolutionBackwardChecker::CheckParamsFor8Bit()
+{
+    if ((*params_.outputMask)[0] && socVersion_ == SocVersion::ASCEND910_95) {
+        CHECK_RET(InterceptConvFor8bit(), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckDtypeValidFor8bit(DataType::DT_HIFLOAT8), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckDtypeValidFor8bit(DataType::DT_FLOAT8_E4M3FN), ACLNN_ERR_PARAM_INVALID);
+    }
+    if ((*params_.outputMask)[1] && socVersion_ == SocVersion::ASCEND910_95) {
+        CHECK_RET(InterceptConvFor8bit(), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckDtypeValidForBpFilter8bit(DataType::DT_HIFLOAT8), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckParamsValidForBpFilter8bit(), ACLNN_ERR_PARAM_INVALID);
+    }
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus ConvolutionBackwardChecker::CheckParams() {
     // 检查ConvolutionBackward的输入aclTensor是否符合规范
     //  1. 检查输入aclTensor是否为空指针
@@ -683,14 +727,10 @@ aclnnStatus ConvolutionBackwardChecker::CheckParams() {
         CHECK_RET(CheckDtypeValid(outputTensor_.gradBias, params_.transposed), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckDataTypeValidForGradBias(), ACLNN_ERR_PARAM_INVALID);
     }
-    if ((*params_.outputMask)[0] && socVersion_ == SocVersion::ASCEND910_95) {
-      CHECK_RET(CheckDtypeValidFor8bit(DataType::DT_HIFLOAT8), ACLNN_ERR_PARAM_INVALID);
-      CHECK_RET(CheckDtypeValidFor8bit(DataType::DT_FLOAT8_E4M3FN), ACLNN_ERR_PARAM_INVALID);
-    }
-    if ((*params_.outputMask)[1] && socVersion_ == SocVersion::ASCEND910_95) {
-      CHECK_RET(CheckDtypeValidForBpFilter8bit(DataType::DT_HIFLOAT8), ACLNN_ERR_PARAM_INVALID);
-      CHECK_RET(CheckParamsValidForBpFilter8bit(), ACLNN_ERR_PARAM_INVALID);
-    }
+
+    // 校验8bit是否支持，支持的情况下，校验8bit输入是否符合条件
+    CHECK_RET(CheckParamsFor8Bit() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+
     // 3. 检查输入aclTensor的Format是否在API支持的数据类型范围之内
     CHECK_RET(CheckFormatValid(inputTensor_.gradOutput, "gradOutput"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormatValid(inputTensor_.input, "input"), ACLNN_ERR_PARAM_INVALID);
