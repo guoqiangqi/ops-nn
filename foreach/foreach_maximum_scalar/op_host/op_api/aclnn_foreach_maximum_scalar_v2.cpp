@@ -29,6 +29,17 @@ using namespace op;
 extern "C" {
 #endif
 
+namespace {
+const float FLOAT32_MAX_VALUE = 3.4028235e+38f;
+const float FLOAT32_MIN_VALUE = -3.4028235e+38f;
+const float FLOAT16_MAX_VALUE = 65504.0f;
+const float FLOAT16_MIN_VALUE = -65504.0f;
+const float BFLOAT16_MAX_VALUE = 3.3895314e+38f;
+const float BFLOAT16_MIN_VALUE = -3.3895314e+38f;
+const int32_t INT32_MIN_VAL = -2147483648;
+const int32_t INT32_MAX_VAL = 2147483647;
+} // namespace
+
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
                                                                                     DataType::DT_FLOAT16,
                                                                                     DataType::DT_BF16,
@@ -132,6 +143,45 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclScalar
     return ACLNN_SUCCESS;
 }
 
+static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const DataType tensorDtype)
+{
+    if (scalar->GetDataType() == tensorDtype) {
+        return ACLNN_SUCCESS;
+    }
+
+    double val = static_cast<double>(scalar->ToDouble());
+
+    switch (tensorDtype) {
+        case DataType::DT_INT32:
+            if (val < static_cast<double>(INT32_MIN_VAL) || val > static_cast<double>(INT32_MAX_VAL)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        case DataType::DT_FLOAT:
+            if (val < static_cast<double>(FLOAT32_MIN_VALUE) || val > static_cast<double>(FLOAT32_MAX_VALUE)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        case DataType::DT_FLOAT16:
+            if (val < static_cast<double>(FLOAT16_MIN_VALUE) || val > static_cast<double>(FLOAT16_MAX_VALUE)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        case DataType::DT_BF16:
+            if (val < static_cast<double>(BFLOAT16_MIN_VALUE) || val > static_cast<double>(BFLOAT16_MAX_VALUE)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        default:
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported tensor data type for scalar value check");
+            return ACLNN_ERR_PARAM_INVALID;
+    }
+}
+
 static aclnnStatus ExecForeachMaximumScalarV2GetWorkspaceSize(const aclTensorList *x,  const aclScalar *scalar, const aclTensorList *out, uint64_t *workspaceSize,
                                              aclOpExecutor **executor) {
      // 固定写法，创建OpExecutor
@@ -158,6 +208,10 @@ static aclnnStatus ExecForeachMaximumScalarV2GetWorkspaceSize(const aclTensorLis
     }
     auto contiguousTensors = uniqueExecutor.get()->AllocTensorList(tensorsVec.data(), tensorsVec.size());
     CHECK_RET(contiguousTensors != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 校验scalar的数值是否满足约束
+    ret = CheckScalarValueValid(scalar, (*x)[0]->GetDataType());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // sclar to tensor
     const aclTensor* otherTensor;
