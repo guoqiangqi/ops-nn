@@ -327,4 +327,4 @@ ops-nn项目支持源码编译，进行源码编译前，请根据如下步骤�
 [ops-nn 安全声明](SECURITY.md)
 
 ## 许可证
-[CANN Open Software License Agreement Version 1.0](LICENSE)
+[CANN Open Software License Agreement Version 2.0](LICENSE)
