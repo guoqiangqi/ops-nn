@@ -2115,7 +2115,9 @@ MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
     }
     if (compileInfo_.supportL0c2out) {
         if (args_.nd2nzA && !args_.nd2nzB && args_.unAlignProcessType > 0 &&
-            tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BL1_FULL_LOAD) {
+            tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BL1_FULL_LOAD &&
+            tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
+            tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE) {
             return MixNd2NzType::V_PARALELL_ND2NZ;
         }
         if (args_.nd2nzA || args_.nd2nzB) {
