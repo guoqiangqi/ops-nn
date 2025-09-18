@@ -45,6 +45,20 @@ function(pack_custom)
   )
 endfunction()
 
+macro(INSTALL_SCRIPTS src_path)
+    install(DIRECTORY ${src_path}/
+        DESTINATION ops_nn/script
+        FILE_PERMISSIONS
+            OWNER_READ OWNER_WRITE OWNER_EXECUTE  # 文件权限
+            GROUP_READ GROUP_EXECUTE
+            WORLD_READ WORLD_EXECUTE
+        DIRECTORY_PERMISSIONS
+            OWNER_READ OWNER_WRITE OWNER_EXECUTE  # 目录权限
+            GROUP_READ GROUP_EXECUTE
+            WORLD_READ WORLD_EXECUTE
+    )
+endmacro()
+
 function(pack_built_in)
     #### built-in package ####
     message(STATUS "System processor: ${CMAKE_SYSTEM_PROCESSOR}")
@@ -63,17 +77,7 @@ function(pack_built_in)
     message(STATUS "CMAKE_BINARY_DIR = ${CMAKE_BINARY_DIR}")
 
     set(script_prefix ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/ops_nn/scripts)
-    install(DIRECTORY ${script_prefix}/
-        DESTINATION ops_nn/script
-        FILE_PERMISSIONS
-        OWNER_READ OWNER_WRITE OWNER_EXECUTE  # 文件权限
-        GROUP_READ GROUP_EXECUTE
-        WORLD_READ WORLD_EXECUTE
-        DIRECTORY_PERMISSIONS
-        OWNER_READ OWNER_WRITE OWNER_EXECUTE  # 目录权限
-        GROUP_READ GROUP_EXECUTE
-        WORLD_READ WORLD_EXECUTE
-    )
+    INSTALL_SCRIPTS(${script_prefix})
 
     set(SCRIPTS_FILES
         ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/check_version_required.awk
@@ -135,7 +139,22 @@ function(pack_built_in)
         DESTINATION ops_nn/bin
     )
 
-    include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB.cmake)
+    # TODO: 目前暂时只支持单个soc子包打包，多个soc无法出独立包
+    string(FIND "${ASCEND_COMPUTE_UNIT}" ";" SEMICOLON_INDEX)
+    if (SEMICOLON_INDEX GREATER -1)
+        # 截取分号前的字串
+        math(EXPR SUBSTRING_LENGTH "${SEMICOLON_INDEX}")
+        string(SUBSTRING "${ASCEND_COMPUTE_UNIT}" 0 "${SUBSTRING_LENGTH}" compute_unit)
+    else()
+        # 没有分号取全部内容
+        set(compute_unit "${ASCEND_COMPUTE_UNIT}")
+    endif()
+
+    message(STATUS "current compute_unit is: ${compute_unit}")
+    set(script_with_soc_prefix ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/ops_nn/scripts/${compute_unit})
+    INSTALL_SCRIPTS(${script_with_soc_prefix})
+
+    include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB_${compute_unit}.cmake)
 
     # ============= CPack =============
     set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
@@ -149,6 +168,7 @@ function(pack_built_in)
     set(CPACK_CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}")
     set(CPACK_CMAKE_CURRENT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     # set(CPACK_COMPONENTS_ALL runtime documentation)
+    set(CPACK_SOC "${compute_unit}")
     set(CPACK_ARCH "${ARCH}")
     set(CPACK_SET_DESTDIR ON)
     set(CPACK_GENERATOR External)
