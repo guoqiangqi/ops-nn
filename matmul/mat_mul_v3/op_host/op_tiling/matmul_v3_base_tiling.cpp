@@ -1644,8 +1644,8 @@ void MatmulV3BaseTiling::InitL2SplitParams(MatmulV3L2SplitParams &l2SplitParams)
         l2SplitParams.innerDtypeSize = aDtypeSize_;
     }
 
-    l2SplitParams.maxConflictDim = 6;     // 24核最多冲突6核
-    l2SplitParams.minConflictDim = 3;     // 24核内轴不亲和最多冲突3核
+    l2SplitParams.maxConflictDim = std::min(compileInfo_.aicNum, 6UL);     // 24核最多冲突6核
+    l2SplitParams.minConflictDim = std::min(compileInfo_.aicNum, 3UL);     // 24核内轴不亲和最多冲突3核
     if (compileInfo_.aicNum == 20) {      // 针对20核的场景
         l2SplitParams.maxConflictDim = 5; // 20核最多冲突5核
         l2SplitParams.minConflictDim = 4; // 20核内轴不亲和最多冲突4核
