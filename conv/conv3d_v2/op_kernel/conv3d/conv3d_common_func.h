@@ -183,63 +183,63 @@ struct Iterate {
     }
 
     static __aicore__ void inline ReduceKNoPingPongBL1ByPass(Intf *self) {
-        wait_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
         self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
         self->ctx.loadAL0Ins.LoadAL0();
-        set_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
 
-        wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
         self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
         self->ctx.loadBL0Ins.LoadBL0();
-        set_flag(PIPE_MTE2, PIPE_M, event_t::EVENT_ID1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_M>(event_t::EVENT_ID1);
 
-        wait_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
-        wait_flag(PIPE_MTE2, PIPE_M, event_t::EVENT_ID1);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_M>(event_t::EVENT_ID1);
 
         self->ctx.madIns.Mad();
-        set_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
-        set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
     }
 
     static __aicore__ void inline ReduceKNoPingPongBL1NoByPass(Intf *self) {
-        wait_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
         self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
         self->ctx.loadAL0Ins.LoadAL0();
 
         self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
         self->ctx.loadBL0Ins.LoadBL0();
-        set_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
-        wait_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
 
         self->ctx.madIns.Mad();
-        set_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
     }
 
     static __aicore__ void inline ReduceKL0APingPongBL1ByPass(Intf *self, const uint16_t& l0aFlag) {
-        wait_flag(PIPE_M, PIPE_MTE1, l0aFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0aFlag);
         self->ctx.al0 = l0aFlag ? self->ctx.al0Pong : self->ctx.al0Ping;
         self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
         self->ctx.loadAL0Ins.LoadAL0();
-        set_flag(PIPE_MTE1, PIPE_M, l0aFlag);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0aFlag);
 
-        wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID2);
         if (self->ctx.loadBL0Flag) {
             self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
             self->ctx.loadBL0Ins.LoadBL0();
-            set_flag(PIPE_MTE2, PIPE_M, event_t::EVENT_ID2);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_M>(event_t::EVENT_ID2);
         }
 
-        wait_flag(PIPE_MTE1, PIPE_M, l0aFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0aFlag);
         if (self->ctx.loadBL0Flag) {
-            wait_flag(PIPE_MTE2, PIPE_M, event_t::EVENT_ID2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_M>(event_t::EVENT_ID2);
         }
         self->ctx.madIns.Mad();
-        set_flag(PIPE_M, PIPE_MTE1, l0aFlag);
-        set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID2);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0aFlag);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID2);
     }
 
     static __aicore__ void inline ReduceKL0APingPongBL1NoByPass(Intf *self, const uint16_t& l0aFlag) {
-        wait_flag(PIPE_M, PIPE_MTE1, l0aFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0aFlag);
         self->ctx.al0 = l0aFlag ? self->ctx.al0Pong : self->ctx.al0Ping;
         self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
         self->ctx.loadAL0Ins.LoadAL0();
@@ -248,59 +248,59 @@ struct Iterate {
             self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
             self->ctx.loadBL0Ins.LoadBL0();
         }
-        set_flag(PIPE_MTE1, PIPE_M, l0aFlag);
-        wait_flag(PIPE_MTE1, PIPE_M, l0aFlag);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0aFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0aFlag);
         self->ctx.madIns.Mad();
-        set_flag(PIPE_M, PIPE_MTE1, l0aFlag);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0aFlag);
     }
 
     static __aicore__ void inline ReduceKL0BPingPongBL1ByPass(Intf *self, const uint16_t& l0bFlag) {
-        wait_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID2);
         if (self->ctx.loadAL0Flag) {
             self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
             self->ctx.loadAL0Ins.LoadAL0();
-            set_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID2);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID2);
         }
 
-        wait_flag(PIPE_M, PIPE_MTE2, l0bFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(l0bFlag);
         self->ctx.bl0 = l0bFlag ? self->ctx.bl0Pong : self->ctx.bl0Ping;
         self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
         self->ctx.loadBL0Ins.LoadBL0();
-        set_flag(PIPE_MTE2, PIPE_M, l0bFlag);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_M>(l0bFlag);
 
         if (self->ctx.loadAL0Flag) {
-            wait_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID2);
         }
-        wait_flag(PIPE_MTE2, PIPE_M, l0bFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_M>(l0bFlag);
 
         self->ctx.madIns.Mad();
-        set_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID2);
-        set_flag(PIPE_M, PIPE_MTE2, l0bFlag);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID2);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(l0bFlag);
     }
 
     static __aicore__ void inline ReduceKL0BPingPongBL1NoByPass(Intf *self, const uint16_t& l0bFlag) {
-        wait_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID2);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID2);
         if (self->ctx.loadAL0Flag) {
             self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
 
             self->ctx.loadAL0Ins.LoadAL0();
-            set_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID2);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID2);
         }
 
-        wait_flag(PIPE_M, PIPE_MTE1, l0bFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0bFlag);
         self->ctx.bl0 = l0bFlag ? self->ctx.bl0Pong : self->ctx.bl0Ping;
         self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
         self->ctx.loadBL0Ins.LoadBL0();
-        set_flag(PIPE_MTE1, PIPE_M, l0bFlag);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0bFlag);
 
         if (self->ctx.loadAL0Flag) {
-            wait_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID2);
         }
-        wait_flag(PIPE_MTE1, PIPE_M, l0bFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0bFlag);
 
         self->ctx.madIns.Mad();
-        set_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID2);
-        set_flag(PIPE_M, PIPE_MTE1, l0bFlag);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID2);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0bFlag);
     }
 
     static __aicore__ void inline ReduceKL0AL0BPingPong(Intf *self, const uint16_t& l0abFlag) {
@@ -312,31 +312,31 @@ struct Iterate {
             self->ctx.bl0 = self->ctx.bl0Ping;
         }
 
-        wait_flag(PIPE_M, PIPE_MTE1, l0abFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0abFlag);
 
         self->ctx.kAL0Iter = self->ctx.kIter % self->ctx.multiKAL1;
         self->ctx.loadAL0Ins.LoadAL0();
 
         if constexpr (Intf::bl1bypass) {
-            wait_flag(PIPE_M, PIPE_MTE2, l0abFlag);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(l0abFlag);
         }
         self->ctx.kBL0Iter = self->ctx.kIter % self->ctx.multiKBL1;
         self->ctx.loadBL0Ins.LoadBL0();
-        set_flag(PIPE_MTE1, PIPE_M, l0abFlag);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0abFlag);
         if constexpr (Intf::bl1bypass) {
-            set_flag(PIPE_MTE2, PIPE_M, l0abFlag);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_M>(l0abFlag);
         }
 
-        wait_flag(PIPE_MTE1, PIPE_M, l0abFlag);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0abFlag);
         if constexpr (Intf::bl1bypass) {
-            wait_flag(PIPE_MTE2, PIPE_M, l0abFlag);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_M>(l0abFlag);
         }
 
-        pipe_barrier(PIPE_M);
+        AscendC::PipeBarrier<PIPE_M>();
         self->ctx.madIns.Mad();
-        set_flag(PIPE_M, PIPE_MTE1, l0abFlag);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0abFlag);
         if constexpr (Intf::bl1bypass) {
-            set_flag(PIPE_M, PIPE_MTE2, l0abFlag);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(l0abFlag);
         }
     }
 
@@ -390,7 +390,7 @@ struct Iterate {
             self->ctx.al0 = self->ctx.al0Ping;
             self->ctx.bl0 = self->ctx.bl0Ping;
             if constexpr (Intf::bl1bypass) {
-                set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
+                AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
                 ReduceKNoPingPongBL1ByPass(self);
             } else {
                 ReduceKNoPingPongBL1NoByPass(self);
@@ -399,7 +399,7 @@ struct Iterate {
             // for L0PingPong::L0A_OPEN, BL1ByPass is always ON
             self->ctx.bl0 = self->ctx.bl0Ping;
             if constexpr (Intf::bl1bypass) {
-                set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID2);
+                AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID2);
                 ReduceKL0APingPongBL1ByPass(self, event_t::EVENT_ID0);
             } else {
                 ReduceKL0APingPongBL1NoByPass(self, event_t::EVENT_ID0);
@@ -407,9 +407,9 @@ struct Iterate {
         } else if constexpr(Intf::l0pingpong == static_cast<int8_t>(conv3d::ConvL0PingPong::L0B_OPEN)) {
             self->ctx.al0 = self->ctx.al0Ping;
             if constexpr (Intf::bl1bypass) {
-                set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
+                AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
                 if (self->ctx.ddr2l1LoopD > 1) {
-                    set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID1);
+                    AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID1);
                 }
                 ReduceKL0BPingPongBL1ByPass(self, event_t::EVENT_ID0);
             } else {
@@ -417,10 +417,10 @@ struct Iterate {
             }
         } else if constexpr(Intf::l0pingpong == static_cast<int8_t>(conv3d::ConvL0PingPong::ALL_OPEN)) {
             if constexpr (Intf::bl1bypass) {
-                set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
-                set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID1);
+                AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
+                AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID1);
                 if (self->ctx.ddr2l1LoopD > 1) {
-                    set_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID4);
+                    AscendC::SetFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID4);
                 }
             }
             ReduceKL0AL0BPingPong(self, event_t::EVENT_ID0);
@@ -473,19 +473,19 @@ struct Iterate {
     static __aicore__ void inline ReduceKPostProcessLoadL0(Intf *self)
     {
         if constexpr((Intf::l0pingpong == static_cast<int8_t>(conv3d::ConvL0PingPong::ALL_CLOSE)) && Intf::bl1bypass) {
-            wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
         } else if constexpr((Intf::l0pingpong == static_cast<int8_t>(conv3d::ConvL0PingPong::L0A_OPEN)) && Intf::bl1bypass) {
-            wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID2);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID2);
         } else if constexpr((Intf::l0pingpong == static_cast<int8_t>(conv3d::ConvL0PingPong::L0B_OPEN)) && Intf::bl1bypass) {
-            wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
             if (self->ctx.ddr2l1LoopD > 1) {
-                wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID1);
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID1);
             }
         } else if constexpr((Intf::l0pingpong == static_cast<int8_t>(conv3d::ConvL0PingPong::ALL_OPEN)) && Intf::bl1bypass) {
-            wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID0);
-            wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID1);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID1);
             if (self->ctx.ddr2l1LoopD > 1) {
-                wait_flag(PIPE_M, PIPE_MTE2, event_t::EVENT_ID4);
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(event_t::EVENT_ID4);
             }
         }
     }
@@ -635,23 +635,23 @@ struct Iterate {
     static __aicore__ void inline CalcBias(Intf *self)
     {
         if constexpr(Intf::l0pingpong == static_cast<int8_t>(conv3d::ConvL0PingPong::L0B_OPEN)) {
-            wait_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
-            wait_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID2);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID2);
             self->ctx.loadBiasBTIns.LoadBiasL0WithBroadcast();
-            set_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
-            set_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID2);
-            wait_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
-            wait_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID2);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID2);
             self->ctx.madIns.MadBias();
-            set_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
-            set_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID2);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID2);
         } else {
-            wait_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
             self->ctx.loadBiasBTIns.LoadBiasL0WithBroadcast();
-            set_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
-            wait_flag(PIPE_MTE1, PIPE_M, event_t::EVENT_ID0);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(event_t::EVENT_ID0);
             self->ctx.madIns.MadBias();
-            set_flag(PIPE_M, PIPE_MTE1, event_t::EVENT_ID0);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(event_t::EVENT_ID0);
         }
     }
 
