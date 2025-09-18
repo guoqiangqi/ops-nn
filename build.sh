@@ -19,7 +19,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
-  "help" "ops=" "soc=" "vendor_name=" "debug" "cov" "noexec" "aicpu" "opkernel" "jit"
+  "help" "ops=" "soc=" "vendor_name=" "debug" "cov" "noexec" "aicpu" "opkernel" "jit" "pkg"
   "package" "disable_asan" "valgrind" "make_clean_all" "make_clean"
   "ophost" "opapi" "opgraph" "ophost_test" "opapi_test" "opgraph_test" "opkernel_test" "run_example"
 )
@@ -582,6 +582,10 @@ checkopts() {
           ENABLE_BINARY=TRUE
           OP_KERNEL=TRUE
           ;;
+        pkg)
+          ENABLE_PACKAGE=TRUE
+          ENABLE_BINARY=TRUE
+          ;;
         package)
           ENABLE_PACKAGE=TRUE
           ENABLE_BINARY=TRUE
@@ -829,9 +833,13 @@ build_ut() {
     # ci 模式
     for triger_option in "${TRIGER_UTS[@]}"; do
       ut_args=(${triger_option//:/ })
-      echo "Triger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
-      cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
-      cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
+      if [[ "${UT_TARGES[@]}" =~ "${ut_args[0]}" ]]; then
+        echo "Triger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
+        cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
+        cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
+      else
+        echo "Not need triger Ut: ${ut_args[0]}"
+      fi
     done
   else
     cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM

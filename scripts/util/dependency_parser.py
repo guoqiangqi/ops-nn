@@ -58,8 +58,6 @@ class OpDependenciesParser:
             logging.error('%s is not exists, please check.', op)
             raise RuntimeError(f"{op} is not exists, please check.")
         if op in result_dependencies:
-            if op == src_op:
-                logging.warning('%s has circular dependency problem.', src_op)
             return
         result_dependencies.append(op)
         for sub_op in all_dependencies.get(op, []):
