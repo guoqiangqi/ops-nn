@@ -19,7 +19,7 @@
 using namespace AscendC;
 using namespace AddRmsNormQuantBase;
 
-template <typename TX, typename TScale, typename TOffset>
+template <typename TX, typename TScale, typename TOffset, bool RN, bool A, bool PT>
 class KernelAddRmsNormQuantSplitD {
 public:
     __aicore__ inline KernelAddRmsNormQuantSplitD(TPipe* pipe)
@@ -28,7 +28,7 @@ public:
     }
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zero_points1,
-        GM_ADDR zero_points2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
+        GM_ADDR zero_points2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
         const AddRMSNormQuantTilingData* tilingData)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -42,8 +42,8 @@ public:
         this->hasZeroPoints1 = tilingData->hasZeroPoints1;
         this->hasBeta = tilingData->hasBeta;
         this->divMode = tilingData->divMode;
-        this->hasScales2 = tilingData->hasScales2;
-        this->hasZeroPoints2 = tilingData->hasZeroPoints2;
+        this->hasScales2 = tilingData->hasScales2 && !PT;
+        this->hasZeroPoints2 = tilingData->hasZeroPoints2 && !PT;
 
         blockIdx_ = GetBlockIdx();
         if (blockIdx_ < GetBlockNum() - 1) {
@@ -64,6 +64,9 @@ public:
         y1Gm.SetGlobalBuffer((__gm__ int8_t*)y1 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
         y2Gm.SetGlobalBuffer((__gm__ int8_t*)y2 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
         xGm.SetGlobalBuffer((__gm__ TX*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        if constexpr (RN) {
+            resOutGm.SetGlobalBuffer((__gm__ TX*)res_out + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        }
 
         // pipe alloc memory to queue, the unit is Bytes.
         // We need 2 buffers here for both x1 and x2.
@@ -153,13 +156,13 @@ private:
         LocalTensor<TX> xLocal = outQueueY1.AllocTensor<TX>();
         LocalTensor<float> x1Fp32Local = xFp32Buf.Get<float>();
 
-        if constexpr (is_same<TX, half>::value) {
+        if constexpr (is_same<TX, half>::value && !PT) {
             Add(xLocal, x1Local, x2Local, num);
             PipeBarrier<PIPE_V>();
             Cast(x1Fp32Local, xLocal, RoundMode::CAST_NONE, num);
             PipeBarrier<PIPE_V>();
             // x1+x2 saved in x1Fp32Local
-        } else if constexpr (is_same<TX, bfloat16_t>::value) {
+        } else if constexpr (is_same<TX, bfloat16_t>::value || PT) {
             LocalTensor<float> x2Fp32Local = x1x2Local.template ReinterpretCast<float>();
 
             Cast(x1Fp32Local, x1Local, RoundMode::CAST_NONE, num);
@@ -169,7 +172,11 @@ private:
 
             Add(x1Fp32Local, x1Fp32Local, x2Fp32Local, num);
             PipeBarrier<PIPE_V>();
+            #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+            Cast(xLocal, x1Fp32Local, RoundMode::CAST_NONE, num);
+            #else
             Cast(xLocal, x1Fp32Local, RoundMode::CAST_RINT, num);
+            #endif
             PipeBarrier<PIPE_V>();
             // x1+x2 saved in x1Fp32Local
             // 有beta的bf16场景，做一个x-> bf16 -> fp32的转换
@@ -186,10 +193,14 @@ private:
         inQueueX.FreeTensor(x1x2Local);
 
         // copy out to workspace && x_out
-        outQueueY1.EnQue(xLocal);
-        auto x_out = outQueueY1.DeQue<TX>();
-        DataCopyCustom<TX>(xGm[iIdx * numCol + jIdx * ubFactor], x_out, num);
-        outQueueY1.FreeTensor(x_out);
+        if constexpr (A) {
+            outQueueY1.EnQue(xLocal);
+            auto x_out = outQueueY1.DeQue<TX>();
+            DataCopyCustom<TX>(xGm[iIdx * numCol + jIdx * ubFactor], x_out, num);
+            outQueueY1.FreeTensor(x_out);
+        } else {
+            outQueueY1.FreeTensor(xLocal);
+        }
     }
 
     __aicore__ inline void ComputeFormer(
@@ -250,7 +261,8 @@ private:
         }
         for (uint32_t i_i = 0; i_i < calcRowNum; i_i++) {
             CopyInAndAdd(iOIdx * rowFactor + i_i, jIdx, num);
-            ComputeY(i_i, gammaLocal, rstdLocal, num, betaLocal);
+            uint32_t computeParams[3] = {num, iOIdx * rowFactor + i_i, jIdx};
+            ComputeY(i_i, gammaLocal, rstdLocal, computeParams, betaLocal);
             CopyOutY(iOIdx * rowFactor + i_i, jIdx, num);
         }
         inQueueGamma.FreeTensor(gammaLocal);
@@ -272,8 +284,11 @@ private:
         }
 
         AddRmsNormQuantBase::CopyInScales<TScale>(scales1Buf, scales1Gm[jIdx * ubFactor], num, ubFactor);
-        AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(
-            zeroPoints1Buf, zeroPoints1Gm[jIdx * ubFactor], num, ubFactor, hasZeroPoints1);
+        if (PT) {
+            AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(zeroPoints1Buf, zeroPoints1Gm, num, ubFactor, hasZeroPoints1);
+        } else {
+            AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(zeroPoints1Buf, zeroPoints1Gm[jIdx * ubFactor], num, ubFactor, hasZeroPoints1);
+        }
         if (hasScales2) {
             AddRmsNormQuantBase::CopyInScales<TScale>(scales2Buf, scales2Gm[jIdx * ubFactor], num, ubFactor);
             AddRmsNormQuantBase::CopyInZeroPoints<TOffset>(
@@ -281,10 +296,12 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeY(
-        uint32_t iIIdx, LocalTensor<TX>& gammaLocal, LocalTensor<float>& rstdLocal, uint32_t num,
-        LocalTensor<TX>& betaLocal = nullptr)
+    __aicore__ inline void ComputeY(uint32_t iIIdx, LocalTensor<TX>& gammaLocal, LocalTensor<float>& rstdLocal,
+        uint32_t *computeParams, LocalTensor<TX>& betaLocal=nullptr)
     {
+        uint32_t num = computeParams[0];
+        uint32_t iIdx = computeParams[1];
+        uint32_t jIdx = computeParams[2];
         LocalTensor<float> xFp32Local = xFp32Buf.Get<float>();
         LocalTensor<float> sqx = sqxBuf.Get<float>();
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -298,7 +315,7 @@ private:
         Muls(xFp32Local, xFp32Local, rstdValue, num);
         PipeBarrier<PIPE_V>();
 
-        if constexpr (is_same<TX, half>::value) {
+        if constexpr (is_same<TX, half>::value && !PT) {
             LocalTensor<half> xFp16Cast = sqxBuf.Get<half>();
             Cast(xFp16Cast, xFp32Local, RoundMode::CAST_NONE, num);
             PipeBarrier<PIPE_V>();
@@ -312,6 +329,14 @@ private:
             Mul(xFp32Local, sqx, xFp32Local, num);
             PipeBarrier<PIPE_V>();
         }
+        if constexpr (RN) { 
+            LocalTensor<TX> rnLocal = outQueueY1.AllocTensor<TX>();
+            doCast(rnLocal, xFp32Local, num);
+            outQueueY1.EnQue(rnLocal);
+            auto rnOut = outQueueY1.DeQue<TX>();
+            DataCopyCustom<TX>(resOutGm[iIdx * numCol + jIdx * ubFactor], rnOut, num);
+            outQueueY1.FreeTensor(rnOut);
+        }
         if (hasBeta) {
             PipeBarrier<PIPE_MTE2>();
             Cast(sqx, betaLocal, RoundMode::CAST_NONE, num);
@@ -320,6 +345,15 @@ private:
             PipeBarrier<PIPE_V>();
         }
         doQuant(xFp32Local, num);
+    }
+
+    __aicore__ inline void doCast(LocalTensor<TX>& rnLocal, LocalTensor<float>& xFp32Local, uint32_t num)
+    {
+        #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+        Cast(rnLocal, xFp32Local, RoundMode::CAST_NONE, num);
+        #else
+        Cast(rnLocal, xFp32Local, RoundMode::CAST_RINT, num);
+        #endif
     }
 
     __aicore__ inline void doQuant(LocalTensor<float> xFp32Local, uint32_t num)
@@ -333,8 +367,28 @@ private:
             outQueueY2.EnQue<int8_t>(y2Local);
         }
 
-        AddRmsNormQuantBase::doScales(xFp32Local, xFp32Local, scales1Buf, divMode, num);
-        AddRmsNormQuantBase::doZeroPoints(xFp32Local, zeroPoints1Buf, num, hasZeroPoints1);
+        if constexpr (PT) {
+            float scale;
+            if constexpr (is_same<TScale, bfloat16_t>::value) {
+                scale = 1.0f / ToFloat(scales1Gm.GetValue(0));
+            } else {
+                scale = 1.0f / scales1Gm.GetValue(0);
+            }
+            Muls(xFp32Local, xFp32Local, scale, num);
+            PipeBarrier<PIPE_V>();
+        } else {
+            AddRmsNormQuantBase::doScales(xFp32Local, xFp32Local, scales1Buf, divMode, num);
+        }
+        if (hasZeroPoints1 && PT) {
+            LocalTensor<float> zeroPoints1Fp32 = zeroPoints1Buf.Get<float>();
+            int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventIDVToS);
+            WaitFlag<HardEvent::V_S>(eventIDVToS);
+            Adds(xFp32Local, xFp32Local, zeroPoints1Fp32.GetValue(0), num);
+            PipeBarrier<PIPE_V>();
+        } else {
+            AddRmsNormQuantBase::doZeroPoints(xFp32Local, zeroPoints1Buf, num, hasZeroPoints1);
+        }
         LocalTensor<int8_t> y1Local = outQueueY1.AllocTensor<int8_t>();
         RoundFloat2Int8(y1Local, xFp32Local, num);
         outQueueY1.EnQue<int8_t>(y1Local);
@@ -389,6 +443,7 @@ private:
     GlobalTensor<int8_t> y1Gm;
     GlobalTensor<int8_t> y2Gm;
     GlobalTensor<TX> xGm;
+    GlobalTensor<TX> resOutGm;
 
     uint32_t numRow;
     uint32_t numCol;

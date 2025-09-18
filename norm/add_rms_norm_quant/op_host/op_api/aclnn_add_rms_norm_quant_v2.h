@@ -23,7 +23,7 @@ extern "C" {
  *
  * 算子功能：Add + RmsNorm + 量化计算的融合算子，将加法的计算结果做层归一化计算后进行量化，
  * 并将加法的计算结果，被量化的归一化计算结果和量化参数返回。
- * 计算公式：
+ * 计算公式： 
  *     x = x1 + x2
  *     y = RmsNorm(x, gamma)
  *     y1 = quant(y, scales1, zero_points1)
@@ -65,15 +65,21 @@ extern "C" {
  * @param [in] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT16、FLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
+ * @param [in] rmsNormOut:
+ * 公式中的输出`rmsNormout`，数据类型支持BFLOAT16、FLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
+ * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
-    const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
-    const aclTensor* betaOptional, int64_t axis, double epsilon, bool divMode, aclTensor* y1Out, aclTensor* y2Out,
-    aclTensor* xOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+    const aclTensor *x1, const aclTensor *x2, const aclTensor *gamma,
+    const aclTensor *scales1, const aclTensor *scales2Optional,
+    const aclTensor *zeroPoints1Optional, const aclTensor *zeroPoints2Optional,
+    const aclTensor *betaOptional,
+    int64_t axis, double epsilon, bool divMode,
+    aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnAddRmsNormQuantV2的第二段接口，用于执行计算。

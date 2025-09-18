@@ -19,7 +19,7 @@
 using namespace AscendC;
 using namespace AddRmsNormQuantBase;
 
-template <typename TX, typename TScale, typename TOffset>
+template <typename TX, typename TScale, typename TOffset, bool RN, bool A, bool PT>
 class KernelAddRmsNormQuantSingleN {
 public:
     __aicore__ inline KernelAddRmsNormQuantSingleN(TPipe* pipe)
@@ -28,7 +28,7 @@ public:
     }
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zero_points1,
-        GM_ADDR zero_points2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
+        GM_ADDR zero_points2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
         const AddRMSNormQuantTilingData* tilingData)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -43,8 +43,8 @@ public:
         this->hasZeroPoints1 = tilingData->hasZeroPoints1;
         this->hasBeta = tilingData->hasBeta;
         this->divMode = tilingData->divMode;
-        this->hasScales2 = tilingData->hasScales2;
-        this->hasZeroPoints2 = tilingData->hasZeroPoints2;
+        this->hasScales2 = tilingData->hasScales2 && !PT;
+        this->hasZeroPoints2 = tilingData->hasZeroPoints2 && !PT;
 
         blockIdx_ = GetBlockIdx();
         uint32_t blockNum = GetBlockNum() - 1;
@@ -63,6 +63,9 @@ public:
         y1Gm.SetGlobalBuffer((__gm__ int8_t*)y1 + gmOffset, calcNum);
         y2Gm.SetGlobalBuffer((__gm__ int8_t*)y2 + gmOffset, calcNum);
         xGm.SetGlobalBuffer((__gm__ TX*)x + gmOffset, calcNum);
+        if(RN) {
+            resOutGm.SetGlobalBuffer((__gm__ TX*)res_out + gmOffset, calcNum);
+        }
         initSingleNUbSize(scales2, zero_points1, zero_points2, beta);
     }
 
@@ -94,9 +97,9 @@ public:
     __aicore__ inline void Process()
     {
         CopyInBeta();
-        if constexpr (is_same<TX, half>::value) {
+        if constexpr (is_same<TX, half>::value && !PT) {
             ProcessFp16();
-        } else if constexpr (is_same<TX, bfloat16_t>::value) {
+        } else if constexpr (is_same<TX, bfloat16_t>::value || PT) {
             ProcessBf16();
         } else {
         }
@@ -268,7 +271,11 @@ private:
         PipeBarrier<PIPE_V>();
         Add(xFp32Local, xFp32Local, sqxLocal, numCol);
         PipeBarrier<PIPE_V>();
+        #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+        Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
+        #else
         Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
+        #endif
         PipeBarrier<PIPE_V>();
         // copy gamma
         event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
@@ -282,12 +289,16 @@ private:
         event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
-        DataCopyCustom<TX>(xGm, x1Local, numCol);
+        if constexpr (A) {
+            DataCopyCustom<TX>(xGm, x1Local, numCol);
+        }
         event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventMTE3V);
 
-        Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
-        PipeBarrier<PIPE_V>();
+        if constexpr (!PT) {
+            Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
+            PipeBarrier<PIPE_V>();
+        }
         Mul(sqxLocal, xFp32Local, xFp32Local, numCol);
         PipeBarrier<PIPE_V>();
         Muls(sqxLocal, sqxLocal, avgFactor, numCol);
@@ -327,6 +338,16 @@ private:
         PipeBarrier<PIPE_V>();
         Mul(xFp32Local, xFp32Local, sqxLocal, numCol);
         PipeBarrier<PIPE_V>();
+        if constexpr (RN) {
+            #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+            Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
+            #else
+            Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
+            #endif
+            set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+            wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+            DataCopyCustom<TX>(resOutGm, x1Local, numCol);
+        }
 
         if (hasBeta) {
             LocalTensor<TX> betaLocal = inQueueBeta.DeQue<TX>();
@@ -358,13 +379,7 @@ private:
             PipeBarrier<PIPE_V>();
         }
 
-        if (divMode) {
-            Div(xFp32Local, xFp32Local, tmpLocal, numCol);
-            PipeBarrier<PIPE_V>();
-        } else {
-            Mul(xFp32Local, xFp32Local, tmpLocal, numCol);
-            PipeBarrier<PIPE_V>();
-        }
+        Quant_Mul(scales1Gm, xFp32Local, tmpLocal, numCol);
 
         WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
         if (hasZeroPoints1) {
@@ -382,7 +397,14 @@ private:
                 Cast(sqxLocal, sqxLocal.ReinterpretCast<TOffset>(), RoundMode::CAST_NONE, numCol);
             }
             PipeBarrier<PIPE_V>();
-            Add(xFp32Local, xFp32Local, sqxLocal, numCol);
+            if (PT) {
+                int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+                SetFlag<HardEvent::V_S>(eventIDVToS);
+                WaitFlag<HardEvent::V_S>(eventIDVToS);
+                Adds(xFp32Local, xFp32Local, sqxLocal.GetValue(0), numCol);
+            } else {
+                Add(xFp32Local, xFp32Local, sqxLocal, numCol);
+            }
             PipeBarrier<PIPE_V>();
         }
 
@@ -392,6 +414,28 @@ private:
         SetFlag<HardEvent::V_MTE3>(event_V_MTE3_0);
         WaitFlag<HardEvent::V_MTE3>(event_V_MTE3_0);
         DataCopyCustom<int8_t>(y1Gm, y1Out, numCol);
+    }
+
+    __aicore__ inline void Quant_Mul(
+        GlobalTensor<TScale> scales1Gm, LocalTensor<float> xFp32Local,
+                                    LocalTensor<float> tmpLocal, uint32_t numCol){
+        if constexpr (PT) {
+            float scale;
+            if constexpr (is_same<TScale, bfloat16_t>::value) {
+                scale = 1.0f / ToFloat(scales1Gm.GetValue(0));
+            } else {
+                scale = 1.0f / scales1Gm.GetValue(0);
+            }
+            Muls(xFp32Local, xFp32Local, scale, numCol);
+        } else {
+            if (divMode) {
+                Div(xFp32Local, xFp32Local, tmpLocal, numCol);
+                PipeBarrier<PIPE_V>();
+            } else {
+                Mul(xFp32Local, xFp32Local, tmpLocal, numCol);
+                PipeBarrier<PIPE_V>();
+            }
+        }
     }
 
 private:
@@ -412,6 +456,7 @@ private:
     GlobalTensor<int8_t> y1Gm;
     GlobalTensor<int8_t> y2Gm;
     GlobalTensor<TX> xGm;
+    GlobalTensor<TX> resOutGm;
 
     uint32_t numRow;
     uint32_t numCol;

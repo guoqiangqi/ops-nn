@@ -23,7 +23,7 @@ using namespace AscendC;
 
 #define INIT_AND_PROCESS                                                                                    \
     do {                                                                                                    \
-        op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, x, &tilingData); \
+        op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, x, nullptr, &tilingData); \
         op.Process();                                                                                       \
     } while (0)
 
@@ -34,13 +34,13 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant(
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
     if (TILING_KEY_IS(0)) {
-        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
+        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(1)) {
-        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
+        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(3)) {
-        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
+        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
         INIT_AND_PROCESS;
     }
 }
