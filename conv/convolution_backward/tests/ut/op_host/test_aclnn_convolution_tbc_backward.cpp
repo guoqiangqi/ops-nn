@@ -1,10 +1,22 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 #include "gtest/gtest.h"
 
 #include "aclnn_convolution_backward.h"
-#include "../../../../common/tests/ut/op_api_test/convbp_op_api_ut.h"
+#include "op_api/op_api_def.h"
+#include "op_api_ut_common/op_api_ut.h"
+#include "op_api_ut_common/scalar_desc.h"
+#include "op_api_ut_common/tensor_desc.h"
 
 using namespace std;
-
+namespace{
 class convolution_tbc_backward_test : public testing::Test {
  protected:
   static void SetUpTestCase() { std::cout << "convolution_tbc_backward_test SetUp" << std::endl; }
@@ -531,4 +543,5 @@ TEST_F(convolution_tbc_backward_test, ascend910_95_8bit_test_case)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
 }
