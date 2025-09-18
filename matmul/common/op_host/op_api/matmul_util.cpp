@@ -219,11 +219,11 @@ static const aclTensor* ProcessEmptyTensorWithTrans(
     return fillTensor;
 }
 
-static bool CheckSupportSingleSplitKBf16(
+static bool CheckSupportSingleSplitKFp16Bf16(
     const aclTensor* self, const aclTensor* mat2, const DataType selfDtype, const DataType mat2Dtype)
 {
     // 判决门限
-    // 1. 输入数据类型为bf16
+    // 1. 输入数据类型为fp16/bf16
     // 2. 在K轴非256字节对齐场景下，输入数据大小不超过INT32最大值
     // 3. K轴大于27392
     // 4. M、N中最大不超过K轴的一半
@@ -235,7 +235,8 @@ static bool CheckSupportSingleSplitKBf16(
 
     int64_t splitKMultiThres = 2;
     int64_t kDim = selfShape.GetDim(1);
-    bool dtypeCorrect = (selfDtype == DataType::DT_BF16) && (mat2Dtype == DataType::DT_BF16);
+    bool dtypeCorrect = ((selfDtype == DataType::DT_BF16) && (mat2Dtype == DataType::DT_BF16)) ||
+                        ((selfDtype == DataType::DT_FLOAT16) && (mat2Dtype == DataType::DT_FLOAT16));
     int64_t checkSize = 0;
 
     int dtypeASize = ge::GetSizeByDataType(selfDtype);
@@ -273,8 +274,8 @@ static aclnnStatus SetMatmulOpSupportInfo(
         }
     }
 
-    if (CheckSupportSingleSplitKBf16(self, mat2, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype)) {
-        OP_LOGI("Hit mat_mul_v3 ND bf16 single core splitK case channel.");
+    if (CheckSupportSingleSplitKFp16Bf16(self, mat2, mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype)) {
+        OP_LOGI("Hit mat_mul_v3 ND fp16/bf16 single core splitK case channel.");
         mmOpInfo.support_info.output_format = Format::FORMAT_ND;
         mmOpInfo.support_info.self_format = Format::FORMAT_ND;
         mmOpInfo.support_info.mat2_format = Format::FORMAT_ND;
