@@ -525,6 +525,11 @@ bool InferRangeBias(const char* op_name, std::vector<std::pair<int64_t, int64_t>
             CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] bias min/max shape is null"),
             return false);
         size_t num_dim_bias = bias_min_shape->GetDimNum();
+        // 数组长度为0，也是bias不存在，直接返回true不进行校验
+        if (num_dim_bias == 0) {
+            new_shape_range_out[num_dim_out - 1] = new_shape_range_x2[idx_n];
+            return true;
+        }
         // 初始化bias，转为vector形式
         std::vector<std::pair<int64_t, int64_t>> tmp_shape_range_bias;
         if (num_dim_out > num_dim_bias) {

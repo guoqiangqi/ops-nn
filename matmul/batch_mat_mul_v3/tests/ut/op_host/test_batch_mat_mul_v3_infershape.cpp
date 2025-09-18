@@ -1060,4 +1060,74 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasBatchOneWithDynamic2) {
     EXPECT_EQ(out_shape_range, target_out_shape_range);
 }
 
+TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasDyn) {
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BatchMatMulV3"), nullptr);
+    auto infer_shape_range_func =
+        gert::OpImplRegistry::GetInstance().GetOpImpl("BatchMatMulV3")->infer_shape_range;
+    gert::Shape x1_shape_min = {0, 0};
+    gert::Shape x1_shape_max = {-1, -1};
+    gert::Shape x2_shape_min = {1664, 1664};
+    gert::Shape x2_shape_max = {1664, 1664};
+    gert::Shape bias_shape_min = {0};
+    gert::Shape bias_shape_max = {-1};
+    gert::Shape out_shape_min;
+    gert::Shape out_shape_max;
+    gert::Range<gert::Shape> x1_shape_range(&x1_shape_min, &x1_shape_max);
+    gert::Range<gert::Shape> x2_shape_range(&x2_shape_min, &x2_shape_max);
+    gert::Range<gert::Shape> bias_shape_range(&bias_shape_min, &bias_shape_max);
+    gert::Range<gert::Shape> out_shape_range(&out_shape_min, &out_shape_max);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+        .NodeIoNum(3, 1)
+        .IrInputNum(3)
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
+        .OutputShapeRanges({&out_shape_range})
+        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .Build();
+
+    EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape target_shape_min = {0, 1664};
+    gert::Shape target_shape_max = {-1, 1664};
+    gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
+    EXPECT_EQ(out_shape_range, target_out_shape_range);
+}
+
+TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasLen0) {
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BatchMatMulV3"), nullptr);
+    auto infer_shape_range_func =
+        gert::OpImplRegistry::GetInstance().GetOpImpl("BatchMatMulV3")->infer_shape_range;
+    gert::Shape x1_shape_min = {0, 0};
+    gert::Shape x1_shape_max = {-1, -1};
+    gert::Shape x2_shape_min = {1664, 1664};
+    gert::Shape x2_shape_max = {1664, 1664};
+    gert::Shape bias_shape_min = {};
+    gert::Shape bias_shape_max = {};
+    gert::Shape out_shape_min;
+    gert::Shape out_shape_max;
+    gert::Range<gert::Shape> x1_shape_range(&x1_shape_min, &x1_shape_max);
+    gert::Range<gert::Shape> x2_shape_range(&x2_shape_min, &x2_shape_max);
+    gert::Range<gert::Shape> bias_shape_range(&bias_shape_min, &bias_shape_max);
+    gert::Range<gert::Shape> out_shape_range(&out_shape_min, &out_shape_max);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+        .NodeIoNum(3, 1)
+        .IrInputNum(3)
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
+        .OutputShapeRanges({&out_shape_range})
+        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .Build();
+
+    EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape target_shape_min = {0, 1664};
+    gert::Shape target_shape_max = {-1, 1664};
+    gert::Range<gert::Shape> target_out_shape_range(&target_shape_min, &target_shape_max);
+    EXPECT_EQ(out_shape_range, target_out_shape_range);
+}
+
 } // namespace
