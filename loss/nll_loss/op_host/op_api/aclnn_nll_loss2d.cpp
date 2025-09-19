@@ -93,6 +93,7 @@ static bool CheckDtypeValid(
 constexpr int64_t MIN_REDUCTION = 0;
 constexpr int64_t MEDIAN_REDUCTION = 1;
 constexpr int64_t MAX_REDUCTION = 2;
+constexpr int64_t PERMUTE_DIM4 = 4;
 static inline bool CheckReduction(int64_t reduction)
 {
     // 检查self和other能否做数据类型推导
@@ -270,8 +271,8 @@ aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
         selfPermute = selfFormat;
     } else {
         const int64_t permuteList[] = {0, 2, 3, 1};
-        selfPermute =
-            l0op::Transpose(selfFormat, uniqueExecutor.get()->AllocIntArray(permuteList, 4), uniqueExecutor.get());
+        selfPermute = l0op::Transpose(
+            selfFormat, uniqueExecutor.get()->AllocIntArray(permuteList, PERMUTE_DIM4), uniqueExecutor.get());
         CHECK_RET(selfPermute != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     // [reshape] 维度转换为2维
