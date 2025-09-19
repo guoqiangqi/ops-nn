@@ -79,7 +79,7 @@ if __name__ == '__main__':
     with open(changed_files_info_file) as or_f:
         changed_files = or_f.readlines()
     for changed_file in changed_files:
-        if not os.path.exists(changed_file):
+        if not os.path.exists(r'{}'.format(changed_file.strip())):
             continue
         for ut_matcher in UT_MATCHERS.values():
             if ut_matcher.match(changed_file):

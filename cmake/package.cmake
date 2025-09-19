@@ -154,7 +154,9 @@ function(pack_built_in)
     set(script_with_soc_prefix ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/ops_nn/scripts/${compute_unit})
     INSTALL_SCRIPTS(${script_with_soc_prefix})
 
-    include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB_${compute_unit}.cmake)
+    if ("${compute_unit}" STREQUAL "ascend910_93" OR "${compute_unit}" STREQUAL "ascend910b")
+        include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB_${compute_unit}.cmake)
+    endif()
 
     # ============= CPack =============
     set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")

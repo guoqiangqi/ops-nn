@@ -35,7 +35,7 @@ if __name__ == '__main__':
     OP_CATEGORY_LIST.extend(parser.get_category_list())
     ops = set()
     for changed_file in changed_files:
-        if not os.path.exists(changed_file):
+        if not os.path.exists(r'{}'.format(changed_file.strip())):
             continue
         changed_file = str(os.path.relpath(changed_file, BASE_PATH)).strip()
         files = changed_file.split('/')

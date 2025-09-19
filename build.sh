@@ -844,7 +844,9 @@ set_ci_mode() {
       echo $result && exit 1
     }
     for line in $result; do
-      TRIGER_UTS+=($line)
+      if [[ $line == op_* ]]; then
+        TRIGER_UTS+=($line)
+      fi
     done
   else
     {
