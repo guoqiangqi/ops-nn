@@ -116,7 +116,7 @@
   - dst_type：支持取值2，29，分别表示INT8、INT4。<!--INT32(3)aclnn中有这个类型-->
   - axis：支持指定x的最后两个维度（假设输入x维度是xDimNum，axis取值范围是[-2，-1]或[xDimNum-2，xDimNum-1]）。
 - <term>昇腾910_95 AI处理器</term>：
-   - round_mode：dstType表示FLOAT8_E5M2或FLOAT8_E4M3FN时，只支持round。dstType表示HIFLOAT8时，支持round和hybrid。dstType表示其他类型时，支持round，ceil，trunc和floor。
+   - round_mode：dst_type表示FLOAT8_E5M2或FLOAT8_E4M3FN时，只支持round。dst_type表示HIFLOAT8时，支持round和hybrid。dst_type表示其他类型时，支持round，ceil，trunc和floor。
    - axis：支持指定x的最后两个维度（假设输入x维度是xDimNum，axis取值范围是[-2，-1]或[xDimNum-2，xDimNum-1]）。
 
 ## 约束说明
