@@ -69,8 +69,10 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
       get_filename_component(name_without_ext ${file} NAME_WE)
       string(REGEX REPLACE "_def$" "" _op_name ${name_without_ext})
       list(APPEND in_srcs ${file})
-      list(APPEND out_srcs ${out_src_path}/${file_prefix}_${_op_name}.cpp)
-      list(APPEND out_headers ${out_src_path}/${file_prefix}_${_op_name}.h)
+      file(GLOB out_src_with_ver ${out_src_path}/${file_prefix}_${_op_name}_v*.cpp)
+      file(GLOB out_headers_with_ver ${out_src_path}/${file_prefix}_${_op_name}_v*.h)
+      list(APPEND out_srcs ${out_src_path}/${file_prefix}_${_op_name}.cpp ${out_src_with_ver})
+      list(APPEND out_headers ${out_src_path}/${file_prefix}_${_op_name}.h ${out_headers_with_ver})
     endforeach()
   endif()
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc

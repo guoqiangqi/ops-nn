@@ -30,8 +30,10 @@ function(pack_custom)
       INSTALL_PATH ${CMAKE_INSTALL_PREFIX}/
       ENABLE_DEFAULT_PACKAGE_NAME_RULE False
   )
-
-  set(op_package_list cust_opapi)
+  set(op_package_list)
+  if(TARGET ${OPHOST_NAME}_opapi_obj)
+    list(APPEND op_package_list cust_opapi)
+  endif()
   if(TARGET ${OPHOST_NAME}_infer_obj)
     list(APPEND op_package_list cust_proto)
   endif()

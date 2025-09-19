@@ -84,6 +84,9 @@ function(gen_opgraph_symbol)
 endfunction()
 
 function(gen_opapi_symbol)
+  if(NOT TARGET ${OPHOST_NAME}_opapi_obj)
+    return()
+  endif()
   # opapi shared
   add_library(
     ${OPAPI_NAME} SHARED
@@ -108,6 +111,9 @@ function(gen_opapi_symbol)
 endfunction()
 
 function(gen_cust_opapi_symbol)
+  if(NOT TARGET ${OPHOST_NAME}_opapi_obj)
+    return()
+  endif()
   # op_api
   npu_op_library(cust_opapi ACLNN)
 
