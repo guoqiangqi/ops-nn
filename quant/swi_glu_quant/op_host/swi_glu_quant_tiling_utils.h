@@ -246,7 +246,7 @@ ge::graphStatus CheckOpDim(const gert::StorageShape *shape1, const gert::Storage
 }
 
 
-ge::graphStatus CheckOpOutputShape(gert::TilingContext *context)
+ge::graphStatus CheckOpOutputShape(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
 {
     auto xShape = context->GetInputShape(INPUT_X_INDEX);
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
@@ -257,8 +257,9 @@ ge::graphStatus CheckOpOutputShape(gert::TilingContext *context)
         OP_LOGE(context->GetNodeName(), "x and y shape is inconsistency.");
         return ge::GRAPH_FAILED;
     }
-    // 最后一个维度的shape需要满足2倍关系
-    if (xShape->GetStorageShape().GetDim(xDimNum - 1) != 2 * yShape->GetStorageShape().GetDim(yDimNum - 1)) {
+    // DT_INT8量化最后一个维度的shape需要满足2倍关系
+    if (compileInfo.dstType == ge::DT_INT8 && (xShape->GetStorageShape().GetDim(xDimNum - 1) != 2 * yShape->GetStorageShape().GetDim(yDimNum - 1))) {
+        OP_LOGE(context->GetNodeName(), "CheckOpOutputShape x and y last dim error.");
         return ge::GRAPH_FAILED;
     }
     auto scaleShape = context->GetOutputShape(OUTPUT_SCALE_INDEX);
@@ -277,7 +278,7 @@ ge::graphStatus CheckOpShape(gert::TilingContext *context, SwiGluQuantCompileInf
         OP_LOGE(context->GetNodeName(), "input shape check failed.");
         return ge::GRAPH_FAILED;
     }
-    if (CheckOpOutputShape(context) != ge::GRAPH_SUCCESS) {
+    if (CheckOpOutputShape(context, compileInfo) != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "output shape check failed.");
         return ge::GRAPH_FAILED;
     }
