@@ -160,6 +160,7 @@ private:
         LocalTensor<T_X> yLocal = yOutQue_.AllocTensor<T_X>();
         for (size_t idxPos = 0; idxPos < curDataNum; idxPos++) {
             T_IDX xGatherPos = idxLocal.GetValue(idxPos);
+            xGatherPos = (xGatherPos + this->xGatherDim_) % this->xGatherDim_;
             uint64_t realIdxPos = groupCoreOffset + idxPos;
             uint64_t idxPostPos = realIdxPos % this->idxPostDim_;
             uint64_t xDataOffset = xBaseOffset + xGatherPos * this->xPostDim_ + idxPostPos;

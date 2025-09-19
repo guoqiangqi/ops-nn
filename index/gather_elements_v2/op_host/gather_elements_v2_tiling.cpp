@@ -23,6 +23,7 @@ constexpr uint64_t BLOCK_SIZE = 32;
 constexpr uint64_t TRANSPOSE_WS_LEN = 128;
 constexpr uint64_t X_IDX = 0;
 constexpr uint64_t INDEX_IDX = 1;
+constexpr uint64_t NUM_TWO = 2;
 
 class GatherElementsV2Tiling
 {
@@ -111,7 +112,7 @@ inline bool GatherElementsV2Tiling::CalcMaxBufferSize()
     uint64_t availableUb = ubSize_ - RESERVED_UB_SIZE;
     uint64_t minIdxGatherDimSlice = CACHELINE;
     uint64_t gatherInBufferSize = Ops::Base::CeilAlign(xGatherDim_, xAlign) * xDtypeSize_ +
-                                  Ops::Base::CeilAlign(minIdxGatherDimSlice, idxAlign) * sizeof(int32_t);
+                                  Ops::Base::CeilAlign(minIdxGatherDimSlice, idxAlign) * sizeof(int32_t) * NUM_TWO;
     uint64_t gatherOutBufferSize = Ops::Base::CeilAlign(minIdxGatherDimSlice, xAlign) * xDtypeSize_;
     uint64_t transInBufferSize = TRANSPOSE_WS_LEN * CACHELINE;  // 计算transpose所需输入UB
     uint64_t transOutBufferSize = TRANSPOSE_WS_LEN * CACHELINE; // 计算transpose所需输出UB
@@ -123,7 +124,7 @@ inline bool GatherElementsV2Tiling::CalcMaxBufferSize()
     uint64_t ubLeft =
         availableUb -
         (std::max(transInBufferSize, Ops::Base::CeilAlign(xGatherDim_, xAlign) * xDtypeSize_) + transOutBufferSize);
-    uint64_t maxIdxGatherDimSlice = ubLeft / BLOCK_SIZE * idxAlign;
+    uint64_t maxIdxGatherDimSlice = ubLeft / (BLOCK_SIZE * NUM_TWO) * idxAlign;
     uint64_t idxGatherDimAlign = Ops::Base::CeilAlign(idxGatherDim_, idxAlign);
     idxGatherDimSlice_ = std::min(maxIdxGatherDimSlice, idxGatherDimAlign);
     gatherInBufferSize = Ops::Base::CeilAlign(xGatherDim_, xAlign) * xDtypeSize_ +
