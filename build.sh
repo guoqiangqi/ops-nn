@@ -740,10 +740,14 @@ build_lib() {
 
   git submodule init && git submodule update
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
-
+  local all_targets=$(cmake --build . --target help)
   for lib in "${BUILD_LIBS[@]}"; do
-    echo "Building target ${lib}"
-    cmake --build . --target ${lib} -- ${VERBOSE} -j $THREAD_NUM
+    if echo "${all_targets}" | grep -wq "$lib"; then
+      echo "Building target ${lib}"
+      cmake --build . --target ${lib} -- ${VERBOSE} -j $THREAD_NUM
+    else
+      echo "No need to build target ${lib}"
+    fi
   done
 
   if [[ "$ENABLE_CONVERAGE" =~ "TRUE" ]]; then
