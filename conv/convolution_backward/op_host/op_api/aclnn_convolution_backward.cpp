@@ -1492,7 +1492,9 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
     if (!isDimFmEqKernel) {
       isFmEqKernel = false;
     }
-    if (weightShape[dimIdx] != (*params.stride)[strideIdx]) {
+    bool shapeCondition = weightShape[dimIdx] != 0 && inputShape[dimIdx] % weightShape[dimIdx] == 0
+                          && inputShape[dimIdx] / weightShape[dimIdx] == gradOutputShape[dimIdx];
+    if (weightShape[dimIdx] != (*params.stride)[strideIdx] || !shapeCondition) {
       isStrideEqKernel = false;
     }
   }
