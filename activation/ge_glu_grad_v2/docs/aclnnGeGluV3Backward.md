@@ -18,71 +18,179 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnGeGluV3BackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeGluV3Backward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGeGluV3BackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeGluV3Backward”接口执行计算。
+```Cpp
+aclnnStatus aclnnGeGluV3BackwardGetWorkspaceSize(
+  const aclTensor *gradOutput,
+  const aclTensor *self,
+  const aclTensor *gelu,
+  int64_t          dim,
+  int64_t          approximate,
+  bool             activateLeft,
+  aclTensor       *gradInput,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
 
-- `aclnnStatus aclnnGeGluV3BackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *gelu, int64_t dim, int64_t approximate, bool activateLeft, aclTensor *gradInput, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnGeGluV3Backward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnGeGluV3Backward(
+  void            *workspace, 
+  uint64_t         workspaceSize, 
+  aclOpExecutor   *executor, 
+  aclrtStream      stream)
+```
 
 ## aclnnGeGluV3BackwardGetWorkspaceSize
 
 - **参数说明：**
 
-  - gradOutput(aclTensor*，计算输入)：待进行GeGluV3Backward计算的入参，Device侧的aclTensor，数据类型与self一致，shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16
-     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16
+  <table style="undefined;table-layout: fixed; width: 1320px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 220px">
+  <col style="width: 220px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+   <tbody>
+      <tr>
+      <td>gradOutput</td>
+      <td>输入</td>
+      <td>待进行GeGluV3Backward计算的入参，公式中的gradOutput。</td>
+      <td>支持空Tensor。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>GeGluV3Backward计算的入参，公式中的self。</td>
+      <td>支持空Tensor。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</td>
+      <td>√</td>
+    </tr>
+      <td>gelu</td>
+      <td>输入</td>
+      <td>GeGluV3Backward计算的入参，公式中的gelu。</td>
+      <td>支持空Tensor。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>shape需要与gradOutput一样。</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gradInput</td>
+      <td>输出</td>
+      <td>GeGluV3Backward计算的出参。</td>
+      <td>-</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>shape需要与self一样。</td>
+      <td>√</td>
+    </tr>
+  </tbody>
+  </table>
 
-  - self(aclTensor*，计算输入)：待进行GeGluV3Backward计算的入参，Device侧的aclTensor，shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16
-     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16
-
-  - gelu(aclTensor*，计算输入)：待进行GeGluV3Backward计算的入参，Device侧的aclTensor，数据类型与self一致，shape需要与gradOutput一样，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16
-     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16
-
-  - dim(int64_t，计算输入)：Host侧的整数，数据类型支持INT64，取值范围为[-self.dim(), self.dim()-1]。
-
-  - approximate(int64_t，计算输入)：Host侧的整数，数据类型支持INT64，取值范围是0('none')、1('tanh')。<term>Atlas 推理系列产品</term>只支持1('tanh')。
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16。
   
-  - activateLeft(bool，计算输入)：计算属性，Host侧的布尔值，表示激活函数操作数据块的方向，false表示对右边做activate。
-
-  - gradInput(aclTensor*，计算输出)：Device侧的aclTensor，数据类型与self一致，shape需要与self一样，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16
-     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16
-
-  - workspaceSize(uint64_t*，出参)：返回需要在Device侧申请的workspace大小。
-
-  - executor(aclOpExecutor**，出参)：返回op执行器，包含了算子计算流程。
-
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR)：1. 参数gradOutput、self、gelu、gradInput是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID)：1. 参数gradOutput、self、gelu、gradInput的数据类型不在支持的范围内。
-                                   2. 参数gradOutput、self、gelu、gradInput的shape不满足要求。
-                                   3. 当self.dim()=0时，参数dim的取值范围不在[-1, 0]内；当self.dim()>0时，参数dim的取值范围不在[-self.dim(), self.dim()-1]内。
-                                   4. 参数approximate的取值范围不是0和1。
-  ```
-
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
+  <col style="width: 272px">
+  <col style="width: 103px">
+  <col style="width: 604px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>参数gradOutput、self、gelu、gradInput是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>参数gradOutput、self、gelu、gradInput的数据类型不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>参数gradOutput、self、gelu、gradInput的shape不满足要求。</td>
+    </tr>
+    <tr>
+      <td>当self.dim()=0时，参数dim的取值范围不在[-1, 0]内；当self.dim()>0时，参数dim的取值范围不在[-self.dim(), self.dim()-1]内。</td>
+    </tr>
+    <tr>
+      <td>参数approximate的取值范围不是0和1。</td>
+    </tr>
+  </tbody></table>
+ 
 ## aclnnGeGluV3Backward
 
 - **参数说明：**
 
-  - workspace(void*，入参)：在Device侧申请的workspace内存地址。
-
-  - workspaceSize(uint64_t，入参)：在Device侧申请的workspace大小，由第一段接口aclnnGeGluV3BackwardGetWorkspaceSize获取。
-
-  - executor(aclOpExecutor*，入参)：op执行器，包含了算子计算流程。
-
-  - stream(aclrtStream，入参)：指定执行任务的Stream。
-
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnGeGluV3BackwardGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -90,7 +198,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

@@ -1,7 +1,17 @@
 # aclnnGeluQuant
 
-## 支持的产品型号
-- <term>昇腾910_95 AI处理器</term>
+## 产品支持情况
+
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>昇腾910_95 AI处理器</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
+
 
 ## 功能说明
 
@@ -46,61 +56,195 @@
     |   HIFLOAT8    |  32768   |
 
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnGeluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluQuant”接口执行计算。
 
-- `aclnnStatus aclnnGeluQuantGetWorkspaceSize(const aclTensor* self, const aclTensor* inputScaleOptional, const aclTensor* inputOffsetOptional, const char* approximate, const char* quantMode, const char* roundMode, int64_t dstType, const aclTensor* y, const aclTensor* outScaleOptional, uint64_t* workspaceSize, aclOpExecutor** executor)`
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGeluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluQuant”接口执行计算。
+```Cpp
+aclnnStatus aclnnGeluQuantGetWorkspaceSize(
+    const aclTensor* self,
+    const aclTensor* inputScaleOptional,
+    const aclTensor* inputOffsetOptional,
+    const char*      approximate,
+    const char*      quantMode,
+    const char*      roundMode,
+    int64_t          dstType,
+    const aclTensor* y,
+    const aclTensor* outScaleOptional,
+    uint64_t*        workspaceSize,
+    aclOpExecutor**  executor)
+```
 
-- `aclnnStatus aclnnGeluQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnGeluQuant(
+    void*            workspace,
+    uint64_t         workspaceSize,
+    aclOpExecutor*   executor,
+    aclrtStream      stream)
+```
 
 ## aclnnGeluQuantGetWorkspaceSize
 
 - **参数说明：**
-  
-  - self（aclTensor*，计算输入）：Device侧的aclTensor，计算公式中的输入self。数据类型支持FLOAT16、BFLOAT16、FLOAT，quantMode为"dynamic"时shape支持2-8维，quantMode为"static"时shape支持1-8维，支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND格式。
-  - inputScaleOptional（aclTensor*，计算输入）：Device侧的aclTensor，计算公式中inputScaleOptional，算子的输入。数据类型支持FLOAT16、BFLOAT16、FLOAT，shape仅支持1维，大小只能是self的尾轴维度大小或1，支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND格式。当quantMode为static的时候为必选输入，为dynamic的时候为可选输入。
-  - inputOffsetOptional（aclTensor*，计算输入）：Device侧的aclTensor，计算公式中inputOffsetOptional，算子的可选输入。数据类型支持FLOAT16、BFLOAT16、FLOAT，shape仅支持1维，与inputScaleOptional的dtype和shape保持一致，支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND格式。当quantMode为dynamic时，inputScaleOptional不输入的情况下，offset不输入。
-  - approximate（char*，计算输入）：host侧的string，公式中的approximate，gelu激活函数的模式。approximate仅支持{"none", "tanh"}。
-  - quantMode（char*，计算输入）：host侧的string，公式中的quantmode，量化的模式，quantMode仅支持{"static", "dynamic"}, 分别对应量化模式为静态量化和动态量化。
-  - roundMode（char*，计算输入）：host侧的string，公式中的round_mode，数据转换的模式，支持{"rint", "round", "hybrid"}模式。dstType为2/35/36，对应的数据类型为INT8/FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。dstType为34，对应的数据类型为HIFLOAT8，支持{"round", "hybrid"}。
-  - dstType（int64_t，计算输入）：host侧的int64_t，公式中的dst_type，指定数据转换后y的类型，输入范围为{2, 34, 35, 36}，分别对应输出y的数据类型为{2: INT8, 34: HIFLOAT8, 35: FLOAT8_E5M2, 36: FLOAT8_E4M3FN}。
-  - y（aclTensor*，计算输出）：Device侧的aclTensor，公式中的输出y，激活后输出量化后的对应结果。数据类型支持FLOAT8_E4M3FN、FLOAT8_E5M2、HiFLOAT8、INT8需与dstType对应，与self的shape大小保持一致，不支持空Tensor，[数据格式](common/数据格式.md)支持ND格式。
-  - outScaleOptional（aclTensor*，计算输出）：Device侧的aclTensor，公式中的outScaleOptional，动态量化的量化尺度。数据类型支持FLOAT，shape支持1-7维度，比self维度少1维，维度大小与self除了最后一个维度外的大小一致，不支持空Tensor，[数据格式](common/数据格式.md)支持ND格式。当quantMode为static时，outScaleOptional输出应该为空指针。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+
+  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 300px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+   <tbody>
+      <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>公式中的输入self。</td>
+      <td>不支持空Tensor。</td>
+      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td><ul><li>quantMode为"dynamic"时shape支持2-8维。</li><li>quantMode为"static"时shape支持1-8维。</li></ul></td>
+      <td>√</td>
+    </tr>
+     <tr>
+      <td>inputScaleOptional</td>
+      <td>输入</td>
+      <td>算子的输入，公式中的inputScaleOptional。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape仅支持1维，大小只能是self的尾轴维度大小或1。</li><li>当quantMode为static的时候为必选输入，为dynamic的时候为可选输入。</li></ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <td>inputOffsetOptional</td>
+      <td>输入</td>
+      <td>算子的可选输入，公式中的inputOffsetOptional。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape仅支持1维，与inputScaleOptional的dtype和shape保持一致。</li><li>当quantMode为dynamic时，inputScaleOptional不输入的情况下，offset不输入。</li></ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>激活后输出量化后的对应结果，公式中的y。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型需与dstType对应。</li></ul></td>
+      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HiFLOAT8、INT8</td>
+      <td>ND</td>
+      <td>与self的shape大小保持一致。</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>outScaleOptional</td>
+      <td>输出</td>
+      <td>动态量化的量化尺度，公式中的outScaleOptional。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape比self维度少1维。</li><li>维度大小与self除了最后一个维度外的大小一致。</li><li>当quantMode为static时，outScaleOptional输出应该为空指针。</li></ul></td>
+      <td>FLOAT</td>
+      <td>ND</td>
+      <td>1-7</td>
+      <td>√</td>
+    </tr>
+  </tbody>
+  </table>
+
   
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
+  <col style="width: 210px">
+  <col style="width: 70px">
+  <col style="width: 349px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td><ul><li>传入的self是空指针。</li><li>当quantMode为static时，传入inputScaleOptional，inputOffsetOptional为空指针。</li></ul></td>
+    </tr>
+      <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td><ul><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 为空tensor。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 的数据类型不在支持的范围之内。</li><li>approximate、quantMode、roundMode、dstType不在支持的范围之内。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的shape不满足校验条件。</li></ul></td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_RUNTIME_ERROR</td>
+      <td>361001</td>
+      <td>当前平台不在支持的平台范围内。</td>
+    </tr>
 
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的self是空指针。
-                                      2. 当quantMode为static时，传入inputScaleOptional，inputOffsetOptional为空指针。
-  返回161002(ACLNN_ERR_PARAM_INVALID)：1. self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 为空tensor。
-                                      2. self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 的数据类型不在支持的范围之内。
-                                      3. approximate、quantMode、roundMode、dstType不在支持的范围之内。
-                                      4.self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的shape不满足校验条件。
-  返回361001(ACLNN_ERR_RUNTIME_ERROR)：当前平台不在支持的平台范围内。
-  ```
+
+ 
+  </tbody></table>
 
 ## aclnnGeluQuant
 
-- **参数说明：**
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnGeluQuantGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream流。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnGeluQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
- 1. inputScaleOptional的数据类型与self的类型一致，或者在类型不一致时采用精度更高的类型。
+
+inputScaleOptional的数据类型与self的类型一致，或者在类型不一致时采用精度更高的类型。
 
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
   
 ```Cpp
 #include <iostream>
