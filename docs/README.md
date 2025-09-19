@@ -29,6 +29,7 @@
 |conv     | [convolution_backward](../conv/convolution_backward/README.md) | [ConvolutionBackward](../conv/convolution_backward/docs/aclnnConvolutionBackward.md) | 实现卷积的反向传播 |
 |matmul      | gemm_v2                               |  [GemmV2](../matmul/gemm_v2/op_graph/gemm_v2_proto.h) |实现张量的矩阵乘运算|
 |matmul      | mat_mul_v3                            |  [MatMulV3](../matmul/mat_mul_v3/op_graph/mat_mul_v3_proto.h) |实现张量的矩阵乘运算|
+|norm        | [kv_rms_norm_rope_cache](../norm/kv_rms_norm_rope_cache/README.md)      |  [KvRmsNormRopeCache](../norm/kv_rms_norm_rope_cache/op_graph/kv_rms_norm_rope_cache_proto.h) |对输入张量(kv)的尾轴，拆分出左半边用于rms_norm计算，右半边用于rope计算，再将计算结果分别scatter到两块cache中。|
 |norm        | [masked_softmax_with_rel_pos_bias](../norm/masked_softmax_with_rel_pos_bias/readme.md)      |  [MaskedSoftmaxWithRelPosBias](../norm/masked_softmax_with_rel_pos_bias/graph_plugin/masked_softmax_with_rel_pos_bias_proto.h) |替换在swinTransformer中使用window attention计算softmax的部分|
 |xxxx        | xxxx                                  |  [XXXX](../XXX/XXX/XXX/XXX_proto.h)  |XXXX|
 
@@ -48,6 +49,7 @@
 | [aclnnMaskedSoftmaxWithRelPosBias](../norm/masked_softmax_with_rel_pos_bias/docs/aclnnMaskedSoftmaxWithRelPosBias.md) |替换在swinTransformer中使用window attention计算softmax的部分|
 | [aclnnConvolutionBackward](../conv/convolution_backward/docs/aclnnConvolutionBackward.md) |实现卷积的反向传播。|
 | [aclnnConvTbcBackward](../conv/convolution_backward/docs/aclnnConvTbcBackward.md) |用于计算时序卷积的反向传播|
+| [aclnnKvRmsNormRopeCache](../norm/kv_rms_norm_rope_cache/docs/aclnnKvRmsNormRopeCache.md) |对输入张量(kv)的尾轴，拆分出左半边用于rms_norm计算，右半边用于rope计算，再将计算结果分别scatter到两块cache中。|
 
 
 ## 图融合规则
