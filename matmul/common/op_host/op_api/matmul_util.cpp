@@ -563,19 +563,18 @@ inline static bool CheckSmallKSupportSingleSplitKFp16Bf16(
 {
     static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
     static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
-    static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 128 * 384;
-    static const uint64_t L2_CACHE_ALLOWANCE = 8 * MB;
-    // 获取L2缓存大小
-    uint64_t l2Size = GetL2Size(GetCurrentPlatformInfo().GetSocLongVersion());
+    static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
     // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
     bool isSmallKwithLargeMN = (kDim == SINGLE_CORE_SPLIT_SMALL_K) &&
                             (mDim % ALIGN_UNIT_128 == 0 && nDim % ALIGN_UNIT_128 == 0);
     // 条件2： N>>M 且 M = 384 或 M>>N 且 N = 384 ;
     bool isLargeNSmallM = (mDim == SINGLE_CORE_SPLIT_SMALL_MN && nDim >= SINGLE_CORE_SPLIT_LARGE_MN);
     bool isLargeMSmallN = (nDim == SINGLE_CORE_SPLIT_SMALL_MN && mDim >= SINGLE_CORE_SPLIT_LARGE_MN);
-    // 条件3： M * N <= (L2 - 8) Mb， 以保证过程矩阵拷出不会溢出L2缓存;
-    int64_t l2CacheLimitation = (l2Size * MB - L2_CACHE_ALLOWANCE) / FP32_HF32_DTYPE_SIZE;
-    bool isL2Enough = nDim * mDim <= l2CacheLimitation;
+    // 条件3： M * N <= 0.65 * l2Size: fixpipe 拷出矩阵占L2缓存的比例过大时，会有读写冲突，导致性能出现劣化
+    uint64_t l2Size = GetL2Size(GetCurrentPlatformInfo().GetSocLongVersion());
+    constexpr double cacheRatio = 0.65;
+    int64_t l2CacheLimitation = static_cast<int64_t>(l2Size * cacheRatio * MB) / FP32_HF32_DTYPE_SIZE;
+    bool isL2Enough = (nDim * mDim <= l2CacheLimitation);
     return (isSmallKwithLargeMN && (isLargeNSmallM || isLargeMSmallN) && isL2Enough);
 }
 

@@ -2138,10 +2138,10 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t 
                             (args_.mValue % ALIGN_128 == 0 && args_.nValue % ALIGN_128 == 0);
     // 条件2： N>>M 且 M = 384 或 M>>N 且 N = 384;
     bool isLargeXSmallY = (xDim >= SINGLE_CORE_SPLIT_LARGE_MN && yDim == SINGLE_CORE_SPLIT_SMALL_MN);
-    // 条件3： M * N <= (L2 - 8) Mb， 以保证过程矩阵拷出不会溢出L2缓存;
-    int64_t l2CacheAllowance = 8388608; // 8 * 1024 * 1024
-    uint64_t l2CacheLimitation = (compileInfo_.l2Size - l2CacheAllowance) / DATA_SIZE_FP32;
-    bool isL2Enough = args_.nValue * args_.mValue <= l2CacheLimitation;
+    // 条件3： M * N <= 0.65 * l2Size: fixpipe 拷出矩阵占L2缓存的比例过大时，会有读写冲突，导致性能出现劣化
+    constexpr double cacheRatio = 0.65;
+    uint64_t l2CacheLimitation = static_cast<uint64_t>(compileInfo_.l2Size * cacheRatio) / DATA_SIZE_FP32;
+    bool isL2Enough = (args_.nValue * args_.mValue <= l2CacheLimitation);
     return isDTypeFormatSupport && isSmallKwithLargeMN && isLargeXSmallY && isL2Enough;
 }
 
