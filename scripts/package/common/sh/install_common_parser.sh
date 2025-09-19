@@ -561,8 +561,8 @@ copy_file() {
     target_dir="$(dirname "${target_abs}")"
 
     if [ ! -e "${source}" ]; then
-        log "WARNING" "copy file source file ${source} doesn't exist!"
-        return 0
+        log "ERROR" "copy file source file ${source} doesn't exist!"
+        return 1
     fi
 
     ${COPY_COMMAND} "${source}" "${target_dir}"

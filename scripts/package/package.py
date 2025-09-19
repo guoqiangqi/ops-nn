@@ -237,6 +237,13 @@ def parse_install_info(infos: List,
     """根据配置解析生成安装信息。"""
     for target_config in infos:
         target_name = get_target_name(target_config)
+        if target_config.get("optional") == 'true':
+            path = os.path.join(TOP_DIR, DELIVERY_PATH, target_config.get('dst_path'))
+            vaule = os.path.join(TOP_DIR, DELIVERY_PATH, target_config.get('dst_path'), target_name)
+            if not os.path.exists(path):
+                continue
+            if not os.path.exists(vaule):
+                continue
         if operate_type in ('copy', 'move'):
             relative_path_in_pkg = os.path.join(target_config.get('dst_path'), target_name)
             relative_install_path = path_join(target_config.get('install_path'), target_name)
@@ -513,7 +520,6 @@ def get_pkg_xml_relative_path(pkg_args: Namespace) -> str:
         yield pkg_args.pkg_name
         if pkg_args.chip_scenes:
             yield pkg_args.chip_scenes
-        yield pkg_args.chip_name
         # 可以通過build_rule指定xml_file，而且优先级高于默认值
         if pkg_args.xml_file:
             yield pkg_args.xml_file
@@ -652,7 +658,7 @@ def args_parse():
     parser.add_argument('-x', '--xml', metavar='xml_file', required=False, dest='xml_file', nargs='?', const='',
                         default='', help="This parameter define xml file")
     parser.add_argument('--chip_name', metavar='chip_name', required=False, dest='chip_name', nargs='?', const=None,
-                        default="ascend910b",
+                        default=None,
                         help="This parameter define package chip name, has higher priority than chip name in xml")
     parser.add_argument('--func_name', metavar='func_name', required=False, dest='func_name', nargs='?', const=None,
                         default=None,
