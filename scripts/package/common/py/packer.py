@@ -73,7 +73,9 @@ class MakeselfPkgParams(NamedTuple):
     cleanup: Optional[str] = None
 
 
-def remove_ascend(text) -> str:
+def remove_ascend(text):
+    if text is None:
+        return None
     text_lower = text.lower()
     if "ascend" in text_lower:
         return text_lower.replace("ascend", "")
