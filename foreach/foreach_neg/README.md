@@ -70,4 +70,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_neg](examples/test_aclnn_foreach_neg.cpp) | 通过[aclnnForeachNeg](docs/aclnnForeachNeg.md)接口方式调用ForeachNeg算子。 |
-| 图模式 | [test_geir_foreach_neg](examples/test_geir_foreach_neg.cpp)  | 通过[算子IR](op_graph/foreach_neg_proto.h)构图方式调用ForeachNeg算子。         |
+| 图模式 | -<!--[test_geir_foreach_neg](examples/test_geir_foreach_neg.cpp)-->  | 通过[算子IR](op_graph/foreach_neg_proto.h)构图方式调用ForeachNeg算子。         |

@@ -84,5 +84,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_xxx](examples/test_aclnn_xxx.cpp) | 通过[aclnnGemmaRmsNorm](docs/aclnnGemmaRmsNorm.md)接口方式调用GemmaRmsNorm算子。 |
-| 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/gemma_rms_norm_proto.h)构图方式调用GemmaRmsNorm算子。         |
+| aclnn接口  | [test_aclnn_gemma_rms_norm](examples/test_aclnn_gemma_rms_norm.cpp) | 通过[aclnnGemmaRmsNorm](docs/aclnnGemmaRmsNorm.md)接口方式调用GemmaRmsNorm算子。 |
+| 图模式 | -<!--[test_geir_xxx](examples/test_geir_xxx.cpp)-->  | 通过[算子IR](op_graph/gemma_rms_norm_proto.h)构图方式调用GemmaRmsNorm算子。         |
