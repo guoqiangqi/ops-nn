@@ -65,7 +65,7 @@ else()
   endif()
 endif()
 if(ENABLE_DEBUG OR ENABLE_TEST)
-  set(COMPILE_OP_MODE "${COMPILE_OP_MODE} -g")
+  set(COMPILE_OP_MODE "-O0 -g")
 endif()
 
 # Cmake Compile配置

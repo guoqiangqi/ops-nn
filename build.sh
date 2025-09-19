@@ -106,6 +106,7 @@ export BASE_PATH=$(
   pwd
 )
 export BUILD_PATH="${BASE_PATH}/build"
+export BUILD_OUT_PATH="${BASE_PATH}/build_out"
 REPOSITORY_NAME="nn"
 
 CORE_NUMS=$(cat /proc/cpuinfo | grep "processor" | wc -l)
@@ -281,7 +282,7 @@ usage() {
   fi
   echo "build script for ops-nn repository"
   echo "Usage:"
-  echo "    bash build.sh [-h] [-j[n]] [-v] [-O[n]] [-g] [-u] "
+  echo "    bash build.sh [-h] [-j[n]] [-v] [-O[n]] [-u] "
   echo ""
   echo ""
   echo "Options:"
@@ -316,6 +317,7 @@ usage() {
   echo "    --ophost build ophost_nn.so"
   echo "    --opkernel build binary kernel"
   echo "    --package build run package"
+  echo "    --jit build run package without kernel bin"
   echo "    --opapi_test build and run opapi unit tests"
   echo "    --ophost_test build and run ophost unit tests"
   echo "    --opgraph_test build and run opgraph unit tests"
@@ -460,6 +462,31 @@ set_ut_mode() {
   fi
 }
 
+make_clean() {
+  if [ -d "$BUILD_PATH" ]; then
+    cd $BUILD_PATH
+    make clean
+    echo
+    echo $dotted_line
+    print_success "make clean success!"
+    echo $dotted_line
+    echo
+  fi
+}
+
+make_clean_all() {
+  if [ -d "$BUILD_PATH" ]; then
+    cd $BUILD_PATH
+    rm -rf ./*
+  fi
+  [ -d "$BUILD_OUT_PATH" ] && rm -rf $BUILD_OUT_PATH
+  echo
+  echo $dotted_line
+  print_success "make clean all success!"
+  echo $dotted_line
+  echo
+}
+
 checkopts() {
   THREAD_NUM=8
   VERBOSE=""
@@ -498,6 +525,11 @@ checkopts() {
   ENABLE_RUN_EXAMPLE=FALSE
   BUILD_LIBS=()
   UT_TARGES=()
+
+  if [ $# -eq 0 ]; then
+    usage "$SHOW_HELP"
+    exit 0
+  fi
 
   # 首先检查所有参数是否合法
   for arg in "$@"; do
@@ -590,6 +622,9 @@ checkopts() {
           ENABLE_PACKAGE=TRUE
           ENABLE_BINARY=TRUE
           ;;
+        jit)
+          ENABLE_BINARY=FALSE
+          ;;
         disable_asan) ENABLE_ASAN=FALSE ;;
         valgrind)
           ENABLE_VALGRIND=TRUE
@@ -598,8 +633,10 @@ checkopts() {
           ENABLE_ASAN=FALSE
           ;;
         run_example) ENABLE_RUN_EXAMPLE=TRUE ;;
-        make_clean_all) exit 0 ;;
-        make_clean) exit 0 ;;
+        make_clean_all) make_clean_all
+                        exit 0 ;;
+        make_clean) make_clean
+                    exit 0 ;;
         *)
           ## 如果不在RELEASE_TARGETS 或者 UT_TARGETS，不做处理
           if ! in_array "$OPTARG" "${RELEASE_TARGETS[@]}" && ! in_array "$OPTARG" "${UT_TARGETS[@]}"; then
