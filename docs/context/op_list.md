@@ -16,7 +16,15 @@
 | fusedop   |      |     |           |            |
 | index   |      |     |           |            |
 | loss   |      |     |           |            |
-| matmul   |      |     |           |            |
+| matmul   | [batch_mat_mul_v3](../../matmul/batch_mat_mul_v3/README.md)  | [BatchMatMulV3](../../matmul/batch_mat_mul_v3/op_graph/batch_mat_mul_v3_proto.h)  | AI Core  | 带batch的矩阵乘算子           |
+| matmul   | [fused_mat_mul](../../matmul/fused_mat_mul/README.md)  | [FusedMatMul](../../matmul/fused_mat_mul/op_graph/fused_mat_mul_proto.h)  | AI Core  |            |
+| matmul   | [gemm_v2](../../matmul/gemm_v2/README.md)  | [GemmV2](../../matmul/gemm_v2/op_graph/gemm_v2_proto.h)  | AI Core  | 带累加的矩阵乘算子           | 
+| matmul   | [gemm_v3](../../matmul/gemm_v3/README.md)  | [GemmV3](../../matmul/gemm_v3/op_graph/gemm_v3_proto.h)  | AI Core  | 带累加的矩阵乘算子           | 
+| matmul   | [mat_mul_v3](../../matmul/mat_mul_v3/README.md)  | [MatMulV3](../../matmul/mat_mul_v3/op_graph/gemm_v3_proto.h)  | AI Core  | 通用矩阵乘算子          |
+| matmul   | [quant_batch_matmul_v3](../../matmul/quant_batch_matmul_v3/README.md)  | [QuantBatchMatmulV3](../../matmul/quant_batch_matmul_v3/op_graph/quant_batch_matmul_v3_proto.h)  | AI Core  | 全量化矩阵乘算子           |
+| matmul   | [quant_batch_matmul_v4](../../matmul/quant_batch_matmul_v4/README.md)  | [QuantBatchMatmulV4](../../matmul/quant_batch_matmul_v4/op_graph/quant_batch_matmul_v4_proto.h)  | AI Core  | 全量化矩阵乘算子           |
+| matmul   | [transpose_batch_mat_mul](../../matmul/transpose_batch_mat_mul/README.md)  | [TransposeBatchMatMul](../../matmul/transpose_batch_mat_mul/op_graph/transpose_batch_mat_mul_proto.h)  | AI Core  | 爱因斯坦乘算子           |
+| matmul   | [weight_quant_batch_matmul_v2](../../matmul/weight_quant_batch_matmul_v2/README.md)  | [WeightQuantBatchMatmulV2](../../matmul/weight_quant_batch_matmul_v2/op_graph/weight_quant_batch_matmul_v2_proto.h)  | AI Core  | 伪量化矩阵乘算子           |
 | norm   |      |     |           |            |
 | optim   |      |     |           |            |
 | pooling   |      |     |           |            |
