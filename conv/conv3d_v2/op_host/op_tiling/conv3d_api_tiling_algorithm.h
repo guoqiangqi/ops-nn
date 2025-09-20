@@ -191,7 +191,7 @@ protected:
     virtual void InitPingPong();
     virtual void GetL0TilingRange();
     virtual void L0TilingDecision();
-    bool CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0);
+    bool CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0) const;
     uint64_t CalcAL0Size(uint64_t currmL0, uint64_t currkL0) const;
     uint64_t CalcBL0Size(uint64_t currkL0, uint64_t currnL0) const;
     uint64_t CalcCL0Size(uint64_t currmL0, uint64_t currnL0) const;
@@ -200,7 +200,7 @@ protected:
     void CheckL0CDoubleBuffer();
 
     // UB tiling
-    void GetVecTiling();
+    void GetVecTiling() const;
 
     // set db
     void SetPBufferFlag();

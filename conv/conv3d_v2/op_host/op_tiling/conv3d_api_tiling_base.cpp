@@ -218,8 +218,8 @@ bool Conv3dTilingBase::CalOptGroupParams(const Conv3DOriGroupInfo &oriGroupInfo,
                             (LCM(coutOriPerGroup, n0) / coutOriPerGroup)), oriGroupInfo.groups);
         groupOptInfo.groupOpt =
             static_cast<int64_t>(CeilDiv(static_cast<uint64_t>(oriGroupInfo.groups), static_cast<uint64_t>(enlarge)));
-        if (MulWithOverflowCheck(groupOptInfo.cinOpt, cinOriPerGroup, enlarge) ||
-            MulWithOverflowCheck(groupOptInfo.coutOpt, coutOriPerGroup, enlarge)) {
+        if (Conv3dCommon::MulWithOverflowCheck(groupOptInfo.cinOpt, cinOriPerGroup, enlarge) ||
+            Conv3dCommon::MulWithOverflowCheck(groupOptInfo.coutOpt, coutOriPerGroup, enlarge)) {
             TILING_DEBUG_LOG("Conv3D AscendC: cinOpt and coutOpt should not exceed INT64_MAX.");
             return false;
         }
@@ -253,7 +253,7 @@ void Conv3dTilingBase::SetOutputType(TPosition pos, ConvFormat format, ConvDtype
     this->descInfo.outputType.dtype = dtype;
 }
 
-bool Conv3dTilingBase::CheckInputParam()
+bool Conv3dTilingBase::CheckInputParam() const
 {
     if (!CheckInputAttr() || !CheckInputShape() || !CheckInputFormat() || !CheckParamsDtype()) {
         return false;
@@ -270,7 +270,7 @@ bool Conv3dTilingBase::CheckInputParam()
     return true;
 }
 
-bool Conv3dTilingBase::CheckInputParamPointWise()
+bool Conv3dTilingBase::CheckInputParamPointWise() const
 {
     if (!CheckInputAttrPointWise() || !CheckInputShapePointWise() || !CheckInputFormatPointWise() || !CheckParamsDtypePointWise()) {
         return false;
@@ -283,7 +283,7 @@ bool Conv3dTilingBase::CheckInputParamPointWise()
     return true;
 }
 
-bool Conv3dTilingBase::CheckInputAttr()
+bool Conv3dTilingBase::CheckInputAttr() const
 {
     if (this->attrInfo.groups < 1 || this->attrInfo.groupOpt < 1) {
         TILING_ERROR_LOG(
@@ -322,7 +322,7 @@ bool Conv3dTilingBase::CheckInputAttr()
     return true;
 }
 
-bool Conv3dTilingBase::CheckInputAttrPointWise()
+bool Conv3dTilingBase::CheckInputAttrPointWise() const
 {
     if (this->attrInfo.groups != 1) {
         TILING_ERROR_LOG(
@@ -364,7 +364,7 @@ bool Conv3dTilingBase::CheckInputAttrPointWise()
     return true;
 }
 
-bool Conv3dTilingBase::CheckOrgInputInfo()
+bool Conv3dTilingBase::CheckOrgInputInfo() const
 {
     if (this->shapeInfo.orgkH <= 0 ||
         this->shapeInfo.orgkW <= 0 ||
@@ -387,7 +387,7 @@ bool Conv3dTilingBase::CheckOrgInputInfo()
     return true;
 }
 
-bool Conv3dTilingBase::CheckOrgInputInfoPointWise()
+bool Conv3dTilingBase::CheckOrgInputInfoPointWise() const
 {
     if (this->shapeInfo.orgkH != 1 ||
         this->shapeInfo.orgkW != 1 ||
@@ -399,7 +399,7 @@ bool Conv3dTilingBase::CheckOrgInputInfoPointWise()
     return CheckOrgInputInfo();
 }
 
-bool Conv3dTilingBase::CheckSingleInputInfo()
+bool Conv3dTilingBase::CheckSingleInputInfo() const
 {
     if (this->shapeInfo.singlekH <= 0 ||
         this->shapeInfo.singlekW <= 0 ||
@@ -427,7 +427,7 @@ bool Conv3dTilingBase::CheckSingleInputInfo()
     return true;
 }
 
-bool Conv3dTilingBase::CheckSingleInputInfoPointWise()
+bool Conv3dTilingBase::CheckSingleInputInfoPointWise() const
 {
     if (this->shapeInfo.singlekH != 1 ||
         this->shapeInfo.singlekW != 1 ||
@@ -439,7 +439,7 @@ bool Conv3dTilingBase::CheckSingleInputInfoPointWise()
     return CheckSingleInputInfo();
 }
 
-bool Conv3dTilingBase::CheckInputConstraint()
+bool Conv3dTilingBase::CheckInputConstraint() const
 {
     if (this->shapeInfo.singlekH != this->shapeInfo.orgkH || this->shapeInfo.singlekW != this->shapeInfo.orgkW
         || this->shapeInfo.singlekD != this->shapeInfo.orgkD) {
@@ -464,7 +464,7 @@ bool Conv3dTilingBase::CheckInputConstraint()
     return true;
 }
 
-bool Conv3dTilingBase::CheckOrgInputShapeWithPad()
+bool Conv3dTilingBase::CheckOrgInputShapeWithPad() const
 {
   int64_t idPad = this->shapeInfo.orgDi + this->attrInfo.padHead + this->attrInfo.padTail - this->attrInfo.dilationD * (this->shapeInfo.orgkD - 1) - 1;
   int64_t ihPad = this->shapeInfo.orgHi + this->attrInfo.padTop + this->attrInfo.padBottom - this->attrInfo.dilationH * (this->shapeInfo.orgkH - 1) - 1;
@@ -480,7 +480,7 @@ bool Conv3dTilingBase::CheckOrgInputShapeWithPad()
   return true;
 }
 
-bool Conv3dTilingBase::CheckInputShape()
+bool Conv3dTilingBase::CheckInputShape() const
 {
     if (!CheckOrgInputInfo()) {
         return false;
@@ -501,7 +501,7 @@ bool Conv3dTilingBase::CheckInputShape()
     return true;
 }
 
-bool Conv3dTilingBase::CheckInputShapePointWise()
+bool Conv3dTilingBase::CheckInputShapePointWise() const
 {
     if (!CheckOrgInputInfoPointWise()) {
         return false;
@@ -518,7 +518,7 @@ bool Conv3dTilingBase::CheckInputShapePointWise()
     return true;
 }
 
-bool Conv3dTilingBase::CheckInputFormat()
+bool Conv3dTilingBase::CheckInputFormat() const
 {
     if (this->descInfo.weightType.format != ConvFormat::FRACTAL_Z_3D) {
         TILING_ERROR_LOG("unSupported weight format: %s.",
@@ -535,7 +535,7 @@ bool Conv3dTilingBase::CheckInputFormat()
     return true;
 }
 
-bool Conv3dTilingBase::CheckInputFormatPointWise()
+bool Conv3dTilingBase::CheckInputFormatPointWise() const
 {
     if (this->descInfo.weightType.format != ConvFormat::NCDHW) {
         TILING_ERROR_LOG("[PointWise] weight format should be NCDHW, now is %s.",
@@ -551,7 +551,7 @@ bool Conv3dTilingBase::CheckInputFormatPointWise()
     return true;
 }
 
-bool Conv3dTilingBase::CheckParamsDtypeHasQuantScale()
+bool Conv3dTilingBase::CheckParamsDtypeHasQuantScale() const
 {
     vector<ConvDtype> paramsType = {
         this->descInfo.fMapType.dtype, this->descInfo.weightType.dtype,
@@ -573,7 +573,7 @@ bool Conv3dTilingBase::CheckParamsDtypeHasQuantScale()
     return false;
 }
 
-bool Conv3dTilingBase::CheckParamsDtypeHasBias()
+bool Conv3dTilingBase::CheckParamsDtypeHasBias() const
 {
     vector<ConvDtype> paramsType = {
         this->descInfo.fMapType.dtype, this->descInfo.weightType.dtype,
@@ -593,7 +593,7 @@ bool Conv3dTilingBase::CheckParamsDtypeHasBias()
     return false;
 }
 
-bool Conv3dTilingBase::CheckParamsDtypeEssential()
+bool Conv3dTilingBase::CheckParamsDtypeEssential() const
 {
     vector<ConvDtype> paramsType = {
         this->descInfo.fMapType.dtype, this->descInfo.weightType.dtype, this->descInfo.outputType.dtype
@@ -611,7 +611,7 @@ bool Conv3dTilingBase::CheckParamsDtypeEssential()
     return false;
 }
 
-bool Conv3dTilingBase::CheckParamsDtype()
+bool Conv3dTilingBase::CheckParamsDtype() const
 {
     if (this->hasQuantScale) {
         return CheckParamsDtypeHasQuantScale();
@@ -621,7 +621,7 @@ bool Conv3dTilingBase::CheckParamsDtype()
     return CheckParamsDtypeEssential();
 }
 
-bool Conv3dTilingBase::CheckParamsDtypePointWise()
+bool Conv3dTilingBase::CheckParamsDtypePointWise() const
 {
     if (this->hasBias) {
         vector<ConvDtype> paramsType = {
@@ -659,7 +659,7 @@ bool Conv3dTilingBase::CheckParamsDtypePointWise()
     return false;
 }
 
-bool Conv3dTilingBase::CheckLoad3DLimits()
+bool Conv3dTilingBase::CheckLoad3DLimits() const
 {
     if (static_cast<uint32_t>(this->attrInfo.strideH) > LOAD3D_MAX_STRIDE_H_W ||
         static_cast<uint32_t>(this->attrInfo.strideW) > LOAD3D_MAX_STRIDE_H_W) {
@@ -708,7 +708,7 @@ bool Conv3dTilingBase::CheckLoad3DLimits()
     return true;
 }
 
-bool Conv3dTilingBase::CheckInstructionLimits()
+bool Conv3dTilingBase::CheckInstructionLimits() const
 {
     if (!CheckLoad3DLimits()) {
         return false;
@@ -716,7 +716,7 @@ bool Conv3dTilingBase::CheckInstructionLimits()
     return true;
 }
 
-bool Conv3dTilingBase::CheckHF32()
+bool Conv3dTilingBase::CheckHF32() const
 {
     if (this->hf32TransMode_) {
         TILING_ERROR_LOG("hf32TransMode only support false.");
@@ -929,21 +929,21 @@ bool Conv3dTilingBase::ShapeInitCalc()
     return true;
 }
 
-bool Conv3dTilingBase::CheckParamsOverflow()
+bool Conv3dTilingBase::CheckParamsOverflow() const
 {
     uint64_t prod;
-    bool isOverflow = MulWithOverflowCheck(
+    bool isOverflow = Conv3dCommon::MulWithOverflowCheck(
         prod, static_cast<uint64_t>(this->shapeInfo.orgDi),
         static_cast<uint64_t>(this->attrInfo.groupOpt), CeilDiv(this->shapeInfo.cinOpt, this->cubeInfo.k0),
         static_cast<uint64_t>(this->shapeInfo.orgHi), static_cast<uint64_t>(this->shapeInfo.orgWi),
         static_cast<uint64_t>(this->cubeInfo.k0) * g_dtypeSizeTab.at(this->descInfo.fMapType.dtype)
-    ) || MulWithOverflowCheck(
+    ) || Conv3dCommon::MulWithOverflowCheck(
         prod, static_cast<uint64_t>(this->attrInfo.groupOpt), static_cast<uint64_t>(this->shapeInfo.singlekD),
         CeilDiv(this->shapeInfo.cinOpt, this->cubeInfo.k0),
         static_cast<uint64_t>(this->shapeInfo.singlekH), static_cast<uint64_t>(this->shapeInfo.singlekW),
         CeilDiv(this->shapeInfo.coutOpt, this->cubeInfo.n0), static_cast<uint64_t>(this->cubeInfo.n0) *
         static_cast<uint64_t>(this->cubeInfo.k0) * g_dtypeSizeTab.at(this->descInfo.weightType.dtype)
-    ) || MulWithOverflowCheck(
+    ) || Conv3dCommon::MulWithOverflowCheck(
         prod, this->shapeCalc.orgDo, static_cast<uint64_t>(this->attrInfo.groupOpt),
         CeilDiv(this->shapeInfo.coutOpt, this->cubeInfo.k0), this->shapeCalc.orgHo, this->shapeCalc.orgWo,
         static_cast<uint64_t>(this->cubeInfo.k0) * g_dtypeSizeTab.at(this->descInfo.outputType.dtype)

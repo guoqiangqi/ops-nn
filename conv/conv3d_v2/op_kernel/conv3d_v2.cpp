@@ -21,10 +21,6 @@
 
 using namespace AscendC;
 
-#ifndef DTYPE_BIAS
-#define DTYPE_BIAS float
-#endif
-
 #if defined(FORMAT_X) && FORMAT_X == FORMAT_NCDHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NCDHW && \
     defined(FORMAT_Y) && FORMAT_Y == FORMAT_NCDHW
 constexpr ConvFormat aFormat = ConvFormat::NCDHW;
@@ -75,7 +71,14 @@ __global__ __aicore__ void conv3dv2(
     using A_TYPE = ConvType<TPosition::GM, aFormat, DTYPE_X>;
     using B_TYPE = ConvType<TPosition::GM, bFormat, DTYPE_FILTER>;
     using C_TYPE = ConvType<TPosition::GM, cFormat, DTYPE_Y>;
+
+    // When bias dtype is not specified, use float as default type
+#if defined(DTYPE_BIAS)
     using BIAS_TYPE = ConvType<TPosition::GM, ConvFormat::ND, DTYPE_BIAS>;
+#else
+    using BIAS_TYPE = ConvType<TPosition::GM, ConvFormat::ND, float>;
+#endif
+
     using ParamType = Conv3DV2Param<ConvL0PingPong, BL1ByPassFlag, GroupConvType, OutputOrder, quantType>;
     if constexpr (aFormat == ConvFormat::NCDHW) {
         // PointWise

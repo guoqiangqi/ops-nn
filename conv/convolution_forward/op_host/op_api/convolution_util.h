@@ -48,8 +48,8 @@ public:
 
 private:
     bool CheckConv2DTbeOptFlag(const ConvolutionOpInfo& opInfo);
-    bool CheckConv2DPad();
-    bool CheckConv2DInput();
+    bool CheckConv2DPad() const;
+    bool CheckConv2DInput() const;
     bool CheckBasicInfoInSplitW(int64_t groups, const ConvolutionOpInfo& opInfo);
     bool CheckLoad3dIns();
     bool CheckLoadL1InSplitW(const aclTensor* bias, aclTensor* output);

@@ -19,7 +19,6 @@
  * \brief
  */
 
-#include <cstdint>
 #include <cstring>
 #include "register/op_def_registry.h"
 

@@ -25,7 +25,6 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
-#include "op_api/op_api_def.h"
 #include "aclnn_kernels/transdata.h"
 
 #include "convolution_util.h"
@@ -113,13 +112,13 @@ bool Conv2DSplitWInfo::CanSwitchSplitW(const aclTensor* bias, aclTensor* output,
     return true;
 }
 
-bool Conv2DSplitWInfo::CheckConv2DPad()
+bool Conv2DSplitWInfo::CheckConv2DPad() const
 {
     // Conv3dv2只支持padU == padB && padL==padR场景
     return (padU != padD) || (padL != padR);
 }
 
-bool Conv2DSplitWInfo::CheckConv2DInput()
+bool Conv2DSplitWInfo::CheckConv2DInput() const
 {
     // strideh >= 2*kernelh时走原始TBE
     return strideH >= SplitWInfo::CONST_DOUBLE * kh;
@@ -226,7 +225,7 @@ aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expendValue,
     int64_t data[SplitWInfo::CONV3D_ATTR_NUM];
     uint64_t size = intArray->Size();
     // 对于非pad的attr需要校验size，pad在前面已经保证了为4维
-    if (!isPad && (size != (SplitWInfo::CONV3D_ATTR_NUM - 1))) {
+    if (!isPad && (size != static_cast<uint64_t>(SplitWInfo::CONV3D_ATTR_NUM - 1))) {
         return nullptr;
     }
     data[0] = expendValue;

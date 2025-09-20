@@ -24,12 +24,10 @@
 using namespace AscendC;
 using namespace conv3d;
 
-constexpr uint8_t SINGLE_BLOCK_SIZE = 32;
-
 template <uint8_t pingPong_T, uint8_t bl1BypassFlag_T, uint8_t groupConvType_T,
           uint8_t outputOrder_T, QuantType quantType_T>
 struct Conv3DV2Param : public ConvParam {
-    __aicore__ inline Conv3DV2Param() {};
+    __aicore__ inline Conv3DV2Param() = default;
     constexpr static int8_t outputOrder = static_cast<int8_t>(outputOrder_T);
     constexpr static int8_t l0pingpong = static_cast<int8_t>(pingPong_T);
     constexpr static int8_t bl1bypass = static_cast<int8_t>(bl1BypassFlag_T);
@@ -48,7 +46,7 @@ struct DataToFill {
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class CONV_CFG>
 class KernelConv3DV2 {
 public:
-    __aicore__ inline KernelConv3DV2() {}
+    __aicore__ inline KernelConv3DV2() = default;
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset,
@@ -311,6 +309,7 @@ protected:
     uint64_t n1;
 
     static constexpr uint8_t n0 = 16;
+    static constexpr uint8_t SINGLE_BLOCK_SIZE = 32;
     static constexpr uint8_t c0In = SINGLE_BLOCK_SIZE / sizeof(A_T);
     static constexpr uint8_t c0K = SINGLE_BLOCK_SIZE / sizeof(B_T);
     static constexpr uint8_t c0Out = SINGLE_BLOCK_SIZE / sizeof(C_T);

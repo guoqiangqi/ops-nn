@@ -24,6 +24,7 @@
 #include <cmath>
 #include <algorithm>
 #include "tiling/platform/platform_ascendc.h"
+#include "conv3d_common_utils.h"
 
 namespace Conv3dApiTiling {
 
@@ -209,7 +210,7 @@ constexpr uint32_t CONST_VALUE_2 = 2;
 constexpr uint32_t CONST_HO_1 = 1;
 constexpr uint32_t C0_SIZE = 32;
 
-constexpr int64_t INVALID_VALUE = -1;
+constexpr int64_t INVALID_VALUE = -1L;
 constexpr int64_t VALID_VALUE = 0;
 
 constexpr uint64_t ENABLE_DOUBLE_BUFFER = 1;
@@ -357,29 +358,6 @@ bool AddWithOverflowCheck(T &res, T a, T b)
     }
     res = tmpRes;
     return false;
-}
-
-template <typename T>
-bool MulWithOverflowCheck(T &res, T a, T b)
-{
-    if (a == 0 || b == 0) {
-        res = 0;
-        return false;
-    }
-    T tmpRes = a * b;
-    if (tmpRes / a != b) {
-        return true;
-    }
-    res = tmpRes;
-    return false;
-}
-
-// 调用时控制传参个数，避免栈溢出
-template <typename T, typename... Args>
-bool MulWithOverflowCheck(T &res, T a, T b, Args... args)
-{
-    T tmp;
-    return MulWithOverflowCheck(tmp, a, b) || MulWithOverflowCheck(res, tmp, args...);
 }
 
 } // namespace Conv3dApiTiling

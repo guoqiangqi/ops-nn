@@ -1153,3 +1153,42 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_Din_Zero)
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output), "[2, 0, 16, 16, 16]");
 }
+
+TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2GroupsTwo)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DV2")->infer_shape;
+
+    // NCDHW: N=2, C=32, D=3, H=18, W=18
+    gert::StorageShape xShape = {{2, 32, 3, 18, 18}, {}};
+    // Weight (NCDHW layout for filter): Cout=8, Cin/groups=16 (groups=2), Kd=1, Kh=3, Kw=3
+    gert::StorageShape wShape = {{8, 16, 1, 3, 3}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeAttrs({
+                          // Stride 1 everywhere
+                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          // Pad H/W by 1 each side to keep H/W; no D pad
+                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 1, 1, 1, 1})},
+                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", ge::AnyValue::CreateFrom<int64_t>(2)},
+                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                      })
+                      .InputShapes({&xShape, &wShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    // Expect: N=2, C=Cout=8, D=3 (kd=1 no pad), H=18 (kh=3, pad=1), W=18 (kw=3, pad=1)
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), "[2, 8, 3, 18, 18]");
+}

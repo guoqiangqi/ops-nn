@@ -27,35 +27,35 @@
 using namespace AscendC;
 
 namespace conv {
-const static uint32_t K0_BIAS = 8;
-const static uint32_t NUM_TWO = 2;
-const static uint32_t BLOCK_L0_N = 16;
-const static uint32_t BLOCK_L0_M = 16;
-const static uint32_t DATA_COPY_OP_LEN = 16;
-const static uint64_t C0_SIZE = 32;
-const static uint64_t FRACTAL_SIZE = 512;
-const static uint64_t BT_SIZE = 64;
-const static uint64_t SIZE_OF_FP16 = 2;
-const static uint64_t PAD_IDX_T = 2;
-const static uint64_t PAD_IDX_B = 3;
-const static uint64_t PAD_IDX_L = 0;
-const static uint64_t PAD_IDX_R = 1;
-const static uint64_t MAX_PAD_R = 255;
-const static uint64_t FMAP_BATCH_DIM = 0;
-const static uint64_t FMAP_CIN_DIM = 1;
-const static uint64_t FMAP_H_DIM = 2;
-const static uint64_t FMAP_W_DIM = 3;
-const static uint64_t KERNEL_COUT_DIM = 0;
-const static uint64_t KERNEL_H_DIM = 2;
-const static uint64_t KERNEL_W_DIM = 3;
-const static uint64_t OUTPUT_H_DIM = 2;
-const static uint64_t OUTPUT_W_DIM = 3;
-const static uint32_t BLOCK_SIZE = 512;
-const static uint32_t AL1_BLOCK_SIZE = 32;
-const static uint32_t BT_BLOCK_SIZE = 64;
-const static uint64_t F8_NUM_IN_F16 = 2;
-const static uint64_t MAX_UINT16 = 65535;
-const static uint64_t INT32_OUT_16_FOR_8 = 2;
+constexpr uint32_t K0_BIAS = 8;
+constexpr uint32_t NUM_TWO = 2;
+constexpr uint32_t BLOCK_L0_N = 16;
+constexpr uint32_t BLOCK_L0_M = 16;
+constexpr uint32_t DATA_COPY_OP_LEN = 16;
+constexpr uint64_t C0_SIZE = 32;
+constexpr uint64_t FRACTAL_SIZE = 512;
+constexpr uint64_t BT_SIZE = 64;
+constexpr uint64_t SIZE_OF_FP16 = 2;
+constexpr uint64_t PAD_IDX_T = 2;
+constexpr uint64_t PAD_IDX_B = 3;
+constexpr uint64_t PAD_IDX_L = 0;
+constexpr uint64_t PAD_IDX_R = 1;
+constexpr uint64_t MAX_PAD_R = 255;
+constexpr uint64_t FMAP_BATCH_DIM = 0;
+constexpr uint64_t FMAP_CIN_DIM = 1;
+constexpr uint64_t FMAP_H_DIM = 2;
+constexpr uint64_t FMAP_W_DIM = 3;
+constexpr uint64_t KERNEL_COUT_DIM = 0;
+constexpr uint64_t KERNEL_H_DIM = 2;
+constexpr uint64_t KERNEL_W_DIM = 3;
+constexpr uint64_t OUTPUT_H_DIM = 2;
+constexpr uint64_t OUTPUT_W_DIM = 3;
+constexpr uint32_t BLOCK_SIZE = 512;
+constexpr uint32_t AL1_BLOCK_SIZE = 32;
+constexpr uint32_t BT_BLOCK_SIZE = 64;
+constexpr uint64_t F8_NUM_IN_F16 = 2;
+constexpr uint64_t MAX_UINT16 = 65535;
+constexpr uint64_t INT32_OUT_16_FOR_8 = 2;
 
 static __aicore__ inline size_t AlignB(uint64_t a, uint64_t b)
 {

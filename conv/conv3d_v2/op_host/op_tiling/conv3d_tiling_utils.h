@@ -20,6 +20,7 @@
 #include "tiling/tiling_api.h"
 #include "conv3d_api_tiling.h"
 #include "conv3d_api_tiling_utils.h"
+#include "conv3d_common_utils.h"
 
 namespace optiling {
 namespace Conv3dOpsTiling {
@@ -79,7 +80,7 @@ constexpr uint32_t LOAD3D_MAX_FILTER_H_W = 511;
 
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 
-constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
+constexpr uint32_t MIN_WORKSPACE_SIZE = static_cast<uint32_t>(16 * 1024 * 1024);
 constexpr uint32_t WORKSPACE_NUM = 4;
 constexpr uint32_t C0_BYTE_SIZE = 32;
 
@@ -334,29 +335,6 @@ bool IsArrayEqual(std::vector<Conv3dApiTiling::ConvDtype>& arr1,
 uint64_t AlignB(uint64_t a, uint64_t b);
 uint64_t InferHiL1(uint64_t inputHoL1, uint64_t hi, uint64_t singlekH, uint32_t dilationH, uint32_t strideH);
 uint64_t InferWiL1(uint64_t inputWoL1, uint64_t wi, uint64_t singlekW, uint32_t dilationW, uint32_t strideW);
-
-template <typename T>
-bool MulWithOverflowCheck(T &res, T a, T b)
-{
-    if (a == 0 || b == 0) {
-        res = 0;
-        return false;
-    }
-    T tmpRes = a * b;
-    if (tmpRes / a != b) {
-        return true;
-    }
-    res = tmpRes;
-    return false;
-}
-
-// 调用时控制传参个数，避免栈溢出
-template <typename T, typename... Args>
-bool MulWithOverflowCheck(T &res, T a, T b, Args... args)
-{
-    T tmp;
-    return MulWithOverflowCheck(tmp, a, b) || MulWithOverflowCheck(res, tmp, args...);
-}
 
 } // namespace Conv3dOpsTiling
 

@@ -30,11 +30,11 @@
 using namespace AscendC;
 
 namespace conv3d {
-const static uint64_t LOAD2D_MAX_REPEAT_TIMES = 255;
-const static uint8_t RIGHT_MOVE_8 = 8;
-const static uint32_t L0A_SIZE = 65536;
-const static uint32_t L0B_SIZE = 65536;
-const static uint32_t INT16_DIV_INT8 = 2;
+constexpr uint64_t LOAD2D_MAX_REPEAT_TIMES = 255;
+constexpr uint8_t RIGHT_MOVE_8 = 8;
+constexpr uint32_t L0A_SIZE = 65536;
+constexpr uint32_t L0B_SIZE = 65536;
+constexpr uint32_t INT16_DIV_INT8 = 2;
 
 static __aicore__ inline uint64_t GetCurrentKD(uint64_t tilingKL1, uint64_t cin, uint64_t khxKw)
 {

@@ -32,7 +32,7 @@
 #include "../conv_common/conv_framework_util.h"
 #include "../conv_common/conv_common_func.h"
 
-#define QUE_DEPTH_SIZE_TWO 2
+constexpr int32_t QUE_DEPTH_SIZE_TWO = 2;
 
 using namespace AscendC;
 

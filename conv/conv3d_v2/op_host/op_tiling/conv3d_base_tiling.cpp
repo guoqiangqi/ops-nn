@@ -847,12 +847,12 @@ void Conv3dBaseTiling::SetSingleOutputShapeByMode()
 {
     int32_t singleCoreCo = blockDimRes.nDim == 1 ? shapeInfo_.coutOpt :
         AlignB(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX)) / blockDimRes.nDim;
-    int32_t singleCoreDo = CeilDiv(shapeInfo_.dOut, blockDimRes.doDim);
+    int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), blockDimRes.doDim);
     if (outputOrder_ == M_Mode) {
-        int64_t singleCoreMo = CeilDiv(shapeInfo_.ho * shapeInfo_.wo, blockDimRes.mDim);
+        int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(blockDimRes.mDim));
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo);
     } else {
-        int64_t singleCoreHo = CeilDiv(shapeInfo_.ho, blockDimRes.mDim);
+        int64_t singleCoreHo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(blockDimRes.mDim));
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo, shapeInfo_.wo);
     }
 }
@@ -1029,8 +1029,8 @@ static void CheckFmapShapeUpper(const Conv3DAscendcShapesInfo& conv3DShapesInfo,
         OP_LOGW(nodeName, "Conv3D AscendC: Win (%lu) is out of range[1, %lu].",
                 conv3DShapesInfo.wi, MAX_ORI_ONE_DIM_SIZE);
     }
-    uint64_t fmapSize = conv3DShapesInfo.batch * conv3DShapesInfo.cIn * conv3DShapesInfo.di *
-                       conv3DShapesInfo.hi * conv3DShapesInfo.wi;
+    uint64_t fmapSize = static_cast<uint64_t>(conv3DShapesInfo.batch) * static_cast<uint64_t>(conv3DShapesInfo.cIn) *
+                       static_cast<uint64_t>(conv3DShapesInfo.di) * conv3DShapesInfo.hi * conv3DShapesInfo.wi;
     if (fmapSize > MAX_ORI_FMAP_SIZE) {
         OP_LOGW(nodeName, "Conv3D AscendC: Batch*Cin*Din*Hin*Win (%lu) is out of range[1, %lu].",
                 fmapSize, MAX_ORI_FMAP_SIZE);
@@ -1074,9 +1074,9 @@ static void CheckShapeInfoUpper(const Conv3DAscendcShapesInfo& conv3DShapesInfo,
 
 ge::graphStatus Conv3dBaseTiling::CheckInputShapeWithPad()
 {
-  int64_t idPad = shapeInfo_.di + attrInfo_.padh + attrInfo_.padt - attrInfo_.dilationD * (shapeInfo_.kd - 1) - 1;
-  int64_t ihPad = shapeInfo_.hi + attrInfo_.padu + attrInfo_.padd - attrInfo_.dilationH * (shapeInfo_.kh - 1) - 1;
-  int64_t iwPad = shapeInfo_.wi + attrInfo_.padl + attrInfo_.padr - attrInfo_.dilationW * (shapeInfo_.kw - 1) - 1;
+  int64_t idPad = static_cast<int64_t>(shapeInfo_.di) + static_cast<int64_t>(attrInfo_.padh) + static_cast<int64_t>(attrInfo_.padt) - static_cast<int64_t>(attrInfo_.dilationD) * (static_cast<int64_t>(shapeInfo_.kd) - 1LL) - 1LL;
+  int64_t ihPad = static_cast<int64_t>(shapeInfo_.hi) + static_cast<int64_t>(attrInfo_.padu) + static_cast<int64_t>(attrInfo_.padd) - static_cast<int64_t>(attrInfo_.dilationH) * (static_cast<int64_t>(shapeInfo_.kh) - 1LL) - 1LL;
+  int64_t iwPad = static_cast<int64_t>(shapeInfo_.wi) + static_cast<int64_t>(attrInfo_.padl) + static_cast<int64_t>(attrInfo_.padr) - static_cast<int64_t>(attrInfo_.dilationW) * (static_cast<int64_t>(shapeInfo_.kw) - 1LL) - 1LL;
   if (idPad < 0 || ihPad < 0 || iwPad < 0) {
     OP_LOGE(context_->GetNodeName(),
         "Fmap size(DHW) after padding should be greater than or equal to filter size(DHW). idPad %ld, ihPad %ld, iwPad %ld",
@@ -1471,16 +1471,16 @@ ge::graphStatus Conv3dBaseTiling::CheckParamsOverflow()
     uint64_t k0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_K_IDX);
     uint64_t n0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX);
     uint64_t prod;
-    bool isOverflow = MulWithOverflowCheck(
+    bool isOverflow = Conv3dCommon::MulWithOverflowCheck(
         prod, static_cast<uint64_t>(shapeInfo_.batch), static_cast<uint64_t>(shapeInfo_.di),
         attrInfo_.groupOpt, CeilDiv(shapeInfo_.cinOpt, k0),
         static_cast<uint64_t>(shapeInfo_.hi), static_cast<uint64_t>(shapeInfo_.wi),
         k0 * g_dataTypeSizeTab[descInfo_.fMapDtype]
-    ) || MulWithOverflowCheck(
+    ) || Conv3dCommon::MulWithOverflowCheck(
         prod, attrInfo_.groupOpt, static_cast<uint64_t>(shapeInfo_.kd), CeilDiv(shapeInfo_.cinOpt, k0),
         static_cast<uint64_t>(shapeInfo_.kh), static_cast<uint64_t>(shapeInfo_.kw),
         CeilDiv(shapeInfo_.coutOpt, n0), n0 * k0 * g_dataTypeSizeTab[descInfo_.weightDtype]
-    ) || MulWithOverflowCheck(
+    ) || Conv3dCommon::MulWithOverflowCheck(
         prod, static_cast<uint64_t>(shapeInfo_.batch), static_cast<uint64_t>(shapeInfo_.dOut),
         attrInfo_.groupOpt, CeilDiv(shapeInfo_.coutOpt, k0),
         static_cast<uint64_t>(shapeInfo_.ho), static_cast<uint64_t>(shapeInfo_.wo),
@@ -1745,11 +1745,12 @@ ge::graphStatus Conv3dBaseTiling::SetTilingKey() {
     uint64_t convL0PingPong = L0_PINGPONG_ALL_CLOSE;
     uint64_t groupConvType = NOGROUP_CONV;
 
-    if ((pbufferFlag & PBUFFERFLAG_L0A_MASK) && (pbufferFlag & PBUFFERFLAG_L0B_MASK)) {
+    if (static_cast<bool>(pbufferFlag & PBUFFERFLAG_L0A_MASK) &&
+        static_cast<bool>(pbufferFlag & PBUFFERFLAG_L0B_MASK)) {
         convL0PingPong = L0_PINGPONG_ALL_OPEN;
-    } else if (pbufferFlag & PBUFFERFLAG_L0A_MASK) {
+    } else if (static_cast<bool>(pbufferFlag & PBUFFERFLAG_L0A_MASK)) {
         convL0PingPong = L0_PINGPONG_L0A_OPEN;
-    } else if (pbufferFlag & PBUFFERFLAG_L0B_MASK) {
+    } else if (static_cast<bool>(pbufferFlag & PBUFFERFLAG_L0B_MASK)) {
         convL0PingPong = L0_PINGPONG_L0B_OPEN;
     }
     if (tilingData_.conv3dApiTiling.get_groups() > 1) {

@@ -22,7 +22,7 @@
 #ifndef CONV3D_MTE2_POINTWISE_SUB_API_H
 #define CONV3D_MTE2_POINTWISE_SUB_API_H
 
-#include "../../conv3d_util.h"
+#include "../conv3d/conv3d_util.h"
 #include "kernel_tpipe.h"
 #include "kernel_operator_data_copy_intf.h"
 #include "kernel_operator_mm_intf.h"
@@ -55,12 +55,12 @@ public:
         if (IsMTail() || IsKAL1Tail()) {
             // L1 刷零，大小按照L0B对齐
             InitConstValueParams<typename Intf::FmapT> initConstValueParams;
-            SetInitConstValueParams(initConstValueParams, 1, 
+            SetInitConstValueParams(initConstValueParams, 1,
                 alignCurrentMAL1 * alignCurrentKAL1 / al1BlockNum);
             InitConstValue<typename Intf::FmapT>(self_->ctx.al1, initConstValueParams);
             AscendC::PipeBarrier<PIPE_MTE2>();
         }
-         
+
         if constexpr (AscendC::IsSameType<typename Intf::FmapT, float>::value) {
             loadAL1ByKAlignTo16();
         } else {
@@ -68,7 +68,7 @@ public:
         }
         ASC_OP_LOGD("[LoadAL1WithPointWise] nd2NzParams.nValue %d nd2NzParams.dValue %d "
                     "nd2NzParams.srcDValue %d nd2NzParams.dstNzC0Stride %d.\n",
-                    nd2NzParams.nValue, nd2NzParams.dValue, nd2NzParams.srcDValue, nd2NzParams.dstNzC0Stride);    
+                    nd2NzParams.nValue, nd2NzParams.dValue, nd2NzParams.srcDValue, nd2NzParams.dstNzC0Stride);
     }
 
 private:
@@ -124,7 +124,7 @@ private:
             currentKAL1 = self_->ctx.conv3dTiling->kAL1;
             alignCurrentKAL1 = currentKAL1; // kAL1 has align to 16 in tiling
         }
-        
+
         aL1GmOffset = self_->ctx.kAL1Iter * self_->ctx.conv3dTiling->kAL1 * dihiwi +
                     self_->ctx.dOutIter * self_->ctx.conv3dTiling->orgHixWi +
                     self_->ctx.mAL1Iter * self_->ctx.conv3dTiling->mAL1;
@@ -175,7 +175,7 @@ private:
                 DataCopy<typename Intf::FmapT>(self_->ctx.al1[singleDataCopyOffset],
                                         self_->ctx.agm[aL1GmOffset + dihiwi * currentDataCopyLines],
                                         nd2NzParams);
-            } 
+            }
         }
 
         if (tailKAL1) {
@@ -230,12 +230,12 @@ public:
         if (IsNTail() || IsKBL1Tail()) {
             // L1 刷零
             InitConstValueParams<typename Intf::WeightT> initConstValueParams;
-            SetInitConstValueParams(initConstValueParams, 1, 
+            SetInitConstValueParams(initConstValueParams, 1,
                 alignCurrentNBL1 * alignCurrentKBL1 / bl1BlockNum);
             InitConstValue<typename Intf::WeightT>(self_->ctx.bl1, initConstValueParams);
             AscendC::PipeBarrier<PIPE_MTE2>();
         }
-    
+
         uint64_t bL1GmOffset = self_->ctx.nBL1Iter * self_->ctx.conv3dTiling->nBL1 * self_->ctx.orgCi +
                                 self_->ctx.kBL1Iter * self_->ctx.conv3dTiling->kBL1;
         ASC_OP_LOGD("[LoadBL1WithPointWise] bL1GmOffset %u\n", bL1GmOffset);

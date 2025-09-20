@@ -21,7 +21,7 @@
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class CONV_CFG>
 class KernelConv3DV2HwMode : public KernelConv3DV2<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, CONV_CFG> {
 public:
-    __aicore__ inline KernelConv3DV2HwMode() {}
+    __aicore__ inline KernelConv3DV2HwMode() = default;
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset,

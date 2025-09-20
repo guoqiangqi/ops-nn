@@ -22,7 +22,7 @@
 #ifndef CONV3D_GROUPOPT_SUB_API_H
 #define CONV3D_GROUPOPT_SUB_API_H
 
-#include "../../conv3d_util.h"
+#include "../conv3d/conv3d_util.h"
 #include "kernel_tpipe.h"
 #include "kernel_operator_data_copy_intf.h"
 #include "kernel_operator_mm_intf.h"

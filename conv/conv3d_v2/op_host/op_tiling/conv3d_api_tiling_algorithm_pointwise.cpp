@@ -76,9 +76,9 @@ int64_t Conv3dTilingAlgorithmPointWise::InitCalcL1Params()
         TILING_ERROR_LOG("fmap size in l1 is overflow uint64, initcalc l1 params failed!");
         return INVALID_VALUE;
     }
-    this->l1TilingCalc.fmapFullLoadL1Size = static_cast<uint64_t>(tilingIns_->shapeInfo.singlekD *
+    this->l1TilingCalc.fmapFullLoadL1Size = static_cast<uint64_t>(tilingIns_->shapeInfo.singlekD) *
         AlignB(tilingIns_->shapeCalc.singleCi1 * static_cast<uint64_t>(tilingIns_->cubeInfo.k0), POINT_WISE_ALIGN_UNIT) *
-        tilingIns_->shapeCalc.singleM1 * tilingIns_->cubeInfo.m0 * this->fMapDTypeSize);
+        tilingIns_->shapeCalc.singleM1 * static_cast<uint64_t>(tilingIns_->cubeInfo.m0) * this->fMapDTypeSize;
     uint64_t weightSizeInL1 = static_cast<uint64_t>(tilingIns_->shapeInfo.singlekD) * tilingIns_->shapeCalc.singleCi1 *
         this->l1TilingCalc.ci0HkWk * tilingIns_->shapeCalc.singleCo1 * static_cast<uint64_t>(tilingIns_->cubeInfo.n0);
     if ((weightSizeInL1 * this->weightDTypeSize) / weightDTypeSize != weightSizeInL1) {
@@ -167,8 +167,8 @@ void Conv3dTilingAlgorithmPointWise::GetL1TilingRange()
                                     this->l0TilingParams.nL0);
     CalcCommFactor(multiNBL1Max, multiNBL1Max, this->l1TilingRange.nBL1ValueRange);
     VectorElementMultip(this->l1TilingRange.nBL1ValueRange, l0TilingParams.nL0);
-    uint64_t multiMAL1Max = CeilDiv(CeilDiv(tilingIns_->shapeInfo.singleM,
-                                            tilingIns_->cubeInfo.m0) * tilingIns_->cubeInfo.m0,
+    uint64_t multiMAL1Max = CeilDiv(CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.singleM),
+                                            static_cast<uint64_t>(tilingIns_->cubeInfo.m0)) * static_cast<uint64_t>(tilingIns_->cubeInfo.m0),
                                     this->l0TilingParams.mL0);
     CalcCommFactor(multiMAL1Max, multiMAL1Max, this->l1TilingRange.mAL1ValueRange);
     VectorElementMultip(this->l1TilingRange.mAL1ValueRange, l0TilingParams.mL0);
@@ -206,7 +206,7 @@ void Conv3dTilingAlgorithmPointWise::GetKL0TilingDecision()
         this->l0TilingIdx.kL0Idx++;
     }
     this->l0TilingIdx.kL0Idx = this->l0TilingIdx.kL0Idx == INITIAL_INDEX ?
-        INITIAL_INDEX : this->l0TilingIdx.kL0Idx - 1;
+        INITIAL_INDEX : static_cast<uint64_t>(this->l0TilingIdx.kL0Idx - 1);
     this->l0TilingParams.kL0 = this->l0TilingRange.kL0Range.at(this->l0TilingIdx.kL0Idx);
     tilingIns_->l0TilingInfo.kL0 = this->l0TilingParams.kL0;
     tilingIns_->l0TilingInfo.kL0xorgCoAlignN0 = this->l0TilingParams.kL0 * this->l0TilingParams.orgCoAlignN0;
@@ -228,9 +228,9 @@ uint64_t Conv3dTilingAlgorithmPointWise::CalcL1SizeForL0Tiling(uint64_t currmL0,
 
 uint64_t Conv3dTilingAlgorithmPointWise::L1NoFullLoadFmapSize() const
 {
-    uint64_t fmapSingleCoreL1Load =  AlignB(tilingIns_->shapeInfo.singleM, tilingIns_->cubeInfo.m0) *
-        AlignB(tilingIns_->shapeCalc.singleCi1 * tilingIns_->cubeInfo.k0, POINT_WISE_ALIGN_UNIT) *
-        tilingIns_->shapeInfo.singlekD * fMapDTypeSize;
+    uint64_t fmapSingleCoreL1Load =  AlignB(static_cast<uint64_t>(tilingIns_->shapeInfo.singleM), static_cast<uint64_t>(tilingIns_->cubeInfo.m0)) *
+        AlignB(tilingIns_->shapeCalc.singleCi1 * static_cast<uint64_t>(tilingIns_->cubeInfo.k0), POINT_WISE_ALIGN_UNIT) *
+        static_cast<uint64_t>(tilingIns_->shapeInfo.singlekD) * this->fMapDTypeSize;
     return fmapSingleCoreL1Load;
 }
 
@@ -247,11 +247,11 @@ bool Conv3dTilingAlgorithmPointWise::NoneKABL1FullLoadWeightBypass() const
 void Conv3dTilingAlgorithmPointWise::SetKAL1KBL1TailRes()
 {
     this->l1TilingParams.kAL1 = this->l1TilingRange.kAL1Range.at(this->l1TilingIdx.kAL1Idx);
-    uint64_t kAL1TailCheck = this->tilingIns_->shapeInfo.singleCi % this->l1TilingParams.kAL1;
+    uint64_t kAL1TailCheck = static_cast<uint64_t>(this->tilingIns_->shapeInfo.singleCi) % this->l1TilingParams.kAL1;
     this->l1TilingParams.kAL1Tail = kAL1TailCheck == 0 ? this->l1TilingParams.kAL1 : kAL1TailCheck;
 
     this->l1TilingParams.kBL1 = this->l1TilingRange.kBL1Range.at(this->l1TilingIdx.kBL1Idx);
-    uint64_t kBL1TailCheck = this->tilingIns_->shapeInfo.singleCi % this->l1TilingParams.kBL1;
+    uint64_t kBL1TailCheck = static_cast<uint64_t>(this->tilingIns_->shapeInfo.singleCi) % this->l1TilingParams.kBL1;
     this->l1TilingParams.kBL1Tail = kBL1TailCheck == 0 ? this->l1TilingParams.kBL1 : kBL1TailCheck;
 }
 

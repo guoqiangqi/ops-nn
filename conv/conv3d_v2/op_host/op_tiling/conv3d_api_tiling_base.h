@@ -27,6 +27,9 @@ constexpr uint32_t NL0_LOAD = 2; // LoadChannelType::LOAD_TOTAL_LC0
 constexpr uint32_t KL0_LIMIT = 4096;  // MMad limits
 constexpr uint8_t PER_CHANNEL_NO_OFFSET = 6; // QuantType::PER_CHANNEL_NO_OFFSET
 
+constexpr int64_t INITIAL_SHAPE_MINUS_ONE = -1;
+constexpr uint64_t INITIAL_SHAPE_ZERO = 0;
+
 struct Conv3DL1Tiling {
     uint64_t kAL1 = INITIAL_TILING;
     uint64_t kBL1 = INITIAL_TILING;
@@ -64,27 +67,27 @@ struct Conv3DUBTiling {
 };
 
 struct Conv3DInputshape {
-    int64_t orgkH = -1;
-    int64_t orgkW = -1;
-    int64_t orgkD = -1;
-    int64_t orgCo = -1;
-    int64_t coutOpt = -1;
-    int64_t orgCi = -1;
-    int64_t cinOpt = -1;
-    int64_t orgDi = -1;
-    int64_t orgHi = -1;
-    int64_t orgWi = -1;
+    int64_t orgkH = INITIAL_SHAPE_MINUS_ONE;
+    int64_t orgkW = INITIAL_SHAPE_MINUS_ONE;
+    int64_t orgkD = INITIAL_SHAPE_MINUS_ONE;
+    int64_t orgCo = INITIAL_SHAPE_MINUS_ONE;
+    int64_t coutOpt = INITIAL_SHAPE_MINUS_ONE;
+    int64_t orgCi = INITIAL_SHAPE_MINUS_ONE;
+    int64_t cinOpt = INITIAL_SHAPE_MINUS_ONE;
+    int64_t orgDi = INITIAL_SHAPE_MINUS_ONE;
+    int64_t orgHi = INITIAL_SHAPE_MINUS_ONE;
+    int64_t orgWi = INITIAL_SHAPE_MINUS_ONE;
 
-    int64_t singlekH = -1;
-    int64_t singlekW = -1;
-    int64_t singlekD = -1;
-    int64_t singleCi = -1;
-    int64_t singleCo = -1;
-    int64_t singleDo = -1;
-    int64_t singleM = -1;
-    int64_t singleHo = -1;
-    int64_t singleWo = -1;
-    int64_t singleCoreGroupOpt = -1;
+    int64_t singlekH = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singlekW = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singlekD = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singleCi = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singleCo = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singleDo = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singleM = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singleHo = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singleWo = INITIAL_SHAPE_MINUS_ONE;
+    int64_t singleCoreGroupOpt = INITIAL_SHAPE_MINUS_ONE;
 };
 
 struct Conv3DInputAttr {
@@ -112,12 +115,12 @@ struct Conv3DInputAttr {
 };
 
 struct Conv3DCalcShape {
-    uint64_t singleCi1 = -1;
-    uint64_t singleCo1 = -1;
-    uint64_t singleM1 = -1;
-    uint64_t orgHo = -1;
-    uint64_t orgWo = -1;
-    uint64_t orgDo = -1;
+    uint64_t singleCi1 = INITIAL_SHAPE_ZERO;
+    uint64_t singleCo1 = INITIAL_SHAPE_ZERO;
+    uint64_t singleM1 = INITIAL_SHAPE_ZERO;
+    uint64_t orgHo = INITIAL_SHAPE_ZERO;
+    uint64_t orgWo = INITIAL_SHAPE_ZERO;
+    uint64_t orgDo = INITIAL_SHAPE_ZERO;
 };
 
 struct Conv3DDesc {
@@ -201,33 +204,33 @@ protected:
     void PrintTilingDataBasicInfo() const;
     void PrintTilingDataDecision() const;
     void PrintTilingData() const;
-    bool CheckInputParam();
-    bool CheckInputParamPointWise();
+    bool CheckInputParam() const;
+    bool CheckInputParamPointWise() const;
     void GetCubeInfo();
     bool ShapeInitCalc();
-    bool CheckParamsOverflow();
+    bool CheckParamsOverflow() const;
 
 private:
-    bool CheckInputAttr();
-    bool CheckInputAttrPointWise();
-    bool CheckOrgInputInfo();
-    bool CheckOrgInputShapeWithPad();
-    bool CheckOrgInputInfoPointWise();
-    bool CheckSingleInputInfo();
-    bool CheckSingleInputInfoPointWise();
-    bool CheckInputConstraint();
-    bool CheckInputShape();
-    bool CheckInputShapePointWise();
-    bool CheckInputFormat();
-    bool CheckInputFormatPointWise();
-    bool CheckParamsDtypeHasQuantScale();
-    bool CheckParamsDtypeHasBias();
-    bool CheckParamsDtypeEssential();
-    bool CheckParamsDtype();
-    bool CheckParamsDtypePointWise();
-    bool CheckLoad3DLimits();
-    bool CheckInstructionLimits();
-    bool CheckHF32();
+    bool CheckInputAttr() const;
+    bool CheckInputAttrPointWise() const;
+    bool CheckOrgInputInfo() const;
+    bool CheckOrgInputShapeWithPad() const;
+    bool CheckOrgInputInfoPointWise() const;
+    bool CheckSingleInputInfo() const;
+    bool CheckSingleInputInfoPointWise() const;
+    bool CheckInputConstraint() const;
+    bool CheckInputShape() const;
+    bool CheckInputShapePointWise() const;
+    bool CheckInputFormat() const;
+    bool CheckInputFormatPointWise() const;
+    bool CheckParamsDtypeHasQuantScale() const;
+    bool CheckParamsDtypeHasBias() const;
+    bool CheckParamsDtypeEssential() const;
+    bool CheckParamsDtype() const;
+    bool CheckParamsDtypePointWise() const;
+    bool CheckLoad3DLimits() const;
+    bool CheckInstructionLimits() const;
+    bool CheckHF32() const;
 };
 
 } // namespace Conv3dApiTiling

@@ -40,7 +40,6 @@
 #include "aclnn_quant_convolution.h"
 
 
-using namespace std;
 using namespace op;
 using namespace ge;
 using namespace l0op;
@@ -132,7 +131,7 @@ const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_910_95 = {
 
 static inline ge::AscendString ToString(const std::int64_t value)
 {
-    return ge::AscendString(to_string(value).c_str());
+    return ge::AscendString(std::to_string(value).c_str());
 }
 
 }  // namespace op
@@ -197,10 +196,10 @@ static FVector<int64_t> ConstructPadding(const FVector<int64_t> &oldPad, const F
 
 struct TensorMeta {
 public:
-    TensorMeta() {}
+    TensorMeta() = default;
     explicit TensorMeta(const aclTensor* tensor) { this->SetFromTensor(tensor); }
 
-    FVector<int64_t> ToFVector(const op::Shape &shapeT)
+    FVector<int64_t> ToFVector(const op::Shape &shapeT) const
     {
         FVector<int64_t> vShape;
         if (shapeT.GetDimNum() != 0) {
@@ -243,11 +242,11 @@ public:
         w = (index == npos || index >= len) ? 1 : shape[index];
     }
 
-    int64_t N() { return n; }
-    int64_t C() { return c; }
-    int64_t D() { return d; }
-    int64_t H() { return h; }
-    int64_t W() { return w; }
+    int64_t N() const { return n; }
+    int64_t C() const { return c; }
+    int64_t D() const { return d; }
+    int64_t H() const { return h; }
+    int64_t W() const { return w; }
 
 public:
     op::Format format = Format::FORMAT_ND;
@@ -315,7 +314,7 @@ public:
     }
 
 private:
-    FVector<int64_t> ToVector(const aclIntArray* array)
+    FVector<int64_t> ToVector(const aclIntArray* array) const
     {
         FVector<int64_t> v;
         if (array != nullptr) {
@@ -353,12 +352,11 @@ private:
     }
 };
 
-static const aclTensor* L0FuncWarper(map<string, L0FUNCTION> l0Functions, string functionType,
+static const aclTensor* L0FuncWarper(std::map<std::string, L0FUNCTION> l0Functions, std::string functionType,
                                      const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
                                      const aclTensor* scale, const aclTensor *offset,
                                      const aclIntArray* stride, const aclIntArray* padding,
-                                     const aclIntArray* dilation, const bool transposed,
-                                     const aclIntArray *outputPadding, const int64_t groups,
+                                     const aclIntArray* dilation, const int64_t groups,
                                      int32_t offsetx, const char* roundMode, op::DataType outputDtype,
                                      aclOpExecutor *executor)
 {
@@ -381,10 +379,10 @@ static const aclTensor* L0FuncWarper(map<string, L0FUNCTION> l0Functions, string
 }
 
 #define FUNCTION_CALL_BY_OPTYPE(l0Functions, functionType, input, weight, bias, scale, offset, stride,\
-                                padding, dilation, transposed, outputPadding, groups, offsetx, roundMode, \
+                                padding, dilation, groups, offsetx, roundMode, \
                                 outputDtype, executor)                                              \
     L0FuncWarper(l0Functions, functionType, input, weight, bias, scale, offset, stride, padding,    \
-                 dilation, transposed, outputPadding, groups, offsetx, roundMode, outputDtype, executor)
+                 dilation, groups, offsetx, roundMode, outputDtype, executor)
 
 class QuantConvolutionChecker {
 public:
@@ -397,7 +395,7 @@ class DimsChecker : public QuantConvolutionChecker {
 public:
     DimsChecker() = default;
     ~DimsChecker() override = default;
-    aclnnStatus Check(QuantConvEngine &engine)
+    aclnnStatus Check(QuantConvEngine &engine) override
     {
         if (CheckInOutDim(engine) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check inputs and output dim failed");
@@ -411,7 +409,7 @@ public:
         return ACLNN_SUCCESS;
     }
 private:
-    aclnnStatus CheckInOutDim(QuantConvEngine &engine)
+    aclnnStatus CheckInOutDim(QuantConvEngine &engine) const
     {
         size_t inputDim = engine.meta.input.shape.size();
         size_t weightDim = engine.meta.weight.shape.size();
@@ -464,7 +462,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus Check3DAttrDim(QuantConvEngine &engine)
+    aclnnStatus Check3DAttrDim(QuantConvEngine &engine) const
     {
         size_t strideDim = engine.meta.stride.size();
         size_t dilationDim = engine.meta.dilation.size();
@@ -488,7 +486,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus Check2DAttrDim(QuantConvEngine &engine)
+    aclnnStatus Check2DAttrDim(QuantConvEngine &engine) const
     {
         size_t strideDim = engine.meta.stride.size();
         size_t dilationDim = engine.meta.dilation.size();
@@ -577,7 +575,7 @@ class DtypesChecker : public QuantConvolutionChecker {
 public:
     DtypesChecker() = default;
     ~DtypesChecker() override = default;
-    aclnnStatus CheckScaleDtypeBySoc(QuantConvEngine &engine)
+    aclnnStatus CheckScaleDtypeBySoc(const QuantConvEngine &engine) const
     {
         DataType scaleDtype = engine.meta.scale.dataType;
         if (IsSocSupportND()) {
@@ -635,7 +633,7 @@ public:
     }
 private:
     bool QuantConvDtypesMatch(const std::vector<DataType>& matchedList, const std::vector<DataType>& supporedList,
-                              size_t checkedLength)
+                              size_t checkedLength) const
     {
         if (matchedList.size() > supporedList.size()) {
             return false;
@@ -996,6 +994,8 @@ static aclnnStatus ContiguousPreProcess(const aclTensor* &input, const aclTensor
     return ACLNN_SUCCESS;
 }
 
+namespace AclnnQuantConvolution {
+
 class QuantConvolutionImpl {
 public:
     virtual aclnnStatus PreProcess() = 0;
@@ -1057,7 +1057,7 @@ protected:
     aclOpExecutor* executor = nullptr;
 
     const aclTensor* quantConvOut = nullptr;
-    map<string, L0FUNCTION> l0Functions;
+    std::map<std::string, L0FUNCTION> l0Functions;
     DataType outputDtype = DataType::DT_UNDEFINED;
 };
 
@@ -1071,7 +1071,7 @@ public:
     : QuantConvolutionImpl(inputParam, weightParam, biasParam, scaleParam, offsetParam, strideParam,
                            paddingParam, dilationParam, transposedParam, outputPaddingParam, groupsParam, offsetxParam,
                            roundModeParam, outputParam, executorParam) {}
-    ~QuantConv3dImpl() override {};
+    ~QuantConv3dImpl() override = default;
 
     aclnnStatus PreProcessV2()
     {
@@ -1092,7 +1092,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         if (IsSocSupportND()) {
             return PreProcessV2();
@@ -1123,17 +1123,14 @@ public:
     {
         if (IsSocSupportND()) {
             quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConvV2L0", input, weight, bias, scale, offset,
-                                                   stride, padding, dilation, transposed, outputPadding,
-                                                   groups, offsetx, roundMode, outputDtype, executor);
+                                                   stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
         } else {
             if (outputDtype == DataType::DT_FLOAT16) {
-                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdFp16", input, weight,
-                                                       bias, scale, offset, stride, padding, dilation, transposed,
-                                                       outputPadding, groups, offsetx, roundMode, outputDtype, executor);
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdFp16", input, weight, bias, scale, offset,
+                                                       stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
             } else if (outputDtype == DataType::DT_BF16) {
-                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdBf16", input, weight,
-                                                       bias, scale, offset, stride, padding, dilation, transposed,
-                                                       outputPadding, groups, offsetx, roundMode, outputDtype, executor);
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdBf16", input, weight, bias, scale, offset, 
+                                                       stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
             }
         }
 
@@ -1144,7 +1141,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         const aclTensor* resConvOut = quantConvOut;
         if (!IsSocSupportND()) {
@@ -1168,7 +1165,7 @@ public:
     : QuantConvolutionImpl(inputParam, weightParam, biasParam, scaleParam, offsetParam, strideParam,
                            paddingParam, dilationParam, transposedParam, outputPaddingParam, groupsParam, offsetxParam,
                            roundModeParam, outputParam, executorParam) {}
-    ~ExtendConv2dImpl() override {};
+    ~ExtendConv2dImpl() override = default;
 
     aclnnStatus PreProcess()
     {
@@ -1192,7 +1189,7 @@ public:
     aclnnStatus Impl()
     {
         quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "ExtendConv2DL0", input, weight, bias, scale, offset,
-            stride, padding, dilation, transposed, outputPadding, groups, offsetx, roundMode, outputDtype, executor);
+            stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
         if (quantConvOut == nullptr) {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "quant conv2d impl raise an unknown error");
             return ACLNN_ERR_RUNTIME_ERROR;
@@ -1304,3 +1301,5 @@ aclnnStatus aclnnQuantConvolution(void* workspace, const uint64_t workspaceSize,
 #ifdef __cplusplus
 }
 #endif
+
+} // namespace AclnnQuantConvolution

@@ -21,18 +21,18 @@ using namespace std;
 
 namespace Conv3dApiTiling {
 
-Conv3dTilingAlgorithm::Conv3dTilingAlgorithm(Conv3dTilingBase* tilingIns)
+Conv3dTilingAlgorithm::Conv3dTilingAlgorithm(Conv3dTilingBase* tilingIns) :
+    tilingIns_(tilingIns),
+    fMapDTypeSize(tilingIns ? g_dtypeSizeTab.at(tilingIns->descInfo.fMapType.dtype) : 0),
+    weightDTypeSize(tilingIns ? g_dtypeSizeTab.at(tilingIns->descInfo.weightType.dtype) : 0),
+    biasDTypeSize(tilingIns ? g_dtypeSizeTab.at(tilingIns->descInfo.biasType.dtype) : 0),
+    ubInDTypeSize(tilingIns ? g_dtypeSizeTab.at(tilingIns->cubeInfo.madType) : 0),
+    scaleDTypeSize(tilingIns ? g_dtypeSizeTab.at(tilingIns->descInfo.quantScaleType.dtype) : 0),
+    outputDTypeSize(tilingIns ? g_dtypeSizeTab.at(tilingIns->descInfo.outputType.dtype) : 0)
 {
     if (tilingIns == nullptr) {
         TILING_WARNING_LOG("tiling instance is null.");
     }
-    this->tilingIns_ = tilingIns;
-    this->fMapDTypeSize = g_dtypeSizeTab.at(tilingIns_->descInfo.fMapType.dtype);
-    this->weightDTypeSize = g_dtypeSizeTab.at(tilingIns_->descInfo.weightType.dtype);
-    this->biasDTypeSize = g_dtypeSizeTab.at(tilingIns_->descInfo.biasType.dtype);
-    this->ubInDTypeSize = g_dtypeSizeTab.at(tilingIns_->cubeInfo.madType);
-    this->scaleDTypeSize = g_dtypeSizeTab.at(tilingIns_->descInfo.quantScaleType.dtype);
-    this->outputDTypeSize = g_dtypeSizeTab.at(tilingIns_->descInfo.outputType.dtype);
 }
 
 // decide tiling
@@ -524,9 +524,9 @@ int64_t Conv3dTilingAlgorithm::KABL1FullLoadIter()
     uint64_t weightMte2Size = INITIAL_SIZE;
     uint64_t bothFullloadIterNMte2Size = INITIAL_SIZE;
     uint64_t loopTime = CeilDiv(tilingIns_->shapeInfo.singleM, this->l1TilingRange.mAL1ValueRange.at(tmpMAL1Idx));
-    if (MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load,
+    if (Conv3dCommon::MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load,
                              static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo)) ||
-        MulWithOverflowCheck(weightMte2Size, weightSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo) * loopTime) ||
+        Conv3dCommon::MulWithOverflowCheck(weightMte2Size, weightSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo) * loopTime) ||
         AddWithOverflowCheck(bothFullloadIterNMte2Size, fmapMte2Size, weightMte2Size)) {
         TILING_ERROR_LOG("total mte2 size in l1 is overflow uint64, KABL1FullLoadIter failed!");
         return INVALID_VALUE;
@@ -536,7 +536,7 @@ int64_t Conv3dTilingAlgorithm::KABL1FullLoadIter()
     // weight_mte2_size: weightSingleCoreL1Load
     loopTime = CeilDiv(tilingIns_->shapeInfo.singleCo, this->l1TilingRange.nBL1ValueRange.at(tmpNBL1Idx));
     uint64_t bothFullloadIterMMte2Size = INITIAL_SIZE;
-    if (MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo * loopTime)) ||
+    if (Conv3dCommon::MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo * loopTime)) ||
         AddWithOverflowCheck(bothFullloadIterMMte2Size, fmapMte2Size, weightSingleCoreL1Load)) {
         TILING_ERROR_LOG("total mte2 size in l1 is overflow uint64, KABL1FullLoadIter failed!");
         return INVALID_VALUE;
@@ -640,9 +640,9 @@ int64_t Conv3dTilingAlgorithm::L1NoFullLoadIter()
         uint64_t weightMte2Size = INITIAL_SIZE;
         uint64_t onlyKAL1FullloadMte2Size = INITIAL_SIZE;
         uint64_t loopTime = CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.singleM), this->l0TilingParams.mL0);
-        if (MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load,
+        if (Conv3dCommon::MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load,
                                  static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo)) ||
-            MulWithOverflowCheck(weightMte2Size, weightSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo) * loopTime) ||
+            Conv3dCommon::MulWithOverflowCheck(weightMte2Size, weightSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo) * loopTime) ||
             AddWithOverflowCheck(onlyKAL1FullloadMte2Size, fmapMte2Size, weightMte2Size)) {
             TILING_ERROR_LOG("total mte2 size in l1 is overflow uint64, L1NoFullLoadIter failed!");
             return INVALID_VALUE;
@@ -652,7 +652,7 @@ int64_t Conv3dTilingAlgorithm::L1NoFullLoadIter()
         // weight_mte2_size: weightSingleCoreL1Load
         loopTime = CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.singleCo), this->l0TilingParams.nL0);
         uint64_t onlyKBL1FullloadMte2Size = INITIAL_SIZE;
-        if (MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo) * loopTime) ||
+        if (Conv3dCommon::MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load, static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo) * loopTime) ||
             AddWithOverflowCheck(onlyKBL1FullloadMte2Size, fmapMte2Size, weightSingleCoreL1Load)) {
             TILING_ERROR_LOG("total mte2 size in l1 is overflow uint64, L1NoFullLoadIter failed!");
             return INVALID_VALUE;
@@ -849,7 +849,7 @@ void Conv3dTilingAlgorithm::SetL1TilingRes()
     tilingIns_->l1TilingInfo.isWeightBypass = this->l1TilingFlag.isWeightBypass;
 }
 
-bool Conv3dTilingAlgorithm::CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0)
+bool Conv3dTilingAlgorithm::CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0) const
 {
     if (CalcAL0Size(currmL0, currkL0) > tilingIns_->platformInfo.l0ASize ||
         CalcBL0Size(currkL0, currnL0) > tilingIns_->platformInfo.l0BSize ||
@@ -1002,7 +1002,7 @@ void Conv3dTilingAlgorithm::CheckL0CDoubleBuffer()
     }
 }
 
-void Conv3dTilingAlgorithm::GetVecTiling()
+void Conv3dTilingAlgorithm::GetVecTiling() const
 {
     if (tilingIns_->quantType == DISABLE_QUANT) {
         return;

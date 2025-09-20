@@ -92,6 +92,25 @@ struct Iterate {
         }
     }
 
+    static __aicore__ void inline UpdateIterators(Intf *self)
+    {
+        if constexpr (Intf::outputOrder) {
+            if (self->ctx.mAL1Iter == self->ctx.ddr2l1LoopM) {
+                self->ctx.mAL1Iter = 0;
+                self->ctx.hoL1Iter++;
+            }
+            if (self->ctx.hoL1Iter == self->ctx.ddr2l1LoopHo) {
+                self->ctx.hoL1Iter = 0;
+                self->ctx.dOutIter++;
+            }
+        } else {
+            if (self->ctx.mAL1Iter == self->ctx.ddr2l1LoopM) {
+                self->ctx.mAL1Iter = 0;
+                self->ctx.dOutIter++;
+            }
+        }
+    }
+
     static __aicore__ bool inline IterateMFirst(Intf *self)
     {
         // ReorderN: 先往M轴方向偏移再往N轴方向偏移。Fmap复用Weight。
@@ -110,21 +129,7 @@ struct Iterate {
             self->ctx.mAL1Iter++;
             self->ctx.loadAL1Flag = true;
         }
-        if constexpr (Intf::outputOrder) {
-            if (self->ctx.mAL1Iter == self->ctx.ddr2l1LoopM) {
-                self->ctx.mAL1Iter = 0;
-                self->ctx.hoL1Iter++;
-            }
-            if (self->ctx.hoL1Iter == self->ctx.ddr2l1LoopHo) {
-                self->ctx.hoL1Iter = 0;
-                self->ctx.dOutIter++;
-            }
-        } else {
-            if (self->ctx.mAL1Iter == self->ctx.ddr2l1LoopM) {
-                self->ctx.mAL1Iter = 0;
-                self->ctx.dOutIter++;
-            }
-        }
+        UpdateIterators(self);
         if (self->ctx.dOutIter == self->ctx.ddr2l1LoopD) {
             self->ctx.dOutIter = 0;
             self->ctx.nBL1Iter++;
@@ -161,21 +166,7 @@ struct Iterate {
             self->ctx.mAL1Iter++;
             self->ctx.loadAL1Flag = true;
         }
-        if constexpr (Intf::outputOrder) {
-            if (self->ctx.mAL1Iter == self->ctx.ddr2l1LoopM) {
-                self->ctx.mAL1Iter = 0;
-                self->ctx.hoL1Iter++;
-            }
-            if (self->ctx.hoL1Iter == self->ctx.ddr2l1LoopHo) {
-                self->ctx.hoL1Iter = 0;
-                self->ctx.dOutIter++;
-            }
-        } else {
-            if (self->ctx.mAL1Iter == self->ctx.ddr2l1LoopM) {
-                self->ctx.mAL1Iter = 0;
-                self->ctx.dOutIter++;
-            }
-        }
+        UpdateIterators(self);
         if (self->ctx.dOutIter == self->ctx.ddr2l1LoopD) {
             return false;
         }

@@ -22,12 +22,9 @@
 #ifndef CONV3D_COMMON_SUB_API_H
 #define CONV3D_COMMON_SUB_API_H
 
-#if (__CCE_AICORE__ > 300)
-    #include "impl/dav_c310/conv3d_sub_api.h"
-#elif (__CCE_AICORE__ > 200)
-    #include "impl/dav_m220/conv3d_sub_api.h"
-    #include "impl/dav_m220/conv3d_pointwise_sub_api.h"
-    #include "impl/dav_m220/conv3d_groupopt_sub_api.h"
-    #include "impl/dav_m220/conv3d_hw_mode_sub_api.h"
-#endif
+#include "../impl/conv3d_sub_api.h"
+#include "../impl/conv3d_pointwise_sub_api.h"
+#include "../impl/conv3d_groupopt_sub_api.h"
+#include "../impl/conv3d_hw_mode_sub_api.h"
+
 #endif // __CONV3D_COMMON_SUB_API_H__

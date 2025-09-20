@@ -16,7 +16,7 @@
 
 /*!
  * \file conv_framework_util.h
- * \brief 
+ * \brief
  */
 
 #ifndef CONV2D_FRAMEWORK_H
@@ -122,4 +122,3 @@ using namespace AscendC;
 #define CONV_CHECK_CONST(T,M) (T::__CONST_TYPE_##M)
 
 #endif
-

@@ -300,9 +300,9 @@ int64_t Conv3dTilingAlgorithmHwMode::KABL1FullLoadIter()
     uint64_t bothFullloadIterNMte2Size = INITIAL_SIZE;
     uint64_t loopTime = CeilDiv(tilingIns_->shapeInfo.singleWo, this->l1TilingRange.woAL1ValueRange.at(tmpWoAL1Idx)) *
         CeilDiv(tilingIns_->shapeInfo.singleHo, this->l1TilingRange.hoAL1ValueRange.at(this->l1TilingIdx.hoAL1Idx));
-    if (MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load,
+    if (Conv3dCommon::MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load,
                              static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo)) ||
-        MulWithOverflowCheck(weightMte2Size, weightSingleCoreL1Load, loopTime * static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo)) ||
+        Conv3dCommon::MulWithOverflowCheck(weightMte2Size, weightSingleCoreL1Load, loopTime * static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo)) ||
         AddWithOverflowCheck(bothFullloadIterNMte2Size, fmapMte2Size, weightMte2Size)) {
         TILING_ERROR_LOG("total mte2 size in l1 is overflow uint64, KABL1FullLoadIter failed!");
         return INVALID_VALUE;
@@ -312,7 +312,7 @@ int64_t Conv3dTilingAlgorithmHwMode::KABL1FullLoadIter()
     // weight_mte2_size: weightSingleCoreL1Load
     uint64_t bothFullloadIterMMte2Size = INITIAL_SIZE;
     loopTime = CeilDiv(tilingIns_->shapeInfo.singleCo, this->l1TilingRange.nBL1ValueRange.at(tmpNBL1Idx));
-    if (MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load, loopTime * static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo)) ||
+    if (Conv3dCommon::MulWithOverflowCheck(fmapMte2Size, fmapSingleCoreL1Load, loopTime * static_cast<uint64_t>(tilingIns_->shapeInfo.singleDo)) ||
         AddWithOverflowCheck(bothFullloadIterMMte2Size, fmapMte2Size, weightSingleCoreL1Load)) {
         TILING_ERROR_LOG("total mte2 size in l1 is overflow uint64, KABL1FullLoadIter failed!");
         return INVALID_VALUE;
@@ -355,13 +355,13 @@ void Conv3dTilingAlgorithmHwMode::SetMAL1NBL1ValueAndMode()
         this->l1TilingParams.nBL1Value = tilingIns_->shapeCalc.singleCo1 * tilingIns_->cubeInfo.n0;
         tilingIns_->l1TilingInfo.bl1FullLoad = true;
     } else if (this->l1TilingFlag.abL1Mode == L1TilingMode::FULL_LOAD_AL1) {
-        this->l1TilingParams.woAL1Value = static_cast<uint64_t>(tilingIns_->shapeInfo.singleWo / tilingIns_->cubeInfo.m0 *
-                                          tilingIns_->cubeInfo.m0);
+        this->l1TilingParams.woAL1Value = static_cast<uint64_t>(tilingIns_->shapeInfo.singleWo) / static_cast<uint64_t>(tilingIns_->cubeInfo.m0) *
+                                          static_cast<uint64_t>(tilingIns_->cubeInfo.m0);
         tilingIns_->l1TilingInfo.al1FullLoad = true;
     } else if (this->l1TilingFlag.abL1Mode == L1TilingMode::ALL_FULL_LOAD) {
         this->l1TilingParams.nBL1Value = tilingIns_->shapeCalc.singleCo1 * tilingIns_->cubeInfo.n0;
-        this->l1TilingParams.woAL1Value = static_cast<uint64_t>(tilingIns_->shapeInfo.singleWo / tilingIns_->cubeInfo.m0 *
-                                          tilingIns_->cubeInfo.m0);
+        this->l1TilingParams.woAL1Value = static_cast<uint64_t>(tilingIns_->shapeInfo.singleWo) / static_cast<uint64_t>(tilingIns_->cubeInfo.m0) *
+                                          static_cast<uint64_t>(tilingIns_->cubeInfo.m0);
         tilingIns_->l1TilingInfo.al1FullLoad = true;
         tilingIns_->l1TilingInfo.bl1FullLoad = true;
     }
