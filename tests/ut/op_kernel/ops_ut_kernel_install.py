@@ -15,7 +15,7 @@ import os
 import shutil
 import argparse
 
-kernel_class_lists = ["activation", "conv", "foreach", "fusedop", "index", "loss", "matmul", "norm", "optim",
+kernel_class_lists = ["activation", "conv", "foreach", "vfusion", "index", "loss", "matmul", "norm", "optim",
                       "pooling", "quant", "rnn", "control"]
 
 
