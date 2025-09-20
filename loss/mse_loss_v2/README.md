@@ -93,4 +93,4 @@ $$
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_mse_loss_v2](./examples/test_aclnn_mse_loss_v2.cpp) | 通过[aclnnMseLoss](./docs/aclnnMseLoss.md)接口方式调用mse_loss_v2算子。    |
+| aclnn调用 | [test_aclnn_mse_loss_v2](./examples/test_aclnn_mse_loss_v2.cpp) | 通过[aclnnMseLoss](../mse_loss/docs/aclnnMseLoss.md)接口方式调用mse_loss_v2算子。    |

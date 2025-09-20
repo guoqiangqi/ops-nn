@@ -155,4 +155,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_apply_adam_w_v2](./examples/test_aclnn_advance_step.cpp) | 通过[aclnnApplyAdamWV2](./docs/aclnnApplyAdamWV2.md)接口方式调用ApplyAdamWV2算子。    |
+| aclnn调用 | [test_aclnn_apply_adam_w_v2](./examples/test_aclnn_apply_adam_w_v2.cpp) | 通过[aclnnApplyAdamWV2](./docs/aclnnApplyAdamWV2.md)接口方式调用ApplyAdamWV2算子。    |
