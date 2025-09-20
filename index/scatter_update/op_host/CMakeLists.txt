@@ -9,4 +9,4 @@
 
 #optiling and opapi
 message(STATUS "=== Debug: start ops.index.scatter_update.CMakeLists.txt ")
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OP_TYPE scatter_update ACLNNTYPE aclnn_exclude)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE scatter_update ACLNNTYPE aclnn_exclude)

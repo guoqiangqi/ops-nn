@@ -11,13 +11,10 @@
 function(add_optiling_modules OP_TILING_MODULE_NAME)
 
     # set variables
-    set(UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/common)
-    set(UT_CONV3DV2_TILING_INC ${CMAKE_CURRENT_SOURCE_DIR}/common/stub/op_tiling
-                               ${CMAKE_CURRENT_SOURCE_DIR}
-                               ${CMAKE_CURRENT_SOURCE_DIR}/common/include)
-    # add op tiling ut common obj
-    add_library(${OP_TILING_MODULE_NAME}_common_obj OBJECT)
-    add_dependencies(${OP_TILING_MODULE_NAME}_common_obj json)
+    set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
+    set(UT_CONV3DV2_TILING_INC ${PROJECT_SOURCE_DIR}/common/stub/op_tiling
+                               ${PROJECT_SOURCE_DIR}
+                               ${PROJECT_SOURCE_DIR}/common/include)
 
     # add op tiling ut test cases obj
     add_library(${OP_TILING_MODULE_NAME}_cases_obj OBJECT)
@@ -28,7 +25,7 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
-        ${CMAKE_CURRENT_SOURCE_DIR}/common/inc
+        ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/opensdk/opensdk/include/metadef
@@ -51,10 +48,7 @@ endfunction()
 
 function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
     # set variables
-    set(UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/common)
-
-    # add op tiling ut common obj
-    add_library(${OP_INFERSHAPE_MODULE_NAME}_common_obj OBJECT)
+    set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
 
     # add op tiling ut test cases obj
     add_library(${OP_INFERSHAPE_MODULE_NAME}_cases_obj OBJECT)
@@ -64,7 +58,7 @@ function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
-        ${CMAKE_CURRENT_SOURCE_DIR}/common/inc
+        ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/opensdk/opensdk/include/metadef
@@ -94,6 +88,7 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
 
     ## add opapi ut L2 obj
     add_library(${OP_API_MODULE_NAME}_cases_obj OBJECT)
+    add_dependencies(${OP_API_MODULE_NAME}_cases_obj json)
     target_sources(${OP_API_MODULE_NAME}_cases_obj PRIVATE
                     ${UT_PATH}/op_api/stub/opdev/platform.cpp
                     )
@@ -126,26 +121,33 @@ function(add_modules_ut_sources)
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
     message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME} ${MODULE_MODE} ${MODULE_DIR}")
 
-    if (TARGET ${MODULE_HOSTNAME}_cases_obj)
-        string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
-        if(${TILING_FOUND_INDEX} GREATER_EQUAL 0)
-            file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp)
-            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
-            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
+    file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp)
+    if(${TILING_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_TILING_SRCS)
+        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+            add_optiling_modules(${OP_TILING_MODULE_NAME})
         endif()
+        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
+    endif()
 
-        string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
-        if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0)
-            file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
-            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
-            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
+    file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
+    if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_INFERSHAPE_SRCS)
+        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+            add_infershape_modules(${OP_INFERSHAPE_MODULE_NAME})
         endif()
+        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
+    endif()
 
-        string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
-        if(${OPAPI_FOUND_INDEX} GREATER_EQUAL 0)
-            file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp)
-            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
-            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
+    if(${OPAPI_FOUND_INDEX} GREATER_EQUAL 0)
+        file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp)
+        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+            add_opapi_ut_modules(${OP_API_MODULE_NAME})
         endif()
-    endif ()
+        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
+    endif()
 endfunction()

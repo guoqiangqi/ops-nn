@@ -15,7 +15,7 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_scatter_elements_v2_tiling.h"
+#include "test_scatter_elements_v2.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"

@@ -10,6 +10,13 @@
 cmake_minimum_required(VERSION 3.16)
 
 if(UT_TEST_ALL OR OP_HOST_UT)
+    # add op tiling ut common obj
+    add_library(${OP_TILING_MODULE_NAME}_common_obj OBJECT)
+    add_dependencies(${OP_TILING_MODULE_NAME}_common_obj json)
+
+    # add op tiling ut common obj
+    add_library(${OP_INFERSHAPE_MODULE_NAME}_common_obj OBJECT)
+
     file(GLOB OP_TILING_UT_COMMON_SRC
         ${CMAKE_CURRENT_SOURCE_DIR}/kernel_run_context_faker.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/test_cube_util.cpp

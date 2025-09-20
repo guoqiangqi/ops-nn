@@ -91,10 +91,8 @@ if(ENABLE_TEST)
   # op host ut
   if(UT_TEST_ALL OR OP_HOST_UT)
     set(OP_TILING_MODULE_NAME ${PKG_NAME}_op_tiling_ut)
-    add_optiling_modules(${OP_TILING_MODULE_NAME})
 
     set(OP_INFERSHAPE_MODULE_NAME ${PKG_NAME}_op_infershape_ut)
-    add_infershape_modules(${OP_INFERSHAPE_MODULE_NAME})
   endif()
 
   # op api ut

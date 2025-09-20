@@ -25,11 +25,9 @@ if(UT_TEST_ALL OR OP_API_UT)
 
   include(${PROJECT_SOURCE_DIR}/cmake/modules/FindPython.cmake)
 
-  add_opapi_ut_modules(${OP_API_MODULE_NAME})
-
   ## add opapi so
   add_library(${OPHOST_NAME}_opapi SHARED
-          $<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>
+          $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
           )
   add_library(opapi_lib SHARED IMPORTED)
   set_target_properties(opapi_lib PROPERTIES IMPORTED_LOCATION ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi.so)
@@ -44,9 +42,8 @@ if(UT_TEST_ALL OR OP_API_UT)
   set(OP_API_UT_EXE ${PKG_NAME}_op_api_ut)
   add_executable(${OP_API_UT_EXE}
           ut_main.cpp
-          $<TARGET_OBJECTS:${OP_API_MODULE_NAME}_cases_obj>
+          $<$<TARGET_EXISTS:${OP_API_MODULE_NAME}_cases_obj>:$<TARGET_OBJECTS:${OP_API_MODULE_NAME}_cases_obj>>
           )
-  add_dependencies(${OP_API_MODULE_NAME}_cases_obj json)
   target_compile_definitions(${OP_API_UT_EXE} PRIVATE
           LOG_CPP
           )

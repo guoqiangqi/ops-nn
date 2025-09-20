@@ -22,8 +22,8 @@ if(UT_TEST_ALL OR OP_HOST_UT)
 
     add_executable(${OP_HOST_UT_EXE}
         test_op_host_main.cpp
-        $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
-        $<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
     )
 
     add_dependencies(${OP_HOST_UT_EXE} json)
@@ -46,8 +46,9 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--whole-archive
         rt2_registry_static
-        ${OP_TILING_MODULE_NAME}_static_lib
-        ${OP_INFERSHAPE_MODULE_NAME}_static_lib
+        $<$<TARGET_EXISTS:${OP_TILING_MODULE_NAME}_static_lib>:$<TARGET_OBJECTS:${OP_TILING_MODULE_NAME}_static_lib>>
+        $<$<TARGET_EXISTS:${OP_INFERSHAPE_MODULE_NAME}_static_lib>:$<TARGET_OBJECTS:${OP_INFERSHAPE_MODULE_NAME}_static_lib>>
+        c_sec
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
         metadef
