@@ -21,7 +21,7 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/ge_glu_grad_v2_proto.h"
 
-class GEGLUGRADV2 : public testing::Test { 
+class GEGLUGRADV2 : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
