@@ -83,7 +83,7 @@ static bool CheckNotNull(
 
 static bool CheckDtypeValid(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-    aclTensor* totalWeight, const aclTensor* out)
+    const aclTensor* totalWeight, const aclTensor* out)
 {
     // 检查self的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(self, GetSelfDtypeSupportList(), return false);

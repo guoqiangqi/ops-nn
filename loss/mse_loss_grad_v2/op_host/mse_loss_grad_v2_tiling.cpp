@@ -13,6 +13,7 @@
  * \brief
  */
 #include "mse_loss_grad_v2_tiling.h"
+#include "log/log.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 
@@ -37,7 +38,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     tiling.set_totalLength(totalLength);
     auto dyDataType = context->GetInputDesc(0)->GetDataType();
     uint32_t dtypeKey = 0;
-    uint32_t sizeofDataType;
+    uint32_t sizeofDataType = 0;
     uint32_t tmpBufferNum = 4;
     if (ge::DT_FLOAT == dyDataType) {
         // 4 means the size of float data type in bytes
@@ -80,7 +81,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto coreNum = ascendcPlatform.GetCoreNumAiv();
     // ub size
-    uint64_t ub_size;
+    uint64_t ub_size = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub_size);
     // tmp buffertype is fp16 or bf16 need cast fp32
     uint64_t buffersize = INPUT_BUFFER_NUM * sizeofDataType + tmpBufferNum * FP32_SIZE;
@@ -135,6 +136,10 @@ struct MseLossGradCompileInfo {
 
 static ge::graphStatus TilingParse4MseLossGrad(gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE(context, "TilingParse4MseLossGrad got context is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

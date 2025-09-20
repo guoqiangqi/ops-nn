@@ -929,10 +929,6 @@ bool CheckSocIfBatchMatMulToMul910B(const aclTensor* self, const aclTensor* mat2
     return true;
 }
 
-bool CheckIfIterBatchTemplate(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
-{
-}
-
 bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
     // now only basic api iterbatch temp not need convert to mul

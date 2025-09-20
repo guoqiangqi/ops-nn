@@ -47,7 +47,7 @@ private:
 
     const int64_t workspaceSize_ = SIZE_16 * LENGTH_1024 * LENGTH_1024;
 
-    int64_t GetNeedCoreNum(const int64_t coreNumPlatform)
+    int64_t GetNeedCoreNum(const int64_t coreNumPlatform) const
     {
         int64_t needCoreNum = Ops::Base::CeilDiv(inputShapeSize, MAX_ELEMENT_NUM_EACH_CORE);
         if (needCoreNum == 0) {

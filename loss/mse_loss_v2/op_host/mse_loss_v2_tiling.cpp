@@ -57,7 +57,7 @@ static inline uint64_t Mod(uint64_t a, uint64_t b)
     return b == 0UL ? 0UL : a % b;
 }
 
-static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
+static ge::graphStatus CheckInputDtype(const gert::TilingContext* context)
 {
     auto inputDesc = context->GetInputDesc(INPUT_DATA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -117,7 +117,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static void CoreSplit(gert::TilingContext* context, platform_ascendc::PlatformAscendC* ascendcPlatform)
+static void CoreSplit(gert::TilingContext* context, const platform_ascendc::PlatformAscendC* ascendcPlatform)
 {
     uint64_t totalLength = context->GetInputShape(INPUT_DATA_IDX)->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(
@@ -146,7 +146,7 @@ static void CoreSplit(gert::TilingContext* context, platform_ascendc::PlatformAs
     optiling::mseLossV2TilingData.set_coreNum(coreNum);
 }
 
-static void UBSplit(platform_ascendc::PlatformAscendC* ascendcPlatform)
+static void UBSplit(const platform_ascendc::PlatformAscendC* ascendcPlatform)
 {
     uint64_t UBSize = 0u;
     ascendcPlatform->GetCoreMemSize(platform_ascendc::CoreMemType::UB, UBSize);

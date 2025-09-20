@@ -39,7 +39,7 @@ class InferShapeBatchMatMul
 {
 public:
     InferShapeBatchMatMul(
-        gert::InferShapeContext* context, InferShapeBatchTensor& inferShapeTensor,
+        gert::InferShapeContext* context, const InferShapeBatchTensor& inferShapeTensor,
         size_t batch_matmul_bias_index = BATCH_MATMUL_BIAS_IDX)
         : op_name(context->GetNodeName()),
           shape_a(inferShapeTensor.input_shape_a),

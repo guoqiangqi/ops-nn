@@ -38,10 +38,10 @@ ge::graphStatus BatchMatMulV3Tiling::DoTiling()
        CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"),
        return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
-    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), reinterpret_cast<void *>(&args_));
+    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void *>(&args_));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     platform_ascendc::SocVersion socVersion =
-        reinterpret_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->socVersion;
+        static_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->socVersion;
     MMRegisterCfg registerCfg{ "BatchMatMulV3", socVersion, strategy::GetBatchMatMulV3Priorities(socVersion) };
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
