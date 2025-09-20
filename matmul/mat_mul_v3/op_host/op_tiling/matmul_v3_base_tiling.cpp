@@ -1819,23 +1819,51 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
     uint64_t innerSizeA = args_.isATrans ? args_.mValue : args_.kValue;
     uint64_t outerSizeA = args_.isATrans ? args_.kValue : args_.mValue;
     // Update cases which can used vnchw_conv. 72368 is an experiment threshold value
+    uint64_t mUpperLimit = 98048; // mValue should be no more than 98048
+    uint64_t mLowerLimit = 30848; // mValue should be bigger than 30848
     bool nd2nzAUsingVnchwConv =
         (args_.aType == ge::DT_FLOAT && outerSizeA >= VNCHW_UP_THRES && innerSizeA <= c0 && innerSizeA > 1);
-    bool supportNd2NzOnTheWayB = std::find(SUPPORT_ND2NZ_GM2L0.begin(), SUPPORT_ND2NZ_GM2L0.end(), args_.nValue) !=
-                                           SUPPORT_ND2NZ_GM2L0.end() &&
-                                 (!args_.isBTrans || std::find(SUPPORT_ND2NZ_GM2L0.begin(), SUPPORT_ND2NZ_GM2L0.end(),
-                                    args_.kValue * aDtypeSize_) != SUPPORT_ND2NZ_GM2L0.end());
+    bool supportNd2NzOnTheFly =
+        std::find(SUPPORT_ND2NZ_GM2L0.begin(), SUPPORT_ND2NZ_GM2L0.end(), args_.nValue) != SUPPORT_ND2NZ_GM2L0.end() &&
+        (!args_.isBTrans ||
+         std::find(SUPPORT_ND2NZ_GM2L0.begin(), SUPPORT_ND2NZ_GM2L0.end(), args_.kValue * aDtypeSize_) !=
+         SUPPORT_ND2NZ_GM2L0.end());
     // mValue should be 16 times more than max of k/nValue, and kValue should be no more than 256
     bool validMK = args_.mValue > 16 * std::max(args_.kValue, args_.nValue) && args_.kValue <= 256;
     uint64_t biasSize = args_.hasBias ? runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) : 0; // 默认最高精度保证BF16
     bool bl1SizeValid = (compileInfo_.l1Size / NUM_HALF - biasSize) > args_.kValue * args_.nValue * bDtypeSize_;
-    bool alignedBl1FullLoad = (supportNd2NzOnTheWayB && !args_.nd2nzB);
-    if (!validMK || (!alignedBl1FullLoad && !(nd2nzAUsingVnchwConv && bl1SizeValid))) {
-      return false;
+    bool alignedBl1FullLoad = (supportNd2NzOnTheFly && !args_.nd2nzB);
+    bool bl1FullLoadCheck = !validMK || (!alignedBl1FullLoad && !(nd2nzAUsingVnchwConv && bl1SizeValid));
+    uint64_t mTailBlock = (args_.mValue / BASIC_BLOCK_SIZE_128) % 12; // 当baseM为128时，M方向上分核数量为12的尾块数量
+    bool mTailBlockCheck = false;
+    if (mTailBlock == 0) { // 尾块数量为0时，特殊处理
+        // 当baseM为128时，M方向上分核数量为12的尾块数量加127向上取整后是否为1
+        mTailBlockCheck = ((args_.mValue + 127) / BASIC_BLOCK_SIZE_128) % 12 == 1;
+    } else if (mTailBlock == 6) { // 尾块数量为6时，特殊处理
+        // 当baseM为128时，M方向上分核数量为12的尾块数量加127向上取整后是否为7
+        mTailBlockCheck = ((args_.mValue + 127) / BASIC_BLOCK_SIZE_128) % 12 != 7;
+    } else if (mTailBlock >= 1 && mTailBlock < 6) { // 尾块数量在1-6之间
+        mTailBlockCheck = true;
     }
+    bool bL1CoreSplitFullLoadCheck =
+        ((args_.aType == ge::DT_BF16 && args_.bType == ge::DT_BF16) ||
+         (args_.aType == ge::DT_FLOAT16 && args_.bType == ge::DT_FLOAT16)) &&
+        (args_.mValue >= mLowerLimit) && (args_.mValue <= mUpperLimit) && (args_.nValue == 512) && // N is 512
+        (args_.kValue == 512) && mTailBlockCheck && !args_.isATrans && args_.isBTrans && // K is 512
+        (args_.aFormat == ge::FORMAT_ND) && (args_.bFormat == ge::FORMAT_ND);
+    if (!bl1FullLoadCheck) {
+        return DoBL1FullLoadTilingBase();
+    } else if (bL1CoreSplitFullLoadCheck) {
+        return DoBL1CoreSplitFullLoadTiling();
+    }
+    return false;
+}
+
+bool MatmulV3BaseTiling::DoBL1FullLoadTilingBase()
+{
+    uint64_t c0 = BLOCK_BYTE_SIZE / aDtypeSize_;
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BL1_FULL_LOAD;
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::BASE;
-    args_.nd2nzB = false;
     // fine tune tiling
     runInfo_.stepM = 1;
     runInfo_.baseN = std::min(args_.nValue, runInfo_.baseN);
@@ -1848,7 +1876,7 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
     runInfo_.depthB1 = runInfo_.stepN * runInfo_.stepKb;
     uint64_t dtypeSize = GetSizeByDataType(args_.aType);
     uint64_t loadSize = static_cast<uint64_t>(runInfo_.baseK) *
-        (runInfo_.depthA1 * runInfo_.baseM + runInfo_.depthB1 * runInfo_.baseN) * dtypeSize;
+                        (runInfo_.depthA1 * runInfo_.baseM + runInfo_.depthB1 * runInfo_.baseN) * dtypeSize;
     loadSize += args_.hasBias ? runInfo_.baseN * dtypeSize : 0;
     // Check L1 load size
     while (loadSize > compileInfo_.l1Size) {
@@ -1858,6 +1886,32 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
     }
     runInfo_.singleCoreM = DB_SIZE * runInfo_.baseM;
     runInfo_.singleCoreN = args_.nValue;
+    dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
+    runInfo_.dbL0c = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1;
+    runInfo_.l2Info.mTile = 1;
+    runInfo_.l2Info.nTile = 1;
+    runInfo_.l2Info.mTileBlock = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
+    runInfo_.l2Info.nTileBlock = 1;
+    runInfo_.l2Info.calOrder = 1;
+    return true;
+}
+
+bool MatmulV3BaseTiling::DoBL1CoreSplitFullLoadTiling()
+{
+    tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BL1_FULL_LOAD;
+    tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::BASE;
+    runInfo_.baseN = args_.nValue / NUM_HALF;
+    runInfo_.singleCoreN = runInfo_.baseN;
+    runInfo_.stepM = 1;
+    runInfo_.stepN = 1;
+    runInfo_.stepKb = MathUtil::CeilDivision(args_.kValue, runInfo_.baseK);
+    runInfo_.stepKa = runInfo_.stepKb;
+    runInfo_.depthA1 = DB_SIZE * runInfo_.stepKa;
+    runInfo_.depthB1 = runInfo_.stepN * runInfo_.stepKb;
+    uint64_t dtypeSize = GetSizeByDataType(args_.aType);
+    runInfo_.baseM = 128; // baseM为128
+    uint64_t mCore = 12;  // M方向分核数量为12
+    runInfo_.singleCoreM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCore), runInfo_.baseM);
     dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
     runInfo_.dbL0c = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1;
     runInfo_.l2Info.mTile = 1;

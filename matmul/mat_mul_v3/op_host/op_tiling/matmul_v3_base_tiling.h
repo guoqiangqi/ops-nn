@@ -107,6 +107,8 @@ protected:
     bool DoAL1FullLoadTiling();
     bool ShouldUseDeterministicMultiCoreSplitKwithSmallMN() const;
     bool DoBL1FullLoadTiling();
+    bool DoBL1FullLoadTilingBase();
+    bool DoBL1CoreSplitFullLoadTiling();
     bool SupportMultiSplitK() const;
     void GetMoreMultiCoreSplitKArgs();
     bool DoDeterministicMultiCoreSplitKTiling();

@@ -634,6 +634,35 @@ inline static bool IsMKNAlign512BFp32(
     return false;
 }
 
+inline static bool CheckSupportSplitCoreFullLoad(const int64_t mDim, const int64_t kDim, const int64_t nDim)
+{
+    auto isMFullLoadShape = [](int64_t dim) -> bool {
+        // baseM为128，m方向分12核时，计算m方向的尾块数量
+        int64_t mFullLoadShape = dim / 128 % 12;
+        // 尾块数量为0时，特殊处理
+        if (mFullLoadShape == 0) {
+            // baseM为128，m方向分12核时，判断m维向上取整后的尾块数量是否为1
+            return (CeilDiv(dim, static_cast<int64_t>(128)) % 12) == 1;
+        }
+        // 尾块数量为6时，特殊处理
+        if (mFullLoadShape == 6) {
+            // baseM为128，m方向分12核时，判断m维向上取整后的尾块数量是否为7
+            return (CeilDiv(dim, static_cast<int64_t>(128)) % 12) != 7;
+        }
+        // m的范围限制在30848-98048，并且尾块数量限制在1-6
+        return dim >= 30848 && dim <= 98048  && mFullLoadShape >= 1 && mFullLoadShape <= 6;
+    };
+    // n的维度为512
+    bool isNFullLoadShape = nDim == 512;
+    // k的维度为512
+    bool isKFullLoadShape = kDim == 512;
+    if (!isMFullLoadShape(mDim) || !isNFullLoadShape || !isKFullLoadShape) {
+        OP_LOGD("MNK does not support split-core fullload");
+        return false;
+    }
+    return true;
+}
+
 static bool CheckHitV3Shape(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2)
@@ -821,6 +850,14 @@ static bool CheckHitV3Shape(
         return true;
     }
 
+if ((x1->GetDataType() == DataType::DT_FLOAT16 || x1->GetDataType() == DataType::DT_BF16) &&
+        (x2->GetDataType() == DataType::DT_FLOAT16 || x2->GetDataType() == DataType::DT_BF16) && 
+        x1->GetStorageFormat() == ge::FORMAT_ND && x2->GetStorageFormat() == ge::FORMAT_ND &&
+        !transposeX1 && transposeX2 && CheckSupportSplitCoreFullLoad(mDim, kDim, nDim)) {
+        OP_LOGI("Hit mat_mul_v3 SplitCoreFullLoad channel.");
+        return true;
+    }
+    
     OP_LOGI("Current MatMul operator still does not support MatMulV3 in current soc version, remains MatMulV2.");
     return false;
 }
