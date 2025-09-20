@@ -168,7 +168,7 @@ private:
             #endif
             PipeBarrier<PIPE_V>();
             // 有beta的bf16场景，做一个x-> bf16 -> fp32的转换
-            if (hasBeta) {
+            if (hasBeta && !PT) {
                 Cast(x1Fp32Local, xLocal, RoundMode::CAST_NONE, numCol);
                 PipeBarrier<PIPE_V>();
             }
