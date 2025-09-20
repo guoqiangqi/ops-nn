@@ -45,42 +45,28 @@ def multi_scale_deformable_attn_pytorch(
         torch.Tensor: has shape (bs, num_queries, embed_dims)
     """
 
-    bs, _, num_heads, embed_dims = value.shape
-    _, num_queries, num_heads, num_levels, num_points, _ =\
-        sampling_locations.shape
-    value_list = value.split([H_ * W_ for H_, W_ in value_spatial_shapes],
-                             dim=1)
-    sampling_grids = 2 * sampling_locations - 1
-    sampling_value_list = []
-    for level, (H_, W_) in enumerate(value_spatial_shapes):
-        # bs, H_*W_, num_heads, embed_dims ->
-        # bs, H_*W_, num_heads*embed_dims ->
-        # bs, num_heads*embed_dims, H_*W_ ->
-        # bs*num_heads, embed_dims, H_, W_
-        value_l_ = value_list[level].flatten(2).transpose(1, 2).reshape(
-            bs * num_heads, embed_dims, H_, W_)
-        # bs, num_queries, num_heads, num_points, 2 ->
-        # bs, num_heads, num_queries, num_points, 2 ->
-        # bs*num_heads, num_queries, num_points, 2
-        sampling_grid_l_ = sampling_grids[:, :, :,
-                                          level].transpose(1, 2).flatten(0, 1)
-        # bs*num_heads, embed_dims, num_queries, num_points
-        sampling_value_l_ = F.grid_sample(
-            value_l_,
-            sampling_grid_l_,
-            mode='bilinear',
-            padding_mode='zeros',
-            align_corners=False)
-        sampling_value_list.append(sampling_value_l_)
-    # (bs, num_queries, num_heads, num_levels, num_points) ->
-    # (bs, num_heads, num_queries, num_levels, num_points) ->
-    # (bs, num_heads, 1, num_queries, num_levels*num_points)
-    attention_weights = attention_weights.transpose(1, 2).reshape(
-        bs * num_heads, 1, num_queries, num_levels * num_points)
-    output = (torch.stack(sampling_value_list, dim=-2).flatten(-2) *
-              attention_weights).sum(-1).view(bs, num_heads * embed_dims,
-                                              num_queries)
-    return output.transpose(1, 2).contiguous()
+    B, S, H, C = value.shape
+    _, Q, _, L, P, _ = sampling_locations.shape
+    split_sizes = [Hi * Wi for (Hi, Wi) in value_spatial_shapes]
+    v_per_level = torch.split(value, split_sizes, dim=1)
+    grids = sampling_locations.mul(2).add(-1)
+
+    sampled_per_level = []
+    for lvl, (Hi, Wi) in enumerate(value_spatial_shapes):
+        v = v_per_level[lvl]                                  # (B, Hi*Wi, H, C)
+        v = v.permute(0, 2, 3, 1).reshape(B * H, C, Hi, Wi)   # (B*H, C, Hi, Wi)
+        g = grids[:, :, :, lvl]                               # (B, Q, H, P, 2)
+        g = g.permute(0, 2, 1, 3, 4).reshape(B * H, Q, P, 2)  # (B*H, Q, P, 2)
+        sampled = F.grid_sample(
+            v, g, mode="bilinear", padding_mode="zeros", align_corners=False
+        )                                                     # (B*H, C, Q, P)
+        sampled_per_level.append(sampled)
+    sampled_all = torch.cat(sampled_per_level, dim=-1)
+    attn = attention_weights.transpose(1, 2)                  # (B, H, Q, L, P)
+    attn = attn.reshape(B * H, 1, Q, L * P)
+    out = (sampled_all * attn).sum(dim=-1)
+    out = out.reshape(B, H * C, Q).transpose(1, 2).contiguous()
+    return out
 
 if __name__ == "__main__":
     bs = int(sys.argv[1])
