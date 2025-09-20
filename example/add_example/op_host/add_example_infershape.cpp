@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -20,9 +20,9 @@ using namespace ge;
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferShape4AddExample(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeAddExample(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4AddExample");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeAddExample");
 
     // get input shapes
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
@@ -40,21 +40,9 @@ static ge::graphStatus InferShape4AddExample(gert::InferShapeContext* context)
         yShape->SetDim(i, dim);
     }
 
-    OP_LOGD(context->GetNodeName(), "End to do InferShape4AddExample");
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeAddExample");
     return GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4AddExample(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4AddExample");
-
-    // 设置输出的dtype
-    ge::DataType sizeDtype = context->GetInputDataType(IDX_0);
-    context->SetOutputDataType(IDX_0, sizeDtype);
-
-    OP_LOGD(context->GetNodeName(), "End to do InferDataType4AddExample");
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(AddExample).InferShape(InferShape4AddExample).InferDataType(InferDataType4AddExample);
+IMPL_OP_INFERSHAPE(AddExample).InferShape(InferShapeAddExample);
 } // namespace ops

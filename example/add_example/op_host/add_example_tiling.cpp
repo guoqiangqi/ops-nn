@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -12,7 +12,6 @@
  * \file add_example_tiling.cpp
  * \brief
  */
-
 
 #include "log/log.h"
 #include "util/math_util.h"
@@ -35,6 +34,9 @@ constexpr uint32_t INDEXONE = 1;
 constexpr uint32_t INDEXTWO = 2;
 constexpr uint32_t INDEXTHREE = 3;
 
+struct AddExampleCompileInfo {
+};
+
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -50,7 +52,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 }
 
 // 获取属性，shape信息
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx)
+ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
 {
     // 获取输入shape信息
     auto inputX = context->GetInputShape(0);
@@ -80,11 +82,11 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     auto wDim = inputShapeX.GetDim(INDEXTHREE);
     totalIdx = nDim * cDim * hDim * wDim;
     // dtype校验
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_INT32};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    auto dtype = inputDesc->GetDataType();
-    if (supportedDtype.count(dtype) == 0) {
+    dataType = inputDesc->GetDataType();
+    if (supportedDtype.count(dataType) == 0) {
         OP_LOGE(context, "invalid dtype");
         return ge::GRAPH_FAILED;
     }
@@ -93,17 +95,15 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
 
 ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    currentWorkspace[0] = WS_SYS_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
 // tiling 分发入口
 static ge::graphStatus AddExampleTilingFunc(gert::TilingContext* context)
 {
-
     // 1、获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
@@ -112,35 +112,46 @@ static ge::graphStatus AddExampleTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     // 2、获取shape、属性信息
     int64_t totalIdx;
+    ge::DataType dataType;
+
     OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalIdx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"),
-        return ge::GRAPH_FAILED);
+        GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
     // 3、获取WorkspaceSize信息
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
-    AddExampleTilingData* tiling = context->GetTilingData<AddExampleTilingData>();
 
     // 4、设置tiling信息
+    AddExampleTilingData* tiling = context->GetTilingData<AddExampleTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(AddExampleTilingData), 0, sizeof(AddExampleTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     tiling->totalLength = totalIdx;
     tiling->tileNum = TILE_NUM;
 
-
-
-
     context->SetBlockDim(BLOCK_DIM);
-    
-    auto tilingKey_ = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1);
-    context->SetTilingKey(tilingKey_);
+    uint64_t tilingKey = 0;
+    // 区分dtype走不同得tiling key分支.
+    if (dataType == ge::DT_FLOAT) {
+        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
+        context->SetTilingKey(tilingKey);
+    } else if (dataType == ge::DT_INT32) {
+        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1);
+        context->SetTilingKey(tilingKey);
+    } else {
+        OP_LOGE(context, "get dtype error");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
-
-
+static ge::graphStatus TilingParseForAddExample([[maybe_unused]] gert::TilingParseContext* context)
+{
     return ge::GRAPH_SUCCESS;
 }
 
 // tiling注册入口.
-IMPL_OP_OPTILING(AddExample).Tiling(AddExampleTilingFunc);
+IMPL_OP_OPTILING(AddExample).Tiling(AddExampleTilingFunc).TilingParse<AddExampleCompileInfo>(TilingParseForAddExample);
 } // namespace optiling
