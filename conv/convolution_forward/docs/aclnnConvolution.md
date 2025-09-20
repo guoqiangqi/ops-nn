@@ -2,15 +2,40 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    √     |
-| <term>Atlas 推理系列产品 </term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+<table>
+<tr>
+<th style="text-align:left">产品</th>
+<th style="text-align:center; width:100px">是否支持</th>
+</tr>
+<tr>
+<td><term>昇腾910_95 AI处理器</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas 200I/500 A2 推理产品</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas 推理系列产品 </term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas 训练系列产品</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas 200/300/500 推理产品</term></td>
+<td style="text-align:center">×</td>
+</tr>
+</table>
 
 ## 功能说明
 
@@ -25,7 +50,7 @@
     \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{input}(N_i, k)
   $$
 
-  其中，$\star$ 表示卷积计算，根据卷积输入的 dim，卷积的类型（空洞卷积、分组卷积）而定。$N$ 代表 batch size，$C$ 代表通道数，$W$ 和 $H$ 分别代表宽和高，相应输出维度的计算公式如下：
+  其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积、分组卷积）而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$W$ 和 $H$ 分别代表宽和高，相应输出维度的计算公式如下：
 
   $$
     H_{\text{out}}=[(H + 2 * padding[0] - dilation[0] * (K_h - 1) - 1 ) / stride[0]] + 1 \\
@@ -34,104 +59,225 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnConvolutionGetWorkspaceSize` 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 `aclnnConvolution` 接口执行计算。
+每个算子分为<a href="../../../docs/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnConvolutionGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnConvolution 接口执行计算。
 
 ```cpp
 aclnnStatus aclnnConvolutionGetWorkspaceSize(
-    const aclTensor *input,
-    const aclTensor *weight,
-    const aclTensor *bias,
-    const aclIntArray *stride,
-    const aclIntArray *padding,
-    const aclIntArray *dilation,
-    bool transposed,
-    const aclIntArray *outputPadding,
-    const int64_t groups,
-    aclTensor *output,
-    int8_t cubeMathType,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+    const aclTensor       *input,
+    const aclTensor       *weight,
+    const aclTensor       *bias,
+    const aclIntArray     *stride,
+    const aclIntArray     *padding,
+    const aclIntArray     *dilation,
+    bool                   transposed,
+    const aclIntArray     *outputPadding,
+    const int64_t          groups,
+    aclTensor             *output,
+    int8_t                 cubeMathType,
+    uint64_t              *workspaceSize,
+    aclOpExecutor         **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnConvolution(
-    void* workspace,
-    const uint64_t workspaceSize,
-    aclOpExecutor* executor,
-    aclrtStream stream)
+    void            *workspace,
+    const uint64_t   workspaceSize,
+    aclOpExecutor   *executor,
+    aclrtStream      stream)
 ```
 
 ## aclnnConvolutionGetWorkspaceSize
 
 - **参数说明：**
 
-  | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度（shape） | 非连续 tensor |
-  |--------|-----------|------|----------|----------|----------|---------------|----------------|
-  | input | 输入 | 公式中的 `input`，表示卷积输入。 | - 支持[非连续的 Tensor](../../../docs/context/非连续的 Tensor.md)<br>- 支持空Tensor<br>- 数据类型需要与 weight 满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)） | FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN | NCL、NCHW、NCDHW | 3维(1D)/4维(2D)/5维(3D) | √ |
-  | weight | 输入 | 公式中的 `weight`，表示卷积权重。 | - 支持[非连续的 Tensor](../../../docs/context/非连续的 Tensor.md)<br>- 支持空Tensor<br>- 数据类型需要与 input 满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)） | FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN | NCL、NCHW、NCDHW | 3维(1D)/4维(2D)/5维(3D) | √ |
-  | bias | 输入 | 公式中的 `bias`，表示卷积偏置。 | 可选输入参数，可传入 nullptr。支持[非连续的 Tensor](../../../docs/context/非连续的 Tensor.md) | FLOAT、FLOAT16、BFLOAT16 | NCL、NCHW、NCDHW、ND | 1维 | √ |
-  | stride | 输入 | 卷积扫描步长。 | - | INT32 | - | - | - |
-  | padding | 输入 | 对 input 的填充。 | - | INT32 | - | - | - |
-  | dilation | 输入 | 卷积核中元素的间隔。 | - | INT32 | - | - | - |
-  | transposed | 输入 | 是否为转置卷积。 | - | BOOL | - | - | - |
-  | outputPadding | 输入 | 转置卷积情况下，对输出所有边的填充。 | - | INT32 | - | - | - |
-  | groups | 输入 | 表示从输入通道到输出通道的块链接个数。 | - | INT64 | - | - | - |
-  | output | 输出 | 公式中的 `out`，表示卷积输出。 | - 支持[非连续的 Tensor](../../../docs/context/非连续的 Tensor.md)<br>- 数据类型需要与 input 与 weight 推导之后的数据类型保持一致<br>- 不支持空tensor | FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN | NCL、NCHW、NCDHW | 3维(1D)/4维(2D)/5维(3D) | √ |
-  | cubeMathType | 输入 | 用于判断 Cube 单元应该使用哪种计算逻辑进行运算。 | - | INT8 | - | - | - |
-  | workspaceSize | 输出 | 返回需要在 Device 侧申请的 workspace 大小。 | - | - | - | - | - |
-  | executor | 输出 | 返回 op 执行器，包含算子计算流程。 | - | - | - | - | - |
-
-  - `input`：N≥0，C≥1，其他维度≥0。
-  - `weight`：所有维度≥1，H、W 维度应在[1,255]范围内。
-  - `bias`：当 transposed=false 时为一维且数值与 weight 第一维相等；当 transposed=true 时为一维且数值与 weight.shape[1] * groups 相等。
-  - `stride`：数组长度需等于 input 的维度减2，值应该大于0。
-  - `padding`：数组长度：conv1d非转置为1或2；conv2d为2或4；conv3d为3。值应该大于等于0。
-  - `dilation`：数组长度需等于 input 的维度减2，值应该大于0。
-  - `outputPadding`：非转置卷积情况下忽略该配置。值应大于等于0，且小于 stride 或 dilation 对应维度的值。
-  - `groups`：数值必须大于0，且满足 groups*weight 的 C 维度=input 的 C 维度
-  - `output`：通道数等于 weight 第一维，其他维度≥0。
-  - `cubeMathType`：支持的枚举值：0(KEEP_DTYPE)、1(ALLOW_FP32_DOWN_PRECISION)、2(USE_FP16)、3(USE_HF32)。
+  <table>
+  <tr>
+  <th style="width:170px">参数名</th>
+  <th style="width:120px">输入/输出</th>
+  <th style="width:300px">描述</th>
+  <th style="width:420px">使用说明</th>
+  <th style="width:212px">数据类型</th>
+  <th style="width:100px">数据格式</th>
+  <th style="width:100px">维度（shape）</th>
+  <th style="width:145px">非连续 Tensor</th>
+  </tr>
+  <tr>
+  <td>input</td>
+  <td>输入</td>
+  <td>公式中的 input，表示卷积输入。</td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型需要与 weight 满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>N≥0，C≥1，其他维度≥0。</li></ul></td>
+  <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
+  <td>NCL、NCHW、NCDHW</td>
+  <td>3维/4维/5维</td>
+  <td style="text-align:center">√</td>
+  </tr>
+  <tr>
+  <td>weight</td>
+  <td>输入</td>
+  <td>公式中的 weight，表示卷积权重。</td>
+  <td><ul><li>支持空 Tensor。</li><li>数据类型需要与 input 满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>所有维度≥1。</li></ul></td>
+  <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
+  <td>NCL、NCHW、NCDHW</td>
+  <td>3维/4维/5维</td>
+  <td style="text-align:center">√</td>
+  </tr>
+  <tr>
+  <td>bias</td>
+  <td>输入</td>
+  <td>公式中的 bias，表示卷积偏置。</td>
+  <td><ul><li>可选输入参数，可传入 nullptr。</li><li>当 transposed=false 时为一维且数值与 weight 第一维相等；当 transposed=true 时为一维且数值与 weight.shape[1] * groups 相等。</li></ul></td>
+  <td>FLOAT、FLOAT16、BFLOAT16</td>
+  <td>ND</td>
+  <td>1维</td>
+  <td style="text-align:center">√</td>
+  </tr>
+  <tr>
+  <td>stride</td>
+  <td>输入</td>
+  <td>卷积扫描步长。</td>
+  <td>数组长度需等于 input 的维度减 2，值应该大于 0。</td>
+  <td>INT32</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>padding</td>
+  <td>输入</td>
+  <td>对 input 的填充。</td>
+  <td>数组长度：conv1d 非转置为 1 或 2；conv2d 为 2 或 4；conv3d 为 3。值应该大于等于 0。</td>
+  <td>INT32</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>dilation</td>
+  <td>输入</td>
+  <td>卷积核中元素的间隔。</td>
+  <td>数组长度需等于 input 的维度减 2，值应该大于 0。</td>
+  <td>INT32</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>transposed</td>
+  <td>输入</td>
+  <td>是否为转置卷积。</td>
+  <td>-</td>
+  <td>BOOL</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>outputPadding</td>
+  <td>输入</td>
+  <td>转置卷积情况下，对输出所有边的填充。</td>
+  <td>非转置卷积情况下忽略该配置。值应大于等于0，且小于 stride 或 dilation 对应维度的值。</td>
+  <td>INT32</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>groups</td>
+  <td>输入</td>
+  <td>表示从输入通道到输出通道的块链接个数。</td>
+  <td>数值必须大于 0，且满足 groups*weight 的 C 维度=input 的 C 维度。</td>
+  <td>INT64</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>output</td>
+  <td>输出</td>
+  <td>公式中的 out，表示卷积输出。</td>
+  <td><ul><li>数据类型需要与 input 与 weight 推导之后的数据类型保持一致。</li><li>支持空 Tensor。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
+  <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
+  <td>NCL、NCHW、NCDHW</td>
+  <td>3维/4维/5维</td>
+  <td style="text-align:center">√</td>
+  </tr>
+  <tr>
+  <td>cubeMathType</td>
+  <td>输入</td>
+  <td>用于判断 Cube 单元应该使用哪种计算逻辑进行运算。</td>
+  <td><ul><li> 0 (KEEP_DTYPE): 保持输入数据类型进行计算。</li></ul><ul><li> 1 (ALLOW_FP32_DOWN_PRECISION): 允许 FLOAT32 降低精度计算，提升性能。</li></ul><ul><li> 2 (USE_FP16): 使用 FLOAT16 精度进行计算。</li></ul><ul><li> 3 (USE_HF32): 使用 HF32（混合精度）进行计算。</li></ul></td>
+  <td>INT8</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>workspaceSize</td>
+  <td>输出</td>
+  <td>返回需要在 Device 侧申请的 workspace 大小。</td>
+  <td>-</td>
+  <td>-</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  <tr>
+  <td>executor</td>
+  <td>输出</td>
+  <td>返回 op 执行器，包含算子计算流程。</td>
+  <td>-</td>
+  <td>-</td>
+  <td>-</td>
+  <td>-</td>
+  <td style="text-align:center">-</td>
+  </tr>
+  </table>
 
   - Atlas A2 训练系列产品 / Atlas 800I A2 推理产品 / A200I A2 Box 异构组件、Atlas A3 训练系列产品 / Atlas A3 推理系列产品：
-    - `input`、`weight` 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
-    - `bias` 数据类型支持 FLOAT、FLOAT16、BFLOAT16，不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 `self`、`weight` 一致。
-    - conv1d、conv2d、conv3d 正向场景下 `bias` 会转成 FLOAT 参与计算。
-    - conv2d 和 conv3d transposed=true 场景，`weight` H、W 的大小应该在[1,255]范围内，其他维度应该大于等于 1。
-    - conv1d transposed=true 场景，`weight` L 的大小应该在[1,255]范围内，其他维度应该大于等于 1。
-    - conv3d 正向场景，`weight` H、W 的大小应该在[1,511]范围内。
-    - `cubeMathType` 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。
-    - `cubeMathType` 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
-    - `cubeMathType` 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
-    - `cubeMathType` 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。
+    - input、weight 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
+    - bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。
+    - conv1d、conv2d、conv3d 正向场景下 bias 会转成 FLOAT 参与计算。
+    - conv2d 和 conv3d transposed=true 场景，weight H、W 的大小应该在[1,255]范围内，其他维度应该大于等于 1。
+    - conv1d transposed=true 场景，weight L 的大小应该在[1,255]范围内，其他维度应该大于等于 1。
+    - conv3d 正向场景，weight H、W 的大小应该在[1,511]范围内。
+    - cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。
+    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
+    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
+    - cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。
 
   - Atlas 推理系列产品、Atlas 训练系列产品：
-    - `input`、`weight` 数据类型支持 FLOAT、FLOAT16。
-    - `bias` 数据类型支持 FLOAT、FLOAT16，不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
-    - `cubeMathType` 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。
-    - `cubeMathType` 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。
-    - `cubeMathType` 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
-    - `cubeMathType` 为 3(USE_HF32) 时暂不支持。
+    - input、weight 数据类型支持 FLOAT、FLOAT16。
+    - bias 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
+    - cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。
+    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。
+    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
+    - cubeMathType 为 3(USE_HF32) 时暂不支持。
 
   - 昇腾 910_95 AI 处理器：
-    - `input`、`weight` 数据类型支持 FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。
-    - transposed=true 时：`input` 数据类型额外支持 FLOAT8_E4M3FN，支持 N 维度大于等于0，其他各个维度的大小应该大于等于1。
-    - transposed=false 时：当 `input` 数据类型为 HIFLOAT8 时，`weight` 的数据类型必须与 `input` 一致。支持 N 维度大于等于0，支持 D、H、W 维度大于等于0（等于0的场景仅在 `output` 推导的 D、H、W 维度也等于0时支持），支持 C 维度大于等于0（等于0的场景仅在 `output` 推导的 N、C、D、H、W 其中某一维度等于0时支持）。
-    - `bias` 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
-    - transposed=true 时：当 `input` 和 `weight` 数据类型是 HIFLOAT8 和 FLOAT8_E4M3FN 时，不支持带 `bias`。
-    - transposed=false 时：当 `input` 和 `weight` 数据类型是 HIFLOAT8 时，`bias` 数据类型会转成 FLOAT 参与计算。
-    - `cubeMathType` 为 0(KEEP_DTYPE) 时无限制。
-    - `cubeMathType` 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
-    - `cubeMathType` 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
-    - `cubeMathType` 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。
+    - input、weight 数据类型支持 FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。
+    - transposed=true 时：input 数据类型额外支持 FLOAT8_E4M3FN，支持 N 维度大于等于0，其他各个维度的大小应该大于等于1。
+    - transposed=false 时：当 input 数据类型为 HIFLOAT8 时，weight 的数据类型必须与 input 一致。支持 N 维度大于等于0，支持 D、H、W 维度大于等于0（等于0的场景仅在 output 推导的 D、H、W 维度也等于0时支持），支持 C 维度大于等于0（等于0的场景仅在 output 推导的 N、C、D、H、W 其中某一维度等于0时支持）。
+    - bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
+    - transposed=true 时：当 input 和 weight 数据类型是 HIFLOAT8 和 FLOAT8_E4M3FN 时，不支持带 bias。
+    - transposed=false 时：当 input 和 weight 数据类型是 HIFLOAT8 时，bias 数据类型会转成 FLOAT 参与计算。
+    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
+    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
+    - cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。
 
   - Atlas 200I/500 A2 推理产品：
-    - `input`、`weight` 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
-    - `bias` 数据类型支持 FLOAT、FLOAT16、BFLOAT16，不支持 HIFLOAT8、FLOAT8_E4M3FN。
-    - `bias` 在 conv1d、conv2d、conv3d 正向场景下会转成 FLOAT 参与计算。
+    - input、weight 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
+    - bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
+    - bias 在 conv1d、conv2d、conv3d 正向场景下会转成 FLOAT 参与计算。
+    - cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。
+    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
+    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
+    - cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见<a href="../../../docs/context/aclnn返回码.md">aclnn返回码</a>。
+
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table>
   <tr>
@@ -151,10 +297,10 @@ aclnnStatus aclnnConvolution(
   </tr>
   <tr><td align="left">stride、padding、dilation、outputPadding输入shape不对。</td></tr>
   <tr><td align="left">input和output数据类型不一致；transposed=false时，支持input和output数据类型不一致，不会触发该类型报错。</td></tr>
-  <tr><td align="left">groups为0情况下不满足要求；或者大于0的情况下，weight和input通道数不满足要求。</td></tr>
+  <tr><td align="left">groups 输入不对的情况。</td></tr>
   <tr><td align="left">output的shape不满足infershape结果。</td></tr>
   <tr><td align="left">outputPadding值不满足要求。</td></tr>
-  <tr><td align="left">input、weight、bias、output传入的空tensor中部分维度为零的不满足要求。</td></tr>
+  <tr><td align="left">input、weight、bias、output传入的空 Tensor中部分维度为零的不满足要求。</td></tr>
   <tr><td align="left">input空间尺度在padding操作后小于weight(经过dilation扩张（如存在dilation>1的情况）)的空间尺度（非transpose模式下）。</td></tr>
   <tr><td align="left">transpose模式下bias的shape不为1。</td></tr>
   <tr><td align="left">stride、dilation小于0情况下不满足要求。</td></tr>
@@ -175,29 +321,50 @@ aclnnStatus aclnnConvolution(
 
 - **参数说明：**
 
-  | 参数名 | 输入/输出 | 描述 |
-  |--------|-----------|------|
-  | workspace | 输入 | 在 Device 侧申请的 workspace 内存地址。 |
-  | workspaceSize | 输入 | 在 Device 侧申请的 workspace 大小，由第一段接口 aclnnConvolutionGetWorkspaceSize 获取。 |
-  | executor | 输入 | op 执行器，包含了算子计算流程。 |
-  | stream | 输入 | 指定执行任务的 Stream。 |
+  <table>
+  <tr>
+  <th style="width:120px">参数名</th>
+  <th style="width:80px">输入/输出</th>
+  <th>描述</th>
+  </tr>
+  <tr>
+  <td>workspace</td>
+  <td>输入</td>
+  <td>在 Device 侧申请的 workspace 内存地址。</td>
+  </tr>
+  <tr>
+  <td>workspaceSize</td>
+  <td>输入</td>
+  <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnConvolutionGetWorkspaceSize 获取。</td>
+  </tr>
+  <tr>
+  <td>executor</td>
+  <td>输入</td>
+  <td>op 执行器，包含了算子计算流程。</td>
+  </tr>
+  <tr>
+  <td>stream</td>
+  <td>输入</td>
+  <td>指定执行任务的 Stream。</td>
+  </tr>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见<a href="../../../docs/context/aclnn返回码.md">aclnn返回码</a>。
 
 ## 约束说明
 
 - <term>Atlas 推理系列产品</term>：当前仅支持1D和2D卷积，暂不支持3D卷积。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
 - <term>Atlas 训练系列产品</term>：支持1D和2D卷积，3D卷积仅支持transposed为false且输入数据类型为FLOAT16场景。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
-- <term>昇腾910_95 AI处理器</term>：transposed为true的场景，支持1D、2D和3D卷积，支持空tensor。
+- <term>昇腾910_95 AI处理器</term>：transposed为true的场景，支持1D、2D和3D卷积，支持空 Tensor。
 - <term>Atlas 200I/500 A2 推理产品</term>：当前仅支持2D卷积，暂不支持1D、3D卷积。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
 - 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考<a href="../../../docs/context/编译与运行样例.md">编译与运行样例</a>。
 ```Cpp
 #include <iostream>
 #include <memory>

@@ -2,15 +2,40 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>昇腾 910_95 AI 处理器</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+<table>
+<tr>
+<th style="text-align:left">产品</th>
+<th style="text-align:center; width:100px">是否支持</th>
+</tr>
+<tr>
+<td><term>昇腾 910_95 AI 处理器</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
+<td><term>Atlas 200I/500 A2 推理产品</term></td>
+<td style="text-align:center">×</td>
+</tr>
+<tr>
+<td><term>Atlas 推理系列产品 </term></td>
+<td style="text-align:center">×</td>
+</tr>
+<tr>
+<td><term>Atlas 训练系列产品</term></td>
+<td style="text-align:center">×</td>
+</tr>
+<tr>
+<td><term>Atlas 200/300/500 推理产品</term></td>
+<td style="text-align:center">×</td>
+</tr>
+</table>
 
 ## 功能说明
 
@@ -32,7 +57,7 @@
     \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)
   $$
 
-  其中，$\star$ 表示互相关的计算，支持空洞卷积、分组卷积。$N$ 代表 `batch size`，$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高和宽，相应输出维度的计算公式如下：
+  其中，$\star$ 表示卷积计算，支持空洞卷积、分组卷积。$N$ 代表 `batch size`，$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高和宽，相应输出维度的计算公式如下：
 
   $$
     D_{\text{out}} = (D + \text{pad\_head} + \text{pad\_tail} - (\text{dilation\_d} \times (K_d - 1) + 1)) / \text{stride\_d} + 1 \\
@@ -42,23 +67,120 @@
 
 ## 参数说明
 
-| 参数名 | 输入 / 输出 / 属性 | 描述 | 数据类型 | 数据格式 |
-|-----|----------|-----------|------------------------|------|
-| x | 输入 | 公式中的输入张量 `x`。 | `FLOAT16`、`FLOAT`、`BFLOAT16`、`INT8`、`HIFLOAT8` | `NCDHW`、`NDHWC`、`NDC1HWC0` |
-| filter | 输入 | 公式中的卷积权重张量 `filter`。 | `FLOAT16`、`FLOAT`、`BFLOAT16`、`INT8`、`HIFLOAT8` | `NCDHW`、`DHWCN`、`FRACTAL_Z_3D` |
-| bias | 可选输入 | 卷积偏置张量 `bias`。 | `FLOAT16`、`FLOAT`、`BFLOAT16` | `ND` |
-| scale | 可选输入 | 缩放因子张量 `scale`。 | `FLOAT` | `ND` |
-| offset | 可选输入 | 偏移张量 `offset`（未使用）。 | `FLOAT` | `ND` |
-| offset_w | 可选输入 | 量化偏移张量 `offset_w`（未使用）。 | `INT8` | - |
-| y | 输出 | 公式中的输出张量 `y`。 | `FLOAT16`、`FLOAT`、`BFLOAT16`、`HIFLOAT8` | `NCDHW`、`NDHWC`、`NDC1HWC0` |
-| strides | 属性 | 卷积扫描步长，`stride_d` ∈ [1,1000000]，`stride_h`, `stride_w` ∈ [1,63]。 | `INT32` | - |
-| pads | 可选属性 | 对输入的填充，`pad_h`, `pad_w` ∈ [0,255]，`paddingD` ∈ [0,1000000]。 | `INT32` | - |
-| dilations | 可选属性 | 卷积核中元素的间隔，`dilation_h`, `dilation_w` ∈ [1,255]，`dilation_d` ∈ [1,1000000]。 | `INT32` | - |
-| groups | 可选属性 | 从输入通道到输出通道的块链接个数，必须满足 `groups` × `filter` 的 `in_channels` 维度 = `x` 的 `in_channels` 维度。支持范围 [1, 65535]。 | `INT32` | - |
-| data_format | 可选属性 | 输入数据格式，支持 `"NCDHW"`、`"NDHWC"`、`"NDC1HWC0"`。 | `STRING` | - |
-| offset_x | 可选属性 | 量化算法中的偏移 `offset_x`（未使用）。 | `INT32` | - |
-| pad_mode | 可选属性 | 填充模式，支持 `"SPECIFIC"`、`"SAME"`、`"VALID"`。 | `STRING` | - |
-| enable_hf32 | 可选属性 | 是否启用 `HF32` 计算，支持 `true`、`false`。 | `BOOL` | - |
+<table>
+<tr>
+<th style="width:100px">参数名</th>
+<th style="width:180px">输入 / 输出 / 属性</th>
+<th style="width:420px">描述</th>
+<th style="width:420px">数据类型</th>
+<th style="width:200px">数据格式</th>
+</tr>
+<tr>
+<td>x</td>
+<td>输入</td>
+<td>公式中的输入张量 x。</td>
+<td>FLOAT16、FLOAT、BFLOAT16、INT8、HIFLOAT8</td>
+<td>NCDHW、NDHWC、NDC1HWC0</td>
+</tr>
+<tr>
+<td>filter</td>
+<td>输入</td>
+<td>公式中的卷积权重张量 filter。</td>
+<td>FLOAT16、FLOAT、BFLOAT16、INT8、HIFLOAT8</td>
+<td>NCDHW、DHWCN、FRACTAL_Z_3D</td>
+</tr>
+<tr>
+<td>bias</td>
+<td>可选输入</td>
+<td>卷积偏置张量 bias。</td>
+<td>FLOAT16、FLOAT、BFLOAT16</td>
+<td>ND</td>
+</tr>
+<tr>
+<td>scale</td>
+<td>可选输入</td>
+<td>缩放因子张量 scale。</td>
+<td>FLOAT</td>
+<td>ND</td>
+</tr>
+<tr>
+<td>offset</td>
+<td>可选输入</td>
+<td>偏移张量 offset（未使用）。</td>
+<td>FLOAT</td>
+<td>ND</td>
+</tr>
+<tr>
+<td>offset_w</td>
+<td>可选输入</td>
+<td>量化偏移张量 offset_w（未使用）。</td>
+<td>INT8</td>
+<td>-</td>
+</tr>
+<tr>
+<td>y</td>
+<td>输出</td>
+<td>公式中的输出张量 y。</td>
+<td>FLOAT16、FLOAT、BFLOAT16、HIFLOAT8</td>
+<td>NCDHW、NDHWC、NDC1HWC0</td>
+</tr>
+<tr>
+<td>strides</td>
+<td>属性</td>
+<td>卷积扫描步长，stride_d ∈ [1,1000000]，stride_h, stride_w ∈ [1,63]。</td>
+<td>INT32</td>
+<td>-</td>
+</tr>
+<tr>
+<td>pads</td>
+<td>可选属性</td>
+<td>对输入的填充，pad_h, pad_w ∈ [0,255]，paddingD ∈ [0,1000000]。</td>
+<td>INT32</td>
+<td>-</td>
+</tr>
+<tr>
+<td>dilations</td>
+<td>可选属性</td>
+<td>卷积核中元素的间隔，dilation_h, dilation_w ∈ [1,255]，dilation_d ∈ [1,1000000]。</td>
+<td>INT32</td>
+<td>-</td>
+</tr>
+<tr>
+<td>groups</td>
+<td>可选属性</td>
+<td>从输入通道到输出通道的块链接个数，必须满足 groups × filter 的 in_channels 维度 = x 的 in_channels 维度。支持范围 [1, 65535]。</td>
+<td>INT32</td>
+<td>-</td>
+</tr>
+<tr>
+<td>data_format</td>
+<td>可选属性</td>
+<td>输入数据格式，支持 "NCDHW"、"NDHWC"、"NDC1HWC0"。</td>
+<td>STRING</td>
+<td>-</td>
+</tr>
+<tr>
+<td>offset_x</td>
+<td>可选属性</td>
+<td>量化算法中的偏移 offset_x（未使用）。</td>
+<td>INT32</td>
+<td>-</td>
+</tr>
+<tr>
+<td>pad_mode</td>
+<td>可选属性</td>
+<td>填充模式，支持 "SPECIFIC"、"SAME"、"VALID"。</td>
+<td>STRING</td>
+<td>-</td>
+</tr>
+<tr>
+<td>enable_hf32</td>
+<td>可选属性</td>
+<td>是否启用 HF32 计算，支持 true、false。</td>
+<td>BOOL</td>
+<td>-</td>
+</tr>
+</table>
 
 - Atlas A2 训练系列产品 / Atlas 800I A2 推理产品 / A200I A2 Box 异构组件、Atlas A3 训练系列产品 / Atlas A3 推理系列产品：
   - 不支持 `HIFLOAT8` 数据类型。
@@ -77,13 +199,59 @@
   - `filter` 的 `H`、`W` 维度范围：[1,511]。
   - 不支持空 `tensor`。
 
-| 张量    | `x`        | `filter`   | `bias`     | `scale`   | `offset`  | `y`       |
-| :-----: | :--------: | :--------: | :--------: | :-------: | :-------: | :-------: |
-| 数据类型 | `FLOAT16`  | `FLOAT16`  | `FLOAT16`  | `FLOAT`   | `FLOAT`   | `FLOAT16`  |
-|         | `BFLOAT16` | `BFLOAT16` | `FLOAT`    | `FLOAT`   | `FLOAT`   | `BFLOAT16` |
-|         | `FLOAT`    | `FLOAT`    | `FLOAT`    | `FLOAT`   | `FLOAT`   | `FLOAT`    |
-|         | `INT8`     | `INT8`     | `FLOAT`    | `FLOAT`   | `FLOAT`   | `BFLOAT16` |
-| 数据格式 | `NCDHW`、`NDC1HWC0` | `NCDHW`、`FRACTAL_Z_3D` | `ND`       | `ND`      | `ND`      | `NCDHW`、`NDC1HWC0` |
+  <table>
+  <tr>
+  <th style="text-align:center; width:80px">张量</th>
+  <th style="text-align:center; width:120px">x</th>
+  <th style="text-align:center; width:120px">filter</th>
+  <th style="text-align:center; width:100px">bias</th>
+  <th style="text-align:center; width:80px">scale</th>
+  <th style="text-align:center; width:80px">offset</th>
+  <th style="text-align:center; width:120px">y</th>
+  </tr>
+  <tr>
+  <td rowspan="4" style="text-align:center">数据类型</td>
+  <td style="text-align:center">FLOAT16</td>
+  <td style="text-align:center">FLOAT16</td>
+  <td style="text-align:center">FLOAT16</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT16</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">BFLOAT16</td>
+  <td style="text-align:center">BFLOAT16</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">BFLOAT16</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">INT8</td>
+  <td style="text-align:center">INT8</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">BFLOAT16</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">数据格式</td>
+  <td style="text-align:center">NCDHW、NDC1HWC0</td>
+  <td style="text-align:center">NCDHW、FRACTAL_Z_3D</td>
+  <td style="text-align:center">ND</td>
+  <td style="text-align:center">ND</td>
+  <td style="text-align:center">ND</td>
+  <td style="text-align:center">NCDHW、NDC1HWC0</td>
+  </tr>
+  </table>
 
 - 昇腾 910_95 AI 处理器：
   - 当 `x` 数据类型为 `HIFLOAT8` 时，`filter` 的数据类型必须与 `x` 一致。
@@ -93,14 +261,53 @@
   - 不支持 `scale` 参数。
 
 
-| 张量    | `x`        | `filter`   | `bias`     | `y`       |
-| :-----: | :--------: | :--------: | :--------: | :-------: |
-| 数据类型 | `FLOAT16`  | `FLOAT16`  | `FLOAT16`  | `FLOAT16`  |
-|         | `BFLOAT16` | `BFLOAT16` | `BFLOAT16` | `BFLOAT16` |
-|         | `FLOAT`    | `FLOAT`    | `FLOAT`    | `FLOAT`    |
-|         | `HIFLOAT8` | `HIFLOAT8` | `FLOAT`    | `HIFLOAT8` |
-| 数据格式 | `NCDHW`、`NDC1HWC0` | `NCDHW`、`FRACTAL_Z_3D` | `ND`       | `NCDHW`、`NDC1HWC0` |
-|         | `NDHWC`               | `DHWCN`                 | `ND`       | `NDHWC`               |
+  <table>
+  <tr>
+  <th style="text-align:center; width:80px">张量</th>
+  <th style="text-align:center; width:150px">x</th>
+  <th style="text-align:center; width:150px">filter</th>
+  <th style="text-align:center; width:100px">bias</th>
+  <th style="text-align:center; width:150px">y</th>
+  </tr>
+  <tr>
+  <td rowspan="4" style="text-align:center">数据类型</td>
+  <td style="text-align:center">FLOAT16</td>
+  <td style="text-align:center">FLOAT16</td>
+  <td style="text-align:center">FLOAT16</td>
+  <td style="text-align:center">FLOAT16</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">BFLOAT16</td>
+  <td style="text-align:center">BFLOAT16</td>
+  <td style="text-align:center">BFLOAT16</td>
+  <td style="text-align:center">BFLOAT16</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">FLOAT</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">HIFLOAT8</td>
+  <td style="text-align:center">HIFLOAT8</td>
+  <td style="text-align:center">FLOAT</td>
+  <td style="text-align:center">HIFLOAT8</td>
+  </tr>
+  <tr>
+  <td rowspan="2" style="text-align:center">数据格式</td>
+  <td style="text-align:center">NCDHW、NDC1HWC0</td>
+  <td style="text-align:center">NCDHW、FRACTAL_Z_3D</td>
+  <td style="text-align:center">ND</td>
+  <td style="text-align:center">NCDHW、NDC1HWC0</td>
+  </tr>
+  <tr>
+  <td style="text-align:center">NDHWC</td>
+  <td style="text-align:center">DHWCN</td>
+  <td style="text-align:center">ND</td>
+  <td style="text-align:center">NDHWC</td>
+  </tr>
+  </table>
 
 - 当 `groups` 为 1, `dilation` 全为 1，`padding` 全为 0，`filter` 没有为 1 的维度， `x` 的 `D` * `H` * `W` 小于 65536，`bias` 为 `FLOAT32` 时，会进入 `Pointwise` 分支，可以使用 `NCDHW` 格式。
 
@@ -117,4 +324,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn 调用 | [test_aclnn_conv3d_v2](./examples/test_aclnn_conv3d_v2.cpp) | 通过 [aclnnConvolution](../convolution_forward/docs/aclnnConvolution.md) 接口方式调用 Conv3DV2 算子。 |
+| aclnn调用 | [test_aclnn_conv3d_v2](./examples/test_aclnn_conv3d_v2.cpp) | 通过通过 [aclnnConvolution](../convolution_forward/docs/aclnnConvolution.md) 接口方式调用 Conv3DV2 算子。    |

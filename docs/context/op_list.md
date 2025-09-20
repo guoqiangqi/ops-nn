@@ -10,7 +10,7 @@
 
 |  算子分类 |  算子目录   |    算子IR    |   算子执行位置   |     说明     |
 | -------- |--------------|----------|-------|-----------------|
-| conv   | [conv3d_v2](../../conv/conv3d_v2/README.md)  | [Conv3DV2](../../conv/conv3d_v2/op_graph/conv3d_v2_proto.h)   | AI Core  | 简单说明各个算子的描述  |
+| conv   | [conv3d_v2](../../conv/conv3d_v2/README.md)  | [Conv3DV2](../../conv/conv3d_v2/op_graph/conv3d_v2_proto.h)   | AI Core  | 实现 3D 卷积功能  |
 | control   |      |     |           |            |
 | foreach   |      |     |           |            |
 | fusedop   |      |     |           |            |
@@ -22,5 +22,3 @@
 | pooling   |      |     |           |            |
 | quant   |      |     |           |            |
 | rnn   |      |     |           |            |
-
-
