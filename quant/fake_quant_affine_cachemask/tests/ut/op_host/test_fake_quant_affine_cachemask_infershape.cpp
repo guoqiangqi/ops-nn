@@ -21,7 +21,7 @@
 #include "graph/operator_factory_impl.h"
 #include "ut_op_common.h"
 #include "graph/utils/op_desc_utils.h"
-#include "../../../graph_plugin/fake_quant_affine_cachemask_proto.h"
+#include "../../../op_graph/fake_quant_affine_cachemask_proto.h"
 
 class FakeQuantAffineCachemaskTest : public testing::Test
 {

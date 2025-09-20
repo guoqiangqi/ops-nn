@@ -10,7 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include "../../../graph_plugin/adaptive_avg_pool3d_proto.h"
+#include "../../../op_graph/adaptive_avg_pool3d_proto.h"
 #include "infershape_test_util.h"
 #include "graph/operator_factory_impl.h"
 #include "ut_op_common.h"
