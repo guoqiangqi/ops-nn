@@ -237,5 +237,10 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(CrossV2).Tiling(TilingFuncForCrossV2);
+ge::graphStatus TilingPrepareForCrossV2(gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(CrossV2).Tiling(TilingFuncForCrossV2).TilingParse<CrossV2CompileInfo>(TilingPrepareForCrossV2);
 } // namespace optiling
