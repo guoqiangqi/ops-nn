@@ -21,25 +21,20 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "op_api/level2_base.h"
 
 using namespace op;
 
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 
-static inline bool CheckSocVersionIsSupportBf16(void)
-{
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
-}
-
 static bool CheckNotNull(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const char* approximate)
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const std::string &approximate)
 {
     OP_CHECK_NULL(gradOutput, return false);
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(gradInput, return false);
-    if (!approximate) {
+    if (approximate.empty()) {
         return false;
     }
     return true;
@@ -64,25 +59,8 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
 
 static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
-    // 检查self和gradOutput能否做数据类型推导
-    op::DataType promoteType = op::PromoteType(gradOutput->GetDataType(), self->GetDataType());
-    if (promoteType == DataType::DT_UNDEFINED) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "GradOutput dtype %s and Self dtype %s can not be promoted.",
-            op::ToString(gradOutput->GetDataType()).GetString(), op::ToString(self->GetDataType()).GetString());
-        return false;
-    }
-
-    if (!CheckSocVersionIsSupportBf16() && (promoteType == op::DataType::DT_BF16)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dtype of gelu is not support bfloat16 in current socversion.");
-        return false;
-    }
-
-    // 检查promoteType的数据类型是否在支持列表内
-    if (!CheckType(promoteType, DTYPE_SUPPORT_LIST)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "promoteType dtype %s should be in dtype support list %s.",
-            op::ToString(promoteType).GetString(), op::ToString(DTYPE_SUPPORT_LIST).GetString());
+    op::DataType promoteType;
+    if (!CheckPromoteTypeGeluBackward(gradOutput, self, promoteType, DTYPE_SUPPORT_LIST)){
         return false;
     }
 
@@ -96,7 +74,9 @@ static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self,
     return true;
 }
 
-static bool CheckAttrValue(const char* approximate)
+namespace
+{
+static bool CheckAttrValue(const std::string &approximate)
 {
     std::string approximate_mode(approximate);
     if (approximate_mode != "tanh" && approximate_mode != "none") {
@@ -107,9 +87,10 @@ static bool CheckAttrValue(const char* approximate)
     }
     return true;
 }
+}
 
 static aclnnStatus CheckParams(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const char* approximate)
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const std::string &approximate)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, gradInput, approximate), ACLNN_ERR_PARAM_NULLPTR);
@@ -151,7 +132,7 @@ static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape b
 }
 
 aclnnStatus aclnnGeluBackwardV2GetWorkspaceSize(
-    const aclTensor* gradOutput, const aclTensor* self, char* approximate, aclTensor* gradInput,
+    const aclTensor* gradOutput, const aclTensor* self, std::string &approximate, aclTensor* gradInput,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGeluBackwardV2, DFX_IN(gradOutput, self, approximate), DFX_OUT(gradInput));
@@ -216,9 +197,9 @@ aclnnStatus aclnnGeluBackwardV2GetWorkspaceSize(
 }
 
 aclnnStatus aclnnGeluBackwardV2(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+    void* workspace, uint64_t workspace_size, aclOpExecutor* executor, const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnGeluBackwardV2);
     // 固定写法，调用框架能力，完成计算
-    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+    return CommonOpExecutorRun(workspace, workspace_size, executor, stream);
 }

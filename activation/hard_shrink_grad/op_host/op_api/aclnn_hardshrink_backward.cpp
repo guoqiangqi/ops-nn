@@ -53,7 +53,7 @@ inline static bool CheckNotNull(
 }
 
 inline static bool CheckDtypeValid(
-    const aclTensor* gradOutput, const aclTensor* self, const aclScalar* lambd, const aclTensor* gradInput)
+    const aclTensor* gradOutput, const aclTensor* self, const aclScalar* /* lambd */, const aclTensor* gradInput)
 {
     auto dtypeSupportList = GetDtypeSupportList();
     // 检查gradOutput的数据类型是否在HardShrinkBackward算子的支持列表内

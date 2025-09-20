@@ -389,7 +389,7 @@ static ge::graphStatus GetTillingParam(const gert::TilingContext* context, Tilin
     int64_t ny = n * y;
     OP_CHECK_IF((x == 0 || ny == 0), OP_LOGE(context, "Get input tensor is empty."), return ge::GRAPH_FAILED);
 
-    auto compileInfo = reinterpret_cast<const GeGluV2CompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GeGluV2CompileInfo>();
     tilingParam.x = x;
     tilingParam.ny = ny;
     tilingParam.coreNum = compileInfo->totalCoreNum;

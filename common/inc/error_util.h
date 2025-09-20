@@ -21,7 +21,6 @@
 #ifndef COMMON_INC_ERROR_UTIL_H_
 #define COMMON_INC_ERROR_UTIL_H_
 
-#include "log/error_code.h"
 #include "log/log.h"
 #include "graph/operator.h"
 
@@ -47,7 +46,6 @@
         }                                     \
     } while (0)
 
-// TODO: 后面的定义在整改完毕后全部删除
 #define OPS_LOG_D(OPS_DESC, fmt, ...) dlog_debug(0, "[%s]" fmt, __func__, ##__VA_ARGS__)
 #define OPS_LOG_I(OPS_DESC, fmt, ...) dlog_info(0, "[%s]" fmt, __func__, ##__VA_ARGS__)
 #define OPS_LOG_W(OPS_DESC, fmt, ...) dlog_warn(0, "[%s]" fmt, __func__, ##__VA_ARGS__)

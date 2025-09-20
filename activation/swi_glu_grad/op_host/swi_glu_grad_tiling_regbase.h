@@ -16,10 +16,12 @@
 
 #include <string>
 #include "tiling/tiling_api.h"
-#include "op_tiling/tiling_base.h"
-#include "../../swi_glu/op_host/swi_glu_tiling.h"
+#include "tiling_base/tiling_base.h"
+#include "tiling_base/tiling_templates_registry.h"
+#include "../op_kernel/arch35/swi_glu_grad_regbase_tiling.h"
 
 namespace optiling {
+using Ops::NN::Optiling::TilingBaseClass;
 
 class GluBaseTiling4RegBase : public TilingBaseClass {
 public:
@@ -65,10 +67,10 @@ private:
     ge::DataType dataType_ {ge::DT_FLOAT};
     uint64_t dataSize_ {0};
 
-    bool CalcShapeTo2D(const gert::Shape& inShape, const int64_t splitDim);
+    bool CalcShapeTo2D(const gert::Shape& inShape, const int64_t dim);
     bool CheckShapeValid(const gert::Shape& gradYShape, const gert::Shape& xShape, const int64_t dim);
     void AutoTiling();
-    std::set<int64_t> FindUniqueCut();
+    std::set<int64_t> FindUniqueCut() const;
     uint64_t ComputeTiling(const std::vector<uint32_t>& args) const;
     void SetTilingData();
 };

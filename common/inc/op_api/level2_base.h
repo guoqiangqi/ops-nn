@@ -1,18 +1,22 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
- * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
- * Please refer to the Licence for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
- * LICENSE in the root of the software repository for the full text of the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef LEVEL2_BASE_H_
 #define LEVEL2_BASE_H_
 
+#include <algorithm>
 #include "op_api/op_api_def.h"
 #include "aclnn/aclnn_base.h"
+#include "opdev/platform.h"
+#include "opdev/common_types.h"
+#include "opdev/fast_vector.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -124,7 +128,7 @@ static bool CheckShapeNotlimitDim1In1Out(const aclTensor* self)
 }
 
 // 检查1个输入和1个输出的数据类型是否在算子的支持列表内
-static bool CheckDtypeValid1In1Out(
+static inline bool CheckDtypeValid1In1Out(
     const aclTensor* self, const aclTensor* out, const std::initializer_list<op::DataType>& dtypeSupportList,
     const std::initializer_list<op::DataType>& dtypeOutList)
 {
@@ -136,7 +140,7 @@ static bool CheckDtypeValid1In1Out(
 }
 
 // 检查1个输入和1个输出的数据类型是否在算子的支持列表内
-static bool CheckDtypeValid1In1OutScalar(
+static inline bool CheckDtypeValid1In1OutScalar(
     const aclTensor* self, const aclScalar* attrScalar, const aclTensor* out,
     const std::initializer_list<op::DataType>& dtypeSupportList,
     const std::initializer_list<op::DataType>& attrScalarSupportList,
@@ -156,7 +160,7 @@ static bool CheckDtypeValid1In1OutScalar(
 }
 
 // 检查1个输入和1个输出的数据类型是否在算子的支持列表内
-static bool CheckDtypeValid1In1OutTensor(
+static inline bool CheckDtypeValid1In1OutTensor(
     const aclTensor* self, const aclTensor* attrTensor, const aclTensor* out,
     const std::initializer_list<op::DataType>& dtypeSupportList,
     const std::initializer_list<op::DataType>& attrTensorSupportList,
@@ -175,8 +179,8 @@ static bool CheckDtypeValid1In1OutTensor(
     return true;
 }
 
-static bool CheckDtypeValid1In1OutMatch(
-    const aclTensor* self, aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
+static inline bool CheckDtypeValid1In1OutMatch(
+    const aclTensor* self, aclTensor* valueOut,const aclTensor* inverseOut, const aclTensor* countsOut,
     const std::initializer_list<op::DataType>& dtypeSupportList)
 {
     // 检查self的数据类型是否在UniqueConsecutive算子的支持列表内
@@ -246,7 +250,7 @@ static const std::initializer_list<op::DataType> GetDtypeSupportListV3(
     }
 }
 
-static aclnnStatus CheckArrayDataAvgPoolBackWard(
+static inline aclnnStatus CheckArrayDataAvgPoolBackWard(
     const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding)
 {
     for (uint64_t i = 0; i < kernelSize->Size(); i++) {
@@ -321,7 +325,7 @@ static bool CheckPaddingValidAvgPool2D(const aclIntArray* kernelSize, const aclI
     return true;
 }
 
-static bool CheckDtypeValid1Out1In(const aclTensor* gradOut, const aclTensor* gradInput)
+static inline bool CheckDtypeValid1Out1In(const aclTensor* gradOut, const aclTensor* gradInput)
 {
     // 检查gradOut的数据类型是否在ResizeNearestNeighborV2Grad算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, DTYPE_SUPPORT_LISTS, return false);
@@ -344,6 +348,34 @@ static bool CheckUpsampleShape(const aclTensor* gradOut, const aclIntArray* outp
         inputSizeNum == UPSAMPLE_DIM_LIMIT,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is expected input_size equals to 5, but got size %zu", inputSizeNum),
         return false);
+    return true;
+}
+
+static inline bool CheckPromoteTypeGeluBackward(const aclTensor* gradOutput, const aclTensor* self, op::DataType &promoteType, 
+    const std::initializer_list<DataType> dtypeSupportList)
+{
+    // 检查self和gradOutput能否做数据类型推导
+    promoteType = op::PromoteType(gradOutput->GetDataType(), self->GetDataType());
+    if (promoteType == DataType::DT_UNDEFINED) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "GradOutput dtype %s and Self dtype %s can not be promoted.",
+            op::ToString(gradOutput->GetDataType()).GetString(), op::ToString(self->GetDataType()).GetString());
+        return false;
+    }
+
+    if (!(GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+          GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) && (promoteType == op::DataType::DT_BF16)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dtype of gelu is not support bfloat16 in current socversion.");
+        return false;
+    }
+
+    // 检查promoteType的数据类型是否在支持列表内
+    if (!CheckType(promoteType, dtypeSupportList)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "promoteType dtype %s should be in dtype support list %s.",
+            op::ToString(promoteType).GetString(), op::ToString(dtypeSupportList).GetString());
+        return false;
+    }
     return true;
 }
 
@@ -473,7 +505,7 @@ static void CalculateValuesSliceLower(const aclTensor* self, int64_t& dim, int64
     }
 }
 
-static bool CheckDimValueWithUnique(const aclTensor* self, int64_t dim)
+static inline bool CheckDimValueWithUnique(const aclTensor* self, int64_t dim)
 {
     int64_t dimSize = self->GetViewShape().GetDimNum();
     int64_t dimMin = std::min(-1 * dimSize, dimSize - 1);

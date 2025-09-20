@@ -13,7 +13,6 @@
  * \brief
  */
 #include "register/op_impl_registry.h"
-#include "op_util.h"
 #include "error_util.h"
 
 using namespace ge;

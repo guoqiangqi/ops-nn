@@ -12,6 +12,7 @@
  * \file swi_glu_grad_regbase_tiling.h
  * \brief
  */
+#include <cstdint>
 
 struct GluBaseTilingData {
     int64_t rowTotal;

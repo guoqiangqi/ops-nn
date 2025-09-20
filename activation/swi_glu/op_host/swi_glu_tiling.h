@@ -25,11 +25,8 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_SWIGLU_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_SWIGLU_H_
 
-#include <cstdint>
-#include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "../../swi_glu_grad/op_kernel/arch35/swi_glu_grad_regbase_tiling.h"
 
 namespace optiling {
 const int64_t STATIC_FLOAT16_X = 10000;

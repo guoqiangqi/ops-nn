@@ -86,37 +86,37 @@ public:
 
     template<GLU_FLAG Glu_Flag>
     bool CalcTiling(uint32_t totalCore, uint64_t ubSize, int32_t dtype, platform_ascendc::SocVersion socVersion_);
-    
+
     template <GLU_FLAG Glu_Flag>
     bool SetTotalShape(const gert::Shape &inShape, const int32_t inDim);
 
     void SaveTilingData(gert::TilingContext *context);
-    inline bool isSupportSocV(uint32_t dtype, platform_ascendc::SocVersion socVersion_);
+    inline bool isSupportSocV(uint32_t dtype, platform_ascendc::SocVersion socVersion_) const;
     SwiGluTilingData *tilingData;
 
     uint32_t totalUsedCoreNum_ = 0; // 最终实际使用的核数
 private:
     template<GLU_FLAG Glu_Flag, uint16_t bufferNum>
-    bool CalcOptTiling(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam &optTiling);
+    bool CalcOptTiling(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam &optTiling) const;
 
     template<GLU_FLAG Glu_Flag, uint16_t bufferNum>
-    bool GetBufferNumAndDataLenPerUB(uint64_t ubSize, int32_t dtype, uint64_t &dataLenPerUB);
+    bool GetBufferNumAndDataLenPerUB(uint64_t ubSize, int32_t dtype, uint64_t &dataLenPerUB) const;
 
     template<GLU_FLAG Glu_Flag, uint16_t bufferNum>
-    inline bool CalcUbMaxTileLen(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam &optTiling);
+    inline bool CalcUbMaxTileLen(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam &optTiling) const;
 
-    inline void SaveOptBaseShape(uint32_t baseRowLen_, uint32_t baseColLen_, GluSingleTilingOptParam &optTiling);
+    inline void SaveOptBaseShape(uint32_t baseRowLen_, uint32_t baseColLen_, GluSingleTilingOptParam &optTiling) const;
 
-    inline uint32_t getBaseColLenUpBound(GluSingleTilingOptParam &optTiling);
+    inline uint32_t getBaseColLenUpBound(GluSingleTilingOptParam &optTiling) const;
 
-    inline uint32_t getBaseRowLenUpBound();
+    inline uint32_t getBaseRowLenUpBound() const;
 
-    inline bool MustBeSingleBaseRowLen(uint32_t baseColLen_);
+    inline bool MustBeSingleBaseRowLen(uint32_t baseColLen_) const;
 
-    inline bool isInvalidBaseShape(uint32_t baseRowlen_, uint32_t baseColLen_);
+    inline bool isInvalidBaseShape(uint32_t baseRowlen_, uint32_t baseColLen_) const;
 
     template<GLU_FLAG Glu_Flag>
-    inline bool CalcOptBaseShape(GluSingleTilingOptParam &optTiling);
+    inline bool CalcOptBaseShape(GluSingleTilingOptParam &optTiling) const;
 
     uint32_t inputDTypeLen = 2;
     // Indicates the minimum processing data unit of the UB. Unit:element.
@@ -171,7 +171,7 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
         if (inDim < -dimNum || inDim >= dimNum) {
             OP_LOGE(opName_, "SetTotalShape Unsupported inDim %d", inDim);
             return false;
-        } 
+        }
         int64_t splitDim = inDim < 0 ? dimNum + inDim : inDim; // inDim default -1
         for (int64_t i = 0; i < splitDim; i++) {
             shapeBefore *= inShape.GetDim(i);
@@ -192,7 +192,7 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
     }
 
     template <GLU_FLAG Glu_Flag, uint16_t bufferNum>
-    bool GluSingleTilingCalculator::GetBufferNumAndDataLenPerUB(uint64_t ubSize, int32_t dtype, uint64_t& dataLenPerUB)
+    bool GluSingleTilingCalculator::GetBufferNumAndDataLenPerUB(uint64_t ubSize, int32_t dtype, uint64_t& dataLenPerUB) const
     {
         uint32_t singleDataSize = 0;
         switch (Glu_Flag) {
@@ -225,7 +225,7 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
 }
 
 template <GLU_FLAG Glu_Flag, uint16_t bufferNum>
-inline bool GluSingleTilingCalculator::CalcUbMaxTileLen(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam& optTiling)
+inline bool GluSingleTilingCalculator::CalcUbMaxTileLen(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam& optTiling) const
 {
     // get buffernum and maxTileLen
     uint64_t maxTileLenPerUB = 1;
@@ -238,7 +238,7 @@ inline bool GluSingleTilingCalculator::CalcUbMaxTileLen(uint64_t ubSize, int32_t
     return true;
 }
 
-inline void GluSingleTilingCalculator::SaveOptBaseShape(uint32_t baseRowLen_, uint32_t baseColLen_, GluSingleTilingOptParam& optTiling)
+inline void GluSingleTilingCalculator::SaveOptBaseShape(uint32_t baseRowLen_, uint32_t baseColLen_, GluSingleTilingOptParam& optTiling) const
 {
     uint64_t totalTileNum = DivCeil<uint64_t>(tilingData->get_rowLen(), (baseRowLen_)) * DivCeil<uint64_t>(tilingData->get_colLen(), (baseColLen_));
     uint64_t baseSize = static_cast<uint64_t>(baseRowLen_) * baseColLen_;
@@ -252,7 +252,7 @@ inline void GluSingleTilingCalculator::SaveOptBaseShape(uint32_t baseRowLen_, ui
         (totalUsedCoreNum > optTiling.totalUsedCoreNum) ||
         ((totalUsedCoreNum == optTiling.totalUsedCoreNum) && (totalTileNum < optTiling.optTotalTileNum)) ||
         ((totalUsedCoreNum == optTiling.totalUsedCoreNum) && (totalTileNum == optTiling.optTotalTileNum) && (baseSize > optTiling.optBaseSize)) ||
-        ((totalUsedCoreNum == optTiling.totalUsedCoreNum) && (totalTileNum == optTiling.optTotalTileNum) && (baseSize = optTiling.optBaseSize) && (baseTileNum > optTiling.optBaseTileNum))) {
+        ((totalUsedCoreNum == optTiling.totalUsedCoreNum) && (totalTileNum == optTiling.optTotalTileNum) && (baseSize == optTiling.optBaseSize) && (baseTileNum > optTiling.optBaseTileNum))) {
         optTiling.optBaseRowLen = baseRowLen_;
         optTiling.optBaseColLen = baseColLen_;
         optTiling.optTotalTileNum = totalTileNum;
@@ -263,9 +263,9 @@ inline void GluSingleTilingCalculator::SaveOptBaseShape(uint32_t baseRowLen_, ui
     }
 }
 
-inline uint32_t GluSingleTilingCalculator::getBaseColLenUpBound(GluSingleTilingOptParam& optTiling)
+inline uint32_t GluSingleTilingCalculator::getBaseColLenUpBound(GluSingleTilingOptParam& optTiling) const
 {
-    uint32_t upBound = std::min(tilingData->get_colLen(), (uint64_t)optTiling.maxTileLen);
+    uint32_t upBound = std::min(tilingData->get_colLen(), static_cast<uint64_t>(optTiling.maxTileLen));
     if (tilingData->get_is32BAligned() == 1) {
         upBound = std::min(upBound, static_cast<uint32_t>(DISCONTINE_COPY_MAX_BLOCKLEN));
     } else {
@@ -280,16 +280,16 @@ inline uint32_t GluSingleTilingCalculator::getBaseColLenUpBound(GluSingleTilingO
     }
 }
 
-inline uint32_t GluSingleTilingCalculator::getBaseRowLenUpBound()
+inline uint32_t GluSingleTilingCalculator::getBaseRowLenUpBound() const
 {
-    return std::min(tilingData->get_rowLen(), (uint64_t)DISCONTINE_COPY_MAX_BLOCKCNT);
+    return std::min(tilingData->get_rowLen(), static_cast<uint64_t>(DISCONTINE_COPY_MAX_BLOCKCNT));
 }
 
 /**
  * colLen 32B对齐时：若(colLen * 2 – baseCloLen) > 65535* ubMinBlockLen，则baseRowLen=1
  * colLen非32B对齐时：若(colLen * 2 – baseCloLen) * sizeof(Dtype) > 65535，则baseRowLen=1
  */
-inline bool GluSingleTilingCalculator::MustBeSingleBaseRowLen(uint32_t baseColLen_)
+inline bool GluSingleTilingCalculator::MustBeSingleBaseRowLen(uint32_t baseColLen_) const
 {
     if (tilingData->get_is32BAligned() == 1) {
         // colLen 32B对齐时：若(colLen * 2 – baseCloLen) > 65535* ubMinBlockLen，则baseRowLen=1
@@ -305,11 +305,11 @@ inline bool GluSingleTilingCalculator::MustBeSingleBaseRowLen(uint32_t baseColLe
  * colLen 32B对齐时：若(colLen * 2 – baseCloLen) > 65535* ubMinBlockLen，则baseRowLen=1
  * colLen非32B对齐时：若(colLen * 2 – baseCloLen) * sizeof(Dtype) > 65535，则baseRowLen=1
  */
-inline bool GluSingleTilingCalculator::isInvalidBaseShape(uint32_t baseRowlen_, uint32_t baseColLen_)
+inline bool GluSingleTilingCalculator::isInvalidBaseShape(uint32_t baseRowlen_, uint32_t baseColLen_) const
 {
     return ((baseRowlen_ < static_cast<uint32_t>(1)) || (baseRowlen_ > static_cast<uint32_t>(1) && MustBeSingleBaseRowLen(baseColLen_)));
 }
-inline bool GluSingleTilingCalculator::isSupportSocV(uint32_t dtype, platform_ascendc::SocVersion socVersion_)
+inline bool GluSingleTilingCalculator::isSupportSocV(uint32_t dtype, platform_ascendc::SocVersion socVersion_) const
 {
     if ((socVersion_ == platform_ascendc::SocVersion::ASCEND310P) && (dtype == ge::DT_BF16)) {
         return false; //310p dont support BF16
@@ -318,7 +318,7 @@ inline bool GluSingleTilingCalculator::isSupportSocV(uint32_t dtype, platform_as
     }
 }
 template <GLU_FLAG Glu_Flag>
-inline bool GluSingleTilingCalculator::CalcOptBaseShape(GluSingleTilingOptParam& optTiling)
+inline bool GluSingleTilingCalculator::CalcOptBaseShape(GluSingleTilingOptParam& optTiling) const
 {
     uint32_t baseColLen_ = getBaseColLenUpBound(optTiling);
     OP_LOGI(opName_, "CalcOptBaseShape init baseColLen : %u", baseColLen_);
@@ -356,7 +356,7 @@ inline bool GluSingleTilingCalculator::CalcOptBaseShape(GluSingleTilingOptParam&
 
 // 如果开启double buffer，则bufferNum为2，否则为1
 template <GLU_FLAG Glu_Flag, uint16_t bufferNum>
-bool GluSingleTilingCalculator::CalcOptTiling(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam& optTiling)
+bool GluSingleTilingCalculator::CalcOptTiling(uint64_t ubSize, int32_t dtype, GluSingleTilingOptParam& optTiling) const
 {
     // 计算maxTilingLen
     if (!CalcUbMaxTileLen<Glu_Flag, bufferNum>(ubSize, dtype, optTiling)) {
@@ -429,7 +429,7 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor) {
     return valueNum;
 }
 
-static ge::graphStatus TilingPrepare4SwiGlu(gert::TilingParseContext* context) {
+static ge::graphStatus TilingPrepare4SwiGlu(gert::TilingParseContext* /*context*/) {
     return ge::GRAPH_SUCCESS;
 }
 
@@ -463,7 +463,7 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context) {
     uint32_t totalCore = platformInfo.GetCoreNumAiv();
     auto curShortSocName_ = platformInfo.GetSocVersion();
     if ((curShortSocName_ == platform_ascendc::SocVersion::ASCEND910_95 ||
-        curShortSocName_ == platform_ascendc::SocVersion::ASCEND910_55) && GetSelfIdx<Glu_Flag>()) {
+        curShortSocName_ == platform_ascendc::SocVersion::ASCEND910_55) && GetSelfIdx<Glu_Flag>() == 1) {
         OP_LOGD(context->GetNodeName(), "Tiling SwiGluGrad RegBase start");
         GluBaseTiling4RegBase tilingObj(context);
         return tilingObj.DoTiling();

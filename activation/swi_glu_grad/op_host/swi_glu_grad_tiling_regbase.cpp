@@ -18,11 +18,10 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/kernel_run_context.h"
 #include "register/op_def_registry.h"
-#include "op_util.h"
 #include "../../swi_glu/op_host/swi_glu_tiling.h"
 #include "swi_glu_grad_tiling_regbase.h"
 #include "error_util.h"
-#include "math_util.h"
+#include "matmul/common/op_host/math_util.h"
 
 #include "op_common/op_host/util/platform_util.h"
 
@@ -225,7 +224,7 @@ namespace optiling {
 
         /* 给定Shape[M, N] 和 block core num
         ** M切分成m块，N切分成n块，找到m*n <= usedCoreNum, 且m*n尽可能接近usedCoreNum的所有m和n的可能
-        */ 
+        */
         std::set<int64_t> cutSet = FindUniqueCut();
 
         std::vector<std::vector<int64_t>> allTiling;
@@ -285,7 +284,7 @@ namespace optiling {
         colTileNum_ = static_cast<uint16_t>(allTiling[0][1]);
     }
 
-    std::set<int64_t> GluBaseTiling4RegBase::FindUniqueCut()
+    std::set<int64_t> GluBaseTiling4RegBase::FindUniqueCut() const
     {
         std::set<int64_t> result;
         int64_t upbound = std::ceil(std::sqrt(usedCoreNum_) + 1);
