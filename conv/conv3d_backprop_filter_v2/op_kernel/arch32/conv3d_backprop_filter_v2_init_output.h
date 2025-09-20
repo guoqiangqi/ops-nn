@@ -20,7 +20,7 @@
  */
 #ifndef CONV3D_BACKPROP_FILTER_V2_INIT_OUTPUT_H
 #define CONV3D_BACKPROP_FILTER_V2_INIT_OUTPUT_H
-
+#include "conv3d_backprop_filter_v2_tiling_data.h"
 namespace AscendC {
 template <typename yType>
 class Conv3dDwInitOutput {

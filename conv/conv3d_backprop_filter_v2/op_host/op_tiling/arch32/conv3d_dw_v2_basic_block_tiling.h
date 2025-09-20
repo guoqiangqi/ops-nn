@@ -21,16 +21,14 @@
 #ifndef CONV3D_DW_BASIC_BLOCK_TILING_H
 #define CONV3D_DW_BASIC_BLOCK_TILING_H
 
-#include "../conv3d_backprop_filter_v2_tiling.h"
 #include "conv3d_backprop_filter_v2_base_tiling.h"
-
-#include <register/tilingdata_base.h>
-#include <tiling/tiling_api.h>
+#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
+#include "register/tilingdata_base.h"
 #include "common/op_host/op_tiling/tiling_base.h"
-
-using namespace Ops::NN::Conv;
+#include "common/op_host/op_tiling/math_util.h"
+using namespace AscendC;
 using namespace optiling;
-
+using namespace Ops::NN::Conv;
 namespace optiling {
 
 struct BasicBlockTilingParams
@@ -66,7 +64,7 @@ struct MatMulInfo
 
 class Conv3DDWV2BasicBlockTiling : public Conv3DBackpropFilterV2Tiling {
 public:
-    explicit Conv3DDWV2BasicBlockTiling(gert::TilingContext *context) : Conv3DBackpropFilterV2Tiling(context) { Reset(); }
+    explicit Conv3DDWV2BasicBlockTiling(gert::TilingContext *context) : Conv3DBackpropFilterV2Tiling(context)  { Reset(); }
     ~Conv3DDWV2BasicBlockTiling() override = default;
 
 protected:

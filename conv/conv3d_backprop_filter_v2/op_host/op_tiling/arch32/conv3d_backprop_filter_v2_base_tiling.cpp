@@ -20,8 +20,7 @@
  */
 #include "conv3d_backprop_filter_v2_base_tiling.h"
 #include "../common/conv_backprop_filter_context_utils.h"
-#include "../conv3d_backprop_filter_v2_tiling.h"
-
+#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
 #include <map>
 #include <numeric>
 #include <util/math_util.h>
@@ -41,7 +40,7 @@ constexpr uint32_t CORE_NUM_910B3 = 20;
 constexpr uint32_t CORE_NUM_910B2 = 24;
 constexpr float CORE_USED_THRESHOLD = 0.8f;
 constexpr int32_t MIN_BATCHDIM = 4;
-constexpr int32_t BLOCK_CUBE = static_cast<int32_t>(AscendC::BLOCK_CUBE);
+constexpr int32_t BLOCK_CUBE = 16;
 constexpr uint64_t TOTAL_L1_SIZE = static_cast<uint64_t>(512 * 1024);
 constexpr uint64_t L1_SIZE = static_cast<uint64_t>(512 * 1024 - 128); // 预留了部分空间给KFC通信
 constexpr int64_t L0_SIZE = 65536;
@@ -100,7 +99,9 @@ bool Conv3DBackpropFilterV2Tiling::IsSocVersion91095()
 
 void Conv3DBackpropFilterV2Tiling::Reset()
 {
-    tilingData_.SetDataPtr(context_->GetRawTilingData()->GetData());
+    OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                                 0, context_->GetRawTilingData()->GetCapacity()) != EOK,
+                        CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     libApiWorkSpaceSize_ = 0U;
     opName_ = nullptr;
 }
@@ -162,19 +163,19 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::GetWorkspaceSize()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t sysWorkspaceSize = WORKSIZE;
     size_t usrWorkspaceSize = 0;
-    uint64_t dimNum = tilingData_.params.get_mDim() * tilingData_.params.get_nDim() *
-                          tilingData_.params.get_batchDim() * tilingData_.params.get_kDim() *
-                          tilingData_.params.get_groupDim() * tilingData_.params.get_dkDim();
+    uint64_t dimNum = tilingData_.params.mDim * tilingData_.params.nDim *
+                          tilingData_.params.batchDim * tilingData_.params.kDim *
+                          tilingData_.params.groupDim * tilingData_.params.dkDim;
     if (enableDeterministic_) { // enable deterministic calculation
-        size_t singleSize = tilingData_.dwTiling.get_baseM() * tilingData_.dwTiling.get_baseN();
+        size_t singleSize = tilingData_.dwTiling.baseM * tilingData_.dwTiling.baseN;
         usrWorkspaceSize = DB_ON * sizeof(int32_t) * dimNum * singleSize;
     } else if (context_->GetInputDesc(X_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) { // Transdata merge and determinstic calculation are mutually exclusive.
-        auto singleCoreHo = tilingData_.dwTiling.get_singleCoreHo();
-        uint32_t singleCoreHi = (singleCoreHo - 1) * tilingData_.dwTiling.get_strideH()
-            + (tilingData_.dwTiling.get_hk() - 1) * tilingData_.dwTiling.get_dilationH() + 1;
-        singleCoreHi = (singleCoreHi < tilingData_.dwTiling.get_hi()) ? singleCoreHi : tilingData_.dwTiling.get_hi();
-        auto singleCoreCin = tilingData_.dwTiling.get_singleCoreCin();
-        uint64_t singleCoreTransdataSize = singleCoreCin * singleCoreHi * tilingData_.dwTiling.get_wi()
+        auto singleCoreHo = tilingData_.dwTiling.singleCoreHo;
+        uint32_t singleCoreHi = (singleCoreHo - 1) * tilingData_.dwTiling.strideH
+            + (tilingData_.dwTiling.hk - 1) * tilingData_.dwTiling.dilationH + 1;
+        singleCoreHi = (singleCoreHi < tilingData_.dwTiling.hi) ? singleCoreHi : tilingData_.dwTiling.hi;
+        auto singleCoreCin = tilingData_.dwTiling.singleCoreCin;
+        uint64_t singleCoreTransdataSize = singleCoreCin * singleCoreHi * tilingData_.dwTiling.wi
             * ge::GetSizeByDataType(ge::DT_BF16) * DB_ON;
         usrWorkspaceSize = coreNum_ * singleCoreTransdataSize;
     }
@@ -184,15 +185,21 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::GetWorkspaceSize()
 
 ge::graphStatus Conv3DBackpropFilterV2Tiling::PostTiling()
 {
-    OP_LOGD(opName_, "final tiling data size: %zu", tilingData_.GetDataSize());
+    OP_LOGD(opName_, "final tiling data size: %zu", sizeof(Conv3DBackpropFilterV2TilingData));
 
-    OP_TILING_CHECK(tilingData_.GetDataSize() % sizeof(uint64_t) != 0,
-                    CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_.GetDataSize()),
+    OP_TILING_CHECK(sizeof(Conv3DBackpropFilterV2TilingData) % sizeof(uint64_t) != 0,
+                    CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", sizeof(Conv3DBackpropFilterV2TilingData)),
                     return ge::GRAPH_FAILED);
-    context_->SetBlockDim(tilingData_.params.get_mDim() * tilingData_.params.get_nDim() *
-                          tilingData_.params.get_batchDim() * tilingData_.params.get_kDim() *
-                          tilingData_.params.get_groupDim() * tilingData_.params.get_dkDim());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    context_->SetBlockDim(tilingData_.params.mDim * tilingData_.params.nDim *
+                          tilingData_.params.batchDim * tilingData_.params.kDim *
+                          tilingData_.params.groupDim * tilingData_.params.dkDim);
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                           reinterpret_cast<void *>(&tilingData_), sizeof(Conv3DBackpropFilterV2TilingData));
+    if (ret != EOK) {
+        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        return ge::GRAPH_FAILED;
+    }
+    context_->GetRawTilingData()->SetDataSize(sizeof(Conv3DBackpropFilterV2TilingData));
 
     return ge::GRAPH_SUCCESS;
 }
@@ -200,45 +207,45 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::PostTiling()
 void Conv3DBackpropFilterV2Tiling::SetShapeTiling(TConv3DDwTiling &dwt)
 {
     // shape
-    dwt.set_batch(runInfo_.batch);
-    dwt.set_cout(runInfo_.co);
-    dwt.set_cin(runInfo_.ci);
-    dwt.set_cout1G(runInfo_.cout1_g);
-    dwt.set_cin1G(runInfo_.cin1_g);
-    dwt.set_dout(runInfo_.dout);
-    dwt.set_wo(runInfo_.wo);  // dedy o
-    dwt.set_ho(runInfo_.ho);  // dedy h
-    dwt.set_wi(runInfo_.wi);
-    dwt.set_hi(runInfo_.hi);
-    dwt.set_di(runInfo_.di);
-    dwt.set_wk(runInfo_.kw);
-    dwt.set_hk(runInfo_.kh);
-    dwt.set_dk(runInfo_.kd);
+    dwt.batch = runInfo_.batch;
+    dwt.cout = runInfo_.co;
+    dwt.cin = runInfo_.ci;
+    dwt.cout1G = runInfo_.cout1_g;
+    dwt.cin1G = runInfo_.cin1_g;
+    dwt.dout = runInfo_.dout;
+    dwt.wo = runInfo_.wo;  // dedy o
+    dwt.ho = runInfo_.ho;  // dedy h
+    dwt.wi = runInfo_.wi;
+    dwt.hi = runInfo_.hi;
+    dwt.di = runInfo_.di;
+    dwt.wk = runInfo_.kw;
+    dwt.hk = runInfo_.kh;
+    dwt.dk = runInfo_.kd;
 }
 
 void Conv3DBackpropFilterV2Tiling::SetAttrTiling(TConv3DDwTiling &dwt)
 {
-    tilingData_.params.set_totalL1Size(TOTAL_L1_SIZE);
-    tilingData_.dwTiling.set_channelSize(runInfo_.k0);
-    tilingData_.dwTiling.set_m0(BLOCK_CUBE);
-    tilingData_.dwTiling.set_n0(BLOCK_CUBE);
-    tilingData_.dwTiling.set_k0(runInfo_.k0);
-    tilingData_.dwTiling.set_hf32Flag(runInfo_.hf32Flag);
+    tilingData_.params.totalL1Size = TOTAL_L1_SIZE;
+    tilingData_.dwTiling.channelSize = runInfo_.k0;
+    tilingData_.dwTiling.m0 = BLOCK_CUBE;
+    tilingData_.dwTiling.n0 = BLOCK_CUBE;
+    tilingData_.dwTiling.k0 = runInfo_.k0;
+    tilingData_.dwTiling.hf32Flag = runInfo_.hf32Flag;
 
     // attr
-    dwt.set_group(runInfo_.real_g);
-    dwt.set_strideW(runInfo_.stride_w);
-    dwt.set_strideH(runInfo_.stride_h);
-    dwt.set_strideD(runInfo_.stride_d);
-    dwt.set_padLeft(runInfo_.pad_l);
-    dwt.set_padRight(runInfo_.pad_r);
-    dwt.set_padUp(runInfo_.pad_u);
-    dwt.set_padDown(runInfo_.pad_d);
-    dwt.set_padFront(runInfo_.pad_f);
-    dwt.set_padBack(runInfo_.pad_b);
-    dwt.set_dilationW(runInfo_.dilation_w);
-    dwt.set_dilationH(runInfo_.dilation_h);
-    dwt.set_dilationD(runInfo_.dilation_d);
+    dwt.group = runInfo_.real_g;
+    dwt.strideW = runInfo_.stride_w;
+    dwt.strideH = runInfo_.stride_h;
+    dwt.strideD = runInfo_.stride_d;
+    dwt.padLeft = runInfo_.pad_l;
+    dwt.padRight = runInfo_.pad_r;
+    dwt.padUp = runInfo_.pad_u;
+    dwt.padDown = runInfo_.pad_d;
+    dwt.padFront = runInfo_.pad_f;
+    dwt.padBack = runInfo_.pad_b;
+    dwt.dilationW = runInfo_.dilation_w;
+    dwt.dilationH = runInfo_.dilation_h;
+    dwt.dilationD = runInfo_.dilation_d;
 }
 
 bool Conv3DBackpropFilterV2Tiling::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize)
@@ -350,7 +357,7 @@ void Conv3DBackpropFilterV2Tiling::InitCalTilingValue(TilingValueDw& tilingParam
 {
     // L0
     tilingParams.baseM = tbeTiling_.m_l0 * BLOCK_CUBE;
-    tilingParams.baseK = tbeTiling_.k_l0 * tilingData_.dwTiling.get_k0();
+    tilingParams.baseK = tbeTiling_.k_l0 * tilingData_.dwTiling.k0;
     tilingParams.baseN = tbeTiling_.n_l0 * BLOCK_CUBE;
     // step
     tilingParams.stepM = tbeTiling_.m_al1;
@@ -407,7 +414,7 @@ void Conv3DBackpropFilterV2Tiling::CalCoreDimTiling(TilingValueDw& tilingParams,
 uint32_t Conv3DBackpropFilterV2Tiling::CalCin(const uint32_t& nL1Size)
 {
     uint32_t kernelHW = runInfo_.kh * runInfo_.kw;
-    uint32_t bL1N = Ops::Base::CeilDiv(nL1Size, static_cast<uint32_t>(tilingData_.dwTiling.get_channelSize()));
+    uint32_t bL1N = Ops::Base::CeilDiv(nL1Size, static_cast<uint32_t>(tilingData_.dwTiling.channelSize));
     uint32_t ci = Ops::Base::CeilDiv(bL1N, kernelHW);
     uint32_t extendLine = 0;
     if (kernelHW > bL1N) {
@@ -423,7 +430,7 @@ uint32_t Conv3DBackpropFilterV2Tiling::CalCin(const uint32_t& nL1Size)
             extendLine = ROW_NUM;
         }
     }
-    return (ci + extendLine) * tilingData_.dwTiling.get_channelSize();
+    return (ci + extendLine) * tilingData_.dwTiling.channelSize;
 }
 
 int64_t Conv3DBackpropFilterV2Tiling::CalBL1Bound(TilingValueDw &tilingParams)
@@ -561,7 +568,7 @@ void Conv3DBackpropFilterV2Tiling::InitTilingValue(TilingValueDw& tilingParams)
                             Ops::Base::CeilDiv(runInfo_.dout, tbeTiling_.d_dim);
     tilingParams.singleCoreGroup = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.real_g), tbeTiling_.group_dim);
 
-    uint32_t c0 = tilingData_.dwTiling.get_channelSize();
+    uint32_t c0 = tilingData_.dwTiling.channelSize;
     // group>1时cin要分group计算，无法和dk合并，单独分核处理
     if (runInfo_.real_g > 1 || runInfo_.dilation_d > 1 || enableDeterministic_) {
         tilingParams.dkDim = MathUtil::GetGcd(tbeTiling_.n_dim, runInfo_.kd);
@@ -596,37 +603,37 @@ void Conv3DBackpropFilterV2Tiling::InitTilingValue(TilingValueDw& tilingParams)
 
 void Conv3DBackpropFilterV2Tiling::SetTilingValue(TConv3DDwTiling &dwt, const TilingValueDw& tilingParams)
 {
-    tilingData_.params.set_groupDim(tilingParams.groupDim);
-    tilingData_.params.set_batchDim(tilingParams.batchDim);
-    tilingData_.params.set_dkDim(tilingParams.dkDim);
-    tilingData_.params.set_mDim(tilingParams.mDim);
-    tilingData_.params.set_nDim(tilingParams.nDim);
-    tilingData_.params.set_kDim(tilingParams.kDim);
+    tilingData_.params.groupDim = tilingParams.groupDim;
+    tilingData_.params.batchDim = tilingParams.batchDim;
+    tilingData_.params.dkDim = tilingParams.dkDim;
+    tilingData_.params.mDim = tilingParams.mDim;
+    tilingData_.params.nDim = tilingParams.nDim;
+    tilingData_.params.kDim = tilingParams.kDim;
     // singleCore
-    dwt.set_singleCoreGroup(tilingParams.singleCoreGroup);
-    dwt.set_singleCoreBatch(tilingParams.singleCoreBatch);
-    dwt.set_singleCoreDk(tilingParams.singleCoreDk);
-    dwt.set_singleCoreCout(tilingParams.singleCoreCout);
-    dwt.set_singleCoreCin(tilingParams.singleCoreCin);
-    dwt.set_singleCoreHo(tilingParams.singleCoreHo);
+    dwt.singleCoreGroup = tilingParams.singleCoreGroup;
+    dwt.singleCoreBatch = tilingParams.singleCoreBatch;
+    dwt.singleCoreDk = tilingParams.singleCoreDk;
+    dwt.singleCoreCout = tilingParams.singleCoreCout;
+    dwt.singleCoreCin = tilingParams.singleCoreCin;
+    dwt.singleCoreHo = tilingParams.singleCoreHo;
     // L0
-    dwt.set_baseM(tilingParams.baseM);
-    dwt.set_baseN(tilingParams.baseN);
-    dwt.set_baseK(tilingParams.baseK);
+    dwt.baseM = tilingParams.baseM;
+    dwt.baseN = tilingParams.baseN;
+    dwt.baseK = tilingParams.baseK;
     // step
-    dwt.set_stepM(tilingParams.stepM);
-    dwt.set_stepN(tilingParams.stepN);
-    dwt.set_stepKa(tilingParams.stepKa);
-    dwt.set_stepKb(tilingParams.stepKb);
+    dwt.stepM = tilingParams.stepM;
+    dwt.stepN = tilingParams.stepN;
+    dwt.stepKa = tilingParams.stepKa;
+    dwt.stepKb = tilingParams.stepKb;
     // pingpong buffer
-    dwt.set_al1Pbuffer(tilingParams.al1Pbuffer);
-    dwt.set_bl1Pbuffer(tilingParams.bl1Pbuffer);
-    dwt.set_al0Pbuffer(tilingParams.al0Pbuffer);
-    dwt.set_bl0Pbuffer(tilingParams.bl0Pbuffer);
-    dwt.set_cl0Pbuffer(tilingParams.cl0Pbuffer);
+    dwt.al1Pbuffer = tilingParams.al1Pbuffer;
+    dwt.bl1Pbuffer = tilingParams.bl1Pbuffer;
+    dwt.al0Pbuffer = tilingParams.al0Pbuffer;
+    dwt.bl0Pbuffer = tilingParams.bl0Pbuffer;
+    dwt.cl0Pbuffer = tilingParams.cl0Pbuffer;
     // iterateOrder
-    dwt.set_bl1Bound(tilingParams.bl1Bound);
-    dwt.set_iterateOrder(tilingParams.iterateOrder);
+    dwt.bl1Bound = tilingParams.bl1Bound;
+    dwt.iterateOrder = tilingParams.iterateOrder;
 }
 
 void Conv3DBackpropFilterV2Tiling::SetDwTilingFromTbeTiling()
@@ -635,7 +642,7 @@ void Conv3DBackpropFilterV2Tiling::SetDwTilingFromTbeTiling()
     TilingValueDw tilingParams;
     SetShapeTiling(dwt);
     SetAttrTiling(dwt);
-    if (dwt.get_k0() != BLOCK_CUBE) {
+    if (dwt.k0 != BLOCK_CUBE) {
         InitTilingValue(tilingParams);
         SetTilingValue(dwt, tilingParams);
         return;
@@ -669,27 +676,27 @@ void Conv3DBackpropFilterV2Tiling::PrintTilingData()
 {
     TConv3DDwTiling &tiling = tilingData_.dwTiling;
     std::stringstream ss;
-    ss << "batch: " << tiling.get_batch() << " cin: " << tiling.get_cin() << " cout: " << tiling.get_cout()
-       << " cin1G: " << tiling.get_cin1G() << " cout1G: " << tiling.get_cout1G() << " dout: " << tiling.get_dout()
-       << " ho: " << tiling.get_ho() << " wo: " << tiling.get_wo() << " di: " << tiling.get_di()
-       << " hi: " << tiling.get_hi() << " wi: " << tiling.get_wi() << " dk: " << tiling.get_dk()
-       << " hk: " << tiling.get_hk() << " wk: " << tiling.get_wk() << " group: " << tiling.get_group()
-       << " strideD: " << tiling.get_strideD() << " strideH: " << tiling.get_strideH()
-       << " strideW: " << tiling.get_strideW() << " padFront: " << tiling.get_padFront()
-       << " padBack: " << tiling.get_padBack() << " padUp: " << tiling.get_padUp()
-       << " padDown: " << tiling.get_padDown() << " padLeft: " << tiling.get_padLeft()
-       << " padRight: " << tiling.get_padRight() << " dilationD: " << tiling.get_dilationD()
-       << " dilationH: " << tiling.get_dilationH() << " dilationW: " << tiling.get_dilationW()
-       << " channelSize: " << tiling.get_channelSize() << " al0Pbuffer: " << tiling.get_al0Pbuffer()
-       << " bl0Pbuffer: " << tiling.get_bl0Pbuffer() << " cl0Pbuffer: " << tiling.get_cl0Pbuffer()
-       << " al1Pbuffer: " << tiling.get_al1Pbuffer() << " bl1Pbuffer: " << tiling.get_bl1Pbuffer()
-       << " singleCoreBatch: " << tiling.get_singleCoreBatch() << " singleCoreGroup: " << tiling.get_singleCoreGroup()
-       << " singleCoreCout: " << tiling.get_singleCoreCout() << " singleCoreCin: " << tiling.get_singleCoreCin()
-       << " singleCoreHo: " << tiling.get_singleCoreHo() << " baseM: " << tiling.get_baseM()
-       << " baseK: " << tiling.get_baseK() << " baseN: " << tiling.get_baseN() << " m0: " << tiling.get_m0()
-       << " k0: " << tiling.get_k0() << " n0: " << tiling.get_n0() << " stepM: " << tiling.get_stepM()
-       << " stepN: " << tiling.get_stepN() << " stepKa: " << tiling.get_stepKa() << " stepKb: " << tiling.get_stepKb()
-       << " iterateOrder: " << tiling.get_iterateOrder() << " hf32Flag: " << tiling.get_hf32Flag()
+    ss << "batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout
+       << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G << " dout: " << tiling.dout
+       << " ho: " << tiling.ho << " wo: " << tiling.wo << " di: " << tiling.di
+       << " hi: " << tiling.hi << " wi: " << tiling.wi << " dk: " << tiling.dk
+       << " hk: " << tiling.hk << " wk: " << tiling.wk << " group: " << tiling.group
+       << " strideD: " << tiling.strideD << " strideH: " << tiling.strideH
+       << " strideW: " << tiling.strideW << " padFront: " << tiling.padFront
+       << " padBack: " << tiling.padBack << " padUp: " << tiling.padUp
+       << " padDown: " << tiling.padDown << " padLeft: " << tiling.padLeft
+       << " padRight: " << tiling.padRight << " dilationD: " << tiling.dilationD
+       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
+       << " channelSize: " << tiling.channelSize << " al0Pbuffer: " << tiling.al0Pbuffer
+       << " bl0Pbuffer: " << tiling.bl0Pbuffer << " cl0Pbuffer: " << tiling.cl0Pbuffer
+       << " al1Pbuffer: " << tiling.al1Pbuffer << " bl1Pbuffer: " << tiling.bl1Pbuffer
+       << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreGroup: " << tiling.singleCoreGroup
+       << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreCin: " << tiling.singleCoreCin
+       << " singleCoreHo: " << tiling.singleCoreHo << " baseM: " << tiling.baseM
+       << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN << " m0: " << tiling.m0
+       << " k0: " << tiling.k0 << " n0: " << tiling.n0 << " stepM: " << tiling.stepM
+       << " stepN: " << tiling.stepN << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb
+       << " iterateOrder: " << tiling.iterateOrder << " hf32Flag: " << tiling.hf32Flag
        << " enableDeterministic_: " << (enableDeterministic_ ? "true" : "false");
 
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());

@@ -21,7 +21,7 @@
 
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_H
 #define CONV3D_BP_FILTER_SUB_FUNC_H
-
+#include "../conv3d_backprop_filter_v2_tiling_data.h"
 namespace ConvolutionBackpropFunc {
 const int32_t MAX_BLOCK_COUNT = 4095;
 const int32_t MIN_BLOCK_COUNT = 1;

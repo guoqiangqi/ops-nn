@@ -26,6 +26,7 @@
 #include "./arch32/conv3d_backprop_filter_v2.h"
 #include "./arch32/conv3d_backprop_filter_v2_init_output.h"
 #include "./arch32/conv3d_dw_v2_basic_block.h"
+#include "./arch32/conv3d_backprop_filter_v2_tiling_data.h"
 #endif
 
 using namespace AscendC;
@@ -47,7 +48,8 @@ extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_AD
         return;
     }
     ENABLE_DETERMINISTIC();
-    GET_TILING_DATA(tilingData, tiling);
+    REGISTER_TILING_DEFAULT(Conv3DBackpropFilterV2TilingData);
+    GET_TILING_DATA_WITH_STRUCT(Conv3DBackpropFilterV2TilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_0);
 #if __CCE_AICORE__ == 220
     if constexpr (FORMAT_X == FORMAT_NCDHW) {

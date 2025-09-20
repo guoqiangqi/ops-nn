@@ -27,7 +27,7 @@
 #include "conv_bp_util.h"
 #include "kernel_utils.h"
 #include "kernel_operator.h"
-
+#include "../conv3d_backprop_filter_v2_tiling_data.h"
 namespace ConvolutionBackprop {
 template <typename Intf, class Config_>
 struct ConvBpImpl {

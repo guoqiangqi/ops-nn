@@ -25,7 +25,7 @@
 #include "conv_bp_func.h"
 #include "conv_bp_util.h"
 #include "kernel_tiling/kernel_tiling.h"
-
+#include "../conv3d_backprop_filter_v2_tiling_data.h"
 namespace ConvolutionBackprop {
 // 用户可见的api原型集合
 template <class Config_, template <typename, class> class Impl>

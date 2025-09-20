@@ -26,7 +26,7 @@
 #include "conv3d_bp_filter.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
-
+#include "conv3d_backprop_filter_v2_tiling_data.h"
 namespace AscendC {
 
 __aicore__ inline constexpr ConvolutionBackprop::CubeFormat GetFormat(int format) {

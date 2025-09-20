@@ -21,17 +21,15 @@
 
 #ifndef CONV3D_BACKPROP_FILTER_V2_BASE_TILING_H
 #define CONV3D_BACKPROP_FILTER_V2_BASE_TILING_H
-
-#include "../conv3d_backprop_filter_v2_tiling.h"
 #include "../common/conv_backprop_filter_context_utils.h"
-
 #include <log/log.h>
 #include "common/op_host/op_tiling/tiling_base.h"
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
-
-using namespace Ops::NN::Conv;
+#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
+#include "common/op_host/op_tiling/math_util.h"
+using namespace AscendC;
 using namespace optiling;
-
+using namespace Ops::NN::Conv;
 namespace optiling {
 
 struct TilingValueDw
@@ -75,7 +73,7 @@ struct CoreDimDw
 
 class Conv3DBackpropFilterV2Tiling : public TilingBaseClass {
 public:
-    explicit Conv3DBackpropFilterV2Tiling(gert::TilingContext *context) : TilingBaseClass(context) { Reset(); }
+    explicit Conv3DBackpropFilterV2Tiling(gert::TilingContext *context) : TilingBaseClass(context)  { Reset(); }
     ~Conv3DBackpropFilterV2Tiling() override = default;
 
     void Reset(gert::TilingContext *context) override

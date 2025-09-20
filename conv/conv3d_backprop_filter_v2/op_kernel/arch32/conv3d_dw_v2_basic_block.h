@@ -27,7 +27,7 @@
 #include "kernel_type.h"
 #include "kernel_type.h"
 #include "conv3d_backprop_filter_v2.h"
-
+#include "conv3d_backprop_filter_v2_tiling_data.h"
 constexpr uint32_t ROW_FIRST = 1;
 constexpr uint32_t COL_FIRST = 2;
 
