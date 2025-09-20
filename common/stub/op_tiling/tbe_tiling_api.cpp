@@ -16,4 +16,9 @@ bool GetTbeTiling(gert::TilingContext* context, Conv3dBackpropV2TBETilingData& t
 {
     return true;
 }
+
+bool GetTbeTiling(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoForV2, Conv3dBackpropV2TBETilingData& tbeTilingForV2)
+{
+    return true;
+}
 }
