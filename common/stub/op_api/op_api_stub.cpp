@@ -31,9 +31,6 @@
 #include "level0/mul.h"
 #include "level0/muls.h"
 #include "level0/reduce_mean.h"
-#include "level0/reduce_any.h"
-#include "level0/logical_and.h"
-#include "level0/logical_or.h"
 #include "level0/padv3.h"
 #include "level0/sort.h"
 #include "level0/pooling.h"
@@ -262,22 +259,6 @@ const aclTensor* ReduceMean(
 {
     return self;
 }
-
-const aclTensor* ReduceAny(const aclTensor* self, const aclIntArray* dim, bool keepDim, aclOpExecutor* executor)
-{
-    return self;
-}
-
-const aclTensor *LogicalAnd(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
-{
-    return self;
-}
-
-const aclTensor *LogicalOr(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
-{
-    return self;
-}
-
 const aclTensor *Dilation(const aclTensor* x, const aclIntArray* /*dilations*/, const aclIntArray* /*pads*/,
                           float /*paddingValue*/, aclOpExecutor* /*executor*/)
 {
