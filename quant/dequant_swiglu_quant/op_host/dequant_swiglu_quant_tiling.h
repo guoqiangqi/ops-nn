@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -180,7 +180,7 @@ class DequantSwigluQuantDskTiling : public TilingBaseClass
   ge::graphStatus CheckStaticQuantShape(const int64_t quantInputIdx, int64_t& colLen);
   ge::graphStatus CheckIllegalParam();
   void CountTilingKey();
-  ge::graphStatus CountMaxDim(int64_t&);
+  ge::graphStatus CountMaxDim(int64_t& ubFactorDimx);
   ge::graphStatus CheckScaleShapeWithDim(const int64_t scaleInputIdx, const int64_t expectDim);
   bool IsPerformanceAndGroupIndexBrach();
   ge::graphStatus GetShapeAttrsInfoInner();

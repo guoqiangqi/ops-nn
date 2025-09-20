@@ -24,7 +24,7 @@ static constexpr uint32_t OUTPUT_NUM_DYNAMIC_QUANT_V2 = 3;
 static const std::initializer_list<ge::DataType> DYNAMIC_QUANT_V2_OUT_TYPE_LIST = {
     DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN};
 
-static ge::graphStatus CheckComputeNodeNumMerged(gert::InferShapeContext* context)
+static ge::graphStatus CheckComputeNodeNumMerged(const gert::InferShapeContext* context)
 {
     // check input and output number
     if (context->GetComputeNodeOutputNum() != OUTPUT_NUM_DYNAMIC_QUANT_V2) {

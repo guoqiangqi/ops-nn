@@ -74,7 +74,7 @@ auto CeilDiv(T dividend, T divisor) -> T
 }
 
 // todo 待修改
-ge::graphStatus DynamicQuantTiling310P::ParseShape(gert::TilingContext* context, uint64_t* rowNumTotal)
+ge::graphStatus DynamicQuantTiling310P::ParseShape(const gert::TilingContext* context, uint64_t* rowNumTotal)
 {
     size_t dims = context->GetInputShape(0)->GetStorageShape().GetDimNum();
     for (size_t i = 0; i < dims; ++i) {
@@ -87,7 +87,7 @@ ge::graphStatus DynamicQuantTiling310P::ParseShape(gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-void DynamicQuantTiling310P::SetSuitNumCopyRow(gert::TilingContext* context)
+void DynamicQuantTiling310P::SetSuitNumCopyRow(const gert::TilingContext* context)
 {
     tiling.set_sizeX(RoundUp(tiling.get_sizeH(), DYNAMIC_QUANT_ALIGN_NUM_X));
     tiling.set_sizeZOut(RoundUp(tiling.get_sizeH()));
@@ -174,7 +174,7 @@ ge::graphStatus DynamicQuantTiling310P::SetTilingData(uint64_t rowNumTotal, gert
 }
 
 // 待修改
-uint64_t DynamicQuantTiling310P::ComputeTilingKey(gert::TilingContext* context)
+uint64_t DynamicQuantTiling310P::ComputeTilingKey(const gert::TilingContext* context)
 {
     uint64_t tilingKey = DYNAMIC_QUANT_TILING_KEY_BASE;
     tilingKey += context->GetInputTensor(0)->GetDataType() == ge::DT_BF16 ? DYNAMIC_QUANT_TILING_KEY_DTYPE : 0;
@@ -198,7 +198,7 @@ uint64_t DynamicQuantTiling310P::ComputeTilingKey(gert::TilingContext* context)
 }
 
 // 待修改
-ge::graphStatus DynamicQuantTiling310P::CheckDtype(gert::TilingContext* context)
+ge::graphStatus DynamicQuantTiling310P::CheckDtype(const gert::TilingContext* context)
 {
     auto x = context->GetInputDesc(X_INDEX);
     ge::DataType dataType = x->GetDataType();

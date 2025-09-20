@@ -1,5 +1,5 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
+ * Copyright(c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This File is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
  * Please refer to the Licence for details. You may not use this file except in compliance with the License.
@@ -18,6 +18,17 @@
 
 namespace KvRmsNormRopeCache {
 constexpr int64_t BLOCK_SIZE = 32;
+
+// Constants for buffer counts to replace magic numbers
+constexpr int32_t BUFFER_COUNT_SINGLE = 1;
+constexpr int32_t BUFFER_COUNT_DOUBLE = 2;
+
+// Constants for channel counts in buffer size calculations to replace magic numbers
+constexpr int32_t COS_SIN_CHANNEL_COUNT = 4; // Real/Imaginary for Cos/Sin
+constexpr int32_t K_SCALE_OFFSET_CHANNEL_COUNT = 4; // Real/Imaginary for Scale/Offset (K)
+constexpr int32_t V_SCALE_OFFSET_CHANNEL_COUNT = 2; // Scale/Offset (V)
+constexpr int32_t WORKSPACE_FLOAT_VECTOR_COUNT = 2; // Number of float vectors in workspace
+
 using namespace AscendC;
 template <typename T_KV, typename T_K_CACHE, typename T_V_CACHE>
 class KvRmsNormRopeCacheRegbaseFullLoad : public KvRmsNormRopeCacheRegbase<T_KV, T_K_CACHE, T_V_CACHE>
@@ -107,17 +118,17 @@ public:
         this->vOutGm.SetGlobalBuffer((__gm__ T_KV*)v_out + this->blockIdx * tilingData_->blockFactor * this->dv);
 
         // init pipe
-        pipe_->InitBuffer(inQueueGamma, 1, tilingData_->dvAlign * sizeof(T_KV));
-        pipe_->InitBuffer(inQueueCosSin, 2, this->ubFactor * 4 * tilingData_->halfDkAlign * sizeof(T_KV));
-        pipe_->InitBuffer(inQueueX, 2, this->ubFactor * tilingData_->inUbSize);
-        pipe_->InitBuffer(outQueue, 2, this->ubFactor * tilingData_->outUbSize);
-        pipe_->InitBuffer(wsBuffer0, 2 * VL_FP32 * sizeof(float));
+        pipe_->InitBuffer(inQueueGamma, BUFFER_COUNT_SINGLE, tilingData_->dvAlign * sizeof(T_KV));
+        pipe_->InitBuffer(inQueueCosSin, BUFFER_COUNT_DOUBLE, this->ubFactor * COS_SIN_CHANNEL_COUNT * tilingData_->halfDkAlign * sizeof(T_KV));
+        pipe_->InitBuffer(inQueueX, BUFFER_COUNT_DOUBLE, this->ubFactor * tilingData_->inUbSize);
+        pipe_->InitBuffer(outQueue, BUFFER_COUNT_DOUBLE, this->ubFactor * tilingData_->outUbSize);
+        pipe_->InitBuffer(wsBuffer0, WORKSPACE_FLOAT_VECTOR_COUNT * VL_FP32 * sizeof(float));
         pipe_->InitBuffer(wsBuffer1, this->ubFactor * tilingData_->rmsNormWspSize);
         if constexpr (IsSameType<T_K_CACHE, int8_t>::value) {
-            pipe_->InitBuffer(kScaleOffsetQueue, 1, 4 * tilingData_->halfDkAlign * sizeof(float));
+            pipe_->InitBuffer(kScaleOffsetQueue, BUFFER_COUNT_SINGLE, K_SCALE_OFFSET_CHANNEL_COUNT * tilingData_->halfDkAlign * sizeof(float));
         }
         if constexpr (IsSameType<T_V_CACHE, int8_t>::value) {
-            pipe_->InitBuffer(vScaleOffsetQueue, 1, 2 * tilingData_->dvAlign * sizeof(float));
+            pipe_->InitBuffer(vScaleOffsetQueue, BUFFER_COUNT_SINGLE, V_SCALE_OFFSET_CHANNEL_COUNT * tilingData_->dvAlign * sizeof(float));
         }
     }
 

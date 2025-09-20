@@ -116,7 +116,7 @@ ge::graphStatus FakeQuantAffineCachemaskTiling::Init()
     OP_LOGD(
         tilingContext->GetNodeName(), "headNum %u, calcLength %u, totalLength %u.", headNum, calcLength, totalLength);
 
-    auto compileInfo = reinterpret_cast<const FakeQuantAffineCachemaskCompileInfo*>(tilingContext->GetCompileInfo());
+    auto compileInfo = tilingContext->GetCompileInfo<FakeQuantAffineCachemaskCompileInfo>();
     coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
     OP_LOGD(tilingContext->GetNodeName(), "coreNum %u.", coreNum);
     if (coreNum == 0) {

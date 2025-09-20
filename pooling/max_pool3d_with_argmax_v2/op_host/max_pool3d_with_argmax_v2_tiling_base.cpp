@@ -67,7 +67,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetShapeAttrsInfo()
     auto inputX = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
-
     if (inputShape.GetDimNum() != NCDHW_DIMS) {
         OP_LOGE(
             context_->GetNodeName(), "MaxPool3DWithArgmaxV2: input shape dim = %zu, should be equal 5",

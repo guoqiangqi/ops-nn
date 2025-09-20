@@ -65,7 +65,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::ParamsDefinition()
         inputData.dilation[W_DIM] = 1;
     }
 
-    auto isOverlapDim = [&](const uint32_t& curDim) {
+    auto isOverlapDim = [=](const uint32_t& curDim) {
         return inputData.stride[curDim] <= (inputData.dilation[curDim] * (inputData.kernelSize[curDim] - 1));
     };
 
@@ -87,7 +87,6 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::GetShapeAttrsInfo()
     auto inputDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
     dtype = inputDesc->GetDataType();
-
     if (dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT) {
         OP_LOGE(context_->GetNodeName(), "MaxPool3DGradWithArgmax: invalid dtype");
         return ge::GRAPH_FAILED;
@@ -129,9 +128,9 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::PadCalc()
     OP_CHECK_IF(zeroOutput, OP_LOGE(context_->GetNodeName(), "Onput data can not be 0."), return ge::GRAPH_FAILED);
 
     const std::array<int64_t, DHW_DIMS> outputDiff{
-        (int64_t)outputCalc[D_DIM] - (int64_t)inputData.outShape[D_DIM],
-        (int64_t)outputCalc[H_DIM] - (int64_t)inputData.outShape[H_DIM],
-        (int64_t)outputCalc[W_DIM] - (int64_t)inputData.outShape[W_DIM]};
+        static_cast<int64_t>(outputCalc[D_DIM]) - static_cast<int64_t>(inputData.outShape[D_DIM]),
+        static_cast<int64_t>(outputCalc[H_DIM]) - static_cast<int64_t>(inputData.outShape[H_DIM]),
+        static_cast<int64_t>(outputCalc[W_DIM]) - static_cast<int64_t>(inputData.outShape[W_DIM])};
     return InputPadCalc(outputDiff);
 }
 
@@ -144,11 +143,11 @@ uint64_t MaxPool3DGradWithArgmaxBaseSplitTiling::InputCalc(uint64_t dim)
            inputData.dilation[dim] * (inputData.kernelSize[dim] - 1) + 1;
 }
 
-ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::InputPadCalc(const std::array<int64_t, DHW_DIMS> outDiff)
+ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::InputPadCalc(const std::array<int64_t, DHW_DIMS> inpDiff)
 {
-    padOutputData.ceil[D_DIM] = std::max(outDiff[D_DIM] - (int64_t)inputData.pad[D_DIM], (int64_t)0);
-    padOutputData.ceil[H_DIM] = std::max(outDiff[H_DIM] - (int64_t)inputData.pad[H_DIM], (int64_t)0);
-    padOutputData.ceil[W_DIM] = std::max(outDiff[W_DIM] - (int64_t)inputData.pad[W_DIM], (int64_t)0);
+    padOutputData.ceil[D_DIM] = std::max(inpDiff[D_DIM] - static_cast<int64_t>(inputData.pad[D_DIM]), static_cast<int64_t>(0));
+    padOutputData.ceil[H_DIM] = std::max(inpDiff[H_DIM] - static_cast<int64_t>(inputData.pad[H_DIM]), static_cast<int64_t>(0));
+    padOutputData.ceil[W_DIM] = std::max(inpDiff[W_DIM] - static_cast<int64_t>(inputData.pad[W_DIM]), static_cast<int64_t>(0));
 
     padOutputData.padOutputShape[D_DIM] = inputData.outShape[D_DIM] + inputData.pad[D_DIM] + padOutputData.ceil[D_DIM];
     padOutputData.padOutputShape[H_DIM] = inputData.outShape[H_DIM] + inputData.pad[H_DIM] + padOutputData.ceil[H_DIM];
@@ -163,7 +162,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::InputPadCalc(const std::
 }
 
 uint64_t MaxPool3DGradWithArgmaxBaseSplitTiling::CalcBufferSizes(
-    const std::array<uint64_t, DHW_DIMS> part, const std::array<uint64_t, DHW_DIMS> partOut, const uint64_t partHwOut,
+    const std::array<uint64_t, DHW_DIMS> part, const std::array<uint64_t, DHW_DIMS> partOut, const uint64_t partHwInp,
     UBBufferSize& bufSizes, uint64_t dim)
 {
     bool zeroKernel =
@@ -180,7 +179,7 @@ uint64_t MaxPool3DGradWithArgmaxBaseSplitTiling::CalcBufferSizes(
     const uint64_t blockAlDhwGradInput =
         (dim == W_DIM) ?
             partOut[D_DIM] * partOut[H_DIM] * RoundUpBlock(partOut[W_DIM], MIN_TRANSPOSE_ROWS) * blockLength :
-            partOut[D_DIM] * RoundUpBlock(partHwOut, MIN_TRANSPOSE_ROWS) * blockLength;
+            partOut[D_DIM] * RoundUpBlock(partHwInp, MIN_TRANSPOSE_ROWS) * blockLength;
     uint64_t transDataSize = dhwGradOutputSize < NCHW_CONV_ADDR_LIST_SIZE ?
                                  (MIN_TRANSPOSE_ROWS + blockLength) * blockLength :
                                  RoundUpBlock(dhwGradOutputSize, MIN_TRANSPOSE_ROWS) * blockLength;
@@ -189,7 +188,7 @@ uint64_t MaxPool3DGradWithArgmaxBaseSplitTiling::CalcBufferSizes(
     uint64_t generalOffsetsSize = GENERAL_OFFSETS_NUM * RoundUpBlock(dhwGradOutputSize, blockLength);
     uint64_t masksBufferSize =
         RoundUpBlock(blockLength * kernelDHW * dhwGradOutputSize / BITS_UINT8, BLOCK_LEN_UINT8) +
-        (inputData.pad[D_DIM] * partHwOut + inputData.pad[H_DIM] * partOut[W_DIM] + inputData.pad[W_DIM]) * blockLength;
+        (inputData.pad[D_DIM] * partHwInp + inputData.pad[H_DIM] * partOut[W_DIM] + inputData.pad[W_DIM]) * blockLength;
 
     bufSizes.sizeUb1 = transDataSize;
     bufSizes.sizeUb2 = transAlignBufferSize;

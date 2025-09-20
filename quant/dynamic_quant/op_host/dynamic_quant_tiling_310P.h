@@ -14,7 +14,6 @@
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_DYNAMIC_QUANT_310P_TILING_H
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_DYNAMIC_QUANT_310P_TILING_H
 #include <cstdint>
-#include <vector>
 #include "dynamic_quant_tiling.h"
 
 namespace optiling {
@@ -28,12 +27,12 @@ public:
     ge::graphStatus RunFusionKernelTiling(gert::TilingContext* context);
 
 private:
-    uint64_t ComputeTilingKey(gert::TilingContext* context);
+    uint64_t ComputeTilingKey(const gert::TilingContext* context);
     ge::graphStatus SetTilingData(uint64_t rowNumTotal, gert::TilingContext* context);
     ge::graphStatus CorrectNumCopyRow(uint64_t rowNumTotal);
-    void SetSuitNumCopyRow(gert::TilingContext* context);
-    ge::graphStatus ParseShape(gert::TilingContext* context, uint64_t* rowNumTotal);
-    ge::graphStatus CheckDtype(gert::TilingContext* context);
+    void SetSuitNumCopyRow(const gert::TilingContext* context);
+    ge::graphStatus ParseShape(const gert::TilingContext* context, uint64_t* rowNumTotal);
+    ge::graphStatus CheckDtype(const gert::TilingContext* context);
 };
 } // namespace optiling
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_DYNAMIC_QUANT__TILING_H

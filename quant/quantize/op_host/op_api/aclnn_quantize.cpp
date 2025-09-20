@@ -111,7 +111,7 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* scales, aclTensor*
 
 // 数据类型校验
 static bool CheckDtypeValid(
-    const aclTensor* x, const aclTensor* scales, const aclTensor* zeroPoints, aclDataType dtype, aclTensor* out)
+    const aclTensor* x, const aclTensor* scales, const aclTensor* zeroPoints, aclDataType dtype, const aclTensor* out)
 {
     SocVersion currentVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto socSupportMap = GetSocSupportDtypeMap(currentVersion);
@@ -153,7 +153,7 @@ static bool CheckDtypeValid(
 
 // 执行Shape相关检测
 static bool CheckShapeValid(
-    const aclTensor* x, const aclTensor* scales, const aclTensor* zeroPoints, int32_t axis, aclTensor* out)
+    const aclTensor* x, const aclTensor* scales, const aclTensor* zeroPoints, int32_t axis, const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(x, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(out, x, return false);

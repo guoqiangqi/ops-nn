@@ -57,7 +57,7 @@ const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
 ge::graphStatus GroupQuantTiling::GetPlatformInfo() {
   OP_LOGD(context_->GetNodeName(), "GetPlatformInfo begin.");
 
-  auto compileInfo = reinterpret_cast<const GroupQuantCompileInfo*>(context_->GetCompileInfo());
+  auto compileInfo = context_->GetCompileInfo<GroupQuantCompileInfo>();
   OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
   auto platformInfoPtr = context_->GetPlatformInfo();
   if (platformInfoPtr == nullptr) {

@@ -467,13 +467,14 @@ public:
 
     __aicore__ inline void GenXInitIndex(LocalTensor<int32_t>& dstLocal)
     {
+        constexpr uint64_t DOUBLING_FACTOR = 2;
         // 1.Dup first Value
         Duplicate(dstLocal, (int32_t)0, para_.baseNc);
         PipeBarrier<PIPE_V>();
 
         // 2. Gen wiShape * vL
         uint64_t wIdx = 1;
-        for (; wIdx * 2 <= para_.baseWi; wIdx = wIdx * 2) {
+        for (; wIdx * DOUBLING_FACTOR <= para_.baseWi; wIdx = wIdx * DOUBLING_FACTOR) {
             Adds(dstLocal[wIdx * para_.baseNc], dstLocal, (int32_t)wIdx, wIdx * para_.baseNc);
             PipeBarrier<PIPE_V>();
         }
@@ -484,7 +485,7 @@ public:
 
         // 3. Gen hiShape * wiShape * vL
         uint64_t hIdx = 1;
-        for (; hIdx * 2 <= para_.baseHi; hIdx = hIdx * 2) {
+        for (; hIdx * DOUBLING_FACTOR <= para_.baseHi; hIdx = hIdx * DOUBLING_FACTOR) {
             Adds(
                 dstLocal[hIdx * para_.baseWi * para_.baseNc], dstLocal, (int32_t)(hIdx * para_.wiDim),
                 hIdx * para_.baseWi * para_.baseNc); // offset hIdx * para_.baseWi * para_.baseNc
@@ -498,7 +499,7 @@ public:
         }
         // 4. Gen diShape * hiShape * wiShape * vL
         uint64_t dIdx = 1;
-        for (; dIdx * 2 <= para_.baseDi; dIdx = dIdx * 2) {
+        for (; dIdx * DOUBLING_FACTOR <= para_.baseDi; dIdx = dIdx * DOUBLING_FACTOR) {
             Adds(
                 dstLocal[dIdx * para_.baseHi * para_.baseWi * para_.baseNc], dstLocal,
                 (int32_t)(dIdx * para_.hiDim * para_.wiDim), dIdx * para_.baseHi * para_.baseWi * para_.baseNc);

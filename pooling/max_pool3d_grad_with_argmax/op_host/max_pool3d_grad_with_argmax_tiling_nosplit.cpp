@@ -26,8 +26,6 @@ constexpr uint64_t TILING_KEY_NOSPLIT_HALF_OVERLAP = 200001;
 constexpr uint64_t TILING_KEY_NOSPLIT_BF16 = 100002;
 } // namespace TilingKeys
 
-
-
 namespace optiling {
 constexpr uint64_t DHW_TOP = 256;
 constexpr uint64_t BATCHES = 1000;

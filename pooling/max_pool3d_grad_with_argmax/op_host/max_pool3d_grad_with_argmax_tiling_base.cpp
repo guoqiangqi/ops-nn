@@ -274,9 +274,9 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::CheckInputValid()
     hoExpected = ((hoExpected - 1) * sh >= maxPoolGradParams.hiDim + pHTop) ? hoExpected - 1 : hoExpected;
     woExpected = ((woExpected - 1) * sw >= maxPoolGradParams.wiDim + pWTop) ? woExpected - 1 : woExpected;
     OP_CHECK_IF(
-        (doExpected <= 0) || ((uint64_t)doExpected != maxPoolGradParams.doDim) || (hoExpected <= 0) ||
-            ((uint64_t)hoExpected != maxPoolGradParams.hoDim) || (woExpected <= 0) ||
-            ((uint64_t)woExpected != maxPoolGradParams.woDim),
+        (doExpected <= 0) || (static_cast<uint64_t>(doExpected) != maxPoolGradParams.doDim) || (hoExpected <= 0) ||
+            (static_cast<uint64_t>(hoExpected) != maxPoolGradParams.hoDim) || (woExpected <= 0) ||
+            (static_cast<uint64_t>(woExpected) != maxPoolGradParams.woDim),
         OP_LOGE(
             context_->GetNodeName(), "OuterDim size invalid, doExpected: %ld, hoExpected: %ld, woExpected: %ld.",
             doExpected, hoExpected, woExpected),

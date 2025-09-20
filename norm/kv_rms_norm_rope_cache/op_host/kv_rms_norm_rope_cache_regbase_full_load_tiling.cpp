@@ -1,5 +1,5 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
+ * Copyright(c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This File is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
  * Please refer to the Licence for details. You may not use this file except in compliance with the License.
@@ -34,6 +34,10 @@ constexpr static int64_t CONST_SEVEN = 7;
 constexpr static int64_t CONST_EIGHT = 8;
 constexpr static int64_t CONST_SIXTY_THREE = 63;
 
+constexpr static int64_t CONST_BRCFLAG_ZERO = 1;
+constexpr static int64_t CONST_BRCFLAG_ONE = 1;
+constexpr static int64_t CONST_BRCFLAG_TWO = 1;
+
 using namespace Ops::Base;
 
 bool KvRmsNormRopeCacheRegbaseFullLoadTiling::IsCapable()
@@ -45,17 +49,17 @@ bool KvRmsNormRopeCacheRegbaseFullLoadTiling::CheckScaleOffsetShape(
     const gert::StorageShape* inShape, int64_t lastDim, int64_t& brcFlag)
 {
     if (inShape == nullptr) {
-        brcFlag = 0;
+        brcFlag = CONST_BRCFLAG_ZERO;
         return true;
     }
     auto shapeSize = inShape->GetStorageShape().GetShapeSize();
     if (shapeSize == lastDim) {
-        brcFlag = 2;
+        brcFlag = CONST_BRCFLAG_TWO;
         return true;
     }
     // Regbase模板支持Brc场景
     if (isRegbase_ && shapeSize == 1) {
-        brcFlag = 1;
+        brcFlag = CONST_BRCFLAG_ONE;
         return true;
     }
     return false;

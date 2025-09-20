@@ -299,7 +299,7 @@ static bool CheckGradInputAndIndicesShapeIsMask(
 static bool CheckGradInputAndIndicesShape(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const int64_t kH, const int64_t kW,
     const int64_t padH, const int64_t padW, const int64_t dH, const int64_t dW, const int64_t dilationH,
-    const int64_t dilationW, const bool ceilMode, const bool isMask, bool isMask2ND, aclTensor* gradInput)
+    const int64_t dilationW, const bool ceilMode, const bool isMask, bool isMask2ND, const aclTensor* gradInput)
 {
     // gradInput与self的shape需要一致
     OP_CHECK_SHAPE_NOT_EQUAL(gradInput, self, return false);

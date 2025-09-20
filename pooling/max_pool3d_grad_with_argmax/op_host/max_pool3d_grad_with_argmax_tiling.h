@@ -578,10 +578,10 @@ public:
 private:
     void DoUBTiling();
     void SetTilingData();
-    uint64_t GetTilingKey() const;
-    bool IsCapable();
-    ge::graphStatus DoOpTiling();
-    ge::graphStatus PostTiling();
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
 
     MaxPool3DGradWithArgmaxNoSplitTilingData tiling;
     uint64_t batchesPerCore;

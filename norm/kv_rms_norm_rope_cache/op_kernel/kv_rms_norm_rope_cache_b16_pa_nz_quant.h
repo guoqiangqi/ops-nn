@@ -65,14 +65,14 @@ public:
 
         // init pipe
         pipe_->InitBuffer(
-            inQueueGamma, 2,
+            inQueueGamma, GAMMA_BUFFER_COUNT,
             (RMS_NORM_LENGTH + RMS_NORM_LENGTH + ROPE_LENGTH) * sizeof(float));        // 2*(512+512+64)*4/1024=8.5
-        pipe_->InitBuffer(inQueueX, 2, ubFactor * RMS_NORM_LENGTH * sizeof(KV_DTYPE)); // 2*16*512*2/1024=32
+        pipe_->InitBuffer(inQueueX, X_BUFFER_COUNT, ubFactor * RMS_NORM_LENGTH * sizeof(KV_DTYPE)); // 2*16*512*2/1024=32
         pipe_->InitBuffer(
-            outQueue, 2,
+            outQueue, OUT_BUFFER_COUNT,
             ubFactor * RMS_NORM_LENGTH * sizeof(KV_DTYPE) +
                 ubFactor * RMS_NORM_LENGTH * sizeof(int8_t));                        // 2*16*512*2/1024=32
-        pipe_->InitBuffer(wsBuffer, 3 * ubFactor * RMS_NORM_LENGTH * sizeof(float)); // 3*16*512*4/1024=96
+        pipe_->InitBuffer(wsBuffer, WORKSPACE_BUFFER_MULTIPLIER * ubFactor * RMS_NORM_LENGTH * sizeof(float)); // 3*16*512*4/1024=96
     }
 
     __aicore__ inline void Process()
@@ -513,6 +513,13 @@ public:
 private:
     constexpr static int64_t RMS_NORM_LENGTH = 512;
     constexpr static int64_t ROPE_LENGTH = 64;
+    
+    // Buffer configuration constants
+    constexpr static int64_t GAMMA_BUFFER_COUNT = 2;
+    constexpr static int64_t X_BUFFER_COUNT = 2;
+    constexpr static int64_t OUT_BUFFER_COUNT = 2;
+    constexpr static int64_t WORKSPACE_BUFFER_MULTIPLIER = 3;
+    
     TPipe* pipe_ = nullptr;
     const KvRmsNormRopeCacheTilingData* tilingData_;
     GlobalTensor<KV_DTYPE> kvGm, gammaGm, cosGm, sinGm;

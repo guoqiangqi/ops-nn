@@ -72,7 +72,7 @@ ge::graphStatus AscendQuantV2::DoAscendQuantV2NZTiling()
 
 ge::graphStatus AscendQuantV2::GetCompileInfo()
 {
-    auto compileInfo = reinterpret_cast<const AscendQuantV2CompileInfo*>(context_->GetCompileInfo());
+    auto compileInfo = context_->GetCompileInfo<AscendQuantV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     coreNum_ = compileInfo->vectorCoreNum;
     ubSize_ = compileInfo->ubSize;

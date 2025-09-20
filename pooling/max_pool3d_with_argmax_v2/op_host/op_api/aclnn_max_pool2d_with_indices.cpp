@@ -216,8 +216,8 @@ static inline const int64_t PoolingOutShape(
 
 static const bool CheckOutAndIndicesShape(
     const aclTensor* self, int64_t kH, int64_t kW, int64_t padH, int64_t padW, int64_t dH, int64_t dW,
-    int64_t dilationH, int64_t dilationW, bool ceilMode, bool isMask, bool isMask2ND, aclTensor* out,
-    aclTensor* indices)
+    int64_t dilationH, int64_t dilationW, bool ceilMode, bool isMask, bool isMask2ND, const aclTensor* out,
+    const aclTensor* indices)
 {
     const bool is3d = self->GetViewShape().GetDimNum() == DIMENTION_3;
     const int64_t nBatch = is3d ? 1 : self->GetViewShape().GetDim(DIM_INX_0);
@@ -656,7 +656,7 @@ static std::tuple<aclIntArray*, aclIntArray*, aclIntArray*, aclIntArray*> Proces
 
 static aclnnStatus ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(
     const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
-    const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, bool isMask, bool isMask2ND,
+    const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, [[maybe_unused]]bool isMask, bool isMask2ND,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor

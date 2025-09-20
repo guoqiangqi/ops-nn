@@ -22,7 +22,7 @@ using namespace ge;
 namespace ops {
 static constexpr uint32_t OUTPUT_NUM_DYNAMIC_QUANT_UPDATE_SCATTER_V2 = 3;
 
-static ge::graphStatus CheckComputeNodeNumMerged(gert::InferShapeContext* context)
+static ge::graphStatus CheckComputeNodeNumMerged(const gert::InferShapeContext* context)
 {
     if (context->GetComputeNodeOutputNum() != OUTPUT_NUM_DYNAMIC_QUANT_UPDATE_SCATTER_V2) {
         return GRAPH_FAILED;

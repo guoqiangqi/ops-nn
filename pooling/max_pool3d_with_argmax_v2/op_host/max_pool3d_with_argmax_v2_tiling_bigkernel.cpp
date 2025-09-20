@@ -59,10 +59,10 @@ void MaxPool3DWithArgmaxV2BigKernelTiling::DoUBTiling()
 void MaxPool3DWithArgmaxV2BigKernelTiling::SetTilingData()
 {
     array<uint32_t, DHW_DIMS> tmpInputShape{
-        (uint32_t)inputData.inputShape[D_DIM], (uint32_t)inputData.inputShape[H_DIM],
-        (uint32_t)inputData.inputShape[W_DIM]};
+        static_cast<uint32_t>(inputData.inputShape[D_DIM]), static_cast<uint32_t>(inputData.inputShape[H_DIM]),
+        static_cast<uint32_t>(inputData.inputShape[W_DIM])};
     array<uint32_t, DHW_DIMS> tmpOutShape{
-        (uint32_t)inputData.outShape[D_DIM], (uint32_t)inputData.outShape[H_DIM], (uint32_t)inputData.outShape[W_DIM]};
+        static_cast<uint32_t>(inputData.outShape[D_DIM]), static_cast<uint32_t>(inputData.outShape[H_DIM]), static_cast<uint32_t>(inputData.outShape[W_DIM])};
     tiling.set_inputShapes(&(tmpInputShape[0]));
     tiling.set_outShapes(&(tmpOutShape[0]));
     tiling.set_kD((uint32_t)inputData.kernelSize[D_DIM]);

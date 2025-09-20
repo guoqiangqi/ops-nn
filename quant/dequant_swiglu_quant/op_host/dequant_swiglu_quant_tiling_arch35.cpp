@@ -78,7 +78,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetPlatformInfo()
 {
   auto platformInfo = context_->GetPlatformInfo();
   if (platformInfo == nullptr) {
-    auto compileInfoPtr = reinterpret_cast<const DequantSwigluQuantCompileInfo*>(context_->GetCompileInfo());
+    auto compileInfoPtr = context_->GetCompileInfo<DequantSwigluQuantCompileInfo>();
     OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"),
                     return ge::GRAPH_FAILED);
     coreNum_ = compileInfoPtr->coreNum;
@@ -443,7 +443,8 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantScale()
                                           "quant_scale shape[0] must be equal to y shape[-1] when quant_scale dim is 1, please check."),
             return ge::GRAPH_FAILED);
         }
-        if (qScaleDimNum == 2) {
+        size_t DimNum = 2;
+        if (qScaleDimNum == DimNum) {
           OP_CHECK_IF((hasGroupIndex_ != true) && (qScaleShape.GetDim(0) != 1),
             OP_LOGE(context_->GetNodeName(),
                                             "quant_scale shape[0] must be equal to 1 when group_index is none "
@@ -626,29 +627,32 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTiling() {
   // 判断bias, bias=nullptr：biasDtypeValue = 0, 否则，biasDtypeValue = 1
   auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
   int64_t biasDtypeValue = 0;
+  int64_t value_int32 = 2;
+  int64_t value_bf16 = 4;
+  int64_t vlaue_float16 = 3;
+  int64_t value_float = 2;
   // 判断bias是否合法存在，如果存在的话，则需要考虑bias在ub里面占用的内存
   if (biasDesc != nullptr) {
     ge::DataType biasDtype = biasDesc->GetDataType();
     int64_t biasMemory = xUbAlign32B * sizeof(int16_t); // base为4B类型
     if (biasDesc != nullptr) {
       if (biasDtype == ge::DT_INT32) {
-        denominator += biasMemory * 2;
+        denominator += biasMemory * value_int32;
         biasDtypeValue = 1;
       }
       if (biasDtype == ge::DT_BF16) {
         denominator += biasMemory;
-        biasDtypeValue = 4;
+        biasDtypeValue = value_bf16;
       }
       if (biasDtype == ge::DT_FLOAT16) {
         denominator += biasMemory;
-        biasDtypeValue = 3;
+        biasDtypeValue = vlaue_float16;
       }
       if (biasDtype == ge::DT_FLOAT) {
         denominator += biasMemory * 2;
-        biasDtypeValue = 2;
+        biasDtypeValue = value_float;
+      }
     }
-    }
-    
   }
 
   // ubFactorDimX: ub最多可以处理多少行数据
@@ -721,7 +725,7 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetPlatformInfo()
 {
   auto platformInfo = context_->GetPlatformInfo();
   if (platformInfo == nullptr) {
-    auto compileInfoPtr = reinterpret_cast<const DequantSwigluQuantCompileInfo*>(context_->GetCompileInfo());
+    auto compileInfoPtr = static_cast<const DequantSwigluQuantCompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"),
                     return ge::GRAPH_FAILED);
     coreNum_ = compileInfoPtr->coreNum;
@@ -821,24 +825,28 @@ bool DequantSwigluQuantV35NlastTiling::DoUbSplit()
                         xUbAlign32B * sizeof(float);
   auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
   biasDtypeValue_ = 0;
+  int64_t value_int32 = 2;
+  int64_t value_bf16 = 4;
+  int64_t vlaue_float16 = 3;
+  int64_t value_float = 2;
   if (biasDesc != nullptr) {
     ge::DataType biasDtype = biasDesc->GetDataType();
     int64_t biasMemory = xUbAlign32B * sizeof(int16_t);
     if (biasDtype == ge::DT_INT32) {
-      denominator += biasMemory * 2;
+      denominator += biasMemory * value_int32;
       biasDtypeValue_ = 1;
     }
     if (biasDtype == ge::DT_BF16) {
       denominator += biasMemory;
-      biasDtypeValue_ = 4;
+      biasDtypeValue_ = value_bf16;
     }
     if (biasDtype == ge::DT_FLOAT16) {
       denominator += biasMemory;
-      biasDtypeValue_ = 3;
+      biasDtypeValue_ = vlaue_float16;
     }
     if (biasDtype == ge::DT_FLOAT) {
       denominator += biasMemory * 2;
-      biasDtypeValue_ = 2;
+      biasDtypeValue_ = value_float;
     }
   }
   ubFormer1_ = ubAvailable / denominator;

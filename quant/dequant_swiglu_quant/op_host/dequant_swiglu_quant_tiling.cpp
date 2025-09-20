@@ -93,7 +93,7 @@ bool DequantSwigluQuantDskTiling::CheckOptionalShapeExisting(const gert::Storage
 ge::graphStatus DequantSwigluQuantDskTiling::GetPlatformInfo() {
   auto platformInfo = context_->GetPlatformInfo();
   if (platformInfo == nullptr) {
-    auto compileInfoPtr = reinterpret_cast<const DequantSwigluQuantCompileInfo*>(context_->GetCompileInfo());
+    auto compileInfoPtr = context_->GetCompileInfo<DequantSwigluQuantCompileInfo>();
     OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"),
                     return ge::GRAPH_FAILED);
     coreNum_ = compileInfoPtr->coreNum;

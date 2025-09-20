@@ -123,7 +123,7 @@ private:
 
     bool SetAttr(const gert::RuntimeAttrs *attrs);
 
-    bool CalcTiling(const uint32_t totalCore, const uint64_t ubSize, const platform_ascendc::SocVersion socVersion_);
+    bool CalcTiling(const uint32_t totalCores, const uint64_t ubSize, const platform_ascendc::SocVersion socVersion_);
 
     bool CalcOptTiling(const uint64_t ubSize, const int32_t dtype, GluSingleTilingOptParam &optTiling);
 
@@ -137,9 +137,9 @@ private:
 
     void SaveOptBaseShape(uint32_t baseRowLen_, uint32_t baseColLen_, GluSingleTilingOptParam &optTiling);
 
-    int64_t getTilingKeyDynamic(const int32_t dtype,  const ge::DataType biasDataType,const int64_t quantOffsetShapeSize) const;
+    int64_t getTilingKeyDynamic(const int32_t inputDtype,  const ge::DataType biasDataType,const int64_t quantOffsetShapeSize) const;
 
-    int64_t getTilingKeyStatic(const int32_t dtype, const ge::DataType biasDataType, const int64_t quantOffsetShapeSize) const;
+    int64_t getTilingKeyStatic(const int32_t inputDtype, const ge::DataType biasDataType, const int64_t quantOffsetShapeSize) const;
 
     ge::graphStatus GetShapeAttrsInfoInner();
 
@@ -350,7 +350,7 @@ bool DequantSwigluQuantTiling::CalcUbMaxTileLen(uint64_t ubSize, int32_t dtype, 
 
 uint32_t DequantSwigluQuantTiling::getBaseColLenUpBound(GluSingleTilingOptParam &optTiling)
 {
-    uint32_t upBound = std::min(tilingData.get_colLen(), (uint64_t)optTiling.maxTileLen);
+    uint32_t upBound = std::min(tilingData.get_colLen(), static_cast<uint64_t>(optTiling.maxTileLen));
     if (tilingData.get_is32BAligned() == 1) {
         upBound = std::min(upBound, static_cast<uint32_t>(DISCONTINE_COPY_MAX_BLOCKLEN));
     } else {

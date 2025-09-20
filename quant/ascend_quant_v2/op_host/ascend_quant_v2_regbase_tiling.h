@@ -69,8 +69,8 @@ protected:
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
     void CalcPerTensorBlockFactor(int64_t size);
     void CalcPerChannelBlockFactor(int64_t size);
-    void CalcPerTensorUBFactor(int64_t size);
-    void CalcPerChannelUBFactor(int64_t size);
+    void CalcPerTensorUBFactor(int64_t numPerCache);
+    void CalcPerChannelUBFactor(int64_t numPerCache);
 
     ge::graphStatus CheckShapeEqual(const gert::Shape& shape1, const gert::Shape& shape2) const;
     ge::graphStatus CheckInputDtype();

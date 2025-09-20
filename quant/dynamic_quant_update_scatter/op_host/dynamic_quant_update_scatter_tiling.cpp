@@ -129,7 +129,7 @@ struct TilingParams {
     int64_t innerLoopTailLastCore;
 };
 
-static int64_t NewAxis(int64_t axis, DynamicQuantUpdateScatterComputeParams& computeParams)
+static int64_t NewAxis(const int64_t axis, const DynamicQuantUpdateScatterComputeParams& computeParams)
 {
     int64_t newAxis = axis < 0 ? (computeParams.oldDims + axis) : axis;
     if (0 < newAxis && newAxis < computeParams.oldDims - 1) {
@@ -283,8 +283,8 @@ void CalcTilingDataForLargeBatchLittleQuant(
 }
 
 int64_t CalcQuantUbSize(
-    const gert::TilingContext* context, const DynamicQuantUpdateScatterComputeParams& computeParams,
-    TilingParams& param, int64_t batchNum)
+    const DynamicQuantUpdateScatterComputeParams& computeParams,
+    const TilingParams& param, const int64_t batchNum)
 {
     int64_t floatSize = ge::GetSizeByDataType(ge::DT_FLOAT);
 
@@ -331,7 +331,7 @@ ge::graphStatus GetTilingNeg2(
     param.sizeSrcPerHead = computeParams.updateOriginShape.GetDim(DIM_3);
     param.updateAxisShape = computeParams.updateOriginShape.GetDim(DIM_2);
 
-    if (CalcQuantUbSize(context, computeParams, param, 1) > static_cast<int64_t>(computeParams.maxUbFreeSize)) {
+    if (CalcQuantUbSize(computeParams, param, 1) > static_cast<int64_t>(computeParams.maxUbFreeSize)) {
         // need to check updateOriginShape[0] * updateOriginShape[1] and updateOriginShape[2],  for choose different
         // tiling current use updateOriginShape[2] to cut core
         int64_t maxInnerLoopEle = static_cast<int64_t>(
@@ -362,7 +362,7 @@ ge::graphStatus GetTilingNeg2(
             }
         }
     } else if (
-        CalcQuantUbSize(context, computeParams, param, param.eachCoreBsNum) >
+        CalcQuantUbSize(computeParams, param, param.eachCoreBsNum) >
         static_cast<int64_t>(computeParams.maxUbFreeSize)) {
         param.tilingMode = TILING_MODE_AXIS_NEG_2_LARGE_BATCH;
     } else {

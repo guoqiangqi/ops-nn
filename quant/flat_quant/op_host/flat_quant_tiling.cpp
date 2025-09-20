@@ -106,7 +106,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     size_t *workspaces = tilingContext->GetWorkspaceSizes(1);
     workspaces[0] = (K * Mceil * Nceil + K * Mceil * Nceil + Mceil * Mceil + Nceil * Nceil) * BYTE_LEN_2 + WORK_SPACE_SIZE;
 
-    auto compileInfo = reinterpret_cast<const FlatQuantCompileInfo *>(tilingContext->GetCompileInfo());
+    auto compileInfo = tilingContext->GetCompileInfo<FlatQuantCompileInfo>();
     tilingContext->SetBlockDim(compileInfo->coreNum);
     tilingContext->SetTilingKey(1);
 

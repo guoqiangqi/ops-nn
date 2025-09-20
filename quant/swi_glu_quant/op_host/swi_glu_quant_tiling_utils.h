@@ -133,7 +133,7 @@ ge::graphStatus CheckOutputDtype(gert::TilingContext *context)
 }
 
 
-ge::graphStatus CheckAttrs(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
+ge::graphStatus CheckAttrs(const gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
 {
     const gert::RuntimeAttrs *attrs = context->GetAttrs();
     if (attrs != nullptr) {

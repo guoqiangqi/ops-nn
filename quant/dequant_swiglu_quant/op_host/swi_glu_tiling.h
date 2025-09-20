@@ -12,9 +12,6 @@
  * \file swi_glu_tiling.h
  * \brief
  */
-
-
- 
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_SWIGLU_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_SWIGLU_H_
 

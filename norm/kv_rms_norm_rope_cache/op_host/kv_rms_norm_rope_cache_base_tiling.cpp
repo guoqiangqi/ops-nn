@@ -1,5 +1,5 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
+ * Copyright(c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This File is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
  * Please refer to the Licence for details. You may not use this file except in compliance with the License.
@@ -230,7 +230,7 @@ ge::graphStatus KvRmsNormRopeCacheTilingBase::GetPlatformInfo()
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        auto compileInfoPtr = reinterpret_cast<const KvRmsNormRopeCacheCompileInfo*>(context_->GetCompileInfo());
+        auto compileInfoPtr = context_->GetCompileInfo<KvRmsNormRopeCacheCompileInfo>();
         OP_CHECK_IF(
             compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "CompileInfo is nullptr."),
             return ge::GRAPH_FAILED);
@@ -309,7 +309,7 @@ ge::graphStatus KvRmsNormRopeCacheTilingBase::GetShapeAttrsInfo()
             {"PA_NZ", CacheMode::PA_NZ},
             {"PA_BLK_BNSD", CacheMode::PA_BLK_BNSD},
             {"PA_BLK_NZ", CacheMode::PA_BLK_NZ}};
-        auto getCacheMode = [&](const std::string& mode) -> CacheMode {
+        auto getCacheMode = [&cacheModeMap](const std::string& mode) -> CacheMode {
             auto it = cacheModeMap.find(mode);
             return (it != cacheModeMap.end()) ? it->second : CacheMode::Norm;
         };

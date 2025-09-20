@@ -67,7 +67,7 @@ auto AlignUp(T a) -> T
     return (a + base - 1) / base * base;
 }
 
-void DynamicQuantRegbaseTiling::SetTilingKey(gert::TilingContext* context)
+void DynamicQuantRegbaseTiling::SetTilingKey(gert::TilingContext* context)const
 {
     int64_t tilingKey = GET_TPL_TILING_KEY(
         static_cast<uint32_t>(useDb), quantMode_, static_cast<uint32_t>(hasSmooth),
@@ -76,7 +76,7 @@ void DynamicQuantRegbaseTiling::SetTilingKey(gert::TilingContext* context)
     context->SetTilingKey(tilingKey);
 }
 ge::graphStatus DynamicQuantRegbaseTiling::CheckOpDim(
-    const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape1Dim, uint32_t shape2Dim)
+    const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape1Dim, uint32_t shape2Dim) const
 {
     // 检查两个Tensor的shape是否一样
     if (shape1Dim != shape2Dim) {
@@ -413,7 +413,7 @@ void DynamicQuantRegbaseTiling::DoEmptyTensorTiling(gert::TilingContext* context
 // 设置headCoreNum，headCore的数量
 // 设置rowPerHeadCore、rowPerTailCore，每个核处理的row数量，如果有tailCore的话，headCore处理的row比tailCore多一个
 // 设置coreNum,最红使用的核数
-void DynamicQuantRegbaseTiling::CalculateCoreNum(gert::TilingContext* context)
+void DynamicQuantRegbaseTiling::CalculateCoreNum(const gert::TilingContext* context)
 {
     const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
     rowLen = xShape->GetStorageShape().GetDim(xShape->GetStorageShape().GetDimNum() - 1);
@@ -435,7 +435,7 @@ void DynamicQuantRegbaseTiling::CalculateCoreNum(gert::TilingContext* context)
 // 设置quantMode_
 // 对于大shape设置innerLoopEle、innerLoopTimes、innerLoopTail、multiRowNumHeadCore、multiRowNumTailCore
 // 对于全载场景，设置multiRowNumHeadCore、multiRowNumTailCore，每次UB搬运处理的row数量
-void DynamicQuantRegbaseTiling::CalculateTilingData(gert::TilingContext* context)
+void DynamicQuantRegbaseTiling::CalculateTilingData()
 {
     // 每个row的元素数量对齐16
     uint32_t alignedRowLen = AlignUp<16>(rowLen);
@@ -493,7 +493,7 @@ void DynamicQuantRegbaseTiling::CalculateTilingData(gert::TilingContext* context
 // 获取核数vectorCoreNum和UB大小ubSize
 ge::graphStatus DynamicQuantRegbaseTiling::GetCompileInfo(gert::TilingContext* context)
 {
-    auto compileInfo = reinterpret_cast<const DynamicQuantCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<DynamicQuantCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     vectorCoreNum = compileInfo->vectorCoreNum;
     ubSize = compileInfo->ubSize;
@@ -526,7 +526,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     }
 
     CalculateCoreNum(context);
-    CalculateTilingData(context);
+    CalculateTilingData();
     SetTilingData(context);
     PrintTilingData(context);
 
