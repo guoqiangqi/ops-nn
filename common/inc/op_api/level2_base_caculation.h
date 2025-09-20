@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
+ * This File is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License");
+ * Please refer to the Licence for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef LEVEL2_BASE_CALCULATION_H_
@@ -29,8 +23,7 @@
 extern "C" {
 #endif
 
-namespace op
-{
+namespace op {
 static bool CheckBroadcastLogAddExp(const aclTensor* self, const aclTensor* other, const aclTensor* out)
 {
     // 检查self和other是否能broadcast，如可以求broadcast之后的shape
@@ -91,8 +84,8 @@ static inline bool CheckSocVersionIsSupportBf16Activation(void)
            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
 }
 
-static bool CheckDtypeValidActivation(const aclTensor* self, const aclTensor* out,
-                                      const std::initializer_list<op::DataType>& supportList)
+static bool CheckDtypeValidActivation(
+    const aclTensor* self, const aclTensor* out, const std::initializer_list<op::DataType>& supportList)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
@@ -100,15 +93,16 @@ static bool CheckDtypeValidActivation(const aclTensor* self, const aclTensor* ou
     bool bf16flag = CheckSocVersionIsSupportBf16Activation();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (!bf16flag && self->GetDataType() == op::DataType::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dtype %s is unsupported by the current SOC version [%s].",
-                op::ToString(self->GetDataType()).GetString(), op::ToString(socVersion).GetString());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Self dtype %s is unsupported by the current SOC version [%s].",
+            op::ToString(self->GetDataType()).GetString(), op::ToString(socVersion).GetString());
         return false;
     }
     return true;
 }
 
-static const aclTensor* ReshapeLongTensorActivation(const aclTensor* x, aclOpExecutor* executor, int originalDimSize,
-                                                    aclIntArray* valuePerm = nullptr)
+static const aclTensor* ReshapeLongTensorActivation(
+    const aclTensor* x, aclOpExecutor* executor, int originalDimSize, aclIntArray* valuePerm = nullptr)
 {
     int64_t dimSize = x->GetViewShape().GetDimNum();
     if (static_cast<int64_t>(originalDimSize) == dimSize && dimSize <= static_cast<int64_t>(MAX_SUPPORT_DIMS_NUMS)) {
@@ -119,8 +113,8 @@ static const aclTensor* ReshapeLongTensorActivation(const aclTensor* x, aclOpExe
     return reshapeSelf;
 }
 
-static const aclTensor* ReshapeSelfValueGetActivation(const aclTensor* self, size_t dimSize,
-                                                      const aclTensor* selfContiguous, UniqueExecutor& uniqueExecutor)
+static const aclTensor* ReshapeSelfValueGetActivation(
+    const aclTensor* self, size_t dimSize, const aclTensor* selfContiguous, UniqueExecutor& uniqueExecutor)
 {
     auto reshapeSelf = selfContiguous;
     auto shapeOri = self->GetViewShape();
@@ -173,28 +167,30 @@ static inline uint64_t GetPosDimWithStd(int64_t dim, int64_t selfdimNum)
     return dim >= 0 ? dim : dim + selfdimNum;
 }
 
-static void ExpectShapeInferWithDimMask(const op::Shape& selfShape, const aclIntArray* dim, bool keepDim, op::Shape& expectShape) {
+static void ExpectShapeInferWithDimMask(
+    const op::Shape& selfShape, const aclIntArray* dim, bool keepDim, op::Shape& expectShape)
+{
     bitset<MAX_MASK_LEN64> dimMask = bitset<MAX_MASK_LEN64>();
-  
+
     // dim为空时，所有轴都视为mask，与竞品一致
     if (dim->Size() == 0) {
-      dimMask.flip();
+        dimMask.flip();
     }
     for (size_t i = 0; i < dim->Size(); i++) {
-      int64_t index = GetPosDimWithStd(dim->operator[](i), selfShape.GetDimNum());
-      // 前序已校验，此处dim不会重复
-      dimMask.set(index);
+        int64_t index = GetPosDimWithStd(dim->operator[](i), selfShape.GetDimNum());
+        // 前序已校验，此处dim不会重复
+        dimMask.set(index);
     }
-  
+
     for (size_t i = 0; i < selfShape.GetDimNum(); i++) {
-      if (!dimMask[i]) {
-        expectShape.AppendDim(selfShape.GetDim(i));
-      } else if (keepDim) {
-      // dim为空时 所有轴reduce
-        expectShape.AppendDim(1);
-      }
+        if (!dimMask[i]) {
+            expectShape.AppendDim(selfShape.GetDim(i));
+        } else if (keepDim) {
+            // dim为空时 所有轴reduce
+            expectShape.AppendDim(1);
+        }
     }
-  }
+}
 
 static int64_t CalcShapeProdStdAndVarMean(const aclTensor* self, const aclIntArray* dim)
 {
@@ -258,8 +254,8 @@ static op::Shape ReduceShapeGetWithVar(const aclTensor* self, const aclIntArray*
     return reduceShape;
 }
 
-}  // namespace op
+} // namespace op
 #ifdef __cplusplus
 }
 #endif
-#endif  // LEVEL2_BASE_CALCULATION_H_
+#endif // LEVEL2_BASE_CALCULATION_H_
