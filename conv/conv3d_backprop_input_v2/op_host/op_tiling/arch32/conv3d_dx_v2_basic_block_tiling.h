@@ -21,13 +21,10 @@
 #ifndef CONV3D_DX_BASIC_BLOCK_TILING_H
 #define CONV3D_DX_BASIC_BLOCK_TILING_H
 
-#include "../conv3d_backprop_input_v2_tiling.h"
-#include "conv3d_backprop_input_v2_base_tiling.h"
-
 #include <register/tilingdata_base.h>
-#include <tiling/tiling_api.h>
+#include "../../../op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
+#include "conv3d_backprop_input_v2_base_tiling.h"
 #include "common/op_host/op_tiling/tiling_base.h"
-
 using namespace Ops::NN::Conv;
 using namespace optiling;
 

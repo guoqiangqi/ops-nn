@@ -15,11 +15,10 @@
  */
 
 /*!
- * \file conv3d_backprop_input_v2_tiling.cc
+ * \file conv3d_backprop_input_v2_tiling.cpp
  * \brief
  */
 
-#include "conv3d_backprop_input_v2_tiling.h"
 #include "arch32/conv3d_backprop_input_v2_base_tiling.h"
 
 #include <map>

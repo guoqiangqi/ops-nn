@@ -26,6 +26,7 @@
 #include "kernel_operator_intf.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
+#include "conv3d_backprop_input_v2_tiling_data.h"
 
 namespace AscendC {
 

@@ -25,6 +25,7 @@
 #else
 #include "../conv3d_backprop_input_v2/arch32/conv3d_backprop_input_v2.h"
 #include "../conv3d_backprop_input_v2/arch32/conv3d_backprop_input_v2_init_output.h"
+#include "../conv3d_backprop_input_v2/arch32/conv3d_backprop_input_v2_tiling_data.h"
 #endif
 
 using namespace AscendC;
@@ -47,7 +48,8 @@ extern "C" __global__ __aicore__ void conv3d_transpose_v2(
     if (usrWsp == nullptr) {
         return;
     }
-    GET_TILING_DATA_WITH_STRUCT(Conv3DBackpropInputV2TilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(Conv3DBackpropInputV2TilingData);
+    GET_TILING_DATA(tilingData, tiling);
 
 #if __CCE_AICORE__ == 220
     if constexpr (FORMAT_Y == FORMAT_NCDHW) {

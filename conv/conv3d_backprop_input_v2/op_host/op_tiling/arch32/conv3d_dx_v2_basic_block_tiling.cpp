@@ -15,13 +15,13 @@
  */
 
 /*!
- * \file conv3d_dx_v2_basic_block_tiling.cc
+ * \file conv3d_dx_v2_basic_block_tiling.cpp
  * \brief
  */
 
 #include "conv3d_dx_v2_basic_block_tiling.h"
 #include "conv3d_backprop_input_v2_base_tiling.h"
-#include "../conv3d_backprop_input_v2_tiling.h"
+#include "../../../op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
 
 #include <map>
 #include <numeric>
@@ -112,46 +112,46 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::DoOpTiling()
 void Conv3DDXV2BasicBlockTiling::SetTilingData(const BasicBlockTilingParams& tilingParams)
 {
     TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
-    dxt.set_baseD(1);
-    dxt.set_baseBatch(1);
-    dxt.set_baseGroup(1);
+    dxt.baseD = 1U;
+    dxt.baseBatch = 1U;
+    dxt.baseGroup = 1U;
 
     // singleCore
-    dxt.set_singleCoreBatch(1);
-    dxt.set_singleCoreGroup(1);
-    dxt.set_singleCoreDin(1);
-    dxt.set_singleCoreHo(1);
+    dxt.singleCoreBatch = 1ULL;
+    dxt.singleCoreGroup = 1U;
+    dxt.singleCoreDin = 1U;
+    dxt.singleCoreHo = 1U;
 
-    tilingData_.params.set_batchDim(1);
-    tilingData_.params.set_groupDim(1);
-    tilingData_.params.set_mDim(1);
-    tilingData_.params.set_kDim(1);
-    tilingData_.params.set_nDim(1);
-    tilingData_.params.set_dDim(1);
-    dxt.set_stepBatch(1);
-    dxt.set_stepGroup(1);
+    tilingData_.params.batchDim = 1U;
+    tilingData_.params.groupDim = 1U;
+    tilingData_.params.mDim = 1U;
+    tilingData_.params.kDim = 1U;
+    tilingData_.params.nDim = 1U;
+    tilingData_.params.dDim = 1U;
+    dxt.stepBatch = 1U;
+    dxt.stepGroup = 1U;
 
-    dxt.set_singleCoreM(tilingParams.singleCoreM);
-    dxt.set_singleCoreCout(tilingParams.singleCoreCout);
-    dxt.set_singleCoreCout1(tilingParams.singleCoreCout1);
-    dxt.set_singleCoreCin1(tilingParams.singleCoreCin1);
-    dxt.set_singleCoreCin(tilingParams.singleCoreCin);
+    dxt.singleCoreM = tilingParams.singleCoreM;
+    dxt.singleCoreCout = tilingParams.singleCoreCout;
+    dxt.singleCoreCout1 = tilingParams.singleCoreCout1;
+    dxt.singleCoreCin1 = tilingParams.singleCoreCin1;
+    dxt.singleCoreCin = tilingParams.singleCoreCin;
 
-    dxt.set_baseM(tilingParams.baseM);
-    dxt.set_baseK(tilingParams.baseK);
-    dxt.set_baseN(tilingParams.baseN);
-    dxt.set_stepM(tilingParams.stepM);
-    dxt.set_stepN(tilingParams.stepN);
-    dxt.set_stepKa(tilingParams.stepKa);
-    dxt.set_stepKb(tilingParams.stepKb);
+    dxt.baseM = tilingParams.baseM;
+    dxt.baseK = tilingParams.baseK;
+    dxt.baseN = tilingParams.baseN;
+    dxt.stepM = tilingParams.stepM;
+    dxt.stepN = tilingParams.stepN;
+    dxt.stepKa = tilingParams.stepKa;
+    dxt.stepKb = tilingParams.stepKb;
 
-    dxt.set_al0Pbuffer(tilingParams.al0Pbuffer); // 默认开
-    dxt.set_bl0Pbuffer(tilingParams.bl0Pbuffer); // 默认开
-    dxt.set_cl0Pbuffer(tilingParams.cl0Pbuffer);
-    dxt.set_al1Pbuffer(tilingParams.al1Pbuffer);
-    dxt.set_bl1Pbuffer(tilingParams.bl1Pbuffer);
-    dxt.set_iterateOrder(tilingParams.iterateOrder);
-    tilingData_.params.set_coreNum(tilingParams.coreNum);
+    dxt.al0Pbuffer = tilingParams.al0Pbuffer; // 默认开
+    dxt.bl0Pbuffer = tilingParams.bl0Pbuffer; // 默认开
+    dxt.cl0Pbuffer = tilingParams.cl0Pbuffer;
+    dxt.al1Pbuffer = tilingParams.al1Pbuffer;
+    dxt.bl1Pbuffer = tilingParams.bl1Pbuffer;
+    dxt.iterateOrder = tilingParams.iterateOrder;
+    tilingData_.params.coreNum = tilingParams.coreNum;
 
     if (runInfo_.kernel_h * runInfo_.kernel_w == 1) {
         loadB2Condition_ = 2; // 2表示Hk*Wk = 1的情况
@@ -310,8 +310,8 @@ void Conv3DDXV2BasicBlockTiling::EqualL1MatchStepMNK(
 
 void Conv3DDXV2BasicBlockTiling::CalStepMNK(BasicBlockTilingParams& tilingParams)
 {
-    tilingParams.stepM = 1;
-    tilingParams.stepN = 1;
+    tilingParams.stepM = 1U;
+    tilingParams.stepN = 1U;
     tilingParams.al1Pbuffer = DB_ON;
     tilingParams.bl1Pbuffer = DB_OFF;
 
@@ -509,7 +509,7 @@ bool Conv3DDXV2BasicBlockTiling::IsL2Efficient(
 
 void Conv3DDXV2BasicBlockTiling::SetSingleCoreInfo(BasicBlockTilingParams& tilingParams)
 {
-    tilingParams.iterateOrder = 1; // 默认orderN, 暂无左矩阵全载逻辑
+    tilingParams.iterateOrder = 1U; // 默认orderN, 暂无左矩阵全载逻辑
     tilingParams.singleCoreCout = runInfo_.dedy_cout1_g * blockSize_;
     tilingParams.singleCoreCout1 = runInfo_.dedy_cout1_g;
     tilingParams.singleCoreCin = tilingParams.stepN * tilingParams.baseN;

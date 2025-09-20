@@ -21,6 +21,8 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_H
 #define CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_H
 
+#include "conv3d_backprop_input_v2_tiling_data.h"
+
 namespace AscendC {
 #if __CCE_AICORE__ == 220
 using FixpipeParamsNZ = AscendC::FixpipeParamsV220;

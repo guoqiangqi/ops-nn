@@ -22,13 +22,13 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_BASE_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_BASE_TILING_H
 
-#include "../conv3d_backprop_input_v2_tiling.h"
-
 #include <log/log.h>
+#include "../../../op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
 #include "common/op_host/op_tiling/tiling_base.h"
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
 #include "conv_backprop_input_context_utils.h"
 
+using namespace AscendC;
 using namespace Ops::NN::Conv;
 using namespace optiling;
 

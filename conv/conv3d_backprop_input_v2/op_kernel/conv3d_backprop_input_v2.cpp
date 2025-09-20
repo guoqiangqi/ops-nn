@@ -18,15 +18,15 @@
  * \file conv3d_backprop_input_v2.cpp
  * \brief
  */
-
+#include "./arch32/conv3d_backprop_input_v2_tiling_data.h"
 #if __CCE_AICORE__ == 310
 #if defined(__DAV_C310__)
 #include "conv3d_backprop_input_v2_310.h"
 #endif
 #else
-#include "./arch32/conv3d_backprop_input_v2.h"
 #include "./arch32/conv3d_dx_v2_basic_block.h"
 #include "./arch32/conv3d_backprop_input_v2_init_output.h"
+#include "./arch32/conv3d_backprop_input_v2.h"
 #endif
 
 using namespace AscendC;
@@ -48,6 +48,7 @@ extern "C" __global__ __aicore__ void conv3d_backprop_input_v2(
     if (usrWsp == nullptr) {
         return;
     }
+    REGISTER_TILING_DEFAULT(Conv3DBackpropInputV2TilingData);
     GET_TILING_DATA(tilingData, tiling);
 #if __CCE_AICORE__ == 220
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);

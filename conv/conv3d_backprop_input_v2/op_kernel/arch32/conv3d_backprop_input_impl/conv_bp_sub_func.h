@@ -22,6 +22,7 @@
 #ifndef CONV3D_BP_INPUT_SUB_FUNC_H
 #define CONV3D_BP_INPUT_SUB_FUNC_H
 
+#include "../conv3d_backprop_input_v2_tiling_data.h"
 #include "conv3d_bp_kernel_split.h"
 
 namespace Convolution3DBackpropFunc {
