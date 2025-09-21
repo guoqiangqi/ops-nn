@@ -1,7 +1,7 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -28,10 +28,6 @@ else()
 endif()
 set(ASCEND_CANN_PACKAGE_PATH ${ASCEND_DIR})
 message(STATUS "Search libs under install path ${ASCEND_DIR}")
-set(OPENSDK_DIR ${ASCEND_DIR}/opensdk/opensdk)
-set(METADEF_DIR ${OPENSDK_DIR}/include/metadef)
-set(METADEF_INCLUDE ${METADEF_DIR})
-set(OPS_TEST_DIR ${OPS_NN_DIR}/tests)
 
 set(CMAKE_PREFIX_PATH ${ASCEND_DIR}/)
 
@@ -70,3 +66,7 @@ find_package(runtime MODULE REQUIRED)
 find_package(nnopbase MODULE REQUIRED)
 find_package(tilingapi MODULE REQUIRED)
 find_package(aicpu MODULE REQUIRED)
+if(ENABLE_TEST)
+  list(APPEND CMAKE_PREFIX_PATH ${ASCEND_DIR}/tools/tikicpulib/lib/cmake)
+  find_package(tikicpulib REQUIRED)
+endif()

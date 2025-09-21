@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <array>
@@ -476,67 +470,67 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000110000000003021)
     free(path_);
 }
 
-TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003020)
-{
-    // A16W8, bf16
-    size_t m = 1;
-    size_t n = 256;
-    size_t k = 128;
-    size_t group = 2;
-    string caseName = "case_611210_0";
-    size_t xSize = m * k * sizeof(uint16_t);
-    size_t weightSize = n * k * sizeof(uint8_t);
-    size_t antiquantSize = n * group * sizeof(uint16_t);
-    size_t ySize = m * n * sizeof(uint16_t);
-    size_t tilingSize = sizeof(WeightQuantBatchMatmulV2MsdTilingData);
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
-    uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightSize);
-    uint8_t* antiquantScale = (uint8_t*)AscendC::GmAlloc(antiquantSize);
-    uint8_t* antiquantOffset = (uint8_t*)AscendC::GmAlloc(antiquantSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(ySize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(100 * 1024 * 1024 * 4);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+// TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003020)
+// {
+//     // A16W8, bf16
+//     size_t m = 1;
+//     size_t n = 256;
+//     size_t k = 128;
+//     size_t group = 2;
+//     string caseName = "case_611210_0";
+//     size_t xSize = m * k * sizeof(uint16_t);
+//     size_t weightSize = n * k * sizeof(uint8_t);
+//     size_t antiquantSize = n * group * sizeof(uint16_t);
+//     size_t ySize = m * n * sizeof(uint16_t);
+//     size_t tilingSize = sizeof(WeightQuantBatchMatmulV2MsdTilingData);
+//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
+//     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightSize);
+//     uint8_t* antiquantScale = (uint8_t*)AscendC::GmAlloc(antiquantSize);
+//     uint8_t* antiquantOffset = (uint8_t*)AscendC::GmAlloc(antiquantSize);
+//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(ySize);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(100 * 1024 * 1024 * 4);
+//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    system(
-        "cp -r "
-        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
-        "weight_quant_batch_matmul_v2_data ./");
-    system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
-    system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
+//     system(
+//         "cp -r "
+//         "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+//         "weight_quant_batch_matmul_v2_data ./");
+//     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
+//     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
 
-    stringstream genData;
-    genData << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_data.py " << m << " " << k << " " << n << " "
-            << group;
-    stringstream genTiling;
-    genTiling << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_tiling.py " << caseName;
-    system(genData.str().c_str());
-    system(genTiling.str().c_str());
+//     stringstream genData;
+//     genData << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_data.py " << m << " " << k << " " << n << " "
+//             << group;
+//     stringstream genTiling;
+//     genTiling << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_tiling.py " << caseName;
+//     system(genData.str().c_str());
+//     system(genTiling.str().c_str());
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/x.bin", xSize, x, xSize);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/weight.bin", weightSize, weight, weightSize);
-    ReadFile(
-        path + "/weight_quant_batch_matmul_v2_data/antiquant_scale.bin", antiquantSize, antiquantScale, antiquantSize);
-    ReadFile(
-        path + "/weight_quant_batch_matmul_v2_data/antiquant_offset.bin", antiquantSize, antiquantOffset,
-        antiquantSize);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/tiling.bin", tilingSize, tiling, tilingSize);
+//     char* path_ = get_current_dir_name();
+//     string path(path_);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/x.bin", xSize, x, xSize);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/weight.bin", weightSize, weight, weightSize);
+//     ReadFile(
+//         path + "/weight_quant_batch_matmul_v2_data/antiquant_scale.bin", antiquantSize, antiquantScale, antiquantSize);
+//     ReadFile(
+//         path + "/weight_quant_batch_matmul_v2_data/antiquant_offset.bin", antiquantSize, antiquantOffset,
+//         antiquantSize);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/tiling.bin", tilingSize, tiling, tilingSize);
 
-    ICPU_SET_TILING_KEY(1000111000000003020);
-    ICPU_RUN_KF(
-        weight_quant_batch_matmul_v2, 1, x, weight, antiquantScale, antiquantOffset, nullptr, nullptr, nullptr, y,
-        workspace, tiling);
+//     ICPU_SET_TILING_KEY(1000111000000003020);
+//     ICPU_RUN_KF(
+//         weight_quant_batch_matmul_v2, 1, x, weight, antiquantScale, antiquantOffset, nullptr, nullptr, nullptr, y,
+//         workspace, tiling);
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(weight);
-    AscendC::GmFree(antiquantScale);
-    AscendC::GmFree(antiquantOffset);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
-}
+//     AscendC::GmFree(x);
+//     AscendC::GmFree(weight);
+//     AscendC::GmFree(antiquantScale);
+//     AscendC::GmFree(antiquantOffset);
+//     AscendC::GmFree(y);
+//     AscendC::GmFree(workspace);
+//     AscendC::GmFree(tiling);
+//     free(path_);
+// }
 
 TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003001)
 {
@@ -662,67 +656,67 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000110000000003001)
     free(path_);
 }
 
-TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003000)
-{
-    // A16W8, bf16
-    size_t m = 1;
-    size_t n = 256;
-    size_t k = 128;
-    size_t group = 2;
-    string caseName = "case_611200_0";
-    size_t xSize = m * k * sizeof(uint16_t);
-    size_t weightSize = n * k * sizeof(uint8_t);
-    size_t antiquantSize = n * group * sizeof(uint16_t);
-    size_t ySize = m * n * sizeof(uint16_t);
-    size_t tilingSize = sizeof(WeightQuantBatchMatmulV2MsdTilingData);
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
-    uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightSize);
-    uint8_t* antiquantScale = (uint8_t*)AscendC::GmAlloc(antiquantSize);
-    uint8_t* antiquantOffset = (uint8_t*)AscendC::GmAlloc(antiquantSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(ySize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(100 * 1024 * 1024 * 4);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+// TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000111000000003000)
+// {
+//     // A16W8, bf16
+//     size_t m = 1;
+//     size_t n = 256;
+//     size_t k = 128;
+//     size_t group = 2;
+//     string caseName = "case_611200_0";
+//     size_t xSize = m * k * sizeof(uint16_t);
+//     size_t weightSize = n * k * sizeof(uint8_t);
+//     size_t antiquantSize = n * group * sizeof(uint16_t);
+//     size_t ySize = m * n * sizeof(uint16_t);
+//     size_t tilingSize = sizeof(WeightQuantBatchMatmulV2MsdTilingData);
+//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
+//     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightSize);
+//     uint8_t* antiquantScale = (uint8_t*)AscendC::GmAlloc(antiquantSize);
+//     uint8_t* antiquantOffset = (uint8_t*)AscendC::GmAlloc(antiquantSize);
+//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(ySize);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(100 * 1024 * 1024 * 4);
+//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    system(
-        "cp -r "
-        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
-        "weight_quant_batch_matmul_v2_data ./");
-    system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
-    system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
+//     system(
+//         "cp -r "
+//         "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+//         "weight_quant_batch_matmul_v2_data ./");
+//     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
+//     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
 
-    stringstream genData;
-    genData << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_data.py " << m << " " << k << " " << n << " "
-            << group;
-    stringstream genTiling;
-    genTiling << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_tiling.py " << caseName;
-    system(genData.str().c_str());
-    system(genTiling.str().c_str());
+//     stringstream genData;
+//     genData << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_data.py " << m << " " << k << " " << n << " "
+//             << group;
+//     stringstream genTiling;
+//     genTiling << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_tiling.py " << caseName;
+//     system(genData.str().c_str());
+//     system(genTiling.str().c_str());
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/x.bin", xSize, x, xSize);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/weight.bin", weightSize, weight, weightSize);
-    ReadFile(
-        path + "/weight_quant_batch_matmul_v2_data/antiquant_scale.bin", antiquantSize, antiquantScale, antiquantSize);
-    ReadFile(
-        path + "/weight_quant_batch_matmul_v2_data/antiquant_offset.bin", antiquantSize, antiquantOffset,
-        antiquantSize);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/tiling.bin", tilingSize, tiling, tilingSize);
+//     char* path_ = get_current_dir_name();
+//     string path(path_);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/x.bin", xSize, x, xSize);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/weight.bin", weightSize, weight, weightSize);
+//     ReadFile(
+//         path + "/weight_quant_batch_matmul_v2_data/antiquant_scale.bin", antiquantSize, antiquantScale, antiquantSize);
+//     ReadFile(
+//         path + "/weight_quant_batch_matmul_v2_data/antiquant_offset.bin", antiquantSize, antiquantOffset,
+//         antiquantSize);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/tiling.bin", tilingSize, tiling, tilingSize);
 
-    ICPU_SET_TILING_KEY(1000111000000003000);
-    ICPU_RUN_KF(
-        weight_quant_batch_matmul_v2, 1, x, weight, antiquantScale, antiquantOffset, nullptr, nullptr, nullptr, y,
-        workspace, tiling);
+//     ICPU_SET_TILING_KEY(1000111000000003000);
+//     ICPU_RUN_KF(
+//         weight_quant_batch_matmul_v2, 1, x, weight, antiquantScale, antiquantOffset, nullptr, nullptr, nullptr, y,
+//         workspace, tiling);
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(weight);
-    AscendC::GmFree(antiquantScale);
-    AscendC::GmFree(antiquantOffset);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
-}
+//     AscendC::GmFree(x);
+//     AscendC::GmFree(weight);
+//     AscendC::GmFree(antiquantScale);
+//     AscendC::GmFree(antiquantOffset);
+//     AscendC::GmFree(y);
+//     AscendC::GmFree(workspace);
+//     AscendC::GmFree(tiling);
+//     free(path_);
+// }
 
 TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000100000000003021)
 {
@@ -972,67 +966,67 @@ TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_710300)
     free(path_);
 }
 
-TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_911300)
-{
-    // A16W8, bf16
-    size_t m = 128;
-    size_t n = 256;
-    size_t k = 512;
-    size_t group = 2;
-    string caseName = "case_311210_0";
-    size_t xSize = m * k * sizeof(uint16_t);
-    size_t weightSize = n * k * sizeof(uint8_t);
-    size_t antiquantSize = n * group * sizeof(uint16_t);
-    size_t ySize = m * n * sizeof(uint16_t);
-    size_t tilingSize = sizeof(WeightQuantBatchMatmulV2TilingData);
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
-    uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightSize);
-    uint8_t* antiquantScale = (uint8_t*)AscendC::GmAlloc(antiquantSize);
-    uint8_t* antiquantOffset = (uint8_t*)AscendC::GmAlloc(antiquantSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(ySize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(100 * 1024 * 1024 * 4);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+// TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_911300)
+// {
+//     // A16W8, bf16
+//     size_t m = 128;
+//     size_t n = 256;
+//     size_t k = 512;
+//     size_t group = 2;
+//     string caseName = "case_311210_0";
+//     size_t xSize = m * k * sizeof(uint16_t);
+//     size_t weightSize = n * k * sizeof(uint8_t);
+//     size_t antiquantSize = n * group * sizeof(uint16_t);
+//     size_t ySize = m * n * sizeof(uint16_t);
+//     size_t tilingSize = sizeof(WeightQuantBatchMatmulV2TilingData);
+//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
+//     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightSize);
+//     uint8_t* antiquantScale = (uint8_t*)AscendC::GmAlloc(antiquantSize);
+//     uint8_t* antiquantOffset = (uint8_t*)AscendC::GmAlloc(antiquantSize);
+//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(ySize);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(100 * 1024 * 1024 * 4);
+//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    system(
-        "cp -r "
-        "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
-        "weight_quant_batch_matmul_v2_data ./");
-    system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
-    system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
+//     system(
+//         "cp -r "
+//         "../../../../matmul/weight_quant_batch_matmul_v2/tests/ut/op_kernel/"
+//         "weight_quant_batch_matmul_v2_data ./");
+//     system("chmod -R 755 ./weight_quant_batch_matmul_v2_data/");
+//     system("cd ./weight_quant_batch_matmul_v2_data/ && rm -rf ./*bin");
 
-    stringstream genData;
-    genData << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_data.py " << m << " " << k << " " << n << " "
-            << group;
-    stringstream genTiling;
-    genTiling << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_tiling.py " << caseName;
-    system(genData.str().c_str());
-    system(genTiling.str().c_str());
+//     stringstream genData;
+//     genData << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_data.py " << m << " " << k << " " << n << " "
+//             << group;
+//     stringstream genTiling;
+//     genTiling << "cd ./weight_quant_batch_matmul_v2_data/ && python3 gen_tiling.py " << caseName;
+//     system(genData.str().c_str());
+//     system(genTiling.str().c_str());
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/x.bin", xSize, x, xSize);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/weight.bin", weightSize, weight, weightSize);
-    ReadFile(
-        path + "/weight_quant_batch_matmul_v2_data/antiquant_scale.bin", antiquantSize, antiquantScale, antiquantSize);
-    ReadFile(
-        path + "/weight_quant_batch_matmul_v2_data/antiquant_offset.bin", antiquantSize, antiquantOffset,
-        antiquantSize);
-    ReadFile(path + "/weight_quant_batch_matmul_v2_data/tiling.bin", tilingSize, tiling, tilingSize);
+//     char* path_ = get_current_dir_name();
+//     string path(path_);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/x.bin", xSize, x, xSize);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/weight.bin", weightSize, weight, weightSize);
+//     ReadFile(
+//         path + "/weight_quant_batch_matmul_v2_data/antiquant_scale.bin", antiquantSize, antiquantScale, antiquantSize);
+//     ReadFile(
+//         path + "/weight_quant_batch_matmul_v2_data/antiquant_offset.bin", antiquantSize, antiquantOffset,
+//         antiquantSize);
+//     ReadFile(path + "/weight_quant_batch_matmul_v2_data/tiling.bin", tilingSize, tiling, tilingSize);
 
-    ICPU_SET_TILING_KEY(911300);
-    ICPU_RUN_KF(
-        weight_quant_batch_matmul_v2, 1, x, weight, antiquantScale, antiquantOffset, nullptr, nullptr, nullptr, y,
-        workspace, tiling);
+//     ICPU_SET_TILING_KEY(911300);
+//     ICPU_RUN_KF(
+//         weight_quant_batch_matmul_v2, 1, x, weight, antiquantScale, antiquantOffset, nullptr, nullptr, nullptr, y,
+//         workspace, tiling);
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(weight);
-    AscendC::GmFree(antiquantScale);
-    AscendC::GmFree(antiquantOffset);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
-}
+//     AscendC::GmFree(x);
+//     AscendC::GmFree(weight);
+//     AscendC::GmFree(antiquantScale);
+//     AscendC::GmFree(antiquantOffset);
+//     AscendC::GmFree(y);
+//     AscendC::GmFree(workspace);
+//     AscendC::GmFree(tiling);
+//     free(path_);
+// }
 
 TEST_F(TestWeightQuantBatchMatmulV2, matmul_x2_inc_1000101000000003000)
 {

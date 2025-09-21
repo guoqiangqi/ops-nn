@@ -1,7 +1,7 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 # This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -85,7 +85,6 @@ if(ENABLE_TEST)
   # ut common dependencies
   include(cmake/intf_pub_llt_gccnative.cmake)
   include(cmake/ut.cmake)
-  include(cmake/opkernel_ut.cmake)
   include(cmake/third_party/gtest.cmake)
 
   # op host ut
@@ -107,9 +106,10 @@ if(ENABLE_TEST)
 
   # op kernel ut
   if(UT_TEST_ALL OR OP_KERNEL_UT)
+    set(UT_DONE OFF)
+    include(cmake/gen_ops_info.cmake)
     set(OP_KERNEL_MODULE_NAME ${PKG_NAME}_op_kernel_ut)
   endif()
-  set(UT_DONE OFF)
   add_subdirectory(tests/ut)
 endif()
 
