@@ -18,12 +18,6 @@
 #include "tiling/tiling_api.h"
 
 namespace optiling {
-
-
-
-
-
-  
 BEGIN_TILING_DATA_DEF(PpMatmulTilingData)
   TILING_DATA_FIELD_DEF(uint32_t, batch);
   TILING_DATA_FIELD_DEF(uint32_t, m);

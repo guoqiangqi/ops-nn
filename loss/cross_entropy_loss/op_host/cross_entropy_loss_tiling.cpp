@@ -14,8 +14,6 @@
 
 #include "cross_entropy_loss_tiling.h"
 
-
-
 namespace optiling {
 constexpr uint32_t INPUT_DATA_IDX = 0;
 constexpr uint32_t INPUT_TARGET_IDX = 1;
@@ -156,7 +154,7 @@ static void CoresSplitTiling(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
 }
 
-static void UbSplitTiling(gert::TilingContext* context)
+static void UbSplitTiling(const gert::TilingContext* context)
 {
     uint64_t maxUbSize;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -212,7 +210,7 @@ static void UbSplitTiling(gert::TilingContext* context)
     crossEntropyLossTiling.set_totalTmpBufByte(totalTmpBufByte);
 }
 
-static void VecCalcTiling(gert::TilingContext* context)
+static void VecCalcTiling()
 {
     uint64_t targetNum = crossEntropyLossTiling.get_targetNum();
     uint64_t ubLoopNum;
@@ -357,7 +355,7 @@ static ge::graphStatus GetTilingData(gert::TilingContext* context)
     crossEntropyLossTiling.set_targetNum(targetNum);
     CoresSplitTiling(context);
     UbSplitTiling(context);
-    VecCalcTiling(context);
+    VecCalcTiling();
     // default weight is all 1
     auto weightDesc = context->GetOptionalInputDesc(INPUT_WEIGHT_IDX);
     bool defaultWeight = (weightDesc == nullptr) ? 1 : 0;
@@ -404,6 +402,10 @@ ge::graphStatus Tiling4CrossEntropyLoss(gert::TilingContext* context)
 
 ge::graphStatus TilingParse4CrossEntropyLoss(gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("CrossEntropyLoss", "Tiling context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

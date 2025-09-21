@@ -24,12 +24,6 @@ namespace optiling {
 REGISTER_TILING_DATA_CLASS(TransposeBatchMatMul_100, PpMatmulTilingData)
 REGISTER_TILING_DATA_CLASS(TransposeBatchMatMul_101, PpMatmulTilingData)
 
-
-
-
-
-
-
 BEGIN_TILING_DATA_DEF(TBMMTilingData)
   TILING_DATA_FIELD_DEF_STRUCT(MatmulTilingData, matmulTiling);
   TILING_DATA_FIELD_DEF_STRUCT(MultiBatchInfo, multiBatchInfo);

@@ -34,6 +34,7 @@ constexpr uint64_t MSD_M_LIMIT = 64UL;
 constexpr uint64_t MSD_PERCHANNEL_MAX_K = 13696UL;
 constexpr uint64_t MSD_PERCHANNEL_MAX_N = 32000UL;
 constexpr uint64_t INT4_BLK_SIZE = 64UL;
+constexpr uint64_t DB_BUFFER = 2UL;
 
 const std::map<WhiteListShape, uint32_t> MM_PRELOAD_TIME_MAP = {
     {{1, 5568, 6656, false, false, true, 1}, 1},  {{1, 8192, 3072, false, false, true, 1}, 3},
@@ -401,7 +402,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Msd::DoMSDGroupSplitKOpTiling()
         return ge::GRAPH_FAILED);
     // cube开db，需要乘以2
     tilingData_->matmulTiling.set_depthB1(
-        2 * tilingData_->matmulTiling.get_stepKb() * tilingData_->matmulTiling.get_stepN());
+        DB_BUFFER * tilingData_->matmulTiling.get_stepKb() * tilingData_->matmulTiling.get_stepN());
     blkDim_ = std::max(
         std::min(
             kBlockNum * ops::CeilDiv(matmulInfoPtr_->mSize, static_cast<uint64_t>(tilingData_->get_v1BaseM())),

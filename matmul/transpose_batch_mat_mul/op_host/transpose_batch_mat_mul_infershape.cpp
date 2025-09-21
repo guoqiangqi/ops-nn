@@ -210,7 +210,7 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext *cont
   CHECK(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(name_op, "[InferShape] set shape_y failed"),
         return ge::GRAPH_FAILED);
 
-  CHECK(CheckScaleForTransposeBatchMatMul(context, shape_x2), CUBE_INNER_ERR_REPORT(name_op,
+  CHECK(CheckScaleForTransposeBatchMatMul(context, shape_x2) != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(name_op,
         "[InferShape] scale shape check failed"), return ge::GRAPH_FAILED);
   // no need to SetDataType in runtime
   return ge::GRAPH_SUCCESS;

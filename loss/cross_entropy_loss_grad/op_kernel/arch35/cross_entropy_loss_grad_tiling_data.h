@@ -14,6 +14,9 @@
 
  #ifndef CROSS_ENTROPY_LOSS_GRAD_TILING_DATA_H
  #define CROSS_ENTROPY_LOSS_GRAD_TILING_DATA_H
+
+ #include <cstdint>
+
 struct CrossEntropyLossGradRegbaseTilingData {
     int64_t rowVal;
     int64_t colVal;

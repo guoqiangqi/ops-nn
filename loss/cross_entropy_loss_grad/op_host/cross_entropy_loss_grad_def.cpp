@@ -76,6 +76,7 @@ public:
         .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
     this->Attr("reduction").AttrType(OPTIONAL).String("mean");
+    // the default value of the parameter is -100
     this->Attr("ignore_index").AttrType(OPTIONAL).Int(-100);
     this->Attr("label_smoothing").AttrType(OPTIONAL).Float(0.0);
     this->Attr("lse_square_scale_for_zloss").AttrType(OPTIONAL).Float(0.0);

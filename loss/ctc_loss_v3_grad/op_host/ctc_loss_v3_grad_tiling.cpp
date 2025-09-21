@@ -73,7 +73,7 @@ public:
     bool CheckShapeInfo();
     bool CheckShapeInfoForN();
     bool CheckShapeInfoForCT();
-    void PrintTilingData();
+    void PrintTilingData() const;
     void TilingDataPrint();
 
 private:
@@ -323,7 +323,7 @@ ge::graphStatus CTCLossV3GradTiling::RunKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void CTCLossV3GradTiling::PrintTilingData()
+void CTCLossV3GradTiling::PrintTilingData() const
 {
     OP_LOGD(context, "Start printing");
     OP_LOGD(context, "sliceLength is %ld.", sliceLength);
@@ -358,7 +358,7 @@ static ge::graphStatus TilingFunc4CTCLossV3Grad(gert::TilingContext* context)
 ge::graphStatus TilingPrepare4CTCLossV3Grad(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE(context->GetNodeName(), "context is nullptr.");
+        OP_LOGE("CtcLossV3Grad", "context is nullptr.");
         return ge::GRAPH_FAILED;
     }
     auto nodeName = context->GetNodeName();

@@ -14,7 +14,7 @@
 
 namespace l0op {
 const aclTensor* FusedMatMulNd(
-    const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, bool transposeX1,
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, bool transposeX1,
     bool transposeX2, bool enableHf32, const char* fusedOpType, aclOpExecutor* executor);
 
 } // namespace l0op

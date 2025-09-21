@@ -1,7 +1,7 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
+ * Copyright (c) Huawei Technologies Co., Ltd.2025. All rights reserved.
  * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License");
  * Please refer to the Licence for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
  * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
@@ -235,7 +235,7 @@ ge::graphStatus TransposeBatchMatMulTiling::DoTiling()
 }
 
 ge::graphStatus TransposeBatchMatMulTiling::GetBatchInfo(const gert::TilingContext &context, MatMulV3Args& args,
-                                                         MatMulV3BatchInfo& batchInfo)
+                                                         MatMulV3BatchInfo& batchInfo) const
 {
     const gert::Shape &aShape = context.GetInputShape(0)->GetOriginShape();
     const gert::Shape &bShape = context.GetInputShape(1)->GetOriginShape();

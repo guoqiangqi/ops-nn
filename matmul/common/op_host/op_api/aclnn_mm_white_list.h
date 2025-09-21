@@ -11,6 +11,7 @@
 #define ACLNN_MM_WHITE_LIST_H_
 
 #include <vector>
+#include <cstdint>
 
 namespace matmul_ascendc_list {
 const std::initializer_list<std::initializer_list<int64_t>> ASCEND_C_WHITE_LIST = {

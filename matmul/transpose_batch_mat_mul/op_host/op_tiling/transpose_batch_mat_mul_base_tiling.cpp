@@ -371,8 +371,7 @@ static inline void GetDtype(const gert::TilingContext &context, optiling::matmul
     }
 }
 
-static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context,
-                                       const optiling::matmul_v3::MatmulV3Args &args)
+static ge::graphStatus OpSpecificCheck(const optiling::matmul_v3::MatmulV3Args &args)
 {
     // format check
     OP_TILING_CHECK(
@@ -544,7 +543,7 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetArgs()
     if (context_->GetAttrs()->GetAttrNum() >= ATTR_NUM) {
         batchSplitFactor_ = std::max(*(context_->GetAttrs()->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
     }
-    OP_TILING_CHECK((OpSpecificCheck(*context_, args_) != ge::GRAPH_SUCCESS),
+    OP_TILING_CHECK((OpSpecificCheck(args_) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "format and dtype check failed"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK((GetShape() != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "get shape failed"), return ge::GRAPH_FAILED);

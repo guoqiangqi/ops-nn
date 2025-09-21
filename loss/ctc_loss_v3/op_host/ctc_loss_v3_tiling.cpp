@@ -67,7 +67,7 @@ public:
     bool CheckShapeInfoForN();
     bool CheckShapeInfoForCT();
     bool CheckDtypeInfo();
-    void PrintTilingData();
+    void PrintTilingData() const;
     void TilingDataPrint();
     void GetMaxTargetLengths();
 
@@ -353,7 +353,7 @@ ge::graphStatus CTCLossV3Tiling::RunKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void CTCLossV3Tiling::PrintTilingData()
+void CTCLossV3Tiling::PrintTilingData() const
 {
     OP_LOGD(context, "Start printing");
     OP_LOGD(context, "sliceLength is %ld.", sliceLength);

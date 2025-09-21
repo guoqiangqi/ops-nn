@@ -77,21 +77,21 @@ struct BaseTilingData {
     int64_t db;
 };
 
-int64_t findClosestPowerOfTwo(int64_t a)
+int64_t findClosestPowerOfTwo(uint64_t a)
 {
     int64_t k = 0;
-    while (a >>= 1) {
+    while ((a >>= 1ULL) && a!=0ULL) {
         k++;
     }
     return k;
 }
 
-int64_t countOnes(int64_t num)
+int64_t countOnes(uint64_t num)
 {
     int64_t count = 0;
-    while (num) {
-        count += num & 1; // 检查最低位是否为1
-        num >>= 1;
+    while (num!=0ULL) {
+        count += static_cast<int64_t>(num & 1ULL); // 检查最低位是否为1
+        num >>= 1ULL;
     }
     return count - 1;
 }
@@ -110,16 +110,16 @@ private:
     ge::graphStatus CalTilingData();
     ge::graphStatus GetAttrTilingData();
     bool IsAllC();
-    int64_t CeilDiv(int64_t a, int64_t b);
-    int64_t CalculateTail(int64_t a, int64_t b, int64_t c);
-    int64_t CeilDivMul(int64_t a, int64_t b);
+    int64_t CeilDiv(int64_t a, int64_t b) const;
+    int64_t CalculateTail(int64_t a, int64_t b, int64_t c) const;
+    int64_t CeilDivMul(int64_t a, int64_t b) const;
     void GetTilingKey();
     void ComputeNotAllC();
     void ComputeAllC(int64_t aNum, int64_t perBlock, int64_t blockNum);
     void ComputeUbTiling(
         int64_t reserveUb, int64_t isWeightQue, int64_t isWeightUb, int64_t isCleanUb, int64_t isSmoothUb);
     void FillTilingData();
-    void PrintTilingData();
+    void PrintTilingData() const;
 
 private:
     BaseTilingData BaseTiling_;
@@ -337,7 +337,7 @@ void CrossEntropyLossRegbaseTiling::GetTilingKey()
     context_->SetTilingKey(tilingKey);
 }
 
-int64_t CrossEntropyLossRegbaseTiling::CeilDiv(int64_t a, int64_t b)
+int64_t CrossEntropyLossRegbaseTiling::CeilDiv(int64_t a, int64_t b) const
 {
     if (b == 0) {
         return b;
@@ -350,7 +350,7 @@ int64_t CrossEntropyLossRegbaseTiling::CeilDiv(int64_t a, int64_t b)
     }
 }
 
-int64_t CrossEntropyLossRegbaseTiling::CalculateTail(int64_t a, int64_t b, int64_t c)
+int64_t CrossEntropyLossRegbaseTiling::CalculateTail(int64_t a, int64_t b, int64_t c) const
 {
     if (a % b == 0) {
         return 0;
@@ -359,7 +359,7 @@ int64_t CrossEntropyLossRegbaseTiling::CalculateTail(int64_t a, int64_t b, int64
     }
 }
 
-int64_t CrossEntropyLossRegbaseTiling::CeilDivMul(int64_t a, int64_t b)
+int64_t CrossEntropyLossRegbaseTiling::CeilDivMul(int64_t a, int64_t b) const
 {
     return ((a + b - 1) / b) * b;
 }
@@ -380,12 +380,12 @@ void CrossEntropyLossRegbaseTiling::ComputeUbTiling(
 
     BaseTiling_.cLoopTimes = CeilDiv(BaseTiling_.C, BaseTiling_.cOnceNum);
 
-    int64_t log2k = findClosestPowerOfTwo(BaseTiling_.cLoopTimes);
+    int64_t log2k = findClosestPowerOfTwo(static_cast<uint64_t>(BaseTiling_.cLoopTimes));
     // 找到最近的整数n
     BaseTiling_.kTimes = static_cast<int64_t>(1ULL << log2k);
     BaseTiling_.kTimesTail = BaseTiling_.cLoopTimes - BaseTiling_.kTimes;
     int64_t result = (BaseTiling_.kTimes - 1) ^ (BaseTiling_.kTimes);
-    BaseTiling_.cacheStart = countOnes(result);
+    BaseTiling_.cacheStart = countOnes(static_cast<uint64_t>(result));
     int64_t cacheUb = (BaseTiling_.cacheStart + 1) * DTYPE_LEN_INT64 * DTYPE_LEN_FP32;
     OP_LOGI(
         context_, "needNub is %ld, cUbParams is %ld, tailUb is %ld, cacheStart %ld", needNub, cUbParams,
@@ -395,12 +395,12 @@ void CrossEntropyLossRegbaseTiling::ComputeUbTiling(
         tailUb = static_cast<int64_t>(ubSize) - needNub - cUbParams * BaseTiling_.cOnceNum;
 
         BaseTiling_.cLoopTimes = CeilDiv(BaseTiling_.C, BaseTiling_.cOnceNum);
-        log2k = findClosestPowerOfTwo(BaseTiling_.cLoopTimes);
+        log2k = findClosestPowerOfTwo(static_cast<uint64_t>(BaseTiling_.cLoopTimes));
         // 找到最近的整数n
         BaseTiling_.kTimes = static_cast<int64_t>(1ULL << log2k);
         BaseTiling_.kTimesTail = BaseTiling_.cLoopTimes - BaseTiling_.kTimes;
         result = (BaseTiling_.kTimes - 1) ^ (BaseTiling_.kTimes);
-        BaseTiling_.cacheStart = countOnes(result);
+        BaseTiling_.cacheStart = countOnes(static_cast<uint64_t>(result));
         cacheUb = (BaseTiling_.cacheStart + 1) * DTYPE_LEN_INT64 * DTYPE_LEN_FP32;
         OP_LOGI(
             context_, "cOnceNum %ld, tailUb %ld, cacheStart %ld, cacheUb %ld", BaseTiling_.cOnceNum,
@@ -465,7 +465,7 @@ void CrossEntropyLossRegbaseTiling::FillTilingData()
     tilingData_->db = BaseTiling_.db;
 }
 
-void CrossEntropyLossRegbaseTiling::PrintTilingData()
+void CrossEntropyLossRegbaseTiling::PrintTilingData() const
 {
     auto nodeName = context_;
     OP_LOGD(nodeName, "cross_entropy_loss regbase tiling data begin print.");

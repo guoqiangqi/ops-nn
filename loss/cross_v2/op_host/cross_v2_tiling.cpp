@@ -56,7 +56,7 @@ inline static int64_t RoundUp(int64_t a, int64_t b)
     return CeilDiv(a, b) * b;
 }
 
-inline int64_t DimProcess(int64_t shape[], int64_t dimNum, int64_t dimIdx)
+inline int64_t DimProcess(const int64_t shape[], int64_t dimNum, int64_t dimIdx)
 {
     int64_t dim = dimIdx;
     if (dim < 0) {

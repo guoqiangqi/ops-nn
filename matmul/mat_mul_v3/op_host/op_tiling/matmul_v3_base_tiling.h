@@ -61,8 +61,8 @@ protected:
 
     void InitCompileInfo();
 protected:
-    ge::graphStatus CheckArgs();
-    ge::graphStatus GetArgs();
+    virtual ge::graphStatus CheckArgs();
+    virtual ge::graphStatus GetArgs();
     virtual ge::graphStatus GetMoreArgs();
     ge::graphStatus CheckDimsAligned310P();
     ge::graphStatus InitTilingData();
