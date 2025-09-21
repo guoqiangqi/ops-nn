@@ -252,7 +252,7 @@ private:
     __aicore__ inline void ComputePart2(
         LocalTensor<TX> gammaLocal, uint32_t gmBias, LocalTensor<float> xFp32Local, LocalTensor<float> sqx,
         LocalTensor<TX> betaLocal=nullptr) {
-        if constexpr (is_same<TX, half>::value) {
+        if constexpr (is_same<TX, half>::value && !PT) {
             LocalTensor<half> xFp16Cast = sqxBuf.Get<half>();
             Cast(xFp16Cast, xFp32Local, RoundMode::CAST_NONE, numCol);
             PipeBarrier<PIPE_V>();
