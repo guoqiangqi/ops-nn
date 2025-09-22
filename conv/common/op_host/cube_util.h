@@ -1,17 +1,11 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -21,10 +15,9 @@
 #ifndef OPS_CONV_OP_PROTO_CUBE_UTIL_H_
 #define OPS_CONV_OP_PROTO_CUBE_UTIL_H_
 
-#include "graph/types.h"
+#include <vector>
 #include "error_util.h"
 #include "runtime/infer_shape_context.h"
-#include <vector>
 
 namespace Ops {
 #define OP_CHECK(cond, log_func, return_expr) \
@@ -34,14 +27,6 @@ namespace Ops {
             return_expr;                   \
         }                                  \
     } while (0)
-
-#define OP_CHECK_NOTNULL(val)                           \
-  do {                                                  \
-    if ((val) == nullptr) {                             \
-      OP_LOGE("CHECK_NOTNULL", "Parameter[%s] must not be null.", #val); \
-      return fe::PARAM_INVALID;                                     \
-    }                                                   \
-  } while (0)
 
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 constexpr int64_t UNKNOWN_RANK_DIM_VALUE_ = -2LL;

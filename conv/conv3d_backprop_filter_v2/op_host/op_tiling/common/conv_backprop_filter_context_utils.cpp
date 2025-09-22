@@ -1,18 +1,13 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 /*!
  * \file conv_backprop_filter_context_utils.cc
  * \brief
@@ -58,6 +53,7 @@ namespace {
     constexpr int32_t SHAPE_UPPER = INT32_MAX - 1;
 }
 
+using namespace optiling;
 namespace Ops {
 namespace NN {
 namespace Conv {
@@ -109,7 +105,7 @@ bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     const auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_INDEX);
     OP_CHECK_IF(strides == nullptr, OP_LOGE(op_name, "get strides from context fail."), false);
     OP_CHECK_IF(strides->GetSize() != CONV_BACKPROP_SHAPE_DIM, OP_LOGE(op_name, "strides of context len is invalid."), false);
-    const int64_t *strides_data = reinterpret_cast<const int64_t *>(strides->GetData());
+    const int64_t *strides_data = static_cast<const int64_t *>(strides->GetData());
     std::vector<int64_t> normalized_strides(strides->GetSize(), 0);
     const ge::Format input_format = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
     OP_CHECK_IF(!GetNCDHWShape(strides_data, normalized_strides.data(), input_format),
@@ -143,7 +139,7 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     const auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(DIALTIONS_INDEX);
     OP_CHECK_IF(dilations == nullptr, OP_LOGE(op_name, "get dilations from context fail."), false);
     OP_CHECK_IF(dilations->GetSize() != CONV_BACKPROP_SHAPE_DIM, OP_LOGE(op_name, "dilations of context len is invalid."), false);
-    const int64_t *dilations_data = reinterpret_cast<const int64_t *>(dilations->GetData());
+    const int64_t *dilations_data = static_cast<const int64_t *>(dilations->GetData());
     std::vector<int64_t> normalized_dilations(dilations->GetSize(), 0);
     const ge::Format input_format = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
     OP_CHECK_IF(!GetNCDHWShape(dilations_data, normalized_dilations.data(), input_format),
@@ -232,7 +228,7 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         OP_CHECK_IF(precision_mode == nullptr, OP_LOGE(op_name, "get precision_mode is null"), false);
         // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
         // 0x10: support_of_bound_index  0x20: enable_float_32_execution  0x40: enable_hi_float_32_execution
-        runInfoV2.hf32Flag = (*precision_mode & 0x40) ? 1 : 0;
+        runInfoV2.hf32Flag = static_cast<bool>(*precision_mode & 0x40) ? uint32_t(1) : uint32_t(0);
     }
     return true;
 }
@@ -405,7 +401,7 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
     const auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
     OP_CHECK_IF(pads == nullptr, OP_LOGE(op_name, "get pads from context fail."), false);
     OP_CHECK_IF(pads->GetSize() != CONV_BACKPROP_PADS_DIM, OP_LOGE(op_name, "pads of context len is invalid."), false);
-    const int64_t *pads_data = reinterpret_cast<const int64_t *>(pads->GetData());
+    const int64_t *pads_data = static_cast<const int64_t *>(pads->GetData());
     size_t pad_idx = 0;
     runInfoV2.pad_f = pads_data[pad_idx++];
     runInfoV2.pad_b = pads_data[pad_idx++];

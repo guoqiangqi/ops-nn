@@ -1,19 +1,12 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 #include "convolution_backward_checker.h"
 
 using namespace op;
@@ -51,7 +44,6 @@ bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName) {
     // API在输入Tensor的Format为ND时, 仅支持输入Tensor的维度是3, 并当做NCL格式处理
     op::Format inputFormat = inputTensor->GetStorageFormat();
     auto inputDim = inputTensor->GetViewShape().GetDimNum();
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (inputDim == CONV1DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_ND || inputFormat == op::Format::FORMAT_NCL,
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 1D scenes, the %s format only supports ND and NCL.",
@@ -215,9 +207,9 @@ aclnnStatus CalculateConvolutionBackwardWithEmpty(ConvolutionBackwardInputTensor
   if ((*params.outputMask)[2] && outputTensor.gradBias->Size() != 0) {
     op::Shape biasGradShape = {(*params.biasSizes)[0]};
     auto biasTensor = executor->AllocTensor(biasGradShape, inputTensor.weight->GetDataType());
-    const_cast<aclTensor *>(biasTensor)->SetStorageFormat(op::Format::FORMAT_ND);
-    const_cast<aclTensor *>(biasTensor)->SetViewFormat(op::Format::FORMAT_ND);
-    const_cast<aclTensor *>(biasTensor)->SetOriginalFormat(op::Format::FORMAT_ND);
+    biasTensor->SetStorageFormat(op::Format::FORMAT_ND);
+    biasTensor->SetViewFormat(op::Format::FORMAT_ND);
+    biasTensor->SetOriginalFormat(op::Format::FORMAT_ND);
 
     auto gradBiasZeros = l0op::ZerosLike(biasTensor, executor);
     OP_CHECK(gradBiasZeros != nullptr,
@@ -814,7 +806,6 @@ bool ConvolutionBackwardChecker::CheckShape() {
   op::Shape inputShape = inputTensor_.input->GetViewShape();
   op::Shape weightShape = inputTensor_.weight->GetViewShape();
   size_t inputDim = inputShape.GetDimNum();
-  int64_t gradOutputCout = 0;
   // NCDHW,NCHW,NCL
   for (size_t i = 2; i < inputDim; i++) {
     auto index = i - 2; // 2: the dim N and C

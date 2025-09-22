@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -21,8 +15,6 @@
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_CONV_TILING_TEMPLATES_REGISTRY_H
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV_TILING_TEMPLATES_REGISTRY_H
 #include "tiling_base/tiling_templates_registry.h"
-
-using namespace Ops::NN::Optiling;
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -40,17 +32,17 @@ public:
     }
 #endif
 
-    std::shared_ptr<TilingCases> RegisterOp(const std::string &op_type,
-                                            int32_t soc_version)
+    std::shared_ptr<Ops::NN::Optiling::TilingCases> RegisterOp(const std::string &op_type,
+                                                               int32_t soc_version)
     {
         auto soc_iter = registry_map_.find(soc_version);
         if (soc_iter == registry_map_.end()) {
-            std::map<std::string, std::shared_ptr<TilingCases>> op_type_map;
-            op_type_map[op_type] = std::make_shared<TilingCases>(op_type);
+            std::map<std::string, std::shared_ptr<Ops::NN::Optiling::TilingCases>> op_type_map;
+            op_type_map[op_type] = std::make_shared<Ops::NN::Optiling::TilingCases>(op_type);
             registry_map_[soc_version] = op_type_map;
         } else {
             if (soc_iter->second.find(op_type) == soc_iter->second.end()) {
-                soc_iter->second[op_type] = std::make_shared<TilingCases>(op_type);
+                soc_iter->second[op_type] = std::make_shared<Ops::NN::Optiling::TilingCases>(op_type);
             }
         }
 
@@ -73,7 +65,6 @@ public:
             return ge::GRAPH_FAILED;
         }
 
-
         auto tilingTemplateRegistryMap = GetTilingTemplates(op_type, soc_version);
         for (auto it = tilingTemplateRegistryMap.begin(); it != tilingTemplateRegistryMap.end(); ++it) {
             auto tilingTemplate = it->second(context);
@@ -93,8 +84,8 @@ public:
         return ge::GRAPH_FAILED;
     }
 
-    const std::map<int32_t, TilingClassCase> &GetTilingTemplates(const std::string &op_type,
-                                                                 int32_t soc_version)
+    const std::map<int32_t, Ops::NN::Optiling::TilingClassCase> &GetTilingTemplates(const std::string &op_type,
+                                                                                    int32_t soc_version)
     {
         auto soc_iter = registry_map_.find(soc_version);
         OPS_ERR_IF(soc_iter == registry_map_.end(),
@@ -109,8 +100,8 @@ public:
     }
 
 private:
-    std::map<int32_t, std::map<std::string, std::shared_ptr<TilingCases>>> registry_map_; // key is socversion
-    const std::map<int32_t, TilingClassCase> empty_tiling_case_{};
+    std::map<int32_t, std::map<std::string, std::shared_ptr<Ops::NN::Optiling::TilingCases>>> registry_map_; // key is socversion
+    const std::map<int32_t, Ops::NN::Optiling::TilingClassCase> empty_tiling_case_{};
 };
 
 class ConvRegisterNew {

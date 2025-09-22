@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2024-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -128,8 +122,10 @@ void Conv3DDWV2BasicBlockTiling::UpdateSingleCoreInfo()
     uint64_t maxStepKL1 = std::max(blockTiling_.stepKa, blockTiling_.stepKb) * blockTiling_.blockBaseK;
     blockTiling_.singleCoreK = std::max(maxStepKL1 / runInfo_.wo, static_cast<uint64_t>(1)) * runInfo_.wo;
 
-    uint64_t l1Cin1 = std::max(blockTiling_.stepN * blockTiling_.blockBaseN /
-        (runInfo_.kh * runInfo_.kw * tilingData_.dwTiling.channelSize), static_cast<uint32_t>(1));
+    uint64_t khwMulC = (static_cast<uint64_t>(runInfo_.kh) * static_cast<uint64_t>(runInfo_.kw) *
+        static_cast<uint64_t>(tilingData_.dwTiling.channelSize));
+    uint64_t l1Cin1 = blockTiling_.stepN * blockTiling_.blockBaseN / std::max(khwMulC, uint64_t(1));
+    l1Cin1 = std::max(static_cast<uint32_t>(l1Cin1), static_cast<uint32_t>(1));
     blockTiling_.singleCoreN = l1Cin1 * runInfo_.kh * runInfo_.kw * tilingData_.dwTiling.channelSize;
 
     if (blockTiling_.coreBindDirection == SPLIT_M_K) {
@@ -215,19 +211,21 @@ void Conv3DDWV2BasicBlockTiling::UpdateStepMNK()
     uint64_t minIter = 1;
 
     // 根据预置的StepM/StepN初始化StepKa和StepKb, 不超过K方向最大循环次数
-    blockTiling_.stepKa = std::max(std::min(aL1Max / baseMK / blockTiling_.stepM, maxKIter), minIter);
-    blockTiling_.stepKb = std::max(std::min(bL1Max / baseNK / blockTiling_.stepN, maxKIter), minIter);
+    uint64_t aL1MaxDivBaseMK = aL1Max / std::max(baseMK, uint64_t(1));
+    blockTiling_.stepKa = std::max(std::min(aL1MaxDivBaseMK / blockTiling_.stepM, maxKIter), minIter);
+    uint64_t bL1MaxDivBaseNK = bL1Max / std::max(baseNK, uint64_t(1));
+    blockTiling_.stepKb = std::max(std::min(bL1MaxDivBaseNK / blockTiling_.stepN, maxKIter), minIter);
 
     // 驻留的一侧允许适应性调整非K方向载入量，不超过最大循环次数
     if (blockTiling_.coreBindDirection == SPLIT_M_K) {
-        blockTiling_.stepM = std::max(std::min(aL1Max / baseMK / blockTiling_.stepKa, maxMIter), minIter);
+        blockTiling_.stepM = std::max(std::min(aL1MaxDivBaseMK / blockTiling_.stepKa, maxMIter), minIter);
     } else if (blockTiling_.coreBindDirection == SPLIT_N_K) {
-        blockTiling_.stepN = std::max(std::min(bL1Max / baseNK / blockTiling_.stepKb, maxNIter), minIter);
+        blockTiling_.stepN = std::max(std::min(bL1MaxDivBaseNK / blockTiling_.stepKb, maxNIter), minIter);
     }
 
     // 根据调整后的StepM和StepN调整StepKa和StepKb, 不超过K方向最大循环次数
-    blockTiling_.stepKa = std::max(std::min(aL1Max / baseMK / blockTiling_.stepM, maxKIter), minIter);
-    blockTiling_.stepKb = std::max(std::min(bL1Max / baseNK / blockTiling_.stepN, maxKIter), minIter);
+    blockTiling_.stepKa = std::max(std::min(aL1MaxDivBaseMK / blockTiling_.stepM, maxKIter), minIter);
+    blockTiling_.stepKb = std::max(std::min(bL1MaxDivBaseNK / blockTiling_.stepN, maxKIter), minIter);
 
     if (blockTiling_.coreBindDirection == SPLIT_M_K) {
         blockTiling_.stepKa = std::max(blockTiling_.stepKa / blockTiling_.stepKb, static_cast<uint32_t>(1)) * blockTiling_.stepKb;
@@ -378,8 +376,10 @@ bool Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseK()
         blockTiling_.blockBaseK = newBaseK;
         while(blockTiling_.blockBaseK > fractalSize0 && IsCurBlockL1Invalid()) {
             blockTiling_.blockBaseK -= fractalSize0;
+            int32_t woModBlockBaseK = runInfo_.wo % std::max(static_cast<int32_t>(blockTiling_.blockBaseK), int32_t(1));
+            int32_t woModFractalSize0 = runInfo_.wo % std::max(static_cast<int32_t>(fractalSize0), int32_t(1));
             if (static_cast<int32_t>(blockTiling_.blockBaseK) <= runInfo_.wo
-                && (runInfo_.wo % blockTiling_.blockBaseK == 0 || runInfo_.wo % fractalSize0 != 0)) {
+                && (woModBlockBaseK == int32_t(0) || woModFractalSize0 != int32_t(0))) {
                 break;
             }
         }
@@ -457,7 +457,7 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBaseBlock()
     uint32_t bl1LoadSize = CalBL1Bound() * dtypeByte_ * blockTiling_.dbL1B;
     uint64_t deltaL1LoadSize = tilingData_.params.totalL1Size - al1LoadSize - bl1LoadSize;
     uint64_t deltaAl1PerC0M = blockTiling_.blockBaseK * fractalSize0 * dtypeByte_;
-    uint64_t c0CompensateCountM = deltaL1LoadSize / deltaAl1PerC0M;
+    uint64_t c0CompensateCountM = deltaL1LoadSize / std::max(deltaAl1PerC0M, uint64_t(1));
     uint64_t cL0Max = L0C_SIZE / dtypeByte_ / DB_ON;
     uint64_t newBaseMc = std::max(cL0Max / blockTiling_.blockBaseM / fractalSize0,
             static_cast<uint64_t>(1)) * fractalSize0;
@@ -516,8 +516,8 @@ uint64_t Conv3DDWV2BasicBlockTiling::CalBL1Bound()
     int32_t hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
     uint32_t kernelHW = static_cast<uint32_t>(runInfo_.kh * runInfo_.kw);
     uint32_t bL1N = Ops::Base::CeilDiv(blockTiling_.stepN * blockTiling_.blockBaseN, tilingData_.dwTiling.channelSize);
-    uint32_t bL1Cin1CopyLen =Ops::Base::CeilDiv(bL1N, kernelHW); // 向上取整，拖尾时默认多搬一行
-    if (kernelHW > bL1N && kernelHW % bL1N != 0) {
+    uint32_t bL1Cin1CopyLen = Ops::Base::CeilDiv(bL1N, kernelHW); // 向上取整，拖尾时默认多搬一行
+    if (kernelHW > bL1N && kernelHW % std::max(bL1N, uint32_t(1)) != 0) {
         ++bL1Cin1CopyLen; // 此时bL1Cin1CopyLen为1, 每个基本块不足一行，考虑拖尾最多搬两行
     } else if (NUM_HALF * bL1N % kernelHW != 0) {
         ++bL1Cin1CopyLen; // 除了尾块是0.5，其他场景都要搬2行
@@ -565,7 +565,8 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
     dwt.singleCoreCout = blockTiling_.singleCoreM;
 
     uint64_t l1Cin1 = std::max(blockTiling_.singleCoreN /
-        (runInfo_.kh * runInfo_.kw * tilingData_.dwTiling.channelSize), static_cast<uint64_t>(1));
+        std::max((runInfo_.kh * runInfo_.kw * tilingData_.dwTiling.channelSize), static_cast<uint32_t>(1)),
+        static_cast<uint64_t>(1));
     dwt.singleCoreCin = l1Cin1 * tilingData_.dwTiling.channelSize;
 
     PrintBasickBlockTilingData();

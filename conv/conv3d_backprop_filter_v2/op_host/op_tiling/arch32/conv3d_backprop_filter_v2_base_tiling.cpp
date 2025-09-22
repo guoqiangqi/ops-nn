@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2024-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -30,6 +24,9 @@
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
+
+using namespace Ops::NN::Conv;
+using namespace optiling;
 
 namespace {
 const size_t X_INDEX = 0;
@@ -91,7 +88,7 @@ int32_t CalcHo(int64_t k, int32_t wo, const std::string &op_type) {
 }  // namespace
 
 namespace optiling {
-bool Conv3DBackpropFilterV2Tiling::IsSocVersion91095()
+bool Conv3DBackpropFilterV2Tiling::IsSocVersion91095() const
 {
     return context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion
         == platform_ascendc::SocVersion::ASCEND910_95;
@@ -146,7 +143,7 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::DoOpTiling()
 
 ge::graphStatus Conv3DBackpropFilterV2Tiling::DoLibApiTiling()
 {
-    enableDeterministic_ = context_->GetDeterministic() ? 1 : 0;
+    enableDeterministic_ = static_cast<bool>(context_->GetDeterministic()) ? true : false;
     SetDwTilingFromTbeTiling();
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
@@ -248,7 +245,7 @@ void Conv3DBackpropFilterV2Tiling::SetAttrTiling(TConv3DDwTiling &dwt)
     dwt.dilationD = runInfo_.dilation_d;
 }
 
-bool Conv3DBackpropFilterV2Tiling::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize)
+bool Conv3DBackpropFilterV2Tiling::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize) const
 {
     int64_t l0aSize = static_cast<int64_t>(baseM) * baseK * byteSize * DB_ON;
     int64_t l0bSize = static_cast<int64_t>(baseN) * baseK * byteSize * DB_ON;
@@ -256,7 +253,7 @@ bool Conv3DBackpropFilterV2Tiling::CheckL0Size(uint32_t baseM, uint32_t baseN, u
     return l0aSize <= L0_SIZE && l0bSize <= L0_SIZE;
 }
 
-int32_t Conv3DBackpropFilterV2Tiling::GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLists)
+int32_t Conv3DBackpropFilterV2Tiling::GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLists) const
 {
     int32_t dimFactor = 1;
     for (uint32_t i = 0; i < factorLists.size(); i++) {
@@ -268,7 +265,8 @@ int32_t Conv3DBackpropFilterV2Tiling::GetDimFactor(const int64_t& value, const s
     return dimFactor;
 }
 
-void Conv3DBackpropFilterV2Tiling::GetBatchDim(CoreDimDw& coreDim, int32_t dMaxFactor, int32_t batchDepthMaxFactor)
+void Conv3DBackpropFilterV2Tiling::GetBatchDim(
+    CoreDimDw& coreDim, int32_t dMaxFactor, int32_t batchDepthMaxFactor) const
 {
     coreDim.dDim = MathUtil::GetGcd(dMaxFactor, batchDepthMaxFactor);
     coreDim.batchDim = batchDepthMaxFactor / coreDim.dDim;
@@ -433,7 +431,7 @@ uint32_t Conv3DBackpropFilterV2Tiling::CalCin(const uint32_t& nL1Size)
     return (ci + extendLine) * tilingData_.dwTiling.channelSize;
 }
 
-int64_t Conv3DBackpropFilterV2Tiling::CalBL1Bound(TilingValueDw &tilingParams)
+int64_t Conv3DBackpropFilterV2Tiling::CalBL1Bound(const TilingValueDw &tilingParams)
 {
     int64_t kBL1Size = static_cast<int64_t>(tilingParams.baseK) * tilingParams.stepKb;
     int32_t hoCal = CalcHo(kBL1Size, runInfo_.wo, opName_);
@@ -457,9 +455,10 @@ void Conv3DBackpropFilterV2Tiling::UpdateBaseStep(uint32_t &stepKa, uint32_t &st
     uint64_t al1 = static_cast<uint64_t>(L1_SIZE * abRatio) / tilingParams.al1Pbuffer;
     uint64_t bl1 = static_cast<uint64_t>(L1_SIZE * (1 - abRatio)) / tilingParams.bl1Pbuffer;
     // 根据al1反推hoA1,向下取整是为了不超过al1，但是要保证至少搬一行
-    uint32_t hoA1 = std::max(static_cast<uint64_t>(1),
-                             al1 / (static_cast<uint64_t>(runInfo_.wo) * tilingParams.baseM *
-                                    tilingParams.stepM * dtypeByte_));
+    uint64_t woMBytes = static_cast<uint64_t>(runInfo_.wo) * static_cast<uint64_t>(tilingParams.baseM) *
+                        static_cast<uint64_t>(tilingParams.stepM) * static_cast<uint64_t>(dtypeByte_);
+    uint64_t al1DivWoMBytes = al1 / std::max(woMBytes, uint64_t(1));
+    uint32_t hoA1 = std::max(static_cast<uint64_t>(1), al1DivWoMBytes);
     stepKa = std::max(static_cast<uint64_t>(MIN_STEPK),
                         hoA1 * static_cast<uint64_t>(runInfo_.wo) / tilingParams.baseK);
     // 根据bl1反推hi,hi反推ho, 保证至少搬一行

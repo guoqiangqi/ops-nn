@@ -22,12 +22,11 @@
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
 #include "conv_backprop_input_context_utils.h"
 
-using namespace AscendC;
-using namespace optiling;
-
 namespace Ops {
 namespace NN {
 namespace Conv {
+using namespace AscendC;
+using namespace optiling;
 
 struct TilingValue {
     uint64_t coreNum;
@@ -113,8 +112,8 @@ protected:
     void SetTilingParamByDimInfo(
         TilingValue& tilingParams, const int32_t batchDim, const int32_t dDim, const int32_t mDim, const int32_t nDim);
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize);
-    void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
-    void UpdateStepFp32(uint32_t& stepKa, uint32_t& stepKb, TilingValue& tilingParams);
+    void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, const bool adaptFP32) const;
+    void UpdateStepFp32(uint32_t& stepKa, uint32_t& stepKb, const TilingValue& tilingParams);
     bool CalBaseBlockTiling(TilingValue& tilingParams);
     void CalTbeBlockTiling(TilingValue& tilingParams);
     void InitTilingValue(TilingValue& tilingParams, const uint32_t coreNum);

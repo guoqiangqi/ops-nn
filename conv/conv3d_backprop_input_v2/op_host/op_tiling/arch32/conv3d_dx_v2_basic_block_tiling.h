@@ -20,11 +20,10 @@
 #include "conv3d_backprop_input_v2_base_tiling.h"
 #include "common/op_host/op_tiling/tiling_base.h"
 
-using namespace optiling;
-
 namespace Ops {
 namespace NN {
 namespace Conv {
+using namespace optiling;
 
 struct BasicBlockTilingParams {
     uint64_t coreNum;

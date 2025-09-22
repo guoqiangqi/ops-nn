@@ -19,12 +19,10 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
 
-using namespace optiling;
-
 namespace Ops {
 namespace NN {
 namespace Conv {
-
+using namespace optiling;
 struct Conv3dBpInputV2RunInfo {
     // Batch and group related
     int32_t batch_n;           // Batch size

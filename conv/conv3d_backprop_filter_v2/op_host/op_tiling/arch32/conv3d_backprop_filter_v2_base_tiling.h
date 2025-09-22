@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -27,10 +21,11 @@
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
 #include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
 #include "common/op_host/op_tiling/math_util.h"
+namespace optiling {
+
 using namespace AscendC;
 using namespace optiling;
 using namespace Ops::NN::Conv;
-namespace optiling {
 
 struct TilingValueDw
 {
@@ -99,18 +94,18 @@ protected:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
-    bool IsSocVersion91095();
+    bool IsSocVersion91095() const;
     void Reset();
     void SetShapeTiling(TConv3DDwTiling &dwt);
     void SetAttrTiling(TConv3DDwTiling &dwt);
-    void GetBatchDim(CoreDimDw& coreDim, int32_t dMaxFactor, int32_t batchDepthMaxFactor);
+    void GetBatchDim(CoreDimDw& coreDim, int32_t dMaxFactor, int32_t batchDepthMaxFactor) const;
     void GetCoreDim(CoreDimDw& coreDim, uint32_t curCoreNum);
     void SetTilingParamByDimInfo(TilingValueDw& tilingParams, CoreDimDw& coreDim);
-    bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize);
-    int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLists);
+    bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize) const;
+    int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLists) const;
     void CalCoreDimTiling(TilingValueDw& tilingParams, bool& enableTbeBlock);
     uint32_t CalCin(const uint32_t& nL1Size);
-    int64_t CalBL1Bound(TilingValueDw &tilingParams);
+    int64_t CalBL1Bound(const TilingValueDw &tilingParams);
     void UpdateBaseBlock(uint32_t& baseM, uint32_t& baseK, uint32_t& baseN, TilingValueDw& tilingParams);
     void UpdateBaseStep(uint32_t &stepKa, uint32_t &stepKb, TilingValueDw &tilingParams);
     bool CalBaseBlockTiling(TilingValueDw& tilingParams);

@@ -1,17 +1,11 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -64,7 +58,7 @@ using ge::FORMAT_NDHWC;
 using ge::FORMAT_NHWC;
 using gert::InferShapeContext;
 
-bool GetConv3DXShape(
+static bool GetConv3DXShape(
     const InferShapeContext* context, size_t x_idx, Format x_format, bool avg_pool3d, Conv3DInputShapes& shapes)
 {
     const auto x_shape = context->GetInputShape(x_idx);
@@ -102,7 +96,7 @@ bool GetConv3DXShape(
     return true;
 }
 
-bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter_idx, Conv3DInputShapes& shapes)
+static bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter_idx, Conv3DInputShapes& shapes)
 {
     const auto filter_desc = context->GetInputDesc(filter_idx);
     OP_LOGE_IF(filter_desc == nullptr, false, context->GetNodeName(), "failed to get filter tensor desc.");
@@ -143,7 +137,7 @@ bool GetConv3DFilterShape(const InferShapeContext* context, size_t filter_idx, C
     return true;
 }
 
-bool GetConv3DStridesAndDilations(const InferShapeContext* context, Format x_format, Conv3DAttrs& attrs)
+static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Format x_format, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
     OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
@@ -180,7 +174,7 @@ bool GetConv3DStridesAndDilations(const InferShapeContext* context, Format x_for
     return true;
 }
 
-bool GetConv3DPads(
+static bool GetConv3DPads(
     const InferShapeContext* context, const Conv3DInputShapes& shapes, size_t pads_idx, size_t padding_idx,
     Conv3DAttrs& attrs)
 {
@@ -239,7 +233,7 @@ bool GetConv3DPads(
     return true;
 }
 
-bool GetConvGroups(const gert::InferShapeContext* context, size_t groups_idx, Conv3DAttrs& attrs)
+static bool GetConvGroups(const gert::InferShapeContext* context, size_t groups_idx, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
     OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
@@ -249,7 +243,7 @@ bool GetConvGroups(const gert::InferShapeContext* context, size_t groups_idx, Co
     return true;
 }
 
-bool GetConv2DXShape(const InferShapeContext* context, size_t x_idx, ge::Format x_format, Conv2DInputShapes& shapes)
+static bool GetConv2DXShape(const InferShapeContext* context, size_t x_idx, ge::Format x_format, Conv2DInputShapes& shapes)
 {
     const auto x_shape = context->GetInputShape(x_idx);
     OP_LOGE_IF(x_shape == nullptr, false, context->GetNodeName(), "failed to get x shape.");
@@ -278,7 +272,7 @@ bool GetConv2DXShape(const InferShapeContext* context, size_t x_idx, ge::Format 
     return true;
 }
 
-bool GetConv2DFilterShape(const InferShapeContext* context, size_t filter_idx, Conv2DInputShapes& shapes)
+static bool GetConv2DFilterShape(const InferShapeContext* context, size_t filter_idx, Conv2DInputShapes& shapes)
 {
     const auto filter_desc = context->GetInputDesc(filter_idx);
     OP_LOGE_IF(filter_desc == nullptr, false, context->GetNodeName(), "failed to get filter tensor desc.");
@@ -311,7 +305,7 @@ bool GetConv2DFilterShape(const InferShapeContext* context, size_t filter_idx, C
     return true;
 }
 
-bool GetConv2DStridesAndDilations(
+static bool GetConv2DStridesAndDilations(
     const InferShapeContext* context, ge::Format x_format, Conv2DAttrs& attrs, bool is_deconvolution)
 {
     const auto runtime_attrs = context->GetAttrs();
@@ -363,7 +357,7 @@ bool GetConv2DStridesAndDilations(
     return true;
 }
 
-bool GetConv2DGroups(const InferShapeContext* context, size_t groups_idx, Conv2DAttrs& attrs)
+static bool GetConv2DGroups(const InferShapeContext* context, size_t groups_idx, Conv2DAttrs& attrs)
 {
     const gert::RuntimeAttrs* runtime_attrs = context->GetAttrs();
     OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "Get attrs failed.");
@@ -373,7 +367,7 @@ bool GetConv2DGroups(const InferShapeContext* context, size_t groups_idx, Conv2D
     return true;
 }
 
-bool GetConv2DPads(
+static bool GetConv2DPads(
     const InferShapeContext* context, const Conv2DInputShapes& shapes, const vector<size_t>& idx_vec,
     Conv2DAttrs& attrs)
 {

@@ -177,7 +177,7 @@ bool Conv3DBackpropInputV2Tiling::CheckL0Size(uint32_t baseM, uint32_t baseN, ui
     return l0aSize <= L0_SIZE && l0bSize <= L0_SIZE;
 }
 
-void Conv3DBackpropInputV2Tiling::AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32)
+void Conv3DBackpropInputV2Tiling::AlignCout1(uint32_t& cout1A, uint32_t& cout1B, const bool adaptFP32) const
 {
     if (cout1A == cout1B) {
         return;
@@ -353,7 +353,7 @@ bool Conv3DBackpropInputV2Tiling::AnalyzeDtype() const
 // currently only supports conv3d_transpose_videogpt_f240_h256_net_ID_1 and conv3d_transpose_videogpt_f240_h256_net_ID_2
 bool Conv3DBackpropInputV2Tiling::CheckKernelSplitEnable() const
 {
-    return (
+    return (//Below are the fixed values for these two use cases.
         (runInfo_.real_g == 1 && runInfo_.batch_n == 1 && runInfo_.dedy_d == 62 && runInfo_.dedy_cout1 == 16 &&
          runInfo_.dedy_h == 66 && runInfo_.dedy_w == 66 && runInfo_.dedx_d == 120 && runInfo_.dedx_cin1 == 16 &&
          runInfo_.dedx_h == 128 && runInfo_.dedx_w == 128 && runInfo_.kernel_d == 4 && runInfo_.kernel_h == 4 &&
@@ -547,10 +547,12 @@ void Conv3DBackpropInputV2Tiling::UpdateBaseBlock(
 int32_t Conv3DBackpropInputV2Tiling::CalFmapH(const int32_t& mL1Size) const
 {
     int32_t hiCal;
-    if (mL1Size % runInfo_.dedx_w == 0 || runInfo_.dedx_w % mL1Size == 0) {
-        hiCal = Ops::Base::CeilDiv(mL1Size, runInfo_.dedx_w);
+    int32_t divisorW = std::max(1, runInfo_.dedx_w);
+    int32_t divisorM = std::max(1, mL1Size);
+    if (mL1Size % divisorW == 0 || runInfo_.dedx_w % divisorM == 0) {
+        hiCal = Ops::Base::CeilDiv(mL1Size, divisorW);
     } else if (mL1Size > runInfo_.dedx_w) {
-        hiCal = mL1Size / runInfo_.dedx_w + FMAP_H_NUM;
+        hiCal = mL1Size / divisorW + FMAP_H_NUM;
     } else {
         hiCal = FMAP_H_NUM;
     }
@@ -560,7 +562,7 @@ int32_t Conv3DBackpropInputV2Tiling::CalFmapH(const int32_t& mL1Size) const
     return static_cast<int32_t>(std::min(static_cast<int64_t>(hoCal), hoExpand));
 }
 
-void Conv3DBackpropInputV2Tiling::UpdateStepFp32(uint32_t& stepKa, uint32_t& stepKb, TilingValue& tilingParams)
+void Conv3DBackpropInputV2Tiling::UpdateStepFp32(uint32_t& stepKa, uint32_t& stepKb, const TilingValue& tilingParams)
 {
     // 调整fp32场景先L1中缓存step参数，当前有3个场景需要约束：
     // (1)B1不开double buffer场景，此时不使能preload功能，导致尾块处理逻辑变复杂,通过tiling约束;
@@ -949,10 +951,10 @@ void Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
                 coreNum_ == CORE_NUM_910B3 && FP32_TILING_DATA_MAP_B3.find(key) != FP32_TILING_DATA_MAP_B3.end()) {
                 tilingParams = FP32_TILING_DATA_MAP_B3.at(key);
                 isHitKnowledgeMap = true;
-            } else if (coreNum_ == CORE_NUM_910B2 && FP32_BASIC_BLOCK_MAP_B2.count(key)) {
+            } else if (coreNum_ == CORE_NUM_910B2 && FP32_BASIC_BLOCK_MAP_B2.count(key) > 0) {
                 tilingParams = FP32_BASIC_BLOCK_MAP_B2.at(key);
                 useBasicBlock_ = isHitKnowledgeMap = true;
-            } else if (coreNum_ == CORE_NUM_910B3 && FP32_BASIC_BLOCK_MAP_B3.count(key)) {
+            } else if (coreNum_ == CORE_NUM_910B3 && FP32_BASIC_BLOCK_MAP_B3.count(key) > 0) {
                 tilingParams = FP32_BASIC_BLOCK_MAP_B3.at(key);
                 useBasicBlock_ = isHitKnowledgeMap = true;
             }

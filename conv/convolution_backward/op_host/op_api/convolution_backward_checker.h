@@ -27,7 +27,6 @@
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
-#include "op_api/op_api_def.h"
 #include "../../../convolution_forward/op_host/op_api/convolution.h"
 #include "level0/dilation.h"
 #include "level0/fill.h"
@@ -46,8 +45,6 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "runtime/context.h"
-using namespace op;
-using namespace l0op;
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -142,18 +139,18 @@ bool CheckParamsValueAllZero(const aclIntArray *params);
 bool CheckParamsValue(const aclIntArray *params, bool isPad);
 // 需要调整
 void GetChannleIndex(const op::Shape &shape, const op::Format &format, int64_t &channelIndex);
-bool CheckResolutionGEKernelShape(const op::Shape &inputShape, const op::Shape &weightShape, const ConvolutionBackwardParams &params, int64_t dimIdx);
+bool CheckResolutionGEKernelShape(const op::Shape &inputShape, const op::Shape &weightShape, const l0op::ConvolutionBackwardParams &params, int64_t dimIdx);
 void GetInputShapeSize(const op::Format &format, const op::Shape &shape, int64_t &shapeDVal, int64_t &shapeHVal, int64_t &shapeWVal);
-bool GetExpectValueDHW_95(const ConvolutionBackwardInputTensor &inputTensor, const ConvolutionBackwardParams &params, struct ExpectValue &expectValue, const op::Shape &inputShape, const op::Shape &weightShape);
-bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, const ConvolutionBackwardParams &params);
-int64_t GetExpectNum_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, const ConvolutionBackwardParams &params);
-int64_t GetExpectNum(const op::Shape &inputShape, const op::Shape &weightShape, const ConvolutionBackwardParams &params, int64_t dimIdx);
+bool GetExpectValueDHW_95(const l0op::ConvolutionBackwardInputTensor &inputTensor, const l0op::ConvolutionBackwardParams &params, struct ExpectValue &expectValue, const op::Shape &inputShape, const op::Shape &weightShape);
+bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, const l0op::ConvolutionBackwardParams &params);
+int64_t GetExpectNum_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, const l0op::ConvolutionBackwardParams &params);
+int64_t GetExpectNum(const op::Shape &inputShape, const op::Shape &weightShape, const l0op::ConvolutionBackwardParams &params, int64_t dimIdx);
 bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName);
 void GetWeightShapeSize(const op::Format &weightFormat, const op::Shape &weightShape, int64_t &weightDVal, int64_t &weightHVal, int64_t &weightWVal);
 string AclarrayToString(const aclIntArray *array);  
-aclnnStatus CalculateConvolutionBackwardWithEmpty(ConvolutionBackwardInputTensor &inputTensor,
+aclnnStatus CalculateConvolutionBackwardWithEmpty(l0op::ConvolutionBackwardInputTensor &inputTensor,
                                                   ConvolutionBackwardOutput &outputTensor,
-                                                  ConvolutionBackwardParams &params, aclOpExecutor *executor);
+                                                  l0op::ConvolutionBackwardParams &params, aclOpExecutor *executor);
 
 namespace Ops {
 namespace NN {
@@ -161,8 +158,8 @@ namespace Conv {
 
 class ConvolutionBackwardChecker {
 public:
-ConvolutionBackwardChecker(const ConvolutionBackwardInputTensor &inputTensor, const ConvolutionBackwardOutput &outputTensor,
-                           const ConvolutionBackwardParams &params, const SocVersion socVersion): 
+ConvolutionBackwardChecker(const l0op::ConvolutionBackwardInputTensor &inputTensor, const ConvolutionBackwardOutput &outputTensor,
+                           const l0op::ConvolutionBackwardParams &params, const op::SocVersion socVersion): 
                            inputTensor_(inputTensor),
                            outputTensor_(outputTensor),
                            params_(params),
@@ -176,19 +173,19 @@ bool CheckDataTypeValidForGradWeight();
 
 bool CheckDataTypeValidForGradBias();
 
-bool CheckDtypeValidFor8bit(const DataType& dType);
+bool CheckDtypeValidFor8bit(const op::DataType& dType);
 
 bool InterceptConvFor8bit();
 
-bool IsConv8bit(const DataType& dType);
+bool IsConv8bit(const op::DataType& dType);
 
-bool CheckDtypeValidForBpFilter8bit(const DataType& dType);
+bool CheckDtypeValidForBpFilter8bit(const op::DataType& dType);
 
 bool CheckParamsValidForBpFilter8bit();
 
 bool CheckConvParams(size_t inputDim);
 // 需要调整
-inline DataType CalcPromoteType();
+inline op::DataType CalcPromoteType();
 
 bool CheckCubeMathTypeConvBackward();
 
@@ -217,11 +214,10 @@ bool CheckShape();
 bool CheckShapeEmpty();
 
 private:
-const ConvolutionBackwardInputTensor inputTensor_;
+const l0op::ConvolutionBackwardInputTensor inputTensor_;
 const ConvolutionBackwardOutput outputTensor_;
-const ConvolutionBackwardParams params_;
-const SocVersion socVersion_;
-
+const l0op::ConvolutionBackwardParams params_;
+const op::SocVersion socVersion_;
 };
 } // namespace Conv
 } // namespace NN

@@ -1,20 +1,16 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "convtbc_backward_checker.h"
+
+using namespace op;
 
 namespace Ops {
 namespace NN {
@@ -31,7 +27,7 @@ inline bool ConvTbcBackwardChecker::CheckTbcNotNull() {
     return true;
 }
 
-bool ConvTbcBackwardChecker::CheckTbcDtypeValid(const aclTensor *inputTensor) {
+bool ConvTbcBackwardChecker::CheckTbcDtypeValid(const aclTensor *inputTensor) const {
   // 检查输入aclTensor的数据类型是否在ConvolutionBackward支持列表内
   if (socVersion_ == SocVersion::ASCEND910_95) {
     auto dtypeSupportList = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
@@ -43,14 +39,14 @@ bool ConvTbcBackwardChecker::CheckTbcDtypeValid(const aclTensor *inputTensor) {
   return true;
 }
 
-bool ConvTbcBackwardChecker::CheckDtypeValidBf16Allowed(const aclTensor *inputTensor) {
+bool ConvTbcBackwardChecker::CheckDtypeValidBf16Allowed(const aclTensor *inputTensor) const {
   // 检查输入aclTensor的数据类型是否在ConvolutionBackward支持列表内
   auto dtypeSupportList = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
   OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor, dtypeSupportList, return false);
   return true;
 }
 
-bool ConvTbcBackwardChecker::CheckTbcFormat(const aclTensor *inputTensor, const string &tensorName) {
+bool ConvTbcBackwardChecker::CheckTbcFormat(const aclTensor *inputTensor, const string &tensorName) const {
     OP_CHECK(inputTensor->GetStorageFormat() == op::Format::FORMAT_ND ||
                  inputTensor->GetStorageFormat() == op::Format::FORMAT_NCL,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s format only support ND or NCL, but got %s.", tensorName.c_str(),
@@ -59,7 +55,7 @@ bool ConvTbcBackwardChecker::CheckTbcFormat(const aclTensor *inputTensor, const 
     return true;
 }
 
-bool ConvTbcBackwardChecker::CheckTbcBiasFormat(const aclTensor *inputTensor, const string &tensorName) {
+bool ConvTbcBackwardChecker::CheckTbcBiasFormat(const aclTensor *inputTensor, const string &tensorName) const {
     OP_CHECK(inputTensor->GetStorageFormat() == op::Format::FORMAT_ND,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s format only support ND, but got %s.", tensorName.c_str(),
                      op::ToString(inputTensor->GetStorageFormat()).GetString()),
