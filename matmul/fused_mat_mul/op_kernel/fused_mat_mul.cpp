@@ -15,8 +15,8 @@
 
 #if defined(__DAV_C310__)
 #include "./arch35/fused_mat_mul_tiling_data.h"
-#include "include/matmul/kernel/kernel_matmul_mix.h"
-#include "include/matmul/kernel/kernel_matmul.h"
+#include "matmul/kernel/kernel_matmul_mix.h"
+#include "matmul/kernel/kernel_matmul.h"
 
 using namespace Act;
 using namespace Gemm;

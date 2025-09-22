@@ -14,7 +14,7 @@
  */
 #ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_ACT_H
 #define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_ACT_H
-#include "include/matmul/kernel/kernel_matmul_iterbatch.h"
+#include "matmul/kernel/kernel_matmul_iterbatch.h"
 #include "batch_mat_mul_v3_iterbatch_basicapi_block_scheduler.h"
 using namespace Act;
 using namespace Act::Gemm;

@@ -16,9 +16,9 @@
 #ifndef ACT_BLOCK_SCHEDULER_ASWT_BUILTIN_H
 #define ACT_BLOCK_SCHEDULER_ASWT_BUILTIN_H
 
-#include "include/matmul/block/block_scheduler_utils.h"
-#include "include/matmul/block/block_scheduler_policy.h"
-#include "include/utils/status_utils.h"
+#include "matmul/block/block_scheduler_utils.h"
+#include "matmul/block/block_scheduler_policy.h"
+#include "utils/status_utils.h"
 #include "mat_mul_tiling_data.h"
 
 namespace Act {
