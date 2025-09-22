@@ -152,7 +152,7 @@ struct CubeInfo {
 
 class Conv3dTilingBase {
 public:
-    Conv3dTilingBase();
+    Conv3dTilingBase() = default;
     explicit Conv3dTilingBase(const platform_ascendc::PlatformAscendC& ascendcPlatform);
     explicit Conv3dTilingBase(const PlatformInfo& platform);
     virtual ~Conv3dTilingBase() = default;

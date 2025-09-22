@@ -178,14 +178,6 @@ constexpr uint64_t DOUBLE_BUFFER_NUM = 2;
 constexpr int8_t M_Mode = 0;
 constexpr int8_t HW_Mode = 1;
 
-constexpr uint32_t L1_SIZE = 524288;
-constexpr uint32_t L0A_SIZE = 65536;
-constexpr uint32_t L0B_SIZE = 65536;
-constexpr uint32_t L0C_SIZE = 131072;
-constexpr uint32_t UB_SIZE = 262144;
-constexpr uint32_t BT_SIZE = 1024;
-constexpr uint32_t FB_SIZE = 2048;
-
 constexpr uint32_t C0_BYTE_SIZE = 32;
 constexpr uint32_t MIN_BURST_SIZE = 128;
 constexpr uint32_t LOAD3D_MAX_STRIDE_H_W = 63;
@@ -254,7 +246,6 @@ struct PlatformInfo {
     uint64_t l0ASize = INITIAL_SIZE;
     uint64_t l0BSize = INITIAL_SIZE;
     uint64_t btSize = INITIAL_SIZE;
-    uint64_t fbSize = INITIAL_SIZE;
 };
 
 struct Conv3DOriGroupInfo {

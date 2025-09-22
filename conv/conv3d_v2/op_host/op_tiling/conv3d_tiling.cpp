@@ -58,13 +58,15 @@ static ge::graphStatus TilingPrepareForConv3DV2(gert::TilingParseContext *contex
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0aSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0bSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0cSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::BT, compileInfoPtr->btSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
     ascendcPlatform.GetCoreMemBw(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Rate);
 
     OP_LOGD(context->GetNodeName(),
             "compileInfoPtr->socVersion %s"
-            " l1Size:%lu, l2Size:%lu, coreNum:%u"
-            "%lu, %lu, %lu, %lu",
+            " l1Size:%lu, l2Size:%lu, coreNum:%u, "
+            "l0aSize:%lu, l0bSize:%lu, l0cSize:%lu, "
+            "l2Rate:%lu, btSize:%lu",
             compileInfoPtr->socVersion.c_str(),
             compileInfoPtr->l1Size,
             compileInfoPtr->l2Size,
@@ -72,7 +74,8 @@ static ge::graphStatus TilingPrepareForConv3DV2(gert::TilingParseContext *contex
             compileInfoPtr->l0aSize,
             compileInfoPtr->l0bSize,
             compileInfoPtr->l0cSize,
-            compileInfoPtr->l2Rate);
+            compileInfoPtr->l2Rate, 
+            compileInfoPtr->btSize);
     return ge::GRAPH_SUCCESS;
 }
 

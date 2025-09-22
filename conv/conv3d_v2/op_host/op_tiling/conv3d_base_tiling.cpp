@@ -809,6 +809,7 @@ ge::graphStatus Conv3dBaseTiling::GetConv3dApiTiling()
     platform.ubSize = opInfo_.ubSize;
     platform.l0ASize = opInfo_.l0aSize;
     platform.l0BSize = opInfo_.l0bSize;
+    platform.btSize = opInfo_.btSize;
     conv3dApiTiling_ = Conv3dApiTiling::Conv3dTiling(platform);
     GetConv3dApiTilingPartSetAttrAndShape();
     GetConv3dApiTilingSetGroupsInfo();

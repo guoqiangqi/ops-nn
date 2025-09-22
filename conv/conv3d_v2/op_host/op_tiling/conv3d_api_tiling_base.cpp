@@ -19,17 +19,6 @@ using namespace std;
 
 namespace Conv3dApiTiling {
 
-Conv3dTilingBase::Conv3dTilingBase()
-{
-    this->platformInfo.l1Size = L1_SIZE;
-    this->platformInfo.l0ASize = L0A_SIZE;
-    this->platformInfo.l0BSize = L0B_SIZE;
-    this->platformInfo.l0CSize = L0C_SIZE;
-    this->platformInfo.ubSize = UB_SIZE;
-    this->platformInfo.btSize = BT_SIZE;
-    this->platformInfo.fbSize = FB_SIZE;
-}
-
 Conv3dTilingBase::Conv3dTilingBase(const platform_ascendc::PlatformAscendC& ascendcPlatform)
 {
     uint64_t l1Size = INITIAL_SIZE;
@@ -37,12 +26,14 @@ Conv3dTilingBase::Conv3dTilingBase(const platform_ascendc::PlatformAscendC& asce
     uint64_t ubSize = INITIAL_SIZE;
     uint64_t l0ASize = INITIAL_SIZE;
     uint64_t l0BSize = INITIAL_SIZE;
+    uint64_t btSize = INITIAL_SIZE;
     auto socVersion = ascendcPlatform.GetSocVersion();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, l0CSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, l0ASize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, l0BSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::BT, btSize);
 
     this->platformInfo.socVersion = socVersion;
     this->platformInfo.l1Size = static_cast<uint64_t>(l1Size);
@@ -50,8 +41,7 @@ Conv3dTilingBase::Conv3dTilingBase(const platform_ascendc::PlatformAscendC& asce
     this->platformInfo.l0BSize = static_cast<uint64_t>(l0BSize);
     this->platformInfo.l0CSize = static_cast<uint64_t>(l0CSize);
     this->platformInfo.ubSize = static_cast<uint64_t>(ubSize);
-    this->platformInfo.btSize = BT_SIZE;
-    this->platformInfo.fbSize = FB_SIZE;
+    this->platformInfo.btSize = static_cast<uint64_t>(btSize);
 }
 
 Conv3dTilingBase::Conv3dTilingBase(const PlatformInfo& platform)
@@ -62,8 +52,7 @@ Conv3dTilingBase::Conv3dTilingBase(const PlatformInfo& platform)
     this->platformInfo.l0BSize = static_cast<uint64_t>(platform.l0BSize);
     this->platformInfo.l0CSize = static_cast<uint64_t>(platform.l0CSize);
     this->platformInfo.ubSize = static_cast<uint64_t>(platform.ubSize);
-    this->platformInfo.btSize = BT_SIZE;
-    this->platformInfo.fbSize = FB_SIZE;
+    this->platformInfo.btSize = static_cast<uint64_t>(platform.btSize);
 }
 
 void Conv3dTilingBase::SetOrgWeightShape(int64_t orgCo, int64_t orgKd, int64_t orgKh, int64_t orgKw)
