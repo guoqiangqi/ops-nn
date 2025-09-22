@@ -105,7 +105,7 @@ aclnnStatus aclnnFatreluMul(
       <td>threshold</td>
       <td>输入</td>
       <td>Threshold计算的边界值，公式中的threshold。</td>
-      <td><ul><li>要求tensor中元素只有一个。</li><li>不支持nan和inf。</li></ul></td>
+      <td><ul><li>数据类型和数据格式与input保持一致。</li><li>要求tensor中元素只有一个。</li><li>不支持nan和inf。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnFatreluMul(
       <td>out</td>
       <td>输出</td>
       <td>输出的张量，公式中的out。</td>
-      <td><ul><li>输出shape最后一维的值为输入shape最后一维值的二分之一。</li><li>其他维度的值和输入`input`的shape其他维度的值保持一致。</li></ul></td>
+      <td><ul><li>输出的数据类型与输入input的数据类型保持一致。</li><li>输出shape最后一维的值为输入shape最后一维值的二分之一。</li><li>其他维度的值和输入`input`的shape其他维度的值保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2-8</td>

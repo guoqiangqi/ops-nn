@@ -85,39 +85,39 @@ aclnnStatus aclnnGeGluBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>待进行GeGluBackward计算的入参，公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self一致。</li><li>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</td>
+      <td>-</td>
       <td>√</td>
     </tr>
     <tr>
       <td>self</td>
       <td>输入</td>
       <td>GeGluBackward计算的入参，公式中的self。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</td>
+      <td>-</td>
       <td>√</td>
     </tr>
       <td>gelu</td>
       <td>输入</td>
       <td>GeGluBackward计算的入参，公式中的gelu。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与self一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self一致。</li><li>shape需要与gradOutput一样。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>shape需要与gradOutput一样。</td>
+      <td>-</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradInput</td>
       <td>输出</td>
       <td>GeGluBackward计算的出参，公式中的gradInput。</td>
-      <td>数据类型与self一致。</td>
+      <td><ul><li>数据类型与self一致。</li><li>shape需要与self一样。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>shape需要与self一样。</td>
+      <td>-</td>
       <td>√</td>
     </tr>
   </tbody>

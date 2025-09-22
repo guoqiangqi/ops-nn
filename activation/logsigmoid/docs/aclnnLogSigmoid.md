@@ -81,7 +81,7 @@ aclnnStatus aclnnLogSigmoid(
       <td>out</td>
       <td>输出</td>
       <td>计算的出参。</td>
-      <td><ul><li>支持空Tensor。</li><li>self与out的shape一致。</li><li>self与out的数据类型一致。</li></ul></td>
+      <td><ul><li>self与out的shape一致。</li><li>self与out的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -90,7 +90,7 @@ aclnnStatus aclnnLogSigmoid(
   </tbody>
   </table>
   
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
 - **返回值：**
 
@@ -120,13 +120,10 @@ aclnnStatus aclnnLogSigmoid(
       <td>self和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self和out的shape不一致。</td>
-    </tr>
-    <tr>
       <td>self和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>lambd < 0。</td>
+      <td>self和out的shape不一致。</td>
     </tr>
   </tbody></table>
 

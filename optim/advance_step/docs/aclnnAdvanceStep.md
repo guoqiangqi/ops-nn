@@ -48,48 +48,202 @@
 
 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAdvanceStepGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnAdvanceStep”接口执行计算。
 
-- `aclnnStatus aclnnAdvanceStepGetWorkspaceSize(const aclTensor *inputTokens, const aclTensor *sampledTokenIds, const aclTensor *inputPositions, const aclTensor *seqLens, const aclTensor *slotMapping, const aclTensor *blockTables, int64_t numSeqs, int64_t numQueries, int64_t blockSize, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnAdvanceStep( void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnAdvanceStepGetWorkspaceSize(
+  const aclTensor *inputTokens,
+  const aclTensor *sampledTokenIds,
+  const aclTensor *inputPositions,
+  const aclTensor *seqLens,
+  const aclTensor *slotMapping,
+  const aclTensor *blockTables,
+  int64_t          numSeqs,
+  int64_t          numQueries,
+  int64_t          blockSize,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnAdvanceStep(
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor,
+  aclrtStream      stream)
+```
 
 ## aclnnAdvanceStepGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 1330px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 250px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>inputTokens</td>
+      <td>输入</td>
+      <td>待进行AdvanceStep计算的入参/出参，公式中的输出inputTokens，用于更新vLLM模型中的token值。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>sampledTokenIds</td>
+      <td>输入</td>
+      <td>待进行AdvanceStep计算的入参，用于储存tokenID，公式中的输入sampledTokenIds。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numQueries一致，第二维长度为1。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>×</td>
+    </tr>
+      <tr>
+      <td>inputPositions</td>
+      <td>输入/输出</td>
+      <td>待进行AdvanceStep计算的入参/出参，公式中的输出inputPositions，用于记录token的index。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>×</td>
+    </tr>
+      <tr>
+      <td>seqLens</td>
+      <td>输入/输出</td>
+      <td>待进行AdvanceStep计算的入参/出参，用于记录不同blockIdx下seq的长度，公式中的输入/输出seqLens。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>×</td>
+    </tr>
+      <tr>
+      <td>slotMapping</td>
+      <td>输入/输出</td>
+      <td>待进行AdvanceStep计算的入参/出参，公式中的输出slotMapping，用于将token值在序列中的位置映射到物理位置。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>×</td>
+    </tr>
+      <tr>
+      <td>blockTables</td>
+      <td>输入</td>
+      <td>待进行AdvanceStep计算的入参，用于记录不同blockIdx下block的大小，公式中的输入blockTables。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>×</td>
+    </tr>
+  </tbody>
+  </table>
   
-  - inputTokens（aclTensor\*，计算输入/输出）：待进行AdvanceStep计算的入参/出参，公式中的输出`inputTokens`，用于更新vLLM模型中的token值，Device侧的aclTensor，数据类型支持INT64。shape维度支持一维，并且长度与numSeqs一致，不支持空tensor。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。取值范围是大于0的正整数。
-  - sampledTokenIds（aclTensor\*，计算输入）：待进行AdvanceStep计算的入参，用于储存tokenID，公式中的输入`sampledTokenIds`，Device侧的aclTensor，数据类型支持INT64。shape维度支持二维，并且第一维长度与numQueries一致，第二维长度为1，不支持空tensor。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。取值范围是大于0的正整数。
-  - inputPositions（aclTensor\*，计算输入/输出）：待进行AdvanceStep计算的入参/出参，公式中的输出`inputPositions`，用于记录token的index，Device侧的aclTensor，数据类型支持INT64。shape维度支持一维，并且长度与numSeqs一致，不支持空tensor。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。取值范围是大于0的正整数。
-  - seqLens（aclTensor\*，计算输入/输出）：待进行AdvanceStep计算的入参/出参，用于记录不同blockIdx下seq的长度，公式中的输入/输出`seqLens`，Device侧的aclTensor，数据类型支持INT64。shape维度支持一维，并且长度与numSeqs一致，不支持空tensor。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。取值范围是大于0的正整数。
-  - slotMapping（aclTensor\*，计算输入/输出）：待进行AdvanceStep计算的入参/出参，公式中的输出`slotMapping`，用于将token值在序列中的位置映射到物理位置，Device侧的aclTensor，数据类型支持INT64。shape维度支持一维，并且长度与numSeqs一致，不支持空tensor。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。取值范围是大于0的正整数。
-  - blockTables（aclTensor\*，计算输入）：待进行AdvanceStep计算的入参，用于记录不同blockIdx下block的大小，公式中的输入`blockTables`，Device侧的aclTensor，数据类型支持INT64。shape维度支持二维，并且第一维长度与numSeqs一致，第二维大于$（seqLens中的最大值）/blockSize$。不支持空tensor。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。取值范围是大于0的正整数。
-  - numSeqs（int64_t，计算输入）：记录输入的seq数量，大小与seqLens的长度一致。取值范围是大于0的正整数。numSeqs的值大于输入numQueries的值。
-  - numQueries（int64_t，计算输入）：记录输入的Query的数量，大小与sampledTokenIds第一维的长度一致。取值范围是大于0的正整数。
-  - blockSize（int64_t，计算输入）：每个block的大小，对应公式中的`blockSize`。取值范围是大于0的正整数。
-  - workspaceSize（uint64_t\*，出参）：返回用户需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor\**，出参）：返回op执行器，包含了算子计算流程。
-- **返回值**：
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-  
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）: 传入的inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）: inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables的数据类型不在支持的范围之内；
-  返回561002（aclnnAdvanceStepGetWorkspaceSize failed）：1. 输入inputTokens、inputPositions、seqLens、slotMapping、blockTables的shape的第一维长度与numSeqs不一致；
-                                                        2. 输入sampledTokenIds的shape的第一维长度与numQueries不一致，或者shape的第二维长度不为1。
-                                                        3. 输入numSeqs的值小于等于输入numQueries的值。
-  ```
+- **返回值：**
+
+ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+ 第一段接口会完成入参校验，出现以下场景时报错：
+ <table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
+ <col style="width: 319px">
+ <col style="width: 108px">
+ <col style="width: 621px">
+ </colgroup>
+ <thead>
+  <tr>
+    <th>返回码</th>
+    <th>错误码</th>
+    <th>描述</th>
+  </tr></thead>
+ <tbody>
+  <tr>
+    <td>ACLNN_ERR_PARAM_NULLPTR</td>
+    <td>161001</td>
+    <td>传入的inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables是空指针。</td>
+  </tr>
+  <tr>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
+    <td>inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables的数据类型不在支持的范围之内。</td>
+  </tr>
+  <tr>
+    <td rowspan="3">aclnnAdvanceStepGetWorkspaceSize failed</td>
+    <td rowspan="3">561002</td>
+    <td>输入inputTokens、inputPositions、seqLens、slotMapping、blockTables的shape的第一维长度与numSeqs不一致。</td>
+  </tr>
+  <tr>
+    <td>输入sampledTokenIds的shape的第一维长度与numQueries不一致，或者shape的第二维长度不为1。</td>
+  </tr>
+  <tr>
+    <td>输入numSeqs的值小于等于输入numQueries的值。</td>
+  </tr>
+</tbody>
+</table>
+
   
 ## aclnnAdvanceStep
 
-- **参数说明**：
+- **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnAdvanceStepGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
   
-  - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnAdvanceStepGetWorkspaceSize获取。
-  - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的AscendCL Stream流。
-- **返回值**：
+
+- **返回值：**
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -97,7 +251,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

@@ -78,7 +78,7 @@ aclnnStatus aclnnHeaviside(
       <td>input</td>
       <td>输入</td>
       <td>输入的张量，公式中的input。</td>
-      <td><ul><li>支持空Tensor。</li><li>需要与values满足broadcast关系。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>需要与values满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -87,8 +87,8 @@ aclnnStatus aclnnHeaviside(
     <tr>
       <td>values</td>
       <td>输入</td>
-      <td>需要与input满足broadcast关系。</td>
-      <td>支持空Tensor。</td>
+      <td>input值为零时使用的值的张量，公式中的values。</td>
+      <td><ul><li>支持空Tensor。</li><li>需要与input满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -98,7 +98,7 @@ aclnnStatus aclnnHeaviside(
       <td>out</td>
       <td>输出</td>
       <td>输出的张量。</td>
-      <td>输出shape和输入input和values经过broadcast后的shape一致。</td>
+      <td><ul><li>输出的数据类型与输入保持一致。</li><li>输出shape和输入input和values经过broadcast后的shape一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -107,8 +107,6 @@ aclnnStatus aclnnHeaviside(
   </tbody>
   </table>
 
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16。
-  
 
 - **返回值：**
 

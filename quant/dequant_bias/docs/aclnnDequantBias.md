@@ -18,67 +18,208 @@
 - 计算公式：
 
   $$
-  y = A \times \text{weight_scale} \times \text{activate_scale}
+  y = A \times \text{weight\_scale} \times \text{activate\_scale}
   $$
+  $$
+    y = (A + \text{bias}) \times \text{weight\_scale} \times \text{activate\_scale}
 
   $$
-  y = (A + \text{bias}) \times \text{weight_scale} \times \text{activate_scale}
   $$
+    y = A \times \text{weight\_scale} \times \text{activate\_scale} + \text{bias}
 
-  $$
-  y = A \times \text{weight_scale} \times \text{activate_scale} + \text{bias}
   $$
   
 ## 函数原型
 
 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnDequantBiasGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnDequantBias”接口执行计算。
+```Cpp
+aclnnStatus aclnnDequantBiasGetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *weightScale,
+  const aclTensor *activateScaleOptional,
+  const aclTensor *biasOptional,
+  int64_t          outputDtype,
+  const aclTensor *out,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
 
-- `aclnnStatus aclnnDequantBiasGetWorkspaceSize(const aclTensor *x, const aclTensor *weightScale, const aclTensor *activateScaleOptional, const aclTensor *biasOptional, int64_t outputDtype, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnDequantBias(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnDequantBias(
+  void           *workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor  *executor,
+  aclrtStream     stream)
+```
 
 ## aclnnDequantBiasGetWorkspaceSize
 
 - **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 1350px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 270px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+     <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示反量化操作的输入tensor，公式中的A。</td>
+    <td><ul><li>支持空Tensor。</li><li>shape为[M，N]。</li></ul></td>
+      <td>INT32</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>weightScale</td>
+      <td>输入</td>
+      <td>表示反量化操作输入N维度上乘法的权重，公式中的输入weight_scale。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape为[N]，长度与x的N维长度一致。</li></ul></td>
+      <td>FLOAT，BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>×</td>
+    </tr>
+     <tr>
+      <td>activateScaleOptional</td>
+      <td>输入</td>
+      <td>表示反量化操作输入M维度上乘法的权重，公式中的输入activate_scale。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape为[M]，长度与x的M维长度一致。</li><li>per_channel模式下shape支持[G, N]。</li><li>per_tensor模式下shape支持[G, ]，且数据类型和shape需要与smoothScalesOptional保持一致。</li></ul></td>
+      <td>FLOAT</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>biasOptional</td>
+      <td>输入</td>
+      <td>表示反量化操作输入N维度上加法的权重，公式中的输入bias。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape为[N]，长度与x的N维长度一致。</li></ul></td>
+      <td>FLOAT，BFLOAT16，FLOAT16，INT32</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>×</td>
+    </tr> 
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示反量化操作的输出Tensor，公式中的输出y。</td>
+      <td>shape为[M，N]。</td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>×</td>
+    </tr>
+    <tr>
+  </tbody>
+  </table>
   
-  - x（aclTensor\*，计算输入）：公式中的输入`A`，表示反量化操作的输入tensor，Device侧的aclTensor，shape为[M，N]，数据类型支持INT32。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-  - weightScale（aclTensor\*，计算输入）：公式中的输入`weight_scale`，表示反量化操作输入N维度上乘法的权重，Device侧的aclTensor，shape为[N]，长度与x的N维长度一致，数据类型支持FLOAT，BFLOAT16。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-  - activateScaleOptional（aclTensor\*，计算输入）：公式中的输入`activate_scale`，表示反量化操作输入M维度上乘法的权重，Device侧的aclTensor，shape为[M]，长度与x的M维长度一致，数据类型支持FLOAT。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-  - biasOptional（aclTensor\*，计算输入）：公式中的输入`bias`，表示反量化操作输入N维度上加法的权重，Device侧的aclTensor，shape为[N]，长度与x的N维长度一致，数据类型支持FLOAT，BFLOAT16，FLOAT16，INT32。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-  - outputDtype（uint64_t \*，计算输入）：数据类型为整型，表示输出out的数据类型，值为[1，27]。值为1表示输出的类型是FLOAT16，值为27表示输出的类型是BFLOAT16。当weightScale数据类型为FLOAT时，该参数配置为1；当weightScale数据类型为BFLOAT16时，该参数配置为27。支持空Tensor。
-  - out（aclTensor\*，计算输出）：公式中的输出`y`，表示反量化操作的输出tensor。Device侧的aclTensor，shape为[M，N]，数据类型支持FLOAT16、BFLOAT16。不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  - workspaceSize（uint64_t\*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
   
 - **返回值：**
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+第一段接口会完成入参校验，出现以下场景时报错：
+<table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
+<col style="width: 319px">
+<col style="width: 108px">
+<col style="width: 621px">
+</colgroup>
+<thead>
+  <tr>
+    <th>返回码</th>
+    <th>错误码</th>
+    <th>描述</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>ACLNN_ERR_PARAM_NULLPTR</td>
+    <td>161001</td>
+    <td>输入x、weightScale或输出out的Tensor是空指针。</td>
+  </tr>
+  <tr>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
+    <td>输入x、weightScale或输出out的数据类型不在支持的范围内。</td>
+  </tr>
+  <tr>
+    <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+    <td rowspan="3">561002</td>
+    <td>输入activateScale、biasOptional的数据类型不在支持的范围内。</td>
+  </tr>
+  <tr>
+    <td>输入和输出的shape中N和M的取值不满足参数要求和约束。</td>
+  </tr>
+</tbody>
+</table>
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-      161001（ACLNN_ERR_PARAM_NULLPTR）: 1. 输入x、weightScale或输出out的Tensor是空指针。
-      161002（ACLNN_ERR_PARAM_INVALID）: 1. 输入x、weightScale或输出out的数据类型不在支持的范围内。
-      561002（ACLNN_ERR_PARAM_INVALID）: 1. 输入activateScale、biasOptional的数据类型不在支持的范围内。
-                                         2. 输入和输出的shape中N和M的取值不满足参数要求和约束。
-  ```
 
 ## aclnnDequantBias
+
 - **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnDequantBiasGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
   
-  - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnDequantBiasGetWorkspaceSize获取。
-  - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
   
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
 输入和输出参数中shape的N和M必须是正整数，且M的取值小于等于25000。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

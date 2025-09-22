@@ -27,46 +27,171 @@
 ## 函数原型
 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSwiGluGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluGrad”接口执行计算。
 
-- `aclnnStatus aclnnSwiGluGradGetWorkspaceSize(const aclTensor *yGrad, const aclTensor *x, int64_t dim, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnSwiGluGrad(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnSwiGluGradGetWorkspaceSize(
+  const aclTensor *yGrad,
+  const aclTensor *x,
+  int64_t          dim,
+  const aclTensor *out,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnSwiGluGrad(
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor,
+  aclrtStream      stream)
+```
+
 
 ## aclnnSwiGluGradGetWorkspaceSize
-- **参数说明**：
+- **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 1350px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 270px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+      <tr>
+      <td>yGrad</td>
+      <td>输入</td>
+      <td>反向传播中梯度的输入，求梯度时的权重，即为了将正向输出的tensor变为标量所相乘的权重tensor，公式中的yGrad<sub>i</sub>。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与计算输入x的类型一致。</li><li>shape中除dim维外，其它维的大小跟x一样，dim维的大小是x的一半。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示待计算的数据，公式中的A和B。</td>
+      <td><ul><li>不支持空Tensor。</li><li>Tensor的维度必须大于0，shape中除dim维外，其它维的大小跟yGrad一样，dim维的大小是yGrad的两倍。</li><li>shape不支持非64字节对齐。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示计算结果，公式中的out<sub>A</sub>和out<sub>B</sub>的合并。</td>
+      <td><ul><li>数据类型与计算输入x的类型一致。</li><li>shape与x一致。</li></ul></td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+  </tbody>
+  </table>
   
-  - yGrad（aclTensor*，计算输入）：反向传播中梯度的输入，求梯度时的权重，即为了将正向输出的tensor变为标量所相乘的权重tensor，公式中的yGrad<sub>i</sub>，Device侧的aclTensor。数据类型与计算输入x的类型一致，shape中除dim维外，其它维的大小跟x一样，dim维的大小是x的一半，不支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor。[数据格式](common/数据格式.md)支持ND。
-  - x（aclTensor*，计算输入）：表示待计算的数据，公式中的A和B，Device侧的aclTensor，tensor的维度必须大于0，shape中除dim维外，其它维的大小跟yGrad一样，dim维的大小是yGrad的两倍，不支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32，shape不支持非64字节对齐。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-  - dim（int64_t，入参）：需要进行切分的维度序号，Host侧的整型，数据类型支持INT64。取值范围为[-x.dim(), x.dim()-1]。
-  - out（aclTensor*，计算输出）：表示计算结果，公式中的out<sub>A</sub>和out<sub>B</sub>的合并， Device侧的aclTensor，数据类型与计算输入x的类型一致，shape与x一致，不支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。  
+    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
+
   
-- **返回值**：
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-  
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）: 传入的yGrad或x或out是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）: 1. yGrad或x或out的数据类型不在支持的范围之内。
-                                        2. dim不在取值范围内。
-  ```
+- **返回值：**
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
+  <col style="width: 272px">
+  <col style="width: 103px">
+  <col style="width: 604px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的yGrad或x或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>yGrad或x或out的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>dim不在取值范围内。</td>
+    </tr>
+  </tbody></table>
+
 
 ## aclnnSwiGluGrad 
-- **参数说明**：
-  - workspace(void \*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnSwiGluGradGetWorkspaceSize获取。
-  - executor(aclOpExecutor \*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
 
-- **返回值**：
-aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+- **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSwiGluGradGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
+
+
+- **返回值：**
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
-无
+
+无。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

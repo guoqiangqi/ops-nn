@@ -111,10 +111,10 @@ aclnnStatus aclnnGeluQuant(
       <td>self</td>
       <td>输入</td>
       <td>公式中的输入self。</td>
-      <td>不支持空Tensor。</td>
+      <td><ul><li>不支持空Tensor。</li><li>quantMode为"dynamic"时shape支持2-8维。</li><li>quantMode为"static"时shape支持1-8维。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
-      <td><ul><li>quantMode为"dynamic"时shape支持2-8维。</li><li>quantMode为"static"时shape支持1-8维。</li></ul></td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
      <tr>
@@ -140,10 +140,10 @@ aclnnStatus aclnnGeluQuant(
       <td>y</td>
       <td>输出</td>
       <td>激活后输出量化后的对应结果，公式中的y。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型需与dstType对应。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型需与dstType对应。</li><li>与self的shape大小保持一致。</li></ul></td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HiFLOAT8、INT8</td>
       <td>ND</td>
-      <td>与self的shape大小保持一致。</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
       <tr>
@@ -159,46 +159,44 @@ aclnnStatus aclnnGeluQuant(
   </tbody>
   </table>
 
-  
 - **返回值：**
 
 aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
-  第一段接口会完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
-  <col style="width: 210px">
-  <col style="width: 70px">
-  <col style="width: 349px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>返回码</th>
-      <th>错误码</th>
-      <th>描述</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td><ul><li>传入的self是空指针。</li><li>当quantMode为static时，传入inputScaleOptional，inputOffsetOptional为空指针。</li></ul></td>
-    </tr>
-      <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+第一段接口会完成入参校验，出现以下场景时报错：
+<table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
+<col style="width: 319px">
+<col style="width: 108px">
+<col style="width: 621px">
+</colgroup>
+<thead>
+  <tr>
+    <th>返回码</th>
+    <th>错误码</th>
+    <th>描述</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>ACLNN_ERR_PARAM_NULLPTR</td>
+    <td>161001</td>
+    <td><ul><li>传入的self是空指针。</li><li>当quantMode为static时，传入inputScaleOptional，inputOffsetOptional为空指针。</li></ul></td>
+  </tr>
+  <tr>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
       <td><ul><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 为空tensor。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 的数据类型不在支持的范围之内。</li><li>approximate、quantMode、roundMode、dstType不在支持的范围之内。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的shape不满足校验条件。</li></ul></td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_RUNTIME_ERROR</td>
-      <td>361001</td>
-      <td>当前平台不在支持的平台范围内。</td>
-    </tr>
-
+  </tr>
+  <tr>
+    <td rowspan="3">ACLNN_ERR_RUNTIME_ERROR</td>
+    <td rowspan="3">361001</td>
+    <td>当前平台不在支持的平台范围内。</td>
+  </tr>
+</tbody>
+</table>
 
  
-  </tbody></table>
-
 ## aclnnGeluQuant
 
+- **参数说明：**
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">

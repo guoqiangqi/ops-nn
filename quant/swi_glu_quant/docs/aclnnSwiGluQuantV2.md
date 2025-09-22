@@ -66,54 +66,196 @@
 ## 函数原型
 
 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSwiGluQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluQuantV2”接口执行计算。
+```Cpp
+aclnnStatus aclnnSwiGluQuantV2GetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *smoothScalesOptional,
+  const aclTensor *offsetsOptional,
+  const aclTensor *groupIndexOptional,
+  bool             activateLeft,
+  char            *quantModeOptional,
+  int64_t          groupListType,
+  int64_t          dstType,
+  const aclTensor *yOut,
+  const aclTensor *scaleOut,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
 
-- `aclnnStatus aclnnSwiGluQuantV2GetWorkspaceSize(const aclTensor *x, const aclTensor *smoothScalesOptional, const aclTensor *offsetsOptional, const aclTensor *groupIndexOptional, bool activateLeft, char *quantModeOptional, int64_t groupListType, int64_t dstType, const aclTensor *yOut, const aclTensor *scaleOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnSwiGluQuantV2(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnSwiGluQuantV2(
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor,
+  aclrtStream      stream)
+```
 
 ## aclnnSwiGluQuantV2GetWorkspaceSize
 
-- **参数说明**：
+- **参数说明：**
 
-  - x（aclTensor*，计算输入）：输入待处理的数据，对应公式x变量，Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16、FLOAT。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。x的最后一维需要为2的倍数，且x的维数必须大于1维，当前仅支持输入x的最后一维长度不超过8192。当dstType传入值为29(表示yOut输出为INT4量化)时，x的最后一维需要为4的倍数。
-  - smoothScalesOptional（aclTensor*，计算输入）：量化的smooth_scales，对应公式smooth_scales变量，Device侧的aclTensor，数据类型支持FLOAT。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。shape支持[G, N]，[G, ]，其中G代表groupIndex分组数量，N为计算输入x的最后一维大小的二分之一。
-  - offsetsOptional（aclTensor*，计算输入）：对应公式offsets，Device侧aclTensor，该参数在动态量化场景下不生效，用户传入空指针即可。静态量化场景下：数据类型支持FLOAT，per_channel模式下shape支持[G, N]，per_tensor模式下shape支持[G, ]，且数据类型和shape需要与smoothScalesOptional保持一致。支持非连续的Tensor，数据格式支持ND。
-  - groupIndexOptional（aclTensor*，计算输入）：MoE分组需要的group_index，对应公式group_index变量，Device侧的aclTensor，数据类型支持INT32。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，shape支持[G, ]，group_index内元素要求为非递减，且最大值不得超过输入x的除最后一维之外的所有维度大小之积。
-  - activateLeft（bool，计算输入）：表示左矩阵是否参与运算，用户必须传参，数据类型支持bool。
-  - quantModeOptional（char*，计算输入）：数据类型支持String，用户必须传参，"static"表示静态量化、"dynamic"表示动态量化、"dynamic_msd"表示动态MSD量化。当前仅支持"dynamic"动态量化，"static"静态量化。静态量化仅支持per_tensor量化和per_channel量化。
-  - groupListType（int64_t，计算输入）：数据类型支持int64_t，用户必须传参，0表示cumsum模式、1表示count模式。当前仅支持0 cumsum模式，1 count模式。
-  - dstType（int64_t，计算输入）：数据类型支持int64_t，用户必须传参，2表示yOut为int8量化输出、29表示yOut为int4量化输出。当前仅支持输入2和29，默认值是2。
-  - yOut（aclTensor*，计算输出）：Device侧的aclTensor，数据类型支持INT8和INT4，[支持非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，计算输出yOut的shape最后一维大小为计算输入x最后一维的二分之一，其余维度与x保持一致。
-  - scaleOut（aclTensor*，计算输出）：Device侧的aclTensor，数据类型支持FLOAT，[支持非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，计算输出scaleOut的shape与计算输入x相比，无最后一维，其余维度与计算输入x保持一致。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。  
+  <table style="undefined;table-layout: fixed; width: 1350px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 270px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>输入待处理的数据，公式中的x。</td>
+      <td><ul><li>x的最后一维需要为2的倍数，且x的维数必须大于1维。</li><li>当前仅支持输入x的最后一维长度不超过8192。</li><li>当dstType传入值为29(表示yOut输出为INT4量化)时，x的最后一维需要为4的倍数。</li></ul></td>
+      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>smoothScalesOptional</td>
+      <td>输入</td>
+      <td>量化的smooth_scales，公式中的smooth_scales。</td>
+      <td>shape支持[G, N]，[G, ]，其中G代表groupIndex分组数量，N为计算输入x的最后一维大小的二分之一。</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+     <tr>
+      <td>offsetsOptional</td>
+      <td>输入</td>
+      <td>公式中的offsets。</td>
+      <td><ul><li>该参数在动态量化场景下不生效，用户传入空指针即可。</li><li>静态量化场景下：数据类型支持FLOAT。</li><li>per_channel模式下shape支持[G, N]。</li><li>per_tensor模式下shape支持[G, ]，且数据类型和shape需要与smoothScalesOptional保持一致。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>groupIndexOptional</td>
+      <td>输入</td>
+      <td>MoE分组需要的group_index，公式中的group_index。</td>
+      <td>shape支持[G, ]，group_index内元素要求为非递减，且最大值不得超过输入x的除最后一维之外的所有维度大小之积。</li></td>
+      <td>INT32</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr> 
+    <tr>
+      <td>yOut</td>
+      <td>输出</td>
+      <td>输出张量。</td>
+      <td>计算输出yOut的shape最后一维大小为计算输入x最后一维的二分之一，其余维度与x保持一致。</td>
+      <td>INT8、INT4</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+  </tbody>
+  </table>
+  
+ 
+- **返回值：**
 
-- **返回值**：
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-
-   ```
-
-   第一段接口完成入参校验，出现以下场景时报错：
-
-   返回161001 (ACLNN_ERR_PARAM_NULLPTR)：1. 传入的x或yOut是空指针。
-
-   返回161002 (ACLNN_ERR_PARAM_INVALID)：1. 输入或输出的数据类型不在支持的范围内。
-                                        2. 输入或输出的参数维度不在支持的范围内。
-                                        3. quantModeOptional不在指定的取值范围内。
-                                        4. groupListType不在指定的取值范围内。
-                                        5. dstType不在指定的取值范围内。
-   ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
+  <col style="width: 272px">
+  <col style="width: 103px">
+  <col style="width: 604px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x或yOut是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>输入或输出的数据类型不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>输入或输出的参数维度不在支持的范围内。</td>
+    </tr>
+      <tr>
+      <td>quantModeOptional不在指定的取值范围内。</td>
+    </tr>  
+    <tr>
+      <td>groupListType不在指定的取值范围内。</td>
+    </tr>
+      <tr>
+      <td>dstType不在指定的取值范围内。</td>
+    </tr>
+  </tbody></table>
 
 
 ## aclnnSwiGluQuantV2
 
-- **参数说明**：
-  - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnSwiGluQuantV2GetWorkspaceSize获取。
-  - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的AscendCL Stream流。
+- **参数说明：**
 
-- **返回值**：
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSwiGluQuantV2GetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
+
+
+- **返回值：**
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 
 ## 约束说明
@@ -122,7 +264,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
