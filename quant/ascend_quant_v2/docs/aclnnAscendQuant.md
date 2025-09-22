@@ -16,13 +16,13 @@
 
 - 算子功能：对输入x进行量化操作，且scale和offset的size需要是x的最后一维或1。
 - 计算公式：
-  - sqrt\_mode为false时，计算公式为:
+  - sqrtMode为false时，计算公式为:
     
     $$
     y = round((x * scale) + offset)
     $$
 
-  - sqrt\_mode为true时，计算公式为:
+  - sqrtMode为true时，计算公式为:
     
     $$
     y = round((x * scale * scale) + offset)
@@ -30,62 +30,240 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAscendQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAscendQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAscendQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAscendQuant”接口执行计算。
 
-- `aclnnStatus aclnnAscendQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *scale, const aclTensor *offset, bool sqrtMode, const char *roundMode, int32_t dstType, const aclTensor *y, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnAscendQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
-
+```Cpp
+aclnnStatus aclnnAscendQuantGetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *scale,
+  const aclTensor *offset,
+  bool             sqrtMode,
+  const char      *roundMode,
+  int32_t          dstType,
+  const aclTensor *y,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+```Cpp
+aclnnStatus aclnnAscendQuant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 ## aclnnAscendQuantGetWorkspaceSize
 
 - **参数说明：**
 
-  - x（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`x`，需要做量化的输入。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。如果dstType为3，Shape的最后一维需要能被8整除；如果dstType为29，Shape的最后一维需要能被2整除。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
-  - scale（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`scale`，量化中的scale值。scale支持1维张量或多维张量（当shape为1维张量时，scale的第0维需要等于x的最后一维或等于1；当shape为多维张量时，scale的维度需要和x保持一致，最后一个维度的值需要和x保持一致，其他维度为1）。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。如果x的dtype不是FLOAT32，需要和x的dtype一致。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
-  - offset（aclTensor*，计算输入）：可选参数，对应公式中的`offset`，Device侧的aclTensor，反向量化中的offset值。offset支持1维张量或多维张量（当shape为1维张量时，scale的第0维需要等于x的最后一维或等于1；当shape为多维张量时，scale的维度需要和x保持一致，最后一个维度的值需要和x保持一致，其他维度为1）。数据类型和shape需要与scale保持一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
-  - sqrtMode（bool，计算输入）：host侧的bool，对应公式中的`sqrtMode`，指定scale参与计算的逻辑，数据类型支持BOOL。当取值为true时，公式为y = round((x * scale * scale) + offset)；当取值为false时，公式为y = round((x * scale) + offset)。
-  - roundMode（char\*，计算输入）：host侧的string，指定cast到int8输出的转换方式，支持取值round/ceil/trunc/floor。
-  - dstType（int32_t，计算输入）：host侧的int32_t，指定输出的数据类型，该属性数据类型支持INT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持取值2、3、29，分别表示INT8、INT32、INT4。
-    - <term>Atlas 推理系列产品</term>：支持取值2，表示INT8。
-  - y（aclTensor\*，计算输出）：Device侧的aclTensor。对应公式中的`y`，类型为INT32时，Shape的最后一维是x最后一维的1/8，其余维度和x一致；其他类型时，Shape与x一致。支持空Tensor，支持[非连续的Tensor](common/非连续的Tensor.md)。[数据格式](common/数据格式.md)支持ND。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8、INT32、INT4。
-    - <term>Atlas 推理系列产品</term>：数据类型支持INT8。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>需要做量化的输入。对应公式中的`x`。</td>
+      <td><ul><li>支持空Tensor。</li><li>如果`dstType`为3，shape的最后一维需要能被8整除；如果`dstType`为29，shape的最后一维需要能被2整除。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scale</td>
+      <td>输入</td>
+      <td>量化中的scale值。对应公式中的`scale`。</td>
+      <td><ul><li>支持空Tensor。</li><li>`scale`支持1维张量或多维张量（当shape为1维张量时，`scale`的第0维需要等于x的最后一维或等于1；当shape为多维张量时，`scale`的维度需要和`x`保持一致，最后一个维度的值需要和`x`保持一致，其他维度为1）。</li><li>如果`x`的dtype不是FLOAT32，需要和`x`的dtype一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>offset</td>
+      <td>输入</td>
+      <td>可选参数，反向量化中的offset值。对应公式中的`offset`。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scale`保持一致。</li></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>sqrtMode</td>
+      <td>输入</td>
+      <td>指定scale参与计算的逻辑。对应公式中的`sqrtMode`。</td>
+      <td>当取值为true时，公式为y = round((x * scale * scale) + offset)；当取值为false时，公式为y = round((x * scale) + offset)。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>roundMode</td>
+      <td>输入</td>
+      <td>指定cast到int8输出的转换方式。</td>
+      <td>支持取值round/ceil/trunc/floor。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstType</td>
+      <td>输入</td>
+      <td>指定输出的数据类型。</td>
+      <td>支持取值2、3、29，分别表示INT8、INT32、INT4。</td>
+      <td>INT32</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>  
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>量化的计算输出。对应公式中的`y`。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和`x`一致；其他类型时，shape与`x`一致。</li></td>
+      <td>INT8、INT32、INT4</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+  
+  - <term>Atlas 推理系列产品</term>：
+    - 数据类型：
+      - 入参`x`、`scale`、`offset`不支持BFLOAT16。
+      - 出参`y`仅支持INT8。
+    - 入参`dstType`仅支持取值2，表示INT8。
+  
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  
   第一段接口完成入参校验，出现以下场景时报错：
-  161001 (ACLNN_ERR_PARAM_NULLPTR):  1. 传入的x、scale、y是空指针。
-  161002 (ACLNN_ERR_PARAM_INVALID):  1. x、scale、offset、y的数据类型或数据格式不在支持的范围之内。
-                                     2. x、scale、offset、y的shape不满足限制条件。
-                                     3. roundMode不在有效取值范围。
-                                     4. dstType不在有效取值范围。
-                                     5. y的数据类型为int4时，x的shape尾轴大小不是偶数。
-                                     6. y的数据类型为int32时，y的shape尾轴不是x的shape尾轴大小的8倍，或者x与y的shape的非尾轴的大小不一致。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x、scale、y是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>x、scale、offset、y的数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x、scale、offset、y的shape不满足限制条件。</td>
+    </tr>
+    <tr>
+      <td>roundMode不在有效取值范围。</tr>
+    <tr>
+      <td>dstType不在有效取值范围。</td>
+    </tr>
+    <tr>
+      <td>y的数据类型为int4时，x的shape尾轴大小不是偶数。</td>
+    </tr>
+    <tr>
+      <td>y的数据类型为int32时，y的shape尾轴不是x的shape尾轴大小的8倍，或者x与y的shape的非尾轴的大小不一致。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnAscendQuant
 
 - **参数说明：**
 
-  - workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnAscendQuantGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnAscendQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -93,7 +271,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

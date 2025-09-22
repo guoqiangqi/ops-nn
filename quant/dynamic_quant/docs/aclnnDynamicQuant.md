@@ -1,14 +1,20 @@
 # aclnnDynamicQuant
 
-## 支持的产品型号
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>
-- <term>昇腾910_95 AI处理器</term>
-- <term>Atlas 训练系列产品</term>
-- <term>Atlas 推理系列产品</term>
+## 产品支持情况
+
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    √     |
+| <term>Atlas 训练系列产品</term>                              |    √     |
+| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+
 ## 功能说明
 
-- 算子功能：为输入张量进行per-token对称动态量化。
+- 算子功能：对输入张量进行per-token对称动态量化。
 
 - 计算公式：
   - 若不输入smoothScalesOptional，则
@@ -35,51 +41,199 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnDynamicQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnDynamicQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicQuant”接口执行计算。
 
-* `aclnnStatus aclnnDynamicQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* yOut, const aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
-* `aclnnStatus aclnnDynamicQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnDynamicQuantGetWorkspaceSize(
+  const aclTensor* x,
+  const aclTensor* smoothScalesOptional,
+  const aclTensor* yOut,
+  const aclTensor* scaleOut,
+  uint64_t*        workspaceSize,
+  aclOpExecutor**  executor)
+```
+```Cpp
+aclnnStatus aclnnDynamicQuant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnDynamicQuantGetWorkspaceSize
 
 - **参数说明：**
 
-  - x（aclTensor*，计算输入）：算子输入的Tensor，shape维度要大于1，Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor，[数据格式](common/数据格式.md)支持ND，维度仅支持2到8维。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、BFLOAT16。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16。
-  - smoothScalesOptional（aclTensor*，计算输入）：算子输入的smoothScales，shape维度是x的最后一维，Device侧的aclTensor，并且数据类型要和x保持一致，支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor，[数据格式](common/数据格式.md)支持ND。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、BFLOAT16。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16。
-  - yOut（aclTensor*，计算输出）：量化后的输出Tensor。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor，[数据格式](common/数据格式.md)支持ND。类型为INT32时，Shape的最后一维是x最后一维的1/8，其余维度和x一致。 其他类型时，Shape与x一致。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT4、INT8。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT4、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、INT32。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持INT8。
-  - scaleOut（aclTensor*，计算输出）：量化使用的scale，shape维度为x的shape剔除最后一维，Device侧的aclTensor，数据类型支持FLOAT，支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor，[数据格式](common/数据格式.md)支持ND。
-  - workspaceSize（uint64_t\*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
-
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>算子输入的Tensor。对应公式中的`x`。</td>
+      <td>支持空Tensor。</td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>smoothScalesOptional</td>
+      <td>输入</td>
+      <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>shape维度是x的最后一维。</li></ul></td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>yOut</td>
+      <td>输出</td>
+      <td>量化后的输出Tensor。对应公式中的`yOut`。</td>
+      <td><ul><li>支持空Tensor。</li><li>类型为INT32时，shape的最后一维是x最后一维的1/8，其余维度和x一致。其他类型时，shape与x一致。</li></td>
+      <td>INT4、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、INT32</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scaleOut</td>
+      <td>输出</td>
+      <td>量化使用的scale。对应公式中的`scaleOut`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>0-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+  
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  
+    出参`yOut`的数据类型仅支持INT4、INT8。
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
+    - 入参`x`、`smoothScalesOptional`的数据类型仅支持FLOAT16。
+    - 出参`yOut`的数据类型仅支持INT8。
+  
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：传入的x或out参数是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：参数的数据类型、数据格式、维度等不在支持范围内。
-  返回561001（ACLNN_ERR_INNER_CREATE_EXECUTOR）：内部创建aclOpExecutor失败。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x或out参数是空指针。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
+      <td>561001</td>
+      <td>内部创建aclOpExecutor失败。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnDynamicQuant
 
 - **参数说明：**
-  - workspace（void \*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnDynamicQuantGetWorkspaceSize获取。
-  - executor（aclOpExecutor \*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的AscendCL Stream流。
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnDynamicQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 - yOut的数据类型为INT4时，需满足x和yOut的最后一维能被2整除。
@@ -88,7 +242,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -128,7 +282,7 @@ void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
 }
 
 int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法，AscendCL初始化
+  // 固定写法，资源初始化
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
@@ -162,7 +316,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
+  // 1. （固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

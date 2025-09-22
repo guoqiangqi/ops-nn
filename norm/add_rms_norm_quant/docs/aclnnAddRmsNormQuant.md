@@ -12,12 +12,12 @@
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
-
 ## 功能说明
 
-- 算子功能：RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNormQuant算子将RmsNorm前的Add算子以及RmsNorm后的Quantize算子融合起来，减少搬入搬出操作。
+- 算子功能：
+  RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNormQuant算子将RmsNorm前的Add算子以及RmsNorm后的Quantize算子融合起来，减少搬入搬出操作。
 - 计算公式：
-
+  
   $$
   x_i={x1}_{i1}+{x2}_{i2}
   $$
@@ -26,7 +26,7 @@
   y_i=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
   $$
 
-  - divMod为True时：
+  - divMode为True时：
 
     $$
     y1=round((y/scales1)+zero\_points1)
@@ -35,7 +35,7 @@
     $$
     y2=round((y/scales2)+zero\_points2)
     $$
-  - divMod为False时：
+  - divMode为False时：
 
     $$
     y1=round((y*scales1)+zero\_points1)
@@ -47,83 +47,315 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAddRmsNormQuantGetWorkspaceSize”接口获取入参并根据计算流程所需workspace大小，再调用“aclnnAddRmsNormQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAddRmsNormQuantGetWorkspaceSize”接口获取入参并根据计算流程所需workspace大小，再调用“aclnnAddRmsNormQuant”接口执行计算。
 
-* `aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *gamma, const aclTensor *scales1, const aclTensor *scales2Optional, const aclTensor *zeroPoints1Optional, const aclTensor *zeroPoints2Optional, int64_t axis, double epsilon, bool divMode, aclTensor *y1Out, aclTensor *y2Out, aclTensor *xOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
-* `aclnnStatus aclnnAddRmsNormQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(
+  const aclTensor *x1, 
+  const aclTensor *x2, 
+  const aclTensor *gamma, 
+  const aclTensor *scales1, 
+  const aclTensor *scales2Optional, 
+  const aclTensor *zeroPoints1Optional, 
+  const aclTensor *zeroPoints2Optional, 
+  int64_t          axis, 
+  double           epsilon, 
+  bool             divMode, 
+  aclTensor       *y1Out, 
+  aclTensor       *y2Out, 
+  aclTensor       *xOut, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor  **executor)
+
+```
+
+```cpp
+aclnnStatus aclnnAddRmsNormQuant(
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
+  aclrtStream    stream)
+
+```
 
 ## aclnnAddRmsNormQuantGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**：
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+    <col style="width: 146px">
+    <col style="width: 120px">
+    <col style="width: 271px">
+    <col style="width: 392px">
+    <col style="width: 228px">
+    <col style="width: 101px">
+    <col style="width: 100px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+    <tr>
+      <td>x1</td>
+      <td>输入</td>
+      <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
+      <td><li>支持空tensor。</li>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>x2</td>
+      <td>输入</td>
+      <td>表示标准化过程中的源数据张量。对应公式中的`x2`。</td>
+      <td><li>支持空tensor。</li><li>shape和数据类型需要与x1保持一致。</li></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gamma</td>
+      <td>输入</td>
+      <td>表示标准化过程中的权重张量。对应公式中的`g`。</td>
+      <td><li>支持空tensor。</li><li>shape需要与x1需要Norm的维度保持一致，数据类型需要与x1保持一致。
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scales1</td>
+      <td>输入</td>
+      <td>表示量化过程中得到y1进行的scales张量，对应公式中的`scales1`。</td>
+      <td><li>支持空tensor。</li><li>shape需要与gamma保持一致，或者最后一维和gamma保持一致，其他维度为1。
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    <tr>
+      <td>scales2Optional</td>
+      <td>输入</td>
+      <td>表示量化过程中得到y2进行的scales张量。对应公式中的`scales2`。</td>
+      <td><li>支持空tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与scales1保持一致。<li>当参数divMode的值为True时，该参数的值不能为0
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>zeroPoints1Optional</td>
+      <td>输入</td>
+      <td>表示量化过程中得到y1进行的offset张量。对应公式中的`zero_points1`。</td>
+      <td><li>支持空tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致。
+      <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>zeroPoints2Optional</td>
+      <td>输入</td>
+      <td>表示量化过程中得到y2进行的offset张量。对应公式中的`zero_points2`。</td>
+      <td><li>支持空tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与zeroPoints1Optional保持一致。
+      <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>axis</td>
+      <td>输入</td>
+      <td>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</td>
+      <td>-
+      <td>int64_t</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>epsilon</td>
+      <td>输入</td>
+      <td>公式中的输入eps，用于防止除0错误，数据类型为double。建议传较小的正数。</td>
+      <td>-</td>
+      <td>double</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>divMode</td>
+      <td>输入</td>
+      <td>公式中决定量化公式是否使用除法的参数，数据类型为bool。</td>
+      <td>支持True和False。</td>
+      <td>bool</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y1Out</td>
+      <td>输出</td>
+      <td>表示量化输出Tensor，对应公式中的`y1`。</td>
+      <td><li>支持空tensor。</li><li>shape需要与输入x1/x2一致。
+      <td>INT8</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>y2Out</td>
+      <td>输出</td>
+      <td>表示量化输出Tensort，对应公式中的`y2`。</td>
+      <td><li>支持空tensor。</li><li>预留参数，实际未使用，输出为随机值
+      <td>INT8</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>xOut</td>
+      <td>输出</td>
+      <td>表示x1和x2的和,对应公式中的`x`。</td>
+      <td><li>支持空tensor。</li><li>shape需要与scales1保持一致，数据类型需要与zeroPoints1Optional保持一致。
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+  
+- <term>Atlas 推理系列产品</term>:
+  - 数据类型：
+    - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16。
+    - 入参`scales1`、`scales2Optional`仅支持FLOAT32。
+    - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32。
+  - 入参`divMode`仅支持True。
 
-  - x1（aclTensor*，计算输入）：表示标准化过程中的源数据张量，公式中的`x1`，Device侧的aclTensor。shape支持1-8维。[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - x2（aclTensor*，计算输入）：表示标准化过程中的源数据张量，公式中的`x2`，Device侧的aclTensor。shape支持1-8维，shape和数据类型需要与x1保持一致。[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - gamma（aclTensor*，计算输入）：表示标准化过程中的权重张量，公式中的`g`，Device侧的aclTensor。shape支持1-8维，shape需要与x1需要Norm的维度保持一致，数据类型需要与x1保持一致。[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、昇腾910_95I处理器、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - scales1（aclTensor*，计算输入）：表示量化过程中得到y1进行的scales张量，公式中的`scales1`，Device侧的aclTensor。shape需要与gamma保持一致，或者最后一维和gamma保持一致，其他维度为1。[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。当参数divMode的值为True时，该参数的值不能为0。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - scales2Optional（aclTensor*，计算输入）：表示量化过程中得到y2进行的scales张量，公式中的`scales2`，Device侧的aclTensor。可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与scales1保持一致。[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。当参数divMode的值为True时，该参数的值不能为0。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32。预留参数，实际未使用。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、BFLOAT16。预留参数，实际未使用。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - zeroPoints1Optional（aclTensor*，计算输入）：表示量化过程中得到y1进行的offset张量，公式中的`zero_points1`，Device侧的aclTensor。可选参数，支持传入空指针。shape需要与scales1保持一致。[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持INT32。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、FLOAT32、FLOAT16、BFLOAT16。
-  - zeroPoints2Optional（aclTensor*，计算输入）：表示量化过程中得到y2进行的offset张量，公式中的`zero_points2`，Device侧的aclTensor。可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与zeroPoints1Optional保持一致。[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持INT32。预留参数，实际未使用。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32、BFLOAT16。预留参数，实际未使用。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、FLOAT32、FLOAT16、BFLOAT16。
-  - axis（int64_t，计算输入）：Host侧的整型，表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。
-  - epsilon（double，计算输入）：公式中的输入eps，用于防止除0错误，数据类型为double。建议传较小的正数。
-  - divMode（bool，计算输入）：公式中决定量化公式是否使用除法的参数，数据类型为bool。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持True。
-    - <term>昇腾910_95 AI处理器</term>：支持True和False。
-  - y1Out（aclTensor*，计算输出）：表示量化输出Tensor，公式中的`y1`，Device侧的aclTensor。shape支持1-8维度，shape需要与输入x1/x2一致，数据类型支持INT8，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-  - y2Out（aclTensor*，计算输出）：表示量化输出Tensor，公式中的`y2`，Device侧的aclTensor。shape支持1-8维度，shape需要与输入x1/x2一致，数据类型支持INT8，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。预留参数，实际未使用，输出为随机值。
-  - xOut（aclTensor*，计算输出）：表示x1和x2的和，公式中的`x`，Device侧的aclTensor。shape支持1-8维度，shape和数据类型需要与输入x1/x2一致，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - 数据类型：
+    - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16、BFLOAT16。
+    - 入参`scales1`、`scales2Optional`仅支持FLOAT32、BFLOAT16。
+    - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32、BFLOAT16。
+  - 入参`divMode`仅支持True。
 
 - **返回值：**
 
-  aclnnStatus：返回状态码。（参见[aclnn返回码](common/aclnn返回码.md)）
-
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
-  161001（ACLNN_ERR_PARAM_NULLPTR）：如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。
-  161002（ACLNN_ERR_PARAM_INVALID）：输入和输出的数据类型不在支持的范围之内。
-  561002（ACLNN_ERR_INNER_TILING_ERROR）：输入/输出的shape关系不符合预期。
-  ```
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+    </tr>
+    <tr>
+    </tr>
+    <tr>
+      <td>
+      输入和输出的数据类型不在支持的范围之内。
+      </td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>输入/输出的shape关系不符合预期。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnAddRmsNormQuant
 
-- **参数说明：**
+- **参数说明**：
 
-  * workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  * workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnAddRmsNormQuantGetWorkspaceSize获取。
-  * executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  * stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnAddRmsNormQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
-- **返回值：**
+- **返回值**：
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](common/aclnn返回码.md)）
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - <term>Atlas 推理系列产品</term>：x1、x2、y1Out、y2Out、xOut的norm轴长度，以及gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional的长度必大于等于32Bytes。
 
 - **支持类型说明**
@@ -155,10 +387,10 @@
     | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 |     BFLOAT16 | INT8 | INT8 | BFLOAT16 |
     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | INT8 | INT8 | FLOAT16 |
     | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | INT8 | INT8 | BFLOAT16 |
-    
+
 ## 调用示例
 
-示例编译和执行请参考编译与运行样例。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

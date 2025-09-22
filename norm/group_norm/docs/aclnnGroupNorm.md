@@ -14,8 +14,8 @@
 
 ## 功能说明
 
-- 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut。
-- 计算公式：
+- **算子功能**：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut。
+- **计算公式**：
   记 $x=self$, $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n - 1} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的样本方差，则
   $$
   \left\{
@@ -29,88 +29,313 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](./common/两段式接口.md)，必须先调用“aclnnGroupNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNorm”接口执行计算。
+每个算子分为[两段式接口](./../../../docs/context/两段式接口.md)，必须先调用`aclnnGroupNormGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnGroupNorm`接口执行计算。
+```cpp
+aclnnStatus aclnnGroupNormGetWorkspaceSize(
+  const aclTensor *self, 
+  const aclTensor *gamma, 
+  const aclTensor *beta, 
+  int64_t          N, 
+  int64_t          C, 
+  int64_t          HxW, 
+  int64_t          group, 
+  double           eps, 
+  aclTensor       *out, 
+  aclTensor       *meanOut, 
+  aclTensor       *rstdOut, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor  **executor)
+```
 
-- `aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor *self, const aclTensor *gamma, const aclTensor *beta, int64_t N, int64_t C, int64_t HxW, int64_t group, double eps, aclTensor *out, aclTensor *meanOut, aclTensor *rstdOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnGroupNorm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnGroupNorm(
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
+  aclrtStream    stream)
+```
 
 ## aclnnGroupNormGetWorkspaceSize
 
 - **参数说明：**
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>表示进行归一化计算的输入，对应公式中的`x`。</td>
+      <td><ul><li>支持空tensor。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gamma</td>
+      <td>输入</td>
+      <td>表示进行归一化计算的缩放因子（权重），对应公式中的`γ`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>beta</td>
+      <td>输入</td>
+      <td>表示进行归一化计算的偏移量，对应公式中的`β`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>N</td>
+      <td>输入</td>
+      <td>表示输入self在N维度上的空间大小。</td>
+      <td>-</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    </tr>
+    <tr>
+      <td>C</td>
+      <td>输入</td>
+      <td>表示输入self在C维度上的空间大小。</td>
+      <td>-</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>HxW</td>
+      <td>输入</td>
+      <td>表示输入self在除N、C维度外的空间大小。</td>
+      <td><ul><li>若无其他维度则为1。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    </tr>
+    <tr>
+      <td>group</td>
+      <td>输入</td>
+      <td>表示将输入self的C维度分为group组。</td>
+      <td><ul><li>group需大于0。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>eps</td>
+      <td>输入</td>
+      <td>out和rstdOut计算公式中的`eps`值，为数值稳定性而加到分母上的值。</td>
+      <td><ul><li>需大于0，若保持精度，则eps需大于等于1e-5。</li></ul></td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示进行归一化计算的结果，对应公式中的`out`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型和shape与self相同。</li><li>数据格式和self相同</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>meanOut</td>
+      <td>输出</td>
+      <td>表示进行归一化后的均值，对应公式中的`meanOut`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>rstdOut</td>
+      <td>输出</td>
+      <td>表示进行归一化后标准差的倒数，对应公式中的`rstdOut`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>            
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回用户需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
-  - self（aclTensor*,计算输入）：Device侧的aclTensor，公式中的$x$，shape支持2-8维，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  - gamma（aclTensor*,计算输入）：Device侧的aclTensor，公式中的$\gamma$，数据类型与self相同，shape仅支持1维，元素数量需与C相同,[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  - beta（aclTensor*,计算输入）：Device侧的aclTensor，公式中的$\beta$，数据类型与self相同，shape仅支持1维，元素数量需与C相同，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  - N（int64_t,计算输入）：Host侧的int64常量，表示输入self在N维度上的空间大小。
-
-  - C（int64_t,计算输入）：Host侧的int64常量，表示输入self在C维度上的空间大小。
-
-  - HxW（int64_t,计算输入）：Host侧的int64常量，表示输入self在除N、C维度外的空间大小，若无其他维度则为1。
-
-  - group（int64_t,计算输入）：Host侧的int64常量，表示将输入self的C维度分为group组，group需大于0。
-
-  - eps（double,计算输入）：Host侧的double常量，`out`和`rstdOut`计算公式中的$eps$值，为数值稳定性而加到分母上的值，需大于0，若保持精度，则eps需大于等于1e-5。
-
-  - out（aclTensor*,计算输出）：Device侧的aclTensor，公式中的$out$，数据类型和shape与self相同，数据格式和self相同，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  - meanOut（aclTensor*,计算输出）：Device侧的aclTensor，公式中的$meanOut$，数据类型与self相同，shape为`(N, group)`，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  - rstdOut（aclTensor*,计算输出）：Device侧的aclTensor，公式中的$rstdOut$，数据类型与self相同，shape为`(N, group)`，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](./common/非连续的Tensor.md)。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  - workspaceSize（uint64_t*, 出参）：返回需要在Device侧申请的workspace大小。
-
-  - executor（aclOpExecutor\**, 出参）：返回op执行器，包含算子计算流程。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+  
+    参数`self`、`gamma`、`beta`、`out`、`meanOut`、`rstdOut`的数据类型不支持BFLOAT16。
 
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](./../../../docs/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的 self、out、meanOut、rstdOut是空指针时。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. self、gamma、beta、out、meanOut、rstdOut数据类型不在支持的范围之内。
-                                        2. gamma、beta、out、meanOut、rstdOut的数据类型与self不同。
-                                        3. self维度范围不在2-8维(包含2维、8维)。
-                                        4. group不大于0。
-                                        5. C不能被group整除。
-                                        6. eps不大于0。
-                                        7. out的shape与x不同。
-                                        8. meanOut与rstdOut的shape不为(N, group)。
-                                        9. self在N维度上的空间大小不等于N。
-                                        10. self在C维度上的空间大小不等于C。
-                                        11. self第三维度及之后维度的size乘积不等于HxW(self为二维时，HxW需要为1)。
-                                        12. self的元素数量不等于 N * C * HxW。
-                                        13. gamma不为1维且元素数量不等于C。
-                                        14. beta不为1维且元素数量不等于C。
-                                        15. self和out的格式不同时。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="15">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="15">161002</td>
+      <td>self、gamma、beta、out、meanOut、rstdOut数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>gamma、beta、out、meanOut、rstdOut的数据类型与self不同。</td>
+    </tr>
+    <tr>
+      <td>self维度范围不在2-8维(包含2维、8维)。</td>
+    </tr>
+    <tr>
+      <td>group不大于0。</td>
+    </tr>
+    <tr>
+      <td>C不能被group整除。</td>
+    </tr>
+    <tr>
+      <td>eps不大于0。</td>
+    </tr>
+    <tr>
+      <td>out的shape与x不同。</td>
+    </tr>
+    <tr>
+      <td>meanOut与rstdOut的shape不为(N, group)。</td>
+    </tr>
+    <tr>
+      <td>self在N维度上的空间大小不等于N。</td>
+    </tr> 
+    <tr>
+      <td>self在C维度上的空间大小不等于C。</td>
+    </tr>
+    <tr>
+      <td>self第三维度及之后维度的size乘积不等于HxW(self为二维时，HxW需要为1)。</td>
+    </tr>
+    <tr>
+      <td>self的元素数量不等于N*C*HxW。</td>
+    </tr>
+    <tr>
+      <td>gamma不为1维且元素数量不等于C。</td>
+    </tr>
+    <tr>
+      <td>beta不为1维且元素数量不等于C。</td>
+    </tr>   
+    <tr>
+      <td>self和out的格式不同时。</td>
+    </tr>                                                
+  </tbody></table>
 
 ## aclnnGroupNorm
 
 - **参数说明：**
 
-  - workspace（void*, 入参）：在Device侧申请的workspace内存地址。
-
-  - workspaceSize（uint64_t, 入参）：在Device侧申请的workspace大小，由第一段接口aclnnGroupNormGetWorkspaceSize获取。
-
-  - executor（aclOpExecutor*, 入参）：op执行器，包含了算子计算流程。
-
-  - stream（aclrtStream, 入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnGroupNormGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](./../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -118,7 +343,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](./common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](./../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

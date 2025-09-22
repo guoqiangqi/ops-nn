@@ -23,50 +23,221 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnGroupQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGroupQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupQuant”接口执行计算。
 
-- `aclnnStatus aclnnGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* scale, const aclTensor* groupIndex, const aclTensor* offsetOptional, int32_t dstType, aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnGroupQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnGroupQuantGetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *scale,
+  const aclTensor *groupIndex,
+  const aclTensor *offsetOptional,
+  int32_t          dstType,
+  aclTensor       *y,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+```Cpp
+aclnnStatus aclnnGroupQuant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnGroupQuantGetWorkspaceSize
 
 - **参数说明：**
 
-  - x（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`x`，需要做量化的输入。shape为2维，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。数据类型支持FLOAT32，FLOAT16，BFLOAT16。如果`dstType`为3(INT32)，shape的最后一维需要能被8整除；如果`dstType`为29(INT4)，shape的最后一维需要能被2整除。
-  - scale（aclTensor*，计算输入）：Device侧的aclTensor，对应公式中的`scale`，量化中的scale值。数据类型支持FLOAT32，FLOAT16，BFLOAT16。`scale`为2维张量(`scale`的第2维与x的第2维相等)。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  - groupIndex（aclTensor*，计算输入）：Device侧的aclTensor，量化中的groupIndex值。数据类型支持INT32，INT64。`groupIndex`为1维张量（维度与scale的第1维相等）。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  - offsetOptional（aclTensor*，计算输入）：可选参数，Device侧的aclTensor，对应公式中的`offsetOptional`，量化中的offset值。数据类型支持FLOAT32，FLOAT16，BFLOAT16，并且数据类型与`scale`一致。`offsetOptional`为1个数。
-  - dstType（int32_t，计算输入）：Host侧整型属性，指定输出的数据类型，该属性数据类型支持：INT32。支持取值2，3，29，分别表示INT8，INT32，INT4。
-  - y（aclTensor*，计算输出）: Device侧的aclTensor，对应公式中的`y`，分组量化后的输出。shape为2维，数据类型支持INT8，INT32，INT4。类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和x一致；其他类型时，shape与`x`一致。支持空Tensor，支持[非连续的Tensor](common/非连续的Tensor.md)。[数据格式](common/数据格式.md)支持ND。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示需要做量化的输入，对应公式中的`x`。</td>
+      <td><ul><li>支持空tensor。</li><li>如果`dstType`为3(INT32)，shape的最后一维需要能被8整除。<li>如果`dstType`为29(INT4)，shape的最后一维需要能被2整除。</li></ul></td>
+      <td>FLOAT32，FLOAT16，BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scale</td>
+      <td>输入</td>
+      <td>表示量化中的scale值，对应公式中的`scale`。</td>
+      <td><ul><li>支持空tensor。</li><li>`scale`的第2维与x的第2维相等。</li></ul></td>
+      <td>FLOAT32，FLOAT16，BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>groupIndex</td>
+      <td>输入</td>
+      <td>表示量化中的groupIndex值。</td>
+      <td><ul><li>支持空tensor。</li><li>维度与scale的第1维相等。</li></ul></td>
+      <td>INT32，INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>offsetOptional</td>
+      <td>输入</td>
+      <td>可选参数，表示量化中的offset值，对应公式中的`offsetOptional`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型与`scale`一致。</li><li>`offsetOptional`为1个数。</li></ul></td>
+      <td>FLOAT32，FLOAT16，BFLOAT16</td>
+      <td>-</td>
+      <td>1</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstType</td>
+      <td>输入</td>
+      <td>表示指定输出的数据类型。</td>
+      <td><ul><li>支持取值2，3，29，分别表示INT8，INT32，INT4。</li></ul></td>
+      <td>INT32</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>表示分组量化后的输出，对应公式中的`y`。</td>
+      <td><ul><li>支持空tensor。</li><li>类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和x一致。</li><li>其他类型时，shape与`x`一致。</li></ul></td>
+      <td>INT8，INT32，INT4</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的x、scale、groupIndex、y是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. x、scale、groupIndex、offsetOptional、y的数据类型或数据格式不在支持的范围之内。
-                                        2. scale与offsetOptional的数据类型不一致。
-                                        3. x、scale、groupIndex、offsetOptional、y的shape不满足限制要求。
-                                        4. y的数据类型为INT4时，x的shape尾轴大小不是偶数。
-                                        5. y的数据类型为INT32时，x的shape尾轴不是y的shape尾轴大小的8倍，或者x与y的shape的非尾轴的大小不一致。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x、scale、groupIndex、y是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>x、scale、groupIndex、offsetOptional、y的数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>scale与offsetOptional的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>x、scale、groupIndex、offsetOptional、y的shape不满足限制要求。</td>
+    </tr>
+    <tr>
+      <td>y的数据类型为INT4时，x的shape尾轴大小不是偶数。</td>
+    </tr>
+    <tr>
+      <td>y的数据类型为INT32时，x的shape尾轴不是y的shape尾轴大小的8倍，或者x与y的shape的非尾轴的大小不一致。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnGroupQuant
 
 - **参数说明：**
 
-  - workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnGroupQuantGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnGroupQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 - 输入`scale`与输入`offsetOptional`的数据类型一致。
@@ -78,7 +249,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

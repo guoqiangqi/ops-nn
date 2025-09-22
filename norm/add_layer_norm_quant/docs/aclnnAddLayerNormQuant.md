@@ -14,149 +14,446 @@
 
 ## 功能说明
 
--   **算子功能**：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuant算子将LayerNorm前的Add算子和LayerNorm归一化输出给到的1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或是 DynamicQuant算子， 具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。
--   **计算公式**：
-
-    $$
-    x = x1 + x2 + biasOptional
-    $$
-
-    $$
-    y = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * gamma + beta
-    $$
-
-    - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义。 取决于divMode的输入， 融合的量化算子可能是Quantize或是AscenduantV2：
-      - 当divMode输入为true时，融合的量化算子为Quantize，计算公式如下所示：
-
-          $$
-          y1Out = round(y / scales1Optional + zeroPoints1Optional)
-          $$
-
-          $$
-          y2Out = round(y / scales2Optional + zeroPoints2Optional), \quad \text{当且仅当scales2Optional存在}
-          $$
-
-      - 当divMode输入为false时，融合的量化算子为AscendQuantV2，计算公式如下所示：
-
-          $$
-          y1Out = round(y * scales1Optional + zeroPoints1Optional)
-          $$
-
-          $$
-          y2Out = round(y * scales2Optional + zeroPoints2Optional), \quad \text{当且仅当scales2Optional存在}
-          $$
-
-    - 当quantMode输入为"dynamic"时，输入zeroPoints1Optional和zeroPoints2Optional无实际意义。融合的量化算子是 DynamicQuant，此时divMode无效：
-      - 若scales1Optional和scales2Optional均无输入， 则y2Out和scale2Out输出无实际意义。计算公式如下所示：
-
-          $$
-          outScales1Out = row\_max(abs(y))/127
-          $$
-
-          $$
-          y1Out = round(y / outScales1Out)
-          $$
-
-      - 若仅输入scales1Optional， 则y2Out和scale2Out输出无实际意义。计算公式如下所示：
-
-          $$
-          tmp1 = y * scales1Optional
-          $$
-
-          $$
-          outScales1Out = row\_max(abs(tmp1))/127
-          $$
-
-          $$
-          y1Out = round(y / outScales1Out)
-          $$
-
-      - 若scales1Optional和scales2Optional均存在 ， 则y2Out和scale2Out输出有效。计算公式如下所示：
-
-          $$
-          tmp1 = y * scales1Optional, \quad tmp2 = y * scales2Optional
-          $$
-
-          $$
-          outScales1Out = row\_max(abs(tmp1))/127, \quad outScales2Out = row\_max(abs(tmp2))/127
-          $$
-
-          $$
-          y1Out = round(y / outScales1Out),\quad y2Out = round(y / outScales2Out)
-          $$
-
-          其中row\_max代表对每行求最大值
+- 算子功能 ：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuant算子将LayerNorm前的Add算子和LayerNorm归一化输出给到的1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或是 DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。
+- 计算公式：
+  
+  $$
+  x = x1 + x2 + biasOptional
+  $$
+  
+  $$
+  y = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * gamma + beta
+  $$
+  
+  - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义。取决于divMode的输入，融合的量化算子可能是Quantize或是AscendQuantV2：
+    - 当divMode输入为true时，融合的量化算子为Quantize，计算公式如下所示：
+  
+        $$
+        y1Out = round(y / scales1Optional + zeroPoints1Optional)
+        $$
+  
+        $$
+        y2Out = round(y / scales2Optional + zeroPoints2Optional), \quad \text{当且仅当scales2Optional存在}
+        $$
+  
+    - 当divMode输入为false时，融合的量化算子为AscendQuantV2，计算公式如下所示：
+  
+        $$
+        y1Out = round(y * scales1Optional + zeroPoints1Optional)
+        $$
+  
+        $$
+        y2Out = round(y * scales2Optional + zeroPoints2Optional), \quad \text{当且仅当scales2Optional存在}
+        $$
+  
+  - 当quantMode输入为"dynamic"时，输入zeroPoints1Optional和zeroPoints2Optional无实际意义。融合的量化算子是DynamicQuant，此时divMode无效：
+    - 若scales1Optional和scales2Optional均无输入，则y2Out和scale2Out输出无实际意义。计算公式如下所示：
+  
+        $$
+        outScales1Out = row\_max(abs(y))/127
+        $$
+  
+        $$
+        y1Out = round(y / outScales1Out)
+        $$
+  
+    - 若仅输入scales1Optional，则y2Out和scale2Out输出无实际意义。计算公式如下所示：
+  
+        $$
+        tmp1 = y * scales1Optional
+        $$
+  
+        $$
+        outScales1Out = row\_max(abs(tmp1))/127
+        $$
+  
+        $$
+        y1Out = round(y / outScales1Out)
+        $$
+  
+    - 若scales1Optional和scales2Optional均存在，则y2Out和scale2Out输出有效。计算公式如下所示：
+  
+        $$
+        tmp1 = y * scales1Optional, \quad tmp2 = y * scales2Optional
+        $$
+  
+        $$
+        outScales1Out = row\_max(abs(tmp1))/127, \quad outScales2Out = row\_max(abs(tmp2))/127
+        $$
+  
+        $$
+        y1Out = round(y / outScales1Out),\quad y2Out = round(y / outScales2Out)
+        $$
+  
+        其中row\_max代表对每行求最大值
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用`aclnnAddLayerNormQuantGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddLayerNormQuant`接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnAddLayerNormQuantGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddLayerNormQuant`接口执行计算。
 
-*  `aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *gamma, const aclTensor *beta, const aclTensor *biasOptional, const aclTensor *scales1Optional, const aclTensor *scales2Optional, const aclTensor *zeroPoints1Optional, const aclTensor *zeroPoints2Optional, const char *quantMode, double epsilon, bool additionalOutput, bool divMode, aclTensor *y1Out, aclTensor *y2Out, aclTensor *xOut, aclTensor *outScales1Out, aclTensor *outScales2Out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-*  `aclnnStatus aclnnAddLayerNormQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
+  const aclTensor *x1,
+  const aclTensor *x2,
+  const aclTensor *gamma,
+  const aclTensor *beta,
+  const aclTensor *biasOptional,
+  const aclTensor *scales1Optional,
+  const aclTensor *scales2Optional,
+  const aclTensor *zeroPoints1Optional,
+  const aclTensor *zeroPoints2Optional,
+  const char      *quantMode,
+  double           epsilon,
+  bool             additionalOutput,
+  bool             divMode,
+  aclTensor       *y1Out,
+  aclTensor       *y2Out,
+  aclTensor       *xOut,
+  aclTensor       *outScales1Out,
+  aclTensor       *outScales2Out,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+```Cpp
+aclnnStatus aclnnAddLayerNormQuant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnAddLayerNormQuantGetWorkspaceSize
 
 - **参数说明：**
 
-  * x1（aclTensor \*，计算输入）：表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。是Device侧的aclTensor。当quantMode = "static"时，shape支持1-8维度， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。
-  * x2（aclTensor \*，计算输入）：表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。是Device侧的aclTensor。shape和x1一致。当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。
-  * gamma（aclTensor \*，计算输入）：对应LayerNorm计算公式中的gamma，表示层归一化中的gamma参数；是Device侧的aclTensor，当quantMode = "static"时， shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， shape支持1维度，数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND，数据维度需要和x1/x2的最后几维相同。
-  * beta（aclTensor \*，计算输入）：对应LayerNorm计算公式中的beta，表示层归一化中的beta参数；是Device侧的aclTensor，shape和gamma一致。当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。
-  * biasOptional（aclTensor \*，计算输入）：可选输入参数，可以传入满足下述约束的aclTensor，或是使用nullptr占为表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化；shape可以和gamma/beta或是和x1/x2一致，是Device侧的aclTensor。当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。
-  * scales1Optional（aclTensor \*，计算输入）：可选输入参数，表示第一个被融合的量化计算子中的scale/smooth输入，具体的计算处理见以上公式；shape和gamma一致，是Device侧的aclTensor。当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。该可选输入参数传入时，取值约束参见[约束说明](#约束说明)。
-  * scales2Optional（aclTensor \*，计算输入）：可选输入参数，表示第二个被融合的量化计算子中的scale/smooth输入，具体的计算处理见以上公式；shape和gamma一致，是Device侧的aclTensor。当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。该可选输入参数传入时，取值约束参见[约束说明](#约束说明)。
-  * zeroPoints1Optional（aclTensor \*，计算输入）：可选输入参数，表示第一个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效，具体的计算处理见以上公式；shape和gamma一致，是Device侧的aclTensor。当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。该可选输入参数传入时，取值约束参见[约束说明](#约束说明)。
-  * zeroPoints2Optional（aclTensor \*，计算输入）：可选输入参数，表示第二个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效，具体的计算处理见以上公式；shape和gamma一致，是Device侧的aclTensor。当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。该可选输入参数传入时，取值约束参见[约束说明](#约束说明)。
-  * quantMode（char\*，计算输入）：量化模式，用于确定融合算子融的是静态还是动态量化算子，数据类型为string， 取值可以是 "static"或是 "dynamic"。
-  * epsilon（double，计算输入）：表对应LayerNorm中的epsilon，添加到分母中的值，以确保数值稳定；host侧的aclScalar，数据类型为double。
-  * additionalOutput（bool，计算输入）：表示是否开启x=x1+x2+biasOptional的输出，host侧的aclScalar，数据类型为bool。
-  * divMode（bool，计算输入）：仅在quantMode = "static"时有效。表示静态量化处理scale的方法是乘法或是除法，当传入true时，算子量化计算中会对scale作除法计算。host侧的aclScalar，数据类型为bool。
-  * y1Out（aclTensor \*，计算输出）：表示LayerNorm的结果输出y被第一路量化算子量化后的结果，Device侧的aclTensor，shape需要与输入x1/x2一致，数据类型支持INT8。[数据格式](common/数据格式.md)支持ND。
-  * y2Out（aclTensor \*，计算输出）：表示LayerNorm的结果输出y被第二路量化算子量化后的结果，Device侧的aclTensor，shape需要与输入x1/x2一致，数据类型支持INT8。[数据格式](common/数据格式.md)支持ND。
-  * xOut（aclTensor \*，计算输出）：表示Add的结果输出x，Device侧的aclTensor，shape需要与输入x1/x2一致，当quantMode = "static"时， 数据类型支持FLOAT32、FLOAT16、BFLOAT16； 当quantMode = "dynamic"时， 数据类型支持FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND。
-  * outScales1Out（aclTensor \*，计算输出）：表示第一路动态量化计算的outScale结果输出，仅在quantMode = "dynamic"时有效，数据类型支持FLOAT32。Device侧的aclTensor，shape为输入x1的shape剔除掉最后一维，[数据格式](common/数据格式.md)支持ND。
-  * outScales2Out（aclTensor \*，计算输出）：表示第二路动态量化计算的outScale结果输出，仅在quantMode = "dynamic"时有效，数据类型支持FLOAT32。Device侧的aclTensor，shape为输入x1的shape剔除掉最后一维，[数据格式](common/数据格式.md)支持ND。
-  * workspaceSize（uint64_t \*，出参）：返回需要在Device侧申请的workspace大小。
-  * executor（aclOpExecutor \*\*，出参）：返回op执行器，包含了算子计算流程。
-
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x1</td>
+      <td>输入</td>
+      <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`x1`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>x2</td>
+      <td>输入</td>
+      <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`x2`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`x1`一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gamma</td>
+      <td>输入</td>
+      <td>表示层归一化中的gamma参数。对应公式中的`gamma`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>支持空Tensor。</li>数据维度需要和`x1`/`x2`的最后几维相同。</ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>beta</td>
+      <td>输入</td>
+      <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的`beta`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或是和`x1`/`x2`一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>biasOptional</td>
+      <td>输入</td>
+      <td>可选输入参数，可以传入满足下述约束的aclTensor，或是使用nullptr占为表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或是和`x1`/`x2`一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scales1Optional</td>
+      <td>输入</td>
+      <td>可选输入参数，表示第一个被融合的量化计算子中的scale/smooth输入。对应公式中的`scales1Optional`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scales2Optional</td>
+      <td>输入</td>
+      <td>可选输入参数，表示第二个被融合的量化计算子中的scale/smooth输入。对应公式中的`scales2Optional`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>zeroPoints1Optional</td>
+      <td>输入</td>
+      <td>可选输入参数，表示第一个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints1Optional`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>zeroPoints2Optional</td>
+      <td>输入</td>
+      <td>可选输入参数，表示第二个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints2Optional`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>quantMode</td>
+      <td>输入</td>
+      <td>量化模式，用于确定融合算子融的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是 "static"或是 "dynamic"。</td>
+      <td>-</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>epsilon</td>
+      <td>输入</td>
+      <td>表对应LayerNorm中的epsilon，添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
+      <td>-</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>additionalOutput</td>
+      <td>输入</td>
+      <td>表示是否开启x=x1+x2+biasOptional的输出。对应公式中的`？？`。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>divMode</td>
+      <td>输入</td>
+      <td>仅在quantMode = "static"时有效。表示静态量化处理scale的方法是乘法或是除法，当传入true时，算子量化计算中会对scale作除法计算。对应公式描述中的`divMode`。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y1Out</td>
+      <td>输出</td>
+      <td>表示LayerNorm的结果输出y被第一路量化算子量化后的结果。对应公式中的`y1Out`。</td>
+      <td>shape需要与输入x1/x2一致。</td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>y2Out</td>
+      <td>输出</td>
+      <td>表示LayerNorm的结果输出y被第二路量化算子量化后的结果。对应公式中的`y2Out`。</td>
+      <td>shape需要与输入x1/x2一致。</td>
+      <td>INT8</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>xOut</td>
+      <td>输出</td>
+      <td>表示Add的结果输出x。对应公式中的`x`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape需要与输入`x1`/`x2`一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>outScales1Out</td>
+      <td>输出</td>
+      <td>表示第一路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的`outScales1Out`。</td>
+      <td>shape为输入`x1`的shape剔除掉最后一维。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>0-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>outScales2Out</td>
+      <td>输出</td>
+      <td>表示第二路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的`outScales2Out`。</td>
+      <td>shape为输入`x1`的shape剔除掉最后一维。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>0-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+  
 - **返回值：**
 
-  aclnnStatus：返回状态码。（参见[aclnn返回码](common/aclnn返回码.md)）
-
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  
   第一段接口完成入参校验，出现以下场景时报错：
-  161001 (ACLNN_ERR_PARAM_NULLPTR)：如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。
-  161002 (ACLNN_ERR_PARAM_INVALID)：
-    1. 硬件平台不在支持的产品范围内。
-    2. quantMode的值不是"static"或是"dynamic"。
-    3. 输入数据类型组合不合法，合法的数据类型组合参见下文约束与说明。
-    4. x1、gamma、outScales1Out的shape满足如下条件：
-        1. gamma的维度和x1的维度的后几维不一致。
-        2. 当量化模式为动态，即输入quantode的值为"dynamic"时，x1的维度小于2，或是gamma的维度不为1。
-        3. 当量化模式为动态，即输入quantode的值为"dynamic"时，outScales1Out的shape不为输入x1的shape剔除掉最后一维。
-    5. 全部输入tensor的shape满足以下等量关系：
-        1. x1、x2、xOut、y1的shape不相同；当scales2Optional可选输入存在时，该条件严格化为x1、x2、xOut、y1、y2的shape不相同。
-        2. gamma、beta的shape不相同；当可选输入scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional存在时，它们的shape和gamma相异。
-        3. 当biasOptional存在时，它的shape既和gamma相异，也和x1相异。
-        4. 当量化模式为动态，即输入quantode的值为"dynamic"，且在此同时scales2Optional可选输入存在时，outScales1Out的shape和outScales2Out的shape相异。
-    6. 可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）的存在情况不满足特定的组合关系。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>硬件平台不在支持的产品范围内。</td>
+    </tr>
+    <tr>
+      <td>quantMode的值不是"static"或是"dynamic"。</td>
+    </tr>
+    <tr>
+      <td>输入数据类型组合不合法，合法的数据类型组合参见下文约束与说明。</td>
+    </tr>
+    <tr>
+      <td>x1、gamma、outScales1Out的shape满足如下条件：
+      <ol>
+      <li>gamma的维度和x1的维度的后几维不一致。</li>
+      <li>当量化模式为动态，即输入quantode的值为"dynamic"时，x1的维度小于2，或是gamma的维度不为1。</li>
+      <li>当量化模式为动态，即输入quantode的值为"dynamic"时，outScales1Out的shape不为输入x1的shape剔除掉最后一维。</td>
+    </tr>
+    <tr>
+      <td>全部输入tensor的shape满足以下等量关系：
+      <ol>
+      <li>1. x1、x2、xOut、y1的shape不相同；当scales2Optional可选输入存在时，该条件严格化为x1、x2、xOut、y1、y2的shape不相同。</li>
+      <li>gamma、beta的shape不相同；当可选输入scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional存在时，它们的shape和gamma相异。</li>
+      <li>当biasOptional存在时，它的shape既和gamma相异，也和x1相异。</li>
+      <li>当量化模式为动态，即输入quantode的值为"dynamic"，且在此同时scales2Optional可选输入存在时，outScales1Out的shape和outScales2Out的shape相异。</li>
+      </ol>
+      </td>
+    </tr>
+    <tr>
+      <td>可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）的存在情况不满足特定的组合关系。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnAddLayerNormQuant
 - **参数说明：**
-  * workspace（void \*，入参）：在Device侧申请的workspace内存返回需要在Device侧。
-  * workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnAddLayerNormQuantGetWorkspaceSize获取。
-  * executor（aclOpExecutor \*，入参）：op执行器，包含了算子计算流程。
-  * stream（aclrtStream，入参）：指定执行任务的Stream。
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnAddLayerNormQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](common/aclnn返回码.md)）
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 - **功能维度**
   
-  * 可选输入（scales1Optional,scales2Optional,zeroPoints1Optional,zeroPoints2Optional）支持的可选输入组合如下所示:
+  * 可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）支持的可选输入组合如下所示：
     | scales1Optional | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | quantMode | 是否合法 |
     | --------------- | --------------- | ------------------- | ------------------- | ----------------- | :------ |
     | T               | T               | T                   | T                   | "static"          | T       |
@@ -175,9 +472,12 @@
     | X               | X               | T                   | X                   | "dynamic"         | F       |
     | X               | X               | X                   | T                   | "dynamic"         | F       |
     
-    其中 T 代表可选输入存在 / 情形合法， F 代表可选输入不存在 / 情形不合法；X代表任意情况均可。
-- **各产品支持数据类型说明**
-  - 当 quantMode 为 "static" 时
+    其中：
+    - `T`代表可选输入存在，`/`情形合法。
+    - `F`代表可选输入不存在，`/`情形不合法。
+    - `X`代表任意情况均可。
+- **数据类型支持说明**
+  - 当`quantMode`为"static"时：
     | x1 数据类型 | x2 数据类型 | gamma 数据类型 | beta 数据类型 | bias 数据类型 | scale1 数据类型 | scale2 数据类型 | zeroPoints1 数据类型 | zeroPoints2 数据类型 | y1 数据类型 | y2 数据类型 | x 数据类型 | outScale1 数据类型 | outScale2 数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
     | float16    | float16   | float16       | float16     | float16      | float16        | float16        | float16            | float16             | int8      | int8       | float16   | float32           | float32          |
@@ -186,7 +486,7 @@
     | float16    | float16   | float16       | float16     | float16      | float32        | float32        | float32            | float32             | int8      | int8       | float16   | float32           | float32          |
     | bfloat16   | bfloat16  | bfloat16      | bfloat16    | bfloat16     | float32        | float32        | float32            | float32             | int8      | int8       | bfloat16  | float32           | float32          |
 
-  - 当 quantMode 为 "dynamic" 时
+  - 当`quantMode`为"dynamic"时：
     | x1 数据类型 | x2 数据类型 | gamma 数据类型 | beta 数据类型 | bias 数据类型 | scale1 数据类型 | scale2 数据类型 | zeroPoints1 数据类型 | zeroPoints2 数据类型 | y1 数据类型 | y2 数据类型 | x 数据类型 | outScale1 数据类型 | outScale2 数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
     | float16    | float16   | float16       | float16     | float16      | float16        | float16        | float16            | float16             | int8      | int8       | float16   | float32           | float32          |
@@ -194,9 +494,9 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
-```
+```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -314,21 +614,21 @@ int main() {
   int64_t gammaShapeSize = GetShapeSize(gammaShape);
   int64_t reduceShapeSize = GetShapeSize(reduceShape);
 
-  std::vector<short> x1HostData(xShapeSize, 0x3C00);
-  std::vector<short> x2HostData(xShapeSize, 0x3C00);
-  std::vector<short> gammaHostData(gammaShapeSize, 0x3C00);
-  std::vector<short> betaHostData(gammaShapeSize, 0x3C00);
-  std::vector<short> biasHostData(gammaShapeSize, 0x3C00);
+  std::vector<float> x1HostData(xShapeSize, 0x3C00);
+  std::vector<float> x2HostData(xShapeSize, 0x3C00);
+  std::vector<float> gammaHostData(gammaShapeSize, 0x3C00);
+  std::vector<float> betaHostData(gammaShapeSize, 0x3C00);
+  std::vector<float> biasHostData(gammaShapeSize, 0x3C00);
 
-  std::vector<short> s1HostData(gammaShapeSize, 0x3C00);
-  std::vector<short> s2HostData(gammaShapeSize, 0x3C00);
-  std::vector<short> z1HostData(gammaShapeSize, 0x3C00);
-  std::vector<short> z2HostData(gammaShapeSize, 0x3C00);
+  std::vector<float> s1HostData(gammaShapeSize, 0x3C00);
+  std::vector<float> s2HostData(gammaShapeSize, 0x3C00);
+  std::vector<float> z1HostData(gammaShapeSize, 0x3C00);
+  std::vector<float> z2HostData(gammaShapeSize, 0x3C00);
 
   // 用于不带bias的HostData
   std::vector<int8_t> y1HostData(xShapeSize, 0);
   std::vector<int8_t> y2HostData(xShapeSize, 0);
-  std::vector<short> xHostData(xShapeSize, 0);
+  std::vector<float> xHostData(xShapeSize, 0);
   std::vector<float> outScales1HostData(reduceShapeSize, 0);
   std::vector<float> outScales2HostData(reduceShapeSize, 0);
 

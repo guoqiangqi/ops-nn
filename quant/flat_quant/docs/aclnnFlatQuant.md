@@ -14,9 +14,9 @@
 
 ## 功能说明
 
-- 算子功能：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行per-token量化处理。
+- **算子功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行per-token量化处理。
 
-- 计算公式：
+- **计算公式**：
   
   1.输入x右乘kroneckerP2: 
   
@@ -44,54 +44,238 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnFlatQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFlatQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnFlatQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFlatQuant`接口执行计算。
 
-- `aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor *x, const aclTensor *kroneckerP1, const aclTensor *kroneckerP2, double clipRatio, aclTensor *out, aclTensor *quantScale, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnFlatQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnFlatQuantGetWorkspaceSize(
+  const aclTensor *x, 
+  const aclTensor *kroneckerP1, 
+  const aclTensor *kroneckerP2, 
+  double           clipRatio, 
+  aclTensor       *out, 
+  aclTensor       *quantScale, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor  **executor)
+```
+
+```cpp
+aclnnStatus aclnnFlatQuant(
+    void          *workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor *executor, 
+    aclrtStream    stream)
+```
+
 
 ## aclnnFlatQuantGetWorkspaceSize
 
 - **参数说明**：
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>输入的原始数据，对应公式中的`x`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[K, M, N]，其中，K不超过32768，M和N不超过128。</li><li>如果out的数据类型为INT32，N必须是8的整数倍。</li><li>如果out的数据类型为INT4，N必须是偶数。></li></ul></td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>kroneckerP1</td>
+      <td>输入</td>
+      <td>输入的计算矩阵1，对应公式中的`kroneckerP1`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[M, M]，M与x中M维一致</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>kroneckerP2</td>
+      <td>输入</td>
+      <td>输入的计算矩阵1，对应公式中的`kroneckerP2`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[M, M]，M与x中M维一致</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>clipRatio</td>
+      <td>输入</td>
+      <td>用于控制量化的裁剪比例对应公式中的`clipRatio`。</td>
+      <td><ul><li>输入数据范围为(0, 1]。</li></ul></td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>输出张量，对应公式中的out。</td>
+      <td><ul><li>不支持空Tensor。</li><li>类型为INT32时，shape的最后一维是入参x最后一维的1/8，其余维度和x一致。</li><li>型为INT4时，shape与入参x一致。</li></ul></td>
+      <td>INT4，INT32</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>quantScale</td>
+      <td>输出</td>
+      <td>输出的量化因子，对应公式中的quantScale。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[K]，K与x中K维一致。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>            
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回用户需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
-  - x（aclTensor*，计算输入）：输入的原始数据，对应公式中的`x`，Device侧的aclTensor。shape为[K, M, N]，其中，K不超过32768，M和N不超过128。如果out的数据类型为INT32，N必须是8的整数倍；如果out的数据类型为INT4，N必须是偶数。支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor。[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT16、BFLOAT16。
-  - kroneckerP1（aclTensor*，计算输入）：输入的计算矩阵1，对应公式中的`kroneckerP1`，Device侧的aclTensor，shape为[M, M]，M与`x`中M维一致，支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor。[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT16、BFLOAT16，数据类型与入参`x`的数据类型一致。
-  - kroneckerP2（aclTensor*，计算输入）：输入的计算矩阵2，对应公式中的`kroneckerP2`，Device侧的aclTensor，shape为[N, N]，N与`x`中N维一致，支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor。[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT16、BFLOAT16，数据类型与入参`x`的数据类型一致。
-  - clipRatio（double，计算输入）：Host侧的double型参数，用于控制量化的裁剪比例，输入数据范围为(0, 1]。
-  - out（aclTensor*，计算输出）：输出张量，对应公式中的`out`，Device侧的aclTensor，支持[非连续的Tensor](非连续的Tensor)，不支持空Tensor。[数据格式](common/数据格式.md)支持ND，数据类型支持INT4，INT32。类型为INT32时，shape的最后一维是入参`x`最后一维的1/8，其余维度和`x`一致；类型为INT4时，shape与入参`x`一致。
-  - quantScale（aclTensor*，计算输出）：输出的量化因子，对应公式中的`quantScale`，Device侧的aclTensor，shape为[K]，K与`x`中K维一致，支持[非连续的Tensor](非连续的Tensor)，不支持空Tensor。[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT32。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
 
 - **返回值**：
 
-  **aclnnStatus**：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-  
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的x、kroneckerP1、kroneckerP2、out、quantScale是空指针。
-  返回161002 (ACLNN_ERR_PARAM_INVALID): 1. x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。
-                                        2. kroneckerP1、kroneckerP2与x的数据类型不一致。
-                                        3. x的维度不为3。
-                                        4. x的第一维度超过32768，或者第二维度超过128，或者第三维度超过128。
-                                        5. kroneckerP1的维度不为2，或者第一维度和第二维度与x的第二维度不一致。
-                                        6. kroneckerP2的维度不为2，或者第一维度和第二维度与x的第三维度不一致。
-                                        7. quantScale的维度不为1，或者第一维度与x的第一维度不一致。
-                                        8. clipRatio的数值超出范围(0, 1]。
-                                        9. out的数据类型为INT4时，x的shape尾轴大小不是偶数，或者x的shape与out的shape不一致。
-                                        10. out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。
-  ```
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
+      <td>x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>kroneckerP1、kroneckerP2与x的数据类型不一致。</td>
+    </tr>
+     <tr>
+      <td>x的维度不为3。</td>
+    </tr>
+    <tr>
+      <td>x的第一维度超过32768，或者第二维度超过128，或者第三维度超过128。</td>
+    </tr>
+    <tr>
+      <td>kroneckerP1的维度不为2，或者第一维度和第二维度与x的第二维度不一致。</td>
+    </tr>
+    <tr>
+      <td>kroneckerP2的维度不为2，或者第一维度和第二维度与x的第三维度不一致。</td>
+    </tr>
+    <tr>
+      <td>quantScale的维度不为1，或者第一维度与x的第一维度不一致。</td>
+    </tr>
+    <tr>
+      <td>clipRatio的数值超出范围(0, 1]。</td>
+    </tr>
+    <tr>
+      <td>out的数据类型为INT4时，x的shape尾轴大小不是偶数，或者x的shape与out的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape</td>
+    </tr>                               
+  </tbody></table>
+ 
 ## aclnnFlatQuant
 
 - **参数说明**：
 
-  - workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnFlatQuantGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnFlatQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
+
 
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -99,7 +283,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

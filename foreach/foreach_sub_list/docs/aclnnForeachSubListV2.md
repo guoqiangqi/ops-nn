@@ -30,51 +30,198 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnForeachSubListV2GetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachSubListV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnForeachSubListV2GetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachSubListV2”接口执行计算。
 
-- `aclnnStatus aclnnForeachSubListV2GetWorkspaceSize(const aclTensorList *x1, const aclTensorList *x2, const aclScalar *alpha, aclTensorList *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnForeachSubListV2(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnForeachSubListV2GetWorkspaceSize(
+  const aclTensorList *x1, 
+  const aclTensorList *x2, 
+  const aclScalar     *alpha, 
+  aclTensorList       *out, 
+  uint64_t            *workspaceSize, 
+  aclOpExecutor      **executor)
+```
+```Cpp
+aclnnStatus aclnnForeachSubListV2(
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
+  aclrtStream    stream)
+```
 
 ## aclnnForeachSubListV2GetWorkspaceSize
 
-- **参数说明**：
+- **参数说明：**
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x1</td>
+      <td>输入</td>
+      <td>表示进行减法运算中被减数的张量列表，对应公式中的`x1`。</td>
+      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>x2</td>
+      <td>输入</td>
+      <td>表示进行减法运算中减数的张量列表，对应公式中的`x2`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>alpha</td>
+      <td>输入</td>
+      <td>表示进行减法运算中减数的系数，对应公式中的`alpha`。</td>
+      <td><ul><li>当`x1`的数据类型为FLOAT, BFLOAT16时，数据类型支持FLOAT, DOUBLE。</li><li>当`x1`的数据类型为INT32时，数据类型支持INT32, INT64。</li></ul></td>
+      <td>FLOAT、FLOAT16、INT32、DOUBLE、INT64</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示减法运算的输出张量列表，对应公式中的`y`。</td>
+      <td><ul><li>支持空tensor。</li><li>数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
-  - x1（aclTensorList*，计算输入）：公式中的`x1`，Device侧的aclTensorList，数据类型支持FLOAT、FLOAT16、BFLOAT16、INT32。[数据格式](common/数据格式.md)支持ND，shape维度不高于8维。不支持[非连续的Tensor](common/非连续的Tensor.md)。该参数中所有Tensor的数据类型保持一致。
-  - x2（aclTensorList*，计算输入）：公式中的`x2`，Device侧的aclTensorList，数据类型支持FLOAT、FLOAT16、BFLOAT16、INT32，[数据格式](common/数据格式.md)支持ND，shape维度不高于8维。数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。不支持[非连续的Tensor](common/非连续的Tensor.md)。该参数中所有Tensor的数据类型保持一致。
-  - alpha（aclScalar*，计算输入）：公式中的`alpha`，Host侧的aclScalar，[数据格式](common/数据格式.md)支持ND。数据类型支持FLOAT、FLOAT16、INT32、DOUBLE、INT64，且与入参`x1`的数据类型具有一定对应关系：
-    - 当`x1`的数据类型为FLOAT, BFLOAT16时，数据类型支持FLOAT, DOUBLE。
-    - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16, DOUBLE。
-    - 当`x1`的数据类型为INT32时，数据类型支持INT32, INT64。
-  - out（aclTensorList*，计算输出）：公式中的`y`，Device侧的aclTensorList，数据类型支持FLOAT、FLOAT16、BFLOAT16、INT32，[数据格式](common/数据格式.md)支持ND，shape维度不高于8维。数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。不支持[非连续的Tensor](common/非连续的Tensor.md)。该参数中所有Tensor的数据类型保持一致。
-  - workspaceSize（uint64_t\*，出参）：返回用户需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor\**，出参）：返回op执行器，包含了算子计算流程。
+- **返回值：**
 
-- **返回值**：
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的x1、x2、alpha、out是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. x1、x2、alpha和out的数据类型不在支持的范围之内。
-                                        2. x1、x2、out的数据类型不一致。
-                                        3. x1、x2、out的shape不一致。
-                                        4. x1、x2或out中的Tensor的数据类型不一致。
-                                        5. x1、x2或out中的Tensor维度超过8维。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x1、x2、alpha、out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>x1、x2、alpha和out的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、out的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、out的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>x1、x2或out中的Tensor的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>x1、x2或out中的Tensor维度超过8维。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnForeachSubListV2
 
-- **参数说明**：
+- **参数说明：**
 
-  - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnForeachSubListV2GetWorkspaceSize获取。
-  - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的AscendCL Stream流。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnForeachSubListV2GetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
-- **返回值**：
+- **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -82,7 +229,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -111,7 +258,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 }
 
 int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法，AscendCL初始化
+  // 固定写法，资源初始化
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
@@ -145,7 +292,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
+  // 1. （固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
