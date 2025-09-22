@@ -28,8 +28,7 @@
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
 #include "tiling_base/tiling_key.h"
-
-using Ops::NN::Optiling::RecursiveSum;
+#include "../../../op_kernel/conv3d_backprop_input_v2_tiling_key.h"
 
 namespace {
 constexpr int32_t BYTE_BLOCK = 32;
@@ -173,7 +172,10 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::DoLibApiTiling()
 
 uint64_t Conv3DDXV2BasicBlockTiling::GetTilingKey() const
 {
-    return RecursiveSum(loadB2Condition_, false, true);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, false, true);
+    OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition is: [%u]", loadB2Condition_);
+    return tilingKey;
 }
 
 bool Conv3DDXV2BasicBlockTiling::IsStepL1Valid(

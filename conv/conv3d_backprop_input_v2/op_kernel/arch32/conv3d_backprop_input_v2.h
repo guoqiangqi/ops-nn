@@ -38,7 +38,7 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int form
 
 template <
     typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-    Convolution3DBackprop::B2Condition b2Condition, bool enableKernelSplit = false>
+    uint8_t b2Condition, bool enableKernelSplit = false>
 class Conv3dDx {
 public:
     __aicore__ inline Conv3dDx(){};
@@ -132,7 +132,8 @@ protected:
         Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND, int32_t>;
     using dedyDxType = Convolution3DBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
-    static constexpr Conv3dConfig conv3dConfig = {b2Condition, enableKernelSplit};
+    static constexpr Convolution3DBackprop::B2Condition kb2Condition = static_cast<Convolution3DBackprop::B2Condition>(b2Condition);
+    static constexpr Conv3dConfig conv3dConfig = {kb2Condition, enableKernelSplit};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, conv3dConfig> dedx_;
 
     static constexpr uint8_t SYNC_MODE2 = 2;

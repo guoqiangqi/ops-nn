@@ -24,6 +24,7 @@
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
+#include "../../../op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
 
 using namespace Ops::NN::Conv;
 using namespace optiling;
@@ -151,7 +152,9 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::DoLibApiTiling()
 
 uint64_t Conv3DBackpropFilterV2Tiling::GetTilingKey() const
 {
-    return 0;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(0);
+    OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
+    return tilingKey;
 }
 
 ge::graphStatus Conv3DBackpropFilterV2Tiling::GetWorkspaceSize()

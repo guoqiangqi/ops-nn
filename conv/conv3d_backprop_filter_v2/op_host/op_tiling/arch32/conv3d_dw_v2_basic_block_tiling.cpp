@@ -24,6 +24,7 @@
 #include "conv/common/op_host/op_tiling/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
+#include "../../../op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
 
 namespace {
 constexpr uint32_t DB_ON = 2;
@@ -574,7 +575,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
 }
 
 uint64_t Conv3DDWV2BasicBlockTiling::GetTilingKey() const {
-    return blockTiling_.coreBindDirection;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection);
+    OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
+    OP_LOGD(context_->GetNodeName(), "coreBindDirection is: [%u]", blockTiling_.coreBindDirection);
+    return tilingKey;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTiling::PostTiling()

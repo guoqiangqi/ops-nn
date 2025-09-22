@@ -227,7 +227,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     101,
+     513,
      "1 1 1 1 1 1 20 0 1 17 15 1 2 1 2 16 4 10 30 30 20 60 60 2 2 2 1 2 2 2 0 0 0 0 0 0 1 1 1 1 1 1 1 1 2 2 1 2 2 1 16 "
      "1 2 1 1 256 64 32 1 1 1 1 1 1 1 1 1 1 0 0 0 0 1 0 3600 0 32 0 "},
     {"conv3d_dx_07",
@@ -259,7 +259,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     102,
+     514,
      "1 1 1 1 1 1 20 0 1 512 256 16 32 16 32 16 4 17 128 128 17 128 128 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 "
      "1 2 1 1 256 16 8 1 1 256 64 128 1 1 1 1 1 4 4 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
     {"conv3d_dx_11",
@@ -291,7 +291,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     102,
+     514,
      "1 1 1 1 1 1 20 0 1 128 256 16 8 16 8 16 4 9 128 128 9 128 128 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 "
      "1 1 256 16 8 1 1 256 64 128 1 1 1 1 1 4 4 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
     {"conv3d_dx_19",
@@ -323,7 +323,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     100,
+     512,
      "1 1 1 1 1 1 20 0 1 512 512 32 32 32 32 16 4 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 2 1 1 1 1 1 1 1 2 2 1 2 2 "
      "1 512 32 8 1 1 256 48 128 1 1 1 1 1 36 9 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
     {"conv3d_dx_26",
@@ -355,7 +355,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     100,
+     512,
      "1 1 1 1 1 1 20 0 1 512 8 1 32 1 32 16 4 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 2 1 1 1 1 1 1 1 2 2 1 2 2 1 16 "
      "1 8 1 1 256 48 128 1 1 1 1 1 3 3 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
     {"conv3d_backprop_input_net_ID4565_bf16_7",
@@ -387,7 +387,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     102,
+     514,
      "1 1 1 1 1 1 20 0 1 1280 1280 80 80 80 80 16 4 25 5 8 25 5 8 3 1 1 1 1 1 1 1 1 0 0 0 0 1 0 0 0 0 1 1 1 2 2 1 2 2 "
      "1 1280 80 16 1 1 48 64 256 1 1 1 1 1 20 4 1 1 1 0 0 0 0 1 0 48 0 256 0 "},
     {"conv3d_backprop_input_net_ID4565_bf16_7_DN",
@@ -419,7 +419,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     102,
+     514,
      "1 1 1 1 1 1 20 0 25 1280 1280 80 80 80 80 16 4 1 5 8 1 5 8 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 2 1 "
      "1280 80 16 1 1 48 64 256 1 1 1 1 1 20 4 1 1 1 0 0 0 0 1 0 48 0 256 0 "},
     {"conv3d_dx_19_fp32",
@@ -483,7 +483,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     100,
+     512,
      "1 1 1 1 1 1 20 0 4 3 64 8 1 8 1 8 3 6 112 112 17 229 229 7 7 7 1 2 2 2 0 0 0 0 0 0 6 6 6 6 6 1 1 1 2 2 1 2 2 1 "
      "64 8 1 1 1 1024 8 16 1 1 1 1 1 49 196 1 1 1 0 0 0 0 1 0 10534 0 8 0 "},
     {"conv3d_dx_26_output_format_NCDHW",
@@ -515,7 +515,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     100,
+     512,
      "1 1 1 1 1 1 20 0 1 512 8 1 32 1 32 16 4 5 32 32 7 32 32 3 3 3 1 1 1 1 0 0 1 1 1 1 2 1 1 1 1 1 1 1 2 2 1 2 2 1 16 "
      "1 8 1 1 256 48 128 1 1 1 1 1 3 3 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
     {"conv3d_dx_bs16_net_ID_11",
@@ -547,7 +547,7 @@ Conv3DBpInputV2TilingTestParam general_20_core_num_cases_params[] = {
      true,
      true,
      20,
-     100,
+     512,
      "1 1 1 1 1 1 20 0 16 512 512 32 32 32 32 16 4 20 16 16 22 18 18 3 3 3 1 1 1 1 0 0 0 0 0 0 2 2 2 2 2 1 1 1 2 2 1 2 "
      "2 1 512 32 16 1 1 128 48 256 1 1 1 1 1 69 3 1 1 1 0 0 0 0 1 0 126 0 256 0 "}};
 
@@ -581,7 +581,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     101,
+     513,
      "1 1 1 1 1 1 24 0 64 256 64 4 16 4 16 16 4 2 15 15 3 16 16 2 2 2 1 1 1 1 0 0 0 0 0 0 1 1 1 1 1 1 1 1 2 2 1 2 2 1 "
      "64 4 8 1 1 256 64 128 1 1 1 1 1 4 4 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
     {"conv3d_dx_17",
@@ -613,7 +613,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     102,
+     514,
      "1 1 1 1 1 1 24 0 1 512 512 32 32 32 32 16 4 5 32 32 5 32 32 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 1 "
      "1 512 32 8 1 1 256 64 128 1 1 1 1 1 4 8 1 1 1 0 0 0 0 1 0 256 0 128 0 "},
     {"net_ID_5_m_factor",
@@ -645,7 +645,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     100,
+     512,
      "1 1 1 1 1 1 24 0 8 128 128 8 8 8 8 16 4 20 64 64 22 66 66 3 3 3 1 1 1 1 0 0 0 0 0 0 2 2 2 2 2 1 1 1 2 2 1 2 2 1 "
      "128 8 8 1 1 256 48 128 1 1 1 1 1 24 6 1 1 1 0 0 0 0 1 0 1452 0 128 0 "},
     {"net_ID_16_m_non_factor",
@@ -677,7 +677,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     102,
+     514,
      "1 1 1 1 1 1 24 0 4 1365 512 32 86 32 86 16 4 4 32 32 4 32 32 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 2 2 1 2 1 "
      "1 512 32 16 1 1 128 64 256 1 1 1 1 1 8 8 1 1 1 0 0 0 0 1 0 128 0 256 0 "},
     {"conv3d_dx_n_factor",
@@ -709,7 +709,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     100,
+     512,
      "1 1 1 1 1 1 24 0 1 960 48 3 60 3 60 16 4 4 6 6 10 14 14 4 4 4 1 2 2 2 0 0 0 0 0 0 3 3 3 3 3 1 1 1 2 2 1 2 2 1 48 "
      "3 16 1 1 128 64 256 1 1 1 1 1 12 4 1 1 1 0 0 0 0 1 0 126 0 256 0 "},
     {"conv3d_dx_17_fp32",
@@ -773,7 +773,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     100,
+     512,
      "1 1 1 1 1 1 24 0 4 3 64 8 1 8 1 8 3 6 112 112 17 229 229 7 7 7 1 2 2 2 0 0 0 0 0 0 6 6 6 6 6 1 1 1 2 2 1 2 2 1 "
      "64 8 1 1 1 1024 8 16 1 1 1 1 1 49 196 1 1 1 0 0 0 0 1 0 10534 0 8 0 "},
     {"conv3d_dx_17_hf32",
@@ -932,7 +932,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     100,
+     512,
      "1 1 1 1 1 1 24 0 1 256 256 16 16 16 16 16 4 9 64 64 9 129 129 1 3 3 1 1 2 2 0 0 0 0 0 0 0 2 2 2 2 1 1 1 2 2 1 2 "
      "2 1 256 16 8 1 1 256 48 128 1 1 1 1 1 18 9 1 1 1 0 0 0 0 1 0 4257 0 128 0 "},
     {"Conv3d_bp_input_dilation",
@@ -964,7 +964,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      true,
      24,
-     100,
+     512,
      "1 1 1 1 1 1 24 0 1 64 64 4 4 4 4 16 4 3 32 32 6 32 32 3 3 3 1 2 1 1 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 1 2 2 1 64 4 "
      "4 1 1 336 48 64 1 1 1 1 1 12 12 1 1 1 0 1 0 0 1 0 320 0 64 0 "},
     {"Conv3d_bp_input_exceed_l1_size",
@@ -996,7 +996,7 @@ static Conv3DBpInputV2TilingTestParam general_24_core_num_cases_params[] = {
      true,
      false,
      24,
-     100,
+     512,
      " "}};
 
 static void ThreadFunc(

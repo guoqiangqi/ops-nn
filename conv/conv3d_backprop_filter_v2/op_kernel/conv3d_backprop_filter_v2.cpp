@@ -21,18 +21,25 @@
 #include "./arch32/conv3d_backprop_filter_v2_init_output.h"
 #include "./arch32/conv3d_dw_v2_basic_block.h"
 #include "./arch32/conv3d_backprop_filter_v2_tiling_data.h"
+#include "conv3d_backprop_filter_v2_tiling_key.h"
 #endif
 
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop,
-                                                                GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) {
 #if __CCE_AICORE__ == 310
+extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2(
+    GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) 
+{
 #if defined(__DAV_C310__)
     conv3d_backprop_filter_v2_310(x, filter_size, out_backprop, y, workSpace, tiling);
     return;
 #endif
+}
 #else
+template <uint32_t conv3DDWTemplateId>
+__global__ __aicore__ void conv3d_backprop_filter_v2(
+    GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) 
+{
     if (workSpace == nullptr) {
         return;
     }
@@ -50,8 +57,7 @@ extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_AD
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     }
 #endif
-
-    if (TILING_KEY_IS(0)) {
+    if (conv3DDWTemplateId == TPL_SPLIT_DFL) {
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
         KERNEL_TASK_TYPE(0, KERNEL_TYPE_MIX_AIC_1_1);
 #endif
@@ -67,36 +73,27 @@ extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_AD
 #else
         op.Process();
 #endif
-    } else if (TILING_KEY_IS(1)) {
+    } else if (conv3DDWTemplateId == TPL_SPLIT_M_K || conv3DDWTemplateId == TPL_SPLIT_K_N || conv3DDWTemplateId == TPL_SPLIT_M_N) {
         Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
         opInitOutput.Init(y, &tilingData);
         opInitOutput.Process();
         opInitOutput.Destroy();
-
-        // 基本块Tiling模板, M和K绑核
-        Conv3dDwBasicBlockSplitMK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-        op.Init(x, out_backprop, y, user1, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(2)) {
-        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
-        opInitOutput.Destroy();
-
-        // 基本块Tiling模板, N和K绑核
-        Conv3dDwBasicBlockSplitKN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-        op.Init(x, out_backprop, y, user1, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(3)) {
-        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
-        opInitOutput.Destroy();
-
-        // 基本块Tiling模板, M和N绑核
-        Conv3dDwBasicBlockSplitMN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-        op.Init(x, out_backprop, y, user1, &tilingData);
-        op.Process();
+        if (conv3DDWTemplateId == TPL_SPLIT_M_K) {
+            // 基本块Tiling模板, M和K绑核
+            Conv3dDwBasicBlockSplitMK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+            op.Init(x, out_backprop, y, user1, &tilingData);
+            op.Process(); 
+        } else if (conv3DDWTemplateId == TPL_SPLIT_K_N) {
+            // 基本块Tiling模板, N和K绑核
+            Conv3dDwBasicBlockSplitKN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+            op.Init(x, out_backprop, y, user1, &tilingData);
+            op.Process(); 
+        } else if (conv3DDWTemplateId == TPL_SPLIT_M_N) {
+            // 基本块Tiling模板, M和N绑核
+            Conv3dDwBasicBlockSplitMN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+            op.Init(x, out_backprop, y, user1, &tilingData);
+            op.Process(); 
+        }
     }
-#endif
 }
+#endif

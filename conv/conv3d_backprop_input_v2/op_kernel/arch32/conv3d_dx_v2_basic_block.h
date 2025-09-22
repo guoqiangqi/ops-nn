@@ -28,7 +28,7 @@ constexpr uint32_t COL_FIRST = 2;
 namespace AscendC {
 template <
     typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-    Convolution3DBackprop::B2Condition b2Condition, bool enableKernelSplit = false>
+    uint8_t b2Condition, bool enableKernelSplit = false>
 class Conv3dDxBasicBlockSplitMN
     : public Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, b2Condition, enableKernelSplit> {
 public:
