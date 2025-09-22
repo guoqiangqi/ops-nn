@@ -75,9 +75,6 @@ public:
 public:
     StreamKAivArgs aivParams_;
     StreamKAicArgs aicParams_;
-
-private:
-    const uint64_t WINDOW_LEN = 4;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
@@ -149,7 +146,7 @@ __aicore__ inline void MatmulStreamKBlock::UpdateBlockParams(uint64_t roundIdx)
     } else {
         aicParams_.alignSingleCoreN = params_.singleCoreN;
     }
-    
+
 if ASCEND_IS_AIC {
     // DP使用原始k
     if (roundIdx != params_.round - 1) {

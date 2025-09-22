@@ -82,7 +82,7 @@ uint64_t GetStepSmallK91095(const MatMulV3Args &args, const MatMulV3RunInfo &run
     bool isSmallTail = static_cast<double>(stepBigK % stepSmallK) / stepSmallK <= SMALL_TAIL;
     isSmallTail = (isSmallTail && !isTrans) || runInfo.baseK * dtypeSize >= BASIC_BLOCK_SIZE_256;
     // A/B全载场景，要求单核K除以basek大于8，使stepKb/stepKa增大，搬运量变为64K，减少mte2耗时。
-    if ((inputType == ge::DT_FLOAT && !args.isHf32) || (inputFormat == ge::FORMAT_ND && 
+    if ((inputType == ge::DT_FLOAT && !args.isHf32) || (inputFormat == ge::FORMAT_ND &&
     (runInfo.singleCoreK / runInfo.baseK) < (BASIC_BLOCK_SIZE_16 / NUM_TWO) && !isBL1FullLoad)) {
         stepSmallK = 1UL;
     } else if (isSmallTail) {
@@ -339,12 +339,12 @@ void MatMulV3AswFullLoadTiling::AdjustTiling91095Basic(uint64_t biasBatchDimAll)
 
     // 内轴*dtype是256 * 2的整数倍表明tiling减半不影响MTE2搬运效率
     if (!args_.isATrans || (runInfo_.baseM * args_.aDtypeSize) % (BASIC_BLOCK_SIZE_256 * NUM_TWO) == 0) {
-            runInfo_.baseM = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? 
+            runInfo_.baseM = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ?
                                 runInfo_.baseM : ops::CeilAlign(runInfo_.baseM >> 1, BASIC_BLOCK_SIZE_16);
-    }  
+    }
     uint64_t aL14Buffer = static_cast<uint64_t>(runInfo_.baseK) *  runInfo_.stepKa * runInfo_.baseM * \
                             args_.aDtypeSize * BASIC_L1_BUFFER_NUM;
-    runInfo_.l1BufferNum = aL14Buffer + bL1Size + baseBiasSize > compileInfo_.l1Size ? 
+    runInfo_.l1BufferNum = aL14Buffer + bL1Size + baseBiasSize > compileInfo_.l1Size ?
                             DB_SIZE : BASIC_L1_BUFFER_NUM;
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
@@ -354,25 +354,25 @@ void MatMulV3AswFullLoadTiling::AdjustTiling91095Basic(uint64_t biasBatchDimAll)
 
 void MatMulV3AswFullLoadTiling::AdjustTilingDefault(uint64_t biasBatchDimAll)
 {
-    uint64_t loadSize = static_cast<uint64_t>(runInfo_.baseK) *	
-        (runInfo_.depthA1 * runInfo_.baseM + runInfo_.depthB1 * runInfo_.baseN) * args_.aDtypeSize;	
+    uint64_t loadSize = static_cast<uint64_t>(runInfo_.baseK) *
+        (runInfo_.depthA1 * runInfo_.baseM + runInfo_.depthB1 * runInfo_.baseN) * args_.aDtypeSize;
     uint64_t baseBiasSize = args_.hasBias ? runInfo_.baseN * GetSizeByDataType(args_.biasType) * biasBatchDimAll : 0;
-    loadSize += baseBiasSize;	
-    // Check L1 load size	
-    while (loadSize > compileInfo_.l1Size) {	
+    loadSize += baseBiasSize;
+    // Check L1 load size
+    while (loadSize > compileInfo_.l1Size) {
         // 第一轮有限调整stepK为2， 进一步的调整baseM
         runInfo_.baseM = (runInfo_.stepKa == std::min(runInfo_.stepKb, 2UL)) ? runInfo_.baseM >> 1 : runInfo_.baseM;
         runInfo_.stepKa = std::min(runInfo_.stepKb, 2UL); // 最小为2保证baseK * 2 * adtype = 256B
         runInfo_.depthA1 = DB_SIZE * runInfo_.stepKa;
-        runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, BASIC_BLOCK_SIZE_16);	
-        loadSize -= runInfo_.depthA1 * runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;	
-    }	
+        runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, BASIC_BLOCK_SIZE_16);
+        loadSize -= runInfo_.depthA1 * runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
+    }
 
-    runInfo_.singleCoreN = args_.nValue;	
-    runInfo_.singleCoreM = runInfo_.baseM;	
+    runInfo_.singleCoreN = args_.nValue;
+    runInfo_.singleCoreM = runInfo_.baseM;
     uint64_t dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
-    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;	
-    runInfo_.tailInfo.mCnt *= runInfo_.tailInfo.nCnt;	
+    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
+    runInfo_.tailInfo.mCnt *= runInfo_.tailInfo.nCnt;
     runInfo_.tailInfo.nCnt = 1UL;
 }
 

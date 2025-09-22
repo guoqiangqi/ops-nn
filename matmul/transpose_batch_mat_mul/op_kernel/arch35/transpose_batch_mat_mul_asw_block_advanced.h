@@ -73,9 +73,6 @@ public:
     TBmmAswBlockArgs params_;
     const BatchMatMulV3TilingData *batchMatmulTilingData_;
     uint64_t offsetScales_ = 0;
-
-private:
-    const uint64_t WINDOW_LEN = 4;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
@@ -99,7 +96,9 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::Init(const void *tilingData
     params_.totalCnt = params_.cBatchDimAll * params_.mCnt * params_.nCnt;
     params_.round = (params_.totalCnt + batchMatmulTilingData_->matMulTilingData.tCubeTiling.usedCoreNum - 1) /
         batchMatmulTilingData_->matMulTilingData.tCubeTiling.usedCoreNum;
-    params_.mainWindow = WINDOW_LEN < params_.mCnt ? WINDOW_LEN : params_.mCnt; // 主划窗m方向的块个数
+    params_.mainWindow = AscendC::Std::min(
+        static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.aswWindowLen),
+        params_.mCnt);                                       // 主划窗m方向的块个数
     params_.mainRow = params_.mCnt / params_.mainWindow - 1; // 主划窗数量
     params_.tailWindow = params_.mCnt - params_.mainRow * params_.mainWindow; // 尾划窗m方向的块个数
 }

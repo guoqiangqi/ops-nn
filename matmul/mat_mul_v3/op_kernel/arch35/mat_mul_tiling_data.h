@@ -42,6 +42,7 @@ struct MatMulV3TilingData {
     uint32_t mTailMain = 0;
     uint32_t nTailMain = 0;
     uint32_t isHf32 = 0;
+    uint32_t aswWindowLen = 0;
 };
 #pragma pack(pop)
 

@@ -234,6 +234,7 @@ protected:
         tilingData.tCubeTiling.stepKb = runInfo_.stepKb;
         tilingData.tCubeTiling.iterateOrder = runInfo_.iterateOrder;
         tilingData.tCubeTiling.dbL0C = runInfo_.dbL0C;
+        tilingData.tCubeTiling.BatchNum = runInfo_.bmmRunInfo.iterBatch;
         tilingData.mTailCnt = runInfo_.tailInfo.mCnt;
         tilingData.nTailCnt = runInfo_.tailInfo.nCnt;
         tilingData.kTailCnt = runInfo_.tailInfo.kCnt;
@@ -242,7 +243,7 @@ protected:
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         tilingData.isHf32 = args_.isHf32;
-        tilingData.tCubeTiling.BatchNum = runInfo_.bmmRunInfo.iterBatch;
+        tilingData.aswWindowLen = GetAswWindowLen();
         return ret;
     };
 
