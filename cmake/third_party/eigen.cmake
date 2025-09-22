@@ -14,6 +14,7 @@ endif()
 set(REQ_URL "https://gitcode.com/cann-src-third-party/eigen/releases/download/3.4.0/eigen-3.4.0.tar.gz")
 include(ExternalProject)
 ExternalProject_Add(external_eigen_nn
+  TLS_VERIFY        OFF
   URL               ${REQ_URL}
   DOWNLOAD_DIR      download/eigen
   PREFIX            third_party
