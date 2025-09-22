@@ -220,12 +220,12 @@ protected:
     DoubleBufferTilingValue doubleBufferValue;
     std::map<L1TilingMode, L1TilingIdx> l1TilingInitMap;
 
-    uint64_t fMapDTypeSize;
-    uint64_t weightDTypeSize;
-    uint64_t ubInDTypeSize;
-    uint64_t biasDTypeSize;
-    uint64_t scaleDTypeSize;
-    uint64_t outputDTypeSize;
+    uint64_t fMapDTypeSize = {0};
+    uint64_t weightDTypeSize = {0};
+    uint64_t ubInDTypeSize = {0};
+    uint64_t biasDTypeSize = {0};
+    uint64_t scaleDTypeSize = {0};
+    uint64_t outputDTypeSize = {0};
 };
 
 } // namespace Conv3dApiTiling

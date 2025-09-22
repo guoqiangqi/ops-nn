@@ -264,7 +264,7 @@ static void GetConvShapeIdx(const ge::Format format, std::vector<size_t>& idx)
     }
 }
 
-static bool GetConvXShape(const InferShapeContext* context, ge::Format xFormat, ConvOpInfo& opInfo) {
+static bool GetConvXShape(const InferShapeContext* context, ConvOpInfo& opInfo) {
     const gert::Shape* xShape = context->GetInputShape(opInfo.paramIdx.fMapIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, xShape);
 
@@ -297,7 +297,7 @@ static bool GetConvXShape(const InferShapeContext* context, ge::Format xFormat, 
     return true;
 }
 
-static bool GetConvFilterShape(const InferShapeContext* context, ge::Format filterFormat, ConvOpInfo& opInfo)
+static bool GetConvFilterShape(const InferShapeContext* context, ConvOpInfo& opInfo)
 {
     const auto filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, filterShape);
@@ -1211,7 +1211,7 @@ static ge::graphStatus InferShapeForConvInner(InferShapeContext* context, OpPara
     GetConvShapeIdx(xFormat, opInfo.xFormatIdx);
     GetConvShapeIdx(wFormat, opInfo.wFormatIdx);
 
-    if (GetConvXShape(context, xFormat, opInfo) && GetConvFilterShape(context, wFormat, opInfo) &&
+    if (GetConvXShape(context, opInfo) && GetConvFilterShape(context, opInfo) &&
         CheckConvBias(context, opInfo) && CheckConvGroups(context, opInfo) && GetConvStrides(context, opInfo) &&
         GetConvDilations(context, opInfo) && GetConvPads(context, opInfo) && CheckQuantRoundMode(context, opInfo)) {
         OP_LOGD(context->GetNodeName(), "success to get inputs shape and attrs.");

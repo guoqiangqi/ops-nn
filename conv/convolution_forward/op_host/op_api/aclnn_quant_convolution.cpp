@@ -1119,7 +1119,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         if (IsSocSupportND()) {
             quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConvV2L0", input, weight, bias, scale, offset,
@@ -1167,7 +1167,7 @@ public:
                            roundModeParam, outputParam, executorParam) {}
     ~ExtendConv2dImpl() override = default;
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         REG_L0_FUNCTION_BY_OPTYPE(l0Functions, ExtendConv2dNCHW, "ExtendConv2DL0");
         outputDtype = output->GetDataType();
@@ -1186,7 +1186,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "ExtendConv2DL0", input, weight, bias, scale, offset,
             stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
@@ -1197,7 +1197,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         auto quantConv2dViewCopyRet = l0op::ViewCopy(quantConvOut, output, executor);
         CHECK_NULLPTR(quantConv2dViewCopyRet, ACLNN_ERR_RUNTIME_ERROR);
@@ -1205,6 +1205,7 @@ public:
     }
 };
 
+namespace {
 std::shared_ptr<QuantConvolutionImpl> CreateQuantConvolutionImpl(const aclTensor* input, const aclTensor* weight,
     const aclTensor* bias, const aclTensor* scale, const aclTensor *offset,
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, const bool transposed,
@@ -1230,7 +1231,7 @@ std::shared_ptr<QuantConvolutionImpl> CreateQuantConvolutionImpl(const aclTensor
             return nullptr;
     }
 }
-
+} // namespace
 
 #ifdef __cplusplus
 extern "C" {

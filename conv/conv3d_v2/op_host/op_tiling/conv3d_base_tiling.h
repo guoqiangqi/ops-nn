@@ -78,7 +78,6 @@ struct Conv3DOrignalFormat {
 };
 
 using Ops::NN::Optiling::TilingBaseClass;
-struct Tiling;
 namespace Conv3dOpsTiling {
 
 class Conv3dBaseTiling : public TilingBaseClass {

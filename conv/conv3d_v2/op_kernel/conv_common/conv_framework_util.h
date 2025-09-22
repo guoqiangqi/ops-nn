@@ -68,7 +68,7 @@ using namespace AscendC;
     template <typename T>                                                                                             \
     struct _has_member_##MEMBER {                                                                                     \
         template<typename U>                                                                                          \
-        static void check(decltype(&U::MEMBER));                                                                      \
+        static void check(decltype(&U::(MEMBER)));                                                                      \
         template<typename U>                                                                                          \
         static int check(...);                                                                                        \
         enum { value = IsSameType<decltype(check<T>(0)), void>::value };                                              \
@@ -81,8 +81,8 @@ using namespace AscendC;
     template<typename T>                                                                                              \
     constexpr TYPE _get_##MEMBER##_value(TYPE value)                                                                  \
     {                                                                                                                 \
-        if constexpr (T::MEMBER > DEFAULT) {                                                                          \
-            return T::MEMBER;                                                                                         \
+        if constexpr ((T::MEMBER) > (DEFAULT)) {                                                                          \
+            return (T::MEMBER);                                                                                         \
         } else {                                                                                                      \
             return value;                                                                                             \
         }                                                                                                             \

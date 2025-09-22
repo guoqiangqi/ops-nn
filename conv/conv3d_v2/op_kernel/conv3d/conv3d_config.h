@@ -25,8 +25,6 @@
 #include "../conv_common/conv_framework_util.h"
 #include "../conv_common/conv_config.h"
 
-using namespace conv;
-
 namespace conv3d {
 
 enum class ConvL0PingPong {
@@ -75,17 +73,17 @@ enum class OutputOrder {
     HW_Mode
 };
 
-struct Conv3dParam : public ConvParam {
+struct Conv3dParam : public conv::ConvParam {
     __aicore__ inline Conv3dParam(){};
 };
 
 template <class ConvDataType>
-struct Conv3dCfg : public ConvConfig<ConvDataType> {
+struct Conv3dCfg : public conv::ConvConfig<ConvDataType> {
 public:
     __aicore__ inline Conv3dCfg()
     {}
 
-    using ContextData = struct _ : public ConvConfig<ConvDataType>::ContextData {
+    using ContextData = struct _ : public conv::ConvConfig<ConvDataType>::ContextData {
         __aicore__ inline _()
         {}
     };

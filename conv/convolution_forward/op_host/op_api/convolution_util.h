@@ -23,7 +23,7 @@
 
 namespace Ops {
 namespace NN {
-    const static bool NAMESPACE_PLACEHOLDER = true;
+    const bool NAMESPACE_PLACEHOLDER = true;
 }
 }
 

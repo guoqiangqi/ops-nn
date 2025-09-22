@@ -30,7 +30,7 @@ using namespace AscendC;
 
 namespace conv {
 
-enum ConvCfgTypeID {
+enum class ConvCfgTypeID {
     CONV_ID_Unknown,
     CONV_ID_Normal,
     CONV_ID_Test,

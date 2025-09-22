@@ -36,7 +36,7 @@ constexpr uint32_t L0A_SIZE = 65536;
 constexpr uint32_t L0B_SIZE = 65536;
 constexpr uint32_t INT16_DIV_INT8 = 2;
 
-static __aicore__ inline uint64_t GetCurrentKD(uint64_t tilingKL1, uint64_t cin, uint64_t khxKw)
+__aicore__ inline uint64_t GetCurrentKD(uint64_t tilingKL1, uint64_t cin, uint64_t khxKw)
 {
     return conv::CeilDIV(tilingKL1, cin * khxKw);
 }
