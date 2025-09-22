@@ -152,12 +152,10 @@ function(pack_built_in)
   endif()
 
   message(STATUS "current compute_unit is: ${compute_unit}")
-  set(script_with_soc_prefix ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/ops_nn/scripts/${compute_unit})
+  set(script_with_soc_prefix ${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/ops_nn/scripts)
   INSTALL_SCRIPTS(${script_with_soc_prefix})
 
-  if ("${compute_unit}" STREQUAL "ascend910_93" OR "${compute_unit}" STREQUAL "ascend910b")
-      include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB_${compute_unit}.cmake)
-  endif()
+  include(${CMAKE_SOURCE_DIR}/cmake/runtimeKB.cmake)
 
   # ============= CPack =============
   set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")

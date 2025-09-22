@@ -56,8 +56,8 @@ create_ops_nn_opp_link() {
         rm -rf ${opp_path}/${link_to_file}
     fi
     createrelativelysoftlink "${ops_path}""/""${link_from_file}" "${opp_path}""/""${link_to_file}"
-    logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${opp_path}""/""${link_to_file}". That may \
-    cause some issues."
+    # logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${opp_path}""/""${link_to_file}". That may \
+    # cause some issues."
 }
 
 create_ops_nn_opp_link_list() {
@@ -72,13 +72,21 @@ create_ops_nn_opp_link_list() {
         filename=$(basename "$file")
         if [ -f ${opp_path}/${filename} ] || [ -L ${opp_path}/${filename} ] || [ -d ${opp_path}/${filename} ]; then
             if [ "$filename" == "binary_info_config.json" ]; then
+                local binary_json_mode=$(stat -c %a ${opp_path}/${filename})
+                if [ "$(id -u)" != 0 ] && [ ! -w "${opp_path}/${filename}" ]; then
+                    chmod u+w "${opp_path}/${filename}" 2>/dev/null
+                fi
+                python3 ${curpath}/merge_binary_info_config.py --base-file ${opp_path}/${filename} \
+                    --update-file ${file} --output-file ${opp_path}/${filename}
+
+                chmod ${binary_json_mode} ${opp_path}/${filename} 2>/dev/null
                 continue
             fi
             rm -rf ${opp_path}/${filename}
         fi
         createrelativelysoftlink "$file" "$opp_path/$filename"
-        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${opp_path}""/""${filename}"). That may \
-    cause some issues."
+    #     logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${opp_path}""/""${filename}"). That may \
+    # cause some issues."
     done
 }
 
@@ -104,9 +112,9 @@ if [ -n "$ops_nn_version_dir" ]; then
 
     create_ops_nn_opp_link $install_path/latest "ops_nn" $install_path/$version_dir "ops_nn"
 
-    opp_aic_info_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/config/ascend910_93
-    ops_aic_info_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/config/ascend910_93
-    create_ops_nn_opp_link ${opp_aic_info_path} "aic-ascend910_93-ops-info-nn.json" ${ops_aic_info_path} "aic-ascend910_93-ops-info-nn.json"
+    opp_aic_info_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/config/ascend910b
+    ops_aic_info_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/config/ascend910b
+    create_ops_nn_opp_link ${opp_aic_info_path} "aic-ascend910b-ops-info-nn.json" ${ops_aic_info_path} "aic-ascend910b-ops-info-nn.json"
 
     opp_impl_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl
     ops_impl_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe
@@ -120,15 +128,15 @@ if [ -n "$ops_nn_version_dir" ]; then
     ops_ascendc_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/impl/ascendc
     create_ops_nn_opp_link_list ${opp_ascendc_path} ${ops_ascendc_path}
 
-    opp_kernel_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/ascend910_93
+    opp_kernel_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/ascend910b
     ops_kernel_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/kernel
-    create_ops_nn_opp_link ${opp_kernel_path} "ops_nn" ${ops_kernel_path} "ascend910_93"
-    create_ops_nn_opp_link_list ${opp_kernel_path} "${ops_kernel_path}/ascend910_93"
+    create_ops_nn_opp_link ${opp_kernel_path} "ops_nn" ${ops_kernel_path} "ascend910b"
+    create_ops_nn_opp_link_list ${opp_kernel_path} "${ops_kernel_path}/ascend910b"
 
-    opp_config_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config/ascend910_93
+    opp_config_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
     ops_config_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config
-    create_ops_nn_opp_link ${opp_config_path} "ops_nn" ${ops_config_path} "ascend910_93"
-    create_ops_nn_opp_link_list ${opp_config_path} "${ops_config_path}/ascend910_93"
+    create_ops_nn_opp_link ${opp_config_path} "ops_nn" ${ops_config_path} "ascend910b"
+    create_ops_nn_opp_link_list ${opp_config_path} "${ops_config_path}/ascend910b"
 
     opp_host_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
     ops_host_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}

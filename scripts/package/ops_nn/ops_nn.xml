@@ -2,7 +2,6 @@
 <config name="ops_nn" copy_type="delivery" src_path="" dst_path="ops_nn" install_type="all" install_mod="550" install_own="$username:$usergroup">
     <package_info>
         <product_name>cann</product_name>
-        <chip_name>910b</chip_name>
         <func_name>ops-nn</func_name>
         <suffix>run</suffix>
         <install_script>ops_nn/script/install.sh</install_script>
@@ -31,7 +30,7 @@
     <block_info dependtree="false" dst_path="ops_nn" block_conf_path="ascend">
         <block name="EngineeringCommon"/>
         <block name="EngineeringFiles"/>
-        <block name="OpsNN910BInfo"/>
+        <block name="OpsNNKernel"/>
         <block name="OpsNNInfo"/>
     </block_info>
     <!--dir_info-->
