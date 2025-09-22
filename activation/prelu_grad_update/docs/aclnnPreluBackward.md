@@ -39,66 +39,196 @@ $$
 
 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnPreluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnPreluBackward”接口执行计算。
 
-- `aclnnStatus aclnnPreluBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* weight, aclTensor* gradInput, aclTensor* gradWeight, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnPreluBackward(void *workspace, uint64_t workspace_size, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnPreluBackwardGetWorkspaceSize(
+  const aclTensor*  gradOutput,
+  const aclTensor*  self,
+  const aclTensor*  weight,
+  aclTensor*        gradInput,
+  aclTensor*        gradWeight,
+  uint64_t*         workspaceSize,
+  aclOpExecutor**   executor)
+```
+
+```Cpp
+aclnnStatus aclnnPreluBackward(
+  void             *workspace,
+  uint64_t          workspace_size,
+   aclOpExecutor   *executor,
+   aclrtStream      stream)
+```
+
 
 ## aclnnPreluBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-  - gradOutput(aclTensor *，计算输入)：反向传播的梯度值。公式中的`gradOutput`，Device侧的tensor，dtype需要与self相同，shape需要与self满足[broadcast关系](common/broadcast关系.md)，且Broadcast后shape与self的shape相等，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32、BFLOAT16。
-    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
-  - self(aclTensor *，计算输入)：prelu的正向输入值。公式中的`self`，Device侧的tensor，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32、BFLOAT16。
-    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
-  - weight(aclTensor *，计算输入)：prelu的权重。公式中的`weight`，Device侧的tensor，dtype需要与self相同，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。支持空Tensor。
-    - 支持的shape：
-      - 当self的shape维度大于1维时，weight的shape维度可以与self的shape维度相同且第2维度的值保持一致，同时weight的shape其他维度的值为1；或者weight是1维Tensor，元素个数为self的shape的第2维度。
-      - 否则，weight元素个数为1。
-    - 支持的数据类型：
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32、BFLOAT16。
-      - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。 
-  - gradInput(aclTensor *，计算输出)：为self的梯度值。dtype需要与self相同，支持[非连续的Tensor](common/非连续的Tensor.md)，shape需要与gradOutput满足[broadcast关系](common/broadcast关系.md)，[数据格式](common/数据格式.md)支持ND，需要与self的shape和数据类型相同。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32、BFLOAT16。
-    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
-  - gradWeight(aclTensor *，计算输出)：为weight的梯度值。dtype需要与self相同，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，需要与weight的数据类型相同。gradWeight的shape与weight的shape保持一致。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32、BFLOAT16。
-    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
-  - workspaceSize(uint64_t *，出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor **，出参)：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1390px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 240px">
+  <col style="width: 270px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>gradOutput</td>
+      <td>输入</td>
+      <td>反向传播的梯度值。公式中的gradOutput。</td>
+      <td><ul><li>支持空Tensor。</li><li>dtype需要与self相同。</li><li>shape需要与self满足[broadcast关系](../../../docs/context/broadcast关系.md)，且Broadcast后shape与self的shape相等。</li></ul></td>
+      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>prelu的正向输入值。公式中的self。</td>
+      <td>支持空Tensor。</td>
+      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>weight</td>
+      <td>输入</td>
+      <td>prelu的权重，公式中的weight。</td>
+      <td><ul><li>支持空Tensor。</li><li>dtype需要与self相同。</li><li>当self的shape维度大于1维时，weight的shape维度可以与self的shape维度相同且第2维度的值保持一致，同时weight的shape其他维度的值为1；或者weight是1维Tensor，元素个数为self的shape的第2维度。</li><li></li>否则，weight元素个数为1。</ul></td>
+      <td>FLOAT16、FLOAT32、BFLOAT16</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gradInput</td>
+      <td>输出</td>
+      <td>为self的梯度值。</td>
+      <td><ul><li>dtype需要与self相同。</li><li>shape需要与gradOutput满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li><li>gradInput的shape和数据类型与self的相同。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gradWeight</td>
+      <td>输出</td>
+      <td>为weight的梯度值。</td>
+      <td><ul><li>dtype需要与self相同。</li><li>需要与weight的数据类型相同。</li><li>gradWeight的shape与weight的shape保持一致。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+  </tbody>
+  </table>
+  
+   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
+
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
+  <col style="width: 272px">
+  <col style="width: 103px">
+  <col style="width: 604px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的gradOutput、self、weight、gradInput、gradWeight是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>gradOutput、self、weight、gradInput、gradWeight的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、self、weight、gradInput、gradWeight的数据类型不同。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、self、weight、gradInput、gradWeight大于8维。</td>
+    </tr>
+    <tr>
+      <td>weight的元素个数不等于self的通道数或者1。</td>
+    </tr>
+    <tr>
+      <td>weight的元素个数为1时，gradWeight的shape与weight不相同。</td>
+    </tr>
+    <tr>
+      <td>gradOutput和self的shape不满足条件(支持broadcast同时broadcastshape等于self, 即单向broadcast)。</td>
+    </tr>
+  </tbody></table>
 
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的gradOutput、self、weight、gradInput、gradWeight是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID)：1. gradOutput、self、weight、gradInput、gradWeight的数据类型不在支持的范围之内。
-                                   2. gradOutput、self、weight、gradInput、gradWeight的数据类型不同。
-                                   3. gradOutput、self、weight、gradInput、gradWeight大于8维。
-                                   4. weight的元素个数不等于self的通道数或者1。
-                                   5. weight的元素个数为1时，gradWeight的shape与weight不相同。
-                                   6. gradOutput和self的shape不满足条件(支持broadcast同时broadcastshape等于self, 即单向broadcast)。
-  ```
 
 ## aclnnPreluBackward
 
 - **参数说明：**
 
-  - workspace(void*，入参)：在Device侧申请的workspace内存地址。
-
-  - workspace_size(uint64_t，入参)：在Device侧申请的workspace大小，由第一段接口aclnnPreluBackwardGetWorkspaceSize获取。
-
-  - executor(aclOpExecutor*，入参)：op执行器，包含了算子计算流程。
-
-  - stream(aclrtStream，入参)：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnPreluBackwardGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -106,7 +236,7 @@ $$
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>
