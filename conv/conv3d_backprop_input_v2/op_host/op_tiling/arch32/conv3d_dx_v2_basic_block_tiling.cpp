@@ -49,7 +49,10 @@ constexpr int32_t W_MERGE_THRESHHOLD = 64; // 256基本块场景，w小于这个
 constexpr uint32_t L2_CACHE_SIZE_THRESHHOLD = 144 * 1024 * 1024; // B2经验值, 越过144M后L2效率开始下降
 } // namespace
 
-namespace optiling {
+namespace Ops {
+namespace NN {
+namespace Conv {
+
 ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 {
     if (Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
@@ -563,4 +566,6 @@ void Conv3DDXV2BasicBlockTiling::SetSingleCoreInfo(BasicBlockTilingParams& tilin
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2BasicBlockTiling, 0);
 
-} // namespace optiling
+} // namespace Conv
+} // namespace NN
+} // namespace Ops

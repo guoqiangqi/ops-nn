@@ -7,13 +7,26 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+ 
+/*!
+ * \file tbe_tiling_api.cpp
+ * \brief
+ */
 #include "tbe_tiling_api.h"
-
-using namespace optiling;
+#include <log/log.h>
 
 namespace optiling {
+
+bool GetTbeTiling(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2,
+    Conv3dBackpropV2TBETilingData& tbeTilingForV2, const optiling::OpTypeV2 opType)
+{
+    OP_LOGD(context, "GetTbeTiling stub function");
+    return true;
+}
+
 bool GetTbeTiling(gert::TilingContext* context, Conv3dBackpropV2TBETilingData& tbeTilingForV2, const optiling::OpTypeV2 opType)
 {
+    OP_LOGD(context, "GetTbeTiling stub function");
     return true;
 }
 

@@ -66,7 +66,7 @@ const int32_t K_START_POSITION_MAX = 65535;
 const std::vector<int32_t> CORE_FACTOR_910B3 = {20, 10, 5, 4, 2};
 const std::vector<int32_t> CORE_FACTOR_910B2 = {24, 12, 8, 6, 4, 3, 2};
 
-const std::map<std::string, optiling::TilingValue> TILING_DATA_MAP_B2{
+const std::map<std::string, Ops::NN::Conv::TilingValue> TILING_DATA_MAP_B2{
     {"4_4_16_64_64_6_16_66_66_3_3_3_1_1_1_0_0_0_0_0_0_1_1_1",
      {22, 1, 1, 22, 1,   1,  1,   4, 1, 198, 256, 16, 256, 16, 6, 1, 2,
       2,  1, 2, 2,  128, 48, 256, 2, 1, 1,   1,   1,  45,  3,  1, 1, 1}},
@@ -84,7 +84,7 @@ const std::map<std::string, optiling::TilingValue> TILING_DATA_MAP_B2{
       2,  1, 2, 2, 256, 48, 128, 1, 1, 1,    1,    1,  4,   2,  1, 1, 1}},
 };
 
-const std::map<std::string, optiling::TilingValue> TILING_DATA_MAP_B3{
+const std::map<std::string, Ops::NN::Conv::TilingValue> TILING_DATA_MAP_B3{
     // key:
     // "N_Do_Co1_Ho_Wo_Di_Ci1_Hi_Wi_Dk_Hk_Wk_strideD_strideH_strideW_
     // _padFront_padBack_padUp_padDown_padLeft_padRight_dilationD_dilationH_dilationW"
@@ -119,30 +119,33 @@ const std::map<std::string, optiling::TilingValue> TILING_DATA_MAP_B3{
       2,  1, 2, 1, 336, 48, 64, 1,  1, 1,     1,   1, 6,  24, 1, 1, 1}},
 };
 
-const std::map<std::string, optiling::TilingValue> FP32_TILING_DATA_MAP_B2{
+const std::map<std::string, Ops::NN::Conv::TilingValue> FP32_TILING_DATA_MAP_B2{
     {"2_4_64_18_18_3_32_17_17_4_4_4_1_1_1_2_2_2_2_2_2_1_1_1",
      {24, 2, 1, 1, 1,   4,  3,  1, 1, 289, 512, 64, 64, 8, 1, 1, 2,
       2,  1, 2, 2, 256, 32, 64, 3, 1, 1,   1,   1,  48, 8, 1, 1, 1}},
 };
 
-const std::map<std::string, optiling::TilingValue> FP32_TILING_DATA_MAP_B3{
+const std::map<std::string, Ops::NN::Conv::TilingValue> FP32_TILING_DATA_MAP_B3{
     {"2_4_64_18_18_3_32_17_17_4_4_4_1_1_1_2_2_2_2_2_2_1_1_1",
      {12, 2, 1, 1, 1,   2,  3,   1, 1, 289, 512, 64, 128, 16, 1, 1, 2,
       2,  1, 2, 2, 256, 32, 128, 3, 1, 1,   1,   1,  48,  8,  1, 1, 1}}};
 
-const std::map<std::string, optiling::TilingValue> FP32_BASIC_BLOCK_MAP_B3{
+const std::map<std::string, Ops::NN::Conv::TilingValue> FP32_BASIC_BLOCK_MAP_B3{
     {"4_6_8_112_112_17_1_229_229_7_7_7_2_2_2_0_0_0_0_0_0_1_1_1",
      {20, 1, 1, 1, 1,    1, 1,  1, 1, 10534, 64, 8, 8,  1,   1, 1, 2,
       2,  1, 2, 2, 1024, 8, 16, 1, 1, 1,     1,  1, 49, 196, 1, 1, 1}},
 };
-const std::map<std::string, optiling::TilingValue> FP32_BASIC_BLOCK_MAP_B2{
+const std::map<std::string, Ops::NN::Conv::TilingValue> FP32_BASIC_BLOCK_MAP_B2{
     {"4_6_8_112_112_17_1_229_229_7_7_7_2_2_2_0_0_0_0_0_0_1_1_1",
      {24, 1, 1, 1, 1,    1, 1,  1, 1, 10534, 64, 8, 8,  1,   1, 1, 2,
       2,  1, 2, 2, 1024, 8, 16, 1, 1, 1,     1,  1, 49, 196, 1, 1, 1}},
 };
 } // namespace
 
-namespace optiling {
+namespace Ops {
+namespace NN {
+namespace Conv {
+
 static inline bool CheckRange(int32_t value, int32_t valueLow, int32_t valueUp)
 {
     if (value < valueLow || value > valueUp) {
@@ -993,4 +996,6 @@ void Conv3DBackpropInputV2Tiling::PrintTilingData()
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
 }
 
-} // namespace optiling
+} // namespace Conv
+} // namespace NN
+} // namespace Ops

@@ -23,10 +23,11 @@
 #include "conv_backprop_input_context_utils.h"
 
 using namespace AscendC;
-using namespace Ops::NN::Conv;
 using namespace optiling;
 
-namespace optiling {
+namespace Ops {
+namespace NN {
+namespace Conv {
 
 struct TilingValue {
     uint64_t coreNum;
@@ -147,6 +148,8 @@ public:
     ~Conv3DTransposeV2Tiling() override = default;
 };
 
-} // namespace optiling
+} // namespace Conv
+} // namespace NN
+} // namespace Ops
 
 #endif // CONV3D_BACKPROP_INPUT_V2_BASE_TILING_H
