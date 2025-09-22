@@ -1656,9 +1656,9 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
                     optiling::OpTypeV2 opTypeTbe) {
     OtherParams otherParams;
     OP_CHECK_IF(!ValidateConvBackpropContext(context),
-                OP_LOGE(context->GetNodeName(), "failed to parse params"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "failed to parse params"), return false);
     OP_CHECK_IF(!Conv3DBackpropInputParseFunc(context, opTypeTbe, runInfoV2, otherParams,  true),
-                OP_LOGE(context->GetNodeName(), "failed to parse context"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "failed to parse context"), return false);
     OP_CHECK_IF(!GetImplMode(runInfoV2, context->GetNodeName(), context, opTypeTbe),
                 OP_LOGE(context, "failed to get impl mode"), return false);
     
