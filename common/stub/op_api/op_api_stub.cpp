@@ -93,6 +93,11 @@ const aclTensor* Cast(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExe
     return self;
 }
 
+const aclTensor* ConcatD(const aclTensorList* /*inputs*/, int64_t /*dim*/, op::DataType /*outDtype*/, aclOpExecutor* /*executor*/)
+{
+    return nullptr;
+}
+
 const aclTensor* MaxPoolGradWithArgmaxV1(
     const aclTensor* /*gradOutput*/, const aclTensor* self, const aclTensor* /*indices*/,
     const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
@@ -183,6 +188,17 @@ const aclTensor* Slice(
     return x;
 }
 
+const aclTensorList *SplitV(const aclTensor /*self*/, const aclIntArray /*splitSize*/, int64_t /*dim*/, aclOpExecutor /*executor*/)
+{
+    return nullptr;
+}
+
+const aclTensor *StatelessRandomUniformV2(
+    const aclTensor /*self*/, uint64_t /*seed*/, uint64_t /*offset*/, int32_t /*alg*/, aclOpExecutor /*executor*/)
+{
+    return nullptr;
+}
+
 const aclTensor* ReFormat(const aclTensor* x, const op::Format& /*format*/, aclOpExecutor* /*executor*/)
 {
     return x;
@@ -246,6 +262,14 @@ const aclTensor* Dot(const aclTensor* self, const aclTensor* /*tensor*/, aclOpEx
 {
     return self;
 }
+
+const aclTensor *DSARandomUniform(
+    const aclIntArray /*outShape*/, uint64_t /*seed*/, uint64_t /*offset*/,
+    const aclScalar /*low*/, const aclScalar /*high*/, aclOpExecutor /*executor*/)
+{
+    return nullptr;
+}
+
 const aclTensor* Fill(
     const aclTensor* /*dims*/, const aclTensor* value, const aclIntArray* /*outShape*/, aclOpExecutor* /*executor*/)
 {
@@ -292,6 +316,12 @@ const aclTensor* Dilation(
 {
     return x;
 }
+
+const aclTensor *Less(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
+{
+    return self;
+}
+
 const aclTensor* Shape_op(const aclTensor* x, aclOpExecutor* /*executor*/)
 {
     return x;
