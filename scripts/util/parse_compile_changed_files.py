@@ -45,7 +45,7 @@ if __name__ == '__main__':
                 op_name = files[0] + '.common'
             ops.add(op_name)
 
-    (op_dependencies, reverse_op_dependencies) = parser.get_dependencies_by_ops(ops)
-    op_dependencies.extend(reverse_op_dependencies)
+    (_, reverse_op_dependencies) = parser.get_dependencies_by_ops(ops) # 获取反向依赖
+    (op_dependencies, _) = parser.get_dependencies_by_ops(reverse_op_dependencies) # 根据反向依赖，获取编译依赖
     compile_ops = ';'.join(list(set(op_dependencies)))
     print('%s:%s' % (';'.join(reverse_op_dependencies), compile_ops))
