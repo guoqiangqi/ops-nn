@@ -175,7 +175,7 @@ bool AdvanceStepTilingHelper::CheckInputOutputShape()
     return true;
 }
 
-bool AdvanceStepTilingHelper::CheckInputOutputDType()
+bool AdvanceStepTilingHelper::CheckInputOutputDType() const
 {
     OP_LOGD(context_, "Enter CheckInputOutputDType");
     // need no more null check for InputDesc
@@ -260,7 +260,7 @@ ge::graphStatus AdvanceStepTilingHelper::DoTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilingData)
+ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilingData) const
 {
     OP_LOGD(context_, "Enter PostTiling");
     // set tiling data

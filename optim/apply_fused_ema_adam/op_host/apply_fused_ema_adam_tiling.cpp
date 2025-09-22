@@ -66,7 +66,7 @@ static void PrintInfo(const gert::TilingContext* context)
     OP_LOGD(nodeName, ">>>>>>>>>>>>> Print tiling data end <<<<<<<<<<<<<");
 }
 
-static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
+static ge::graphStatus GetTilingAttr(const gert::TilingContext* context)
 {
     auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);

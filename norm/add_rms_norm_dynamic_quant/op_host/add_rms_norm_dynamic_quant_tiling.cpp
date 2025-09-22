@@ -328,7 +328,7 @@ bool AddRmsNormDynamicQuantTilingHelper::CheckUbSingleRowTiling()
 {
     // 2 tmp buffer, 2 rows copy in and 1 rows copy out
     int64_t ubRequired = ((2 + 1 + 1) * this->dtSize_ + 2 * sizeof(float)) * this->numLastDimAligned_;
-    ubRequired = ubRequired + 2 * ROW_FACTOR * sizeof(float);
+    ubRequired = ubRequired + 2L * ROW_FACTOR * sizeof(float);
     bool ret = (((int64_t)this->ubSize_) >= ubRequired);
     OP_LOGI(this->context_->GetNodeName(), "CheckUbSingleRowTiling, ret:%d, ubRequired: %ld", ret, ubRequired);
     if (ret) {

@@ -13,7 +13,6 @@
  * \brief RmsNormGrad cpp file
  */
 
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {

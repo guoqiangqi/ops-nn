@@ -47,7 +47,7 @@ static const std::initializer_list<op::DataType> COUNTER_DTYPE_SUPPORT_LIST = {
 
 static bool CheckNotNull(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
+    [[maybe_unused]]const aclTensor*  weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
     aclTensor* gradInput)
 {
     OP_CHECK_NULL(gradOut, return false);
@@ -64,7 +64,7 @@ static bool CheckNotNull(
 static bool CheckDtypeValid(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
     const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
-    aclTensor* gradInput)
+    const aclTensor* gradInput)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
@@ -95,7 +95,7 @@ static bool Check910BDtypeValid(
 }
 
 static bool Check910BOtherDtypeValid(
-    const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter, aclTensor* gradInput)
+    const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter, const aclTensor* gradInput)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(sumDy, DTYPE_SUPPORT_BF16_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(sumDyXmu, DTYPE_SUPPORT_BF16_LIST, return false);
@@ -104,7 +104,7 @@ static bool Check910BOtherDtypeValid(
     return true;
 }
 
-static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, aclTensor* gradInput)
+static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const aclTensor* gradInput)
 {
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(gradOut->GetStorageFormat())) {
@@ -125,7 +125,7 @@ static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, aclTen
 static bool CheckShape(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
     const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
-    aclTensor* gradInput)
+    const aclTensor* gradInput)
 {
     OP_CHECK_MIN_DIM(input, BN_MIN_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(input, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -166,7 +166,7 @@ static const aclTensor* Broadcast(const aclTensor* input, const aclTensor* value
 }
 
 static const aclTensor* Reshape(
-    const aclTensor* input, const aclTensor* value, size_t dimC, size_t dimNum, aclOpExecutor* executor)
+    const aclTensor* input, const aclTensor* value, size_t /* dimC */, size_t dimNum, aclOpExecutor* executor)
 {
     // 将参数当做C维，默认C维在第二维，在前面补一个N维度
     const int64_t appendDim[] = {0};

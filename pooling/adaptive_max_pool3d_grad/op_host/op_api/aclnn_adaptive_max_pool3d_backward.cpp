@@ -233,7 +233,7 @@ static inline const aclTensor* View5Das4D(const aclTensor* input, const op::Form
 }
 
 static const aclTensor* selectLevelZeroOperation(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput,
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* /* gradInput */,
     aclOpExecutor* executor)
 {
     const auto& selfShape = self->GetViewShape();

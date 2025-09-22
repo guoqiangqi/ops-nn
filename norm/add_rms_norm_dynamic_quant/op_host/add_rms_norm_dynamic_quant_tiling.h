@@ -22,7 +22,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "error_util.h"
-using namespace Ops::NN::Optiling;
+
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddRmsNormDynamicQuantTilingData)
@@ -174,9 +174,9 @@ struct AddRmsNormDynamicQuantRegbaseTilingParams {
     bool needRun{true};
 };
 
-class AddRmsNormDynamicQuantRegbaseTiling : public TilingBaseClass {
+class AddRmsNormDynamicQuantRegbaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddRmsNormDynamicQuantRegbaseTiling(gert::TilingContext* context_) : TilingBaseClass(context_)
+    explicit AddRmsNormDynamicQuantRegbaseTiling(gert::TilingContext* context_) : Ops::NN::Optiling::TilingBaseClass(context_)
     {}
     ~AddRmsNormDynamicQuantRegbaseTiling() override
     {}

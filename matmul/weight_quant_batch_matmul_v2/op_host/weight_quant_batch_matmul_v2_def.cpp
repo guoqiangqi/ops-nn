@@ -18,8 +18,6 @@
  * \file weight_quant_batch_matmul_v2_def.cpp
  * \brief
  */
-#include <cstdint>
-
 #include "register/op_def_registry.h"
 
 namespace ops {

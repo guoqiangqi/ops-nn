@@ -52,7 +52,7 @@ static inline bool CheckNotNull(
     return true;
 }
 
-static inline bool CheckDtypeValid(const aclTensor* self, aclTensor* out)
+static inline bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     // 检查self的数据类型是否在renorm算子的输入支持列表内
     const std::initializer_list<op::DataType> currentDtypeSupportList =
@@ -218,7 +218,7 @@ aclnnStatus aclnnInplaceRenormGetWorkspaceSize(
 {
     aclTensor* out = selfRef;
     return aclnnRenormGetWorkspaceSize(
-        const_cast<const aclTensor*>(selfRef), p, dim, maxNorm, out, workspaceSize, executor);
+        selfRef, p, dim, maxNorm, out, workspaceSize, executor);
 }
 
 aclnnStatus aclnnInplaceRenorm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)

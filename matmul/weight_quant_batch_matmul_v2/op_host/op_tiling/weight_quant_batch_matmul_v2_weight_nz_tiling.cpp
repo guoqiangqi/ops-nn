@@ -659,7 +659,7 @@ ge::graphStatus WeightQuantBatchMatmulV2WeightNz::GetShapeAttrsInfo()
     OPS_LOG_I(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     auto compileInfoPtr = compileInfoPtr_ ?
                               compileInfoPtr_.get() :
-                              reinterpret_cast<const WeightQuantBatchMatmulV2CompileInfo*>(context_->GetCompileInfo());
+                              context_->GetCompileInfo<WeightQuantBatchMatmulV2CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
     // OP_LOG_FULL
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
@@ -837,10 +837,6 @@ void WeightQuantBatchMatmulV2WeightNz::InitCompileInfo()
     compileInfoPtr_->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfoPtr_->socVersion = ascendcPlatform.GetSocVersion();
 
-    // gert::GemmCompileInfo gmmcompileInfo;
-    // gmmcompileInfo.ParseRuntimePlatformInfo(context_->GetNodeName(), *platformInfoPtr);
-    // gmmcompileInfo.core_num = compileInfoPtr_->aicNum;
-    // optiling::PlatformInfo::GetInstance().SetInstance(gmmcompileInfo);
     TilingPrepareForOpCache(context_);
     OP_LOGD(context_->GetNodeName(), "MatmulAllReduce Init Quant Tiling Compile Info Success");
 }

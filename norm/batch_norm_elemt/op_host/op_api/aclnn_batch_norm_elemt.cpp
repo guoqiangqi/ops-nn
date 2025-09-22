@@ -84,7 +84,7 @@ static bool CheckFormat(const aclTensor* input, const aclTensor* out)
 }
 
 static bool CheckShape(
-    const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* mean, aclTensor* invstd,
+    const aclTensor* input, const aclTensor* weight, const aclTensor* bias, const aclTensor* mean, aclTensor* invstd,
     const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(input, MAX_SUPPORT_DIMS_NUMS, return false);

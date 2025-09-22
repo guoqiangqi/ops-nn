@@ -29,7 +29,7 @@
 
  }
 namespace optiling {
-ge::graphStatus OpSelectFormat(const ge::Operator& op, ge::AscendString& result) {
+ge::graphStatus OpSelectFormat([[maybe_unused]]const ge::Operator& op , ge::AscendString& result) {
   std::string resJsonStr =
       "{\"input0\":{\"name\":\"x\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", \"unknownshape_format\":\"ND,ND\"},"
       "\"input1\":{\"name\":\"w\", \"dtype\":\"float32,float16\", \"format\":\"ND,ND\", \"unknownshape_format\":\"ND,ND\"},"

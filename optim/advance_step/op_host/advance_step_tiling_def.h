@@ -51,7 +51,7 @@ public:
 
     ~AdvanceStepTilingHelper() = default;
     ge::graphStatus DoTiling();
-    ge::graphStatus PostTiling(AdvanceStepTilingData* tiling);
+    ge::graphStatus PostTiling(AdvanceStepTilingData* tilingData) const;
 
 private:
     bool GetBaseInfo();
@@ -59,7 +59,7 @@ private:
     bool GetInputsOutputs();
     bool CheckOptionalInputs();
     bool CheckInputOutputShape();
-    bool CheckInputOutputDType();
+    bool CheckInputOutputDType() const;
     bool Tiling4Seqs();
     ge::graphStatus Tiling4AdvanceStepLegacy();
 

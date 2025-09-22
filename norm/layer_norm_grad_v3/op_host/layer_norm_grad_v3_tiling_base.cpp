@@ -171,7 +171,7 @@ ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
 
 ge::graphStatus LayerNormGradV3TilingBase::GetPlatformInfo()
 {
-    auto compileInfo = reinterpret_cast<const LayerNormGradV3CompileInfo*>(context_->GetCompileInfo());
+    auto compileInfo = context_->GetCompileInfo<LayerNormGradV3CompileInfo>();
     commonParams.coreNum = compileInfo->coreNum;
     commonParams.ubSizePlatForm = compileInfo->ubSizePlatForm;
     commonParams.isRegBase = compileInfo->isRegBase;

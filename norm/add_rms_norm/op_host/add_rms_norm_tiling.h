@@ -17,7 +17,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "tiling_base/tiling_templates_registry.h"
-using namespace Ops::NN::Optiling;
+
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddRMSNormTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, num_row);

@@ -30,7 +30,7 @@ static constexpr uint32_t SLICE_SIZE = 8192;          // 用于切分过长的�
 static constexpr uint32_t SLICE_SIZE_WITH_BIAS = 8192; // 用于切分过长的行
 static constexpr uint32_t FP16_PER_BLOCK = 16;
 static constexpr size_t WORKAPCE_RESERVE = 16 * 1024 * 1024;
-
+static constexpr uint32_t BIT_OFFSET_SIX = 6;
 // enum defination
 enum class PrePostType : uint32_t
 {
@@ -62,7 +62,7 @@ uint32_t CalcNormTilingKey(NormCommonTilingData1* tilingDataPtr, ge::DataType dt
     tilingKey = (tilingKey << 1) + static_cast<uint32_t>(tilingDataPtr->get_highPrecisionMode() ? 1 : 0);
     bool useSlice = tilingDataPtr->get_numCol() > tilingDataPtr->get_sliceSize();
     tilingKey = (tilingKey << 1) + static_cast<uint32_t>(useSlice ? 1 : 0);
-    tilingKey = (tilingKey << 6) + static_cast<uint32_t>(dtype);
+    tilingKey = (tilingKey << BIT_OFFSET_SIX) + static_cast<uint32_t>(dtype);
     return tilingKey;
 };
 
@@ -86,7 +86,7 @@ static ge::graphStatus PrepareForRmsNormCommonTiling(gert::TilingParseContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetQuantAttrs(gert::TilingContext* context, NormCommonTilingData1* tilingDataPtr)
+static ge::graphStatus GetQuantAttrs([[maybe_unused]]gert::TilingContext* context, NormCommonTilingData1* tilingDataPtr)
 {
     const char* quantMinFlagPtr = std::getenv("ASDOPS_QUANT_MIN_NEG_127");
     if (quantMinFlagPtr != nullptr && strcmp(quantMinFlagPtr, "1") == 0) {
@@ -152,7 +152,7 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
     NormCommonTilingData1 tilingData;
 
     // prepare common data
-    auto compileInfo = reinterpret_cast<const NormCommonCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const NormCommonCompileInfo*>(context->GetCompileInfo());
     uint32_t coreNumAiv = compileInfo->coreNumAiv;
     // get op name
     std::string opName = context->GetNodeName();

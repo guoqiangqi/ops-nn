@@ -60,8 +60,8 @@ static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, con
 
     return true;
 }
-
-static bool CheckInputDims(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
+namespace{
+static bool CheckInputDims(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* /* out */)
 {
     auto selfDimNum = self->GetViewShape().GetDimNum();
     auto gradOutputDimNum = gradOutput->GetViewShape().GetDimNum();
@@ -89,6 +89,8 @@ static bool CheckInputDims(const aclTensor* gradOutput, const aclTensor* self, c
     }
     return true;
 }
+}
+
 
 static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
 {
@@ -107,14 +109,17 @@ static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
         return false;
     }
     // 2 is dim offset
-    for (size_t i = 0; i < outDimNum - 2U; i++) {
-        if (outShape[i] != selfShape[i]) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Out_shape[%zu]: %ld should equal to input_shape[%zu]: %ld", i, outShape[i], i,
-                selfShape[i]);
-            return false;
+    if (outDimNum > 2U) {
+        for (size_t i = 0; i < outDimNum - 2U; i++) {
+            if (outShape[i] != selfShape[i]) {
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "Out_shape[%zu]: %ld should equal to input_shape[%zu]: %ld", i, outShape[i], i,
+                    selfShape[i]);
+                return false;
+            }
         }
     }
+    
     return true;
 }
 

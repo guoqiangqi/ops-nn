@@ -96,7 +96,8 @@ static bool CheckInputNotNull(InputParamT* inputParamTensorList, size_t inputLis
 }
 
 // 出参nullptr检查，注意出参受mask控制，如果对应mask为false，则不输出出参，出参可以为空
-static bool CheckOutputNotNull(OutputParamT* outputParamTensorList, size_t outputListSize, bool* outputMask)
+namespace{
+static bool CheckOutputNotNull(OutputParamT* outputParamTensorList, size_t outputListSize, const bool* outputMask)
 {
     for (size_t i = 0; i < outputListSize; i++) {
         size_t maskIdx = GetMaskIdx(i);
@@ -111,6 +112,8 @@ static bool CheckOutputNotNull(OutputParamT* outputParamTensorList, size_t outpu
 
     return true;
 }
+}
+
 
 static inline bool CheckDtypeInSupportList(const aclTensor* checkParam, const char* paramName, bool mask)
 {
@@ -126,7 +129,7 @@ static inline bool CheckDtypeInSupportList(const aclTensor* checkParam, const ch
 }
 static bool CheckDtypeValid(
     InputParamT* inputParamTensorList, size_t inputListSize, OutputParamT* outputParamTensorList, size_t outputListSize,
-    bool* outputMask)
+    const bool* outputMask)
 {
     // 检查数据类型是否在支持列表内，out类型需要根据对应mask值来确定是否需要判断
     bool dtypeInList = true;
@@ -165,7 +168,7 @@ static inline bool CheckFormatEqual(
 
 static bool CheckFormat(
     InputParamT* inputParamTensorList, size_t inputListSize, OutputParamT* outputParamTensorList, size_t outputListSize,
-    bool* outputMask)
+    const bool* outputMask)
 {
     // 输入的格式需要一致
     if ((inputParamTensorList[0].param)->GetStorageFormat() != (inputParamTensorList[1].param)->GetStorageFormat()) {
@@ -209,7 +212,7 @@ static bool CheckFormat(
 
 static bool CheckShape(
     const aclTensor* gradOut, const aclTensor* input, OutputParamT* outputParamTensorList, size_t outputListSize,
-    bool* outputMask)
+    const bool* outputMask)
 {
     // 所有输入的维度都不能低于2且不能超过8
     OP_CHECK_MIN_DIM(gradOut, BN_MIN_SUPPORT_DIMS_NUMS, return false);
@@ -242,8 +245,8 @@ static bool CheckShape(
 
 static aclnnStatus CheckParams(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd, const bool inputG,
-    const bool weightG, const bool biasG, aclTensor* sumDy, aclTensor* sumDyXmu, aclTensor* gradWeight,
-    aclTensor* gradBias)
+    const bool weightG, const bool biasG, const aclTensor* sumDy, aclTensor* sumDyXmu, aclTensor* gradWeight,
+    const aclTensor* gradBias)
 {
     // 0. 参数组装
     InputParamT inputParamTensorList[DEFAULT_INPUT_TENSOR_PARAM_CNT] = {

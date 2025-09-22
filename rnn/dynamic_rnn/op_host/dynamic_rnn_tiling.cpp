@@ -336,7 +336,7 @@ ge::graphStatus TilingForDynamicRNN(gert::TilingContext* context) {
                   OP_LOGE(context->GetNodeName(), "xStorageShape error."),
                   return ge::GRAPH_FAILED);
 
-  auto compileInfo = reinterpret_cast<const DynamicRnnCompileInfo*>(context->GetCompileInfo());
+  auto compileInfo = context->GetCompileInfo<DynamicRnnCompileInfo>();
   OP_CHECK_IF(compileInfo == nullptr,
                   OP_LOGE(context->GetNodeName(), "compileInfo is null."),
                   return ge::GRAPH_FAILED);

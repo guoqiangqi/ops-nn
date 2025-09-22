@@ -58,7 +58,7 @@ uint64_t AdaptiveMaxPool3dTilingBase::GetTilingKey() const
 
 ge::graphStatus AdaptiveMaxPool3dTilingBase::GetPlatformInfo()
 {
-    auto compileInfo = reinterpret_cast<const AdaptiveMaxPool3dCompileInfo*>(context_->GetCompileInfo());
+    auto compileInfo = context_->GetCompileInfo<AdaptiveMaxPool3dCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     input_.coreNum = compileInfo->coreNum;
     input_.ubSizePlatForm = compileInfo->ubSizePlatForm;

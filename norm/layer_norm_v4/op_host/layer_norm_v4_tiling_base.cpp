@@ -52,7 +52,7 @@ bool isFloatDtype(ge::DataType dtype)
 
 ge::graphStatus GetV3PlatformInfo(gert::TilingContext* context, ParamsLayerNomrV4& commonParams)
 {
-    auto v3CompileInfo = reinterpret_cast<const LayerNormV3OpInfo*>(context->GetCompileInfo());
+    auto v3CompileInfo = context->GetCompileInfo<LayerNormV3OpInfo>();
     OP_CHECK_IF(
         v3CompileInfo == nullptr, OP_LOGE(context->GetNodeName(), "layer_norm_v3 compile info is null"),
         return ge::GRAPH_FAILED);
@@ -261,8 +261,7 @@ ge::graphStatus LayerNormV4TilingBase::GetPlatformInfo()
     if (commonParams.isV3) {
         return GetV3PlatformInfo(context_, commonParams);
     }
-    const LayerNormV4CompileInfo* compileInfo =
-        reinterpret_cast<const LayerNormV4CompileInfo*>(context_->GetCompileInfo());
+    const LayerNormV4CompileInfo* compileInfo = context_->GetCompileInfo<LayerNormV4CompileInfo>();
     return GetCommonPlatformInfo(context_, compileInfo, commonParams);
 }
 

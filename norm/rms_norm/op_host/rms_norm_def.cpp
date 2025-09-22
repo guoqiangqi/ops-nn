@@ -12,7 +12,6 @@
  * \file rms_norm_def.cpp
  * \brief RmsNorm define cpp file
  */
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {

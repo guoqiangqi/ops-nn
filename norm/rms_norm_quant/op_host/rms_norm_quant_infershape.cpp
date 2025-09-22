@@ -37,7 +37,7 @@ private:
     const char* msg_;
 };
 
-size_t GetInputDimNum(size_t inputIdx, gert::InferShapeContext* context)
+size_t GetInputDimNum(size_t inputIdx, const gert::InferShapeContext* context)
 {
     const auto* shape = context->GetInputShape(inputIdx);
     if (shape == nullptr) {
@@ -46,7 +46,7 @@ size_t GetInputDimNum(size_t inputIdx, gert::InferShapeContext* context)
     return shape->GetDimNum();
 }
 
-size_t GetInputDim(size_t inputIdx, size_t dimIdx, gert::InferShapeContext* context)
+size_t GetInputDim(size_t inputIdx, size_t dimIdx, const gert::InferShapeContext* context)
 {
     const auto* shape = context->GetInputShape(inputIdx);
     if (shape == nullptr) {

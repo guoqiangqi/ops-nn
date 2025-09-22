@@ -25,8 +25,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 
-using namespace Ops::NN::Optiling;
-
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddRMSNormCastTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, num_row);

@@ -15,7 +15,7 @@
 
 namespace l0op {
 const std::array<aclTensor*, 2> LayerNormBetaGammaBackpropV2(
-    const aclTensor* gradOut, const aclTensor* GammaRes, const aclIntArray* GammaShape, aclOpExecutor* executor);
+    const aclTensor* gradOut, const aclTensor* gammaRes, const aclIntArray* gammaShape, aclOpExecutor* executor);
 }
 
 #endif // OP_API_INC_LEVEL0_LAYER_NORM_BETA_GAMMA_BACKPROP_V2_H_

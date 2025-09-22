@@ -343,7 +343,7 @@ ge::graphStatus Tiling4ApplyAdamWV2(gert::TilingContext* context)
 {
     OP_LOGD(context, "Tiling4ApplyAdamWV2 running begin");
     ApplyAdamWV2TilingParam tilingParam;
-    auto compileInfo = reinterpret_cast<const ApplyAdamWV2CompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<ApplyAdamWV2CompileInfo>();
     tilingParam.totalCoreNum = compileInfo->totalCoreNum;
     tilingParam.ubSize = compileInfo->ubSize;
 

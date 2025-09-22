@@ -300,7 +300,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CalcTilingDataDgamma()
         tilingKey_ += DG_SPLIT_KEY;
         // 反算一次UB能放下多少数据rows
         // 一行数据的buffer为(dy + x + dgamma + dgamma1) *64 + (binaryAddCache + rstd)
-        maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * 4 + 2) * FLOATBYTESIZE);
+        maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * 4 + TWO) * FLOATBYTESIZE);
         rowsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
         OP_CHECK_IF(
             maxRowsNumDG_ <= 0, OP_LOGE(context_->GetNodeName(), "The maxRowsNumDG_ size is neg: %ld.", maxRowsNumDG_),

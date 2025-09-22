@@ -139,7 +139,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     // deal with small N case:
     if (1 == rowsPerCore_ && isDynamicQuant_) {
         // every core need 128 Bytes
-        usrSize += usedCoreNum_ * 128 * 2;
+        usrSize += static_cast<size_t>(usedCoreNum_* 128U * 2U);
     }
 
     context_->SetTilingKey(tilingKey);

@@ -101,7 +101,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
     OP_LOGD(context, "AdaptiveAvgPool3dGrad tiling starts running");
     auto nodeName = context->GetNodeName();
 
-    auto compileInfo = reinterpret_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     uint32_t totalUBSize = static_cast<uint32_t>(compileInfo->ubSizePlatForm);
     uint32_t ubSize = totalUBSize - static_cast<uint32_t>(RESERVED_UB) - static_cast<uint32_t>(INDEX_USE_UB);

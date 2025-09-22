@@ -24,7 +24,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 
-using namespace Ops::NN::Optiling;
 
 namespace optiling {
 static constexpr int X1_IDX = 0;

@@ -12,7 +12,6 @@
  * \file trans_quant_param_v2.cpp
  * \brief
  */
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {

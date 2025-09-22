@@ -115,7 +115,7 @@ static bool CheckInputDtypeValid(
 }
 
 static bool CheckXDtypeValid910BC(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* betaOptional, aclTensor* xOut)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* betaOptional, const aclTensor* xOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gamma, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
@@ -168,7 +168,7 @@ static bool CheckOptionalParamDtypeValid(
     return true;
 }
 
-static bool CheckOutputDtypeValid(aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
+static bool CheckOutputDtypeValid(const aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_MATCH(y2Out, op::DataType::DT_INT8, return false); // Mandatory output
@@ -176,7 +176,7 @@ static bool CheckOutputDtypeValid(aclTensor* y1Out, aclTensor* y2Out, aclTensor*
     return true;
 }
 
-static bool CheckOutputDtypeValid910BC(aclTensor* y1Out, aclTensor* y2Out)
+static bool CheckOutputDtypeValid910BC(const aclTensor* y1Out, aclTensor* y2Out)
 {
     OP_CHECK_DTYPE_NOT_MATCH(y2Out, op::DataType::DT_INT8, return false); // Mandatory output
     OP_CHECK_DTYPE_NOT_MATCH(y1Out, op::DataType::DT_INT8, return false);
@@ -247,7 +247,7 @@ static bool CheckOutputShapeDim(aclTensor* y1Out, aclTensor* y2Out, aclTensor* x
 }
 
 static bool CheckShapeSameWithX(
-    const aclTensor* x1, const aclTensor* x2, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
 {
     OP_CHECK_SHAPE_NOT_EQUAL(x1, x2, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(x1, y1Out, return false);

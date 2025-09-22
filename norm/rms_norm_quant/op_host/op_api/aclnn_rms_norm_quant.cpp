@@ -24,7 +24,6 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/cast.h"
-#include "op_api/op_api_def.h"
 #include "aclnn_rms_norm_quant.h"
 
 using namespace op;
@@ -80,7 +79,7 @@ static const std::initializer_list<DataType>& GetInDtypeSupportList()
     }
 }
 
-static bool CheckDtypeValid(RmsNormQuantInputTensor& inputTensor, aclTensor* y)
+static bool CheckDtypeValid(RmsNormQuantInputTensor& inputTensor, const aclTensor* y)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x, GetInDtypeSupportList(), return false);
     OP_CHECK_DTYPE_NOT_SAME(inputTensor.gamma, inputTensor.x, return false);

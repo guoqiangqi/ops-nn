@@ -35,6 +35,7 @@ constexpr uint32_t ALIGEN_EIGHT = 8;
 
 constexpr uint32_t ZERO = 0;
 constexpr uint32_t ONE = 1;
+constexpr uint32_t TWO = 2;
 constexpr uint32_t GROUP_LIST_TYPE_INDEX = 2;
 constexpr uint32_t DST_TYPE_INDEX = 3;
 constexpr uint32_t COMPARE_INT = 255;
@@ -77,7 +78,7 @@ inline auto Min(T num, T div) -> decltype(num)
 }
 
 
-ge::graphStatus CheckInputDtype(gert::TilingContext *context)
+inline ge::graphStatus CheckInputDtype(const gert::TilingContext *context)
 {
     auto xDtype = context->GetInputDesc(INPUT_X_INDEX)->GetDataType();
     if (xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16 && xDtype != ge::DT_FLOAT) {
@@ -115,7 +116,7 @@ ge::graphStatus CheckInputDtype(gert::TilingContext *context)
 }
 
 
-ge::graphStatus CheckOutputDtype(gert::TilingContext *context)
+inline ge::graphStatus CheckOutputDtype(const gert::TilingContext *context)
 {
     auto yDtype = context->GetOutputDesc(OUTPUT_Y_INDEX)->GetDataType();
     if (yDtype != ge::DataType::DT_INT8 && yDtype != ge::DataType::DT_INT4) {
@@ -133,7 +134,7 @@ ge::graphStatus CheckOutputDtype(gert::TilingContext *context)
 }
 
 
-ge::graphStatus CheckAttrs(const gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
+inline ge::graphStatus CheckAttrs(const gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
 {
     const gert::RuntimeAttrs *attrs = context->GetAttrs();
     if (attrs != nullptr) {
@@ -170,7 +171,7 @@ ge::graphStatus CheckAttrs(const gert::TilingContext *context, SwiGluQuantCompil
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckMoeInputShpae(const gert::StorageShape *shape, uint32_t groupLen){
+inline ge::graphStatus CheckMoeInputShpae(const gert::StorageShape *shape, uint32_t groupLen){
     if (groupLen > ONE) {
         uint32_t shapeDimFirst = shape->GetStorageShape().GetDim(0);
         if (groupLen != shapeDimFirst) {
@@ -180,12 +181,12 @@ ge::graphStatus CheckMoeInputShpae(const gert::StorageShape *shape, uint32_t gro
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckOpInputShape(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
+inline ge::graphStatus CheckOpInputShape(const gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
 {
     auto xShape = context->GetInputShape(INPUT_X_INDEX);
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
-    if (xDimNum == ONE) {
-        OP_LOGE(context->GetNodeName(), "x shape dimension is less than 2.");
+    if (xDimNum < TWO) {
+        OP_LOGE(context->GetNodeName(), "Input x shape dimension is less than 2.");
         return ge::GRAPH_FAILED;
     }
     int64_t xDimLast = xShape->GetStorageShape().GetDim(xDimNum - 1);
@@ -231,7 +232,7 @@ ge::graphStatus CheckOpInputShape(gert::TilingContext *context, SwiGluQuantCompi
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckOpDim(const gert::StorageShape *shape1, const gert::StorageShape *shape2, uint32_t shape1Dim,
+inline ge::graphStatus CheckOpDim(const gert::StorageShape *shape1, const gert::StorageShape *shape2, uint32_t shape1Dim,
     uint32_t shape2Dim)
 {
     if (shape1Dim != shape2Dim) {
@@ -246,7 +247,7 @@ ge::graphStatus CheckOpDim(const gert::StorageShape *shape1, const gert::Storage
 }
 
 
-ge::graphStatus CheckOpOutputShape(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
+inline ge::graphStatus CheckOpOutputShape(const gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
 {
     auto xShape = context->GetInputShape(INPUT_X_INDEX);
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
@@ -272,7 +273,7 @@ ge::graphStatus CheckOpOutputShape(gert::TilingContext *context, SwiGluQuantComp
 }
 
 
-ge::graphStatus CheckOpShape(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
+inline ge::graphStatus CheckOpShape(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
 {
     if (CheckOpInputShape(context, compileInfo) != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "input shape check failed.");
@@ -286,7 +287,7 @@ ge::graphStatus CheckOpShape(gert::TilingContext *context, SwiGluQuantCompileInf
 }
 
 
-ge::graphStatus CheckOpParams(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
+inline ge::graphStatus CheckOpParams(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
 {
     if (CheckInputDtype(context) != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "x or smooth_scales dtype is invalid.");
@@ -307,7 +308,7 @@ ge::graphStatus CheckOpParams(gert::TilingContext *context, SwiGluQuantCompileIn
     return ge::GRAPH_SUCCESS;
 }
 
-inline bool SetTotalShape(gert::Shape &inShape, gert::TilingContext *context, SwiGluQuantTilingData &tilingData)
+inline bool SetTotalShape(gert::Shape &inShape, const gert::TilingContext *context, SwiGluQuantTilingData &tilingData)
 {
     int32_t shapeBefore = 1;
     int32_t shapeAfter = 1;
@@ -339,7 +340,7 @@ inline bool SetTotalShape(gert::Shape &inShape, gert::TilingContext *context, Sw
     return true;
 }
 
-inline bool CalculateMaxUbSizePerRow(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo,
+inline bool CalculateMaxUbSizePerRow(const gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo,
     SwiGluQuantTilingParam &tilingParam, SwiGluQuantTilingData &tilingData)
 {
     // Align ColLen
@@ -367,7 +368,7 @@ inline bool CalculateMaxUbSizePerRow(gert::TilingContext *context, SwiGluQuantCo
     return true;
 }
 
-QuantMode GetQuantMode(const SwiGluQuantCompileInfo &compileInfo)
+inline QuantMode GetQuantMode(const SwiGluQuantCompileInfo &compileInfo)
 {
     if (compileInfo.curQuantMode == QUANT_MODE_DYNAMIC) {
         return QuantMode::DYNAMIC;
@@ -376,7 +377,7 @@ QuantMode GetQuantMode(const SwiGluQuantCompileInfo &compileInfo)
     } 
 }
 
-uint32_t CalculateTilingKey(ge::DataType xDtype, const SwiGluQuantCompileInfo &compileInfo)
+inline uint32_t CalculateTilingKey(ge::DataType xDtype, const SwiGluQuantCompileInfo &compileInfo)
 {
     uint32_t tilingKey = 0;
     std::unordered_map<ge::DataType, uint32_t> dTypeTilingKeyMap{
@@ -396,7 +397,7 @@ uint32_t CalculateTilingKey(ge::DataType xDtype, const SwiGluQuantCompileInfo &c
 }
 
 // 计算每核处理的总行数和实际使用的核数
-void CalTilingData(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo,
+inline void CalTilingData(gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo,
     SwiGluQuantTilingParam &tilingParam, SwiGluQuantTilingData &tilingData)
 {
     uint32_t rowLen = tilingData.get_rowLen();
@@ -407,7 +408,7 @@ void CalTilingData(gert::TilingContext *context, SwiGluQuantCompileInfo &compile
     CalculateMaxUbSizePerRow(context, compileInfo, tilingParam, tilingData);
 }
 
-void SetTilingData(SwiGluQuantCompileInfo &compileInfo, SwiGluQuantTilingParam &tilingParam,
+inline void SetTilingData(SwiGluQuantCompileInfo &compileInfo, SwiGluQuantTilingParam &tilingParam,
     SwiGluQuantTilingData &tilingData)
 {
     tilingData.set_headCoreNum(tilingParam.headCoreNum);

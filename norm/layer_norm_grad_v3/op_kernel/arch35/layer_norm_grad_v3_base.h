@@ -60,7 +60,6 @@ constexpr static int64_t CONST_SEVEN = 7;
 constexpr static int64_t CONST_EIGHT = 8;
 constexpr static int64_t CONST_SIXTY_THREE = 63;
 constexpr static uint32_t VL_FP32 = static_cast<int64_t>(GetVRegSize()) / sizeof(float);
-
 class LayerNormGradV3Base {
 public:
     __aicore__ inline LayerNormGradV3Base() : pipe_(nullptr){};
