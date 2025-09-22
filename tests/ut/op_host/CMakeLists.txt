@@ -47,8 +47,8 @@ if(UT_TEST_ALL OR OP_HOST_UT)
     target_link_libraries(${OP_HOST_UT_EXE} PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--whole-archive
-        ${OP_TILING_MODULE_NAME}_static_lib
-        ${OP_INFERSHAPE_MODULE_NAME}_static_lib
+        $<$<TARGET_EXISTS:${OP_TILING_MODULE_NAME}_static_lib>:${OP_TILING_MODULE_NAME}_static_lib>
+        $<$<TARGET_EXISTS:${OP_INFERSHAPE_MODULE_NAME}_static_lib>:${OP_INFERSHAPE_MODULE_NAME}_static_lib>
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
         metadef

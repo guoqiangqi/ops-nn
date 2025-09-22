@@ -262,11 +262,6 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         DST_DIR ${ASCEND_KERNEL_SRC_DST}
     )
 
-    ## find kernel file
-    file(GLOB KernelFile
-        "${ASCEND_KERNEL_SRC_DST}/${opName}/${opName}.cpp"
-    )
-
     ## standardize opType
     set(opType "")
     string(REPLACE "_" ";" opTypeTemp "${opName}")
@@ -357,12 +352,16 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 DEPENDS ${tilingFile}
                 )
 
+        set(kernelFile ${ASCEND_KERNEL_SRC_DST}/${opName}/${opName}.cpp)
+        set_source_files_properties(${kernelFile} PROPERTIES GENERATED TRUE)
+
         ## add object: ${opName}_${socVersion}_cases_obj
         file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/test_${opName}*.cpp)
-        add_library(${opName}_${socVersion}_cases_obj OBJECT
-                ${KernelFile}
-                ${OPKERNEL_CASES_SRC}
-                )
+        add_library(${opName}_${socVersion}_cases_obj OBJECT)
+        target_sources(${opName}_${socVersion}_cases_obj PRIVATE
+            ${kernelFile}
+            ${OPKERNEL_CASES_SRC}
+        )
         add_dependencies(${opName}_${socVersion}_cases_obj ${gen_tiling_head_tag} ascendc_kernel_ut_src_copy_${opName})
         target_compile_options(${opName}_${socVersion}_cases_obj PRIVATE
                 -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}"
