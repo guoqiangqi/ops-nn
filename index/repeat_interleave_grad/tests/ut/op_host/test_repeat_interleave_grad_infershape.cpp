@@ -17,7 +17,6 @@
 #include <gtest/gtest.h>
 #include "op_proto_test_util.h"
 #include "selection_ops.h"
-#include "graph/utils/op_desc_utils.h"
 #include "common/utils/ut_op_common.h"
 
 class RepeatInterleaveGrad : public testing::Test

@@ -17,10 +17,8 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "register/op_impl_registry_base.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "register/op_impl_registry_base.h"
 #include "../../../op_host/op_tiling/matmul_v3_compile_info.h"
 
 using namespace std;
@@ -189,10 +187,10 @@ static void TestOneParamCase(const TilingTestParam &param) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(param.trans_a)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(param.trans_b)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(param.offset_x)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(param.enable_hf32)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset_x)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)}})
                     .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
                     .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
                     .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
@@ -1009,10 +1007,10 @@ TEST_F(MatMulV3BiasTilingRuntime, bias_cases) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1095,10 +1093,10 @@ TEST_F(MatMulV3BiasTilingRuntime, 910d_bias_cases) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1180,10 +1178,10 @@ TEST_F(MatMulV3BiasTilingRuntime, big_axis_cases) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1252,10 +1250,10 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_bias_dim_value_case) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1324,10 +1322,10 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_wrong_k_case) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1397,10 +1395,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_fp32) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1477,10 +1475,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleM) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1557,10 +1555,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleN) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1637,10 +1635,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddK) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1717,10 +1715,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddM) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1797,10 +1795,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddN) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1877,10 +1875,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_invalidRatio) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1957,10 +1955,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_bigMN) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2037,10 +2035,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_targetShape) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2116,10 +2114,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape1) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2195,10 +2193,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape2) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2274,10 +2272,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigK) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2353,10 +2351,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigN) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2432,10 +2430,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_bigM) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2511,10 +2509,10 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_targetShape) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)

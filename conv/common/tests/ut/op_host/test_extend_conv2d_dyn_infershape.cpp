@@ -39,20 +39,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dDynFmapC)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -77,20 +77,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dDynWeightC)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -115,20 +115,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dDynGroups)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(-3)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(-3)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -153,20 +153,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFmapUnknownShape)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -191,20 +191,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFmapUnknownRank)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -229,20 +229,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFilterUnknownShape)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -267,20 +267,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFilterUnknownRank)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -305,20 +305,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dAllUnknownShape)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -343,20 +343,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dAllUnknownRank)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -381,20 +381,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFmapUnknownRankWeightU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -419,20 +419,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFmapUnknownRankWeightU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -457,20 +457,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFmapUnknownRankWeightU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -495,20 +495,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFmapUnknownRankWeightU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(2)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -533,20 +533,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFilterUnknownRankFmapU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -571,20 +571,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFilterUnknownRankFmapU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -610,20 +610,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFilterUnknownRankFmapU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -648,20 +648,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dFilterUnknownRankFmapU
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -686,20 +686,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dPadNegative)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -724,20 +724,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dPadModeSame)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -763,20 +763,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dPadModeSameUpper)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_UPPER")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME_UPPER")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -801,20 +801,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dPadModeSameLower)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_LOWER")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME_LOWER")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -839,20 +839,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dPadModeSameValid)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("VALID")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&y0Shape, &y1Shape})
@@ -884,20 +884,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRange0ToN)
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -931,20 +931,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRange1ToN)
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -978,20 +978,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRange1To1)
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1025,20 +1025,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeNToN)
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1072,20 +1072,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRange1ToNWei
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1119,20 +1119,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRange1ToNFma
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1166,20 +1166,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangePadSame
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, -1, -1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-1, -1, -1, -1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1213,20 +1213,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangePadSame
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-21, -12, -14, -16})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_LOWER")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-21, -12, -14, -16})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME_LOWER")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1260,20 +1260,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangePadSame
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-21, -12, -14, -16})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_UPPER")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-21, -12, -14, -16})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME_UPPER")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1307,20 +1307,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeValid)
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({-21, -12, -14, -16})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("VALID")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({-21, -12, -14, -16})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1354,20 +1354,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeInvalid
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, -1, -1, -1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, -1, -1, -1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1399,20 +1399,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeInvalid
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, -1, -1, -1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, -1, -1, -1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1444,20 +1444,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeFmapNDy
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1491,20 +1491,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeFmapNCD
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1538,20 +1538,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeFmapNCH
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1585,20 +1585,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeWeightW
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1632,20 +1632,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeWeightH
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1679,20 +1679,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferShapeRangeWeightC
                             .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                             .NodeAttrs({
-                                {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                                {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                                {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                                {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 2})},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                                {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                             })
                             .InputShapeRanges({&xShapeRange, &wShapeRange})
                             .OutputShapeRanges({&y0ShapeRange})
@@ -1721,20 +1721,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferDtypeUNDEFINED)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                       })
                       .InputDataTypes({&xDtype})
                       .OutputDataTypes({&y0Dtype, &y1Dtype})
@@ -1767,20 +1767,20 @@ TEST_F(Conv2DV2RuntimeDynInferShape, SupportedExtendConv2dInferDtypeDEFINED)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu0", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"enable_relu1", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dual_output", ge::AnyValue::CreateFrom<bool>(false)},
-                          {"dtype0", ge::AnyValue::CreateFrom<int64_t>(2)},
-                          {"dtype1", ge::AnyValue::CreateFrom<int64_t>(0)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu0", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"enable_relu1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                          {"dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                          {"dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                       })
                       .InputDataTypes({&xDtype})
                       .OutputDataTypes({&y0Dtype, &y1Dtype})

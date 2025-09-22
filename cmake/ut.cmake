@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-function(add_optiling_modules OP_TILING_MODULE_NAME)
+function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
 
     # set variables
     set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
@@ -28,25 +28,36 @@ function(add_optiling_modules OP_TILING_MODULE_NAME)
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/exe_graph
-        ${ASCEND_DIR}/opensdk/opensdk/include/metadef
-        ${ASCEND_DIR}/opensdk/opensdk/include/metadef/exe_graph
-        ${ASCEND_DIR}/opensdk/opensdk/include/metadef/graph
         ${OP_TILING_INCLUDE}
+        ${ASCEND_DIR}/include/base/context_builder
+        ${OPS_TEST_DIR}/ut/common/utils
     )
     target_link_libraries(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         gtest
     )
 
+    target_compile_options(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
+        -fno-access-control
+    )
+
+    target_compile_options(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
+        -fno-access-control
+    )
+
     # add op tiling ut static lib
-    add_library(${OP_TILING_MODULE_NAME}_static_lib STATIC)
+    add_library(${OP_TILING_MODULE_NAME}_static_lib STATIC
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OP_TILING_MODULE_NAME}_common_obj>>
+    )
     target_link_libraries(${OP_TILING_MODULE_NAME}_static_lib PRIVATE
         ${OP_TILING_MODULE_NAME}_common_obj
         ${OP_TILING_MODULE_NAME}_cases_obj
+        $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
     )
 endfunction()
 
-function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
+function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     # set variables
     set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
 
@@ -61,9 +72,7 @@ function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/exe_graph
-        ${ASCEND_DIR}/opensdk/opensdk/include/metadef
-        ${ASCEND_DIR}/opensdk/opensdk/include/metadef/exe_graph
-        ${ASCEND_DIR}/opensdk/opensdk/include/metadef/graph
+        ${ASCEND_DIR}/include/base/context_builder
     )
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_cases_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -72,7 +81,15 @@ function(add_infershape_modules OP_INFERSHAPE_MODULE_NAME)
         gtest
     )
 
-    # add op tiling ut static lib
+    target_compile_options(${OP_INFERSHAPE_MODULE_NAME}_cases_obj PRIVATE
+        -fno-access-control
+    )
+
+    target_compile_options(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
+        -fno-access-control
+    )
+
+    # add infershape ut static lib
     add_library(${OP_INFERSHAPE_MODULE_NAME}_static_lib STATIC)
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_static_lib PRIVATE
         ${OP_INFERSHAPE_MODULE_NAME}_common_obj
@@ -166,26 +183,35 @@ function(add_modules_ut_sources)
     set(multiValueArgs MULIT_RESERVED)
 
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    set(supportedCategory "matmul" "conv" "control" "index" "vfusion")
+    string(REPLACE "${OPS_NN_DIR}/" "" opCategoryDir ${CMAKE_CURRENT_SOURCE_DIR})
+    string(FIND "${opCategoryDir}" "/" firstSlashPos)
+    string(SUBSTRING "${opCategoryDir}" 0 ${firstSlashPos} opCategory)
+    list(FIND supportedCategory ${opCategory} opCategoryIndex)
+
     message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME} ${MODULE_MODE} ${MODULE_DIR}")
 
-    string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
-    file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp)
-    if(${TILING_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_TILING_SRCS)
-        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
-            add_optiling_modules(${OP_TILING_MODULE_NAME})
+    if(NOT opCategoryIndex EQUAL -1)
+        string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
+        file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp)
+        if(${TILING_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_TILING_SRCS)
+            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+                add_optiling_ut_modules(${OP_TILING_MODULE_NAME})
+            endif()
+            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
         endif()
-        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
-        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
-    endif()
 
-    string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
-    file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
-    if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_INFERSHAPE_SRCS)
-        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
-            add_infershape_modules(${OP_INFERSHAPE_MODULE_NAME})
+        string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
+        file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
+        if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_INFERSHAPE_SRCS)
+            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+                add_infershape_ut_modules(${OP_INFERSHAPE_MODULE_NAME})
+            endif()
+            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
         endif()
-        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
-        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
     endif()
 
     string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
@@ -237,7 +263,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     )
 
     ## find kernel file
-    file(GLOB KernelFile 
+    file(GLOB KernelFile
         "${ASCEND_KERNEL_SRC_DST}/${opName}/${opName}.cpp"
     )
 
@@ -280,8 +306,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         target_sources(${opName}_${socVersion}_tiling_tmp PUBLIC
             $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
         )
-        
-        target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE 
+
+        target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
                 LOG_CPP
                 _GLIBCXX_USE_CXX11_ABI=0
                 )
@@ -338,7 +364,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 ${OPKERNEL_CASES_SRC}
                 )
         add_dependencies(${opName}_${socVersion}_cases_obj ${gen_tiling_head_tag} ascendc_kernel_ut_src_copy_${opName})
-        target_compile_options(${opName}_${socVersion}_cases_obj PRIVATE 
+        target_compile_options(${opName}_${socVersion}_cases_obj PRIVATE
                 -g ${compileOptions} -DUT_SOC_VERSION="${socVersion}"
                 )
         target_include_directories(${opName}_${socVersion}_cases_obj PRIVATE

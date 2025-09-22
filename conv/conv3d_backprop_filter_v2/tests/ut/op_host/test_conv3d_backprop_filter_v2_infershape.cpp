@@ -12,7 +12,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
 #include "kernel_run_context_facker.h"
-#include "register/op_impl_registry_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -56,11 +55,11 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, basic) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&fmap_shape, tensor, &out_backprop_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(groups)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>(data_format)}})
+                    .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}})
                     .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
                     .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
@@ -88,11 +87,11 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, base_dtype) {
     auto holder = gert::InferDataTypeContextFaker()
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
-                      .NodeAttrs({{"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(groups)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>(data_format)}})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
@@ -138,11 +137,11 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, 2d_extend_3d_dynamic) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&fmap_shape, tensor, &out_backprop_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                                {"groups", ge::AnyValue::CreateFrom<int64_t>(groups)},
-                                {"data_format", ge::AnyValue::CreateFrom<std::string>(data_format)}})
+                    .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}})
                     .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
                     .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)

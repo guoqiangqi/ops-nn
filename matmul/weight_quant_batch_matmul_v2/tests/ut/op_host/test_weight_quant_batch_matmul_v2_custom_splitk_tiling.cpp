@@ -24,7 +24,6 @@
 #include "log/log.h"
 
 #include "platform/platform_infos_def.h"
-#include "register/op_impl_registry_base.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -247,9 +246,9 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingCustomSplitKTes
                       .NodeInputTd(6, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"transpose_x", ge::AnyValue::CreateFrom<bool>(transA)},
-                           {"transpose_weight", ge::AnyValue::CreateFrom<bool>(transB)},
-                           {"group_size", ge::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                          {{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                           {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)

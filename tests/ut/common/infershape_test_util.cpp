@@ -13,7 +13,6 @@
  */
 
 #include "infershape_test_util.h"
-#include "graph/utils/node_utils_ex.h"
 
 ge::TensorDesc create_desc(std::initializer_list<int64_t> shape_dims,
                            ge::DataType dt) {
@@ -131,53 +130,6 @@ ge::TensorDesc create_desc_shape_and_origin_shape_range(
   tensorDesc.SetOriginFormat(ori_format);
   tensorDesc.SetShapeRange(shape_range);
   return tensorDesc;
-}
-
-ge::graphStatus InferShapeAndType4GraphInProtoUT(ge::ComputeGraphPtr computeGraphPtr) {
-  computeGraphPtr->TopologicalSorting();
-  for (auto nodePtr: computeGraphPtr->GetAllNodes()) {
-    if (nodePtr->GetType() != "Data") {
-      auto verifyStatus = ge::NodeUtilsEx::Verify(nodePtr);
-      if (verifyStatus != ge::GRAPH_SUCCESS) {
-        std::cout << "Graph Infer failed, " << nodePtr->GetName()
-                  << "'s Verify() failed" << std::endl;
-        return verifyStatus;
-      }
-      auto inferFormatStatus = ge::NodeUtilsEx::InferOriginFormat(nodePtr);
-      if (inferFormatStatus != ge::GRAPH_SUCCESS) {
-        std::cout << "Graph Infer failed, " << nodePtr->GetName()
-                  << "'s InferOriginFormat() failed" << std::endl;
-        return inferFormatStatus;
-      }
-      if (nodePtr->GetType() != "NetOutput") {
-        auto inferShapeStatus = ge::NodeUtilsEx::InferShapeAndType(nodePtr);
-        if (inferShapeStatus != ge::GRAPH_SUCCESS) {
-          std::cout << "Graph Infer failed, " << nodePtr->GetName()
-                    << "'s inferShapeAndType() failed" << std::endl;
-          return inferShapeStatus;
-        }
-      }
-    }
-    for (auto outDataAnchor : nodePtr->GetAllOutAnchors()) {
-      int outIdx = outDataAnchor->GetIdx();
-      auto output_desc = nodePtr->GetOpDesc()->MutableOutputDesc(outIdx);
-      if (output_desc->GetOriginShape().GetShapeSize() == 0 and output_desc->GetShape().GetShapeSize() != 0) {
-        output_desc->SetOriginFormat(output_desc->GetFormat());
-        output_desc->SetOriginShape(output_desc->GetShape());
-      }
-      for (auto anchor : outDataAnchor->GetPeerAnchors()) {
-        int idx = anchor->GetIdx();
-        auto update_status = anchor->GetOwnerNode()->GetOpDesc()
-            ->UpdateInputDesc(idx, nodePtr->GetOpDesc()->GetOutputDesc(outIdx));
-        if (update_status != ge::GRAPH_SUCCESS) {
-          std::cout << "Graph Infer failed, update " << anchor->GetOwnerNode()->GetName()
-                    << "'s input failed" << std::endl;
-          return update_status;
-        }
-      }
-    }
-  }
-  return ge::GRAPH_SUCCESS;
 }
 
 gert::Shape CreateShape(const std::vector<int64_t> &shape) {

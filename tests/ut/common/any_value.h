@@ -1,0 +1,158 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2023-2024. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*!
+ * \file any_value.h
+ */
+
+#ifndef OPS_NN_DEV_TESTS_UT_COMMON_ANY_VALUE_H
+#define OPS_NN_DEV_TESTS_UT_COMMON_ANY_VALUE_H
+
+#include <memory>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace Ops {
+namespace NN {
+class AnyValue {
+public:
+    enum ValueType
+    {
+        VT_STRING = 1,
+        VT_FLOAT = 2,
+        VT_BOOL = 3,
+        VT_INT = 4,
+        VT_LIST_LIST_INT = 10,
+        VT_LIST_BASE = 1000,
+
+        VT_LIST_FLOAT = static_cast<int32_t>(VT_LIST_BASE) + static_cast<int32_t>(VT_FLOAT),
+        VT_LIST_BOOL = static_cast<int32_t>(VT_LIST_BASE) + static_cast<int32_t>(VT_BOOL),
+        VT_LIST_INT = static_cast<int32_t>(VT_LIST_BASE) + static_cast<int32_t>(VT_INT),
+    };
+
+    AnyValue(ValueType type, const std::shared_ptr<void>& valuePtr) : type_(type), valuePtr_(valuePtr)
+    {}
+    ~AnyValue() = default;
+    AnyValue(const AnyValue& anyValue) : type_(anyValue.type_), valuePtr_(anyValue.valuePtr_)
+    {}
+
+    template<typename T>
+    static inline AnyValue CreateFrom(const T& value);
+
+    template <typename T>
+    void SetAttr(const std::string &item, T& faker) const
+    {
+        switch (type_) {
+            case ValueType::VT_BOOL:
+                faker.Attr(item, *reinterpret_cast<bool*>(valuePtr_.get()));
+                break;
+            case ValueType::VT_INT:
+                faker.Attr(item, *reinterpret_cast<int64_t*>(valuePtr_.get()));
+                break;
+            case ValueType::VT_FLOAT:
+                faker.Attr(item, *reinterpret_cast<float*>(valuePtr_.get()));
+                break;
+            case ValueType::VT_STRING:
+                faker.Attr(item, AscendString(reinterpret_cast<std::string*>(valuePtr_.get())->c_str()));
+                break;
+            case ValueType::VT_LIST_BOOL:
+                faker.Attr(item, *reinterpret_cast<std::vector<bool>*>(valuePtr_.get()));
+                break;
+            case ValueType::VT_LIST_INT:
+                faker.Attr(item, *reinterpret_cast<std::vector<int64_t>*>(valuePtr_.get()));
+                break;
+            case ValueType::VT_LIST_LIST_INT:
+                faker.Attr(item, *reinterpret_cast<std::vector<std::vector<int64_t>>*>(valuePtr_.get()));
+                break;
+            case ValueType::VT_LIST_FLOAT:
+                faker.Attr(item, *reinterpret_cast<std::vector<float>*>(valuePtr_.get()));
+                break;
+            default:
+                std::cout << "[ERROR]" << __FILE__ << ":" << __LINE__ << "The ValueType is not supported!" << std::endl;
+        }
+    }
+
+    ValueType type_;
+    std::shared_ptr<void> valuePtr_;
+};
+
+template <>
+inline AnyValue AnyValue::CreateFrom<std::string>(const std::string& value)
+{
+    auto valuePtr = new std::string;
+    *valuePtr = value;
+    return AnyValue(VT_STRING, std::shared_ptr<void>(valuePtr));
+}
+
+template <>
+inline AnyValue AnyValue::CreateFrom<float>(const float& value)
+{
+    auto valuePtr = new float;
+    *valuePtr = value;
+    return AnyValue(VT_FLOAT, std::shared_ptr<void>(valuePtr));
+}
+
+template <>
+inline AnyValue AnyValue::CreateFrom<bool>(const bool& value)
+{
+    auto valuePtr = new bool;
+    *valuePtr = value;
+    return AnyValue(VT_BOOL, std::shared_ptr<void>(valuePtr));
+}
+
+template <>
+inline AnyValue AnyValue::CreateFrom<int64_t>(const int64_t& value)
+{
+    auto valuePtr = new int64_t;
+    *valuePtr = value;
+    return AnyValue(VT_INT, std::shared_ptr<void>(valuePtr));
+}
+
+template <>
+inline AnyValue AnyValue::CreateFrom<std::vector<float>>(const std::vector<float>& value)
+{
+    auto valuePtr = new std::vector<float>;
+    *valuePtr = value;
+    return AnyValue(VT_LIST_FLOAT, std::shared_ptr<void>(valuePtr));
+}
+
+template <>
+inline AnyValue AnyValue::CreateFrom<std::vector<bool>>(const std::vector<bool>& value)
+{
+    auto valuePtr = new std::vector<bool>;
+    *valuePtr = value;
+    return AnyValue(VT_LIST_BOOL, std::shared_ptr<void>(valuePtr));
+}
+
+template <>
+inline AnyValue AnyValue::CreateFrom<std::vector<int64_t>>(const std::vector<int64_t>& value)
+{
+    auto valuePtr = new std::vector<int64_t>;
+    *valuePtr = value;
+    return AnyValue(VT_LIST_INT, std::shared_ptr<void>(valuePtr));
+}
+
+template <>
+inline AnyValue AnyValue::CreateFrom<std::vector<std::vector<int64_t>>>(const std::vector<std::vector<int64_t>>& value)
+{
+    auto valuePtr = new std::vector<std::vector<int64_t>>;
+    *valuePtr = value;
+    return AnyValue(VT_LIST_LIST_INT, std::shared_ptr<void>(valuePtr));
+}
+} // namespace NN
+} // namespace Ops
+#endif // OPS_NN_DEV_TESTS_UT_COMMON_ANY_VALUE_H

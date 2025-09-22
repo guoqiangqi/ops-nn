@@ -16,7 +16,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "error_util.h"
 
@@ -52,9 +51,9 @@ TEST_F(QuantMatmulReduceSumInferShapeTest, basic) {
                     .IrInputNum(6)
                     .InputShapes({&x1Shape, &x2Shape, &dimsShape, &biasShape, &x1ScaleShape, &x2ScaleShape})
                     .OutputShapes({&outputShape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

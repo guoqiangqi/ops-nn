@@ -12,7 +12,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
 
@@ -33,8 +32,8 @@ TEST_F(TestBatchMatMulV3InferShape, Basic) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -55,8 +54,8 @@ TEST_F(TestBatchMatMulV3InferShape, BiasZeroTensor) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -78,8 +77,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase01) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -101,8 +100,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase02) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -124,8 +123,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase03) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -147,8 +146,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase04) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -170,8 +169,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase05) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -192,8 +191,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase06) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
@@ -213,8 +212,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase07) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(true)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -236,8 +235,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase08) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -258,8 +257,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase09) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
@@ -279,8 +278,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimCase10) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -303,8 +302,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimWithBiasCase01) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -327,8 +326,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimWithBiasCase02) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -351,8 +350,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimWithBiasCase03) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -375,8 +374,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimWithBiasCase04) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -399,8 +398,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimWithBiasCase05) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -423,8 +422,8 @@ TEST_F(TestBatchMatMulV3InferShape, UnknownDimWithBiasCase06) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -446,8 +445,8 @@ TEST_F(TestBatchMatMulV3InferShape, BatchOneWithDynamic) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -470,8 +469,8 @@ TEST_F(TestBatchMatMulV3InferShape, BiasBatchOneWithDynamic) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -494,8 +493,8 @@ TEST_F(TestBatchMatMulV3InferShape, BiasBatchOneWithDynamic2) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -525,8 +524,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case01) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -555,8 +554,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case02) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -585,8 +584,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case03) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -615,8 +614,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case04) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -645,8 +644,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case05) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(true)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -675,8 +674,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case06) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(true)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_FAILED);
@@ -701,8 +700,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case07) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(true)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -731,8 +730,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case08) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -761,8 +760,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Case09) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -791,8 +790,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, ChatGLM2) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -824,8 +823,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasCase01) {
         .IrInputNum(3)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -857,8 +856,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasCase02) {
         .IrInputNum(3)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -890,8 +889,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasWithBatch) {
         .IrInputNum(3)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -923,8 +922,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, X1OneDim) {
         .IrInputNum(3)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -953,8 +952,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, X2OneDim) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -983,8 +982,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BatchOneWithDynamic) {
         .IrInputNum(2)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -1016,8 +1015,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasBatchOneWithDynamic) {
         .IrInputNum(3)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -1049,8 +1048,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, BiasBatchOneWithDynamic2) {
         .IrInputNum(3)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -1084,8 +1083,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasDyn) {
         .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
@@ -1119,8 +1118,8 @@ TEST_F(TestBatchMatMulV3InferShapeRange, Gpt2200BBiasLen0) {
         .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .InputShapeRanges({&x1_shape_range, &x2_shape_range, &bias_shape_range})
         .OutputShapeRanges({&out_shape_range})
-        .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"adj_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
 
     EXPECT_EQ(infer_shape_range_func(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);

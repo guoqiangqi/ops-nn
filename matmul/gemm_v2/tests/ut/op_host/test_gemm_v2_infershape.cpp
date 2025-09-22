@@ -50,7 +50,7 @@ TEST_F(GemmV2, GemmV2_SetOutPutDataType_1) {
       .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
       .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
       .InputDataTypes({&a, &b, &alpha, &beta, &c})
-      .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)}})
+      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
       .OutputDataTypes({&out_datatype})
       .Build();
   auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -80,7 +80,7 @@ TEST_F(GemmV2, GemmV2_SetOutPutDataType_2) {
       .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
       .NodeInputTd(4, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
       .InputDataTypes({&a, &b, &alpha, &beta, &c})
-      .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)}})
+      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
       .OutputDataTypes({&out_datatype})
       .Build();
   auto context = context_holder.GetContext<gert::InferDataTypeContext>();
@@ -104,8 +104,8 @@ TEST_F(GemmV2, GemmV2_SetOutPutShape_1) {
                     .IrInstanceNum({1, 1, 1, 1, 1})
                     .InputShapes({&a_shape, &b_shape, &alpha, &beta, &c})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_a", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_b", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -128,8 +128,8 @@ TEST_F(GemmV2, GemmV2_SetOutPutShape_2) {
                     .IrInstanceNum({1, 1, 1, 1, 1})
                     .InputShapes({&a_shape, &b_shape, &alpha, &beta, &c})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_a", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_b", ge::AnyValue::CreateFrom<bool>(true)}})
+                    .NodeAttrs({{"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     .Build();
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -152,8 +152,8 @@ TEST_F(GemmV2, GemmV2_SetOutPutShape_3) {
                     .IrInstanceNum({1, 1, 1, 1, 1})
                     .InputShapes({&a_shape, &b_shape, &alpha, &beta, &c})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_a", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"transpose_b", ge::AnyValue::CreateFrom<bool>(true)}})
+                    .NodeAttrs({{"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     .Build();
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

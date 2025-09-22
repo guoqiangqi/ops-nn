@@ -19,10 +19,9 @@
 #include "exe_graph/runtime/shape.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "ge/ge_api_types.h"
-#include "graph/operator_factory_impl.h"
 #include "graph/tensor.h"
 #include "graph/types.h"
-#include "graph/utils/graph_utils.h"
+#include "op_impl_registry.h"
 
 ge::TensorDesc create_desc(std::initializer_list<int64_t> shape_dims,
                            ge::DataType dt=ge::DT_FLOAT);
@@ -67,14 +66,6 @@ ge::TensorDesc create_desc_shape_and_origin_shape_range(
     const std::vector<int64_t>& ori_shape_dims,
     ge::Format ori_format,
     std::vector<std::pair<int64_t,int64_t>> shape_range);
-
-/**
- * @brief: Infer shape for all graph nodes in proto unit test cases.
- * @param computeGraphPtr: the graph
- * @return graphStatus: execute result status
- */
-ge::graphStatus InferShapeAndType4GraphInProtoUT(ge::ComputeGraphPtr computeGraphPtr);
-
 
 /*
  * @brief: Create gert::Shape according to std::vector

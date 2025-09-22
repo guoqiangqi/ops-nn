@@ -129,8 +129,8 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_aligned
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -218,8 +218,8 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_v2_tiling_unalign
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -307,8 +307,8 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastC
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -396,8 +396,8 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastN
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -485,8 +485,8 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastN
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

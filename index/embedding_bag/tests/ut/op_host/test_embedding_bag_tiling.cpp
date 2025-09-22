@@ -113,11 +113,11 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0)
                       .OutputShapes({&output_shape0, &output_shape1, &output_shape2, &output_shape3})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"mode", ge::AnyValue::CreateFrom<std::string>("sum")},
-                           {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"sparse", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"include_last_offset", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(-1)}})
+                          {{"mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum")},
+                           {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"sparse", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -210,11 +210,11 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
                       .OutputShapes({&output_shape0, &output_shape1, &output_shape2, &output_shape3})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"mode", ge::AnyValue::CreateFrom<std::string>("sum")},
-                           {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"sparse", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"include_last_offset", ge::AnyValue::CreateFrom<bool>(true)},
-                           {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(-1)}})
+                          {{"mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum")},
+                           {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"sparse", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)

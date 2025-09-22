@@ -12,7 +12,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
 
@@ -32,8 +31,8 @@ TEST_F(TestMatMulV3InferShape, Basic) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -54,8 +53,8 @@ TEST_F(TestMatMulV3InferShape, BasicWithBias) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -76,8 +75,8 @@ TEST_F(TestMatMulV3InferShape, BasicX2Trans) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(true)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -99,8 +98,8 @@ TEST_F(TestMatMulV3InferShape, X2OnlyOneDim) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -120,8 +119,8 @@ TEST_F(TestMatMulV3InferShape, DynamicShape) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -142,8 +141,8 @@ TEST_F(TestMatMulV3InferShape, DynamicBias) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -166,8 +165,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias01) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -190,8 +189,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias02) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -214,8 +213,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias03) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -238,8 +237,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias04) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -262,8 +261,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias05) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -286,8 +285,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias06) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -310,8 +309,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNumWithBias07) {
                     .IrInstanceNum({1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -333,8 +332,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNum01) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -356,8 +355,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNum02) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -379,8 +378,8 @@ TEST_F(TestMatMulV3InferShape, UnknownDimNum03) {
                     .IrInstanceNum({1, 1})
                     .InputShapes({&x1_shape, &x2_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                                {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     .Build();
 
   ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

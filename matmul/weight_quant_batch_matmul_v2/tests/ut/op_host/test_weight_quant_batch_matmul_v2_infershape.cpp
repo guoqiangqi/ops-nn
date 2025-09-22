@@ -21,7 +21,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 
 namespace {
 class TestWeightQuantBatchMatmulV2InferShape : public testing::Test
@@ -46,8 +45,8 @@ TEST_F(TestWeightQuantBatchMatmulV2InferShape, InferShape)
             .InputShapes({&xShape, &weightShape, &antiQuantScale, &antiQuantOffset, nullptr, nullptr, nullptr})
             .OutputShapes({&yShape})
             .NodeAttrs(
-                {{"transpose_x", ge::AnyValue::CreateFrom<bool>(false)},
-                 {"transpose_weight", ge::AnyValue::CreateFrom<bool>(true)}})
+                {{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                 {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
             .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
             .Build();
 
@@ -75,8 +74,8 @@ TEST_F(TestWeightQuantBatchMatmulV2InferShape, UnknownDimNum)
                       .InputShapes({&xShape, &weightShape, &antiQuantScale, &antiQuantOffset})
                       .OutputShapes({&yShape})
                       .NodeAttrs(
-                          {{"transpose_x", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"transpose_weight", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

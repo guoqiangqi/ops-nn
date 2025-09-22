@@ -18,10 +18,8 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
-#include "register/op_impl_registry_base.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "register/op_impl_registry_base.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
 using namespace std;
@@ -163,10 +161,10 @@ TEST_P(TransposeBatchMatMulTilingRuntime, general_cases) {
                  .IrInstanceNum({1, 1})
                  .InputShapes({&x1_shape, &x2_shape})
                  .OutputShapes(output_shapes_ref)
-                 .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>(param.perm_x1)},
-                             {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>(param.perm_x2)},
-                             {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>(param.perm_y)},
-                             {"enable_hf32", ge::AnyValue::CreateFrom<bool>(param.enable_hf32)}})
+                 .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.perm_x1)},
+                             {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.perm_x2)},
+                             {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(param.perm_y)},
+                             {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)}})
                  .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
                  .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
                  .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)

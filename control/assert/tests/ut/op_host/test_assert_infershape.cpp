@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 #include <gtest/gtest.h>
-#include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "common/utils/ut_op_common.h"
 

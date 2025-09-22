@@ -19,7 +19,6 @@
 #define private public
 #define protected public
 #include "register/op_tiling_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "common/utils/ut_op_util.h"
 #include "op_tiling/op_tiling_util.h"
 #include "test_common.h"

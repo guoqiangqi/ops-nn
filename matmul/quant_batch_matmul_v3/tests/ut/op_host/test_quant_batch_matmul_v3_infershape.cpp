@@ -47,9 +47,9 @@ TEST_F(TestQuantBatchMatmulV3InferShape, QuantBatchMatmulV3_InferShapeCheck) {
         .IrInstanceNum({1, 1, 1})
         .InputShapes({&x1, &x2, &scale})
         .OutputShapes({&outputShape})
-        .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .Build();
     ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = context_holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
@@ -74,9 +74,9 @@ TEST_F(TestQuantBatchMatmulV3InferShape, NoBiasCase) {
         .IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&x1, &x2, &scale, &offset, &bias})
         .OutputShapes({&output_shape})
-        .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     
         .Build();
     ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -102,9 +102,9 @@ TEST_F(TestQuantBatchMatmulV3InferShape, Transposex2Case) {
         .IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&x1, &x2, &scale, &offset, &bias})
         .OutputShapes({&output_shape})
-        .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", ge::AnyValue::CreateFrom<bool>(true)}})
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     
         .Build();
     ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -130,9 +130,9 @@ TEST_F(TestQuantBatchMatmulV3InferShape, WithBiasCase) {
         .IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&x1, &x2, &scale, &offset, &bias})
         .OutputShapes({&output_shape})
-        .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     
         .Build();
     ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -158,9 +158,9 @@ TEST_F(TestQuantBatchMatmulV3InferShape, WithBatchAndBiasCase) {
         .IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&x1, &x2, &scale, &offset, &bias})
         .OutputShapes({&output_shape})
-        .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     
         .Build();
     ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -180,9 +180,9 @@ TEST_F(TestQuantBatchMatmulV3InferShape, NoScaleCase) {
         .IrInstanceNum({1, 1})
         .InputShapes({&x1, &x2})
         .OutputShapes({&output_shape})
-        .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     
         .Build();
     ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
@@ -202,9 +202,9 @@ TEST_F(TestQuantBatchMatmulV3InferShape, ErrorDimNumCase) {
         .IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&x1, &x2, &scale, &offset, &bias})
         .OutputShapes({&output_shape})
-        .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"transpose_x1", ge::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                     
         .Build();
     ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);

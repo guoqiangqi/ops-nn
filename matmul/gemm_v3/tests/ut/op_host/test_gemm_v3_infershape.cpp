@@ -46,11 +46,11 @@ TEST_F(GemmV3InferShape, GemmV3_Test_TransA_False_And_TransB_False)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&a_shape, &b_shape, &c_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"alpha", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"beta", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"transpose_a", ge::AnyValue::CreateFrom<bool>(false)},
-                                  {"transpose_b", ge::AnyValue::CreateFrom<bool>(false)},
-                                  {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -72,11 +72,11 @@ TEST_F(GemmV3InferShape, GemmV3_Test_TransA_False_And_TransB_True)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&a_shape, &b_shape, &c_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"alpha", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"beta", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"transpose_a", ge::AnyValue::CreateFrom<bool>(false)},
-                                  {"transpose_b", ge::AnyValue::CreateFrom<bool>(true)},
-                                  {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -98,11 +98,11 @@ TEST_F(GemmV3InferShape, GemmV3_Test_TransA_True_And_TransB_False)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&a_shape, &b_shape, &c_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"alpha", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"beta", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"transpose_a", ge::AnyValue::CreateFrom<bool>(true)},
-                                  {"transpose_b", ge::AnyValue::CreateFrom<bool>(false)},
-                                  {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -124,11 +124,11 @@ TEST_F(GemmV3InferShape, GemmV3_Test_TransA_True_And_TransB_True)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&a_shape, &b_shape, &c_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"alpha", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"beta", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"transpose_a", ge::AnyValue::CreateFrom<bool>(true)},
-                                  {"transpose_b", ge::AnyValue::CreateFrom<bool>(true)},
-                                  {"enable_hf32", ge::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -150,11 +150,11 @@ TEST_F(GemmV3InferShape, GemmV3_GemmV3_Test_Enable_Hf32_True)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&a_shape, &b_shape, &c_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"alpha", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"beta", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                  {"transpose_a", ge::AnyValue::CreateFrom<bool>(false)},
-                                  {"transpose_b", ge::AnyValue::CreateFrom<bool>(false)},
-                                  {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .Build();
 
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

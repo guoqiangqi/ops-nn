@@ -16,7 +16,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
 #include "kernel_run_context_facker.h"
-#include "register/op_impl_registry_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -102,14 +101,14 @@ TEST_P(Conv3DTransposeV2ProtoTest, general_cases)
                       .NodeInputTd(2, ge::DT_FLOAT16, param.filter_ori_format, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, param.y_ori_format, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs(
-                          {{"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                           {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                           {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                           {"groups", ge::AnyValue::CreateFrom<int64_t>(param.groups)},
-                           {"data_format", ge::AnyValue::CreateFrom<std::string>(param.data_format)},
-                           {"output_padding", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
-                           {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                           {"padding", ge::AnyValue::CreateFrom<std::string>(param.padding)}})
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
+                           {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
                       .InputShapes({tensor, &x_shape, &filter_shape})
                       .OutputShapes({&y_shape})
                       .Build();

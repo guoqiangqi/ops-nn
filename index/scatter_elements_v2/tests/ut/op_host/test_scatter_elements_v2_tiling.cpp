@@ -125,8 +125,8 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_float32)
                       .OutputShapes({&output_shape})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"axis", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                           {"reduction", ge::AnyValue::CreateFrom<std::string>("add")}})
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("add")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -213,8 +213,8 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_float32_few)
                       .OutputShapes({&output_shape})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"axis", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                           {"reduction", ge::AnyValue::CreateFrom<std::string>("add")}})
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("add")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -301,8 +301,8 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_float16)
                       .OutputShapes({&output_shape})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"axis", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                           {"reduction", ge::AnyValue::CreateFrom<std::string>("none")}})
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("none")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -389,8 +389,8 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_bfloat16)
                       .OutputShapes({&output_shape})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"axis", ge::AnyValue::CreateFrom<int64_t>(1)},
-                           {"reduction", ge::AnyValue::CreateFrom<std::string>("add")}})
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("add")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -477,8 +477,8 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_mul_error)
                       .OutputShapes({&output_shape})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"axis", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                           {"reduction", ge::AnyValue::CreateFrom<std::string>("mul")}})
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mul")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -562,8 +562,8 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_other_error)
                       .OutputShapes({&output_shape})
                       .CompileInfo(&compile_info)
                       .NodeAttrs(
-                          {{"axis", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                           {"reduction", ge::AnyValue::CreateFrom<std::string>("other")}})
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("other")}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)

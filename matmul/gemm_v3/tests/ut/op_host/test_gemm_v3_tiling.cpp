@@ -18,7 +18,6 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
-#include "register/op_impl_registry_base.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 
@@ -172,12 +171,12 @@ TEST_P(GemmV3TilingRuntime, general_cases) {
                     .InputShapes({&x1_shape, &x2_shape, &x3_shape})
                     .OutputShapes(output_shapes_ref)
                     .NodeAttrs({
-                                {"alpha", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                {"beta", ge::AnyValue::CreateFrom<float>(1.0f)},
-                                {"transpose_a", ge::AnyValue::CreateFrom<bool>(param.trans_a)},
-                                {"transpose_b", ge::AnyValue::CreateFrom<bool>(param.trans_b)},
-                                {"offset_x", ge::AnyValue::CreateFrom<int64_t>(param.offset_x)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(param.enable_hf32)},
+                                {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset_x)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
                                 })
                     .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
                     .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)

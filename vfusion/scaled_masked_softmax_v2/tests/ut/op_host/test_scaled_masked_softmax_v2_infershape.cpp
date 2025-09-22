@@ -16,7 +16,6 @@
 #include <iostream>
 #include "op_proto_test_util.h"
 #include "../../../graph_plugin/scaled_masked_softmax_v2_proto.h"
-#include "graph/utils/op_desc_utils.h"
 #include "common/utils/ut_op_common.h"
 
 class ScaledMaskedSoftmaxV2Proto : public testing::Test
@@ -48,8 +47,8 @@ TEST_F(ScaledMaskedSoftmaxV2Proto, inferShape)
                       .InputShapes({&xShape, &maskShape})
                       .OutputShapes({&yShape})
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
@@ -70,8 +69,8 @@ TEST_F(ScaledMaskedSoftmaxV2Proto, inferDataType)
                       .InputDataTypes({&xDtype, &maskDtype})
                       .OutputDataTypes({&yDtype})
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     ASSERT_EQ(inferDataTypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);

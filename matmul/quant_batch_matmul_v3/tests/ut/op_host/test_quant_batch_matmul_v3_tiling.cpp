@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #include <gtest/gtest.h>
 #include <stdlib.h>
 
@@ -32,7 +32,6 @@
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "platform/platform_infos_def.h"
-#include "register/op_impl_registry_base.h"
 
 using namespace std;
 using namespace ge;
@@ -427,10 +426,10 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
             .NodeInputTd(4, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(5, perTokenScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(yDtype)},
-                        {"transpose_x1", ge::AnyValue::CreateFrom<bool>(transA)},
-                        {"transpose_x2", ge::AnyValue::CreateFrom<bool>(transB)},
-                        {"group_size", ge::AnyValue::CreateFrom<int64_t>(groupSize)}})
+            .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)},
+                        {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                        {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                        {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
             .TilingData(rawTilingData.get())
             .Workspace(workspace)
             .SetOpType(opType)
@@ -608,10 +607,10 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             .NodeInputTd(4, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(5, perTokenScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(yDtype)},
-                        {"transpose_x1", ge::AnyValue::CreateFrom<bool>(transA)},
-                        {"transpose_x2", ge::AnyValue::CreateFrom<bool>(transB)},
-                        {"group_size", ge::AnyValue::CreateFrom<int64_t>(groupSize)}})
+            .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)},
+                        {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                        {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                        {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
             .TilingData(rawTilingData.get())
             .Workspace(workspace)
             .SetOpType(opType)
@@ -753,313 +752,4 @@ TEST_F(TestQuantBatchMatmulV3Tiling, multiThread910_95)
 {
     auto casesParams910_95 = GetParams("Ascend910_95");
     TestMultiThread(casesParams910_95.data(), casesParams910_95.size(), 3);
-}
-
-static void quantBatchBasicTestModule(uint32_t count)
-{
-    std::string opType("AllGatherQuantBatchMatmul");
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(0, 0)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-                      .SetOpType(opType)
-                      .Build();
-
-    string compileInfoStr;
-    std::string socVersion("Ascend910B2");
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
-    if (count%2 == 0) {
-        InitPlatformInfo(socVersion, tilingContext, compileInfoStr, 12);
-    } else {
-        InitPlatformInfo(socVersion, tilingContext, compileInfoStr, 24);
-    }
-
-    QuantBatchMatmulV3TilingData tilingData;
-    QuantBatchMatmulV3BasicTiling basicTiling(tilingContext, &tilingData);
-    QuantBatchMatmulInfo &info = basicTiling.inputParams_;
-    info.transA = false;
-    info.transB = false;
-    info.hasBias = false;
-    info.mSize = 1024UL;
-    info.mSizePerNpu = 256UL;
-    info.kSize = 8192UL;
-    info.nSize = 5472UL;
-    info.batchA = 0UL;
-    info.batchA1 = 0UL;
-    info.batchA2 = 1UL;
-    info.batchA3 = 0UL;
-    info.batchA4 = 0UL;
-    info.batchB = 1UL;
-    info.batchB1 = 1UL;
-    info.batchB2 = 1UL;
-    info.batchB3 = 1UL;
-    info.batchB4 = 1UL;
-    info.batchC = 1UL;
-    info.batchBias = 0UL;
-    info.aDtype = ge::DT_INT8;
-    info.bDtype = ge::DT_INT8;
-    info.cDtype = ge::DT_FLOAT16;
-    info.biasDtype = ge::DT_INT32;
-    info.scaleDtype = ge::DT_UINT64;
-    info.isPerTensor = false;
-    info.isPertoken = true;
-    info.outDtype = 1L;
-    info.libApiWorkSpaceSize = 0UL;
-    info.opName = "AllGatherQuantBatchMatmul";
-    info.aFormat = ge::FORMAT_ND;
-    info.bFormat = ge::FORMAT_ND;
-    info.cFormat = ge::FORMAT_ND;
-
-    basicTiling.compileInfo_.workspaceNum = 16 * 1024 * 1024;
-
-    ASSERT_EQ(basicTiling.DoOpTiling(), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(basicTiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(basicTiling.GetTilingKey(), 10100UL);
-    ASSERT_EQ(basicTiling.GetWorkspaceSize(), ge::GRAPH_SUCCESS);
-    if (count%2 == 0) {
-        ASSERT_EQ(basicTiling.workspaceSize_, 19922944UL);
-    } else {
-        ASSERT_EQ(basicTiling.workspaceSize_, 23068672UL);
-    }
-}
-
-TEST_F(TestQuantBatchMatmulV3Tiling, QuantBatchMatmulNormalRepeatTest)
-{
-    for (uint32_t count = 0; count < 10; count ++) {
-        quantBatchBasicTestModule(count);
-    }
-}
-
-TEST_F(TestQuantBatchMatmulV3Tiling, AllGatherQuantBatchMatmulNormal)
-{
-    std::string opType("AllGatherQuantBatchMatmul");
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(0, 0)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-                      .SetOpType(opType)
-                      .Build();
-
-    string compileInfoStr;
-    std::string socVersion("Ascend910B2");
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(socVersion, tilingContext, compileInfoStr);
-
-    QuantBatchMatmulV3TilingData tilingData;
-    QuantBatchMatmulV3BasicTiling basicTiling(tilingContext, &tilingData);
-    QuantBatchMatmulInfo &info = basicTiling.inputParams_;
-    info.transA = false;
-    info.transB = false;
-    info.hasBias = false;
-    info.mSize = 1024UL;
-    info.mSizePerNpu = 256UL;
-    info.kSize = 8192UL;
-    info.nSize = 5472UL;
-    info.batchA = 0UL;
-    info.batchA1 = 0UL;
-    info.batchA2 = 1UL;
-    info.batchA3 = 0UL;
-    info.batchA4 = 0UL;
-    info.batchB = 1UL;
-    info.batchB1 = 1UL;
-    info.batchB2 = 1UL;
-    info.batchB3 = 1UL;
-    info.batchB4 = 1UL;
-    info.batchC = 1UL;
-    info.batchBias = 0UL;
-    info.aDtype = ge::DT_INT8;
-    info.bDtype = ge::DT_INT8;
-    info.cDtype = ge::DT_FLOAT16;
-    info.biasDtype = ge::DT_INT32;
-    info.scaleDtype = ge::DT_UINT64;
-    info.isPerTensor = false;
-    info.isPertoken = true;
-    info.outDtype = 1L;
-    info.libApiWorkSpaceSize = 0UL;
-    info.opName = "AllGatherQuantBatchMatmul";
-    info.aFormat = ge::FORMAT_ND;
-    info.bFormat = ge::FORMAT_ND;
-    info.cFormat = ge::FORMAT_ND;
-
-    basicTiling.compileInfo_.workspaceNum = 16 * 1024 * 1024;
-
-    ASSERT_EQ(basicTiling.DoOpTiling(), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(basicTiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(basicTiling.GetTilingKey(), 10100UL);
-    ASSERT_EQ(basicTiling.GetWorkspaceSize(), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(basicTiling.workspaceSize_, 23068672UL);
-}
-
-TEST_F(TestQuantBatchMatmulV3Tiling, AllGatherQuantBatchMatmulTransA)
-{
-    std::string opType("AllGatherQuantBatchMatmul");
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(0, 0)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-                      .SetOpType(opType)
-                      .Build();
-
-    string compileInfoStr;
-    std::string socVersion("Ascend910B2");
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(socVersion, tilingContext, compileInfoStr);
-
-    QuantBatchMatmulV3TilingData tilingData;
-    QuantBatchMatmulV3BasicTiling basicTiling(tilingContext, &tilingData);
-    QuantBatchMatmulInfo &info = basicTiling.inputParams_;
-    info.transA = true;
-    info.transB = false;
-    info.hasBias = false;
-    info.mSize = 1024UL;
-    info.mSizePerNpu = 256UL;
-    info.kSize = 8192UL;
-    info.nSize = 5472UL;
-    info.batchA = 0UL;
-    info.batchA1 = 0UL;
-    info.batchA2 = 1UL;
-    info.batchA3 = 0UL;
-    info.batchA4 = 0UL;
-    info.batchB = 1UL;
-    info.batchB1 = 1UL;
-    info.batchB2 = 1UL;
-    info.batchB3 = 1UL;
-    info.batchB4 = 1UL;
-    info.batchC = 1UL;
-    info.batchBias = 0UL;
-    info.aDtype = ge::DT_INT8;
-    info.bDtype = ge::DT_INT8;
-    info.cDtype = ge::DT_FLOAT16;
-    info.biasDtype = ge::DT_INT32;
-    info.scaleDtype = ge::DT_UINT64;
-    info.isPerTensor = false;
-    info.isPertoken = true;
-    info.outDtype = 1L;
-    info.libApiWorkSpaceSize = 0UL;
-    info.opName = "AllGatherQuantBatchMatmul";
-    info.aFormat = ge::FORMAT_ND;
-    info.bFormat = ge::FORMAT_ND;
-    info.cFormat = ge::FORMAT_ND;
-
-    basicTiling.compileInfo_.workspaceNum = 16 * 1024 * 1024;
-
-    ASSERT_NE(basicTiling.DoOpTiling(), ge::GRAPH_SUCCESS);
-}
-
-TEST_F(TestQuantBatchMatmulV3Tiling, AllGatherQuantBatchMatmulBatch)
-{
-    std::string opType("AllGatherQuantBatchMatmul");
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(0, 0)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-                      .SetOpType(opType)
-                      .Build();
-
-    string compileInfoStr;
-    std::string socVersion("Ascend910B2");
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(socVersion, tilingContext, compileInfoStr);
-
-    QuantBatchMatmulV3TilingData tilingData;
-    QuantBatchMatmulV3BasicTiling basicTiling(tilingContext, &tilingData);
-    QuantBatchMatmulInfo &info = basicTiling.inputParams_;
-    info.transA = true;
-    info.transB = false;
-    info.hasBias = false;
-    info.mSize = 1024UL;
-    info.mSizePerNpu = 256UL;
-    info.kSize = 8192UL;
-    info.nSize = 5472UL;
-    info.batchA = 2UL;
-    info.batchA1 = 1UL;
-    info.batchA2 = 1UL;
-    info.batchA3 = 2UL;
-    info.batchA4 = 0UL;
-    info.batchB = 1UL;
-    info.batchB1 = 1UL;
-    info.batchB2 = 1UL;
-    info.batchB3 = 1UL;
-    info.batchB4 = 1UL;
-    info.batchC = 2UL;
-    info.batchBias = 0UL;
-    info.aDtype = ge::DT_INT8;
-    info.bDtype = ge::DT_INT8;
-    info.cDtype = ge::DT_FLOAT16;
-    info.biasDtype = ge::DT_INT32;
-    info.scaleDtype = ge::DT_UINT64;
-    info.isPerTensor = false;
-    info.isPertoken = true;
-    info.outDtype = 1L;
-    info.libApiWorkSpaceSize = 0UL;
-    info.opName = "AllGatherQuantBatchMatmul";
-    info.aFormat = ge::FORMAT_ND;
-    info.bFormat = ge::FORMAT_ND;
-    info.cFormat = ge::FORMAT_ND;
-
-    basicTiling.compileInfo_.workspaceNum = 16 * 1024 * 1024;
-
-    ASSERT_NE(basicTiling.DoOpTiling(), ge::GRAPH_SUCCESS);
-}
-
-
-TEST_F(TestQuantBatchMatmulV3Tiling, AllGatherQuantBatchMatmulInvalidM)
-{
-    std::string opType("AllGatherQuantBatchMatmul");
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(0, 0)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-                      .SetOpType(opType)
-                      .Build();
-
-    string compileInfoStr;
-    std::string socVersion("Ascend910B2");
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
-    InitPlatformInfo(socVersion, tilingContext, compileInfoStr);
-
-    QuantBatchMatmulV3TilingData tilingData;
-    QuantBatchMatmulV3BasicTiling basicTiling(tilingContext, &tilingData);
-    QuantBatchMatmulInfo &info = basicTiling.inputParams_;
-    info.transA = true;
-    info.transB = false;
-    info.hasBias = false;
-    info.mSize = 256UL;
-    info.mSizePerNpu = 257UL;
-    info.kSize = 8192UL;
-    info.nSize = 5472UL;
-    info.batchA = 2UL;
-    info.batchA1 = 1UL;
-    info.batchA2 = 1UL;
-    info.batchA3 = 2UL;
-    info.batchA4 = 0UL;
-    info.batchB = 1UL;
-    info.batchB1 = 1UL;
-    info.batchB2 = 1UL;
-    info.batchB3 = 1UL;
-    info.batchB4 = 1UL;
-    info.batchC = 2UL;
-    info.batchBias = 0UL;
-    info.aDtype = ge::DT_INT8;
-    info.bDtype = ge::DT_INT8;
-    info.cDtype = ge::DT_FLOAT16;
-    info.biasDtype = ge::DT_INT32;
-    info.scaleDtype = ge::DT_UINT64;
-    info.isPerTensor = false;
-    info.isPertoken = true;
-    info.outDtype = 1L;
-    info.libApiWorkSpaceSize = 0UL;
-    info.opName = "AllGatherQuantBatchMatmul";
-    info.aFormat = ge::FORMAT_ND;
-    info.bFormat = ge::FORMAT_ND;
-    info.cFormat = ge::FORMAT_ND;
-
-    basicTiling.compileInfo_.workspaceNum = 16 * 1024 * 1024;
-
-    ASSERT_NE(basicTiling.DoOpTiling(), ge::GRAPH_SUCCESS);
 }

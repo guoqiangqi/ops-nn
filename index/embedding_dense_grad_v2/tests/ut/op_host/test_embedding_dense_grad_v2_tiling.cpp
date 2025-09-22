@@ -120,9 +120,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_0) {
           .InputShapes({&input_0, &input_1, &input_2})
           .OutputShapes({&output_shape})
           .CompileInfo(&compile_info)
-          .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(100)},
-                      {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                      {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)}})
+          .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(100)},
+                      {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                      {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
           .PlatformInfo(reinterpret_cast<char *>(&platform_info))
           .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -208,9 +208,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_1) {
           .InputShapes({&input_0, &input_1, &input_2})
           .OutputShapes({&output_shape})
           .CompileInfo(&compile_info)
-          .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(100)},
-                      {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                      {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(true)}})
+          .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(100)},
+                      {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                      {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
           .PlatformInfo(reinterpret_cast<char *>(&platform_info))
           .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -296,9 +296,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_2) {
           .InputShapes({&input_0, &input_1, &input_2})
           .OutputShapes({&output_shape})
           .CompileInfo(&compile_info)
-          .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(100)},
-                      {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(-1)},
-                      {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(true)}})
+          .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(100)},
+                      {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                      {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
           .PlatformInfo(reinterpret_cast<char *>(&platform_info))
           .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -387,9 +387,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_split) {
           .InputShapes({&input_0, &input_1, &input_2})
           .OutputShapes({&output_shape})
           .CompileInfo(&compile_info)
-          .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(49)},
-                      {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(6)},
-                      {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)}})
+          .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(49)},
+                      {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                      {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
           .PlatformInfo(reinterpret_cast<char *>(&platform_info))
           .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -483,9 +483,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_no_split) {
         .InputShapes({&input_0, &input_1, &input_2})
         .OutputShapes({&output_shape})
         .CompileInfo(&compile_info)
-        .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(49)},
-                    {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(6)},
-                    {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(49)},
+                    {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                    {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .PlatformInfo(reinterpret_cast<char *>(&platform_info))
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -579,9 +579,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_scale_no_split
         .InputShapes({&input_0, &input_1, &input_2})
         .OutputShapes({&output_shape})
         .CompileInfo(&compile_info)
-        .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(49)},
-                    {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(6)},
-                    {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(true)}})
+        .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(49)},
+                    {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                    {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
         .PlatformInfo(reinterpret_cast<char *>(&platform_info))
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -675,9 +675,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_eltwise_too_la
           .InputShapes({&input_0, &input_1, &input_2})
           .OutputShapes({&output_shape})
           .CompileInfo(&compile_info)
-          .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(49)},
-                      {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(6)},
-                      {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)}})
+          .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(49)},
+                      {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                      {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
           .PlatformInfo(reinterpret_cast<char *>(&platform_info))
           .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -763,9 +763,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_indice_pos_not
           .InputShapes({&input_0, &input_1, &input_2})
           .OutputShapes({&output_shape})
           .CompileInfo(&compile_info)
-          .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(49)},
-                      {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(6)},
-                      {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)}})
+          .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(49)},
+                      {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                      {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
           .PlatformInfo(reinterpret_cast<char *>(&platform_info))
           .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -851,9 +851,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_indice_grad_no
         .InputShapes({&input_0, &input_1, &input_2})
         .OutputShapes({&output_shape})
         .CompileInfo(&compile_info)
-        .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(49)},
-                    {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(6)},
-                    {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(49)},
+                    {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                    {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .PlatformInfo(reinterpret_cast<char *>(&platform_info))
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -939,9 +939,9 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_out_not_equal_
         .InputShapes({&input_0, &input_1, &input_2})
         .OutputShapes({&output_shape})
         .CompileInfo(&compile_info)
-        .NodeAttrs({{"num_weights", ge::AnyValue::CreateFrom<int64_t>(40)},
-                    {"padding_idx", ge::AnyValue::CreateFrom<int64_t>(6)},
-                    {"scale_grad_by_freq", ge::AnyValue::CreateFrom<bool>(false)}})
+        .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(40)},
+                    {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(6)},
+                    {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
         .PlatformInfo(reinterpret_cast<char *>(&platform_info))
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)

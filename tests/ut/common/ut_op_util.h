@@ -17,8 +17,8 @@
 
 #include <graph/utils/type_utils.h>
 #include "graph/tensor.h"
-#include "graph/utils/op_desc_utils.h"
 #include "infershape_test_util.h"
+#include "array_ops.h"
 
 using namespace ge;
 

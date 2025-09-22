@@ -18,54 +18,56 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         endif()
     endforeach()
 
-    set(OP_HOST_UT_EXE ${PKG_NAME}_op_host_ut)
+    # add ophost source so: libophost_nn_ut.so
+    add_library(${OPHOST_NAME}_ut SHARED
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
+        $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
+    )
+    target_link_libraries(${OPHOST_NAME}_ut PRIVATE
+        $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+        -Wl,--no-as-needed
+        $<$<TARGET_EXISTS:opsbase>:opsbase>
+        $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
+        -Wl,--as-needed
+        -Wl,--whole-archive
+        rt2_registry_static
+        -Wl,--no-whole-archive
+        tiling_api
+    )
 
+    ## add ophost ut exe:  nn_op_host_ut
+    set(OP_HOST_UT_EXE ${PKG_NAME}_op_host_ut)
     add_executable(${OP_HOST_UT_EXE}
         test_op_host_main.cpp
-        $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
-        $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
     )
-
-    add_dependencies(${OP_HOST_UT_EXE} json)
-
-    target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE
-        _GLIBCXX_USE_CXX11_ABI=0
-        LOG_CPP
-    )
-
-   target_include_directories(${OP_HOST_UT_EXE} PRIVATE
-        ${GTEST_INCLUDE}
-   )
-
-    target_compile_options(${OP_HOST_UT_EXE} PUBLIC
-        -fPIE
-        -fno-access-control
-    )
-
+    target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE LOG_CPP)
+    target_compile_options(${OP_HOST_UT_EXE} PUBLIC -fPIE -fno-access-control)
+    add_dependencies(${OP_HOST_UT_EXE} ${OPHOST_NAME}_ut)
     target_link_libraries(${OP_HOST_UT_EXE} PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--whole-archive
-        rt2_registry_static
-        $<$<TARGET_EXISTS:${OP_TILING_MODULE_NAME}_static_lib>:$<TARGET_OBJECTS:${OP_TILING_MODULE_NAME}_static_lib>>
-        $<$<TARGET_EXISTS:${OP_INFERSHAPE_MODULE_NAME}_static_lib>:$<TARGET_OBJECTS:${OP_INFERSHAPE_MODULE_NAME}_static_lib>>
-        c_sec
+        ${OP_TILING_MODULE_NAME}_static_lib
+        ${OP_INFERSHAPE_MODULE_NAME}_static_lib
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
         metadef
         -Wl,--as-needed
         error_manager
-        $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
         exe_graph
         graph_base
         gtest
         graph
         platform
         register
+        opp_registry
         opsbase
         tiling_api
         dlog
         dl
     )
+
+    add_dependencies(${OP_HOST_UT_EXE} json)
 
     find_package(optiling MODULE REQUIRED)
     if(ENABLE_UT_EXEC)
@@ -76,7 +78,7 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         if(${ENABLE_ASAN} STREQUAL "TRUE")
             add_custom_command(
                 TARGET ${OP_HOST_UT_EXE} POST_BUILD
-                COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
+                COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} && BUILD_PATH=${BUILD_PATH}
                 LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 && ./${OP_HOST_UT_EXE}
                 COMMENT "Run ops op_host utest with asan"
             )

@@ -17,13 +17,13 @@
 
 #include <iostream>
 #include <vector>
-#include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "runtime/storage_shape.h"
 #include "runtime/infer_shape_context.h"
 #include "runtime/kernel_context.h"
-#include "kernel_run_context_facker.h"
+#include "infer_shape_context_faker.h"
+#include "infer_datatype_context_faker.h"
+#include "graph/operator.h"
 
 using namespace std;
 using namespace ge;

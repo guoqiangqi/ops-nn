@@ -38,14 +38,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2Fp16)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -69,14 +69,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2Fp32)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -100,14 +100,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2Bf16)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -131,14 +131,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2OutNDHWC)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -162,14 +162,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2FmapNDHWC)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -193,14 +193,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2WeightNDHWC)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -224,14 +224,14 @@ TEST_F(Conv3DV2RuntimeInferShape, UnsupportedConv3dv2CNotEqual)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -255,14 +255,14 @@ TEST_F(Conv3DV2RuntimeInferShape, UnsupportedConv3dv2KernelGTFmap)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 5, 10, 17})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 5, 10, 17})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -286,14 +286,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_N_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -319,14 +319,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Cin_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -350,14 +350,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Din_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -383,14 +383,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Hin_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -416,14 +416,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Win_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -449,14 +449,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Cout_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -482,14 +482,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Cin_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -513,14 +513,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Kd_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -544,14 +544,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Kh_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -575,14 +575,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Weight_Kw_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -606,14 +606,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Input_Zero_Output_Not_Ze
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({5, 5, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({5, 5, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -637,14 +637,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Input_Zero_Output_Not_Ze
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 5, 5, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 5, 5, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -668,14 +668,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Input_Zero_Output_Not_Ze
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 5, 5})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 5, 5})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -699,14 +699,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Din_Zero_negative)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -730,14 +730,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Hin_Zero_negative)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -761,14 +761,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NCDHW_Fmap_Win_Zero_negative)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -792,14 +792,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeSame)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -823,14 +823,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeValid)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("VALID")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -854,14 +854,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeSameUpper)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_UPPER")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME_UPPER")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -885,14 +885,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeSameLower)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SAME_LOWER")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME_LOWER")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -916,14 +916,14 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2PadModeInvalid)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("INVALID")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("INVALID")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -947,15 +947,15 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedQuantConv3d)
                       .NodeInputTd(1, ge::DT_INT8, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"dtype", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"round_mode", ge::AnyValue::CreateFrom<std::string>("rint")},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>("rint")},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -979,14 +979,14 @@ TEST_F(Conv3DV2RuntimeInferShape, supportedConv3dv2NDHWCfp16)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -1010,14 +1010,14 @@ TEST_F(Conv3DV2RuntimeInferShape, supportedConv3dv2NDHWCfp32)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -1041,14 +1041,14 @@ TEST_F(Conv3DV2RuntimeInferShape, supportedConv3dv2NDHWCbf16)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -1072,14 +1072,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_N_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -1105,14 +1105,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_Cin_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NDHWC")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -1136,14 +1136,14 @@ TEST_F(Conv3DV2RuntimeInferShape, Conv3dv2_Format_NDHWC_Fmap_Din_Zero)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(1)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})
@@ -1172,15 +1172,15 @@ TEST_F(Conv3DV2RuntimeInferShape, SupportedConv3dv2GroupsTwo)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs({
                           // Stride 1 everywhere
-                          {"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
                           // Pad H/W by 1 each side to keep H/W; no D pad
-                          {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 1, 1, 1, 1})},
-                          {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-                          {"groups", ge::AnyValue::CreateFrom<int64_t>(2)},
-                          {"data_format", ge::AnyValue::CreateFrom<std::string>("NCDHW")},
-                          {"offset_x", ge::AnyValue::CreateFrom<int64_t>(0)},
-                          {"pad_mode", ge::AnyValue::CreateFrom<std::string>("SPECIFIC")},
-                          {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(0)}
+                          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 1, 1, 1, 1})},
+                          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                          {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                          {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}
                       })
                       .InputShapes({&xShape, &wShape})
                       .OutputShapes({&yShape})

@@ -18,7 +18,6 @@
 #include "kernel_run_context_facker.h"
 #include "infershape_test_util.h"
 #include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "log/log.h"
 
 using namespace std;
@@ -68,10 +67,10 @@ gert::KernelRunContextHolder CreateFusedMatMulHolder(gert::StorageShape& shape_x
                          .IrInstanceNum({1, 1, 1, 1})
                          .InputShapes({&shape_x1, &shape_x2, &shape_bias, &shape_x3})
                          .OutputShapes({&shape_y})
-                         .NodeAttrs({{"transpose_x1", ge::AnyValue::CreateFrom<bool>(transpose_x1)},
-                                     {"transpose_x2", ge::AnyValue::CreateFrom<bool>(transpose_x2)},
-                                     {"enable_hf32", ge::AnyValue::CreateFrom<bool>(enable_hf32)},
-                                     {"fused_op_type", ge::AnyValue::CreateFrom<std::string>(fused_op_type)}})
+                         .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transpose_x1)},
+                                     {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transpose_x2)},
+                                     {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(enable_hf32)},
+                                     {"fused_op_type", Ops::NN::AnyValue::CreateFrom<std::string>(fused_op_type)}})
                          .Build();
     return holder;
 }

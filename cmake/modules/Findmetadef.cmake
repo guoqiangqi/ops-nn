@@ -53,6 +53,28 @@ else()
   endif()
 endif()
 
+find_library(OPP_REGISTRY_LIB_DIR
+  NAME opp_registry
+  PATHS ${METADEF_LIB_SEARCH_PATHS}
+  PATH_SUFFIXES lib64
+  NO_CMAKE_SYSTEM_PATH
+  NO_CMAKE_FIND_ROOT_PATH
+)
+
+if(OPP_REGISTRY_LIB_DIR)
+  get_filename_component(OPP_REGISTRY_LIB_DIR ${OPP_REGISTRY_LIB_DIR} REALPATH)
+  add_library(opp_registry SHARED IMPORTED)
+  set_target_properties(opp_registry PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES ${METADEF_INC_DIR}
+    IMPORTED_LOCATION ${OPP_REGISTRY_LIB_DIR}
+  )
+  message(STATUS "Found opp_registry library:${OPP_REGISTRY_LIB_DIR}")
+else()
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    message(STATUS "Cannot find library opp_registry")
+  endif()
+endif()
+
 find_library(EXEGRAPH_LIB_DIR
   NAME exe_graph
   PATHS ${METADEF_LIB_SEARCH_PATHS}

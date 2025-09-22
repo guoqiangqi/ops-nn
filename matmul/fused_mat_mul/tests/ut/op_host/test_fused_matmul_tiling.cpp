@@ -18,7 +18,6 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
-#include "register/op_impl_registry_base.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 
@@ -145,10 +144,10 @@ static void TestOneParamCase(const TilingTestParam &param) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape, &output_shapes[0]})
                     .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"adj_x1", ge::AnyValue::CreateFrom<bool>(param.trans_a)},
-                                {"adj_x2", ge::AnyValue::CreateFrom<bool>(param.trans_b)},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<int64_t>(param.enable_hf32)},
-                                {"fused_op_type", ge::AnyValue::CreateFrom<string>(param.fused_op_type)}})
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(param.enable_hf32)},
+                                {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(param.fused_op_type)}})
                     .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
                     .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
                     .NodeInputTd(2, param.input_dtype, param.x2_ori_format, param.x2_format)

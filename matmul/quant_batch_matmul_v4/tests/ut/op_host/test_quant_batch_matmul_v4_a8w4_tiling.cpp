@@ -25,7 +25,6 @@
 #include "kernel_run_context_facker.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v4_msd_tiling.h"
 #include "test_cube_util.h"
-#include "register/op_impl_registry_base.h"
 #include "platform/platform_infos_def.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
 #include "../../../../common/op_host/math_util.h"
@@ -237,11 +236,11 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
                       .NodeInputTd(5, yScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(8, yOffsetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"dtype", ge::AnyValue::CreateFrom<int64_t>(groupSize)},
-                                  {"compute_type", ge::AnyValue::CreateFrom<bool>(groupSize)},
-                                  {"transpose_x1", ge::AnyValue::CreateFrom<bool>(transA)},
-                                  {"transpose_x2", ge::AnyValue::CreateFrom<bool>(transB)},
-                                  {"group_size", ge::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
+                                  {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(groupSize)},
+                                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)

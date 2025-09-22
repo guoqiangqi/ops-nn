@@ -127,7 +127,7 @@ TEST_F(RepeatInterleaveGradTiling, repeat_interleave_grad_tiling_001)
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"axis", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

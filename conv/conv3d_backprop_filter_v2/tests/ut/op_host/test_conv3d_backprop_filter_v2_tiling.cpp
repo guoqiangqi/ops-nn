@@ -16,10 +16,7 @@
 #include <thread>
 #include <vector>
 
-#include "graph/compute_graph.h"
 #include "graph/graph.h"
-#include "graph/utils/graph_utils.h"
-#include "graph/utils/op_desc_utils.h"
 #define private public
 #define protected public
 #include "exe_graph/runtime/storage_format.h"
@@ -29,7 +26,6 @@
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
 #include "../../../../common/op_host/op_tiling/platform_util.h"
-#include "register/op_impl_registry_base.h"
 
 using namespace std;
 using namespace ge;
@@ -151,12 +147,12 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
                       .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<void *>(&platform_info))
-                      .NodeAttrs({{"strides", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                                  {"pads", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                                  {"dilations", ge::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                                  {"groups", ge::AnyValue::CreateFrom<int64_t>(param.groups)},
-                                  {"data_format", ge::AnyValue::CreateFrom<std::string>(param.data_format)},
-                                  {"padding", ge::AnyValue::CreateFrom<std::string>(param.padding)}})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
                       .NodeInputTd(0, param.dtype, param.fmap_ori_format, param.fmap_format)
                       .NodeInputTd(1, ge::DT_INT32, param.filter_ori_format, param.filter_format)
                       .NodeInputTd(2, param.dtype, param.out_backprop_ori_format, param.out_backprop_format)

@@ -17,7 +17,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
 
@@ -51,8 +50,8 @@ TEST_F(ScaledMaskedSoftmaxGradV2Proto, scaled_masked_softmax_grad_v2_infershape_
                       .InputShapes({&yGradShape, &yShape, &maskShape})
                       .OutputShapes({&xGradShape})
                       .NodeAttrs(
-                          {{"scale", ge::AnyValue::CreateFrom<float>(1.0)},
-                           {"fixed_triu_mask", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"fixed_triu_mask", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

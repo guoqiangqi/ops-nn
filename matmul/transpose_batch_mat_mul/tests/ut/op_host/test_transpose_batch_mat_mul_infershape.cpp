@@ -14,7 +14,6 @@
 #include <gtest/gtest.h>
 #include "kernel_run_context_facker.h"
 #include "../../../op_graph/transpose_batch_mat_mul_proto.h"
-#include "register/op_impl_registry_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -38,11 +37,11 @@ TEST_F(TransposeBatchMatMulInferShape, Basic) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -67,11 +66,11 @@ TEST_F(TransposeBatchMatMulInferShape, Basic_Scale) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(2)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -96,11 +95,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX2Case01) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -123,11 +122,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX2_Scale) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, &scale_shape})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -149,11 +148,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case01) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -175,11 +174,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX1) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 2, 1})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -201,11 +200,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2Case01) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -228,11 +227,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2_Bias) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -255,10 +254,10 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2Y_Bias) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, &bias_shape, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -281,11 +280,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX2Case02) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -307,11 +306,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case02) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -334,11 +333,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case03) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -361,11 +360,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case04) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -387,11 +386,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidBatchSplitFactor) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(10)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(10)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -413,11 +412,11 @@ TEST_F(TransposeBatchMatMulInferShape, InvalidPermX2Case02) {
                     .IrInstanceNum({1, 1, 1, 1})
                     .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
                     .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
-                                {"perm_y", ge::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", ge::AnyValue::CreateFrom<int64_t>(1)}})
+                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 2, 0})},
+                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
