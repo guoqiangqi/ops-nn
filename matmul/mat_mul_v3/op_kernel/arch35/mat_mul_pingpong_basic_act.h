@@ -14,12 +14,12 @@
  */
 #ifndef MAT_MUL_PINGPONG_BASIC_ACT_H
 #define MAT_MUL_PINGPONG_BASIC_ACT_H
-#include "matmul/block/block_scheduler_policy.h"
-#include "matmul/block/block_scheduler_utils.h"
+#include "include/matmul/block/block_scheduler_policy.h"
+#include "include/matmul/block/block_scheduler_utils.h"
 #include "block_scheduler_aswt.h"
-#include "epilogue/block_epilogue_empty.h"
-#include "matmul/block/block_mmad_builder.h"
-#include "matmul/kernel/kernel_matmul_without_que.h"
+#include "include/epilogue/block_epilogue_empty.h"
+#include "include/matmul/block/block_mmad_builder.h"
+#include "include/matmul/kernel/kernel_matmul_without_que.h"
 using namespace Act;
 using namespace Act::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0>
