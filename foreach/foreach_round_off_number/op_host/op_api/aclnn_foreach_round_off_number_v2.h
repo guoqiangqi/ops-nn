@@ -57,7 +57,7 @@ ACLNN_API aclnnStatus aclnnForeachRoundOffNumberV2GetWorkspaceSize(
  * stream流。 param [in] executor: op执行器，包含了算子计算流程。 return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus
-aclnnForeachRoundOffNumberV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+aclnnForeachRoundOffNumberV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 #ifdef __cplusplus
 }

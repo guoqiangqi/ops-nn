@@ -22,10 +22,4 @@
 #ifndef CANN_OPS_BUILT_IN_OP_UTIL_H_
 #define CANN_OPS_BUILT_IN_OP_UTIL_H_
 
-#define OP_CHECK(cond, log_func, return_expr)                \
-  if (cond) {                                                \
-    log_func;                                                \
-    return_expr;                                             \
-  }
-
 #endif  // CANN_OPS_BUILT_IN_OP_UTIL_H_

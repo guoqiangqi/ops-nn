@@ -171,7 +171,7 @@ protected:
     }
 
     [[nodiscard]] std::string GetTensorDebugStr(
-        const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor)
+        const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor) const
     {
         if (shape == nullptr || tensor == nullptr) {
             return "nil ";

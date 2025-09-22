@@ -27,7 +27,8 @@ constexpr uint64_t RecursiveSum()
 
 template <typename T, typename... Args> constexpr uint64_t RecursiveSum(T templateId, Args... templateIds)
 {
-    return static_cast<uint64_t>(templateId) + 10 * RecursiveSum(templateIds...);
+    const int carryCoefficient = 10; //进位系数
+    return static_cast<uint64_t>(templateId) + carryCoefficient * RecursiveSum(templateIds...);
 }
 
 // TilingKey 的生成规则：

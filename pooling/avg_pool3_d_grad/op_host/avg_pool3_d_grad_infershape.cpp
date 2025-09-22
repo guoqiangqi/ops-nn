@@ -15,7 +15,6 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
-#include "op_util.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
@@ -64,19 +63,19 @@ namespace ops {
 static graphStatus InferShapeForAvg(
     InferShapeContext* context, size_t const_tensor_idx, const char* const_tensor_name, size_t dim_num)
 {
-    OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed.", "context"), return GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed.", "context"), return GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "Enter avgpool3dgrad shape infer.");
     const auto op_name = context->GetNodeName();
     auto y_shape = context->GetOutputShape(0);
-    OP_CHECK(y_shape == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed.", "y shape"), return GRAPH_FAILED);
+    OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed.", "y shape"), return GRAPH_FAILED);
 
     auto const_tensor = context->GetInputTensor(const_tensor_idx);
-    OP_CHECK(
+    OP_CHECK_IF(
         const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor.", const_tensor_name),
         return GRAPH_FAILED);
     size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
-    OP_CHECK(
+    OP_CHECK_IF(
         const_tensor_dim_num != dim_num,
         CUBE_INNER_ERR_REPORT(op_name, "%s dim num %zu invalid.", const_tensor_name, const_tensor_dim_num),
         return GRAPH_FAILED);
@@ -84,7 +83,7 @@ static graphStatus InferShapeForAvg(
 
     size_t IDX = const_tensor_idx == IDX_0 ? IDX_1 : IDX_0;
     auto first_input_shape = context->GetInputShape(IDX);
-    OP_CHECK(
+    OP_CHECK_IF(
         first_input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor."), return GRAPH_FAILED);
     if (IsUnknownShape(first_input_shape) || !IsConstTensor(const_tensor)) {
         for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {

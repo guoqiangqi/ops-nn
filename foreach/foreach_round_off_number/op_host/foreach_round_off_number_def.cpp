@@ -13,17 +13,16 @@
  * \brief
  */
 
-#include "register/op_def_registry.h"
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
 FOREACH_OPDEF_BEGIN(RoundOffNumber)
-FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16)
+FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16);
 std::vector<ge::DataType> scalar_tensor_dtype_list{ge::DT_INT8, ge::DT_INT8, ge::DT_INT8};
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)
-FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, roundMode)
+FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, roundMode, scalar_tensor_dtype_list);
 FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93(RoundOffNumber)
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93(RoundOffNumber);
 
     OP_ADD(ForeachRoundOffNumber);
 } // namespace ops

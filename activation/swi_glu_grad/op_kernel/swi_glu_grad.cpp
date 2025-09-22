@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -32,7 +32,7 @@ extern "C" __global__ __aicore__ void swi_glu_grad(GM_ADDR gradout_gm, GM_ADDR i
         SwiGluGradSingle<SwiGluGradVector<float, float, float, float, float, 2>, float, float> op;
         op.Init(gradout_gm, input_gm, output_gm, tiling);
         op.Process();
-      } 
+      }
 #if defined(__CCE_AICORE__) && __CCE_AICORE__  == 220
       else if (TILING_KEY_IS(27)) {
         SwiGluGradSingle <SwiGluGradBF16<bfloat16_t, float, bfloat16_t, 2>, bfloat16_t, bfloat16_t> op;
@@ -49,8 +49,8 @@ extern "C" __global__ __aicore__ void swi_glu_grad(GM_ADDR gradout_gm, GM_ADDR i
         SwiGluGradSingle<SwiGluGradVector<float, float, float, float, float, 1>, float, float> op;
         op.Init(gradout_gm, input_gm, output_gm, tiling);
         op.Process();
-      } 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__  == 220   
+      }
+#if defined(__CCE_AICORE__) && __CCE_AICORE__  == 220
       else if (TILING_KEY_IS(27)) {
         SwiGluGradSingle <SwiGluGradBF16<bfloat16_t, float, bfloat16_t, 1>, bfloat16_t, bfloat16_t> op;
         op.Init(gradout_gm, input_gm, output_gm, tiling);

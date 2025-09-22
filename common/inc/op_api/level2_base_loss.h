@@ -11,7 +11,7 @@
 #ifndef LEVEL2_BASE_LOSS_H_
 #define LEVEL2_BASE_LOSS_H_
 
-#include "op_api/op_api_def.h"
+#include "aclnn_kernels/contiguous.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/shape_utils.h"
 #include "level0/fill.h"
@@ -25,7 +25,7 @@ extern "C" {
 namespace op
 {
 // 针对reduction!='none'且self为空tensor场景，对out按照给定值进行填充
-static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor* executor)
+inline static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor* executor)
 {
     FVector<int64_t> tmp = {1};
     auto dims = executor->ConvertToTensor(tmp.data(), tmp.size(), op::DataType::DT_INT64);
@@ -41,9 +41,9 @@ static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor*
     return ACLNN_SUCCESS;
 }
 
-static aclIntArray* GetBroadcastShapeLossBackward(const op::Shape broadcastShape, aclOpExecutor* executor)
+inline static aclIntArray* GetBroadcastShapeLossBackward(const op::Shape broadcastShape, aclOpExecutor* executor)
 {
-    int64_t tensorSize = (int64_t)(broadcastShape.GetDimNum());
+    int64_t tensorSize = static_cast<int64_t>(broadcastShape.GetDimNum());
     std::vector<int64_t> tensorShape(tensorSize);
     for (int i = 0; i < tensorSize; i++) {
         tensorShape[i] = broadcastShape[i];

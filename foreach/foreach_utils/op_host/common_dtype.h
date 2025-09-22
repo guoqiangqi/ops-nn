@@ -17,7 +17,6 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_COMMON_DTYPE_H_
 
 #include <string>
-#include <vector>
 #include <sstream>
 
 namespace optiling {

@@ -13,14 +13,13 @@
  * \brief
  */
 
-#include "register/op_def_registry.h"
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
 // FOREACH_OPDEF(Atlas_A2_AND_910_93, BINARY_SCALARLIST, MulScalarList, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32,
 // ge::DT_BF16)
 FOREACH_OPDEF_BEGIN(MulScalarList)
-FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32)
+FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32);
 std::vector<ge::DataType> scalar_dtype_list{ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT64};
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)
 FOREACH_OPDEF_PARAM_SCALARLIST(Input, scalars)
@@ -31,7 +30,7 @@ regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicSh
     "opFile.value", "foreach_mul_scalar_list_apt");
 this->AICore().AddConfig("ascend910_95", regbaseCfg);
 
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93(MulScalarList)
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93(MulScalarList);
 
     OP_ADD(ForeachMulScalarList);
 } // namespace ops

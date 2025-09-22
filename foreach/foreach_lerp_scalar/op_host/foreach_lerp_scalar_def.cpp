@@ -13,16 +13,15 @@
  * \brief
  */
 
-#include "register/op_def_registry.h"
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
 FOREACH_OPDEF_BEGIN(LerpScalar)
-FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16)
+FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16);
 std::vector<ge::DataType> scalar_dtype_list(tensor_dtype_list.size(), ge::DT_FLOAT);
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)
-FOREACH_OPDEF_PARAM_SCALAR(Input, weight)
+FOREACH_OPDEF_PARAM_SCALAR(Input, weight, scalar_dtype_list)
 FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
 OpAICoreConfig regbaseCfg;
@@ -30,7 +29,7 @@ regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicSh
     "opFile.value", "foreach_lerp_scalar_apt");
 this->AICore().AddConfig("ascend910_95", regbaseCfg);
 
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93(LerpScalar)
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93(LerpScalar);
 
     OP_ADD(ForeachLerpScalar);
 } // namespace ops

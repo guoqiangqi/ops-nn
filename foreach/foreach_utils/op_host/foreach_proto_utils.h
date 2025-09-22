@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include "register/tilingdata_base.h"
+#include "register/op_def_registry.h"
 
 inline ge::DataType DtypeTensor2Scalar(ge::DataType dtype)
 {
@@ -60,8 +61,7 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype)
 #define FOREACH_OPDEF_END_910B_ONLY(NAME)   \
     this->AICore().AddConfig("ascend910b"); \
     }                                       \
-    }                                       \
-    ;
+    }                                       
 
 #define FOREACH_OPDEF_END_910A_AND_910B(NAME) \
     this->AICore().AddConfig("ascend910");    \
@@ -83,13 +83,13 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype)
 
 #define FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(...)             \
     std::vector<ge::DataType> tensor_dtype_list = {__VA_ARGS__}; \
-    std::vector<ge::Format> format_list(tensor_dtype_list.size(), ge::FORMAT_ND);
+    std::vector<ge::Format> format_list(tensor_dtype_list.size(), ge::FORMAT_ND)
 
 #define FOREACH_SCALAR_DTYPE_PREPARE                                                                               \
     std::vector<ge::DataType> scalar_dtype_list;                                                                   \
     std::for_each(tensor_dtype_list.cbegin(), tensor_dtype_list.cend(), [&scalar_dtype_list](ge::DataType dtype) { \
         scalar_dtype_list.push_back(DtypeTensor2Scalar(dtype));                                                    \
-    });
+    })
 
 #define FOREACH_SCALAR_TENSOR_DTYPE_PREPARE                                                                     \
     std::vector<ge::DataType> scalar_tensor_dtype_list;                                                         \
@@ -104,14 +104,14 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype)
         .DataType(tensor_dtype_list)                 \
         .Format(format_list)                         \
         .UnknownShapeFormat(format_list)             \
-        .AutoContiguous();
+        .AutoContiguous()
 
-#define FOREACH_OPDEF_PARAM_SCALAR_TENSOR(PARAM_TYPE, NAME) \
-    this->PARAM_TYPE(#NAME)                                 \
-        .ParamType(REQUIRED)                                \
-        .DataType(scalar_tensor_dtype_list)                 \
-        .Format(format_list)                                \
-        .UnknownShapeFormat(format_list);
+#define FOREACH_OPDEF_PARAM_SCALAR_TENSOR(PARAM_TYPE, NAME, SCALE_TENSOR_DTYPE_LIST) \
+    this->PARAM_TYPE(#NAME)                                                          \
+        .ParamType(REQUIRED)                                                         \
+        .DataType(SCALE_TENSOR_DTYPE_LIST)                                           \
+        .Format(format_list)                                                         \
+        .UnknownShapeFormat(format_list)
 
 #define FOREACH_OPDEF_PARAM_TENSORLIST(PARAM_TYPE, NAME) \
     this->PARAM_TYPE(#NAME)                              \
@@ -121,13 +121,13 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype)
         .UnknownShapeFormat(format_list)                 \
         .AutoContiguous();
 
-#define FOREACH_OPDEF_PARAM_SCALAR(PARAM_TYPE, NAME) \
-    this->PARAM_TYPE(#NAME)                          \
-        .Scalar()                                    \
-        .ParamType(REQUIRED)                         \
-        .DataType(scalar_dtype_list)                 \
-        .Format(format_list)                         \
-        .UnknownShapeFormat(format_list)             \
+#define FOREACH_OPDEF_PARAM_SCALAR(PARAM_TYPE, NAME, SCALAR_DTYPE_LIST) \
+    this->PARAM_TYPE(#NAME)                                             \
+        .Scalar()                                                       \
+        .ParamType(REQUIRED)                                            \
+        .DataType(SCALAR_DTYPE_LIST)                                    \
+        .Format(format_list)                                            \
+        .UnknownShapeFormat(format_list)                                \
         .AutoContiguous();
 
 #define FOREACH_OPDEF_PARAM_SCALARLIST(PARAM_TYPE, NAME) \
@@ -139,91 +139,91 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype)
         .UnknownShapeFormat(format_list)                 \
         .AutoContiguous();
 
-#define FOREACH_UNARY_PARAM(...)                         \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)             \
+#define FOREACH_UNARY_PARAM(...)                          \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__); \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)              \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_BINARY_LIST_PARAM(...)                   \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)            \
+#define FOREACH_BINARY_LIST_PARAM(...)                    \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__); \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)             \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)             \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_BINARY_LIST_ALPHA_PARAM(...)             \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_DTYPE_PREPARE                         \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)            \
-    FOREACH_OPDEF_PARAM_SCALAR(Input, alpha)             \
+#define FOREACH_BINARY_LIST_ALPHA_PARAM(...)                      \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);         \
+    FOREACH_SCALAR_DTYPE_PREPARE;                                 \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)                     \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)                     \
+    FOREACH_OPDEF_PARAM_SCALAR(Input, scalar, scalar_dtype_list)  \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_BINARY_SCALAR_PARAM(...)                 \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_DTYPE_PREPARE                         \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)             \
-    FOREACH_OPDEF_PARAM_SCALAR(Input, scalar)            \
+#define FOREACH_BINARY_SCALAR_PARAM(...)                          \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);         \
+    FOREACH_SCALAR_DTYPE_PREPARE;                                 \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)                      \
+    FOREACH_OPDEF_PARAM_SCALAR(Input, scalar, scalar_dtype_list)  \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_BINARY_SCALARLIST_PARAM(...)             \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_DTYPE_PREPARE                         \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)             \
-    FOREACH_OPDEF_PARAM_SCALARLIST(Input, scalars)       \
+#define FOREACH_BINARY_SCALARLIST_PARAM(...)                      \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);         \
+    FOREACH_SCALAR_DTYPE_PREPARE;                                 \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)                      \
+    FOREACH_OPDEF_PARAM_SCALAR(Input, scalar, scalar_dtype_list)  \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_POINTWISE_LIST_PARAM(...)                \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)            \
-    FOREACH_OPDEF_PARAM_TENSOR(Input, scalars)           \
+#define FOREACH_POINTWISE_LIST_PARAM(...)                 \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__); \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)             \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)             \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)             \
+    FOREACH_OPDEF_PARAM_TENSOR(Input, scalars);           \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_POINTWISE_SCALAR_PARAM(...)              \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_DTYPE_PREPARE                         \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)            \
-    FOREACH_OPDEF_PARAM_SCALAR(Input, scalar)            \
+#define FOREACH_POINTWISE_SCALAR_PARAM(...)                       \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);         \
+    FOREACH_SCALAR_DTYPE_PREPARE;                                 \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)                     \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)                     \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)                     \
+    FOREACH_OPDEF_PARAM_SCALAR(Input, scalar, scalar_dtype_list)  \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_POINTWISE_SCALAR_TENSOR_PARAM(...)       \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_TENSOR_DTYPE_PREPARE                  \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)            \
-    FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, scalar)     \
+#define FOREACH_POINTWISE_SCALAR_TENSOR_PARAM(...)                               \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);                        \
+    FOREACH_SCALAR_TENSOR_DTYPE_PREPARE                                          \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)                                    \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)                                    \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)                                    \
+    FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, scalar, scalar_tensor_dtype_list);  \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_POINTWISE_SCALARLIST_PARAM(...)          \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_DTYPE_PREPARE                         \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)            \
-    FOREACH_OPDEF_PARAM_SCALARLIST(Input, scalars)       \
+#define FOREACH_POINTWISE_SCALARLIST_PARAM(...)           \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__); \
+    FOREACH_SCALAR_DTYPE_PREPARE;                         \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)             \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)             \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x3)             \
+    FOREACH_OPDEF_PARAM_SCALARLIST(Input, scalars)        \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_BINARY_SCALAR_TENSOR_PARAM(...)          \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_TENSOR_DTYPE_PREPARE                  \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)             \
-    FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, scalar)     \
+#define FOREACH_BINARY_SCALAR_TENSOR_PARAM(...)                                  \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);                        \
+    FOREACH_SCALAR_TENSOR_DTYPE_PREPARE                                          \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)                                     \
+    FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, scalar, scalar_tensor_dtype_list);  \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
-#define FOREACH_BINARY_LIST_ALPHA_TENSOR_PARAM(...)      \
-    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__) \
-    FOREACH_SCALAR_TENSOR_DTYPE_PREPARE                  \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)            \
-    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)            \
-    FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, alpha)      \
+#define FOREACH_BINARY_LIST_ALPHA_TENSOR_PARAM(...)                              \
+    FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);                        \
+    FOREACH_SCALAR_TENSOR_DTYPE_PREPARE                                          \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)                                    \
+    FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)                                    \
+    FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, scalar, scalar_tensor_dtype_list);  \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
 #define FOREACH_OPDEF(CORE_VERSION, FOREACH_TYPE, NAME, ...) \
     FOREACH_OPDEF_BEGIN(NAME)                                \
-    FOREACH_##FOREACH_TYPE##_PARAM(__VA_ARGS__) FOREACH_OPDEF_END_##CORE_VERSION(NAME) OP_ADD(Foreach##NAME);
+    FOREACH_##FOREACH_TYPE##_PARAM(__VA_ARGS__) FOREACH_OPDEF_END_##CORE_VERSION(NAME); OP_ADD(Foreach##NAME)
 
 #endif

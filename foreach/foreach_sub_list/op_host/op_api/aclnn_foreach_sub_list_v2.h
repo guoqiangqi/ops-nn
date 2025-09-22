@@ -60,7 +60,7 @@ ACLNN_API aclnnStatus aclnnForeachSubListV2GetWorkspaceSize(
  * return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus
-aclnnForeachSubListV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+aclnnForeachSubListV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 #ifdef __cplusplus
 }

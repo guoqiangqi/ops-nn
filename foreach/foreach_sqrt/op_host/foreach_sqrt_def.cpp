@@ -13,7 +13,6 @@
  * \brief
  */
 
-#include "register/op_def_registry.h"
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {

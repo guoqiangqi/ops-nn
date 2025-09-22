@@ -36,14 +36,14 @@ static constexpr size_t DIM_THREE = 3;
 static constexpr size_t DIM_FOUR = 4;
 
 // 检查1个输入和1个输出是否是空指针
-static bool CheckNotNull2Tensor(const aclTensor* t0, const aclTensor* t1)
+inline static bool CheckNotNull2Tensor(const aclTensor* t0, const aclTensor* t1)
 {
     OP_CHECK_NULL(t0, return false);
     OP_CHECK_NULL(t1, return false);
 
     return true;
 }
-static bool CheckNotNull3Tensor(const aclTensor* t0, const aclTensor* t1, const aclTensor* t2)
+inline static bool CheckNotNull3Tensor(const aclTensor* t0, const aclTensor* t1, const aclTensor* t2)
 {
     // 检查输入是否是空指针
     OP_CHECK_NULL(t0, return false);
@@ -54,7 +54,7 @@ static bool CheckNotNull3Tensor(const aclTensor* t0, const aclTensor* t1, const 
     return true;
 }
 // 检查3个输入和1个输出是否是空指针
-static bool CheckNotNull4Tensor(const aclTensor* t0, const aclTensor* t1, const aclTensor* t2, const aclTensor* t3)
+inline static bool CheckNotNull4Tensor(const aclTensor* t0, const aclTensor* t1, const aclTensor* t2, const aclTensor* t3)
 {
     // 检查输入是否是空指针
     OP_CHECK_NULL(t0, return false);
@@ -66,7 +66,7 @@ static bool CheckNotNull4Tensor(const aclTensor* t0, const aclTensor* t1, const 
     return true;
 }
 
-static bool CheckNotNull2In1Out(
+inline static bool CheckNotNull2In1Out(
     const aclTensor* gradOutput, const aclTensor* input, const aclTensor* grid, const aclTensor* inputGrad,
     const aclTensor* gridGrad)
 {
@@ -78,7 +78,7 @@ static bool CheckNotNull2In1Out(
     return true;
 }
 
-static bool CheckNotNull2In2Out(
+inline static bool CheckNotNull2In2Out(
     const aclTensor* gradOut, const aclIntArray* outputSize, const aclIntArray* inputSize, const aclTensor* gradInput)
 {
     OP_CHECK_NULL(gradOut, return false);
@@ -93,7 +93,7 @@ static bool CheckNotNull2In2Out(
  * 2. 输入输出的shape必须一致
  * 3. 输入的维度必须小于等于8
  */
-static bool CheckSameShape1In1Out(const aclTensor* self, const aclTensor* out)
+inline static bool CheckSameShape1In1Out(const aclTensor* self, const aclTensor* out)
 {
     // self和out的shape必须一致
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
@@ -103,7 +103,7 @@ static bool CheckSameShape1In1Out(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
-static bool CheckShapeCumMinMax(const aclTensor* self, const aclTensor* valuesOut, const aclTensor* indicesOut)
+inline static bool CheckShapeCumMinMax(const aclTensor* self, const aclTensor* valuesOut, const aclTensor* indicesOut)
 {
     // 所有输入的维度都不能超过8
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -114,14 +114,14 @@ static bool CheckShapeCumMinMax(const aclTensor* self, const aclTensor* valuesOu
     return true;
 }
 
-static bool CheckSameShapeNotlimit1In1Out(const aclTensor* self, const aclTensor* out)
+inline static bool CheckSameShapeNotlimit1In1Out(const aclTensor* self, const aclTensor* out)
 {
     // self和out的shape必须一致
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
     return true;
 }
 
-static bool CheckShapeNotlimitDim1In1Out(const aclTensor* self)
+inline static bool CheckShapeNotlimitDim1In1Out(const aclTensor* self)
 {
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
     return true;
@@ -204,7 +204,7 @@ static inline bool CheckDtypeValid1In1OutMatch(
  * l1: ASCEND910B 或者 ASCEND910_93芯片，该算子支持的数据类型列表
  * l2: 其他芯片，该算子支持的数据类型列表
  */
-static const std::initializer_list<DataType>& GetDtypeSupportListV1(
+inline static const std::initializer_list<DataType>& GetDtypeSupportListV1(
     const std::initializer_list<op::DataType>& l1, const std::initializer_list<op::DataType>& l2)
 {
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
@@ -219,7 +219,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportListV1(
  * l1: ASCEND910B ~ ASCEND910E芯片，该算子支持的数据类型列表
  * l2: 其他芯片，该算子支持的数据类型列表
  */
-static const std::initializer_list<DataType>& GetDtypeSupportListV2(
+inline static const std::initializer_list<DataType>& GetDtypeSupportListV2(
     const std::initializer_list<op::DataType>& l1, const std::initializer_list<op::DataType>& l2)
 {
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
@@ -230,7 +230,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportListV2(
     }
 }
 
-static const std::initializer_list<op::DataType> GetDtypeSupportListV3(
+inline static const std::initializer_list<op::DataType> GetDtypeSupportListV3(
     const std::initializer_list<op::DataType>& l1, const std::initializer_list<op::DataType>& l2)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -290,7 +290,7 @@ static inline aclnnStatus CheckArrayDataAvgPoolBackWard(
     return ACLNN_SUCCESS;
 }
 
-static bool CheckPaddingValidAvgPool2D(const aclIntArray* kernelSize, const aclIntArray* padding)
+inline static bool CheckPaddingValidAvgPool2D(const aclIntArray* kernelSize, const aclIntArray* padding)
 {
     const int64_t kKernelSizeHIdx = 0;
     const int64_t kKernelSizeWIdx = 1;
@@ -334,7 +334,7 @@ static inline bool CheckDtypeValid1Out1In(const aclTensor* gradOut, const aclTen
     return true;
 }
 
-static bool CheckUpsampleShape(const aclTensor* gradOut, const aclIntArray* outputSize, const aclIntArray* inputSize)
+inline static bool CheckUpsampleShape(const aclTensor* gradOut, const aclIntArray* outputSize, const aclIntArray* inputSize)
 {
     size_t outputSizeNum = outputSize->Size();
     size_t inputSizeNum = inputSize->Size();
@@ -380,7 +380,7 @@ static inline bool CheckPromoteTypeGeluBackward(const aclTensor* gradOutput, con
 }
 
 // 循环判断size是否相等
-static bool CheckSizeLoop(size_t dimNum, Shape gradOutShape, FVector<int64_t>& fullOutputSize)
+inline static bool CheckSizeLoop(size_t dimNum, Shape gradOutShape, FVector<int64_t>& fullOutputSize)
 {
     for (size_t i = 0; i < dimNum; ++i) {
         if (gradOutShape.GetDim(i) != fullOutputSize[i]) {
@@ -478,7 +478,7 @@ static inline bool CheckIntArrayShapeMaxUnPool3D(
     return true;
 }
 
-static void CalculateValuesSliceUpper(const aclTensor* self, int64_t& dim, int64_t& start, int64_t& end)
+inline static void CalculateValuesSliceUpper(const aclTensor* self, int64_t& dim, int64_t& start, int64_t& end)
 {
     if (dim < 0) {
         dim = dim + self->GetViewShape().GetDimNum();
@@ -491,7 +491,7 @@ static void CalculateValuesSliceUpper(const aclTensor* self, int64_t& dim, int64
     }
 }
 
-static void CalculateValuesSliceLower(const aclTensor* self, int64_t& dim, int64_t& start, int64_t& end)
+inline static void CalculateValuesSliceLower(const aclTensor* self, int64_t& dim, int64_t& start, int64_t& end)
 {
     if (start < 0) {
         start = 0;

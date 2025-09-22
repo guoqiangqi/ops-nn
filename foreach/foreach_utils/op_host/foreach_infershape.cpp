@@ -14,7 +14,6 @@
  */
 
 #include "log/log.h"
-#include "log/error_code.h"
 #include "error_util.h"
 #include "register/op_impl_registry.h"
 #include "runtime/infer_shape_context.h"

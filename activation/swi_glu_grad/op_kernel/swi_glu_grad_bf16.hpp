@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -78,9 +78,9 @@ __aicore__ inline void SwiGluGradBF16<inType, calcType, outType, bufferNum>::Ini
     pipe.InitBuffer(outputTempBuffer, tileLength * sizeof(calcType));
     tempLocal = tmpQueue.Get<calcType>();
     sigLocal = sigQueue.Get<calcType>();
-    aLocal = aTempBuffer.Get<calcType>(); 
-    nLocal = outputTempBuffer.Get<calcType>(); 
-    lLocal = lTempBuffer.Get<calcType>();    
+    aLocal = aTempBuffer.Get<calcType>();
+    nLocal = outputTempBuffer.Get<calcType>();
+    lLocal = lTempBuffer.Get<calcType>();
 }
 
 template<typename inType, typename calcType, typename outType, uint16_t bufferNum>
@@ -100,10 +100,10 @@ __aicore__ inline void SwiGluGradBF16<inType, calcType, outType, bufferNum>::Com
     Adds(tempLocal, tempLocal, (calcType)(1.0), tileLength);
     PipeBarrier<PIPE_V>();
 
-    auto& mLocal = nLocal;                      
-    Mul(mLocal, sigLocal, tempLocal, tileLength); 
+    auto& mLocal = nLocal;
+    Mul(mLocal, sigLocal, tempLocal, tileLength);
     PipeBarrier<PIPE_V>();
-    Mul(mLocal, mLocal, aLocal, tileLength);  
+    Mul(mLocal, mLocal, aLocal, tileLength);
     PipeBarrier<PIPE_V>();
 
     Muls(mLocal, mLocal, -beta, tileLength);
@@ -111,7 +111,7 @@ __aicore__ inline void SwiGluGradBF16<inType, calcType, outType, bufferNum>::Com
     Add(mLocal, mLocal, sigLocal, tileLength);
 
     LocalTensor<inType> bLocal_ = inQueueB.template DeQue<inType>();
-    auto& bLocal = aLocal; 
+    auto& bLocal = aLocal;
     Cast(bLocal, bLocal_, RoundMode::CAST_NONE, tileLength);
     PipeBarrier<PIPE_V>();
 

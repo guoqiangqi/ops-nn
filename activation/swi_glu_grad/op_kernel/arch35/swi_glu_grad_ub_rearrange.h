@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -23,20 +23,24 @@ using namespace AscendC;
 
 constexpr int32_t BLOCK = 32;
 
-template <typename T> struct VciTypeGet;
-template <> struct VciTypeGet<uint32_t> {
+template <typename T>
+struct VciTypeGet<> {};
+template <>
+struct VciTypeGet<uint32_t> {
     using T = int32_t;
 };
-template <> struct VciTypeGet<uint16_t> {
+template <>
+struct VciTypeGet<uint16_t> {
     using T = int16_t;
 };
 
 template <typename T, typename U>
 class SwiGluGradUbRearrangeKernel : public SwiGluGradBaseKernel<T> {
 public:
-    __aicore__ inline SwiGluGradUbRearrangeKernel(TPipe &pipe): pipe_(pipe) {};
+    __aicore__ inline SwiGluGradUbRearrangeKernel(TPipe& pipe) : pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR grad, GM_ADDR x, GM_ADDR out, const GluBaseTilingData& tilingData);
     __aicore__ inline void Process();
+
 protected:
     __aicore__ inline void CopyIn(int64_t offset, uint32_t rowLen, uint32_t colLen);
     __aicore__ inline void RearrangeUbIn(uint32_t rowLen, uint32_t colLen);
@@ -50,7 +54,7 @@ protected:
     __aicore__ inline void ComputePerLoop(uint32_t dataCount);
 
 protected:
-    TPipe &pipe_;
+    TPipe& pipe_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueX_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueGrad_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueXGrad_;
@@ -66,24 +70,25 @@ protected:
     GlobalTensor<T> outGm_;
 
     // mode
-    bool needGather_ {false};
+    bool needGather_{false};
 
     // ub内循环处理大小
-    uint32_t rowUbNorm_ {0};
-    uint32_t rowUbTail_ {0};
-    int64_t rowLoopByUb_ {0};
+    uint32_t rowUbNorm_{0};
+    uint32_t rowUbTail_{0};
+    int64_t rowLoopByUb_{0};
 
     uint32_t vfLen_ = platform::GetVRegSize() / sizeof(T);
-    const uint32_t EXTRA_BUFFER_SIZE {256};
+    const uint32_t EXTRA_BUFFER_SIZE{256};
     static constexpr int32_t BLOCK_NUM = BLOCK / sizeof(T);
 
     // gather var
-    uint32_t perVfColNum_ {0};
-    uint32_t gatherNormNum_ {0};
+    uint32_t perVfColNum_{0};
+    uint32_t gatherNormNum_{0};
 };
 
 template <typename T, typename U>
-__aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(GM_ADDR grad, GM_ADDR x, GM_ADDR out, const GluBaseTilingData& tilingData)
+__aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(
+    GM_ADDR grad, GM_ADDR x, GM_ADDR out, const GluBaseTilingData& tilingData)
 {
     if (!this->InitBase(tilingData)) {
         return;
@@ -93,13 +98,14 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(GM_ADDR grad, GM_
     uint64_t tBufferSize = RoundDownToVL(existNodeSize / SPLIT_HALF);
     existNodeSize = tBufferSize * SPLIT_HALF;
 
-    rowUbNorm_ = existNodeSize / (this->colTotal_ * sizeof(T));  // 单次搬入的数据量，向下取整，正常块大小
+    rowUbNorm_ = existNodeSize / (this->colTotal_ * sizeof(T)); // 单次搬入的数据量，向下取整，正常块大小
     if (rowUbNorm_ > this->rowProcess_) {
         rowUbNorm_ = this->rowProcess_;
     }
 
     rowLoopByUb_ = (this->rowProcess_ + rowUbNorm_ - 1) / rowUbNorm_; // 总行数 / 单次处理行数 = 循环次数。 向上取整
-    rowUbTail_ = this->rowProcess_ - rowUbNorm_ * (rowLoopByUb_ - 1);  // 最后一次的尾块，总行数 - 单次处理行数 * (总次数 - 1) < 单次处理行数
+    rowUbTail_ = this->rowProcess_ -
+                 rowUbNorm_ * (rowLoopByUb_ - 1); // 最后一次的尾块，总行数 - 单次处理行数 * (总次数 - 1) < 单次处理行数
 
     if (this->colProcess_ * sizeof(T) < BLOCK) {
         needGather_ = true;
@@ -139,26 +145,20 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::CopyIn(int64_t offset,
     uint8_t rightPadNumGrad = (gradTotalNum + BLOCK_NUM - 1) / BLOCK_NUM * BLOCK_NUM - gradTotalNum;
 
     DataCopyExtParams copyParamForX{
-        static_cast<uint16_t>(1),
-        static_cast<uint32_t>(xTotalNum * sizeof(T)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
+        static_cast<uint16_t>(1), static_cast<uint32_t>(xTotalNum * sizeof(T)), static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
-    DataCopyPadExtParams<T> padParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNum), static_cast<uint8_t>(0)};
+    DataCopyPadExtParams<T> padParams{
+        true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNum), static_cast<uint8_t>(0)};
 
     DataCopyPad(xTensor, xGm_[inputX], copyParamForX, padParams);
 
     DataCopyExtParams copyParamForGrad{
-        static_cast<uint16_t>(1),
-        static_cast<uint32_t>(gradTotalNum * sizeof(T)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
+        static_cast<uint16_t>(1), static_cast<uint32_t>(gradTotalNum * sizeof(T)), static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
-    DataCopyPadExtParams<T> padParamsForGrad{true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNumGrad), static_cast<uint8_t>(0)};
+    DataCopyPadExtParams<T> padParamsForGrad{
+        true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNumGrad), static_cast<uint8_t>(0)};
     DataCopyPad(gradTensor, gradYGm_[grad], copyParamForGrad, padParamsForGrad);
 
     inQueX_.EnQue<T>(xTensor);
@@ -172,12 +172,8 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::CopyOut(int64_t offset
     uint64_t partA = this->partAStart_ + offset;
 
     DataCopyExtParams copyParams{
-        static_cast<uint16_t>(1),
-        static_cast<uint32_t>(rowLen * colLen * sizeof(T)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
+        static_cast<uint16_t>(1), static_cast<uint32_t>(rowLen * colLen * sizeof(T)), static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
     DataCopyPad(outGm_[partA], outTensor, copyParams);
 
@@ -201,7 +197,8 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbIn(uint32_t
     uint32_t tail = colLen - (vfLen_ * size1);
     uint32_t rowStride = this->colTotal_;
 
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         MicroAPI::RegTensor<T> vregA;
         MicroAPI::RegTensor<T> vregB;
         MicroAPI::UnalignReg uSrcA;
@@ -255,7 +252,8 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOut(uint32_
     uint32_t tail = colLen - (vfLen_ * size1);
     uint32_t dstPerRowLen = this->colTotal_;
 
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         MicroAPI::RegTensor<T> vregA;
         MicroAPI::RegTensor<T> vregB;
         MicroAPI::UnalignReg uSrcA;
@@ -296,10 +294,11 @@ template <typename T, typename U>
 __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::GenerateGatherIndex(uint32_t colLen)
 {
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    auto indexAddr = (__ubuf__ U *)indexLocal.GetPhyAddr();
+    auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     uint32_t colTotalLen = colLen * SPLIT_HALF;
 
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         using regType = typename VciTypeGet<U>::T;
         MicroAPI::RegTensor<regType> index;
         MicroAPI::RegTensor<U> indexCast;
@@ -312,16 +311,17 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::GenerateGatherIndex(ui
 
         MicroAPI::MaskReg pIndex = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
 
-        MicroAPI::Arange(index, 0);  // a = 0 ~ 254/sizeof(T)
+        MicroAPI::Arange(index, 0); // a = 0 ~ 254/sizeof(T)
         if constexpr (sizeof(U) == sizeof(uint32_t) || sizeof(U) == sizeof(uint16_t)) {
             indexCast = (MicroAPI::RegTensor<U>&)index;
         }
         Duplicate(v0, (U)colLen, pIndex);
 
-        Div(v1, indexCast, v0, pIndex);  // b = a / (cut / SPLIT_HALF)
+        Div(v1, indexCast, v0, pIndex);       // b = a / (cut / SPLIT_HALF)
         Muls(v1, v1, (U)colTotalLen, pIndex); // c = b * cut
 
-        Div(v2, indexCast, v0, pIndex);  // d = a % (cut/2) = index % (cut / SPLIT_HALF) = index - index / (cut/2) * (cut/2)
+        Div(v2, indexCast, v0,
+            pIndex); // d = a % (cut/2) = index % (cut / SPLIT_HALF) = index - index / (cut/2) * (cut/2)
         Mul(v2, v2, v0, pIndex);
         Sub(v2, indexCast, v2, pIndex);
 
@@ -345,13 +345,14 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbInByGather(
     auto ubDstAddrB = (__ubuf__ T*)bLocal.GetPhyAddr();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
 
-    uint16_t size0 = rowLen / perVfColNum_;
     uint32_t main = gatherNormNum_;
-    uint32_t tail = rowLen * colLen - size0 * main;
+    uint16_t size0 = rowLen / perVfColNum_;
     uint32_t stride = main;
+    uint32_t tail = rowLen * colLen - size0 * main;
     uint32_t strideTail = tail;
 
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         MicroAPI::RegTensor<U> index;
         MicroAPI::RegTensor<U> indexUpd;
 
@@ -369,8 +370,8 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbInByGather(
         for (uint16_t i = 0; i < size0; ++i) {
             MicroAPI::Adds(indexUpd, index, (U)(i * stride * SPLIT_HALF), pMain);
 
-            MicroAPI::DataCopyGather(vregA, (__local_mem__ T *)(ubSrcAddrA), indexUpd, pMain);
-            MicroAPI::DataCopyGather(vregB, (__local_mem__ T *)(ubSrcAddrB), indexUpd, pMain);
+            MicroAPI::DataCopyGather(vregA, (__local_mem__ T*)(ubSrcAddrA), indexUpd, pMain);
+            MicroAPI::DataCopyGather(vregB, (__local_mem__ T*)(ubSrcAddrB), indexUpd, pMain);
 
             MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrA, vregA, uDstA, stride);
             MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrB, vregB, uDstB, stride);
@@ -381,11 +382,11 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbInByGather(
 
         MicroAPI::Adds(indexUpd, index, (U)(size0 * stride * SPLIT_HALF), pTail);
 
-        MicroAPI::DataCopyGather(vregA, (__local_mem__ T *)(ubSrcAddrA), indexUpd, pTail);
+        MicroAPI::DataCopyGather(vregA, (__local_mem__ T*)(ubSrcAddrA), indexUpd, pTail);
         MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrA, vregA, uDstA, strideTail);
         MicroAPI::DataCopyUnAlignPost(ubDstAddrA, uDstA, 0);
 
-        MicroAPI::DataCopyGather(vregB, (__local_mem__ T *)(ubSrcAddrB), indexUpd, pTail);
+        MicroAPI::DataCopyGather(vregB, (__local_mem__ T*)(ubSrcAddrB), indexUpd, pTail);
         MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrB, vregB, uDstB, strideTail);
         MicroAPI::DataCopyUnAlignPost(ubDstAddrB, uDstB, 0);
     }
@@ -414,7 +415,8 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOutByScatte
     uint32_t stride = main;
     uint32_t strideTail = tail;
 
-    __VEC_SCOPE__ {
+    __VEC_SCOPE__
+    {
         MicroAPI::RegTensor<U> index;
         MicroAPI::RegTensor<U> indexUpd;
 
@@ -449,8 +451,8 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOutByScatte
         MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, ubSrcAddrA, strideTail);
         MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, ubSrcAddrB, strideTail);
 
-        MicroAPI::DataCopyScatter((__local_mem__ T *)(ubDstAddrA), vregA, indexUpd, pTail);
-        MicroAPI::DataCopyScatter((__local_mem__ T *)(ubDstAddrB), vregB, indexUpd, pTail);
+        MicroAPI::DataCopyScatter((__local_mem__ T*)(ubDstAddrA), vregA, indexUpd, pTail);
+        MicroAPI::DataCopyScatter((__local_mem__ T*)(ubDstAddrB), vregB, indexUpd, pTail);
     }
 
     outQueXGrad_.EnQue<T>(outLocal);
@@ -530,6 +532,6 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Process()
     }
 }
 
-}
+} // namespace SwiGluGrad
 
 #endif

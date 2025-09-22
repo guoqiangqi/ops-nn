@@ -13,17 +13,16 @@
  * \brief
  */
 
-#include "register/op_def_registry.h"
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
 FOREACH_OPDEF_BEGIN(PowScalarAndTensor)
-FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16)
-FOREACH_SCALAR_DTYPE_PREPARE
-FOREACH_OPDEF_PARAM_SCALAR(Input, scalar)
+FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16);
+FOREACH_SCALAR_DTYPE_PREPARE;
+FOREACH_OPDEF_PARAM_SCALAR(Input, scalar, scalar_dtype_list)
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)
 FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93(PowScalarAndTensor)
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93(PowScalarAndTensor);
 
     OP_ADD(ForeachPowScalarAndTensor);
 } // namespace ops
