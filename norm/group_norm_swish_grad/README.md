@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：算子功能：[aclnnGroupNormSwish](../../norm/group_norm_swish/docs/aclnnGroupNormSwish.md)的反向操作。
+- 算子功能：[aclnnGroupNormSwish](../../norm/group_norm_swish/docs/aclnnGroupNormSwish.md)的反向操作。
 
 
 ## 参数说明
@@ -82,6 +82,7 @@
       <td>属性</td>
       <td>表示将输入gradOut的C维度分为group组。</td>
       <td>INT64</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>dataFormatOptional</td>
