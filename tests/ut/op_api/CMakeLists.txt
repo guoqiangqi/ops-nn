@@ -23,8 +23,6 @@ if(UT_TEST_ALL OR OP_API_UT)
     endif()
   endforeach()
 
-  include(${PROJECT_SOURCE_DIR}/cmake/modules/FindPython.cmake)
-
   ## add opapi so
   add_library(${OPHOST_NAME}_opapi SHARED
           $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>

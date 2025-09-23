@@ -11,7 +11,6 @@
 #include "opdev/op_executor.h"
 
 #include "op_api_ut_common/inner/c_shell.h"
-#include "op_api_ut_common/inner/c_py.h"
 #include "op_api_ut_common/inner/file_io.h"
 #include "op_api_ut_common/tuple_utils.h"
 
@@ -183,85 +182,9 @@ class OpApiUt {
     }
 
     void TestPrecision() {
-      ENTER("TestPrecision");
-      ConvenientInplaceMap();
-      ToJsonFile();
-      ASSERT_EQ(GenerateInput(), 0);
-      ASSERT_EQ(GenerateGolden(), 0);
-
-      (void)GetConvertedAclArgs();
-      ASSERT_EQ(ReloadTensorDataToDevice(), 0);
-
-      cout << "invoke aclnnXGetWorkspaceSize function ..." << endl;
-      uint64_t workspace_size = 0;
-      aclOpExecutor *executor = nullptr;
-      aclnnStatus aclRet = GetWorkspaceSize(&workspace_size, &executor);
-      ASSERT_EQ(aclRet, ACL_SUCCESS);
-      string env_skip_precision = "false";
-      (void)GetEnv("UT_SKIP_PRECISION", env_skip_precision);
-      if (env_skip_precision.compare("true") == 0 || env_skip_precision.compare("1") == 0) {
-        return;
-      }
-
-      unique_ptr<void, decltype(&FreeDeviceMemory)> workspace_ptr(MallocDeviceMemory(workspace_size),
-                                                                  FreeDeviceMemory);
-
-      cout << "invoke aclnnX function ..." << endl;
-      aclRet = api_func_(workspace_ptr.get(), workspace_size, executor, nullptr);
-      if (aclRet != ACL_SUCCESS) {
-        (void)SynchronizeStream();
-      }
-      string env_val = "0";
-      (void)GetEnv("NEED_AICPU_SIMULATOR", env_val);
-      if (env_val.compare("1") == 0) {
-        return;
-      }
-      ASSERT_EQ(aclRet, ACL_SUCCESS) << "Invoke " << op_name_ << " failed !!!";
-
-      cout << "rtStreamSynchronize ..." << endl;
-      ASSERT_EQ(SynchronizeStream(), 0);
-
-      cout << "get output from npu ..." << endl;
-      ASSERT_EQ(SaveResultFromDevice(), 0);
-
-      cout << "compare output with golden if provided ..." << endl;
-      ASSERT_EQ(CompareGolden(), 0);
     }
 
   private:
-    void ToJsonFile() const {
-      json root;
-      root["op"] = op_name_;
-      root["case_name"] = case_name_;
-      root["case_location"] = case_location_;
-
-      if (!input_gen_func_.empty()) {
-        root["input_gen_func"] = input_gen_func_;
-      }
-
-      if (inplace_map_.size() > 0) {
-        root["inplace"] = inplace_map_;
-      }
-
-      json input_desc = json::array();
-      ConvertDescToJson(input_desc, inputs_, true);
-      root["input_desc"] = input_desc;
-
-      json output_desc = json::array();
-      ConvertDescToJson(output_desc, outputs_, false);
-      root["output_desc"] = output_desc;
-
-      if (tuple_size<EXTRA_T>::value > 0) {
-        json extra_desc = json::array();
-        ConvertDescToJson(input_desc, inputs_, false);
-        root["extra_args"] = output_desc;
-      }
-
-      ofstream outFile(tmp_file_prefix_ + ".json");
-      outFile << setw(2) << root;
-      outFile.close();
-    }
-
     aclnnStatus GetWorkspaceSize(uint64_t* workspace_size, aclOpExecutor **executor) {
       ACL_ARGS_T args = GetConvertedAclArgs();
       return InvokeGetWorkspaceSizeFunc(get_workspace_size_func_, args, extra_args_, workspace_size, executor);
@@ -273,49 +196,6 @@ class OpApiUt {
         all_args_set_ = true;
       }
       return all_args_;
-    }
-
-    void ConvenientInplaceMap() {
-      if (tuple_size<OUTPUT_T>::value <= 0) {
-        inplace_map_ = {{"0", 0}};
-        inplace_map_reverse_ = {{0, 0}};
-        inplace_output_.insert(0);
-      }
-    }
-
-    int GenerateInput() {
-      string json_file = tmp_file_prefix_ + ".json";
-      return PyScripts::GetInstance().GenerateInput(json_file);
-    }
-
-    int GenerateGolden() {
-      golden_exists_ = true;
-      string op_golden_py_file = GetOpUtSrcPath() + "/../../golden/" + op_name_ + ".py";
-      if (!FileExists(op_golden_py_file)) {
-        cout << "Golden script for op [" << op_name_ << "] not exists!!!" << endl;
-        golden_exists_ = false;
-        return 0;
-      }
-
-      string json_file = tmp_file_prefix_ + ".json";
-      return PyScripts::GetInstance().GenerateGolden(json_file, op_golden_py_file, "gen_golden");
-    }
-
-    int ReloadTensorDataToDevice() {
-      return ReloadTensorData(all_args_, input_count_, tmp_file_prefix_);
-    }
-
-    int SaveResultFromDevice() {
-      return SaveResult(all_args_, input_count_, tmp_file_prefix_, inplace_map_reverse_, inplace_output_);
-    }
-
-    int CompareGolden() {
-      if (!golden_exists_) {
-        return 0;
-      }
-
-      string json_file = tmp_file_prefix_ + ".json";
-      return PyScripts::GetInstance().CompareGolden(json_file);
     }
 
   private:

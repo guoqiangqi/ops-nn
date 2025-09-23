@@ -98,11 +98,6 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
 endfunction()
 
 function(add_opapi_ut_modules OP_API_MODULE_NAME)
-    ## find HI_PYTHON_INC
-    find_package(Python3 COMPONENTS Interpreter)
-    set(HI_PYTHON ${Python3_EXECUTABLE})
-    message(STATUS "HI_PYTHON = ${Python3_EXECUTABLE}")
-
     ## add opapi ut L2 obj
     add_library(${OP_API_MODULE_NAME}_cases_obj OBJECT)
     add_dependencies(${OP_API_MODULE_NAME}_cases_obj json)
@@ -112,7 +107,6 @@ function(add_opapi_ut_modules OP_API_MODULE_NAME)
     target_include_directories(${OP_API_MODULE_NAME}_cases_obj PRIVATE
             ${JSON_INCLUDE}
             ${OPS_NN_COMMON_INC}
-            ${HI_PYTHON_INC_TEMP}
             ${OP_API_UT_COMMON_INC}
             ${UT_PATH}/op_api/stub
             ${ASCEND_DIR}/include
