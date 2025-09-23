@@ -260,10 +260,11 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
   auto sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
   CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
   const aclTensor* alphaTensor = nullptr;
+  bool is91095 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
   bool useNewOp = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) && dim == 0 &&
     self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM && self->GetDataType() == op::DataType::DT_BF16;
-  if (self->GetDataType() == op::DataType::DT_BF16 && !useNewOp) {
+  if (self->GetDataType() == op::DataType::DT_BF16 && !useNewOp && !is91095) {
     selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     sourceContiguous = l0op::Cast(sourceContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
@@ -291,7 +292,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
                                              uniqueExecutor.get());
   }
   CHECK_RET(indexAddOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  if (self->GetDataType() == op::DataType::DT_BF16) {
+  if (self->GetDataType() == op::DataType::DT_BF16 && !is91095) {
     indexAddOut = l0op::Cast(indexAddOut, op::DataType::DT_BF16, uniqueExecutor.get());
   }
   CHECK_RET(indexAddOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
