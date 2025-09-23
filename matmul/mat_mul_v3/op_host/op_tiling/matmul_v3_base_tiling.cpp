@@ -1850,7 +1850,7 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
          (args_.aType == ge::DT_FLOAT16 && args_.bType == ge::DT_FLOAT16)) &&
         (args_.mValue >= mLowerLimit) && (args_.mValue <= mUpperLimit) && (args_.nValue == 512) && // N is 512
         (args_.kValue == 512) && mTailBlockCheck && !args_.isATrans && args_.isBTrans && // K is 512
-        (args_.aFormat == ge::FORMAT_ND) && (args_.bFormat == ge::FORMAT_ND);
+        (args_.aFormat == ge::FORMAT_ND) && (args_.bFormat == ge::FORMAT_ND) && args_.hasBias == 0;
     if (!bl1FullLoadCheck) {
         return DoBL1FullLoadTilingBase();
     } else if (bL1CoreSplitFullLoadCheck) {
