@@ -17,14 +17,16 @@
 #include "opdev/shape_utils.h"
 #include "level0/fill.h"
 #include "aclnn_kernels/reshape.h"
+#include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/level2_base.h"
+
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 namespace op {
-static bool CheckBroadcastLogAddExp(const aclTensor* self, const aclTensor* other, const aclTensor* out)
+static inline bool CheckBroadcastLogAddExp(const aclTensor* self, const aclTensor* other, const aclTensor* out)
 {
     // 检查self和other是否能broadcast，如可以求broadcast之后的shape
     OP_CHECK_BROADCAST(self, other, return false);
@@ -37,7 +39,7 @@ static bool CheckBroadcastLogAddExp(const aclTensor* self, const aclTensor* othe
 }
 
 // 检查传入的reduction数值是否在可选范围内
-static FVector<int64_t> FillTensorGetTmpDim(aclTensor* out)
+static inline FVector<int64_t> FillTensorGetTmpDim(const aclTensor* out)
 {
     FVector<int64_t> tmp;
     if (out->GetViewShape().GetDimNum() != 0) {
@@ -52,7 +54,7 @@ static FVector<int64_t> FillTensorGetTmpDim(aclTensor* out)
     return tmp;
 }
 
-static const aclTensor* FillTensorWithFalseValueWithInf(aclTensor* out, bool val, aclOpExecutor* executor)
+static inline const aclTensor* FillTensorWithFalseValueWithInf(aclTensor* out, bool val, aclOpExecutor* executor)
 {
     FVector<int64_t> tmp = FillTensorGetTmpDim(out);
     const aclTensor* dims = executor->ConvertToTensor(tmp.data(), tmp.size(), op::ToOpDataType(ACL_INT64));
@@ -65,7 +67,7 @@ static const aclTensor* FillTensorWithFalseValueWithInf(aclTensor* out, bool val
     return l0op::Fill(dims, valTensor, shapeArray, executor);
 }
 
-static aclIntArray* GetTensorShapeActivation(const aclTensor* x, aclOpExecutor* executor)
+static inline aclIntArray* GetTensorShapeActivation(const aclTensor* x, aclOpExecutor* executor)
 {
     auto shape = x->GetViewShape();
     int64_t dimSize = x->GetViewShape().GetDimNum();
@@ -130,7 +132,7 @@ static inline const aclTensor* ReshapeSelfValueGetActivation(
     return reshapeSelf;
 }
 
-static FVector<int64_t> FillScalarGetShapeValue(aclTensor* out)
+static inline FVector<int64_t> FillScalarGetShapeValue(const aclTensor* out)
 {
     FVector<int64_t> shape;
     size_t dimNum = out->GetViewShape().GetDimNum();
@@ -141,7 +143,7 @@ static FVector<int64_t> FillScalarGetShapeValue(aclTensor* out)
     return shape;
 }
 
-static aclnnStatus CheckFillScalarShapeStdAndVar(aclTensor* out, float val, aclOpExecutor* executor)
+static inline aclnnStatus CheckFillScalarShapeStdAndVar(aclTensor* out, float val, aclOpExecutor* executor)
 {
     FVector<int64_t> shape = FillScalarGetShapeValue(out);
     auto dims = executor->ConvertToTensor(shape.data(), shape.size(), op::DataType::DT_INT64);
@@ -192,7 +194,7 @@ static inline void ExpectShapeInferWithDimMask(
     }
 }
 
-static int64_t CalcShapeProdStdAndVarMean(const aclTensor* self, const aclIntArray* dim)
+static inline int64_t CalcShapeProdStdAndVarMean(const aclTensor* self, const aclIntArray* dim)
 {
     auto selfViewShape = self->GetViewShape();
     int64_t shapeProd = 1;
@@ -211,7 +213,7 @@ static int64_t CalcShapeProdStdAndVarMean(const aclTensor* self, const aclIntArr
     return shapeProd;
 }
 
-static aclIntArray* CalcDimWithVar(const aclTensor* self, aclOpExecutor* executor)
+static inline aclIntArray* CalcDimWithVar(const aclTensor* self, aclOpExecutor* executor)
 {
     FVector<int64_t> dimVector;
     auto selfViewShape = self->GetViewShape();
@@ -222,7 +224,7 @@ static aclIntArray* CalcDimWithVar(const aclTensor* self, aclOpExecutor* executo
     return executor->AllocIntArray(dimVector.data(), dimVector.size());
 }
 
-static op::Shape ReduceShapeGetWithVar(const aclTensor* self, const aclIntArray* dim, bool keepdim)
+static inline op::Shape ReduceShapeGetWithVar(const aclTensor* self, const aclIntArray* dim, bool keepdim)
 {
     auto selfShape = self->GetViewShape();
     int64_t selfDimNum = selfShape.GetDimNum();
