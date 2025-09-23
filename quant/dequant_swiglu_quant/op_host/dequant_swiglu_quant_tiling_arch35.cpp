@@ -649,7 +649,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTiling() {
         biasDtypeValue = vlaue_float16;
       }
       if (biasDtype == ge::DT_FLOAT) {
-        denominator += biasMemory * 2;
+        denominator += biasMemory * SWI_FACTOR;
         biasDtypeValue = value_float;
       }
     }
@@ -845,7 +845,7 @@ bool DequantSwigluQuantV35NlastTiling::DoUbSplit()
       biasDtypeValue_ = vlaue_float16;
     }
     if (biasDtype == ge::DT_FLOAT) {
-      denominator += biasMemory * 2;
+      denominator += biasMemory * SWI_FACTOR;
       biasDtypeValue_ = value_float;
     }
   }

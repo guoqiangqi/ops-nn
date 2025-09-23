@@ -15,7 +15,7 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_rms_norm_quant.h"
+#include "rms_norm_quant_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"

@@ -244,9 +244,9 @@ static bool CheckShape(
 }
 
 static aclnnStatus CheckParams(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd, const bool inputG,
-    const bool weightG, const bool biasG, const aclTensor* sumDy, aclTensor* sumDyXmu, aclTensor* gradWeight,
-    const aclTensor* gradBias)
+    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd, 
+    const bool inputG, const bool weightG, const bool biasG, const aclTensor* sumDy, const aclTensor* sumDyXmu,
+    const aclTensor* gradWeight, const aclTensor* gradBias)
 {
     // 0. 参数组装
     InputParamT inputParamTensorList[DEFAULT_INPUT_TENSOR_PARAM_CNT] = {

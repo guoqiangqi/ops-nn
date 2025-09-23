@@ -98,8 +98,9 @@ static bool GetQuantMode(const char* quantMode, bool& isDynQuant)
 static bool CheckDtypeValid(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* beta,
     const aclTensor* biasOptional, const aclTensor* scales1Optional, const aclTensor* scales2Optional,
-    const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional, const aclTensor* y1Out, aclTensor* y2Out,
-    const aclTensor* xOut, aclTensor* outScales1Out, aclTensor* outScales2Out, bool isDynQuant)
+    const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional, const aclTensor* y1Out,
+    const aclTensor* y2Out, const aclTensor* xOut, const aclTensor* outScales1Out, const aclTensor* outScales2Out,
+    bool isDynQuant)
 {
     // 检查 x 的数据类型是否在 AddLayerNormQuant 算子的支持列表内
     if (isDynQuant) {
@@ -210,8 +211,9 @@ static bool ShapeEqs2Opt(const aclTensor* req, const aclTensor* opt)
 static bool CheckShapeEqs(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* beta,
     const aclTensor* biasOptional, const aclTensor* scales1Optional, const aclTensor* scales2Optional,
-    const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional, const aclTensor* y1Out, aclTensor* y2Out,
-    const aclTensor* xOut, aclTensor* outScales1Out, aclTensor* outScales2Out, bool isDynQuant)
+    const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional, const aclTensor* y1Out,
+    const aclTensor* y2Out, const aclTensor* xOut, const aclTensor* outScales1Out, const aclTensor* outScales2Out,
+    bool isDynQuant)
 {
     bool isDual = (nullptr != scales2Optional);
     bool eleShapeEqs = (x1->GetViewShape() == x2->GetViewShape()) && (x1->GetViewShape() == xOut->GetViewShape()) &&

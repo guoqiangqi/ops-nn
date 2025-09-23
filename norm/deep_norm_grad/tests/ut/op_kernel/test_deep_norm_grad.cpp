@@ -14,7 +14,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_deep_norm_grad.h"
+#include "deep_norm_grad_tiling_def.h"
 #include "data_utils.h"
 
 using namespace std;

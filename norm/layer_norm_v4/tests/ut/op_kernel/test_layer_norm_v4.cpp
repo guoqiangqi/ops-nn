@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_layer_norm_v4.h"
+#include "layer_norm_v4_tiling_def.h"
 #include "../data_utils.h"
 
 #include <cstdint>

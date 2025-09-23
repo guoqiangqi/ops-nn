@@ -101,7 +101,7 @@ private:
     ge::graphStatus CheckOpParams(gert::TilingContext* context);
     void ResetLargeTilingParams();
     void SetTilingData(gert::TilingContext* context, ge::DataType xDtype);
-    void CalculateMaxUbSizePerRow(gert::TilingContext* context, ge::DataType xDtype);
+    void CalculateMaxUbSizePerRow(ge::DataType xDtype);
     ge::graphStatus GetCompileInfo(gert::TilingContext* context);
 
 private:
@@ -429,7 +429,7 @@ void DynamicQuantTiling::SetTilingData(gert::TilingContext* context, ge::DataTyp
  * Calculate the maximum ub space required for each row
  * @param context: ge::TilingContext
  */
-void DynamicQuantTiling::CalculateMaxUbSizePerRow(gert::TilingContext* context, ge::DataType xDtype)
+void DynamicQuantTiling::CalculateMaxUbSizePerRow(ge::DataType xDtype)
 {
     // Align RowLen
     uint32_t alignedRowLen = AlignUp<NUM_SIXTEEN>(rowLen);
@@ -516,7 +516,7 @@ ge::graphStatus DynamicQuantTiling::RunFusionKernelTiling(gert::TilingContext* c
     rowPerTailCore = rowNum / coreNum;
 
     auto x = context->GetInputDesc(X_INDEX);
-    CalculateMaxUbSizePerRow(context, x->GetDataType());
+    CalculateMaxUbSizePerRow(x->GetDataType());
     SetTilingData(context, x->GetDataType());
 
     size_t* workSpaces = context->GetWorkspaceSizes(1);

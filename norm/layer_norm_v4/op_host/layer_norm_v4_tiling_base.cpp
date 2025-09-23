@@ -57,7 +57,7 @@ ge::graphStatus GetV3PlatformInfo(gert::TilingContext* context, ParamsLayerNomrV
         v3CompileInfo == nullptr, OP_LOGE(context->GetNodeName(), "layer_norm_v3 compile info is null"),
         return ge::GRAPH_FAILED);
     const LayerNormV4CompileInfo* compileInfo =
-        reinterpret_cast<const LayerNormV4CompileInfo*>(&v3CompileInfo->regbaseCompileInfo);
+        static_cast<const LayerNormV4CompileInfo*>(&v3CompileInfo->regbaseCompileInfo);
     return GetCommonPlatformInfo(context, compileInfo, commonParams);
 }
 

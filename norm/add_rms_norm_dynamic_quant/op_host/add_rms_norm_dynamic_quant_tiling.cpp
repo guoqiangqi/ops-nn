@@ -199,7 +199,7 @@ bool AddRmsNormDynamicQuantTilingHelper::GetBaseInfo()
   
     const gert::ContinuousVector* outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(OUT_QUANT_1_IDX);
     if(outputMaskAttr != nullptr && outputMaskAttr->GetSize() == INT_TWO) {
-    const bool* scalesArray = reinterpret_cast<const bool*>(outputMaskAttr->GetData());
+    const bool* scalesArray = static_cast<const bool*>(outputMaskAttr->GetData());
     this->outQuant1Flag = (scalesArray[0] == true) ? 1 : 0;
     this->outQuant2Flag = (scalesArray[1] == true) ? 1 : 0;
     } else {

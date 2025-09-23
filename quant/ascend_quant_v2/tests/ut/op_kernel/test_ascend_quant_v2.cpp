@@ -15,7 +15,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "test_ascend_quant_v2.h"
+#include "ascend_quant_v2_tiling_def.h"
 
 #include <cstdint>
 

@@ -47,3 +47,22 @@ TEST_F(TransQuantParamV2Test, trans_quant_paramV2_test_case_1)
     op.UpdateInputDesc("offset", tensor_offset);
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 }
+
+TEST_F(TransQuantParamV2Test, trans_quant_paramV2_test_case_2)
+{
+    ge::op::TransQuantParamV2 op;
+    ge::TensorDesc tensor_scale;
+    ge::Shape shape({1, 64});
+    tensor_scale.SetDataType(ge::DT_FLOAT);
+    tensor_scale.SetShape(shape);
+    tensor_scale.SetOriginShape(shape);
+
+    op.UpdateInputDesc("scale", tensor_scale);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    auto output_y_desc = op.GetOutputDesc(0);
+    std::vector<int64_t> expected_y_shape = {1, 64};
+    
+    EXPECT_EQ(output_y_desc.GetShape().GetDims(), expected_y_shape);
+    
+}

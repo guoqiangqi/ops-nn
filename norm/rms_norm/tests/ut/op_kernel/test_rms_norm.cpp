@@ -14,7 +14,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_rms_norm.h"
+#include "rms_norm_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>

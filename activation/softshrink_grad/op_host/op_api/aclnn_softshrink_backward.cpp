@@ -192,7 +192,7 @@ aclnnStatus aclnnSoftshrinkBackwardGetWorkspaceSize(const aclTensor *gradOutput,
 }
 
 aclnnStatus aclnnSoftshrinkBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
-                                    aclrtStream stream) {
+                                    const aclrtStream stream) {
   L2_DFX_PHASE_2(aclnnSoftshrinkBackward);
   // 固定写法，调用框架能力，完成计算
   return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

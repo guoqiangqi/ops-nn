@@ -268,7 +268,7 @@ ge::graphStatus QuantizedBatchNormTilingBase::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         commonParams.ubSizePlatForm = ubSizePlatForm;
     } else {
-        auto compileInfoPtr = reinterpret_cast<const QuantizedBatchNormCompileInfo*>(context_->GetCompileInfo());
+        auto compileInfoPtr = context_->GetCompileInfo<QuantizedBatchNormCompileInfo>();
         OP_CHECK_IF(
             compileInfoPtr == nullptr, OP_LOGE(commonParams.nodeName, "compile info is null"), return ge::GRAPH_FAILED);
         commonParams.coreNum = compileInfoPtr->coreNum;

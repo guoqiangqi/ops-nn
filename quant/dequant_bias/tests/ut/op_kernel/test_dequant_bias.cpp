@@ -5,7 +5,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_dequant_bias.h"
+#include "dequant_bias_tiling_def.h"
 #include "../data_utils.h"
 
 #include <cstdint>

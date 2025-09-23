@@ -19,7 +19,6 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
-#include "register/op_impl_registry_base.h"
 #include "platform/platform_infos_def.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"

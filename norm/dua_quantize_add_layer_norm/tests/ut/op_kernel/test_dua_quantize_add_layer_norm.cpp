@@ -14,7 +14,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_dua_quantize_add_layer_norm.h"
+#include "dua_quantize_add_layer_norm_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>

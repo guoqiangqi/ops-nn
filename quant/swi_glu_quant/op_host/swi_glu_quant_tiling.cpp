@@ -116,6 +116,7 @@ static ge::graphStatus Tiling4SwiGluQuant(gert::TilingContext *context)
 
 static ge::graphStatus TilingPrepare4SwiGluQuant(gert::TilingParseContext *context)
 {
+    OP_LOGD(context, "TilingPrepare4SwiGluQuant start and end.");
     return ge::GRAPH_SUCCESS;
 }
 

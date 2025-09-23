@@ -27,6 +27,25 @@
 
 using namespace AscendC;
 
+constexpr int32_t TILING_KEY_201 = 201;
+constexpr int32_t TILING_KEY_202 = 202;
+constexpr int32_t TILING_KEY_203 = 203;
+constexpr int32_t TILING_KEY_301 = 301;
+constexpr int32_t TILING_KEY_302 = 302;
+constexpr int32_t TILING_KEY_303 = 303;
+constexpr int32_t TILING_KEY_101 = 101;
+constexpr int32_t TILING_KEY_102 = 102;
+constexpr int32_t TILING_KEY_103 = 103;
+constexpr int32_t TILING_KEY_701 = 701;
+constexpr int32_t TILING_KEY_702 = 702;
+constexpr int32_t TILING_KEY_703 = 703;
+constexpr int32_t TILING_KEY_801 = 801;
+constexpr int32_t TILING_KEY_802 = 802;
+constexpr int32_t TILING_KEY_803 = 803;
+constexpr int32_t TILING_KEY_901 = 901;
+constexpr int32_t TILING_KEY_902 = 902;
+constexpr int32_t TILING_KEY_903 = 903;
+
 KERNEL_API void ge_glu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
@@ -42,74 +61,74 @@ KERNEL_API void ge_glu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, 
 
     TPipe tPipe;
 #if __CCE_AICORE__ == 200
-    if (TILING_KEY_IS(201)) {
+    if (TILING_KEY_IS(TILING_KEY_201)) {
         GeGluGradV2For310P::GeGluGradV2FP16By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
         op.Init();
         op.Process();
-    } else if (TILING_KEY_IS(202)) {
+    } else if (TILING_KEY_IS(TILING_KEY_202)) {
         GeGluGradV2For310P::GeGluGradV2FP16By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
         op.Init();
         op.Process();
-    } else if (TILING_KEY_IS(301)) {
+    } else if (TILING_KEY_IS(TILING_KEY_301)) {
         GeGluGradV2For310P::GeGluGradV2FP32By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
         op.Init();
         op.Process();
-    } else if (TILING_KEY_IS(302)) {
+    } else if (TILING_KEY_IS(TILING_KEY_302)) {
         GeGluGradV2For310P::GeGluGradV2FP32By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
         op.Init();
         op.Process();
     }
 #else
     /* Tanh */
-    if (TILING_KEY_IS(101)) {
+    if (TILING_KEY_IS(TILING_KEY_101)) {
         GeGluGradV2Tanh::GeGluGradV2TanhBFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(102)) {
+    if (TILING_KEY_IS(TILING_KEY_102)) {
         GeGluGradV2Tanh::GeGluGradV2TanhBFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(201)) {
+    if (TILING_KEY_IS(TILING_KEY_201)) {
         GeGluGradV2Tanh::GeGluGradV2TanhFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(202)) {
+    if (TILING_KEY_IS(TILING_KEY_202)) {
         GeGluGradV2Tanh::GeGluGradV2TanhFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(301)) {
+    if (TILING_KEY_IS(TILING_KEY_301)) {
         GeGluGradV2Tanh::GeGluGradV2TanhFP32 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(302)) {
+    if (TILING_KEY_IS(TILING_KEY_302)) {
         GeGluGradV2Tanh::GeGluGradV2TanhFP32 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(103)) {
+    if (TILING_KEY_IS(TILING_KEY_103)) {
         GeGluGradV2Tanh::GeGluGradV2TanhBFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process(true);
         return;
     }
-    if (TILING_KEY_IS(203)) {
+    if (TILING_KEY_IS(TILING_KEY_203)) {
         GeGluGradV2Tanh::GeGluGradV2TanhFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process(true);
         return;
     }
-    if (TILING_KEY_IS(303)) {
+    if (TILING_KEY_IS(TILING_KEY_303)) {
         GeGluGradV2Tanh::GeGluGradV2TanhFP32 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process(true);
@@ -117,54 +136,54 @@ KERNEL_API void ge_glu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, 
     }
 
     /* Erf */
-    if (TILING_KEY_IS(701)) {
+    if (TILING_KEY_IS(TILING_KEY_701)) {
         GeGluGradV2Erf::GeGluGradV2ErfBFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(702)) {
+    if (TILING_KEY_IS(TILING_KEY_702)) {
         GeGluGradV2Erf::GeGluGradV2ErfBFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(801)) {
+    if (TILING_KEY_IS(TILING_KEY_801)) {
         GeGluGradV2Erf::GeGluGradV2ErfFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(802)) {
+    if (TILING_KEY_IS(TILING_KEY_802)) {
         GeGluGradV2Erf::GeGluGradV2ErfFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(901)) {
+    if (TILING_KEY_IS(TILING_KEY_901)) {
         GeGluGradV2Erf::GeGluGradV2ErfFP32 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
         return;
     }
-    if (TILING_KEY_IS(902)) {
+    if (TILING_KEY_IS(TILING_KEY_902)) {
         GeGluGradV2Erf::GeGluGradV2ErfFP32 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process();
     }
-    if (TILING_KEY_IS(703)) {
+    if (TILING_KEY_IS(TILING_KEY_703)) {
         GeGluGradV2Erf::GeGluGradV2ErfBFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process(true);
         return;
     }
-    if (TILING_KEY_IS(803)) {
+    if (TILING_KEY_IS(TILING_KEY_803)) {
         GeGluGradV2Erf::GeGluGradV2ErfFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process(true);
         return;
     }
-    if (TILING_KEY_IS(903)) {
+    if (TILING_KEY_IS(TILING_KEY_903)) {
         GeGluGradV2Erf::GeGluGradV2ErfFP32 op(dy, x, gelu, dx, &tilingData, &tPipe);
         op.Init();
         op.Process(true);

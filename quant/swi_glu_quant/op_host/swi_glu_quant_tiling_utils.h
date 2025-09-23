@@ -247,7 +247,7 @@ inline ge::graphStatus CheckOpDim(const gert::StorageShape *shape1, const gert::
 }
 
 
-inline ge::graphStatus CheckOpOutputShape(const gert::TilingContext *context, SwiGluQuantCompileInfo &compileInfo)
+inline ge::graphStatus CheckOpOutputShape(const gert::TilingContext *context, const SwiGluQuantCompileInfo &compileInfo)
 {
     auto xShape = context->GetInputShape(INPUT_X_INDEX);
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();

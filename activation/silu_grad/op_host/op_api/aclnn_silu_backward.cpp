@@ -123,7 +123,7 @@ static aclIntArray* GetTensorShape(const aclTensor* x, aclOpExecutor* executor) 
     auto shape = x->GetViewShape();
     int64_t dimSize = x->GetViewShape().GetDimNum();
 
-    std::vector<int64_t> valuePerm(dimSize);
+    std::vector<int64_t> valuePerm(dimSize, 1);
     for (int i = 0; i < dimSize; i++) {
         valuePerm[i] = shape[i];
     }

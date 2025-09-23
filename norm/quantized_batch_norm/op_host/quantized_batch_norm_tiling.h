@@ -30,9 +30,9 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 
+namespace optiling {
 using namespace Ops::NN::Optiling;
 
-namespace optiling {
 BEGIN_TILING_DATA_DEF(QuantizedBatchNormBaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, patternR1);
 TILING_DATA_FIELD_DEF(int64_t, patternR0);

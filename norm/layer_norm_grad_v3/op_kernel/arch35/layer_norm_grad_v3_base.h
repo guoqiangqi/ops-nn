@@ -946,7 +946,7 @@ __aicore__ inline void LayerNormGradV3Base::UpdateCache(
                 DataCopy((__local_mem__ float*)cah + i * outerLoopStride, aReg, pMask);
             }
         }
-    } else if (innerLoopTimes == 2) {
+    } else if (innerLoopTimes == CONST_TWO) {
         __VEC_SCOPE__
         {
             __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();

@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_batch_norm_v3.h"
+#include "batch_norm_v3_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>

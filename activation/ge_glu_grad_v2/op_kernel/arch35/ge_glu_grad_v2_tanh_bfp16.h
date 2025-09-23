@@ -20,6 +20,8 @@
 namespace GeGluGradV2Tanh {
 using namespace AscendC;
 
+constexpr int32_t CONST_TWO = 2;
+
 class GeGluGradV2TanhBFP16 : public GeGluGradV2TanhBase<bfloat16_t>
 {
 public:
@@ -75,11 +77,11 @@ __aicore__ inline void GeGluGradV2TanhBFP16::ComputeLeftHalf(const int64_t& real
     int64_t count = maxProcCount / 2;
     LocalTensor<float> ubDY = inQueueDY.DeQue<float>();
     ubDY.SetBufferLen(count);
-    LocalTensor<bfloat16_t> ubDYbf16 = ubDY.ReinterpretCast<bfloat16_t>()[count * 2];
+    LocalTensor<bfloat16_t> ubDYbf16 = ubDY.ReinterpretCast<bfloat16_t>()[count * CONST_TWO];
     ubDYbf16.SetBufferLen(count);
     LocalTensor<float> ubGelu = inQueueGelu.DeQue<float>();
     ubGelu.SetBufferLen(count);
-    LocalTensor<bfloat16_t> ubGelubf16 = ubGelu.ReinterpretCast<bfloat16_t>()[count * 2];
+    LocalTensor<bfloat16_t> ubGelubf16 = ubGelu.ReinterpretCast<bfloat16_t>()[count * CONST_TWO];
     ubGelubf16.SetBufferLen(count);
     LocalTensor<bfloat16_t> outLocalLeft = outQueueDX1.AllocTensor<bfloat16_t>();
     LocalTensor<bfloat16_t> ubX1 = inQueueX1.DeQue<bfloat16_t>();

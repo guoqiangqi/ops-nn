@@ -8,7 +8,6 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
-#include "register/op_impl_registry_base.h"
 #include "ut_op_util.h"
 
 struct GroupQuantCompileInfo {

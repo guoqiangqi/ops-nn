@@ -20,6 +20,7 @@
 #endif
 
 #include <cstdint>
+#include "trans_quant_param_v2_tiling_def.h"
 
 using namespace std;
 // using namespace AscendC;

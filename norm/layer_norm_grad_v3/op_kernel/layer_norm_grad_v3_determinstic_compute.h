@@ -136,7 +136,7 @@ public:
         binaryRepeatParams.src0BlkStride = 1;
         binaryRepeatParams.src1BlkStride = 1;
         binaryRepeatParams.dstRepStride = 0;
-        binaryRepeatParams.src0RepStride = 8;
+        binaryRepeatParams.src0RepStride = FLOAT_ALIGN;
         binaryRepeatParams.src1RepStride = 0;
         int64_t rowRepeatTimes = (rowSize + MAX_REPEAT_TIMES - 1) / MAX_REPEAT_TIMES;
         for (int64_t i = 0; i < rowRepeatTimes; i++) {

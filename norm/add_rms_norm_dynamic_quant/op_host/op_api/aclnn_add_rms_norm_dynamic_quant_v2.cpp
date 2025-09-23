@@ -43,8 +43,8 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X
 
 static bool CheckDtypeValid(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* smoothScale1Optional,
-    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, const aclTensor* y1Out, aclTensor* y2Out,
-    const aclTensor* xOut, aclTensor* scale1Out, aclTensor* scale2Out)
+    const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, const aclTensor* y1Out,
+    const aclTensor* y2Out, const aclTensor* xOut, const aclTensor* scale1Out, const aclTensor* scale2Out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gamma, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);

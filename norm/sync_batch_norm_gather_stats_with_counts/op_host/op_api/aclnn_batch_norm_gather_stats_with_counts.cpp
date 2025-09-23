@@ -87,7 +87,7 @@ static bool CheckNotNull(
 
 static bool CheckDtypeValid(
     const aclTensor* input, const aclTensor* mean, const aclTensor* invstd, const aclTensor* runningMean,
-    const aclTensor* runningVar, const aclTensor* counts, const aclTensor* meanAll, aclTensor* invstdAll)
+    const aclTensor* runningVar, const aclTensor* counts, const aclTensor* meanAll, const aclTensor* invstdAll)
 {
     bool is910BSocVersion = CheckSocVersionGe910B();
     const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST =
@@ -161,7 +161,7 @@ static bool CheckShape(
     return true;
 }
 
-aclnnStatus CheckBatchNormGatherStatsWithCountsParams(
+static aclnnStatus CheckBatchNormGatherStatsWithCountsParams(
     const aclTensor* input, const aclTensor* mean, const aclTensor* invstd, aclTensor* runningMean,
     aclTensor* runningVar, const aclTensor* counts, aclTensor* meanAll, aclTensor* invstdAll)
 {
@@ -177,7 +177,7 @@ aclnnStatus CheckBatchNormGatherStatsWithCountsParams(
     return ACLNN_SUCCESS;
 }
 
-const aclTensor* CalculateRunningTensor(const aclTensor* runningTensor, int64_t dimC, aclOpExecutor* executor)
+static const aclTensor* CalculateRunningTensor(const aclTensor* runningTensor, int64_t dimC, aclOpExecutor* executor)
 {
     const int64_t shapes[] = {1, dimC};
     aclIntArray* shapeArray = executor->AllocIntArray(shapes, sizeof(shapes) / sizeof(int64_t));
@@ -199,7 +199,7 @@ const aclTensor* CalculateRunningTensor(const aclTensor* runningTensor, int64_t 
     return result;
 }
 
-std::array<const aclTensor*, OUTPUT_TENSOR_NUM> GatherStatsWithCounts(
+static std::array<const aclTensor*, OUTPUT_TENSOR_NUM> GatherStatsWithCounts(
     const aclTensor* mean, const aclTensor* invstd, const aclTensor* counts, const aclTensor* runningVarMid,
     double momentum, double eps, aclOpExecutor* executor)
 {
@@ -251,7 +251,7 @@ std::array<const aclTensor*, OUTPUT_TENSOR_NUM> GatherStatsWithCounts(
     return {meanAllOutput, batchNormOut[0], batchNormOut[1]};
 }
 
-aclnnStatus CopyRunningTensorToDst(
+static aclnnStatus CopyRunningTensorToDst(
     aclTensor* runningMeanDst, aclTensor* runningVarDst, const aclTensor* meanAllOutput,
     const aclTensor* runningMeanMid, const aclTensor* runningVarOutput, double momentum, aclOpExecutor* executor)
 {
@@ -289,7 +289,7 @@ aclnnStatus CopyRunningTensorToDst(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus CopyMeanAndInvstdToDst(
+static aclnnStatus CopyMeanAndInvstdToDst(
     const aclTensor* meanAllOutput, const aclTensor* invstdAllOutput, aclTensor* meanAll, aclTensor* invstdAll,
     aclOpExecutor* executor)
 {

@@ -23,6 +23,11 @@
 namespace LayerNormV4 {
 using namespace AscendC;
 
+constexpr int32_t SINGLE_CONST_TWO = 2;
+constexpr int32_t SINGLE_CONST_THREE = 3;
+constexpr int32_t SINGLE_CONST_FOUR = 4;
+constexpr int32_t SINGLE_CONST_32 = 32;
+
 template <typename Tfm, typename Tweight>
 class LayerNormV4SingleRead {
 public:
@@ -93,8 +98,8 @@ public:
         // pipe init buffer
         pipe.InitBuffer(inQueueX, 1, tileLength * sizeof(float));
         pipe.InitBuffer(outQueueY, 1, tileLength * sizeof(float));
-        pipe.InitBuffer(outQueueMean, 1, 32 * sizeof(float));
-        pipe.InitBuffer(outQueueRstd, 1, 32 * sizeof(float));
+        pipe.InitBuffer(outQueueMean, 1, SINGLE_CONST_32 * sizeof(float));
+        pipe.InitBuffer(outQueueRstd, 1, SINGLE_CONST_32 * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -137,14 +142,14 @@ private:
             dataCopyParams.dstStride = 0;
             padParams.isPad = false;
             DataCopyPad(
-                xLocal.ReinterpretCast<Tfm>()[(sizeof(Tfm) == 2) * tileLength], xGm[currentBlockOffset], dataCopyParams,
+                xLocal.ReinterpretCast<Tfm>()[(sizeof(Tfm) == SINGLE_CONST_TWO) * tileLength], xGm[currentBlockOffset], dataCopyParams,
                 padParams);
         }
         inQueueX.EnQue(xLocal);
         xLocal = inQueueX.DeQue<float>();
 
         // cast xLocal to float
-        if (sizeof(Tfm) == 2) {
+        if (sizeof(Tfm) == SINGLE_CONST_TWO) {
             Cast(xLocal, xLocal.ReinterpretCast<Tfm>()[tileLength], RoundMode::CAST_NONE, tileLength);
             PipeBarrier<PIPE_V>();
         }
@@ -214,7 +219,7 @@ private:
                 SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
                 WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
                 DataCopyPad(
-                    xLocal.ReinterpretCast<Tweight>()[(sizeof(Tweight) == 2) * rowAlign], gammaGm, dataCopyParams,
+                    xLocal.ReinterpretCast<Tweight>()[(sizeof(Tweight) == SINGLE_CONST_TWO) * rowAlign], gammaGm, dataCopyParams,
                     padParams);
             }
 
@@ -224,7 +229,7 @@ private:
                 SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
                 WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
                 DataCopyPad(
-                    xLocal.ReinterpretCast<Tweight>()[(sizeof(Tweight) == 2) * 2 * rowAlign + rowAlign], betaGm,
+                    xLocal.ReinterpretCast<Tweight>()[(sizeof(Tweight) == SINGLE_CONST_TWO) * SINGLE_CONST_TWO * rowAlign + rowAlign], betaGm,
                     dataCopyParams, padParams);
             }
 
@@ -232,18 +237,18 @@ private:
             Muls(yLocal[currentRowOffset], yLocal[currentRowOffset], rstdValue, rowSize);
 
             // if sizeof(Tweight) == 2, wait for gamma loaded, cast gamma to float
-            if (!nullptrGamma && rowIdx == 0 && sizeof(Tweight) == 2) {
+            if (!nullptrGamma && rowIdx == 0 && sizeof(Tweight) == SINGLE_CONST_TWO) {
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 Cast(xLocal, xLocal.ReinterpretCast<Tweight>()[rowAlign], RoundMode::CAST_NONE, rowAlign);
             }
             // if sizeof(Tweight) == 2, wait for beta loaded, cast beta to float
-            if (!nullptrBeta && rowIdx == 1 && sizeof(Tweight) == 2) {
+            if (!nullptrBeta && rowIdx == 1 && sizeof(Tweight) == SINGLE_CONST_TWO) {
                 event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-                Cast(xLocal[rowAlign], xLocal.ReinterpretCast<Tweight>()[rowAlign * 3], RoundMode::CAST_NONE, rowAlign);
+                Cast(xLocal[rowAlign], xLocal.ReinterpretCast<Tweight>()[rowAlign * SINGLE_CONST_THREE], RoundMode::CAST_NONE, rowAlign);
             }
         }
 
@@ -261,7 +266,7 @@ private:
         }
         outQueueRstd.FreeTensor(rstdLocal);
 
-        if ((!nullptrGamma || !nullptrBeta) && sizeof(Tweight) == 4) {
+        if ((!nullptrGamma || !nullptrBeta) && sizeof(Tweight) == SINGLE_CONST_FOUR) {
             event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -283,12 +288,12 @@ private:
             SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             DataCopyPad(
-                xLocal.ReinterpretCast<Tweight>()[(sizeof(Tweight) == 2) * rowAlign], betaGm, dataCopyParams,
+                xLocal.ReinterpretCast<Tweight>()[(sizeof(Tweight) == SINGLE_CONST_TWO) * rowAlign], betaGm, dataCopyParams,
                 padParams);
             event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-            if (sizeof(Tweight) == 2) {
+            if (sizeof(Tweight) == SINGLE_CONST_TWO) {
                 Cast(xLocal, xLocal.ReinterpretCast<Tweight>()[rowAlign], RoundMode::CAST_NONE, rowAlign);
                 PipeBarrier<PIPE_V>();
             }
@@ -306,7 +311,7 @@ private:
         inQueueX.FreeTensor(xLocal);
 
         // cast xLocal to Tfm
-        if (sizeof(Tfm) == 2) {
+        if (sizeof(Tfm) == SINGLE_CONST_TWO) {
             PipeBarrier<PIPE_V>();
             if (std::is_same<Tfm, bfloat16_t>::value) {
                 Cast(yLocal.ReinterpretCast<Tfm>(), yLocal, RoundMode::CAST_ROUND, tileLength);

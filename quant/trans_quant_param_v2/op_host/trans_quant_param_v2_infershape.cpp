@@ -39,24 +39,26 @@ static ge::graphStatus InferShape4TransQuantParamV2(gert::InferShapeContext* con
 
     OP_LOGD(context->GetNodeName(), "scaleShape: %s", Ops::Base::ToString(*scaleShape).c_str());
     OP_LOGD(context->GetNodeName(), "outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
+    
     if (offsetShape != nullptr) {
         OP_LOGD(context->GetNodeName(), "offsetShape: %s", Ops::Base::ToString(*offsetShape).c_str());
     }
-
+    
+    OP_LOGD(context->GetNodeName(), "now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
     *outYShape = *scaleShape;
-    OP_LOGD(context->GetNodeName(), "Now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
+    OP_LOGD(context->GetNodeName(), "now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
+
     OP_CHECK_IF(
         Ops::Base::IsUnknownRank(*scaleShape) || (offsetShape != nullptr && Ops::Base::IsUnknownRank(*offsetShape)),
         OP_LOGI(context->GetNodeName(), "End to do InferShape4TransQuantParamV2, input is unknownrank."),
         return GRAPH_SUCCESS);
 
-    OP_LOGD(context->GetNodeName(), "Now scaleShape: %s", Ops::Base::ToString(*scaleShape).c_str());
+    OP_LOGD(context->GetNodeName(), "now scaleShape: %s", Ops::Base::ToString(*scaleShape).c_str());
 
     if (offsetShape != nullptr && offsetShape->GetDimNum() > scaleShape->GetDimNum()) {
         OP_LOGD(context->GetNodeName(), "offsetShape: %s", Ops::Base::ToString(*offsetShape).c_str());
         *outYShape = *offsetShape;
     }
-    OP_LOGD(context->GetNodeName(), "Now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
 
     OP_LOGD(context->GetNodeName(), "End to do InferShape4TransQuantParamV2.");
     return ge::GRAPH_SUCCESS;

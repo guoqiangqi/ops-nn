@@ -101,7 +101,7 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 // getBroadcastShape for l0op::BroadcastTo
 static aclIntArray* GetShape(const op::Shape broadcastShape,
                              aclOpExecutor* executor) {
-  int64_t tensorSize = (int64_t)(broadcastShape.GetDimNum());
+  int64_t tensorSize = static_cast<int64_t>(broadcastShape.GetDimNum());
   std::vector<int64_t> tensorShape(tensorSize);
   for (int i = 0; i < tensorSize; i++) {
     tensorShape[i] = broadcastShape[i];

@@ -9,7 +9,7 @@
  */
 
 #include "data_utils.h"
-#include "test_add_layer_norm_grad.h"
+#include "add_layer_norm_grad_tiling_def.h"
 #include "tikicpulib.h"
 #include "gtest/gtest.h"
 #include <array>

@@ -18,7 +18,6 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "register/op_impl_registry_base.h"
 #include "tiling/platform/platform_ascendc.h"
 
 using namespace ut_util;

@@ -15,7 +15,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_add_layer_norm_quant.h"
+#include "add_layer_norm_quant_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>

@@ -19,7 +19,6 @@
 #include "platform/platform_infos_def.h"
 #include "log/log.h"
 #include "test_cube_util.h"
-#include "register/op_impl_registry_base.h"
 
 using namespace ut_util;
 using namespace std;

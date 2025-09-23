@@ -10,7 +10,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "../../../op_host/flat_quant_tiling.h"
 #include "platform/platform_infos_def.h"
-#include "register/op_impl_registry_base.h"
 #include "ut_op_util.h"
 
 using namespace ut_util;

@@ -15,7 +15,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_gemma_rms_norm.h"
+#include "gemma_rms_norm_tiling_def.h"
 #include "data_utils.h"
 
 

@@ -306,7 +306,7 @@ static bool CheckRoundMode(const char* roundMode, int32_t dstType)
     return true;
 }
 
-static bool CheckAxis(const aclTensor* x, const aclTensor* scale, const aclTensor* offsest, int32_t axis)
+static bool CheckAxis(const aclTensor* x, int32_t axis)
 {
     int32_t xDimNum = static_cast<int32_t>(x->GetViewShape().GetDimNum());
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
@@ -369,7 +369,7 @@ static aclnnStatus CheckParams(
 
     CHECK_RET(CheckDtypeValid(x, scale, offset, y, dstType), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckAxis(x, scale, offset, axis), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckAxis(x, axis), ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckShape(x, y, scale, offset, axis), ACLNN_ERR_PARAM_INVALID);
 
