@@ -24,7 +24,6 @@
 #include <cmath>
 #include <algorithm>
 #include "tiling/platform/platform_ascendc.h"
-#include "conv3d_common_utils.h"
 
 namespace Conv3dApiTiling {
 

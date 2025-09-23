@@ -19,6 +19,7 @@
 #include <cstdint>
 #include "conv3d_api_tiling_base.h"
 #include "conv3d_api_tiling_algorithm.h"
+#include "conv3d_common_utils.h"
 
 namespace Conv3dApiTiling {
 

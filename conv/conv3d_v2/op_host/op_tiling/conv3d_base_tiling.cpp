@@ -17,6 +17,7 @@
 #include <vector>
 #include <unordered_set>
 #include "conv3d_api_tiling_utils.h"
+#include "conv3d_common_utils.h"
 #include "conv3d_tuning_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "runtime_kb_api.h"

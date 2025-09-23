@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include "conv3d_api_tiling_utils.h"
+#include "conv3d_common_utils.h"
 #include "conv3d_api_tiling_algorithm.h"
 
 using namespace std;

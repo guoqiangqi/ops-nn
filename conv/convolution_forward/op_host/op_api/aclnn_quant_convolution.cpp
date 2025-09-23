@@ -501,7 +501,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckAttrDim(QuantConvEngine &engine)
+    aclnnStatus CheckAttrDim(QuantConvEngine &engine) const
     {
         size_t inputDim = engine.meta.input.shape.size();
         switch (inputDim) {

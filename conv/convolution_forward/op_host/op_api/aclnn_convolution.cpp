@@ -261,11 +261,6 @@ static inline bool Any(T value, Func f, T compare, LIST... list)
     return true;
 }
 
-template <typename T, typename Func>
-static inline bool All(T value, Func f)
-{
-    return true;
-}
 // 参数需要满足所有参数列表判断
 template <typename T, typename Func, typename... LIST>
 static inline bool All(T value, Func f, T compare, LIST... list)
@@ -494,7 +489,7 @@ public:
     {
         return isZeroTensor_;
     }
-    FVector<int64_t> ToFVector(op::Shape& shapeT)
+    FVector<int64_t> ToFVector(op::Shape& shapeT) const
     {
         FVector<int64_t> vShape;
         if (shapeT.GetDimNum() != 0) {
@@ -581,7 +576,7 @@ public:
     }
 
 private:
-    FVector<int64_t> ToVector(const aclIntArray* array)
+    FVector<int64_t> ToVector(const aclIntArray* array) const
     {
         FVector<int64_t> v;
         if (array != nullptr) {
@@ -808,7 +803,7 @@ class DimChecker : public ConvolutionChecker {
 public:
     DimChecker() = default;
     ~DimChecker() override = default;
-    aclnnStatus CheckDim(const string& inStr, size_t inDim)
+    aclnnStatus CheckDim(const string& inStr, size_t inDim) const
     {
         if (inDim != CONV_1D_DIM_SIZE && inDim != CONV_2D_DIM_SIZE && inDim != CONV_3D_DIM_SIZE) {
             OP_LOGE(
@@ -848,7 +843,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckBiasDimensions(ConvEngine& engine)
+    aclnnStatus CheckBiasDimensions(ConvEngine& engine) const
     {
         if (engine.params.bias == nullptr) {
             return ACLNN_SUCCESS;
@@ -888,7 +883,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckParameterSizes(ConvEngine& engine)
+    aclnnStatus CheckParameterSizes(ConvEngine& engine) const
     {
         size_t inputDim = engine.meta.input.shape.size();
 
@@ -914,7 +909,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         aclnnStatus ret = CheckTensorDimensions(engine);
         if (ret != ACLNN_SUCCESS) {
@@ -934,7 +929,7 @@ class DimCheckerTbc : public ConvolutionChecker {
 public:
     DimCheckerTbc() = default;
     ~DimCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDim = engine.meta.input.shape.size();
         CHECK_PARAM_EQ_ONE(inputDim, size_t, CONV_1D_DIM_SIZE);
@@ -957,7 +952,7 @@ class DimCheckerDepthwise2d : public ConvolutionChecker {
 public:
     DimCheckerDepthwise2d() = default;
     ~DimCheckerDepthwise2d() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDim = engine.meta.input.shape.size();
         CHECK_PARAM_EQ_ONE(inputDim, size_t, CONV_2D_DIM_SIZE);
@@ -991,7 +986,7 @@ class DtypeChecker : public ConvolutionChecker {
 public:
     DtypeChecker() = default;
     ~DtypeChecker() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         DataType inputDtype = engine.meta.input.dataType;
         DataType weightDtype = engine.meta.weight.dataType;
@@ -1024,7 +1019,7 @@ class DtypeCheckerTbc : public ConvolutionChecker {
 public:
     DtypeCheckerTbc() = default;
     ~DtypeCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         DataType inputDtype = engine.meta.input.dataType;
         DataType weightDtype = engine.meta.weight.dataType;
@@ -1053,7 +1048,7 @@ class DtypeCheckerDepthwise2d : public ConvolutionChecker {
 public:
     DtypeCheckerDepthwise2d() = default;
     ~DtypeCheckerDepthwise2d() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         DataType inputDtype = engine.meta.input.dataType;
         DataType weightDtype = engine.meta.weight.dataType;
@@ -1087,7 +1082,7 @@ class NullptrChecker : public ConvolutionChecker {
 public:
     NullptrChecker() = default;
     ~NullptrChecker() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         CHECK_RET(engine.params.input != nullptr, ACLNN_ERR_PARAM_NULLPTR);
         CHECK_RET(engine.params.weight != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -1108,7 +1103,7 @@ class FormatChecker : public ConvolutionChecker {
 public:
     FormatChecker() = default;
     ~FormatChecker() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDimNum = engine.meta.input.shape.size();
         auto inputFormat = engine.meta.input.format;
@@ -1186,7 +1181,7 @@ class FormatCheckerTbc : public ConvolutionChecker {
 public:
     FormatCheckerTbc() = default;
     ~FormatCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDimNum = engine.meta.input.shape.size();
         auto inputFormat = engine.meta.input.format;
@@ -1206,7 +1201,7 @@ class FormatCheckerDepthwise2d : public ConvolutionChecker {
 public:
     FormatCheckerDepthwise2d() = default;
     ~FormatCheckerDepthwise2d() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         auto inputFormat = engine.meta.input.format;
         auto weightFormat = engine.meta.weight.format;
@@ -1242,7 +1237,7 @@ public:
     ValueChecker() = default;
     ~ValueChecker() override = default;
 
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         if (CheckShape(engine.meta.input, engine.meta.weight, engine.params.transposed) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape check failed");
@@ -1626,7 +1621,7 @@ class ValueCheckerTbc : public ConvolutionChecker {
 public:
     ValueCheckerTbc() = default;
     ~ValueCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         if (CheckShapeTbc(engine.meta.input, engine.meta.weight, engine.meta.output) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check conv_tbc shape failed");
@@ -1658,7 +1653,7 @@ private:
     input weight output 的shape均瑶大于等于0
     bias（一维）的值要等于channel_out
     */
-    aclnnStatus CheckShapeTbc(TensorMeta& input, TensorMeta& weight, TensorMeta& output)
+    aclnnStatus CheckShapeTbc(TensorMeta& input, TensorMeta& weight, TensorMeta& output) const
     {
         // check shape >= 0
         int64_t inputShapeN = input.N();
@@ -1678,7 +1673,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckConvBiasTbc(TensorMeta& bias, int64_t outChannel)
+    aclnnStatus CheckConvBiasTbc(TensorMeta& bias, int64_t outChannel) const
     {
         auto biasShape = bias.shape;
         size_t biasDimNum = biasShape.size();
@@ -1710,7 +1705,7 @@ class ValueCheckerDepthwise2d : public ConvolutionChecker {
 public:
     ValueCheckerDepthwise2d() = default;
     ~ValueCheckerDepthwise2d() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         if (CheckShapeDepthwise2d(engine.meta.input, engine.meta.weight) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "shape check failed");
@@ -1859,7 +1854,7 @@ class ConvXdCheckerTbc : public ConvolutionChecker {
 public:
     ConvXdCheckerTbc() = default;
     ~ConvXdCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         FVector<int64_t> outputShape = engine.CalcOutputShape();
         for (size_t i = 0; i < outputShape.size(); i++) {
@@ -1878,7 +1873,7 @@ class ConvXdChecker : public ConvolutionChecker {
 public:
     ConvXdChecker() = default;
     ~ConvXdChecker() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         FVector<int64_t> outputShape = engine.CalcOutputShape();
         for (size_t i = 0; i < outputShape.size(); i++) {
@@ -1911,7 +1906,7 @@ class HardwareLimitChecker : public ConvolutionChecker {
 public:
     HardwareLimitChecker() = default;
     ~HardwareLimitChecker() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         DataType outputDtype = engine.meta.output.dataType;
         DataType upperDtype = engine.meta.calculatDataType;
@@ -1924,7 +1919,7 @@ class HardwareLimitCheckerTbc : public ConvolutionChecker {
 public:
     HardwareLimitCheckerTbc() = default;
     ~HardwareLimitCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         DataType inputDtype = engine.meta.input.dataType; // input和weight应该是一个Dtype
         CHECK_RET(CheckCubeMathType(inputDtype, engine.params.cubeMathType), ACLNN_ERR_PARAM_INVALID);
@@ -1936,7 +1931,7 @@ class TemporarySoftwareLimitChecker : public ConvolutionChecker {
 public:
     TemporarySoftwareLimitChecker() = default;
     ~TemporarySoftwareLimitChecker() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     {
         size_t inputDim = engine.meta.input.shape.size();
         // 除了910A 910B 310P，其余暂不支持
@@ -1971,7 +1966,7 @@ class TemporarySoftwareLimitCheckerTbc : public ConvolutionChecker {
 public:
     TemporarySoftwareLimitCheckerTbc() = default;
     ~TemporarySoftwareLimitCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine)
+    aclnnStatus Check(ConvEngine& engine) override
     { // 3D暂不支持
         // 除了910A 910B 310P，其余暂不支持
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -2495,8 +2490,10 @@ static bool isNotDMA(
     int64_t weightH = (int64_t)weight->GetViewShape().GetDim(2);
     int64_t weightW = (int64_t)weight->GetViewShape().GetDim(3);
     int64_t outputSize = (int64_t)output->GetViewShape().GetDimNum();
-    int64_t outputW =
-        (outputSize == 4) ? (int64_t)output->GetViewShape().GetDim(3) : (int64_t)output->GetViewShape().GetDim(2);
+    int64_t outputW = (int64_t)output->GetViewShape().GetDim(2);
+    if (outputSize == 4) {
+      outputW = (int64_t)output->GetViewShape().GetDim(3);
+    }
 
     // CUBE_FP16的M, K, N
     constexpr int64_t BLK_M = 16;
@@ -3230,7 +3227,7 @@ class Conv2dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(2d)
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         RegisterConv2dL0Functions(l0Functions);
         if (padding->Size() != CONV_2D_PAD_DIM && padding->Size() != CONV_4D_PAD_DIM) {
@@ -3283,7 +3280,7 @@ public:
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
     };
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         if (op::IsSupportND()) {
             convOut = FUNCTION_CALL_BY_OPTYPE(
@@ -3301,7 +3298,7 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         if (opInfo.inputFormat != Format::FORMAT_NDC1HWC0) {
             bool needChangeOutFormat = !op::IsSupportND();
@@ -3330,7 +3327,7 @@ class ConvTbcImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Tbc)
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         RegisterConv2dL0Functions(l0Functions);
 
@@ -3362,7 +3359,7 @@ public:
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, true, false, executor);
     };
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         // conv1d is implement by conv2d
         return CommonConvImpl(
@@ -3370,7 +3367,7 @@ public:
             useHf32, executor, convOut, "convTbc raise an unknown error");
     };
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         // 因仅支持NCL格式的conv1d，所以转为conv2d的format默认为HCHW
         auto fakeOutput2d =
@@ -3400,7 +3397,7 @@ class Conv1dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(1d)
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         RegisterConv2dL0Functions(l0Functions);
 
@@ -3449,7 +3446,7 @@ public:
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
     };
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         if (specialConv1d) {
             // assert x and weight format = NCHW, C=H=1
@@ -3502,7 +3499,7 @@ public:
             useHf32, executor, convOut, "conv1d raise an unknown error");
     };
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         // conv1d 转换为conv2d做，所以后处理先按照conv2d的处理方式处理输出
         // 因仅支持NCL格式的conv1d，所以转为conv2d的format默认为HCHW
@@ -3529,7 +3526,7 @@ public:
 private:
     bool isSpecialConv1d(
         const aclTensor* inputParam, const aclTensor* weightParam, const aclIntArray* strideParam,
-        const aclIntArray* paddingParam, const aclIntArray* dilationParam)
+        const aclIntArray* paddingParam, const aclIntArray* dilationParam) const
     {
         if ((*strideParam)[1] > op::specialStride &&
             (*strideParam)[1] == weightParam->GetViewShape()[op::specialChannelIndex] &&
@@ -3547,7 +3544,7 @@ class Conv3dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(3d)
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         REG_L0_FUNCTION(
             l0Functions, Conv3d6HdFp16, op::DataType::DT_FLOAT16, op::Format::FORMAT_NDC1HWC0, op::DataType::DT_FLOAT16,
@@ -3595,7 +3592,7 @@ public:
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
     };
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         convOut = FUNCTION_CALL(
             l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups,
@@ -3607,7 +3604,7 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         auto res = CommonPostProcess(groups, !isPointWiseKernelFlag, output, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
@@ -3626,7 +3623,7 @@ class ConvTransposed1dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed1d)
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         op::Format dataFormat = op::IsSupportND() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
         RegisterTransposedConvL0Functions(l0Functions, dataFormat);
@@ -3662,7 +3659,7 @@ public:
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, false, executor);
     };
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         // conv1d is implement by conv2d
         convOut = FUNCTION_CALL(
@@ -3675,7 +3672,7 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         // 按照conv2d 的方式处理bias
         if (bias != nullptr && op::IsSupportND()) {
@@ -3707,7 +3704,7 @@ class ConvTransposed2dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed2d)
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         op::Format dataFormat = op::IsSupportND() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
         RegisterTransposedConvL0Functions(l0Functions, dataFormat);
@@ -3734,7 +3731,7 @@ public:
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
     };
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         convOut = FUNCTION_CALL(
             l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups,
@@ -3746,7 +3743,7 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         if (bias && op::IsSupportND()) {
             op::Shape biasShape = bias->GetViewShape();
@@ -3777,7 +3774,7 @@ class ConvTransposed3dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed3d)
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         op::Format dataFormat;
         if (op::IsSupportND()) {
@@ -3822,7 +3819,7 @@ public:
         return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
     };
 
-    aclnnStatus Impl()
+    aclnnStatus Impl() override
     {
         convOut = FUNCTION_CALL(
             l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups,
@@ -3876,7 +3873,7 @@ public:
         return ProcessBias(output->GetStorageFormat());
     }
 
-    aclnnStatus PostProcess()
+    aclnnStatus PostProcess() override
     {
         auto res = ProcessConvOut();
         CHECK_RET(res == ACLNN_SUCCESS, res);
@@ -3902,7 +3899,7 @@ public:
               outputPaddingParam, groupsParam, outputParam, useHf32Param, cubeMathTypeParam, executorParam)
     {}
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         constexpr int paddingDim = 6; // 3D padding Dim
         std::vector<int64_t> data = {0, 0, (*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1]};
@@ -3947,7 +3944,7 @@ public:
               outputPaddingParam, groupsParam, outputParam, useHf32Param, cubeMathTypeParam, executorParam)
     {}
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() override
     {
         // 1d transpose: pad仅支持1维度
         outputPadding = View1dAs2d(outputPadding, 0, executor);
