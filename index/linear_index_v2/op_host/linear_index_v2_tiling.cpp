@@ -50,7 +50,7 @@ public:
 private:
     void SetTilingKeyMode(bool isInt32Dtype);
     void TilingCompute(const uint64_t idxNum, const uint64_t coreNum);
-    void ComputeParam(computeParam& param, uint64_t dataNum);
+    void ComputeParam(computeParam& param, uint64_t dataNum) const;
     gert::TilingContext* tilingContext_ = nullptr;
     LinearIndexV2TilingData tilingData_;
     uint64_t workspaceSize_ = 0;
@@ -69,7 +69,7 @@ private:
     computeParam tailCoreParam_;
 };
 
-void LinearIndexV2Tiling::ComputeParam(computeParam& param, uint64_t dataNum)
+void LinearIndexV2Tiling::ComputeParam(computeParam& param, uint64_t dataNum) const
 {
     uint64_t copyTime = (dataNum + dataMaxInUb_ - 1) / dataMaxInUb_;
     param.formerTime = dataNum % copyTime;
@@ -104,7 +104,7 @@ ge::graphStatus LinearIndexV2Tiling::Init()
         OP_LOGE(tilingContext_, "tilingContext is nullptr");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = reinterpret_cast<const LinearIndexV2CompileInfo*>(tilingContext_->GetCompileInfo());
+    auto compileInfo = static_cast<const LinearIndexV2CompileInfo*>(tilingContext_->GetCompileInfo());
     auto computeNodeInfoPtr = tilingContext_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfoPtr);
@@ -189,7 +189,7 @@ ge::graphStatus LinearIndexV2Tiling::RunKernelTiling()
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     tilingContext_->SetTilingKey(tilingKey_);
     tilingContext_->SetBlockDim(usedCoreNum_);
-    auto compileInfo = reinterpret_cast<const LinearIndexV2CompileInfo*>(tilingContext_->GetCompileInfo());
+    auto compileInfo = static_cast<const LinearIndexV2CompileInfo*>(tilingContext_->GetCompileInfo());
     if (compileInfo->isAscend910_95) {
         tilingContext_->SetLocalMemorySize(compileInfo->ubSizePlatForm - DCACHE_SIZE - REGBASE_CCEC_CACHE_SIZE);
     }

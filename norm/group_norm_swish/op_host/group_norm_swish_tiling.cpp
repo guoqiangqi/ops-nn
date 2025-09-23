@@ -316,6 +316,9 @@ static ge::graphStatus Tiling4GroupNormSwish(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepare4GroupNormSwish(gert::TilingParseContext* context)
 {
+    if(context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

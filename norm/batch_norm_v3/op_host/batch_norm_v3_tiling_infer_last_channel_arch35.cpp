@@ -244,7 +244,7 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
 
     // 切核 （Bouter, Binner, Aouter, Ainner*ATileBase） -- > (Bouter*Aouter, Binner, Ainner*ATileBase)
     int64_t totalTiles = aOuter * bOuter;
-    int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, (int64_t)aicoreParams_.blockDim);
+    int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
     usedCoreNums = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
 
     tilingData.set_totalTiles(totalTiles);

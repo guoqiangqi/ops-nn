@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -53,7 +53,7 @@ private:
     inline void Tiling4Deterministic(const int64_t gradRow);
     inline void CalMaxFormerNum(uint64_t ubSizeLeft);
     inline void Tiling4SmallDim(const int64_t gradRow);
-    inline bool CheckIsSmallDim(const uint64_t gradLastDim);
+    inline bool CheckIsSmallDim(const uint64_t gradLastDim) const;
 
     EmbeddingDenseGradV2TilingData tilingData_;
     gert::TilingContext* tilingContext_ = nullptr;
@@ -241,7 +241,7 @@ ge::graphStatus EmbeddingDenseGradV2Tiling::Init()
 {
     OP_LOGD(tilingContext_, "Tiling initing");
     isDeterministMode_ = (tilingContext_->GetDeterministic() == 1);
-    auto compileInfo = reinterpret_cast<const EmbeddingDenseGradV2CompileInfo*>(tilingContext_->GetCompileInfo());
+    auto compileInfo = static_cast<const EmbeddingDenseGradV2CompileInfo*>(tilingContext_->GetCompileInfo());
     auto attrs = tilingContext_->GetAttrs();
     auto selfShape = tilingContext_->GetInputShape(0)->GetStorageShape();
     int64_t gradRow = 1;
@@ -284,7 +284,7 @@ ge::graphStatus EmbeddingDenseGradV2Tiling::Init()
     return ge::GRAPH_SUCCESS;
 }
 
-bool EmbeddingDenseGradV2Tiling::CheckIsSmallDim(const uint64_t gradLastDim)
+bool EmbeddingDenseGradV2Tiling::CheckIsSmallDim(const uint64_t gradLastDim) const
 {
     return !isDeterministMode_ && gradLastDim <= SMALL_DIM_THRESHOLD && numWeights_ <= CAST_MAX_NUM;
 }
@@ -414,7 +414,7 @@ ge::graphStatus TilingEmbeddingDenseGradV2(gert::TilingContext* context)
     OP_LOGD(context->GetNodeName(), "Tiling4EmbeddingDenseGradV2 enter.");
 
     const EmbeddingDenseGradV2CompileInfo* compile_info =
-        reinterpret_cast<const EmbeddingDenseGradV2CompileInfo*>(context->GetCompileInfo());
+        static_cast<const EmbeddingDenseGradV2CompileInfo*>(context->GetCompileInfo());
 
     if (compile_info->isRegBase) {
         OP_LOGD(context->GetNodeName(), "Tiling EmbeddingDenseGradV2 RegBase start");
@@ -439,7 +439,7 @@ static bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
     return regbaseSocVersions.find(version) != regbaseSocVersions.end();
 }
 
-static bool IsRegbaseSocVersion(gert::TilingParseContext* context)
+static bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto socVersion = ascendcPlatform.GetSocVersion();

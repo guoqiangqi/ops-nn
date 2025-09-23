@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -369,7 +369,7 @@ static bool IfMoeUseV2(const int64_t dim, const aclTensor* self, const aclTensor
 }
 
 static const aclTensor* CalGatherV2(
-    const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index, const int64_t dimSize,
+    const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index,
     aclOpExecutor* executor)
 {
     // calculation by GatherV2
@@ -428,7 +428,7 @@ aclnnStatus aclnnGatherGetWorkspaceSize(
     // 调用l0算子GatherElements进行计算
     if (IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
         gatherElementsResult =
-            CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, dimSize, uniqueExecutor.get());
+            CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, uniqueExecutor.get());
     } else {
         gatherElementsResult = CalGather(selfReshapeContinuous, dimFinal, indexReshape, dimSize, uniqueExecutor.get());
     }

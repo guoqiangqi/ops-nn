@@ -64,7 +64,7 @@ private:
     ge::graphStatus CalcLargeHeadDimInfo();
     ge::graphStatus CalcNormHeadDimInfo();
     ge::graphStatus SetMaskMode();
-    ge::graphStatus SetTilingKey();
+    ge::graphStatus SetTilingKey() const;
     ge::graphStatus SetAttrParams();
     ge::graphStatus SetTilingParams();
 
@@ -316,7 +316,7 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::SetMaskMode()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::SetTilingKey()
+ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::SetTilingKey() const
 {
     uint64_t tilingKey = (paddedHeadDim <= MAX_NORM_HEAD_DIM ? NORM_HEADDIM_TILING_KEY : LARGE_HEADDIM_TILING_KEY);
     if (dataType == ge::DT_FLOAT16) {
@@ -396,6 +396,9 @@ ge::graphStatus Tiling4ScaledMaskedSoftmaxGradV2(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepare4ScaledMaskedSoftmaxGradV2(gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

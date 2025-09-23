@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -54,7 +54,7 @@ public:
     void DoNeedUseCore();
     void SetTilingData();
     void DoScalarMode();
-    void PrintTilingData();
+    void PrintTilingData() const;
     ge::graphStatus DoOpTiling();
 
 private:
@@ -101,7 +101,7 @@ ge::graphStatus GatherElementsV2LastDimTiling::Init()
     const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
     const gert::StorageShape* indexShape = context_->GetInputShape(INDEX_INDEX);
 
-    auto compileInfo = reinterpret_cast<const GatherElementsV2CompileInfo*>(context_->GetCompileInfo());
+    auto compileInfo = static_cast<const GatherElementsV2CompileInfo*>(context_->GetCompileInfo());
     totalCoreNum_ = static_cast<int64_t>(compileInfo->totalCoreNum);
     ubSizePlatForm_ = static_cast<int64_t>(compileInfo->ubSizePlatForm - RESERVED_UB);
 
@@ -328,7 +328,7 @@ void GatherElementsV2LastDimTiling::SetTilingData()
     tilingData_.lastDimTiling.set_specialDataMove(specialDataMove_);
 }
 
-void GatherElementsV2LastDimTiling::PrintTilingData()
+void GatherElementsV2LastDimTiling::PrintTilingData() const
 {
     OP_LOGD(context_, "dimNum_:                    %ld", dimNum_);
     OP_LOGD(context_, "nonCollectingAxisSzie_:     %ld", nonCollectingAxisSzie_);

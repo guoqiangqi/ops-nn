@@ -1,9 +1,9 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
- * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
- * Please refer to the Licence for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -42,8 +42,7 @@ static inline bool IsAiCoreSupport(
 }
 
 static op::Shape GetOutPutShape(
-    const aclTensor* weight, const aclTensor* offsets, bool includeLastOffset,
-    aclOpExecutor* executor)
+    const aclTensor* weight, const aclTensor* offsets, bool includeLastOffset)
 {
     op::Shape outputShape;
     int64_t offsetSize = offsets->GetViewShape().GetDim(0);
@@ -62,10 +61,11 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
 {
     if (!IsAiCoreSupport(weight, indices, offsets, perSampleWeights)) {
         return std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*>(
-            (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr);
+            static_cast<aclTensor*>(nullptr), static_cast<aclTensor*>(nullptr), 
+            static_cast<aclTensor*>(nullptr), static_cast<aclTensor*>(nullptr));
     }
     //申请output_tensor的Tensor
-    auto outputShape = GetOutPutShape(weight, offsets, includeLastOffset, executor);
+    auto outputShape = GetOutPutShape(weight, offsets, includeLastOffset);
     auto outputTensor = executor->AllocTensor(outputShape, weight->GetDataType());
 
     // 申请offset2bag的Tensor
@@ -84,7 +84,7 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
     // 申请maxIndices的Tensor
     aclTensor* maxIndices;
     if (modeStr == "max") {
-        auto maxIndicesShape = GetOutPutShape(weight, offsets, includeLastOffset, executor);
+        auto maxIndicesShape = GetOutPutShape(weight, offsets, includeLastOffset);
         maxIndices = executor->AllocTensor(maxIndicesShape, offsets->GetDataType(), op::Format::FORMAT_ND);
     } else {
         maxIndices = executor->AllocTensor(offsets->GetViewShape(), offsets->GetDataType(), op::Format::FORMAT_ND);

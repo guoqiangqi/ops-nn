@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -57,7 +57,7 @@ public:
     void TilingDataPrint();
 
 private:
-    uint64_t getDataTypeSize(int32_t dtype);
+    uint64_t getDataTypeSize(int32_t dtype) const;
     bool InitPlatformInfo();
     bool InitInputDtype();
     bool InitInputShape();
@@ -68,7 +68,7 @@ private:
     void SetMaskAdapt();
     bool SetUbSplitInfo();
     void SetSoftmaxTiling();
-    void SetTilingKey();
+    void SetTilingKey() const;
 
 private:
     ScaledMaskedSoftmaxV2TilingData tiling;
@@ -99,7 +99,7 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputDtype()
     return true;
 }
 
-uint64_t ScaledMaskedSoftmaxV2Tiling::getDataTypeSize(int32_t dtype)
+uint64_t ScaledMaskedSoftmaxV2Tiling::getDataTypeSize(int32_t dtype) const
 {
     switch (dtype) {
         case ge::DT_FLOAT:
@@ -291,7 +291,7 @@ void ScaledMaskedSoftmaxV2Tiling::SetSoftmaxTiling()
     AscendC::SoftMaxTilingFunc(shape, FP32_SIZE, size, tiling.softmaxTilingData);
 }
 
-void ScaledMaskedSoftmaxV2Tiling::SetTilingKey()
+void ScaledMaskedSoftmaxV2Tiling::SetTilingKey() const
 {
     uint64_t dtypeKey = FP32_TILINGKEY;
     auto xDataType = context->GetInputDesc(X_INDEX)->GetDataType();
@@ -333,6 +333,9 @@ ge::graphStatus TilingScaledMaskedSoftmaxV2(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepareForScaledMaskedSoftmaxV2(gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

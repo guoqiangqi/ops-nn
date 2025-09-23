@@ -554,7 +554,7 @@ void GroupNormGradTiling::TilingDataPrint() const
 
 ge::graphStatus TilingGroupNormGrad(gert::TilingContext* context)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormGradCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormGradCompileInfo>();
     if (compileInfo->isRegBase) {
         GroupNormGradRegBaseTiling tilingObj(context);
         return tilingObj.DoTiling();

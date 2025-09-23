@@ -1,9 +1,9 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
+ * Copyright(c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
- * Please refer to the Licence for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License");
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -147,7 +147,6 @@ static bool CheckShape(const aclTensor *self, const aclTensor *index, const aclT
       return false;
     }    
   }
-
   
   if (self->GetViewShape().GetDimNum() != 0 && self->GetViewShape().GetDimNum() != source->GetViewShape().GetDimNum()) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of self must be equal to dimNum of source.");

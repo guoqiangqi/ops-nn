@@ -1,11 +1,11 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
- * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
- * Please refer to the Licence for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
- * LICENSE in the root of the software repository for the full text of the License.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -68,9 +68,9 @@ private:
 
     void TilingStrategyBlockSplitR();
 
-    void DoBlockSplit(int64_t splitLen, int32_t coreNum, RIGBlockPara& blockPara);
+    void DoBlockSplit(int64_t splitLen, int32_t coreNum, RIGBlockPara& blockPara) const;
 
-    void DoUbSplit(int64_t splitLen, int64_t splitFactor, UbParaUnit& ubPara);
+    void DoUbSplit(int64_t splitLen, int64_t splitFactor, UbParaUnit& ubPara) const;
 
     void FillTilingData(gert::TilingContext* context);
 
@@ -355,7 +355,7 @@ void RIGDavidTilingImpl::TilingStrategyBlockSplitR()
 }
 
 // RIGBlockPara -> RIGBlockPara
-void RIGDavidTilingImpl::DoBlockSplit(int64_t splitLen, int32_t coreNum, RIGBlockPara& blockPara)
+void RIGDavidTilingImpl::DoBlockSplit(int64_t splitLen, int32_t coreNum, RIGBlockPara& blockPara) const
 {
     if (splitLen <= 0) {
         return;
@@ -367,7 +367,7 @@ void RIGDavidTilingImpl::DoBlockSplit(int64_t splitLen, int32_t coreNum, RIGBloc
 }
 
 // UbParaUnit -> UbParaUnit
-void RIGDavidTilingImpl::DoUbSplit(int64_t splitLen, int64_t splitFactor, UbParaUnit& ubPara)
+void RIGDavidTilingImpl::DoUbSplit(int64_t splitLen, int64_t splitFactor, UbParaUnit& ubPara) const
 {
     if (splitLen <= 0) {
         return;

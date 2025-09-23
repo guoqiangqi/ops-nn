@@ -58,7 +58,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::GetPlatformInfo()
 {
     OP_LOGD(opName, "Tiling initing.");
     // Get compileInfo
-    auto compileInfo = reinterpret_cast<const GroupNormGradCompileInfo*>(context_->GetCompileInfo());
+    auto compileInfo = context_->GetCompileInfo<GroupNormGradCompileInfo>();
     ubSize_ = compileInfo->ubSizePlatForm;
     OP_TILING_CHECK(
         (ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize should be greater than zeor."),

@@ -11,7 +11,6 @@
  * \file inplace_index_add_with_sorted.cpp
  * \brief
  */
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {

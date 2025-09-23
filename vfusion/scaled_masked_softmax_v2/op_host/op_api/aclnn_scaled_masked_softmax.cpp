@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -50,7 +50,7 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* mask, aclTensor* y
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor* x, const aclTensor* mask, aclTensor* y)
+static bool CheckDtypeValid(const aclTensor* x, const aclTensor* mask, const aclTensor* y)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, SOFTMAX_X_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mask, MASK_DTYPE_SUPPORT_LIST, return false);
@@ -61,7 +61,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* mask, aclTensor
     return true;
 }
 
-static bool CheckTensorDim(const aclTensor* x, const aclTensor* mask, aclTensor* y)
+static bool CheckTensorDim(const aclTensor* x, const aclTensor* mask, const aclTensor* y)
 {
     OP_CHECK_WRONG_DIMENSION(x, INPUT_DIM_NUM, return false);
     OP_CHECK_WRONG_DIMENSION(mask, INPUT_DIM_NUM, return false);

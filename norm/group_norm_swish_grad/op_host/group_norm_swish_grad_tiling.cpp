@@ -22,18 +22,6 @@
 using namespace std;
 
 namespace {
-#define OPS_CHECK_NULL_WITH_CONTEXT_RET(context, ptr, ret)                                       \
-  if ((ptr) == nullptr) {                                                                        \
-    std::printf("nullptr error!");                                                               \
-    return ret;                                                                                  \
-  }
-#define OP_TILING_CHECK(cond, log_func, expr) \
-  do {                                        \
-    if (cond) {                               \
-      log_func;                               \
-      expr;                                   \
-    }                                         \
-  } while (0)
 #define VECTOR_INNER_ERR_REPORT_TILIING(op_name, err_msg, ...) std::printf(err_msg, ##__VA_ARGS__)
 }  // namespace ops
 
@@ -109,7 +97,7 @@ private:
 
 bool GroupNormSwishGradTiling::CheckInputDtype()
 {
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (tilingContext->GetInputDesc(INPUT_0) == nullptr || tilingContext->GetInputDesc(INPUT_1) == nullptr ||
          tilingContext->GetInputDesc(INPUT_2) == nullptr || tilingContext->GetInputDesc(INPUT_3) == nullptr ||
          tilingContext->GetInputDesc(INPUT_4) == nullptr || tilingContext->GetInputDesc(INPUT_5) == nullptr),
@@ -123,9 +111,9 @@ bool GroupNormSwishGradTiling::CheckInputDtype()
     or tilingContext->GetInputDesc(INPUT_5) is nullptr "),
         return false);
     auto inputDesc = tilingContext->GetInputDesc(INPUT_0);
-    OPS_CHECK_NULL_WITH_CONTEXT_RET(tilingContext, inputDesc, false);
+    OP_CHECK_IF(inputDesc == nullptr, std::printf("nullptr error!"), return false);
     this->dtypeStr = inputDesc->GetDataType();
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !(this->dtypeStr == tilingContext->GetInputDesc(INPUT_1)->GetDataType() &&
           this->dtypeStr == tilingContext->GetInputDesc(INPUT_2)->GetDataType() &&
           this->dtypeStr == tilingContext->GetInputDesc(INPUT_3)->GetDataType() &&
@@ -133,12 +121,12 @@ bool GroupNormSwishGradTiling::CheckInputDtype()
           this->dtypeStr == tilingContext->GetInputDesc(INPUT_5)->GetDataType()),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Input dtypeBytes is not same"), return false);
     this->dtypeBytes = GetDataTypeSize(this->dtypeStr);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (this->dtypeBytes == 0), VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "dtypeBytes is zero"),
         return false);
     // Calculate elePerBlock based on the value of dtypeBytes
     this->elePerBlock = GetElePerBlock(this->dtypeBytes);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (this->elePerBlock == 0),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Calculated elePerBlock is zero"), return false);
     return true;
@@ -147,17 +135,17 @@ bool GroupNormSwishGradTiling::CheckInputDtype()
 bool GroupNormSwishGradTiling::CheckInputShape()
 {
     auto InputShape0 = tilingContext->GetInputShape(INPUT_0);
-    OPS_CHECK_NULL_WITH_CONTEXT_RET(tilingContext, InputShape0, false);
+    OP_CHECK_IF(InputShape0 == nullptr, std::printf("nullptr error!"), return false);
     auto InputShape1 = tilingContext->GetInputShape(INPUT_1);
-    OPS_CHECK_NULL_WITH_CONTEXT_RET(tilingContext, InputShape1, false);
+    OP_CHECK_IF(InputShape1 == nullptr, std::printf("nullptr error!"), return false);
     auto InputShape2 = tilingContext->GetInputShape(INPUT_2);
-    OPS_CHECK_NULL_WITH_CONTEXT_RET(tilingContext, InputShape2, false);
+    OP_CHECK_IF(InputShape2 == nullptr, std::printf("nullptr error!"), return false);
     auto InputShape3 = tilingContext->GetInputShape(INPUT_3);
-    OPS_CHECK_NULL_WITH_CONTEXT_RET(tilingContext, InputShape3, false);
+    OP_CHECK_IF(InputShape3 == nullptr, std::printf("nullptr error!"), return false);
     auto InputShape4 = tilingContext->GetInputShape(INPUT_4);
-    OPS_CHECK_NULL_WITH_CONTEXT_RET(tilingContext, InputShape4, false);
+    OP_CHECK_IF(InputShape4 == nullptr, std::printf("nullptr error!"), return false);
     auto InputShape5 = tilingContext->GetInputShape(INPUT_5);
-    OPS_CHECK_NULL_WITH_CONTEXT_RET(tilingContext, InputShape5, false);
+    OP_CHECK_IF(InputShape5 == nullptr, std::printf("nullptr error!"), return false);
     const gert::Shape dyShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     const gert::Shape meanShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     const gert::Shape rstdShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
@@ -165,56 +153,56 @@ bool GroupNormSwishGradTiling::CheckInputShape()
     const gert::Shape gammaShape = tilingContext->GetInputShape(INPUT_4)->GetStorageShape();
     const gert::Shape betaShape = tilingContext->GetInputShape(INPUT_5)->GetStorageShape();
     auto dimNum = dyShape.GetDimNum();
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         dyShape != xShape,
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Input shape check Failed, dy shape should be same with x shape"),
         return false);
     attrs = tilingContext->GetAttrs();
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (attrs == nullptr), VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Get attrs Failed."),
         return false);
     tilingParams->g = *(attrs->GetAttrPointer<int32_t>(NUM_GROUPS_IDX));
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         static_cast<uint64_t>(meanShape.GetDim(DIM1)) != tilingParams->g,
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Check shape failed, group_num shuold be same with mean.shape[1]"),
         return false);
     tilingParams->n = dyShape.GetDim(DIM0);
     tilingParams->c = dyShape.GetDim(DIM1);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         static_cast<uint64_t>(meanShape.GetDim(DIM0)) != tilingParams->n,
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Check shape failed, mean.shape[0] should be same with N(x.shape[0])"),
         return false);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         meanShape != rstdShape,
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Check shape failed, Shape of mean and rstd not same."),
         return false);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (meanShape.GetDimNum() != 2 || rstdShape.GetDimNum() != 2),
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Check shape failed, Dim of mean and rstd should be 2."),
         return false);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (gammaShape.GetDimNum() != 1 || static_cast<uint64_t>(gammaShape.GetDim(DIM0)) != tilingParams->c),
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Check shape failed, Shape of gamma should be (C,)."),
         return false);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (betaShape.GetDimNum() != 1 || static_cast<uint64_t>(betaShape.GetDim(DIM0)) != tilingParams->c),
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Check shape failed, Shape of beta should be (C,)."),
         return false);
     tilingParams->nxg = tilingParams->n * tilingParams->g;
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         tilingParams->nxg == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Check shape failed, N x G should not be 0."),
         return false);
     tilingParams->channelPerGroup = tilingParams->c / tilingParams->g;
     // C / G must not be zero, and C must be an integer multiple of G
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (tilingParams->channelPerGroup == 0 || tilingParams->c % tilingParams->g != 0),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Group_num or Channel num is invalid"),
         return false);
@@ -222,7 +210,7 @@ bool GroupNormSwishGradTiling::CheckInputShape()
     for (uint64_t dimIdx = 2; dimIdx < dimNum; dimIdx++) {
         tilingParams->hxw *= dyShape.GetDim(dimIdx);
     }
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         tilingParams->hxw == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Check shape failed, HxW should not be 0."),
         return false);
@@ -231,14 +219,14 @@ bool GroupNormSwishGradTiling::CheckInputShape()
 
 ge::graphStatus GroupNormSwishGradTiling::ComputeAllocUBStage2(uint64_t coreBatchCounts, uint64_t availableSpace)
 {
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         tilingParams->castEleNum == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Error:[ComputeAllocUBStage2] castEleNum is zero!"),
         return ge::GRAPH_FAILED);
     tilingParams->coreBatchParts =
         std::min(availableSpace / (tilingParams->castEleNum * FLOAT_DTYPE_BYTES), coreBatchCounts);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         tilingParams->coreBatchParts == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "Error:[ComputeAllocUBStage2] coreBatchCounts is zero!"),
@@ -257,7 +245,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage2TilingInfo(ge::DataType dtype
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     size_t availableSpace = (ubSizePlatForm - RESERVE_SAPCE) / SPLIT_COUNT;
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (currentWorkSpace == nullptr),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "currentWorkSpace is nullptr."),
         return ge::GRAPH_FAILED);
@@ -278,7 +266,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage2TilingInfo(ge::DataType dtype
             // UB allocation
             availableSpace = availableSpace - tilingParams->castEleNum * FLOAT_DTYPE_BYTES;
             coreBatchCounts = DivCeil(DivCeil(tilingParams->n, SPLIT_COUNT), SPLIT_COUNT);
-            OP_TILING_CHECK(
+            OP_CHECK_IF(
                 ComputeAllocUBStage2(coreBatchCounts, availableSpace) != ge::GRAPH_SUCCESS,
                 VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "fail to Alloc UB for Stage2"),
                 return ge::GRAPH_FAILED);
@@ -293,7 +281,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage2TilingInfo(ge::DataType dtype
             // UB allocation
             availableSpace = availableSpace - tilingParams->castEleNum * (FLOAT_DTYPE_BYTES + FLOAT16_DTYPE_BYTES);
             coreBatchCounts = DivCeil(tilingParams->n, SPLIT_COUNT);
-            OP_TILING_CHECK(
+            OP_CHECK_IF(
                 ComputeAllocUBStage2(coreBatchCounts, availableSpace) != ge::GRAPH_SUCCESS,
                 VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "fail to Alloc UB for Stage2"),
                 return ge::GRAPH_FAILED);
@@ -328,7 +316,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage1TilingInfo(uint64_t reserveSp
     uint64_t ubSizePlatForm;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         ubSizePlatForm < reserveSpace,
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "UB space is not enough, input shape is too large!"),
@@ -356,7 +344,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage1TilingInfo(uint64_t reserveSp
         tilingParams->tilingKey = MODE_3;
         tilingParams->mode2UbCapacityEle =
             Floor((ubSizePlatForm - reserveSpace) / (dtypeBytes * UB_COPIES_1), elePerBlock * EIGHT_BLOCK);
-        OP_TILING_CHECK(
+        OP_CHECK_IF(
             tilingParams->mode2UbCapacityEle == 0,
             VECTOR_INNER_ERR_REPORT_TILIING(
                 tilingContext->GetNodeName(), "tilingParams->mode2UbCapacityEle should not be zero!"),
@@ -418,7 +406,7 @@ uint64_t GroupNormSwishGradTiling::GetElePerBlock(uint64_t dtypeBytes) const
 
 uint64_t GroupNormSwishGradTiling::Ceil(uint64_t a, uint64_t b) const
 {
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         b == 0, VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Error:[Ceil] Division by zero!"),
         return 0);
     return ((a - 1) / b + 1) * b;
@@ -426,7 +414,7 @@ uint64_t GroupNormSwishGradTiling::Ceil(uint64_t a, uint64_t b) const
 
 uint64_t GroupNormSwishGradTiling::DivCeil(uint64_t a, uint64_t b) const
 {
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         b == 0, VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Error:[DivCeil] Division by zero!"),
         return 0);
     return (a - 1) / b + 1;
@@ -434,7 +422,7 @@ uint64_t GroupNormSwishGradTiling::DivCeil(uint64_t a, uint64_t b) const
 
 uint64_t GroupNormSwishGradTiling::Floor(uint64_t a, uint64_t b) const
 {
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         b == 0, VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Error:[Floor] Division by zero!"),
         return 0);
     return a / b * b;
@@ -446,7 +434,7 @@ bool GroupNormSwishGradTiling::PlanStepCoreUsage()
     uint64_t totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     tilingParams->taskNumPerCore = Ceil(tilingParams->nxg, totalCoreNum) / totalCoreNum;
     tilingParams->coreNumUsed = (tilingParams->nxg - 1) / tilingParams->taskNumPerCore + 1;
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         tilingParams->coreNumUsed == 0,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "coreNumUsed cannot be 0."), return false);
     tilingParams->taskNumPerTailCore = tilingParams->taskNumPerCore;
@@ -467,21 +455,21 @@ ge::graphStatus GroupNormSwishGradTiling::Init()
         OP_LOGE(tilingContext->GetNodeName(), "tilingParams memory allocation failed.");
         return ge::GRAPH_FAILED;
     }
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         tilingParams == nullptr,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "failed to instantiate tilingParams"),
         return ge::GRAPH_FAILED);
     // Get Inputs dtype
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !CheckInputDtype(), VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "InputDtype Check Failed."),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !CheckInputShape(), VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "InputShape Check Failed."),
         return ge::GRAPH_FAILED);
     // Allocate computing core
     uint64_t channelPerGroupOnceProcess = Ceil(tilingParams->channelPerGroup, elePerBlock);
     // Check channelPerGroup not exceeding the operator's current carrying capacity.
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         (channelPerGroupOnceProcess > UPPER_CARRYING_LIMIT),
         VECTOR_INNER_ERR_REPORT_TILIING(
             tilingContext->GetNodeName(), "channelPerGroup is %ld over the operator's current carrying capacity %ld.",
@@ -489,28 +477,28 @@ ge::graphStatus GroupNormSwishGradTiling::Init()
         return ge::GRAPH_FAILED);
     uint64_t reserveSpace = RESERVE_SAPCE + channelPerGroupOnceProcess * this->dtypeBytes * UB_COPIES_1;
     // The function PlanStepCoreUsage is to plan the usage of cores for each step.
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !PlanStepCoreUsage(),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "PlanStepCoreUsage failed."),
         return ge::GRAPH_FAILED);
     // Select UB allocation mode for stage_1
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         CalStage1TilingInfo(reserveSpace) != ge::GRAPH_SUCCESS,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "fail to calculate Stage1 TilingInfo"),
         return ge::GRAPH_FAILED);
     // Because the accumulation axis is the N axis, there is no deterministic problem when N<=2
     uint64_t isDeterministicKey = (tilingContext->GetDeterministic() == 1 && tilingParams->n > 2) ? 1 : 0;
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         !(isDeterministicKey == 0 || isDeterministicKey == 1),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Error: isDeterministicKey must be 0 or 1!"),
         return ge::GRAPH_FAILED);
     // Set TilingKey mode
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         SetTilingKeyMode(this->dtypeStr, isDeterministicKey) != ge::GRAPH_SUCCESS,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "fail to Set TilingKey"),
         return ge::GRAPH_FAILED);
     // Calculate workspace space
-    OP_TILING_CHECK(
+    OP_CHECK_IF(
         CalStage2TilingInfo(this->dtypeStr, isDeterministicKey) != ge::GRAPH_SUCCESS,
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "fail to calculate Stage2 TilingInfo"),
         return ge::GRAPH_FAILED);
@@ -598,6 +586,9 @@ static ge::graphStatus TilingGroupNormSwishGrad(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepareForGroupNormSwishGrad(gert::TilingParseContext* context)
 {
+    if(context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

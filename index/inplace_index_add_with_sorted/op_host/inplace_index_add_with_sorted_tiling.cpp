@@ -78,7 +78,7 @@ public:
 
 private:
     void TilingDataSet();
-    void TilingDataPrint();
+    void TilingDataPrint() const;
     void processFirstDimTilingData();
     bool CheckParam();
     InplaceIndexAddWithSortedTilingData tilingData;
@@ -171,7 +171,7 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
         OP_LOGE(tilingContext, "tilingContext is nullptr.");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = reinterpret_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
+    auto compileInfo = static_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
     coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
     if (coreNum == 0) {
@@ -309,7 +309,7 @@ void InplaceIndexAddWithSortedTiling::TilingDataSet()
     currentWorkspace[0] = workspaceSize;
 }
 
-void InplaceIndexAddWithSortedTiling::TilingDataPrint()
+void InplaceIndexAddWithSortedTiling::TilingDataPrint() const
 {
     OP_LOGD(tilingContext, "usedCoreNum: %u.", usedCoreNum);
     OP_LOGD(tilingContext, "enableAlpha: %u.", enableAlpha);

@@ -50,7 +50,7 @@ static inline bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* y,
 }
 
 static inline bool CheckDtypeValid(
-    const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, aclTensor* out)
+    const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, TYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(y, TYPE_SUPPORT_LIST, return false);
@@ -60,7 +60,7 @@ static inline bool CheckDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(out, TYPE_SUPPORT_LIST, return false);
     return true;
 }
-static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, aclTensor* out)
+static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, const aclTensor* out)
 {
     bool formatValid = gradOutput->GetStorageFormat() == op::Format::FORMAT_ND &&
                        y->GetStorageFormat() == op::Format::FORMAT_ND &&
@@ -71,7 +71,7 @@ static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, 
     return formatValid;
 }
 
-static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, aclTensor* out)
+static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, const aclTensor* out)
 {
     if (gradOutput->GetViewShape().GetDimNum() != INPUT_DIM_NUM) {
         OP_LOGE(

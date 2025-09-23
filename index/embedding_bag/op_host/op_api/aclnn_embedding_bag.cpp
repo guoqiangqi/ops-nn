@@ -1,9 +1,9 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
- * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
- * Please refer to the Licence for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -75,7 +75,7 @@ static inline bool CheckNotNull(
 
 static bool CheckDtypeValid(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
-    aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices)
+    const aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices)
 {
     // 检查weight的数据类型是否在算子的支持列表内
     if (weight != nullptr) {
@@ -137,7 +137,7 @@ static bool CheckDtypeValid(
 
 static bool CheckDims(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
-    const std::string& modeStr, aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices)
+    const std::string& modeStr, const aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices)
 {
     if (weight != nullptr) {
         OP_CHECK_MAX_DIM(weight, MAX_SUPPORT_DIM, return false);
@@ -182,7 +182,7 @@ static bool CheckDims(
 }
 
 static op::Shape GetOutPutShape(
-    const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, bool includeLastOffset)
+    const aclTensor* weight, const aclTensor* offsets, bool includeLastOffset)
 {
     op::Shape outputShape;
     int64_t offsetSize = offsets->GetViewShape().GetShapeSize();
@@ -196,8 +196,8 @@ static op::Shape GetOutPutShape(
 
 static bool CheckShape(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
-    const std::string& modeStr, bool includeLastOffset, aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize,
-    aclTensor* maxIndices)
+    const std::string& modeStr, bool includeLastOffset, const aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize,
+    const aclTensor* maxIndices)
 {
     if (modeStr != "sum" && perSampleWeights != nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "per_sample_weights only supported with mode='sum'");
@@ -213,7 +213,7 @@ static bool CheckShape(
         return false;
     }
 
-    auto outputShape = GetOutPutShape(weight, indices, offsets, includeLastOffset);
+    auto outputShape = GetOutPutShape(weight, offsets, includeLastOffset);
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(output, outputShape, return false);
 
     if (offset2bag->GetViewShape().GetShapeSize() != 0 &&
@@ -241,7 +241,7 @@ static bool CheckShape(
     }
 
     if (modeStr == "max") {
-        auto maxIndicesShape = GetOutPutShape(weight, indices, offsets, includeLastOffset);
+        auto maxIndicesShape = GetOutPutShape(weight, offsets, includeLastOffset);
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(maxIndices, maxIndicesShape, return false);
     } else {
         if (includeLastOffset) {

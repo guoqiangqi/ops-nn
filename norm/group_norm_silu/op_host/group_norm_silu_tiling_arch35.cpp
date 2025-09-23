@@ -66,7 +66,7 @@ inline static int64_t RoundUp(int64_t a, int64_t b)
 
 static ge::graphStatus CheckMixRegBase(const gert::TilingContext* context)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormSiluCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
     if (compileInfo->isRegbase) {
         auto out1Ptr = context->GetOutputDesc(INPUT_IDX_GAMMA);
         OP_CHECK_NULL_WITH_CONTEXT(context, out1Ptr);
@@ -259,7 +259,7 @@ static void GetDichotomyAddParams(
     const gert::TilingContext* context, uint64_t r, uint64_t& power, uint64_t& dichotomyK, uint64_t& extraSize,
     uint64_t& lastNum)
 {
-    auto compileInfo = reinterpret_cast<const GroupNormSiluCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
     uint32_t vl = compileInfo->vectorLength / FLOAT32_BYTES;
     uint32_t blockSize = compileInfo->blockSizePlatform;
     uint64_t basePower = (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(r)));
@@ -288,7 +288,7 @@ static uint64_t GetOptionalInputTensorSize(
     if (tensorDesc == nullptr) {
         return 0;
     }
-    auto compileInfo = reinterpret_cast<const GroupNormSiluCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
     uint32_t blockSize = compileInfo->blockSizePlatform;
     auto dtypeSize = ge::GetSizeByDataType(tensorDesc->GetDataType());
     if (specifiedValue != 0) {

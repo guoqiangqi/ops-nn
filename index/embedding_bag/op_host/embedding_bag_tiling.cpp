@@ -1,9 +1,9 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd.2025. All rights reserved.
- * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License");
- * Please refer to the Licence for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -67,22 +67,22 @@ public:
 
 private:
     template <typename T1, typename T2>
-    inline T1 CeilDiv(T1 a, T2 b)
+    inline auto CeilDiv(T1 a, T2 b) -> T1 const
     {
         return T1(b == 0 ? a : (a + b - 1) / b);
     }
     template <typename T1, typename T2>
-    inline T1 FloorDiv(T1 a, T2 b)
+    inline auto FloorDiv(T1 a, T2 b) -> T1 const
     {
         return T1((a) / (b));
     }
     template <typename T1, typename T2>
-    inline T1 CeilAlign(T1 a, T2 b)
+    inline auto CeilAlign(T1 a, T2 b) -> T1 const
     {
         return T1(b == 0 ? a : (a + b - 1) / b * b);
     }
     template <typename T1, typename T2>
-    inline T1 FloorAlign(T1 a, T2 b)
+    inline auto FloorAlign(T1 a, T2 b) -> T1 const
     {
         return T1(b == 0 ? a : (a) / b * b);
     }
@@ -109,7 +109,7 @@ private:
 
 ge::graphStatus EmbeddingBagTiling::Init()
 {
-    auto compileInfo = reinterpret_cast<const EmbeddingBagCompileInfo*>(tilingContext_->GetCompileInfo());
+    auto compileInfo = tilingContext_->GetCompileInfo<EmbeddingBagCompileInfo>();
     indicesMaxMoveLength_ = INDICES_MAX_MOVE_LENGTH;
 
     const gert::StorageShape* weightShape = tilingContext_->GetInputShape(WEIGHT_INPUT_INDEX);
