@@ -51,7 +51,7 @@ __aicore__ constexpr AscendC::TPosition GetPosition()
 template <ArchType ArchTag>
 struct AsdopsBuffer {
 public:
-    __aicore__ FORCE_INLINE AsdopsBuffer()
+    __aicore__ AsdopsBuffer(AscendC::TPipe* pipe)
     {
         constexpr uint32_t bufferSize[(uint32_t)BufferType::ASCEND_MAX] = {HardwareInfo<ArchTag>::ubSize,
                                                                            HardwareInfo<ArchTag>::l1Size,
@@ -59,28 +59,38 @@ public:
                                                                            HardwareInfo<ArchTag>::l0BSize,
                                                                            HardwareInfo<ArchTag>::l0CSize};
 #ifdef __DAV_C220_VEC__
-        tensor[(uint32_t)BufferType::ASCEND_UB].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_UB]);
-        tensor[(uint32_t)BufferType::ASCEND_UB].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::VECIN);
-#elif defined(__DAV_C220_CUBE__)
-        tensor[(uint32_t)BufferType::ASCEND_CB].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_CB]);
-        tensor[(uint32_t)BufferType::ASCEND_CB].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::A1);
-        tensor[(uint32_t)BufferType::ASCEND_L0A].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_L0A]);
-        tensor[(uint32_t)BufferType::ASCEND_L0A].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::A2);
-        tensor[(uint32_t)BufferType::ASCEND_L0B].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_L0B]);
-        tensor[(uint32_t)BufferType::ASCEND_L0B].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::B2);
-        tensor[(uint32_t)BufferType::ASCEND_L0C].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_L0C]);
-        tensor[(uint32_t)BufferType::ASCEND_L0C].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::CO1);
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_UB>()> tbufUb;
+        pipe->InitBuffer(tbufUb, bufferSize[(uint32_t)BufferType::ASCEND_UB]);
+        tensor[(uint32_t)BufferType::ASCEND_UB] = tbufUb.Get<uint8_t>();
+#elif __DAV_C220_CUBE__
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_CB>()> tbufCb;
+        pipe->InitBuffer(tbufCb, bufferSize[(uint32_t)BufferType::ASCEND_CB]);
+        tensor[(uint32_t)BufferType::ASCEND_CB] = tbufCb.Get<uint8_t>();
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_L0A>()> tbufL0a;
+        pipe->InitBuffer(tbufL0a, bufferSize[(uint32_t)BufferType::ASCEND_L0A]);
+        tensor[(uint32_t)BufferType::ASCEND_L0A] = tbufL0a.Get<uint8_t>();
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_L0B>()> tbufL0b;
+        pipe->InitBuffer(tbufL0b, bufferSize[(uint32_t)BufferType::ASCEND_L0B]);
+        tensor[(uint32_t)BufferType::ASCEND_L0B] = tbufL0b.Get<uint8_t>();
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_L0C>()> tbufL0c;
+        pipe->InitBuffer(tbufL0c, bufferSize[(uint32_t)BufferType::ASCEND_L0C]);
+        tensor[(uint32_t)BufferType::ASCEND_L0C] = tbufL0c.Get<uint8_t>();
 #else
-        tensor[(uint32_t)BufferType::ASCEND_UB].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_UB]);
-        tensor[(uint32_t)BufferType::ASCEND_UB].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::VECIN);
-        tensor[(uint32_t)BufferType::ASCEND_CB].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_CB]);
-        tensor[(uint32_t)BufferType::ASCEND_CB].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::A1);
-        tensor[(uint32_t)BufferType::ASCEND_L0A].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_L0A]);
-        tensor[(uint32_t)BufferType::ASCEND_L0A].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::A2);
-        tensor[(uint32_t)BufferType::ASCEND_L0B].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_L0B]);
-        tensor[(uint32_t)BufferType::ASCEND_L0B].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::B2);
-        tensor[(uint32_t)BufferType::ASCEND_L0C].InitBuffer(0, bufferSize[(uint32_t)BufferType::ASCEND_L0C]);
-        tensor[(uint32_t)BufferType::ASCEND_L0C].address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::CO1);
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_UB>()> tbufUb;
+        pipe->InitBuffer(tbufUb, bufferSize[(uint32_t)BufferType::ASCEND_UB]);
+        tensor[(uint32_t)BufferType::ASCEND_UB] = tbufUb.Get<uint8_t>();
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_CB>()> tbufCb;
+        pipe->InitBuffer(tbufCb, bufferSize[(uint32_t)BufferType::ASCEND_CB]);
+        tensor[(uint32_t)BufferType::ASCEND_CB] = tbufCb.Get<uint8_t>();
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_L0A>()> tbufL0a;
+        pipe->InitBuffer(tbufL0a, bufferSize[(uint32_t)BufferType::ASCEND_L0A]);
+        tensor[(uint32_t)BufferType::ASCEND_L0A] = tbufL0a.Get<uint8_t>();
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_L0B>()> tbufL0b;
+        pipe->InitBuffer(tbufL0b, bufferSize[(uint32_t)BufferType::ASCEND_L0B]);
+        tensor[(uint32_t)BufferType::ASCEND_L0B] = tbufL0b.Get<uint8_t>();
+        AscendC::TBuf<GetPosition<BufferType::ASCEND_L0C>()> tbufL0c;
+        pipe->InitBuffer(tbufL0c, bufferSize[(uint32_t)BufferType::ASCEND_L0C]);
+        tensor[(uint32_t)BufferType::ASCEND_L0C] = tbufL0c.Get<uint8_t>();
 #endif
     };
 
