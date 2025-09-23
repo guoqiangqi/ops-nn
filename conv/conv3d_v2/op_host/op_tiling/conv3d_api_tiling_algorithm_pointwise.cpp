@@ -51,7 +51,7 @@ bool Conv3dTilingAlgorithmPointWise::CheckL1Buffer() const
     return l1SizeCur <= tilingIns_->platformInfo.l1Size;
 }
 
-uint64_t Conv3dTilingAlgorithmPointWise::CalcBTSize(uint64_t currnL0) const
+uint64_t Conv3dTilingAlgorithmPointWise::CalcBTSize([[maybe_unused]] uint64_t currnL0) const
 {
     return INITIAL_SIZE;
 }

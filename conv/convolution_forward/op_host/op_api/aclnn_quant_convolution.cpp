@@ -898,7 +898,7 @@ class TemporaryLimitChecker : public QuantConvolutionChecker {
 public:
     TemporaryLimitChecker() = default;
     ~TemporaryLimitChecker() override = default;
-    aclnnStatus Check(QuantConvEngine &engine)
+    aclnnStatus Check([[maybe_unused]] QuantConvEngine &engine)
     {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         switch (socVersion) {
@@ -926,10 +926,10 @@ static aclnnStatus CheckQuantConvParams(QuantConvEngine &engine)
     checkList.push_back(make_unique<FormatsChecker>());
     checkList.push_back(make_unique<ValuesChecker>());
     checkList.push_back(make_unique<TemporaryLimitChecker>());
-    for (int i = 0; i < checkList.size(); i++) {
+    for (size_t i = 0; i < checkList.size(); i++) {
         aclnnStatus ret = checkList[i]->Check(engine);
         if (ret != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quant conv checker failed, index: %d", i);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quant conv checker failed, index: %zu", i);
             return ret;
         }
     }

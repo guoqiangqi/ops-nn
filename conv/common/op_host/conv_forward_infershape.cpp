@@ -168,27 +168,27 @@ enum class ConvOptype : int {
 };
 
 struct OpParamIdx {
-    int32_t fMapIdx;
-    int32_t weightIdx;
-    int32_t biasIdx;
-    int32_t outputIdx;
-    int32_t strideIdx;
-    int32_t padIdx;
-    int32_t dilationIdx;
-    int32_t groupsIdx;
-    int32_t padModeIdx;
-    int32_t roundModeIdx;
+    int32_t fMapIdx = 0;
+    int32_t weightIdx = 0;
+    int32_t biasIdx = 0;
+    int32_t outputIdx = 0;
+    int32_t strideIdx = 0;
+    int32_t padIdx = 0;
+    int32_t dilationIdx = 0;
+    int32_t groupsIdx = 0;
+    int32_t padModeIdx = 0;
+    int32_t roundModeIdx = 0;
     // extend conv2d idx
-    int32_t scale0Idx;
-    int32_t scale1Idx;
-    int32_t reluWeight0Idx;
-    int32_t reluWeight1Idx;
-    int32_t clipValue0Idx;
-    int32_t clipValue1Idx;
-    int32_t output1Idx;
-    int32_t enableRelu0Idx;
-    int32_t enableRelu1Idx;
-    int32_t dualOutIdx;
+    int32_t scale0Idx = 0;
+    int32_t scale1Idx = 0;
+    int32_t reluWeight0Idx = 0;
+    int32_t reluWeight1Idx = 0;
+    int32_t clipValue0Idx = 0;
+    int32_t clipValue1Idx = 0;
+    int32_t output1Idx = 0;
+    int32_t enableRelu0Idx = 0;
+    int32_t enableRelu1Idx = 0;
+    int32_t dualOutIdx = 0;
 };
 
 struct ConvOpInfo : public ConvInputShapes, public ConvOutputShape, public ConvAttrs {
@@ -1083,7 +1083,7 @@ static void GetConvOutShapeRangeNeedInfer(size_t dimIdx, ConvOpInfo& opInfo,
     int64_t stride = 0;
     int64_t dilation = 0;
     int64_t pad = 0;
-    if (dimIdx < 0 || dimIdx >= opInfo.xFormatIdx.size()) {
+    if (dimIdx >= opInfo.xFormatIdx.size()) {
         OP_LOGE("GetConvOutShapeRangeNeedInfer", "dimIdx must in range of [0~%zu].", opInfo.xFormatIdx.size());
         return;
     }

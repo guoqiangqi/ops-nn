@@ -246,7 +246,7 @@ static inline bool Less(T a, T b)
 }
 
 template <typename T, typename Func>
-static inline bool Any(T value, Func f)
+static inline bool Any([[maybe_unused]] T value, [[maybe_unused]] Func f)
 {
     return false;
 }
@@ -1183,7 +1183,6 @@ public:
     ~FormatCheckerTbc() override = default;
     aclnnStatus Check(ConvEngine& engine) override
     {
-        size_t inputDimNum = engine.meta.input.shape.size();
         auto inputFormat = engine.meta.input.format;
         auto weightFormat = engine.meta.weight.format;
         auto outputFormat = engine.meta.output.format;
@@ -1255,7 +1254,7 @@ public:
         }
         // check pad
         if (CheckPad(
-                engine.meta.input, engine.meta.weight, engine.meta.stride, engine.meta.dilation, engine.meta.padding,
+                engine.meta.input, engine.meta.weight, engine.meta.dilation, engine.meta.padding,
                 engine.params.transposed) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "pad check failed");
             return ACLNN_ERR_PARAM_INVALID;
@@ -1446,7 +1445,7 @@ private:
     }
 
     static aclnnStatus CheckPad(
-        TensorMeta& input, TensorMeta& weight, FVector<int64_t>& stride, FVector<int64_t>& dilation,
+        TensorMeta& input, TensorMeta& weight, FVector<int64_t>& dilation,
         FVector<int64_t>& padding, bool transposed)
     {
         FVector<int64_t> inputShape, weightShape;
@@ -1461,7 +1460,6 @@ private:
         for (size_t i = 0; i < inputSpaceDimNum; ++i) {
             auto inputShapeValue = inputShape[i + inputSpaceDimIndex];
             auto weightShapeValue = weightShape[i + weightSpaceDimIndex];
-            auto strideValue = stride[i];
             auto paddingValueFront =
                 (input.shape.size() == CONV_1D_DIM_SIZE || input.shape.size() == CONV_2D_DIM_SIZE) ? newpad[i] :
                                                                                                      padding[i];
@@ -1676,7 +1674,6 @@ private:
     aclnnStatus CheckConvBiasTbc(TensorMeta& bias, int64_t outChannel) const
     {
         auto biasShape = bias.shape;
-        size_t biasDimNum = biasShape.size();
         if (biasShape[0] != outChannel) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "expected input bias size of dim_c[%ld] equal to out_channels[%ld].",
@@ -1822,7 +1819,6 @@ private:
         for (size_t i = 0; i < inputSpaceDimNum; ++i) {
             auto inputShapeValue = inputShape[i + inputSpaceDimIndex];
             auto weightShapeValue = weightShape[i + weightSpaceDimIndex];
-            auto strideValue = stride[i];
             auto paddingValueFront = padding[i];
             auto dilationValue = dilation[i];
 
@@ -1908,7 +1904,6 @@ public:
     ~HardwareLimitChecker() override = default;
     aclnnStatus Check(ConvEngine& engine) override
     {
-        DataType outputDtype = engine.meta.output.dataType;
         DataType upperDtype = engine.meta.calculatDataType;
         CHECK_RET(CheckCubeMathType(upperDtype, engine.params.cubeMathType), ACLNN_ERR_PARAM_INVALID);
         return ACLNN_SUCCESS;
@@ -1966,7 +1961,7 @@ class TemporarySoftwareLimitCheckerTbc : public ConvolutionChecker {
 public:
     TemporarySoftwareLimitCheckerTbc() = default;
     ~TemporarySoftwareLimitCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine) override
+    aclnnStatus Check([[maybe_unused]] ConvEngine& engine) override
     { // 3D暂不支持
         // 除了910A 910B 310P，其余暂不支持
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -2495,10 +2490,9 @@ static bool isNotDMA(
       outputW = (int64_t)output->GetViewShape().GetDim(3);
     }
 
-    // CUBE_FP16的M, K, N
+    // CUBE_FP16的M, K
     constexpr int64_t BLK_M = 16;
     constexpr int64_t BLK_K = 16;
-    constexpr int64_t BLK_N = 16;
     constexpr int64_t BIT_L12BT_MIN_BIAS = 64;
 
     // 1. 不满足DMA的规格
@@ -2582,10 +2576,7 @@ static bool CanSwitchC04(
     }
 
     int64_t cin = input->GetViewShape().GetDim(1);
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-
     // groups数量必须为1， 并且C04场景必须Cin为4,非DMA可直接切c04
-
     if ((groups == 1) && (cin <= op::SMALL_CHANNEL && cin > 0)) {
         return isNotDMA(input, weight, bias, output, stride, padding, dilation);
     }
@@ -2672,8 +2663,7 @@ void GetConvOpInfo(
 
 void GetConv3dOpInfo(
     const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* output,
-    struct ConvolutionOpInfo& opInfo, const bool transposed, int64_t groups, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int8_t cubeMathType)
+    struct ConvolutionOpInfo& opInfo, const bool transposed, int8_t cubeMathType)
 {
     GetConvolutionOpDtype(input, weight, bias, output, opInfo, transposed, cubeMathType);
     GetConvolution3dOpFormat(opInfo, input, weight, output);
@@ -2683,7 +2673,6 @@ static aclIntArray* ViewConv1dPad1dAs4d(const aclIntArray* intArray, aclOpExecut
 {
     constexpr uint64_t newDimSize = 4;
     int64_t data[newDimSize];
-    uint64_t size = intArray->Size();
     data[0] = 0;
     data[1] = 0;
     data[PAD_LEFT_INDEX] = (*intArray)[0];
@@ -2696,7 +2685,6 @@ static aclIntArray* ViewConv1dPad2dAs4d(const aclIntArray* intArray, aclOpExecut
 {
     constexpr uint64_t newDimSize = 4;
     int64_t data[newDimSize];
-    uint64_t size = intArray->Size();
     data[0] = 0;
     data[1] = 0;
     data[PAD_LEFT_INDEX] = (*intArray)[0];
@@ -2709,7 +2697,6 @@ static aclIntArray* ViewConv2dPad2dAs4d(const aclIntArray* intArray, aclOpExecut
 {
     constexpr uint64_t newDimSize = 4;
     int64_t data[newDimSize];
-    uint64_t size = intArray->Size();
     data[0] = (*intArray)[0];
     data[1] = (*intArray)[0];
     data[PAD_LEFT_INDEX] = (*intArray)[1];
@@ -3568,8 +3555,7 @@ public:
             l0Functions, Conv3dv2NCDHWHif8, op::DataType::DT_HIFLOAT8, op::Format::FORMAT_NCDHW,
             op::DataType::DT_HIFLOAT8, op::Format::FORMAT_NCDHW);
         CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_INNER_NULLPTR);
-        GetConv3dOpInfo(
-            input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
+        GetConv3dOpInfo(input, weight, bias, output, opInfo, transposed, cubeMathType);
 
         // 判断是否是PointWise卷积
         isPointWiseKernelFlag = !op::IsSupportND() && IsSupportConv3DToConv3DV2() &&
@@ -3805,8 +3791,7 @@ public:
         REG_L0_FUNCTION(
             l0Functions, ConvTranspose3d6HdBf16, op::DataType::DT_BF16, op::Format::FORMAT_NDHWC, op::DataType::DT_BF16,
             op::Format::FORMAT_NDHWC);
-        GetConv3dOpInfo(
-            input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
+        GetConv3dOpInfo(input, weight, bias, output, opInfo, transposed, cubeMathType);
         // 调用静态函数PreProcess
         if (bias != nullptr &&
             (opInfo.outputDtype == op::DataType::DT_HIFLOAT8 || opInfo.outputDtype == op::DataType::DT_FLOAT8_E4M3FN)) {

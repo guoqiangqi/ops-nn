@@ -222,8 +222,8 @@ protected:
 
     uint64_t fMapDTypeSize = {0};
     uint64_t weightDTypeSize = {0};
-    uint64_t ubInDTypeSize = {0};
     uint64_t biasDTypeSize = {0};
+    uint64_t ubInDTypeSize = {0};
     uint64_t scaleDTypeSize = {0};
     uint64_t outputDTypeSize = {0};
 };

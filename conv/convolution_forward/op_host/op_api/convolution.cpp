@@ -938,7 +938,6 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor *input, const aclTens
     FVector<int64_t> output_shape;
 
     auto output_shape1 = executor->AllocIntArray(output_shape.data(), 0);
-    auto weightShape = weight->GetViewShape();
 
     // cann包中需要第一个私有格式输入为全零才可以走Transpose的infershape逻辑，
     // 不然只走Con2D的infershape导致报错
@@ -1008,7 +1007,6 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
     }
 
     auto pad5 = executor->AllocIntArray(newPad.data(), PAD_DIM_6);
-    auto weightShape = weight->GetViewShape();
     auto inputShape = op::Shape{0, 0, 0, 0, 0};
     auto inputShapeVector = op::ToShapeVector(inputShape);
     auto inputSize = InitializeTensor(inputShapeVector, executor, input);
