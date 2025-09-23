@@ -70,4 +70,6 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_copy](examples/test_aclnn_foreach_copy.cpp) | 通过[aclnnForeachCopy](docs/aclnnForeachCopy.md)接口方式调用ForeachCopy算子。 |
-| 图模式 | -<!--[test_geir_foreach_copy](examples/test_geir_foreach_copy.cpp)-->  | 通过[算子IR](op_graph/foreach_copy_proto.h)构图方式调用ForeachCopy算子。         |
+| 图模式 | -  | 通过[算子IR](op_graph/foreach_copy_proto.h)构图方式调用ForeachCopy算子。         |
+
+<!--[test_geir_foreach_copy](examples/test_geir_foreach_copy.cpp)-->

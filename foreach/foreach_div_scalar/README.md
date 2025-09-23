@@ -78,4 +78,6 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_div_scalar](examples/test_aclnn_foreach_div_scalar.cpp) | 通过[aclnnForeachDivScalar](docs/aclnnForeachDivScalar.md)接口方式调用ForeachDivScalar算子。 |
 | aclnn接口  | [test_aclnn_foreach_div_scalar_v2](examples/test_aclnn_foreach_div_scalar_v2.cpp) | 通过[aclnnForeachDivScalarV2](docs/aclnnForeachDivScalarV2.md)接口方式调用ForeachDivScalar算子。 |
-| 图模式 | -<!--[test_geir_foreach_div_scalar](examples/test_geir_foreach_div_scalar.cpp)-->  | 通过[算子IR](op_graph/foreach_div_scalar_proto.h)构图方式调用ForeachDivScalar算子。         |
+| 图模式 | -  | 通过[算子IR](op_graph/foreach_div_scalar_proto.h)构图方式调用ForeachDivScalar算子。         |
+
+<!--[test_geir_foreach_div_scalar](examples/test_geir_foreach_div_scalar.cpp)-->

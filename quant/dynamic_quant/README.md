@@ -115,4 +115,6 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_dynamic_quant](examples/test_aclnn_dynamic_quant.cpp) | 通过[aclnnDynamicQuant](docs/aclnnDynamicQuant.md)接口方式调用DynamicQuant算子。 |
-| 图模式 | [test_geir_xxx](examples/test_geir_xxx.cpp)  | 通过[算子IR](op_graph/dynamic_quant_proto.h)构图方式调用DynamicQuant算子。         |
+| 图模式 | -  | 通过[算子IR](op_graph/dynamic_quant_proto.h)构图方式调用DynamicQuant算子。         |
+
+<!--[test_geir_dynamic_quant](examples/test_geir_dynamic_quant.cpp)--> 
