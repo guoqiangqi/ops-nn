@@ -43,12 +43,14 @@ static inline int64_t GetTensorDimNum(const aclTensor* self)
     return (int64_t)(self->GetViewShape().GetDimNum());
 }
 
-static inline bool CheckNotNull(const aclTensor* self, const aclTensor* vec, aclTensor* out)
-{
-    OP_CHECK_NULL(self, return false);
-    OP_CHECK_NULL(vec, return false);
-    OP_CHECK_NULL(out, return false);
-    return true;
+namespace{
+    inline bool CheckNotNull(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
+    {
+        OP_CHECK_NULL(self, return false);
+        OP_CHECK_NULL(vec, return false);
+        OP_CHECK_NULL(out, return false);
+        return true;
+    }
 }
 
 // 1. vec、out的数据类型要与self一致  2. self的dtype为FP16/FP32。
@@ -67,7 +69,7 @@ static bool CheckDtype(const aclTensor* self, const aclTensor* vec, aclTensor* o
 }
 
 // shape: self必须为2维: n x m, vec必须为1维：m, out必须为1维：n
-static bool CheckShape(const aclTensor* self, const aclTensor* vec, aclTensor* out)
+static bool CheckShape(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
 {
     OP_CHECK_WRONG_DIMENSION(self, 2, return false);
     OP_CHECK_WRONG_DIMENSION(vec, 1, return false);

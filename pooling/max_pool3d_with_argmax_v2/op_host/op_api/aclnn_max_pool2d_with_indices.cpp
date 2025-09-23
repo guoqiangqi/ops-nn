@@ -656,7 +656,7 @@ static std::tuple<aclIntArray*, aclIntArray*, aclIntArray*, aclIntArray*> Proces
 
 static aclnnStatus ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(
     const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
-    const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, [[maybe_unused]]bool isMask, bool isMask2ND,
+    const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, [[maybe_unused]]bool isMask, 
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor
@@ -905,7 +905,7 @@ aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(
             aclnnMaxPool2dWithMask, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode),
             DFX_OUT(out, indices));
         return ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(
-            self, kernelSize, stride, padding, dilation, ceilMode, out, indices, false, true, workspaceSize, executor);
+            self, kernelSize, stride, padding, dilation, ceilMode, out, indices, false, workspaceSize, executor);
     } else {
         return ExecMaxPool2dWithIndicesGetWorkspaceSize(
             self, kernelSize, stride, padding, dilation, ceilMode, out, indices, true, false, workspaceSize, executor);

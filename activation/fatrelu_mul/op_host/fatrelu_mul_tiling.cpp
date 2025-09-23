@@ -60,7 +60,7 @@ private:
         }
     }
 
-    uint32_t GetNeedCoreNum(const uint32_t coreNumPlatform)
+    uint32_t GetNeedCoreNum(const uint32_t coreNumPlatform) const
     {
         uint32_t needCoreNum = 1;
         if (lastDimSize / SIZE_2 > MAX_ELEMENT_NUM_EACH_CORE) {

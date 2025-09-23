@@ -263,7 +263,7 @@ const aclTensor* GetMatMulResult(
 }
 
 const aclTensor* GetMulResult(
-    const aclTensor* mat, const aclTensor* vec, int8_t cubeMathType, const aclScalar* alpha, aclOpExecutor* executor)
+    const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha, aclOpExecutor* executor)
 {
     // 将输入vec转换成连续的tensor
     auto vecContiguous = l0op::Contiguous(vec, executor);
@@ -339,7 +339,7 @@ aclnnStatus aclnnAddmvGetWorkspaceSize(
         if (IsMatMulSupportDtype(mat, vec)) {
             matMulRet = GetMatMulResult(mat, vec, cubeMathType, alpha, uniqueExecutor.get());
         } else {
-            matMulRet = GetMulResult(mat, vec, cubeMathType, alpha, uniqueExecutor.get());
+            matMulRet = GetMulResult(mat, vec, alpha, uniqueExecutor.get());
         }
         CHECK_RET(matMulRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }

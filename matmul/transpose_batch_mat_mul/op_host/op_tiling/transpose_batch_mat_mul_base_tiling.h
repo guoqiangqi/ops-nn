@@ -71,8 +71,8 @@ protected:
     // 7、计算TilingKey
     uint64_t GetTilingKey() const override; //7
 
-    ge::graphStatus CheckArgs();
-    ge::graphStatus GetArgs();
+    ge::graphStatus CheckArgs() override;
+    ge::graphStatus GetArgs() override;
     ge::graphStatus GetShape();
     ge::graphStatus GetShapeMKN(const gert::Shape &aShape, const gert::Shape &bShape);
     ge::graphStatus GetShapeBatch(const gert::Shape &aShape, const gert::Shape &bShape);

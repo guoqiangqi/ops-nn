@@ -161,7 +161,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
 }
 
 // 检查输出shape
-ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(gert::TilingContext* context)
+ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(gert::TilingContext* context) const
 {
     auto xShape = context->GetInputShape(X_INDEX);
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();

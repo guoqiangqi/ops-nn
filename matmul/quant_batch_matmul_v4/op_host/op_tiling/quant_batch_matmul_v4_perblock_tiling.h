@@ -8,13 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
-
 /*!
  * \file quant_batch_matmul_v4_perblock_tiling.h
  * \brief
  */
-
 
 #ifndef QUANT_BATCH_MATMUL_V4_PERBLOCK_TILING_H
 #define QUANT_BATCH_MATMUL_V4_PERBLOCK_TILING_H

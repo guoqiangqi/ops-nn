@@ -333,7 +333,7 @@ void QuantBatchMatmulV4MsdTiling::InitCompileInfo()
     compileInfo_= compileInfo;
 }
 
-void QuantBatchMatmulV4MsdTiling::InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo)
+void QuantBatchMatmulV4MsdTiling::InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const
 {
     platformInfo.socVersion = compileInfoPtr_->socVersion;
     platformInfo.l1Size = compileInfoPtr_->l1Size;
@@ -349,12 +349,12 @@ uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
                         inputParams_.hasAntiQuantOffset, inputParams_.weightNz, MsdKernelTemplateType::BASIS);
 }
 
-const gert::Shape QuantBatchMatmulV4MsdTiling::GetShape(const size_t index)
+const gert::Shape QuantBatchMatmulV4MsdTiling::GetShape(const size_t index) const
 {
     return context_->GetInputShape(index)->GetStorageShape();
 }
 
-const gert::Shape QuantBatchMatmulV4MsdTiling::GetOptionShape(const size_t index)
+const gert::Shape QuantBatchMatmulV4MsdTiling::GetOptionShape(const size_t index) const
 {
     return context_->GetOptionalInputShape(index)->GetStorageShape();
 }
@@ -384,7 +384,7 @@ void QuantBatchMatmulV4MsdTiling::PrintTilingData()
     PrintMatmulTilingData();
 }
 
-void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData()
+void QuantBatchMatmulV4MsdTiling::PrintMatmulTilingData() const
 {
     if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
         return;

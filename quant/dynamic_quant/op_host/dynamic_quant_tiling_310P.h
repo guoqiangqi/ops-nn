@@ -32,7 +32,7 @@ private:
     ge::graphStatus CorrectNumCopyRow(uint64_t rowNumTotal);
     void SetSuitNumCopyRow(const gert::TilingContext* context);
     ge::graphStatus ParseShape(const gert::TilingContext* context, uint64_t* rowNumTotal);
-    ge::graphStatus CheckDtype(const gert::TilingContext* context);
+    ge::graphStatus CheckDtype(const gert::TilingContext* context) const;
 };
 } // namespace optiling
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_DYNAMIC_QUANT__TILING_H

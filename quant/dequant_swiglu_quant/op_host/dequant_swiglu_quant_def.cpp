@@ -19,6 +19,7 @@
 namespace ops
 {
 constexpr uint32_t DEQUANT_SWIGLU_QUANT_VERSION_TWO = 2;
+constexpr uint32_t DEQUANT_SWIGLU_QUANT_DEFAULT_VALUE = 2;
 constexpr float CLAMP_LIMIT_DEFAULT_VALUE = 7.0;
 constexpr float GLU_ALPHA_DEFAULT_VALUE = 1.702;
 class DequantSwigluQuant : public OpDef
@@ -92,7 +93,7 @@ class DequantSwigluQuant : public OpDef
 
     this->Attr("activate_left").AttrType(OPTIONAL).Bool(false);
     this->Attr("quant_mode").AttrType(OPTIONAL).String("static");
-    this->Attr("dst_type").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Int(2); // default value
+    this->Attr("dst_type").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Int(DEQUANT_SWIGLU_QUANT_DEFAULT_VALUE); // default value
     this->Attr("round_mode").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).String("rint"); // default value
     this->Attr("activate_dim").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Int(-1); // default value
     this->Attr("swiglu_mode").AttrType(OPTIONAL).Version(DEQUANT_SWIGLU_QUANT_VERSION_TWO).Int(0); // default value

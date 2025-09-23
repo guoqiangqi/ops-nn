@@ -239,6 +239,10 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepareForCrossV2(gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("TilingPrepareForCrossV2", "Tiling context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

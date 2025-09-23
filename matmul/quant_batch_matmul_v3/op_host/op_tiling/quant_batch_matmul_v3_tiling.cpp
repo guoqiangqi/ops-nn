@@ -1212,7 +1212,6 @@ void QuantBatchMatmulV3Tiling::PrintTilingData()
        << " usedUBSize: " << tiling.get_shareUbSize() << " batchM: " << tiling.get_batchM()
        << " batchN: " << tiling.get_batchN() << " singleBatchM: " << tiling.get_singleBatchM()
        << " singleBatchN: " << tiling.get_singleBatchN();
-    // OPS_LOG_D(inputParams_.opName, "api tiling: %s", ss.str().c_str());
 }
 
 void QuantBatchMatmulV3Tiling::PrintTbeTiling()
@@ -1248,7 +1247,6 @@ void QuantBatchMatmulV3Tiling::PrintTbeTiling()
        << " al1_full_load: " << tiling.al1_full_load << " bl1_full_load: " << tiling.bl1_full_load
        << " hf32_flag: " << tiling.hf32_flag << " zero_flag: " << tiling.zero_flag
        << " datatype_bf16: " << tiling.datatype_bf16 << " deq_scale_var: " << tiling.deq_scale_var;
-    // OPS_LOG_D(inputParams_.opName, "tbe tiling: %s", ss.str().c_str());
 }
 
 void QuantBatchMatmulV3Tiling::PrintTilingParams() const
@@ -1480,7 +1478,7 @@ REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 2);
 static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
-    auto compileInfoPtr = reinterpret_cast<optiling::QuantBatchMatmulV3CompileInfo*>(const_cast<void*>(context->GetCompileInfo()));
+    auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
     if (compileInfoPtr->supportL12BtBf16) {
         std::vector<int32_t> registerList = {2};
         OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");

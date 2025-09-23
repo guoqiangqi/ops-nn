@@ -198,7 +198,7 @@ uint64_t DynamicQuantTiling310P::ComputeTilingKey(const gert::TilingContext* con
 }
 
 // 待修改
-ge::graphStatus DynamicQuantTiling310P::CheckDtype(const gert::TilingContext* context)
+ge::graphStatus DynamicQuantTiling310P::CheckDtype(const gert::TilingContext* context) const
 {
     auto x = context->GetInputDesc(X_INDEX);
     ge::DataType dataType = x->GetDataType();

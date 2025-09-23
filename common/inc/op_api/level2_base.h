@@ -180,7 +180,7 @@ static inline bool CheckDtypeValid1In1OutTensor(
 }
 
 static inline bool CheckDtypeValid1In1OutMatch(
-    const aclTensor* self, aclTensor* valueOut,const aclTensor* inverseOut, const aclTensor* countsOut,
+    const aclTensor* self, const aclTensor* valueOut, const aclTensor* inverseOut, const aclTensor* countsOut,
     const std::initializer_list<op::DataType>& dtypeSupportList)
 {
     // 检查self的数据类型是否在UniqueConsecutive算子的支持列表内

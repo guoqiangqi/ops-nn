@@ -59,7 +59,7 @@ private:
     void SetTilingKey(gert::TilingContext* context, ge::DataType dataType, bool useDb) const;
     ge::graphStatus CheckInputDtype(gert::TilingContext* context) const;
     ge::graphStatus CheckOutputDtype(gert::TilingContext* context);
-    ge::graphStatus CheckOpInputShape(gert::TilingContext* context);
+    ge::graphStatus CheckOpInputShape(gert::TilingContext* context) const;
     ge::graphStatus CheckAttrs(gert::TilingContext* context);
     ge::graphStatus CheckOpShape(gert::TilingContext* context);
     ge::graphStatus CheckOpDim(const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape2Dim) const;
@@ -128,7 +128,7 @@ ge::graphStatus DynamicQuantUpdateScatterV2Tiling::CheckOpDim(
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicQuantUpdateScatterV2Tiling::CheckOpInputShape(gert::TilingContext* context)
+ge::graphStatus DynamicQuantUpdateScatterV2Tiling::CheckOpInputShape(gert::TilingContext* context) const
 {
     auto xShape = context->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);

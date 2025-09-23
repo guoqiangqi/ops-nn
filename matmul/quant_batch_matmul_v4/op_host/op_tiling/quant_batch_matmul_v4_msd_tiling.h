@@ -8,13 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
-
 /*!
  * \file quant_batch_matmul_v4_msd_tiling.h
  * \brief
  */
-
 
 #ifndef QUANT_BATCH_MATMUL_V4_MSD_TILING_H
 #define QUANT_BATCH_MATMUL_V4_MSD_TILING_H
@@ -132,18 +129,18 @@ protected:
     bool AnalyzeYOffsetInputs();
     void Reset();
     void InitCompileInfo();
-    void InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo);
+    void InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const;
     ge::graphStatus CheckContext();
     ge::graphStatus InstantiateTilingData();
     void PrintTilingData();
-    void PrintMatmulTilingData();
+    void PrintMatmulTilingData() const;
     bool AnalyzeAttrs();
     bool AnalyzeDtype();
     bool AnalyzeInputs();
     bool SetMatmulTiling();
     QuantBatchMatmulMsdInfo inputParams_;
-    const gert::Shape GetShape(const size_t index);
-    const gert::Shape GetOptionShape(const size_t index);
+    const gert::Shape GetShape(const size_t index) const;
+    const gert::Shape GetOptionShape(const size_t index) const;
     std::unique_ptr<QuantBatchMatmulV4MsdTilingData> tilingDataManager_;
     QuantBatchMatmulV4MsdTilingData * tilingData_ = nullptr;
     QuantBatchMatmulV4CompileInfo compileInfo_;

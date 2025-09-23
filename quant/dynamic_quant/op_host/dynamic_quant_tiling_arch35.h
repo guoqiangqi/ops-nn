@@ -32,7 +32,7 @@ private:
     ge::graphStatus CheckInputDtype(gert::TilingContext* context);
     ge::graphStatus CheckOutputDtype(gert::TilingContext* context);
     ge::graphStatus CheckOpInputShape(gert::TilingContext* context);
-    ge::graphStatus CheckOpOutputShape(gert::TilingContext* context);
+    ge::graphStatus CheckOpOutputShape(gert::TilingContext* context) const;
     ge::graphStatus CheckAttrs(gert::TilingContext* context);
     ge::graphStatus CheckOpShape(gert::TilingContext* context);
     ge::graphStatus CheckOpDim(

@@ -53,7 +53,7 @@ private:
         }
     }
 
-    int32_t GetNeedCoreNum(const int32_t coreNumPlatform)
+    int32_t GetNeedCoreNum(const int32_t coreNumPlatform) const
     {
         int64_t needCoreNum = CeilA2B(inputShapeSize, MAX_ELEMENT_NUM_EACH_CORE);
         if (needCoreNum == 0) {

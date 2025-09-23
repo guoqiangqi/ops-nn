@@ -80,7 +80,7 @@ struct BaseTilingData {
 int64_t findClosestPowerOfTwo(uint64_t a)
 {
     int64_t k = 0;
-    while ((a >>= 1ULL) && a!=0ULL) {
+    while (static_cast<bool>(a >>= 1ULL) && a != 0ULL) {
         k++;
     }
     return k;
@@ -89,7 +89,7 @@ int64_t findClosestPowerOfTwo(uint64_t a)
 int64_t countOnes(uint64_t num)
 {
     int64_t count = 0;
-    while (num!=0ULL) {
+    while (num != 0ULL) {
         count += static_cast<int64_t>(num & 1ULL); // 检查最低位是否为1
         num >>= 1ULL;
     }

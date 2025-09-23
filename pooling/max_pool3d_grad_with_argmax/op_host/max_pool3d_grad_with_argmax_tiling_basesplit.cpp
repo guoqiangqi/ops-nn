@@ -65,8 +65,8 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::ParamsDefinition()
         inputData.dilation[W_DIM] = 1;
     }
 
-    auto isOverlapDim = [=](const uint32_t& curDim) {
-        return inputData.stride[curDim] <= (inputData.dilation[curDim] * (inputData.kernelSize[curDim] - 1));
+    auto isOverlapDim = [this](const uint32_t& curDim) {
+        return this->inputData.stride[curDim] <= (this->inputData.dilation[curDim] * (this->inputData.kernelSize[curDim] - 1));
     };
 
     inputData.isOverlap = isOverlapDim(D_DIM) || isOverlapDim(H_DIM) || isOverlapDim(W_DIM);

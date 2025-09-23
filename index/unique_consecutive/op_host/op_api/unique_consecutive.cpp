@@ -48,7 +48,7 @@ bool CheckAttr4Aicore(bool returnInverse, int64_t dim)
     return true;
 }
 
-bool CheckTensorDtype4Aicore(const aclTensor* self, const aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut)
+bool CheckTensorDtype4Aicore(const aclTensor* self, const aclTensor* valueOut, const aclTensor* inverseOut, const aclTensor* countsOut)
 {
     OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_ASCEND910_95),
              OP_LOGW("Unsupport input dtype for aicore UniqueConsecutive."), return false);
