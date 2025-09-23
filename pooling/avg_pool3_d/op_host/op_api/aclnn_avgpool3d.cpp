@@ -19,7 +19,6 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/framework_op.h"
-#include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 #include "avgpool3d.h"
@@ -260,7 +259,7 @@ static bool IsEnableNCDHW(
     bool limitSizeMax = (kD * kH * kernelWMaxAlign <= 128);
     bool limitWMax = kW <= 16;
     bool isCapable = limitSizeMax && limitWMax;
-    bool isSamePoolSize = divisorOverride ||
+    bool isSamePoolSize = static_cast<bool>(divisorOverride) ||
                           ((countIncludePad || ((*pad)[0] == 0 && (*pad)[1] == 0 && (*pad)[2] == 0)) && !ceilMode);
     auto avgpoolInShape = avgpoolIn->GetViewShape();
     auto avgpoolInShapeNC = avgpoolInShape.GetDim(0) * avgpoolInShape.GetDim(1);

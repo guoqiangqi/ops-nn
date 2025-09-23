@@ -113,19 +113,19 @@ uint64_t MatchCostModelTiling(
 static CubeTilingType ParseTilingType(const json& compile_info)
 {
     if (!compile_info.contains("tiling_type")) {
-        return CUBE_DYNAMIC_SHAPE_TILING;
+        return CubeTilingType::CUBE_DYNAMIC_SHAPE_TILING;
     }
 
     const auto& tiling_type = compile_info["tiling_type"];
     if (tiling_type == "default_tiling") {
-        return CUBE_DEFAULT_TILING;
+        return CubeTilingType::CUBE_DEFAULT_TILING;
     }
 
     if (tiling_type == "binary") {
-        return CUBE_BINARY_TILING;
+        return CubeTilingType::CUBE_BINARY_TILING;
     }
 
-    return CUBE_DYNAMIC_SHAPE_TILING;
+    return CubeTilingType::CUBE_DYNAMIC_SHAPE_TILING;
 }
 
 static void GetVarFlagsFromCompileInfo(const nlohmann::json& compile_info, uint32_t& var_bit_flags)
@@ -473,7 +473,7 @@ ge::graphStatus CubeTiling(
     const char* op_name = context->GetNodeName();
     uint64_t tiling_id = kInvalidTilingId;
 
-    if (compile_info.tiling_type == CUBE_DEFAULT_TILING) {
+    if (compile_info.tiling_type == CubeTilingType::CUBE_DEFAULT_TILING) {
         tiling_id = compile_info.CheckDefaultTiling(op_name, input_shape, intput_shape_dim_num);
     } else if (var_value.GetDimNum() != 1) {
         tiling_id = compile_info.CheckTilingInRepo(op_name, input_shape, intput_shape_dim_num, true);
@@ -531,7 +531,7 @@ string TensorDesc2String(const gert::StorageShape* shape, const gert::CompileTim
     return oss.str();
 }
 
-string DebugTilingContext(gert::TilingContext* context)
+string DebugTilingContext(const gert::TilingContext* context)
 {
     std::ostringstream oss;
     for (size_t i = 0; i < context->GetComputeNodeInfo()->GetInputsNum(); ++i) {
@@ -550,7 +550,7 @@ std::string DebugTilingData(gert::TilingContext* context)
 {
     auto tiling_data = context->GetRawTilingData();
     auto data_size = tiling_data->GetDataSize();
-    auto data = reinterpret_cast<const int32_t*>(tiling_data->GetData());
+    auto data = static_cast<const int32_t*>(tiling_data->GetData());
     size_t len = data_size / sizeof(int32_t);
     std::ostringstream oss;
     for (size_t i = 0; i < len; i++) {

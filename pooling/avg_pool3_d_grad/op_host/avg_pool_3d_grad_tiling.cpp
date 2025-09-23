@@ -85,7 +85,8 @@ auto max(T a, T b) -> T
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+      std::make_unique<nlohmann::json>(nlohmann::json(nlohmann::json::parse(json_str)));
   return parsed_object_cinfo;
 }
 
@@ -225,9 +226,9 @@ ge::graphStatus AvgPool3dGradTiling::InitDHW()
             kSize->GetSize(), strides->GetSize(), pads->GetSize());
         return ge::GRAPH_FAILED;
     }
-    auto kSizeData = reinterpret_cast<const int64_t*>(kSize->GetData());
-    auto stridesData = reinterpret_cast<const int64_t*>(strides->GetData());
-    auto padsData = reinterpret_cast<const int64_t*>(pads->GetData());
+    auto kSizeData = static_cast<const int64_t*>(kSize->GetData());
+    auto stridesData = static_cast<const int64_t*>(strides->GetData());
+    auto padsData = static_cast<const int64_t*>(pads->GetData());
 
     auto inputShape0 = tilingContext_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputShape0);

@@ -253,6 +253,7 @@ static const aclTensor* GenKernelMatrixIdentity(
 extern "C" {
 #endif
 
+namespace {
 static bool CheckNotNull(
     const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* padding,
     aclTensor* gradInput)
@@ -283,7 +284,7 @@ static bool IfSupport2dTo3d()
     return false;
 }
 
-static bool CheckDtypeVaild(const aclTensor* gradOutput, const aclTensor* self, aclTensor* gradInput)
+static bool CheckDtypeVaild(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
     const auto& dtypeSupportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, dtypeSupportList, return false);
@@ -302,7 +303,7 @@ static bool CheckDtypeVaild(const aclTensor* gradOutput, const aclTensor* self, 
     return true;
 }
 
-static bool CheckFormatVaild(const aclTensor* gradOutput, const aclTensor* self, aclTensor* gradInput)
+static bool CheckFormatVaild(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
     // 检查gradOutput的format是否为NCHW/NCL,下同
     if (gradOutput->GetStorageFormat() != Format::FORMAT_NCHW && gradOutput->GetStorageFormat() != Format::FORMAT_NCL) {
@@ -350,7 +351,7 @@ static bool CheckFormatVaild(const aclTensor* gradOutput, const aclTensor* self,
 
 static bool CheckDimsVaild(
     const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride,
-    const aclIntArray* padding, aclTensor* gradInput)
+    const aclIntArray* padding, const aclTensor* gradInput)
 {
     // 校验输入输出维度是否一致
     if (!((gradOutput->GetViewShape().GetDimNum() == kNCLDIM && gradInput->GetViewShape().GetDimNum() == kNCLDIM) ||
@@ -447,7 +448,7 @@ static bool CheckOutputShape(const aclTensor* self, const aclTensor* gradInput)
 
 static aclnnStatus CheckParams(
     const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride,
-    const aclIntArray* padding, int64_t divisorOverride, int8_t cubeMathType, aclTensor* gradInput)
+    const aclIntArray* padding, int8_t cubeMathType, aclTensor* gradInput)
 {
     // 检查输入的aclTensor是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, kernelSize, padding, gradInput), ACLNN_ERR_PARAM_NULLPTR);
@@ -597,7 +598,7 @@ static const aclIntArray* CalculateInputSizeNCHW(const aclTensor* self, aclOpExe
 }
 
 static const aclIntArray* CalculateRealPadding(
-    const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSizeNCHW, const aclIntArray* stride2,
+    const aclTensor* gradOutput, const aclIntArray* kernelSizeNCHW, const aclIntArray* stride2,
     const aclIntArray* padding2, const aclIntArray* inputSizeNCHW, aclOpExecutor* executor)
 {
     int64_t inputH = (*inputSizeNCHW)[kHDimNCHWIdx];
@@ -843,6 +844,7 @@ static aclnnStatus HandleGradInput(aclTensor* gradInput, const aclTensor* castOu
 
     return ACLNN_SUCCESS;
 }
+
 static aclnnStatus BuildCubeGraph(
     const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride,
     const aclIntArray* padding, int64_t divisorOverride, int8_t cubeMathType, aclTensor* gradInput, bool isNoNeedMul,
@@ -869,7 +871,7 @@ static aclnnStatus BuildCubeGraph(
     CHECK_RET(inputSizeNCHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // realPadding 正向过程中的实际padding
     const aclIntArray* realPadding4 =
-        CalculateRealPadding(gradOutput, self, kernelSizeNCHW, stride2, padding2, inputSizeNCHW, executor);
+        CalculateRealPadding(gradOutput, kernelSizeNCHW, stride2, padding2, inputSizeNCHW, executor);
     CHECK_RET(realPadding4 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // groups
     const int groups = self->GetViewShape().GetDimNum() == kNCHWDIM ? self->GetViewShape().GetDim(kCDimNCHWIdx) :
@@ -1140,6 +1142,7 @@ static aclnnStatus BuildAvgPool2dBackwardGraph(
     }
     return ACLNN_SUCCESS;
 }
+} // namespace
 
 aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride,
@@ -1152,7 +1155,7 @@ aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(
         DFX_OUT(gradInput));
 
     // 入参检查
-    auto ret = CheckParams(gradOutput, self, kernelSize, stride, padding, divisorOverride, cubeMathType, gradInput);
+    auto ret = CheckParams(gradOutput, self, kernelSize, stride, padding, cubeMathType, gradInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 创建OpExecutor

@@ -146,7 +146,7 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
                     bufSizes.sizeUb1;
             bufSizes.sizeUb1 = std::max(
                 bufSizes.sizeUb1, MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
-                                      partOut[W_DIM] / (uint32_t)sizeof(float));
+                                      partOut[W_DIM] / static_cast<uint32_t>(sizeof(float)));
             bufSizes.sizeUb2 = kernelDHW * partOut[W_DIM] * blockLength > transDataSize ?
                                       kernelDHW * partOut[W_DIM] * blockLength :
                                       transDataSize;

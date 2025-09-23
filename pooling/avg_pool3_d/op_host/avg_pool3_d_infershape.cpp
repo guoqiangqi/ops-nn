@@ -19,13 +19,6 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
-#define CHECK(cond, log_func, return_expr)   \
-    do {                                     \
-        if (cond) {                          \
-            log_func;                        \
-            return_expr;                     \
-        }                                    \
-    } while (0)
 namespace {
 constexpr size_t DIM_0 = 0;
 constexpr size_t DIM_1 = 1;
@@ -107,7 +100,7 @@ struct Conv3DAttrsForAvgPool3d {
 };
 
 static bool GetConv3DXShape(
-    InferShapeContext *context, size_t x_idx, Format x_format, bool avg_pool3d, Conv3DInputShapesForAvgPool3d &shapes) {
+    const InferShapeContext *context, size_t x_idx, Format x_format, bool avg_pool3d, Conv3DInputShapesForAvgPool3d &shapes) {
     const auto x_shape = context->GetInputShape(x_idx);
     OP_LOGE_IF(x_shape == nullptr, false, context->GetNodeName(), "failed to get x shape.");
     OP_LOGE_IF(x_shape->GetDimNum() != kConv3dInputSizeLimit, false, context->GetNodeName(),
@@ -150,7 +143,7 @@ static bool GetConv3DPads(
     OP_LOGE_IF(pads_list == nullptr, false, context->GetNodeName(), "failed to get pads attrs");
     OP_LOGE_IF(pads_list->GetSize() != LEN_6 and pads_list->GetSize() != LEN_3 and pads_list->GetSize() != LEN_1,
                false, context->GetNodeName(), "invalid pads");
-    const auto pads_list_data = reinterpret_cast<const int64_t *>(pads_list->GetData());
+    const auto pads_list_data = static_cast<const int64_t *>(pads_list->GetData());
 
     if (pads_list->GetSize() == LEN_1 || pads_list->GetSize() == LEN_3){
         attrs.padf = pads_list_data[DIM_0];
@@ -205,7 +198,7 @@ static bool GetStridesForAvgPool3D(
 
     const auto strides_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(kAvgPool3DStridesIdx);
     OP_LOGE_IF(strides_list == nullptr, false, context->GetNodeName(), "failed to get strides attrs");
-    const auto strides_list_data = reinterpret_cast<const int64_t *>(strides_list->GetData());
+    const auto strides_list_data = static_cast<const int64_t *>(strides_list->GetData());
 
     if (strides_list->GetSize() == 1) {
         attrs.strd = strides_list_data[0];
@@ -244,7 +237,7 @@ static bool GetKSize(const InferShapeContext *context, ge::Format x_format, Conv
 
     const auto ksize_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(kAvgPool3DKSizeIdx);
     OP_LOGE_IF(ksize_list == nullptr, false, context->GetNodeName(), "failed to get ksize attrs");
-    const auto ksize_list_data = reinterpret_cast<const int64_t *>(ksize_list->GetData());
+    const auto ksize_list_data = static_cast<const int64_t *>(ksize_list->GetData());
 
     if (ksize_list->GetSize() == 1) {
         shapes.kd = ksize_list_data[0];
@@ -330,23 +323,26 @@ static bool CalcAvgPool3DOutputShape(
 }
 
 static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext *context) {
-    CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3D", "context is null"), return ge::GRAPH_FAILED);
+    if (context == nullptr) {
+        OP_LOGE("AvgPool3D", "context is null");
+        return ge::GRAPH_FAILED;
+    }
     const auto op_name = context->GetNodeName() == nullptr ? "AvgPool3D" : context->GetNodeName();
 
     const auto runtime_attrs = context->GetAttrs();
-    CHECK(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(op_name, "runtime attrs is null"), return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, runtime_attrs);
     const auto ceil_mode = runtime_attrs->GetAttrPointer<bool>(kAvgPool3DCeilModeIdx);
-    CHECK(ceil_mode == nullptr, CUBE_INNER_ERR_REPORT(op_name, "ceil_mode attr is null"), return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
 
     const auto x_desc = context->GetInputDesc(0);
-    CHECK(x_desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "x desc is null"), return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, x_desc);
     const auto x_format = x_desc->GetOriginFormat();
 
     const auto y_shape = context->GetOutputShape(0);
-    CHECK(y_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "y shape is null"), return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, y_shape);
 
     const auto y_desc = context->GetOutputDesc(0);
-    CHECK(y_desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "y desc is null"), return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, y_desc);
     const auto y_format = y_desc->GetOriginFormat();
 
     Conv3DInputShapesForAvgPool3d shapes;
@@ -360,7 +356,7 @@ static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext *context) {
         return ge::GRAPH_SUCCESS;
     }
 
-    CUBE_INNER_ERR_REPORT(op_name, "failed to infer shape for AvgPool3D");
+    OP_LOGE(op_name, "failed to infer shape for AvgPool3D");
     return ge::GRAPH_FAILED;
 }
 

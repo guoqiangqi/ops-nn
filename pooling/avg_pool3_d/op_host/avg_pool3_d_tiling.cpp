@@ -190,7 +190,8 @@ bool IsRegbaseSocVersion(const gert::TilingContext* context)
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
   auto json_str = context->GetCompiledJson();
   OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo(new nlohmann::json(nlohmann::json::parse(json_str)));
+  std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+      std::make_unique<nlohmann::json>(nlohmann::json::parse(json_str));
   return parsed_object_cinfo;
 }
 
@@ -560,7 +561,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
         ksizePtr->GetSize() != 5 && ksizePtr->GetSize() != 3 && ksizePtr->GetSize() != 1,
         OP_LOGE(nodeName, "Check kernel_size failed, the size of kernel_size not equal 5, 3 or 1."),
         return ge::GRAPH_FAILED);
-    auto ksize = reinterpret_cast<const int64_t*>(ksizePtr->GetData());
+    auto ksize = static_cast<const int64_t*>(ksizePtr->GetData());
 
     auto stridesPtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(STRIDES_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
@@ -568,7 +569,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
         stridesPtr->GetSize() != 5 && stridesPtr->GetSize() != 3 && stridesPtr->GetSize() != 1,
         OP_LOGE(nodeName, "Check stride failed, the size of strides not equal 5, 3 or 1."),
         return ge::GRAPH_FAILED);
-    auto strides = reinterpret_cast<const int64_t*>(stridesPtr->GetData());
+    auto strides = static_cast<const int64_t*>(stridesPtr->GetData());
 
     auto padsPtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
@@ -576,7 +577,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
         padsPtr->GetSize() != COMPATIABLE_PAD_DIM && padsPtr->GetSize() != 3 && padsPtr->GetSize() != 1,
         OP_LOGE(nodeName, "Check pad failed, the size of pad not equal 6, 3 or 1."),
         return ge::GRAPH_FAILED);
-    auto pads = reinterpret_cast<const int64_t*>(padsPtr->GetData());
+    auto pads = static_cast<const int64_t*>(padsPtr->GetData());
     
     const bool* ceilMode = attrPtr->GetAttrPointer<bool>(CEIL_MODE_INDEX);
     const bool* countIncludePad = attrPtr->GetAttrPointer<bool>(COUNT_INCLUDE_PAD_INDEX);

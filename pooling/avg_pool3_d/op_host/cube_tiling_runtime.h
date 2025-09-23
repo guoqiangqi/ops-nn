@@ -41,7 +41,7 @@ constexpr uint32_t kVarDedyW = 0x0200; // conv3d dx
 const std::map<std::string, uint32_t> kVar2Flag = {
     {"batch_n", kVarBatchN}, {"fmap_h", kVarFmapH}, {"fmap_w", kVarFmapW}, {"fmap_d", kVarFmapD}};
 
-enum CubeTilingType
+enum class CubeTilingType : uint64_t
 {
     CUBE_DYNAMIC_SHAPE_TILING,
     CUBE_DEFAULT_TILING,
@@ -71,7 +71,7 @@ public:
     bool AnalyzeCommonCompileInfo(const nlohmann::json& compile_info);
 
     bool correct_range_flag = false;
-    CubeTilingType tiling_type = CUBE_DYNAMIC_SHAPE_TILING;
+    CubeTilingType tiling_type = CubeTilingType::CUBE_DYNAMIC_SHAPE_TILING;
     uint64_t default_tiling_id = kInvalidTilingId;
     std::vector<int64_t> default_range;
     std::vector<std::vector<int64_t>> repo_seeds;
@@ -163,7 +163,7 @@ ge::graphStatus CubeTiling(
     const CubeCompileInfo& compile_info, gert::TilingContext* context);
 
 std::string TensorDesc2String(const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor);
-std::string DebugTilingContext(gert::TilingContext* context);
+std::string DebugTilingContext(const gert::TilingContext* context);
 
 ge::graphStatus TilingForConv3D(
     gert::TilingContext* context, const gert::StorageShape* fmap_shape, const gert::StorageShape* out_shape,

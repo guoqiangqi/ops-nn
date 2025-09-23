@@ -27,7 +27,7 @@ namespace optiling {
 template <typename T>
 std::unique_ptr<TilingBaseClass> TILING_CLASS(gert::TilingContext* context)
 {
-    return std::unique_ptr<T>(new (std::nothrow) T(context));
+    return std::make_unique<T>(T(context));
 }
 
 using TilingClassCase = std::unique_ptr<TilingBaseClass> (*)(gert::TilingContext*);
@@ -78,7 +78,7 @@ public:
     std::shared_ptr<PoolTilingCases> RegisterOp(const std::string& op_type)
     {
         if (registry_map_.find(op_type) == registry_map_.end()) {
-            registry_map_[op_type] = std::shared_ptr<PoolTilingCases>(new (std::nothrow) PoolTilingCases(op_type));
+            registry_map_[op_type] = std::make_shared<PoolTilingCases>(PoolTilingCases(op_type));
         }
         OP_CHECK_IF(
             registry_map_[op_type] == nullptr,

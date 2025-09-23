@@ -499,7 +499,7 @@ private:
         const uint32_t ubCutAxis);
     uint64_t CalUBTotalSize(uint64_t baseDo, uint64_t baseHo, uint64_t baseWo, const uint32_t ubCutAxis);
     uint64_t CalCloseBaseSize(
-        uint64_t notCutDimXpMul, uint64_t notCutDimXoMul, uint64_t wiDim, uint64_t kCutDim, uint64_t sCutDim,
+        uint64_t notCutOuterDimsMul, uint64_t notCutProcessOneDim, uint64_t wiDim, uint64_t kCutDim, uint64_t sCutDim,
         const uint32_t ubCutAxis);
     bool SetCutKParamsNotCutUB(const uint32_t ubCutAxis);
     bool SetCutKParamsCutUB();
@@ -600,10 +600,10 @@ public:
 private:
     void DoUBTiling();
     void SetTilingData();
-    uint64_t GetTilingKey() const;
-    bool IsCapable();
-    ge::graphStatus DoOpTiling();
-    ge::graphStatus PostTiling();
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
 
     MaxPool3DGradWithArgmaxSplitDTilingData tiling;
     SplitDataDGrad splitData;
@@ -621,10 +621,10 @@ public:
 private:
     void DoUBTiling();
     void SetTilingData();
-    uint64_t GetTilingKey() const;
-    bool IsCapable();
-    ge::graphStatus DoOpTiling();
-    ge::graphStatus PostTiling();
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
 
     MaxPool3DGradWithArgmaxSplitHTilingData tiling;
     SplitDataHGrad splitData;
@@ -642,10 +642,10 @@ public:
 private:
     void DoUBTiling();
     void SetTilingData();
-    uint64_t GetTilingKey() const;
-    bool IsCapable();
-    ge::graphStatus DoOpTiling();
-    ge::graphStatus PostTiling();
+    uint64_t GetTilingKey() const override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
 
     MaxPool3DGradWithArgmaxSplitWTilingData tiling;
     SplitDataWGrad splitData;

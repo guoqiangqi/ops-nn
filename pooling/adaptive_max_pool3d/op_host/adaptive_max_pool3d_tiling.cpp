@@ -105,7 +105,7 @@ ge::graphStatus AdaptiveMaxPool3dTilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(
         outputSizePtr->GetSize() != OUTPUTSIZE_DIM_MAX, OP_LOGE(nodeName, "the size of outputsize only support 3"),
         return ge::GRAPH_FAILED);
-    const int64_t* outputSize = reinterpret_cast<const int64_t*>(outputSizePtr->GetData());
+    const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
     OP_CHECK_IF(
         outputSize[0] <= 0 || outputSize[1] <= 0 || outputSize[OUTPUTSIZE_DIMW] <= 0,
         OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);

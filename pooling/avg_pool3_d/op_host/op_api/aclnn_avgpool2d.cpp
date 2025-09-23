@@ -168,7 +168,7 @@ using AvgPoolInfo = AvgPoolUtilInfo;
 
 static aclnnStatus GetPoolInfo(
     const aclTensor *self, const aclIntArray *kernel, const aclIntArray *stride, const aclIntArray *padding,
-    const int64_t divisorOverride, aclTensor *out, AvgPoolInfo &avgPoolInfo)
+    const int64_t divisorOverride, const aclTensor *out, AvgPoolInfo &avgPoolInfo)
 {
     for (size_t i = 0; i < kernel->Size(); i++) {
         avgPoolInfo.ksize.emplace_back((*kernel)[i]);
@@ -525,7 +525,7 @@ static bool CheckGlobalPool(AvgPoolInfo &avgPoolInfo)
     return false;
 }
 
-static bool CheckAvgPool(AvgPoolInfo &avgPoolInfo)
+static bool CheckAvgPool(const AvgPoolInfo &avgPoolInfo)
 {
     bool aiCoreKsize = avgPoolInfo.ksizeH <= AVGV2_KERNEL_H_MAX && avgPoolInfo.ksizeW <= AVGV2_KERNEL_W_MAX;
     bool isSupportKernel = (avgPoolInfo.ksizeH * avgPoolInfo.ksizeW <= AVGV2_KERNEL_SIZE_H_MUL_W ||
@@ -550,7 +550,7 @@ static bool CheckAvgPool(AvgPoolInfo &avgPoolInfo)
     return true;
 }
 
-static bool CheckNeedChangeTo3D(AvgPoolInfo &avgPoolInfo)
+static bool CheckNeedChangeTo3D(const AvgPoolInfo &avgPoolInfo)
 {
     if((avgPoolInfo.inputW / avgPoolInfo.inputH < LONG_STRIP_MULTIPLIER ) &&
        (avgPoolInfo.inputH / avgPoolInfo.inputW  < LONG_STRIP_MULTIPLIER))

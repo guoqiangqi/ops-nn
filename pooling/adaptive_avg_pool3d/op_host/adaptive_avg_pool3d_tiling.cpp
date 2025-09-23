@@ -277,7 +277,7 @@ static ge::graphStatus Tiling4AdaptiveAvgPool3d(gert::TilingContext* context)
     OP_CHECK_IF(
         outputSizePtr->GetSize() != OUTPUT_SIZE_DIMS,
         OP_LOGE(nodeName, "Check output_size failed, the size of output_size not equal 3."), return ge::GRAPH_FAILED);
-    const int64_t* outputSize = reinterpret_cast<const int64_t*>(outputSizePtr->GetData());
+    const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
     OP_CHECK_IF(
         outputSize[DIM0] <= 0 || outputSize[DIM1] <= 0 || outputSize[DIM2] <= 0,
         OP_LOGE(nodeName, "Check output_size failed, the value of output_size should be greater than 0."),

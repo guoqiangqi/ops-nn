@@ -348,13 +348,13 @@ static aclnnStatus SelectAdaptiveMaxPool3D(
 }
 
 aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(
-    const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indices, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+    const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indicesOut,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(aclnnAdaptiveMaxPool3d, DFX_IN(self, outputSize), DFX_OUT(outputOut, indices));
+    L2_DFX_PHASE_1(aclnnAdaptiveMaxPool3d, DFX_IN(self, outputSize), DFX_OUT(outputOut, indicesOut));
     // 固定写法，参数检查
-    auto ret = CheckParams(self, outputSize, outputOut, indices);
+    auto ret = CheckParams(self, outputSize, outputOut, indicesOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，创建OpExecutor
@@ -376,7 +376,7 @@ aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(
     auto selfUnsqueezed = isSelf4D ? View4Das5D(selfContiguous, uniqueExecutor.get()) : selfContiguous;
     CHECK_RET(selfUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    ret = SelectAdaptiveMaxPool3D(selfUnsqueezed, outputSize, outputOut, indices, uniqueExecutor.get());
+    ret = SelectAdaptiveMaxPool3D(selfUnsqueezed, outputSize, outputOut, indicesOut, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小

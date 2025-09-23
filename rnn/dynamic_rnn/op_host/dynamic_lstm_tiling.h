@@ -30,8 +30,6 @@
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 
-
-
 namespace optiling {
 
 constexpr int32_t DEFAULT_SHAPE_LIST_SIZE = 3;

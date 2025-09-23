@@ -38,7 +38,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
     OP_CHECK_NULL_WITH_CONTEXT(context, attr_ptr);
     auto output_size_ptr = attr_ptr->GetAttrPointer<gert::ContinuousVector>(OUTPUT_SIZE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_size_ptr);
-    auto output_size = reinterpret_cast<const int64_t*>(output_size_ptr->GetData());
+    auto output_size = static_cast<const int64_t*>(output_size_ptr->GetData());
 
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         Ops::Base::SetUnknownRank(*y_shape);
