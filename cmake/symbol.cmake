@@ -87,7 +87,7 @@ function(gen_opgraph_symbol)
 endfunction()
 
 function(gen_opapi_symbol)
-  if(NOT TARGET ${OPHOST_NAME}_opapi_obj)
+  if(NOT TARGET ${OPHOST_NAME}_opapi_obj AND NOT TARGET opbuild_gen_aclnn_all)
     return()
   endif()
   # opapi shared
@@ -114,7 +114,7 @@ function(gen_opapi_symbol)
 endfunction()
 
 function(gen_cust_opapi_symbol)
-  if(NOT TARGET ${OPHOST_NAME}_opapi_obj)
+  if(NOT TARGET ${OPHOST_NAME}_opapi_obj AND NOT TARGET opbuild_gen_aclnn_all)
     return()
   endif()
   # op_api

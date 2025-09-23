@@ -17,7 +17,7 @@ import logging
 import subprocess
 
 
-KEYS = ['OP_CATEGORY', 'HOSTNAME', 'MODE', 'DIR', 'OPTYPE', 'ACLNNTYPE', 'DEPENDENCIES']
+KEYS = ['OP_CATEGORY', 'OP_NAME', 'HOSTNAME', 'MODE', 'DIR', 'OPTYPE', 'ACLNNTYPE', 'DEPENDENCIES']
 logger = logging.getLogger()
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 
@@ -76,7 +76,7 @@ class OpDependenciesParser:
             if last_key == 'OP_CATEGORY':
                 op_category = value
                 common_name = op_category + '.common'
-            if last_key == 'OPTYPE':
+            if last_key == 'OP_NAME':
                 op_type = value
                 if op_type == 'common':
                     op_type = common_name

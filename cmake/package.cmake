@@ -32,7 +32,7 @@ function(pack_custom)
       ENABLE_DEFAULT_PACKAGE_NAME_RULE False
   )
   set(op_package_list)
-  if(TARGET ${OPHOST_NAME}_opapi_obj)
+  if(TARGET ${OPHOST_NAME}_opapi_obj OR TARGET opbuild_gen_aclnn_all)
     list(APPEND op_package_list cust_opapi)
   endif()
   if(TARGET ${OPHOST_NAME}_infer_obj)

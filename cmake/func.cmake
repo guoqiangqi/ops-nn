@@ -235,7 +235,6 @@ endmacro()
 # DEPENDENCIES 算子依赖
 # 需一一对应
 function(add_modules_sources)
-  file(APPEND ${ASCEND_SUB_CONFIG_PATH} "OP_CATEGORY;${op_category};${ARGN}\n")
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES)
   set(oneValueArgs DIR)
 
@@ -257,6 +256,7 @@ function(add_modules_sources)
   # 获取算子层级目录名称
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
+  file(APPEND ${ASCEND_SUB_CONFIG_PATH} "OP_CATEGORY;${op_category};OP_NAME;${OP_NAME};${ARGN}\n")
   # 记录全局的COMPILED_OPS和COMPILED_OP_DIRS，其中COMPILED_OP_DIRS只记录到算子名，例如math/abs，common不记录
   if (NOT ${OP_NAME} STREQUAL "common")
     set(COMPILED_OPS
