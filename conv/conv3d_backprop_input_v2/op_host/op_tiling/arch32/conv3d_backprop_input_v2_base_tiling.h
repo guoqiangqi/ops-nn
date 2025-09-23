@@ -17,16 +17,15 @@
 #define CONV3D_BACKPROP_INPUT_V2_BASE_TILING_H
 
 #include <log/log.h>
+#include "tiling_base/tiling_base.h"
+#include "../common/conv_backprop_input_context_utils.h"
 #include "../../../op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
-#include "common/op_host/op_tiling/tiling_base.h"
-#include "common/op_host/op_tiling/tbe_tiling_api.h"
-#include "conv_backprop_input_context_utils.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
 using namespace AscendC;
-using namespace optiling;
+using namespace Ops::NN::Optiling;
 
 struct TilingValue {
     uint64_t coreNum;
@@ -131,7 +130,7 @@ protected:
     int32_t blockSize_ = 16;
     uint32_t dtypeByte_ = 2;
     const char* opName_ = "";
-    optiling::OpTypeV2 opType_ = OpTypeV2::kConv3DBackpropInputV2;
+    optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
     Conv3DBackpropInputV2TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
     optiling::Conv3dBackpropV2TBETilingData tbeTiling_ = {};
@@ -142,7 +141,7 @@ public:
     explicit Conv3DTransposeV2Tiling(gert::TilingContext* context) : Conv3DBackpropInputV2Tiling(context)
     {
         Reset();
-        opType_ = OpTypeV2::kConv3DTransposeV2;
+        opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
     }
     ~Conv3DTransposeV2Tiling() override = default;
 };

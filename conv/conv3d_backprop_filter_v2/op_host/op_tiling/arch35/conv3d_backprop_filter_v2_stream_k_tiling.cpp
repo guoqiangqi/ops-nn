@@ -20,7 +20,7 @@
  #include <util/math_util.h>
  #include <log/log.h>
  #include <graph/utils/type_utils.h>
- #include "common/op_host/op_tiling/tiling_templates_registry.h"
+ #include "tiling_base/tiling_templates_registry.h"
 
 namespace Ops {
 namespace NN {

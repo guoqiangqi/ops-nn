@@ -20,8 +20,9 @@
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
-#include "common/op_host/op_tiling/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/math_util.h"
+#include "tiling_base/tiling_templates_registry.h"
+#include "conv/common/op_host/op_tiling/math_util.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 
 namespace Ops {
 namespace NN {

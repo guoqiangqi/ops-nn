@@ -20,7 +20,7 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
-#include "conv/common/op_host/op_tiling/tiling_base.h"
+#include "tiling_base/tiling_base.h"
 
 namespace Ops {
 namespace NN {

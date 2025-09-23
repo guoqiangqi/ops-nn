@@ -17,14 +17,14 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
-#include "conv/common/op_host/op_tiling/tiling_base.h"
-#include "conv/common/op_host/op_tiling/tbe_tiling_api.h"
-
-using namespace optiling;
+#include "tiling_base/tiling_base.h"
+#include "../common/conv_backprop_input_context_utils.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
+using namespace optiling;
+using namespace Ops::NN::Optiling;
 
 constexpr uint8_t TILING_GROUP_MODE_ORIGIN = 0;
 constexpr uint8_t TILING_GROUP_MODE_ENLARGE = 1;
@@ -363,6 +363,8 @@ protected:
     optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
     Conv3DBackpropInputV2TilingDataAdvance tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
+
+private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
 };
 

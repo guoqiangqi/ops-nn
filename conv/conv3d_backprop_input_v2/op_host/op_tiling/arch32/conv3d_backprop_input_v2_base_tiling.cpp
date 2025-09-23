@@ -26,7 +26,8 @@
 #include "tiling_base/tiling_key.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
-#include "conv_backprop_input_context_utils.h"
+#include "conv/common/op_host/op_tiling/tbe_tiling_api.h"
+#include "../common/conv_backprop_input_context_utils.h"
 #include "../../../op_kernel/conv3d_backprop_input_v2_tiling_key.h"
 
 namespace {
@@ -327,7 +328,7 @@ bool Conv3DBackpropInputV2Tiling::AnalyzeDtype() const
     size_t aMatrixesIndex = OUTPUT_BP_INDEX;
     size_t bMatrixesIndex = FILTER_INDEX;
 
-    if (opType_ == OpTypeV2::kConv3DTransposeV2) {
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
         aMatrixesIndex = FILTER_INDEX;
         bMatrixesIndex = OUTPUT_BP_INDEX;
     }

@@ -17,7 +17,7 @@
 
 #include <tiling/tiling_api.h>
 #include <register/tilingdata_base.h>
-#include "conv/common/op_host/op_tiling/tiling_base.h"
+#include "tiling_base/tiling_base.h"
 #include "conv3d_backprop_input_v2_tiling_arch35.h"
 #include "conv3d_backprop_input_v2_kernel_split_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"

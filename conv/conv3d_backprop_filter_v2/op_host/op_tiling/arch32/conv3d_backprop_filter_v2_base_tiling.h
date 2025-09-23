@@ -17,14 +17,14 @@
 #define CONV3D_BACKPROP_FILTER_V2_BASE_TILING_H
 #include "../common/conv_backprop_filter_context_utils.h"
 #include <log/log.h>
-#include "common/op_host/op_tiling/tiling_base.h"
+#include "tiling_base/tiling_base.h"
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
 #include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
 #include "common/op_host/op_tiling/math_util.h"
-namespace optiling {
 
+namespace optiling {
 using namespace AscendC;
-using namespace optiling;
+using namespace Ops::NN::Optiling;
 using namespace Ops::NN::Conv;
 
 struct TilingValueDw

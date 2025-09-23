@@ -20,8 +20,9 @@
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
-#include "conv/common/op_host/op_tiling/tiling_templates_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "tiling_base/tiling_key.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 

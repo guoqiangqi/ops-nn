@@ -26,11 +26,14 @@ using namespace optiling;
 struct Conv3dBpInputV2RunInfo {
     // Batch and group related
     int32_t batch_n;           // Batch size
+    int32_t groups;
     int32_t real_g;            // Number of groups
+    int32_t enlarge = 1; // group放大倍数
 
     // Input dimensions (dedx)
     int32_t dedx_d;            // Input depth
-    int32_t dedx_cin;         // Input channels per group
+    int32_t dedx_cin;         // Input channels
+    int32_t dedx_cin_g;         // Input channels per group
     int32_t dedx_cin1;         // Input channels per group
     int32_t dedx_cin1_g;       // Input channels per group (grouped)
     int32_t dedx_h;            // Input height
@@ -38,7 +41,8 @@ struct Conv3dBpInputV2RunInfo {
 
     // Output dimensions (dedy)
     int32_t dedy_d;            // Output depth
-    int32_t dedy_cout;        // Output channels per group
+    int32_t dedy_cout;        // Output channels
+    int32_t dedy_cout_g;        // Output channels per group
     int32_t dedy_cout1;        // Output channels per group
     int32_t dedy_cout1_g;      // Output channels per group (grouped)
     int32_t dedy_h;            // Output height
@@ -81,6 +85,10 @@ struct Conv3dBpInputV2RunInfo {
     int32_t b_dtype_bytes = 2;
     int32_t c_dtype_bytes = 2;
     int32_t initOutputFlag = 0;
+
+    ge::Format outBackpropFormat = ge::FORMAT_NCDHW;
+    ge::Format filterFormat = ge::FORMAT_NCDHW;
+    ge::Format yFormat = ge::FORMAT_NCDHW;
 };
 
 bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opTypeTbe);

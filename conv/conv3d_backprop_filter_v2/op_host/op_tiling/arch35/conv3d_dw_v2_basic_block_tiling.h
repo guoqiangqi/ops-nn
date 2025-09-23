@@ -19,15 +19,16 @@
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "tiling_base/tiling_key.h"
-#include "common/op_host/op_tiling/tiling_base.h"
+#include "tiling_base/tiling_base.h"
+#include "common/op_host/op_tiling/tbe_tiling_api.h"
 #include "conv3d_dw_v2_common.h"
 #include "../common/conv_backprop_filter_context_utils.h"
-
-using namespace optiling;
 
 namespace Ops {
 namespace NN {
 namespace Conv {
+using namespace optiling;
+using namespace Ops::NN::Optiling;
 // TConv3DDwTilingAdvance 注册需要对齐文件到32行
 BEGIN_TILING_DATA_DEF(TConv3DDwTilingAdvance)
     TILING_DATA_FIELD_DEF(uint32_t, batch);

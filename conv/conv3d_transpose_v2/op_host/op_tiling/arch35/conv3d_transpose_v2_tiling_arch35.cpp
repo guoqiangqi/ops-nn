@@ -15,7 +15,7 @@
 #include "conv3d_transpose_v2_tiling_arch35.h"
 
 #include <log/log.h>
-#include "conv/common/op_host/op_tiling/tiling_templates_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
 
 namespace Ops {
 namespace NN {

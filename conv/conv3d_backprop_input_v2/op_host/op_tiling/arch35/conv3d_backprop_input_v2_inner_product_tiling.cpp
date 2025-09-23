@@ -21,9 +21,10 @@
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
 #include <register/op_impl_registry.h>
-#include "conv/common/op_host/op_tiling/tiling_templates_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -37,10 +38,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    if (!GetTbeTiling(context_, runInfo_, tbeTiling_, opType_)) {
-        OP_LOGE(context_->GetNodeName(), "GetTbeTiling failed");
+    if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
+        OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
         return ge::GRAPH_FAILED;
     }
+
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;

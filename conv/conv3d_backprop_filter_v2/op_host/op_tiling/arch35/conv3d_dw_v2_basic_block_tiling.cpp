@@ -19,9 +19,9 @@
  #include <numeric>
  #include <util/math_util.h>
  #include <graph/utils/type_utils.h>
- 
+
  #include "error_util.h"
- #include "common/op_host/op_tiling/tiling_templates_registry.h"
+ #include "tiling_base/tiling_templates_registry.h"
  #include "common/op_host/op_tiling/platform_util.h"
  #include "common/op_host/op_tiling/math_util.h"
 
@@ -36,7 +36,7 @@ namespace {
     constexpr size_t Y_INDEX = 2;
     constexpr size_t FILTER_INDEX = 0;
     constexpr size_t OUTPUT_BP_INDEX = 0;
-    constexpr int32_t SPLIT_WO_THRESHOLD = 512; //注意，修改此处值需要联动修改其它cc文件中同名的定义，后续优化，一份定义    
+    constexpr int32_t SPLIT_WO_THRESHOLD = 512; //注意，修改此处值需要联动修改其它cc文件中同名的定义，后续优化，一份定义
 }  // namespace
 
 namespace Ops {
@@ -49,7 +49,7 @@ bool Conv3DDWV2BasicBlockTiling::IsSocVersion91095()
     return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion
         == platform_ascendc::SocVersion::ASCEND910_95;
 }
-    
+
 void Conv3DDWV2BasicBlockTiling::Reset()
 {
     tilingData_.SetDataPtr(context_->GetRawTilingData()->GetData());
@@ -57,14 +57,14 @@ void Conv3DDWV2BasicBlockTiling::Reset()
     opName_ = nullptr;
 }
 
-ge::graphStatus Conv3DDWV2BasicBlockTiling::GetPlatformInfo() 
-{ 
-    return ge::GRAPH_SUCCESS; 
+ge::graphStatus Conv3DDWV2BasicBlockTiling::GetPlatformInfo()
+{
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTiling::GetWorkspaceSize()
-{ 
-    return ge::GRAPH_SUCCESS; 
+{
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
