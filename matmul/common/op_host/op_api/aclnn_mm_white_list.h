@@ -393,6 +393,7 @@ const std::initializer_list<std::initializer_list<int64_t>> ASCEND_C_WHITE_LIST 
     {64, 7680, 256, 0, 1, 0, 0},
     {96, 7680, 256, 0, 1, 0, 0},
     {120, 7680, 256, 0, 1, 0, 0},
+    {128, 7680, 256, 0, 1, 0, 0},
 };
 
 const std::initializer_list<std::initializer_list<int64_t>> ASCEND_C_WHITE_LIST_B3 = {
