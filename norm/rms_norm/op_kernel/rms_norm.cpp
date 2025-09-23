@@ -56,6 +56,7 @@ extern "C" __global__ __aicore__ void rms_norm(
     } else if (TILING_KEY_IS(RMSNORM_TILING_SINGLE_ROW)) {
         GENERAL_OP_IMPL(KernelRmsNormSingleRow, DTYPE_X, DTYPE_GAMMA);
 #endif
+#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
     } else if (TILING_KEY_IS(1110)) {
         GENERAL_OP_IMPL(KernelRmsNormWholeReduceSum, half, true);
     } else if (TILING_KEY_IS(1120)) {
@@ -68,6 +69,7 @@ extern "C" __global__ __aicore__ void rms_norm(
         GENERAL_OP_IMPL(KernelRmsNormWholeReduceSum, float, false);
     } else if (TILING_KEY_IS(1030)) {
         GENERAL_OP_IMPL(KernelRmsNormWholeReduceSum, bfloat16_t, false);
+#endif
     }
 #endif
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310

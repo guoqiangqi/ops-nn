@@ -48,6 +48,8 @@ __aicore__ inline void ReduceSumForSmallReduceDimPreRepeat(
             (__ubuf__ float*)dstLocal.GetPhyAddr(), (__ubuf__ float*)tmpLocal.GetPhyAddr(), repeat, 1, 1,
             ELEM_PER_BLK_FP32, false);
     }
+#elif defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003
+    WholeReduceSum(dstLocal, tmpLocal, elemNum, repeat, 1, 1, ELEM_PER_BLK_FP32);
 #else
     vcadd(
         (__ubuf__ float*)dstLocal.GetPhyAddr(), (__ubuf__ float*)tmpLocal.GetPhyAddr(), repeat, 1, 1,
@@ -137,6 +139,8 @@ __aicore__ inline void ReduceSumHalfInterval(
     if (g_coreType == AIV) {
         vcadd((__ubuf__ float*)dst_local.GetPhyAddr(), (__ubuf__ float*)src_local.GetPhyAddr(), 1, 0, 1, 0, false);
     }
+#elif defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003
+    WholeReduceSum(dst_local, src_local, ELEM_PER_REP_FP32, 1, 1, 1, ELEM_PER_BLK_FP32);
 #else
     vcadd(
         (__ubuf__ float*)dst_local.GetPhyAddr(), (__ubuf__ float*)src_local.GetPhyAddr(), 1, 1, 1,
@@ -168,6 +172,8 @@ __aicore__ inline float ReduceSumHalfInterval(const LocalTensor<float>& src_loca
     if (g_coreType == AIV) {
         vcadd((__ubuf__ float*)src_local.GetPhyAddr(), (__ubuf__ float*)src_local.GetPhyAddr(), 1, 0, 1, 0, false);
     }
+#elif defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003
+    WholeReduceSum(src_local, src_local, ELEM_PER_REP_FP32, 1, 1, 1, ELEM_PER_BLK_FP32);
 #else
     vcadd(
         (__ubuf__ float*)src_local.GetPhyAddr(), (__ubuf__ float*)src_local.GetPhyAddr(), 1, 1, 1,

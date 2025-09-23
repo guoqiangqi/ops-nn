@@ -223,7 +223,7 @@ private:
     {
         LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
         uint32_t copyRstdNumAlgin32 = ROUND_UP(num, NUM_PER_BLK_FP32);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         DataCopyCustom<float>(rstdGm[outer_progress * row_factor], rstdLocal, num);
 #else
         SetAtomicAdd<float>();
