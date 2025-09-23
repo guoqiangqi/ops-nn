@@ -21,13 +21,14 @@ function(pack_custom)
   else()
     message(WARNING "Unknown architecture: ${CMAKE_SYSTEM_PROCESSOR}")
   endif()
-  set(pack_custom_name "CANN-ops-nn-${VENDOR_NAME}-linux.${ARCH}")
+  set(pack_custom_name "cann-ops-nn-${VENDOR_NAME}-linux.${ARCH}")
   npu_op_package(${pack_custom_name}
     TYPE RUN
     CONFIG
       ENABLE_SOURCE_PACKAGE True
       ENABLE_BINARY_PACKAGE True
       INSTALL_PATH ${CMAKE_INSTALL_PREFIX}/
+      VENDOR_NAME "${VENDOR_NAME}_nn"
       ENABLE_DEFAULT_PACKAGE_NAME_RULE False
   )
   set(op_package_list)

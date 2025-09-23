@@ -244,6 +244,10 @@ main() {
 
   # 获取 impl_mode 默认值
   local val=$(echo ${ascendc_op_conf} | awk -F "\"impl_mode\"" '{print $2}' | awk -F "\"" '{print $2}')
+  if [ "${val}" = "" ]; then
+    # 默认高性能模式
+    val="high_performance"
+  fi
 
   # step 6: do opc compile all kernel
   var_array=(${val//,/ })
