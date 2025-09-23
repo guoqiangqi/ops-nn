@@ -94,8 +94,6 @@ static inline bool CheckRange(int32_t val, int32_t lower, int32_t upper)
 }
 
 namespace {
-bool enableGroupEnlarger_ = true;
-
 bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -152,12 +150,14 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER),
         OP_LOGE(op_name, "dilation_d is invalid, current is %ld, dilation_d support range [%d, %d]",
         normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER), false);
-    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, DILATION_UPPER),
+    int32_t dilation_limit = 
+        context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ? SHAPE_UPPER : DILATION_UPPER;
+    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit),
         OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
-        normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, DILATION_UPPER), false);
-    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, DILATION_UPPER),
+        normalized_dilations[NCDHW_H_INDEX], DILATION_LOWWER, dilation_limit), false);
+    OP_CHECK_IF(!CheckRange(normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, dilation_limit),
         OP_LOGE(op_name, "dilation_w is invalid, current is %ld, dilation_w support range [%d, %d]",
-        normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, DILATION_UPPER), false);
+        normalized_dilations[NCDHW_W_INDEX], DILATION_LOWWER, dilation_limit), false);
     // dilation attrs
     runInfoV2.dilation_d = normalized_dilations[NCDHW_D_INDEX];
     runInfoV2.dilation_h = normalized_dilations[NCDHW_H_INDEX];
@@ -206,15 +206,14 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         int64_t mag_factor0 = MathUtil::Lcm(runInfoV2.ci / groups, runInfoV2.k0) / (runInfoV2.ci / groups);
         int64_t mag_factor1 = MathUtil::Lcm(runInfoV2.co / groups, BLOCK_CUBE) / (runInfoV2.co / groups);
         mag_factor = std::min(MathUtil::Lcm(mag_factor0, mag_factor1), static_cast<int64_t>(groups));
-        if (context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion == platform_ascendc::SocVersion::ASCEND910_95 
-            && !enableGroupEnlarger_) {
-            mag_factor = 1;
-        }
         OP_CHECK_IF(mag_factor <= 0, OP_LOGE(op_name, "mag_factor [%d] should be greater than 0.", mag_factor), false);
         runInfoV2.real_g = (groups + mag_factor - 1) / mag_factor;
     }
 
     OP_CHECK_IF(groups < 1 || groups > UINT16_MAX, OP_LOGE(op_name, "Groups [%d] is invalid, it should be in range: [1, %d]", groups, UINT16_MAX), false);
+    runInfoV2.groups = groups;
+    runInfoV2.mag_factor = mag_factor;
+
     if (runInfoV2.a_dtype == ge::DT_FLOAT) {
         runInfoV2.cin1_g = Ops::Base::CeilDiv(mag_factor * runInfoV2.ci / groups, static_cast<int32_t>(runInfoV2.k0));
         runInfoV2.cout1_g = Ops::Base::CeilAlign(mag_factor * runInfoV2.co / groups, static_cast<int32_t>(BLOCK_CUBE)) / runInfoV2.k0;

@@ -20,8 +20,8 @@
 #include <tiling/tiling_api.h>
 #include "tiling_base/tiling_key.h"
 #include "common/op_host/op_tiling/tiling_base.h"
-#include "common/op_host/op_tiling/tbe_tiling_api.h"
 #include "conv3d_dw_v2_common.h"
+#include "../common/conv_backprop_filter_context_utils.h"
 
 using namespace optiling;
 
@@ -262,7 +262,6 @@ protected:
     uint8_t l0cCondition_ = 0;
     Conv3DBackpropFilterV2TilingDataAdvance tilingData_;
     Conv3dBpFilterV2RunInfo runInfo_;
-    Conv3dBackpropV2TBETilingData tbeTiling_;
     bool isDeterSupportDType_ = false;
     bool deterNotSupportFormat_ = false;
     bool enableSplitW = false;

@@ -72,10 +72,11 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
     if (!IsSocVersion91095()) { return ge::GRAPH_SUCCESS; }
 
     opName_ = context_->GetNodeName();
-    if (!GetTbeTiling(context_, runInfo_, tbeTiling_)) {
-        OP_LOGE(opName_, "GetTiling interface failed");
+    if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
+        OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
         return ge::GRAPH_FAILED;
     }
+
     isHiF8Flag_ = runInfo_.a_dtype == ge::DT_HIFLOAT8 && runInfo_.b_dtype == ge::DT_HIFLOAT8 &&
         runInfo_.c_dtype == ge::DT_FLOAT;
     if (!CheckAttrs() || !CheckFormat()) {
@@ -784,16 +785,14 @@ void Conv3DDWV2BasicBlockTiling::SetAttrTiling(TConv3DDwTilingAdvance &dwt)
 void Conv3DDWV2BasicBlockTiling::InitTilingValue(TilingValueDw& tilingParams)
 {
     // singleCore
-    tilingParams.singleCoreBatch = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.batch, tbeTiling_.batch_dim)) *
-                            Ops::Base::CeilDiv(runInfo_.dout, tbeTiling_.d_dim);
-    tilingParams.singleCoreGroup = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.real_g), tbeTiling_.group_dim);
+    tilingParams.singleCoreBatch = 1;
+    tilingParams.singleCoreGroup = 1;
     // InitTilingValue_1982_diff_1971可能需要修改baseN
-    tilingParams.baseN = tbeTiling_.n_l0 * BLOCK_CUBE;
+    tilingParams.baseN = BLOCK_CUBE;
 
-    tilingParams.singleCoreHo = Ops::Base::CeilDiv(static_cast<int32_t>(runInfo_.ho), tbeTiling_.k_dim);  // Ho / k_dim
+    tilingParams.singleCoreHo = static_cast<int32_t>(runInfo_.ho);
     // core alloc
-    tilingParams.batchDim = Ops::Base::CeilDiv(static_cast<int64_t>(runInfo_.batch) * runInfo_.dout,
-                                         static_cast<int64_t>(runInfo_.batch_dout_single_core));
+    tilingParams.batchDim = 1;
     tilingParams.groupDim = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.real_g), tilingParams.singleCoreGroup);
     tilingParams.kDim = Ops::Base::CeilDiv(runInfo_.ho, static_cast<int32_t>(tilingParams.singleCoreHo));
 
@@ -824,15 +823,15 @@ void Conv3DDWV2BasicBlockTiling::InitTilingValue(TilingValueDw& tilingParams)
 void Conv3DDWV2BasicBlockTiling::InitCalTilingValue(TilingValueDw& tilingParams)
 {
     // L0
-    tilingParams.baseM = tbeTiling_.m_l0 * BLOCK_CUBE;
-    tilingParams.baseK = tbeTiling_.k_l0 * tilingData_.dwTiling.get_k0();
+    tilingParams.baseM = BLOCK_CUBE;
+    tilingParams.baseK = tilingData_.dwTiling.get_k0();
     // step
-    tilingParams.stepM = tbeTiling_.m_al1;
+    tilingParams.stepM = 1;
     if (!isHiF8Flag_) {
-        tilingParams.stepN = tbeTiling_.n_bl1;
+        tilingParams.stepN = 1;
     }
-    tilingParams.stepKa = tbeTiling_.k_al1 / tbeTiling_.k_l0;
-    tilingParams.stepKb = tbeTiling_.k_bl1 / tbeTiling_.k_l0;
+    tilingParams.stepKa = 1;
+    tilingParams.stepKb = 1;
     // pingpong buffer
     tilingParams.al0Pbuffer = DB_ON;  // 默认开
     tilingParams.bl0Pbuffer = DB_ON;  // 默认开
@@ -840,9 +839,9 @@ void Conv3DDWV2BasicBlockTiling::InitCalTilingValue(TilingValueDw& tilingParams)
     if (isHiF8Flag_ && tilingParams.baseK * tilingParams.baseN > DBMAXL0BSIZE) {
         tilingParams.bl0Pbuffer = 1;
     }
-    tilingParams.cl0Pbuffer = static_cast<uint32_t>(tbeTiling_.db_l0c);
-    tilingParams.al1Pbuffer = static_cast<uint32_t>(tbeTiling_.db_al1);
-    tilingParams.bl1Pbuffer = static_cast<uint32_t>(tbeTiling_.db_bl1);
+    tilingParams.cl0Pbuffer = 1;
+    tilingParams.al1Pbuffer = 1;
+    tilingParams.bl1Pbuffer = 1;
     // fix dbl1 tiling
     uint64_t singleCoreHoWo = static_cast<uint64_t>(tilingParams.singleCoreHo) * runInfo_.wo;
     uint64_t kIter = Ops::Base::CeilDiv(singleCoreHoWo, static_cast<uint64_t>(tilingParams.baseK));
