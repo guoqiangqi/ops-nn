@@ -331,8 +331,12 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
                                 uniqueExecutor.get());
     }
   } else {
-    opOut = l0op::IndexAiCpu(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
+    if (selfContiguous->GetViewShape().GetDimNum() == 0) {
+      opOut = selfContiguous;
+    } else {
+      opOut = l0op::IndexAiCpu(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
                              uniqueExecutor.get());
+    }
   }
 
   CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
