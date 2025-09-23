@@ -106,7 +106,7 @@ protected:
             tiling.tilingDataSize = sizeof(MatMulV3BasicTilingData);
         } else if (CheckIterBatchBasicApi(tiling.tilingKey)) {
             getTilingRet = GetTilingData(iterbatchTilingBasicData);
-            tiling.tilingData = reinterpret_cast<void *>(&iterbatchTilingBasicData);
+            tiling.tilingData = static_cast<void *>(&iterbatchTilingBasicData);
             tiling.tilingDataSize = sizeof(BatchMatMulV3IterBatchBasicTilingData);
         } else if (batchInfo_ == nullptr) {
             getTilingRet = GetTilingData(tilingData);
@@ -114,7 +114,7 @@ protected:
             tiling.tilingDataSize = sizeof(MatMulV3TilingData);
         } else if (CheckBasicApiTilingKey(tiling.tilingKey)) {
             GetTilingData(batchBasicTilingData);
-            tiling.tilingData = reinterpret_cast<void *>(&batchBasicTilingData);
+            tiling.tilingData = static_cast<void *>(&batchBasicTilingData);
             tiling.tilingDataSize = sizeof(BatchMatMulV3BasicTilingData);
         } else {
             getTilingRet = GetTilingData(batchTilingData);
@@ -143,7 +143,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    ge::graphStatus SetTilingData(const TilingResult& tiling)
+    ge::graphStatus SetTilingData(const TilingResult& tiling) const
     {
         if ((strcmp(context_->GetNodeType(), "MatMulV3") == 0) && (tiling.tilingDataSize <= TILINGDATA_OFFSET) &&
             (!CheckBasicApiTilingKey(tiling.tilingKey)) && (!CheckIterBatchBasicApi(tiling.tilingKey))) {

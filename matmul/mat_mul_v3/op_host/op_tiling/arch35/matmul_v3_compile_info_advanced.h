@@ -16,8 +16,6 @@
 #ifndef __OP_HOST_MATMUL_V3_COMPILE_INFO_ADVANCED_H__
 #define __OP_HOST_MATMUL_V3_COMPILE_INFO_ADVANCED_H__
 
-#include <string>
-
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "exe_graph/runtime/tiling_context.h"

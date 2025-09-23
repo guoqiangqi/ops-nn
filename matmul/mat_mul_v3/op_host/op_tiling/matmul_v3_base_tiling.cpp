@@ -398,7 +398,7 @@ ge::graphStatus MatmulV3BaseTiling::GetArgs()
     return OpSpecificCheck(*context_, args_);
 }
 
-inline bool GetNd2nzA(MatmulV3Args& args_, MatmulV3CompileInfo& compileInfo_)
+inline bool GetNd2nzA(const MatmulV3Args& args_, const MatmulV3CompileInfo& compileInfo_)
 {
     constexpr uint64_t nMataThread = 16384;
     constexpr uint64_t mMataThread = 4096;
@@ -410,7 +410,7 @@ inline bool GetNd2nzA(MatmulV3Args& args_, MatmulV3CompileInfo& compileInfo_)
            (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16);
 }
 
-inline bool GetNd2nzB(MatmulV3Args& args_, MatmulV3CompileInfo& compileInfo_)
+inline bool GetNd2nzB(const MatmulV3Args& args_, const MatmulV3CompileInfo& compileInfo_)
 {
     constexpr uint64_t kMataCond = 16384;
     constexpr uint64_t nMataCond = 7168;

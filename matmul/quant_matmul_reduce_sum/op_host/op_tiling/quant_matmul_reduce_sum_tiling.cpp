@@ -244,7 +244,7 @@ ge::graphStatus QuantMatmulReduceSumTiling::CalUbSize()
     constexpr int64_t ubRestCount = 16; // ubRestBytes需要16份ubCalcSize
     int64_t x1ScaleInSize = 2 * inputParams_.baseM * ge::GetSizeByDataType(inputParams_.x1scaleDtype);
     int64_t x2ScaleInSize = 2 * inputParams_.baseN * ge::GetSizeByDataType(inputParams_.x2scaleDtype);
-    int64_t resUbSize = (int64_t)compileInfo_.ubSize - x2ScaleInSize - x1ScaleInSize;
+    int64_t resUbSize = static_cast<int64_t>(compileInfo_.ubSize) - x2ScaleInSize - x1ScaleInSize;
     int64_t maxUbCalSize = resUbSize / ubCalCount;
     maxUbCalSize = maxUbCalSize / 32 * 32; // 32字节对齐
     int64_t ubCalSize = inputParams_.baseM * inputParams_.baseN;

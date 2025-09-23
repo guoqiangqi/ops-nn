@@ -51,10 +51,7 @@ const aclTensor* QuantMatmulReduceSum(
                             OP_INPUT(x1, x2, dimsTensor, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table), 
                             OP_OUTPUT(output),
                             OP_ATTR(dtype, compute_type, transposeX1, transposeX2, groupSize, keepDims));
-    if (ret != ACLNN_SUCCESS) {
-        OP_CHECK_INFERSHAPE(ACLNN_ERR_PARAM_INVALID, return nullptr, "InferShape failed.");
-        return nullptr;
-    }
+    OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return nullptr, "InferShape failed.");
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
                             QuantMatmulReduceSum,
                             OP_INPUT(x1, x2, dimsTensor, bias, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, x2Table), 

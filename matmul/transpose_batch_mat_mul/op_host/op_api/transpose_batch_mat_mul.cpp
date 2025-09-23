@@ -24,8 +24,8 @@ OP_TYPE_REGISTER(TransposeBatchMatMul);
 
 const aclTensor* TransposeBatchMatMul(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
                                       const aclTensor* scale, const aclIntArray* perm_x1, const aclIntArray* perm_x2,
-                                      const aclIntArray* perm_y, bool enable_hf32,
-                                      int32_t batch_split_factor, aclOpExecutor *executor) {
+                                      const aclIntArray* perm_y, const bool enable_hf32,
+                                      const int32_t batch_split_factor, aclOpExecutor *executor) {
   L0_DFX(TransposeBatchMatMul, x1, x2, bias, scale, perm_x1, perm_x2, perm_y, enable_hf32, batch_split_factor);
   auto outType = x1->GetDataType();
   if (scale != nullptr) {

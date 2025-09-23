@@ -96,13 +96,13 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
     int64_t n = bShape[N_IDX];
 
     if(aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *aPerm = reinterpret_cast<const int64_t *>(aPermList->GetData());
+        const int64_t *aPerm = static_cast<const int64_t *>(aPermList->GetData());
         m = aShape[aPerm[M_IDX]];
         kA = aShape[aPerm[KA_IDX]];
         args.isATrans = aPerm[M_IDX] > aPerm[KA_IDX];
     }
     if(bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *bPerm = reinterpret_cast<const int64_t *>(bPermList->GetData());
+        const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
         kB = bShape[bPerm[KB_IDX]];
         n = bShape[bPerm[N_IDX]];
         args.isBTrans = bPerm[KB_IDX] > bPerm[N_IDX];
@@ -138,13 +138,13 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
     const gert::ContinuousVector *bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const gert::ContinuousVector *yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     if(aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *aPerm = reinterpret_cast<const int64_t *>(aPermList->GetData());
+        const int64_t *aPerm = static_cast<const int64_t *>(aPermList->GetData());
         bool aPermCheck = (aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L); // aPerm is [1,0,2]
         OP_TILING_CHECK(!aPermCheck,
             CUBE_INNER_ERR_REPORT(args.opName, "unsupport aPerm value"), return ge::GRAPH_FAILED);
     }
     if(bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *bPerm = reinterpret_cast<const int64_t *>(bPermList->GetData());
+        const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
         bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)) || // bPerm 012 or
                           ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L)); // bPerm 021
         OP_TILING_CHECK(!bPermCheck,
@@ -248,11 +248,11 @@ ge::graphStatus TransposeBatchMatMulTiling::GetBatchInfo(const gert::TilingConte
     uint64_t batchA = static_cast<uint64_t>(aShape[BATCH_IDX]);
     uint64_t batchB = static_cast<uint64_t>(bShape[BATCH_IDX]);
     if (aPermList != nullptr && aPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *aPerm = reinterpret_cast<const int64_t *>(aPermList->GetData());
+        const int64_t *aPerm = static_cast<const int64_t *>(aPermList->GetData());
         batchA = aShape[aPerm[BATCH_IDX]];
     }
     if (bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
-        const int64_t *bPerm = reinterpret_cast<const int64_t *>(bPermList->GetData());
+        const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
         batchB = bShape[bPerm[BATCH_IDX]];
     }
     OP_TILING_CHECK(batchA != batchB, CUBE_INNER_ERR_REPORT(args.opName, "unequal input batch values"),

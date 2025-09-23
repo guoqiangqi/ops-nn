@@ -101,7 +101,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus PreProcess()
+    aclnnStatus PreProcess() const
     {
         // original shape must be set before contiguous
         x1_->SetOriginalShape(x1_->GetViewShape());
@@ -111,7 +111,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus ProcessL0()
+    aclnnStatus ProcessL0() const
     {
         auto x1 = l0op::Contiguous(x1_, executor_);
         auto x1Scale = l0op::Contiguous(x1Scale_, executor_);
@@ -154,7 +154,7 @@ protected:
     aclOpExecutor* executor_ = nullptr;
 
 private:
-    aclnnStatus CheckInputExistence()
+    aclnnStatus CheckInputExistence() const
     {
         // 必需的参数
         OP_CHECK_NULL(x1_, return ACLNN_ERR_PARAM_NULLPTR);
@@ -194,7 +194,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckInputAttr()
+    aclnnStatus CheckInputAttr() const
     {
         // Atrr参数仅支持默认值
         if (transposeX1_) {
@@ -216,7 +216,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckInputShape()
+    aclnnStatus CheckInputShape() const
     {
         const auto &x1Shape = x1_->GetViewShape();
         const auto &x2Shape = x2_->GetViewShape();
@@ -269,7 +269,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckDtype()
+    aclnnStatus CheckDtype() const
     {
         if (x1_->GetDataType() != op::DataType::DT_INT8) {
             OP_LOGE(
@@ -304,7 +304,7 @@ private:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckFormat()
+    aclnnStatus CheckFormat() const
     {
         const auto &x1Format = x1_->GetStorageFormat();
         const auto &x2Format = x2_->GetStorageFormat();

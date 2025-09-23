@@ -145,8 +145,8 @@ static inline bool CheckMathType(const aclTensor* x1, const aclTensor* x2, int8_
 
 inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2,
                                       const aclTensor* scale, aclTensor* out, const aclIntArray* perm_x1,
-                                      const aclIntArray* perm_x2, const aclIntArray* perm_y,
-                                      int8_t cubeMathType, int32_t batch_split_factor)
+                                      const aclIntArray* perm_x2, int8_t cubeMathType,
+                                      int32_t batch_split_factor)
 {
   CHECK_RET(CheckNotNull(x1, x2, out), ACLNN_ERR_PARAM_NULLPTR);
   CHECK_RET(CheckMathType(x1, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
@@ -175,7 +175,7 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
                                                        const aclTensor* scale, const aclIntArray* perm_x1,
                                                        const aclIntArray* perm_x2, const aclIntArray* perm_y,
                                                        int8_t cubeMathType, int32_t batch_split_factor,
-                                                       aclTensor* out, aclOpExecutor *executor)
+                                                       aclOpExecutor *executor)
 {
   // 连续性转换
   auto contiguousX1 = l0op::Contiguous(x1, executor);
@@ -213,7 +213,7 @@ static const aclTensor* BuildTransposeBatchMatMulGraph(const aclTensor* x1, cons
 aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
                                                       const aclTensor* scale, const aclIntArray* permX1,
                                                       const aclIntArray* permX2, const aclIntArray* permY,
-                                                      int8_t cubeMathType, int32_t batchSplitFactor,
+                                                      int8_t cubeMathType, const int32_t batchSplitFactor,
                                                       aclTensor* out, uint64_t* workspaceSize,
                                                       aclOpExecutor** executor)
 {
@@ -225,7 +225,7 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
   CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 入参检查
-  auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, permY, cubeMathType, batchSplitFactor);
+  auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, cubeMathType, batchSplitFactor);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
   // 空tensor 处理
@@ -242,7 +242,7 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
   // 构建matmul计算图
   const aclTensor* tbmmOut = nullptr;
   tbmmOut = BuildTransposeBatchMatMulGraph(x1, x2, scale, permX1, permX2, permY,
-                                           cubeMathType, batchSplitFactor, out, unique_executor.get());
+                                           cubeMathType, batchSplitFactor, unique_executor.get());
   CHECK_RET(tbmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
   
   if (tbmmOut->IsEmpty()) {
