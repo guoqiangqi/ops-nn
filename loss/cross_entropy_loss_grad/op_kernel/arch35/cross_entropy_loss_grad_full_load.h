@@ -1,7 +1,7 @@
 /**
  * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -51,6 +51,12 @@ protected:
   LocalTensor<float> fp32Buf4Local;
   LocalTensor<float> targetWeightLocal;
   LocalTensor<float> weightLocal;
+  constexpr static MicroAPI::DivSpecificMode divMode = {
+    MicroAPI::MaskMergeMode::ZEROING, 
+    false, 
+    DivAlgo::PRECISION_1ULP_FTZ_FALSE
+  };
+
   constexpr static MicroAPI::CastTrait castS642S32 = {
     MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
     MicroAPI::MaskMergeMode::ZEROING,
@@ -606,7 +612,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
         MicroAPI::Duplicate(regGradLoss, gradLossValue, pregUp);
         MicroAPI::Muls(regGradLoss, regGradLoss, labelSm, pregUp);
         MicroAPI::Duplicate(regFactor, factor, pregUp);
-        MicroAPI::Div(regGradLoss, regGradLoss, regFactor, pregUp);
+        MicroAPI::Div<float, &divMode>(regGradLoss, regGradLoss, regFactor, pregUp);
       } else {
         MicroAPI::Duplicate(regGradLoss, gradLossValue, pregUp);
         MicroAPI::Muls(regGradLoss, regGradLoss, labelSm, pregUp);
@@ -666,8 +672,8 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
         MicroAPI::Duplicate(regGradLoss, gradLossValue, pregUp);
         MicroAPI::Duplicate(regFactor, factor, pregUp);
         MicroAPI::Muls(regTmp, regGradLoss, labelSm, pregUp);
-        MicroAPI::Div(regTmp, regTmp, regFactor, pregUp);
-        MicroAPI::Div(regSmoothGrad, regGradLoss, regFactor, pregUp);
+        MicroAPI::Div<float, &divMode>(regTmp, regTmp, regFactor, pregUp);
+        MicroAPI::Div<float, &divMode>(regSmoothGrad, regGradLoss, regFactor, pregUp);
         MicroAPI::Muls(regSmoothGrad, regSmoothGrad, smFactor, pregUp);
       } else {
         MicroAPI::Duplicate(regGradLoss, gradLossValue, pregUp);
