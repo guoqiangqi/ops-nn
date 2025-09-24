@@ -449,7 +449,7 @@ private:
         */
         LocalTensor<float> TempReduceResult = tmpBuf0.Get<float>();
         AscendCUtils::SetMaskCount<float>();
-        set_vector_mask(0, colLineElements);
+        SetVectorMask<float, MaskMode::COUNTER>(0, colLineElements);
         for (int64_t i = 0; i < col; i++) {
             vcadd(
                 nullptr, (__ubuf__ float*)srcTensor[i * colLineElements].GetPhyAddr(), 1, 1, 1, BLOCK_NUM_PER_REP,

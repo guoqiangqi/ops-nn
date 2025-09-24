@@ -46,8 +46,8 @@ public:
         GroupCopyIn();
         groupLocal = groupQueue.DeQue<T3>();
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         baseGroupNum = groupLocal.GetValue(0);
 
         if (isAsymmetrical) {
@@ -314,8 +314,8 @@ private:
         PipeBarrier<PIPE_V>();
         ReduceMaxInplace(temp, elementNum);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         float maxValue = temp.GetValue(0);
         maxUpdateValue = (maxUpdateValue > maxValue) ? maxUpdateValue : maxValue;
         GetScale(maxUpdateValue, scale);
@@ -352,8 +352,8 @@ private:
         PipeBarrier<PIPE_V>();
         ReduceMaxInplace(temp, elementNum);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        set_flag(PIPE_V, PIPE_S, event_v_s);
-        wait_flag(PIPE_V, PIPE_S, event_v_s);
+        SetFlag<HardEvent::V_S>(event_v_s);
+        WaitFlag<HardEvent::V_S>(event_v_s);
         float maxValue = temp.GetValue(0);
         maxUpdateValue = (maxUpdateValue > maxValue) ? maxUpdateValue : maxValue;
         inQueue.FreeTensor(inLocal);

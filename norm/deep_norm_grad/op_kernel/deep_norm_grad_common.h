@@ -147,11 +147,7 @@ public:
                 event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
                 SetFlag<HardEvent::V_S>(event_v_s);
                 WaitFlag<HardEvent::V_S>(event_v_s);
-#ifdef __CCE_KT_TEST__
-                uint64_t accVal = get_acc_val();
-#else
                 uint64_t accVal = GetAccVal();
-#endif
                 value = *reinterpret_cast<float*>(&accVal);
             }
             if (unlikely(tailCount != 0)) {
@@ -160,11 +156,7 @@ public:
                 event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
                 SetFlag<HardEvent::V_S>(event_v_s);
                 WaitFlag<HardEvent::V_S>(event_v_s);
-#ifdef __CCE_KT_TEST__
-                uint64_t accVal = get_acc_val();
-#else
                 uint64_t accVal = GetAccVal();
-#endif
                 value += *reinterpret_cast<float*>(&accVal);
             }
         }

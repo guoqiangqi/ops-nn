@@ -172,9 +172,9 @@ private:
         auto tempHalfCast = temp.ReinterpretCast<half>();
 
         event_t event_mte3_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        set_flag(PIPE_MTE3, PIPE_S, event_mte3_s);
+        SetFlag<HardEvent::MTE3_S>(event_mte3_s);
         event_t event_mte3_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        set_flag(PIPE_MTE3, PIPE_V, event_mte3_v);
+        SetFlag<HardEvent::MTE3_V>(event_mte3_v);
         for (uint32_t i = 0; i < multiRow; i++) {
             // cast to fp32
             Cast(tempCast, inLocal[i * sizeHalfLen], RoundMode::CAST_NONE, tilingData_.rowLen);
@@ -185,13 +185,13 @@ private:
             }
             ReduceMax(temp, tempCast, temp, tilingData_.rowLen, false);
             event_t event_v_s_max = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, event_v_s_max);
-            wait_flag(PIPE_V, PIPE_S, event_v_s_max);
+            SetFlag<HardEvent::V_S>(event_v_s_max);
+            WaitFlag<HardEvent::V_S>(event_v_s_max);
             max_value = temp.GetValue(0);
             ReduceMin(temp, tempCast, temp, tilingData_.rowLen, false);
             event_t event_v_s_min = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, event_v_s_min);
-            wait_flag(PIPE_V, PIPE_S, event_v_s_min);
+            SetFlag<HardEvent::V_S>(event_v_s_min);
+            WaitFlag<HardEvent::V_S>(event_v_s_min);
             min_value = temp.GetValue(0);
             if constexpr (IsSameType<yDtype, int4b_t>::value) {
                 scale = GetMax((max_value - min_value) / DYNAMIC_QUANT_INT4_SCALE, DYNAMIC_QUANT_EPSINON);
@@ -202,7 +202,7 @@ private:
             }
             back_scale = 1 / scale;
             if (unlikely(i == 0)) {
-                wait_flag(PIPE_MTE3, PIPE_S, event_mte3_s);
+                WaitFlag<HardEvent::MTE3_S>(event_mte3_s);
             }
             scaleLocal.SetValue(i, scale);
             offsetLocal.SetValue(i, offset);
@@ -216,15 +216,15 @@ private:
             Cast(tempHalfCast, tempInt32, RoundMode::CAST_ROUND, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
             if (unlikely(i == 0)) {
-                wait_flag(PIPE_MTE3, PIPE_V, event_mte3_v);
+                WaitFlag<HardEvent::MTE3_V>(event_mte3_v);
             }
             Cast(outLocal[i * outAlignLen], tempHalfCast, RoundMode::CAST_TRUNC, tilingData_.rowLen);
         }
         inQueue.FreeTensor(inLocal);
 
         event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
-        wait_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
+        SetFlag<HardEvent::V_MTE3>(event_v_mte3);
+        WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
         DataCopyExtParams copyOutParams{(uint16_t)multiRow, (uint16_t)(tilingData_.rowLen * sizeof(yDtype)), 0, 0, 0};
         if constexpr (IsSameType<yDtype, int4b_t>::value) {
             copyOutParams.blockLen = copyOutParams.blockLen >> 1;
@@ -252,9 +252,9 @@ private:
         auto tempHalf = temp.ReinterpretCast<half>();
 
         event_t event_mte3_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        set_flag(PIPE_MTE3, PIPE_S, event_mte3_s);
+        SetFlag<HardEvent::MTE3_S>(event_mte3_s);
         event_t event_mte3_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        set_flag(PIPE_MTE3, PIPE_V, event_mte3_v);
+        SetFlag<HardEvent::MTE3_V>(event_mte3_v);
         for (int32_t i = 0; i < multiRow; i++) {
             // cast to fp32
             index = i * sizeHalfLen;
@@ -270,11 +270,11 @@ private:
             PipeBarrier<PIPE_V>();
             Div(temp, constScale, temp, MAX_VALUE_NUM);
             event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, event_v_s);
-            wait_flag(PIPE_V, PIPE_S, event_v_s);
+            SetFlag<HardEvent::V_S>(event_v_s);
+            WaitFlag<HardEvent::V_S>(event_v_s);
             scale = temp.GetValue(0);
             if (unlikely(i == 0)) {
-                wait_flag(PIPE_MTE3, PIPE_S, event_mte3_s);
+                WaitFlag<HardEvent::MTE3_S>(event_mte3_s);
             }
             scaleLocal.SetValue(i, 1 / scale);
             Muls(tempCast, tempCast, scale, tilingData_.rowLen);
@@ -286,15 +286,15 @@ private:
             Cast(tempHalf, tempInt32, RoundMode::CAST_ROUND, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
             if (unlikely(i == 0)) {
-                wait_flag(PIPE_MTE3, PIPE_V, event_mte3_v);
+                WaitFlag<HardEvent::MTE3_V>(event_mte3_v);
             }
             Cast(outLocal[i * outAlignLen], tempHalf, RoundMode::CAST_TRUNC, tilingData_.rowLen);
         }
         inQueue.FreeTensor(inLocal);
 
         event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
-        wait_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
+        SetFlag<HardEvent::V_MTE3>(event_v_mte3);
+        WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
         DataCopyExtParams copyOutParams{(uint16_t)multiRow, (uint16_t)(tilingData_.rowLen * sizeof(yDtype)), 0, 0, 0};
         if constexpr (IsSameType<yDtype, int4b_t>::value) {
             copyOutParams.blockLen = copyOutParams.blockLen >> 1;
@@ -320,9 +320,9 @@ private:
         auto tempHalfCast = temp.ReinterpretCast<half>();
 
         event_t event_mte3_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        set_flag(PIPE_MTE3, PIPE_S, event_mte3_s);
+        SetFlag<HardEvent::MTE3_S>(event_mte3_s);
         event_t event_mte3_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        set_flag(PIPE_MTE3, PIPE_V, event_mte3_v);
+        SetFlag<HardEvent::MTE3_V>(event_mte3_v);
         for (int32_t i = 0; i < multiRow; i++) {
             // cast to fp32
             index = i * sizeHalfLen;
@@ -345,11 +345,11 @@ private:
             PipeBarrier<PIPE_V>();
             Div(temp, constScale, temp, MAX_VALUE_NUM);
             event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, eventVS);
-            wait_flag(PIPE_V, PIPE_S, eventVS);
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             scale = temp.GetValue(0);
             if (unlikely(i == 0)) {
-                wait_flag(PIPE_MTE3, PIPE_S, event_mte3_s);
+                WaitFlag<HardEvent::MTE3_S>(event_mte3_s);
             }
             scaleLocal.SetValue(i, 1 / scale);
             Muls(tempCast, tempCast, scale, tilingData_.rowLen);
@@ -361,15 +361,15 @@ private:
             Cast(tempHalfCast, tempInt32, RoundMode::CAST_ROUND, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
             if (unlikely(i == 0)) {
-                wait_flag(PIPE_MTE3, PIPE_V, event_mte3_v);
+                WaitFlag<HardEvent::MTE3_V>(event_mte3_v);
             }
             Cast(outLocal[i * outAlignLen], tempHalfCast, RoundMode::CAST_TRUNC, tilingData_.rowLen);
         }
         inQueue.FreeTensor(inLocal);
 
         event_t event_v_mte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        set_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
-        wait_flag(PIPE_V, PIPE_MTE3, event_v_mte3);
+        SetFlag<HardEvent::V_MTE3>(event_v_mte3);
+        WaitFlag<HardEvent::V_MTE3>(event_v_mte3);
         DataCopyExtParams copyOutParams{(uint16_t)multiRow, (uint16_t)(tilingData_.rowLen * sizeof(yDtype)), 0, 0, 0};
         if constexpr (IsSameType<yDtype, int4b_t>::value) {
             copyOutParams.blockLen = copyOutParams.blockLen >> 1;

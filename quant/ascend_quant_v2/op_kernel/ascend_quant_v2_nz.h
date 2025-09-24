@@ -120,13 +120,13 @@ __aicore__ inline void AscendQuantV2NZFP32<T>::Compute(int64_t dataCount){
     SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
     WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
     Cast(x1Tmp.template ReinterpretCast<int32_t>(), x1Tmp, RoundMode::CAST_RINT, dataCount);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     SetDeqScale((half)1.000000e+00f);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     Cast(x1Tmp.template ReinterpretCast<half>(), x1Tmp.template ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, dataCount);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     Cast(x1Tmp.template ReinterpretCast<int4b_t>(), x1Tmp.template ReinterpretCast<half>(), RoundMode::CAST_RINT, dataCount);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 }
 
 template <typename T>

@@ -268,7 +268,6 @@ public:
     }
 
     aifunc void Quant(int k){
-        // pre-load to avoid stucking at wait_flag(V,S)
         if (k == shape.K1) {
             CrossCoreWaitFlag(0);
             in_empty.wait();

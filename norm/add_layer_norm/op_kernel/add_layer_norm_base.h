@@ -113,11 +113,7 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
             vcadd(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), repeatTimes, 1, 1, 8, true);
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
-#ifdef __CCE_KT_TEST__
-            uint64_t acc_val = get_acc_val();
-#else
             uint64_t acc_val = GetAccVal();
-#endif
             value = *reinterpret_cast<float*>(&acc_val);
         }
         if (unlikely(tailCount != 0)) {
@@ -125,11 +121,7 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
             vcadd(nullptr, (__ubuf__ float*)src_local[bodyCount].GetPhyAddr(), 1, 1, 1, 8, true);
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
-#ifdef __CCE_KT_TEST__
-            uint64_t acc_val = get_acc_val();
-#else
             uint64_t acc_val = GetAccVal();
-#endif
             value += *reinterpret_cast<float*>(&acc_val);
         }
     }

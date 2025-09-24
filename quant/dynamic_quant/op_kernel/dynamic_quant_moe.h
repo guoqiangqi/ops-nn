@@ -203,8 +203,8 @@ private:
 
             Div(temp, constScale, temp, MAX_VALUE_NUM);
             event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, event_v_s);
-            wait_flag(PIPE_V, PIPE_S, event_v_s);
+            SetFlag<HardEvent::V_S>(event_v_s);
+            WaitFlag<HardEvent::V_S>(event_v_s);
             float scale = temp.GetValue(0);
             scaleLocal.SetValue(i, 1 / scale);
             Muls(tempFp32, tempFp32, scale, tilingData_.rowLen);

@@ -344,8 +344,8 @@ private:
             #else
             Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
             #endif
-            set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-            wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+            SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+            WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
             DataCopyCustom<TX>(resOutGm, x1Local, numCol);
         }
 
