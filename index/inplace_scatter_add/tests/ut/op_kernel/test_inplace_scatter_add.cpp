@@ -11,8 +11,8 @@
 #include <iostream>
 #include <string>
 
-#include "../data_utils.h"
-#include "test_inplace_scatter_add_tiling.h"
+#include "data_utils.h"
+#include "test_inplace_scatter_add_tiling_def.h"
 #include "string.h"
 #endif
 
@@ -42,7 +42,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_000) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -53,7 +53,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_000) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 32;
     tilingData->K = 2;
@@ -82,7 +82,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_100) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -93,7 +93,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_100) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 32;
     tilingData->K = 2;
@@ -122,7 +122,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_010) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -133,7 +133,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_010) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 32;
     tilingData->K = 2;
@@ -162,7 +162,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_001) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -173,7 +173,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_001) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 256;
     tilingData->K = 2;
@@ -202,7 +202,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_110) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -213,7 +213,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_110) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 32;
     tilingData->K = 2;
@@ -242,7 +242,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_101) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -253,7 +253,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_101) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 256;
     tilingData->K = 2;
@@ -282,7 +282,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_011) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -293,7 +293,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_011) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 256;
     tilingData->K = 2;
@@ -322,7 +322,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_111) {
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(InplaceScatterAddTilingData);
+    size_t tilingSize = sizeof(InplaceScatterAddTilingDataDef);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     uint8_t *varGM = (uint8_t *)AscendC::GmAlloc(shape_var);
@@ -333,7 +333,7 @@ TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_111) {
     memset(indicesGM, 0, shape_indices);
     memset(updatesGM, 0, shape_updates);
 
-    InplaceScatterAddTilingData *tilingData = reinterpret_cast<InplaceScatterAddTilingData*>(tiling);
+    InplaceScatterAddTilingDataDef *tilingData = reinterpret_cast<InplaceScatterAddTilingDataDef*>(tiling);
     tilingData->M = 2;
     tilingData->N = 256;
     tilingData->K = 2;

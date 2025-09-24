@@ -17,7 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-struct ScatterAddWithSortedTilingData {
+struct ScatterAddWithSortedTilingDataDef {
     uint64_t usedCoreNum = 0;
     uint64_t extraTaskCore = 0;
     uint64_t eachCount = 0;
@@ -54,8 +54,8 @@ struct ScatterAddWithSortedTilingData {
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
 #define GET_TILING_DATA(tilingData, tilingPointer)                                      \
-    ScatterAddWithSortedTilingData tilingData;                                          \
-    INIT_TILING_DATA(ScatterAddWithSortedTilingData, tilingDataPointer, tilingPointer); \
+    ScatterAddWithSortedTilingDataDef tilingData;                                          \
+    INIT_TILING_DATA(ScatterAddWithSortedTilingDataDef, tilingDataPointer, tilingPointer); \
     (tilingData).usedCoreNum = tilingDataPointer->usedCoreNum;                          \
     (tilingData).extraTaskCore = tilingDataPointer->extraTaskCore;                      \
     (tilingData).eachCount = tilingDataPointer->eachCount;                              \

@@ -17,7 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-struct LinearIndexTilingData {
+struct LinearIndexTilingDataDef {
     uint64_t usedCoreNum = 0;
     uint64_t eachCount = 0;
     uint64_t lastCount = 0;
@@ -49,8 +49,8 @@ struct LinearIndexTilingData {
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
 #define GET_TILING_DATA(tilingData, tilingPointer)                             \
-    LinearIndexTilingData tilingData;                                          \
-    INIT_TILING_DATA(LinearIndexTilingData, tilingDataPointer, tilingPointer); \
+    LinearIndexTilingDataDef tilingData;                                          \
+    INIT_TILING_DATA(LinearIndexTilingDataDef, tilingDataPointer, tilingPointer); \
     (tilingData).usedCoreNum = tilingDataPointer->usedCoreNum;                 \
     (tilingData).eachCount = tilingDataPointer->eachCount;                     \
     (tilingData).lastCount = tilingDataPointer->lastCount;                     \

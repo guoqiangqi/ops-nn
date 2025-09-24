@@ -19,8 +19,8 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_get_padding_offset.h"
-#include "../data_utils.h"
+#include "test_get_padding_offset_tiling_def.h"
+#include "data_utils.h"
 
 using namespace std;
 
@@ -58,7 +58,7 @@ TEST_F(get_padding_offset_test, test_case0)
     size_t x_remove_padding_size = x_remove_padding_shape * sizeof(int64_t);
     size_t cum_offsets_out_size = cum_offsets_out_shape * sizeof(int32_t);
     size_t padding_offset_size = padding_offset_shape * sizeof(int32_t);
-    size_t tiling_data_size = sizeof(GetPaddingOffsetTilingData);
+    size_t tiling_data_size = sizeof(GetPaddingOffsetTilingDataDef);
 
     uint8_t* input_ids = (uint8_t*)AscendC::GmAlloc(input_ids_size);
     uint8_t* cum_offsets_now = (uint8_t*)AscendC::GmAlloc(cum_offsets_now_size);
@@ -72,7 +72,7 @@ TEST_F(get_padding_offset_test, test_case0)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
 
-    GetPaddingOffsetTilingData* tilingDatafromBin = reinterpret_cast<GetPaddingOffsetTilingData*>(tiling);
+    GetPaddingOffsetTilingDataDef* tilingDatafromBin = reinterpret_cast<GetPaddingOffsetTilingDataDef*>(tiling);
 
     tilingDatafromBin->padLength = 512;
     tilingDatafromBin->batch = 3;

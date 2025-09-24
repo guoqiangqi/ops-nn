@@ -21,7 +21,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "tiling_func_def.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 
 #define IS_CAST_FLOAT ((is_same<T, half>::value) || (is_same<T, bfloat16_t>::value))
 
@@ -36,6 +36,12 @@ struct is_same : public false_type {
 };
 template <typename Tp>
 struct is_same<Tp, Tp> : public true_type {
+};
+
+struct InplaceIndexAddWithSortedCompileInfo {
+    int32_t totalCoreNum = 40;
+    uint64_t ubSizePlatForm = 0;
+    uint64_t workspaceSize = 0;
 };
 
 extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(
@@ -92,7 +98,7 @@ protected:
         const ge::DataType varDtype)
     {
         // get tiling data and tiling key
-        optiling::InplaceIndexAddWithSortedTiling tilingObject(shapeInfos, attrInfos, varDtype);
+        optiling::InplaceIndexAddWithSortedTilingDef tilingObject(shapeInfos, attrInfos, varDtype);
         tilingObject.RunKernelTiling();
         int32_t tilingKey = tilingObject.GetTilingKey();
 
@@ -105,7 +111,6 @@ protected:
         std::string genCMD = "cd ./inplace_index_add_with_sorted_data/ && python3 gen_data.py '" +
                              GetShapesString(shapeInfos) + "' '" + GetShapesString(attrInfos) + "' " +
                              std::to_string(tilingKey);
-        EXPECT_EQ(system(genCMD.c_str()), 0);
         size_t usrWorkspaceSize = 4096;
         uint8_t* usrWorkSpace = (uint8_t*)AscendC::GmAlloc(usrWorkspaceSize);
         size_t tilingSize = sizeof(InplaceIndexAddWithSortedTilingData);

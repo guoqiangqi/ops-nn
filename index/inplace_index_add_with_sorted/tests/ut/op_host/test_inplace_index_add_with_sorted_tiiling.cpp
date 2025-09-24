@@ -143,7 +143,7 @@ TEST_F(InplaceIndexAddWithSortedTiling, test_inplace_index_add_with_sorted_float
                       .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"axis", ge::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -244,7 +244,7 @@ TEST_F(InplaceIndexAddWithSortedTiling, test_inplace_index_add_with_sorted_float
                       .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"axis", ge::AnyValue::CreateFrom<int64_t>(-5)}})
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-5)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -335,7 +335,7 @@ TEST_F(InplaceIndexAddWithSortedTiling, test_inplace_index_add_with_sorted_bfloa
                       .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"axis", ge::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -436,7 +436,7 @@ TEST_F(InplaceIndexAddWithSortedTiling, test_inplace_index_add_with_sorted_no_ma
                       .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"axis", ge::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -527,7 +527,7 @@ TEST_F(InplaceIndexAddWithSortedTiling, test_inplace_index_add_with_sorted_int32
                       .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"axis", ge::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();

@@ -21,7 +21,7 @@
 
 #pragma pack(1)
 
-struct GetPaddingOffsetTilingData {
+struct GetPaddingOffsetTilingDataDef {
     uint32_t padLength;
     uint32_t batch;
 };
@@ -36,8 +36,8 @@ struct GetPaddingOffsetTilingData {
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
 #define GET_TILING_DATA(tilingData, tilingPointer)                                  \
-    GetPaddingOffsetTilingData tilingData;                                          \
-    INIT_TILING_DATA(GetPaddingOffsetTilingData, tilingDataPointer, tilingPointer); \
+    GetPaddingOffsetTilingDataDef tilingData;                                          \
+    INIT_TILING_DATA(GetPaddingOffsetTilingDataDef, tilingDataPointer, tilingPointer); \
     (tilingData).padLength = tilingDataPointer->padLength;                          \
     (tilingData).batch = tilingDataPointer->batch;
 

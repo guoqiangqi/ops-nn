@@ -16,19 +16,15 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include "op_log.h"
-
-#include "runtime2_util.h"
+#include "log/log.h"
 #include "kernel_run_context_facker.h"
-#include "experiment_ops.h"
-#include "array_ops.h"
-#include "op_tiling/op_tiling_util.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
-#include "../../../op_host/scatter_list_tiling.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 
 using namespace ut_util;
 using namespace std;
@@ -46,6 +42,11 @@ protected:
     {
         std::cout << "ScatterListTiling TearDown" << std::endl;
     }
+};
+
+struct ScatterListCompileInfo {
+    int32_t totalCoreNum = 0;
+    uint64_t totalUbSize = 0;
 };
 
 static string to_string(const std::stringstream& tiling_data)
@@ -95,7 +96,7 @@ TEST_F(ScatterListTiling, test_tiling_200)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -192,7 +193,7 @@ TEST_F(ScatterListTiling, test_tiling_210)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -289,7 +290,7 @@ TEST_F(ScatterListTiling, test_tiling_211)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -386,7 +387,7 @@ TEST_F(ScatterListTiling, test_tiling_220)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -483,7 +484,7 @@ TEST_F(ScatterListTiling, test_tiling_230)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -580,7 +581,7 @@ TEST_F(ScatterListTiling, test_tiling_231)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -677,7 +678,7 @@ TEST_F(ScatterListTiling, test_tiling_float16_neg_1)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -774,7 +775,7 @@ TEST_F(ScatterListTiling, test_tiling_float16_neg_2)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -871,7 +872,7 @@ TEST_F(ScatterListTiling, test_tiling_float16_neg_3)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -968,7 +969,7 @@ TEST_F(ScatterListTiling, test_tiling_float16_neg_4)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -1065,7 +1066,7 @@ TEST_F(ScatterListTiling, test_tiling_float16_neg_7)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -1162,7 +1163,7 @@ TEST_F(ScatterListTiling, test_tiling_float16_neg_8)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -1259,7 +1260,7 @@ TEST_F(ScatterListTiling, test_tiling_float16_neg_9)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -1356,7 +1357,7 @@ TEST_F(ScatterListTiling, test_tiling_int8_neg_9)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ScatterListCompileInfo compile_info;
+    ScatterListCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =

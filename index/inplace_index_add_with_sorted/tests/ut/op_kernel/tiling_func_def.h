@@ -21,7 +21,7 @@
 #include <cstdint>
 #include <map>
 #include <cmath>
-#include "inplace_index_add_with_sorted_tiling.h"
+#include "inplace_index_add_with_sorted_tiling_def.h"
 #include "exe_graph/runtime/shape.h"
 #include "graph/types.h"
 #include "graph/ge_error_codes.h"
@@ -76,10 +76,10 @@ struct InplaceIndexAddWithSortedCompileInfo {
     int64_t ubSizePlatForm = 0;
 };
 
-class InplaceIndexAddWithSortedTiling
+class InplaceIndexAddWithSortedTilingDef
 {
 public:
-    InplaceIndexAddWithSortedTiling(
+    InplaceIndexAddWithSortedTilingDef(
         const std::vector<std::vector<int64_t>> shapesInfo, const std::vector<int64_t> attsInfo,
         ge::DataType varDtypeIn = ge::DT_FLOAT)
         : dimAttr(attsInfo[0])
@@ -176,7 +176,7 @@ private:
     uint32_t workspaceSize = 1024 * 1024 * 16;
 };
 
-void InplaceIndexAddWithSortedTiling::Init()
+void InplaceIndexAddWithSortedTilingDef::Init()
 {
     coreNum = ptrCompileInfo.totalCoreNum;
     ubSize = ptrCompileInfo.ubSizePlatForm - INDEX_BUFFER_SIZE - RESERVED_BUFFER_SIZE;
@@ -185,7 +185,7 @@ void InplaceIndexAddWithSortedTiling::Init()
     dimAttr = dimAttr < 0 ? xDimNum + dimAttr : dimAttr;
 }
 
-ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
+ge::graphStatus InplaceIndexAddWithSortedTilingDef::RunKernelTiling()
 {
     Init();
     auto inputDimNum = varShape.GetDimNum();
@@ -220,7 +220,7 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
+void InplaceIndexAddWithSortedTilingDef::processFirstDimTilingData()
 {
     const auto iter = DTYPE_BUF_CNT_MAP.find(tilingKey);
     maxSize = AlignA2B((ubSize / iter->second), BLOCK_SIZE) / inputSize;
@@ -255,7 +255,7 @@ void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
     }
 }
 
-void InplaceIndexAddWithSortedTiling::TilingDataSet(uint8_t* tilingPtr)
+void InplaceIndexAddWithSortedTilingDef::TilingDataSet(uint8_t* tilingPtr)
 {
     tilingData.usedCoreNum = usedCoreNum;
     tilingData.enableAlpha = enableAlpha;

@@ -15,11 +15,11 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_scatter_add_with_sorted_tiling.h"
+#include "test_scatter_add_with_sorted_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "../../../../../built-in/tests/ut/fast_op_test/data_utils.h"
+#include "data_utils.h"
 #include "string.h"
 #include <iostream>
 #include <string>
@@ -52,7 +52,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp32)
     size_t ind_size = 63 * sizeof(int);
     size_t pos_size = 63 * sizeof(int);
     size_t output_size = 65 * 4096 * sizeof(float);
-    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingData);
+    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* src = (uint8_t*)AscendC::GmAlloc(src_size);
@@ -80,7 +80,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp32)
     ReadFile(path + "/scatter_add_with_sorted_data/pos.bin", pos_size, pos, pos_size);
     ReadFile(path + "/scatter_add_with_sorted_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterAddWithSortedTilingData* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingData*>(tiling);
+    ScatterAddWithSortedTilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
@@ -108,7 +108,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp16)
     size_t ind_size = 63 * sizeof(int);
     size_t pos_size = 63 * sizeof(int);
     size_t output_size = 65 * 4096 * sizeof(half);
-    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingData);
+    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* src = (uint8_t*)AscendC::GmAlloc(src_size);
@@ -136,7 +136,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp16)
     ReadFile(path + "/scatter_add_with_sorted_data/pos.bin", pos_size, pos, pos_size);
     ReadFile(path + "/scatter_add_with_sorted_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterAddWithSortedTilingData* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingData*>(tiling);
+    ScatterAddWithSortedTilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
@@ -164,7 +164,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_int32)
     size_t ind_size = 63 * sizeof(int);
     size_t pos_size = 63 * sizeof(int);
     size_t output_size = 65 * 4096 * sizeof(int);
-    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingData);
+    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* src = (uint8_t*)AscendC::GmAlloc(src_size);
@@ -192,7 +192,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_int32)
     ReadFile(path + "/scatter_add_with_sorted_data/pos.bin", pos_size, pos, pos_size);
     ReadFile(path + "/scatter_add_with_sorted_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterAddWithSortedTilingData* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingData*>(tiling);
+    ScatterAddWithSortedTilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
@@ -219,7 +219,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_uint8)
     size_t ind_size = 63 * sizeof(int);
     size_t pos_size = 63 * sizeof(int);
     size_t output_size = 65 * 4096 * sizeof(uint8_t);
-    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingData);
+    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* src = (uint8_t*)AscendC::GmAlloc(src_size);
@@ -247,7 +247,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_uint8)
     ReadFile(path + "/scatter_add_with_sorted_data/pos.bin", pos_size, pos, pos_size);
     ReadFile(path + "/scatter_add_with_sorted_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterAddWithSortedTilingData* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingData*>(tiling);
+    ScatterAddWithSortedTilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(4);
     ICPU_RUN_KF(
@@ -275,7 +275,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_int8)
     size_t ind_size = 63 * sizeof(int);
     size_t pos_size = 63 * sizeof(int);
     size_t output_size = 65 * 4096 * sizeof(int8_t);
-    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingData);
+    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* src = (uint8_t*)AscendC::GmAlloc(src_size);
@@ -303,7 +303,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_int8)
     ReadFile(path + "/scatter_add_with_sorted_data/pos.bin", pos_size, pos, pos_size);
     ReadFile(path + "/scatter_add_with_sorted_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterAddWithSortedTilingData* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingData*>(tiling);
+    ScatterAddWithSortedTilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(5);
     ICPU_RUN_KF(
@@ -331,7 +331,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_bf16)
     size_t ind_size = 63 * sizeof(int);
     size_t pos_size = 63 * sizeof(int);
     size_t output_size = 65 * 4096 * sizeof(half);
-    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingData);
+    size_t tiling_data_size = sizeof(ScatterAddWithSortedTilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* src = (uint8_t*)AscendC::GmAlloc(src_size);
@@ -359,7 +359,7 @@ TEST_F(scatter_add_with_sorted_test, test_case_bf16)
     ReadFile(path + "/scatter_add_with_sorted_data/pos.bin", pos_size, pos, pos_size);
     ReadFile(path + "/scatter_add_with_sorted_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterAddWithSortedTilingData* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingData*>(tiling);
+    ScatterAddWithSortedTilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterAddWithSortedTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(6);
     ICPU_RUN_KF(

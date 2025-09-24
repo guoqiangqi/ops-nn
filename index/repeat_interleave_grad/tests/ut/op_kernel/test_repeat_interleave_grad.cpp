@@ -21,7 +21,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "test_repeat_interleave_grad.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 
 #include <cstdint>
 
@@ -56,7 +56,7 @@ TEST_F(repeat_interleave_grad_test, test_case_0)
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(half);
     size_t repeatsByteSize = 16 * sizeof(int32_t);
     size_t outputByteSize = 2 * 16 * 16 * sizeof(half);
-    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingData);
+    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingDataDef);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize + 32);
     uint8_t* repeats = (uint8_t*)AscendC::GmAlloc(repeatsByteSize + 32);
@@ -71,7 +71,7 @@ TEST_F(repeat_interleave_grad_test, test_case_0)
     auto read_file_1 = ReadFile(path + "/gen_data/repeats.bin", repeatsByteSize, repeats, repeatsByteSize);
     cout << read_file_0 << " read_file_0 SetUp\n" << endl;
     cout << read_file_1 << " read_file_1 SetUp\n" << endl;
-    RepeatInterleaveGradTilingData* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingData*>(tiling);
+    RepeatInterleaveGradTilingDataDef* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingDataDef*>(tiling);
 
     tilingDatafromBin->batch_dim_num = 2;
     tilingDatafromBin->repeats_i_grad_dim_num = 32;
@@ -111,7 +111,7 @@ TEST_F(repeat_interleave_grad_test, test_case_1)
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(half);
     size_t repeatsByteSize = 16 * sizeof(int32_t);
     size_t outputByteSize = 2 * 16 * 16 * sizeof(half);
-    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingData);
+    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingDataDef);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize + 32);
     uint8_t* repeats = (uint8_t*)AscendC::GmAlloc(repeatsByteSize + 32);
@@ -126,7 +126,7 @@ TEST_F(repeat_interleave_grad_test, test_case_1)
     auto read_file_1 = ReadFile(path + "/gen_data/repeats.bin", repeatsByteSize, repeats, repeatsByteSize);
     cout << read_file_0 << " read_file_0 SetUp\n" << endl;
     cout << read_file_1 << " read_file_1 SetUp\n" << endl;
-    RepeatInterleaveGradTilingData* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingData*>(tiling);
+    RepeatInterleaveGradTilingDataDef* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingDataDef*>(tiling);
 
     tilingDatafromBin->batch_dim_num = 2;
     tilingDatafromBin->repeats_i_grad_dim_num = 32;
@@ -166,7 +166,7 @@ TEST_F(repeat_interleave_grad_test, test_case_2)
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(float);
     size_t repeatsByteSize = 16 * sizeof(int32_t);
     size_t outputByteSize = 2 * 16 * 16 * sizeof(float);
-    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingData);
+    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingDataDef);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize + 32);
     uint8_t* repeats = (uint8_t*)AscendC::GmAlloc(repeatsByteSize + 32);
@@ -181,7 +181,7 @@ TEST_F(repeat_interleave_grad_test, test_case_2)
     auto read_file_1 = ReadFile(path + "/gen_data/repeats.bin", repeatsByteSize, repeats, repeatsByteSize);
     cout << read_file_0 << " read_file_0 SetUp\n" << endl;
     cout << read_file_1 << " read_file_1 SetUp\n" << endl;
-    RepeatInterleaveGradTilingData* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingData*>(tiling);
+    RepeatInterleaveGradTilingDataDef* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingDataDef*>(tiling);
 
     tilingDatafromBin->batch_dim_num = 2;
     tilingDatafromBin->repeats_i_grad_dim_num = 32;
@@ -221,7 +221,7 @@ TEST_F(repeat_interleave_grad_test, test_case_10)
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(half);
     size_t repeatsByteSize = 16 * sizeof(int64_t);
     size_t outputByteSize = 2 * 16 * 16 * sizeof(half);
-    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingData);
+    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingDataDef);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize + 32);
     uint8_t* repeats = (uint8_t*)AscendC::GmAlloc(repeatsByteSize + 32);
@@ -236,7 +236,7 @@ TEST_F(repeat_interleave_grad_test, test_case_10)
     auto read_file_1 = ReadFile(path + "/gen_data/repeats.bin", repeatsByteSize, repeats, repeatsByteSize);
     cout << read_file_0 << " read_file_0 SetUp\n" << endl;
     cout << read_file_1 << " read_file_1 SetUp\n" << endl;
-    RepeatInterleaveGradTilingData* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingData*>(tiling);
+    RepeatInterleaveGradTilingDataDef* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingDataDef*>(tiling);
 
     tilingDatafromBin->batch_dim_num = 2;
     tilingDatafromBin->repeats_i_grad_dim_num = 32;
@@ -276,7 +276,7 @@ TEST_F(repeat_interleave_grad_test, test_case_11)
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(half);
     size_t repeatsByteSize = 16 * sizeof(int64_t);
     size_t outputByteSize = 2 * 16 * 16 * sizeof(half);
-    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingData);
+    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingDataDef);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize + 32);
     uint8_t* repeats = (uint8_t*)AscendC::GmAlloc(repeatsByteSize + 32);
@@ -291,7 +291,7 @@ TEST_F(repeat_interleave_grad_test, test_case_11)
     auto read_file_1 = ReadFile(path + "/gen_data/repeats.bin", repeatsByteSize, repeats, repeatsByteSize);
     cout << read_file_0 << " read_file_0 SetUp\n" << endl;
     cout << read_file_1 << " read_file_1 SetUp\n" << endl;
-    RepeatInterleaveGradTilingData* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingData*>(tiling);
+    RepeatInterleaveGradTilingDataDef* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingDataDef*>(tiling);
 
     tilingDatafromBin->batch_dim_num = 2;
     tilingDatafromBin->repeats_i_grad_dim_num = 32;
@@ -331,7 +331,7 @@ TEST_F(repeat_interleave_grad_test, test_case_12)
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(float);
     size_t repeatsByteSize = 16 * sizeof(int64_t);
     size_t outputByteSize = 2 * 16 * 16 * sizeof(float);
-    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingData);
+    size_t tiling_data_size = sizeof(RepeatInterleaveGradTilingDataDef);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize + 32);
     uint8_t* repeats = (uint8_t*)AscendC::GmAlloc(repeatsByteSize + 32);
@@ -346,7 +346,7 @@ TEST_F(repeat_interleave_grad_test, test_case_12)
     auto read_file_1 = ReadFile(path + "/gen_data/repeats.bin", repeatsByteSize, repeats, repeatsByteSize);
     cout << read_file_0 << " read_file_0 SetUp\n" << endl;
     cout << read_file_1 << " read_file_1 SetUp\n" << endl;
-    RepeatInterleaveGradTilingData* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingData*>(tiling);
+    RepeatInterleaveGradTilingDataDef* tilingDatafromBin = reinterpret_cast<RepeatInterleaveGradTilingDataDef*>(tiling);
 
     tilingDatafromBin->batch_dim_num = 2;
     tilingDatafromBin->repeats_i_grad_dim_num = 32;

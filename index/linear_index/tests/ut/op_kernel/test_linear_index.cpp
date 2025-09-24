@@ -15,11 +15,11 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_linear_index_tiling.h"
+#include "test_linear_index_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "../../../../../built-in/tests/ut/fast_op_test/data_utils.h"
+#include "data_utils.h"
 #include "string.h"
 #include <iostream>
 #include <string>
@@ -50,7 +50,7 @@ TEST_F(linear_index_test, test_case_int32)
     size_t ind_size = 63806 * sizeof(int);
     size_t var_size = 65535 * 4096 * sizeof(float);
     size_t output_size = 63806 * sizeof(int);
-    size_t tiling_data_size = sizeof(LinearIndexTilingData);
+    size_t tiling_data_size = sizeof(LinearIndexTilingDataDef);
 
     uint8_t* ind = (uint8_t*)AscendC::GmAlloc(ind_size);
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
@@ -71,7 +71,7 @@ TEST_F(linear_index_test, test_case_int32)
     ReadFile(path + "/linear_index_data/var.bin", var_size, var, var_size);
     ReadFile(path + "/linear_index_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    LinearIndexTilingData* tilingDatafromBin = reinterpret_cast<LinearIndexTilingData*>(tiling);
+    LinearIndexTilingDataDef* tilingDatafromBin = reinterpret_cast<LinearIndexTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(linear_index, blockDim, ind, var, output, workspace, (uint8_t*)(tilingDatafromBin));
@@ -94,7 +94,7 @@ TEST_F(linear_index_test, test_case_int64)
     size_t ind_size = 63806 * sizeof(int64_t);
     size_t var_size = 65535 * 4096 * sizeof(float);
     size_t output_size = 63806 * sizeof(int);
-    size_t tiling_data_size = sizeof(LinearIndexTilingData);
+    size_t tiling_data_size = sizeof(LinearIndexTilingDataDef);
 
     uint8_t* ind = (uint8_t*)AscendC::GmAlloc(ind_size);
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
@@ -115,7 +115,7 @@ TEST_F(linear_index_test, test_case_int64)
     ReadFile(path + "/linear_index_data/var.bin", var_size, var, var_size);
     ReadFile(path + "/linear_index_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    LinearIndexTilingData* tilingDatafromBin = reinterpret_cast<LinearIndexTilingData*>(tiling);
+    LinearIndexTilingDataDef* tilingDatafromBin = reinterpret_cast<LinearIndexTilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(linear_index, blockDim, ind, var, output, workspace, (uint8_t*)(tilingDatafromBin));

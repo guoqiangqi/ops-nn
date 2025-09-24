@@ -15,11 +15,11 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_scatter_elements_v2.h"
+#include "test_scatter_elements_v2_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 #include "string.h"
 #include <iostream>
 #include <string>
@@ -52,7 +52,7 @@ TEST_F(scatter_elements_v2_test, test_case_fp32)
     size_t indices_size = data_size * sizeof(long);
     size_t src_size = data_size * sizeof(float);
     size_t output_size = data_size * sizeof(float);
-    size_t tiling_data_size = sizeof(ScatterElementsV2TilingData);
+    size_t tiling_data_size = sizeof(ScatterElementsV2TilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(indices_size);
@@ -77,7 +77,7 @@ TEST_F(scatter_elements_v2_test, test_case_fp32)
     ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size);
     ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterElementsV2TilingData* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingData*>(tiling);
+    ScatterElementsV2TilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(111);
     ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
@@ -108,7 +108,7 @@ TEST_F(scatter_elements_v2_test, test_case_fp16)
     size_t indices_size = data_size * sizeof(long);
     size_t src_size = data_size * sizeof(half);
     size_t output_size = data_size * sizeof(half);
-    size_t tiling_data_size = sizeof(ScatterElementsV2TilingData);
+    size_t tiling_data_size = sizeof(ScatterElementsV2TilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(indices_size);
@@ -133,7 +133,7 @@ TEST_F(scatter_elements_v2_test, test_case_fp16)
     ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size);
     ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterElementsV2TilingData* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingData*>(tiling);
+    ScatterElementsV2TilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(211);
     ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
@@ -164,7 +164,7 @@ TEST_F(scatter_elements_v2_test, test_case_int32)
     size_t indices_size = data_size * sizeof(long);
     size_t src_size = data_size * sizeof(int);
     size_t output_size = data_size * sizeof(int);
-    size_t tiling_data_size = sizeof(ScatterElementsV2TilingData);
+    size_t tiling_data_size = sizeof(ScatterElementsV2TilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(indices_size);
@@ -189,7 +189,7 @@ TEST_F(scatter_elements_v2_test, test_case_int32)
     ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size);
     ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterElementsV2TilingData* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingData*>(tiling);
+    ScatterElementsV2TilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(311);
     ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
@@ -220,7 +220,7 @@ TEST_F(scatter_elements_v2_test, test_case_uint8)
     size_t indices_size = data_size * sizeof(long);
     size_t src_size = data_size * sizeof(uint8_t);
     size_t output_size = data_size * sizeof(uint8_t);
-    size_t tiling_data_size = sizeof(ScatterElementsV2TilingData);
+    size_t tiling_data_size = sizeof(ScatterElementsV2TilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(indices_size);
@@ -245,7 +245,7 @@ TEST_F(scatter_elements_v2_test, test_case_uint8)
     ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size);
     ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterElementsV2TilingData* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingData*>(tiling);
+    ScatterElementsV2TilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(411);
     ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
@@ -276,7 +276,7 @@ TEST_F(scatter_elements_v2_test, test_case_int8)
     size_t indices_size = data_size * sizeof(long);
     size_t src_size = data_size * sizeof(int8_t);
     size_t output_size = data_size * sizeof(int8_t);
-    size_t tiling_data_size = sizeof(ScatterElementsV2TilingData);
+    size_t tiling_data_size = sizeof(ScatterElementsV2TilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(indices_size);
@@ -301,7 +301,7 @@ TEST_F(scatter_elements_v2_test, test_case_int8)
     ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size);
     ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterElementsV2TilingData* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingData*>(tiling);
+    ScatterElementsV2TilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(511);
     ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));
@@ -332,7 +332,7 @@ TEST_F(scatter_elements_v2_test, test_case_bf16)
     size_t indices_size = data_size * sizeof(long);
     size_t src_size = data_size * sizeof(half);
     size_t output_size = data_size * sizeof(half);
-    size_t tiling_data_size = sizeof(ScatterElementsV2TilingData);
+    size_t tiling_data_size = sizeof(ScatterElementsV2TilingDataDef);
 
     uint8_t* var = (uint8_t*)AscendC::GmAlloc(var_size);
     uint8_t* indices = (uint8_t*)AscendC::GmAlloc(indices_size);
@@ -357,7 +357,7 @@ TEST_F(scatter_elements_v2_test, test_case_bf16)
     ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size);
     ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
 
-    ScatterElementsV2TilingData* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingData*>(tiling);
+    ScatterElementsV2TilingDataDef* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingDataDef*>(tiling);
 
     ICPU_SET_TILING_KEY(611);
     ICPU_RUN_KF(scatter_elements_v2, blockDim, var, indices, src, output, workspace, (uint8_t*)(tilingDatafromBin));

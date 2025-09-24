@@ -15,11 +15,11 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_linear_index_v2_tiling.h"
+#include "test_linear_index_v2_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "../../../../../built-in/tests/ut/fast_op_test/data_utils.h"
+#include "data_utils.h"
 #include "tensor_list_operate.h"
 #include "string.h"
 #include <iostream>
@@ -51,7 +51,7 @@ TEST_F(linear_index_v2_test, test_case_0)
     size_t stride_size = 2 * sizeof(int);
     size_t value_size = 10 * 10 * sizeof(int);
     size_t output_size = 3 * sizeof(int);
-    size_t tiling_size = sizeof(LinearIndexV2TilingData);
+    size_t tiling_size = sizeof(LinearIndexV2TilingDataDef);
 
     uint8_t* idx_list = CreateTensorList<int32_t>(idx_shape);
     uint8_t* stride = (uint8_t*)AscendC::GmAlloc(stride_size);
@@ -93,7 +93,7 @@ TEST_F(linear_index_v2_test, test_case_1)
     size_t stride_size = 2 * sizeof(int);
     size_t value_size = 10 * 10 * sizeof(int);
     size_t output_size = 3 * sizeof(int);
-    size_t tiling_size = sizeof(LinearIndexV2TilingData);
+    size_t tiling_size = sizeof(LinearIndexV2TilingDataDef);
 
     uint8_t* idx_list = CreateTensorList<int32_t>(idx_shape);
     uint8_t* stride = (uint8_t*)AscendC::GmAlloc(stride_size);

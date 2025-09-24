@@ -19,7 +19,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "scatter_list_tiling.h"
+#include "scatter_list_tiling_def.h"
 #include "tensor_list_operate.h"
 
 using namespace std;

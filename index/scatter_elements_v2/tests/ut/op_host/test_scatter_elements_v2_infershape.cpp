@@ -15,10 +15,10 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include "op_proto_test_util.h"
-#include "experiment_ops.h"
-#include "common/utils/ut_op_common.h"
-#include "matrix_calculation_ops.h"
+#include "../../../op_graph/scatter_elements_v2_proto.h"
+#include "infershape_test_util.h"
+#include "ut_op_common.h"
+
 
 class ScatterElementsV2Proto : public testing::Test
 {

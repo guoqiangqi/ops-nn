@@ -17,22 +17,15 @@
 #include <fstream>
 #include <vector>
 #include <gtest/gtest.h>
-#include "op_log.h"
-#include "register/op_tiling_registry.h"
-#include "test_common.h"
-#include "pad_ops.h"
-#include "array_ops.h"
-#include "common/utils/ut_op_util.h"
-#include "op_tiling/op_tiling_util.h"
-#include "common_unittest.h"
-#include "runtime/diag_util.h"
-#include "../../../op_host/repeat_interleave_grad_tiling.h"
+#include "log/log.h"
 #include "kernel_run_context_facker.h"
-#include "test_cube_util.h"
-#include "experiment_ops.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "runtime/repeat_interleave_grad.h"
+#include "test_cube_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 
 using namespace ut_util;
 using namespace std;
@@ -50,6 +43,15 @@ protected:
     {
         std::cout << "RepeatInterleaveGradTiling TearDown" << std::endl;
     }
+};
+
+struct RepeatInterleaveGradCompileInfo {
+    int64_t coreNum;
+    int64_t ubSize;
+    int64_t blockSize;
+    bool isAscendC;
+    uint32_t clSize;
+    uint32_t vRegSize;
 };
 
 TEST_F(RepeatInterleaveGradTiling, repeat_interleave_grad_tiling_001)
@@ -82,7 +84,7 @@ TEST_F(RepeatInterleaveGradTiling, repeat_interleave_grad_tiling_001)
     platform_info.Init();
     // compile info
     // struct RepeatInterleaveGradCompileInfo {};
-    optiling::RepeatInterleaveGradCompileInfo compile_info;
+    RepeatInterleaveGradCompileInfo compile_info;
     compile_info.isAscendC = false;
     compile_info.coreNum = 64;
     compile_info.ubSize = 245760;

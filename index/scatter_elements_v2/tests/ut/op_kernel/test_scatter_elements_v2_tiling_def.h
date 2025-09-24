@@ -17,7 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-struct ScatterElementsV2TilingData {
+struct ScatterElementsV2TilingDataDef {
     uint32_t usedCoreNum = 0;
     uint64_t eachNum = 0;
     uint32_t extraTaskCore = 0;
@@ -63,8 +63,8 @@ struct ScatterElementsV2TilingData {
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
 #define GET_TILING_DATA(tilingData, tilingPointer)                                   \
-    ScatterElementsV2TilingData tilingData;                                          \
-    INIT_TILING_DATA(ScatterElementsV2TilingData, tilingDataPointer, tilingPointer); \
+    ScatterElementsV2TilingDataDef tilingData;                                          \
+    INIT_TILING_DATA(ScatterElementsV2TilingDataDef, tilingDataPointer, tilingPointer); \
     (tilingData).usedCoreNum = tilingDataPointer->usedCoreNum;                       \
     (tilingData).eachNum = tilingDataPointer->eachNum;                               \
     (tilingData).modeFlag = tilingDataPointer->modeFlag;                             \

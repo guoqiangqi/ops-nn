@@ -16,21 +16,15 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
-#include "op_log.h"
-
-#include "runtime2_util.h"
+#include "log/log.h"
 #include "kernel_run_context_facker.h"
-#include "math_ops.h"
-#include "matrix_calculation_ops.h"
-#include "rnn.h"
-#include "op_tiling/op_tiling_util.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
-#include "index/gather_elements_v2/op_host/gather_elements_v2_tiling.h"
-
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 using namespace std;
 using namespace ge;
 
@@ -47,19 +41,6 @@ protected:
         std::cout << "GatherElementsV2Tiling TearDown" << std::endl;
     }
 };
-
-static void InitPlatForm(fe::PlatFormInfos& platFormInfo, const std::string& socVersion)
-{
-    fe::OptionalInfos optionInfo;
-    if (fe::PlatformInfoManager::GeInstance().InitializePlatformInfo() != ge::GRAPH_SUCCESS) {
-        return;
-    }
-
-    if (fe::PlatformInfoManager::GeInstance().GetPlatformInfos(socVersion, platFormInfo, optionInfo) !=
-        ge::GRAPH_SUCCESS) {
-        return;
-    }
-}
 
 TEST_F(GatherElementsV2Tiling, gather_elements_v2_tiling_0_fp32)
 {

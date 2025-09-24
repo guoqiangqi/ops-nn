@@ -16,19 +16,15 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include "op_log.h"
-
-#include "runtime2_util.h"
+#include "log/log.h"
 #include "kernel_run_context_facker.h"
-#include "math_ops.h"
-#include "matrix_calculation_ops.h"
-#include "op_tiling/op_tiling_util.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
-#include "../../../op_host/linear_index_tiling.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 
 using namespace std;
 using namespace ge;
@@ -147,7 +143,7 @@ TEST_F(LinearIndexTiling, test_linear_index_int32_int32)
             .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs(
-                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}, {"combine", ge::AnyValue::CreateFrom<bool>(false)}})
+                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}, {"combine", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
             .TilingData(param.get())
             .Workspace(ws_size)
             .Build();
@@ -252,7 +248,7 @@ TEST_F(LinearIndexTiling, test_linear_index_int64_int32)
             .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs(
-                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}, {"combine", ge::AnyValue::CreateFrom<bool>(false)}})
+                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}, {"combine", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
             .TilingData(param.get())
             .Workspace(ws_size)
             .Build();
@@ -351,7 +347,7 @@ TEST_F(LinearIndexTiling, test_linear_index_int32_combine_0_int32)
             .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs(
-                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}, {"combine", ge::AnyValue::CreateFrom<bool>(true)}})
+                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}, {"combine", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
             .TilingData(param.get())
             .Workspace(ws_size)
             .Build();
@@ -450,7 +446,7 @@ TEST_F(LinearIndexTiling, test_linear_index_int64_combine_0_int32)
             .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs(
-                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}, {"combine", ge::AnyValue::CreateFrom<bool>(true)}})
+                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}, {"combine", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
             .TilingData(param.get())
             .Workspace(ws_size)
             .Build();
@@ -549,7 +545,7 @@ TEST_F(LinearIndexTiling, test_linear_index_int32_combine_1_int32)
             .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs(
-                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}, {"combine", ge::AnyValue::CreateFrom<bool>(true)}})
+                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}, {"combine", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
             .TilingData(param.get())
             .Workspace(ws_size)
             .Build();
@@ -648,7 +644,7 @@ TEST_F(LinearIndexTiling, test_linear_index_int64_combine_1_int32)
             .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs(
-                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}, {"combine", ge::AnyValue::CreateFrom<bool>(true)}})
+                {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}, {"combine", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
             .TilingData(param.get())
             .Workspace(ws_size)
             .Build();

@@ -10,10 +10,11 @@
 
 #include <iostream>
 #include <gtest/gtest.h>
-#include "op_proto_test_util.h"
-#include "rnn.h"
-#include "common/utils/ut_op_common.h"
-#include "experiment_ops.h"
+#include "../../../op_graph/embedding_bag_proto.h"
+#include "infershape_test_util.h"
+#include "ut_op_common.h"
+
+
 using namespace ge;
 using namespace op;
 

@@ -16,17 +16,15 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include <vector>
-#include "op_log.h"
-#include "array_ops.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
+#include "log/log.h"
+#include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "index/get_padding_offset/op_host/get_padding_offset_tiling.h"
-#include "image_ops.h"
-#include "kernel_run_context_facker.h"
-#include "op_tiling/op_tiling_util.h"
 #include "test_cube_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 
 class GetPaddingOffsetTiling : public testing::Test
 {
@@ -39,6 +37,12 @@ protected:
     {
         std::cout << "GetPaddingOffsetTiling TearDown" << std::endl;
     }
+};
+
+struct Tiling4GetPaddingOffsetCompileInfo {
+    uint32_t coreNum;
+    uint64_t ubSize;
+    uint32_t sysWorkspaceSize;
 };
 
 template <typename T>
@@ -69,7 +73,7 @@ void TilingTest(
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::Tiling4GetPaddingOffsetCompileInfo compile_info;
+    Tiling4GetPaddingOffsetCompileInfo compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()

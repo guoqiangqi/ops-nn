@@ -21,7 +21,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include "../../../../../built-in/tests/ut/fast_op_test/data_utils.h"
+#include "data_utils.h"
 
 using namespace AscendC;
 

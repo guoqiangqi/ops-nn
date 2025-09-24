@@ -15,9 +15,9 @@
 
 #include <iostream>
 #include <gtest/gtest.h>
-#include "op_proto_test_util.h"
-#include "selection_ops.h"
-#include "common/utils/ut_op_common.h"
+#include "../../../op_graph/repeat_interleave_grad_proto.h"
+#include "infershape_test_util.h"
+#include "ut_op_common.h"
 
 class RepeatInterleaveGrad : public testing::Test
 {
