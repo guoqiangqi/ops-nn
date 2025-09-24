@@ -20,6 +20,7 @@
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
     #include "quant_batch_matmul_v4_msd.h"
     #include "quant_batch_matmul_v4_perblock.h"
+    #include "quant_batch_matmul_v4_pergroup.h"
 #endif
 
 extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
@@ -57,6 +58,12 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR 
         } else if (TILING_KEY_IS(200410UL)) {
             GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4PerblockTilingData, tilingDataIn, tiling);
             AscendC::QuantBatchMatmulV4Perblock<int8_t, int8_t, float, float, float, bfloat16_t> op;
+            op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);                                                                                             \
+            op.Process();
+            tPipe.Destroy();
+        } else if (TILING_KEY_IS(33UL)) {
+            GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV3TilingData, tilingDataIn, tiling);
+            AscendC::QuantBatchMatmulV4Pergroup<AscendC::int4b_t, AscendC::int4b_t, float, float, DTYPE_Y> op;
             op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);                                                                                             \
             op.Process();
             tPipe.Destroy();

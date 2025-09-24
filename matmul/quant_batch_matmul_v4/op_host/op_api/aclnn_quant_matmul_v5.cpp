@@ -98,6 +98,10 @@ static inline bool IsA8W8Int(const aclTensor *x1, const aclTensor *x2) {
     return x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8;
 }
 
+static inline bool IsA4W4Int(const aclTensor *x1, const aclTensor *x2) {
+    return x1->GetDataType() == op::DataType::DT_INT4 && x2->GetDataType() == op::DataType::DT_INT4;
+}
+
 static inline bool IsFp8Input(const aclTensor *x1, const aclTensor *x2) {
     return (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end()) &&
@@ -590,16 +594,16 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput &inputTensors, con
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                               const TupleAttr &boolsTrans, const aclTensor *out, bool isA8W4I, bool isA8W4F) {
+static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F)
+{
     if (isA8W4I) {
-        return CheckParamsA8W4Int(inputTensors, quantTensors, boolsTrans, out);
+        return CheckParamsA8W4Int(
+            qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_, qmmV3Checker.out_);
     }
     if (isA8W4F) {
-        return CheckParamsA8W4Float(inputTensors, quantTensors, boolsTrans, out);
+        return CheckParamsA8W4Float(
+            qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_, qmmV3Checker.out_);
     }
-    QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
-    qmmV3Checker.Init();
     aclnnStatus ret = qmmV3Checker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     OP_LOGD("QuantMatmul check params success.");
@@ -830,6 +834,7 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto &x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     auto &yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto &bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
     int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
@@ -854,6 +859,7 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
         CHECK_RET(TensorContiguousProcess(x2Scale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     }
     CHECK_RET(TensorContiguousProcess(bias, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TensorContiguousProcess(x2Offset, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     if (yScale != nullptr) {
         CHECK_RET(TensorContiguousProcess(yScale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     }
@@ -1025,15 +1031,22 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
                                            x2Offset, yOffset, reformatedBias, groupSizeReal, interfaceType);
     bool isA8W4I = isA8W4IntAfterPre(x1, x2);   // 前处理是将x2的数据类型转成了INT4
     bool isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
-    ret = CheckParams(inputTuple, quantTuple, boolsTrans, out, isA8W4I, isA8W4F);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
 
     auto castedScale = ProcessScaleTensor(reformatedX2Scale);
     int64_t dtype = 0;
     TupleTensor inOutTuple = std::tie(reformatedX1, reformatedX2, out);
     GetDtypeAndTranspose(inOutTuple, dtype, transposeX1, transposeX2);
+
+    QuantMatmulChecker qmmV3Checker(inputTuple, quantTuple, boolsTrans, out);
+    qmmV3Checker.Init();
+    bool isA4W4PergroupNonSymmetric =
+        qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) && CheckFormat(inputTensors, quantTensors, out);
+    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
     const aclTensor *matmulRet = nullptr;
-    if (isA8W4 || isA8W8Perblock) {
+    if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {
         // 调用l0算子QuantBatchMatmulV4进行计算
         matmulRet = l0op::QuantBatchMatmulV4(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale,
                                              castedScale, reformatedYScale, x1Offset, x2Offset, yOffset,

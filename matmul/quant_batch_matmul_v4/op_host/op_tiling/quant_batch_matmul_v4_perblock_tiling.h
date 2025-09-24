@@ -25,6 +25,7 @@
 
 #include "quant_batch_matmul_v4_compile_info.h"
 #include "quant_batch_matmul_v4_msd_tiling.h"
+#include "quant_batch_matmul_v4_tiling_info.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 
@@ -36,11 +37,6 @@ constexpr uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 constexpr int32_t CV_PARALL_NUM = 2;
 
 struct QuantBatchMatmulPerblockInfo: public QuantBatchMatmulMsdInfo {
-};
-
-enum class PerblockKernelTemplateType : std::uint8_t
-{
-    BASIS = 2
 };
 
 BEGIN_TILING_DATA_DEF(QuantBatchMatmulV4PerblockTilingData)
@@ -80,13 +76,13 @@ protected:
     bool AnalyzeScaleInputs();
     bool AnalyzeBiasInputs();
     void Reset();
-    ge::graphStatus CheckContext();
+    ge::graphStatus CheckContext() override;
     ge::graphStatus InstantiateTilingData();
     void PrintTilingData();
     void PrintMatmulTilingData();
-    bool AnalyzeAttrs();
-    bool AnalyzeDtype();
-    bool AnalyzeInputs();
+    bool AnalyzeAttrs() override;
+    bool AnalyzeDtype() override;
+    bool AnalyzeInputs() override;
     bool AnalyzeX1ScaleInput();
     bool AnalyzeX2ScaleInput();
     ge::graphStatus SetBasicTilingValue();

@@ -16,38 +16,14 @@
 #ifndef QUANT_BATCH_MATMUL_V4_PERBLOCK_H
 #define QUANT_BATCH_MATMUL_V4_PERBLOCK_H
 
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
-#include "lib/matmul_intf.h"
-#include "quant_batch_matmul_v3_tiling_data.h"
-#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_block.h"
-#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_update.h"
+#include "quant_batch_matmul_v4_common.h"
 
 namespace AscendC {
-
-constexpr uint32_t BUFFER_NUM = 2UL;
-constexpr uint32_t L1_MAX_SIZE_910B = 512 * 1024UL;
-constexpr uint32_t BASE_N_128 = 128UL;
-constexpr uint32_t BASE_N_256 = 256UL;
-constexpr uint32_t MUL_DATASIZE_READ_PER_ITER = 256UL;
-constexpr uint32_t SIZE_OF_FP32 = 4UL;
-constexpr uint32_t NUM_ELEMENTS_PER_ITER = MUL_DATASIZE_READ_PER_ITER / SIZE_OF_FP32; // 64
-constexpr uint32_t X1_FORMAT = 2UL;
-constexpr uint32_t X2_FORMAT = 2UL;
-constexpr uint32_t ALIGN_UNIT_16 = 16UL;
-constexpr uint32_t FOLD2 = 2UL;
-constexpr uint32_t FOLD3 = 3UL;
-
-constexpr uint16_t C2V_PING_FLAG = 0x4;
-constexpr uint16_t C2V_PONG_FLAG = 0x5;
-constexpr uint16_t V2C_PING_FLAG = 0x6;
-constexpr uint16_t V2C_PONG_FLAG = 0x7;
-constexpr uint16_t CV_SYNC_FLAG = 2;
 
 template <
     typename xType, typename wType, typename biasType, typename x1scaleType, typename x2scaleType, typename yType,
     bool weightNz = false>
-class QuantBatchMatmulV4Perblock
+class QuantBatchMatmulV4Perblock : public QuantBatchMatmulV4Common
 {
 public:
     __aicore__ inline QuantBatchMatmulV4Perblock(){};
@@ -59,39 +35,11 @@ public:
     __aicore__ inline void InitLocalBuffers();
 
 private:
-    uint32_t usedCoreNum_;
-    uint32_t blockIdx_;
-    uint32_t subBlockIdx_;
-    uint32_t groupSizeM_ = 1UL;
-    uint32_t groupSizeN_ = 128UL;
-    uint32_t groupSizeK_ = 128UL;
     uint32_t nNgroups_;
-    uint32_t nKgroups_;
-    uint32_t stepka_;
-    uint32_t stepkb_;
-    uint32_t stepKaTail_;
-    uint32_t stepKbTail_;
-    uint32_t kTail_;
-    uint32_t baseM_;
-    uint32_t baseN_;
     uint32_t loopk_;
     uint32_t singleCoreK_;
-    uint64_t offsetWorkspaceC_ = 0;
-    uint64_t offsetWorkspacePong_ = 0;
     bool transA_ = false;
     bool transB_ = true;
-    QuantBatchMatmulV3BaseBlock block_;
-    QuantBatchMatmulV3Update update_;
-    QBmmBlockOffset offset_;
-
-    TEventID eAL1Ping12;
-    TEventID eAL1Pong12;
-    TEventID eBL1Ping12;
-    TEventID eBL1Pong12;
-    TEventID eAL1Ping21;
-    TEventID eAL1Pong21;
-    TEventID eBL1Ping21;
-    TEventID eBL1Pong21;
 
     bool aL1PingFlag = true;
     bool bL1PingFlag = true;
@@ -134,8 +82,6 @@ private:
     uint32_t mStart_;
     uint32_t mEnd_;
     uint32_t ubMTail_;
-    uint32_t ubCalcM_;
-    uint32_t ubCalcN_;
     uint64_t loop_ = 0;
 
     __aicore__ inline uint32_t GetCurAivM() { // 计算m轴尾块
@@ -156,18 +102,18 @@ private:
     } 
 
     // tilingData
-    TPipe* pipe_;
     using inputX1Type = MatmulType<TPosition::A1, CubeFormat::NZ, int8_t, false>;
     using inputX2Type = MatmulType<TPosition::B1, CubeFormat::NZ, int8_t, true>;
     using inputBiasType = MatmulType<TPosition::GM, CubeFormat::ND, float, false>;
     using outputYType = MatmulType<TPosition::GM, CubeFormat::ND, int32_t, false>;
     MatmulImpl<inputX1Type, inputX2Type, outputYType, inputBiasType, CFG_MDL> mmObj_;
+
     __aicore__ inline void CopyInAL1(uint32_t kidx, uint32_t realM, uint32_t realK)
     {
         // [m, k]
         aL1 = aL1PingFlag ? aL1Ping : aL1Pong;
-        TEventID e12 = aL1PingFlag ? eAL1Ping12 : eAL1Pong12;
-        TEventID e21 = aL1PingFlag ? eAL1Ping21 : eAL1Pong21;
+        TEventID e12 = aL1PingFlag ? eAL1Ping12_ : eAL1Pong12_;
+        TEventID e21 = aL1PingFlag ? eAL1Ping21_ : eAL1Pong21_;
         Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
         nd2nzParams.srcDValue = block_.matmulTilingData_->Ka;
@@ -190,8 +136,8 @@ private:
     {
         // [n, k]
         bL1 = bL1PingFlag ? bL1Ping : bL1Pong;
-        TEventID e12 = bL1PingFlag ? eBL1Ping12 : eBL1Pong12;
-        TEventID e21 = bL1PingFlag ? eBL1Ping21 : eBL1Pong21;
+        TEventID e12 = bL1PingFlag ? eBL1Ping12_ : eBL1Pong12_;
+        TEventID e21 = bL1PingFlag ? eBL1Ping21_ : eBL1Pong21_;
         Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
         nd2nzParams.srcDValue = block_.matmulTilingData_->Ka;
@@ -208,30 +154,6 @@ private:
         DataCopy(bL1, x2Global_[Offset], nd2nzParams);
         SetFlag<HardEvent::MTE2_MTE1>(e21);
         WaitFlag<HardEvent::MTE2_MTE1>(e21);
-    }
-
-    __aicore__ inline void initEventID()
-    {
-        eAL1Ping12 = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
-        eAL1Pong12 = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
-        eBL1Ping12 = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
-        eBL1Pong12 = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
-        eAL1Ping21 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
-        eAL1Pong21 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
-        eBL1Ping21 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
-        eBL1Pong21 = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
-    }
-
-    __aicore__ inline void releaseEventID()
-    {
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eAL1Ping12);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eAL1Pong12);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eBL1Ping12);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eBL1Pong12);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eAL1Ping21);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eAL1Pong21);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eBL1Ping21);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eBL1Pong21);
     }
 
     __aicore__ inline void PrepareDequantParam(uint32_t kidx, uint32_t curAivM)
@@ -352,11 +274,11 @@ private:
         mmObj_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, groupSizeK_);
         mmObj_.Iterate(false);
         if ((kidx + 1) % stepka_ == 0) {
-            SetFlag<HardEvent::MTE1_MTE2>(aL1PingFlag ? eAL1Ping12 : eAL1Pong12);
+            SetFlag<HardEvent::MTE1_MTE2>(aL1PingFlag ? eAL1Ping12_ : eAL1Pong12_);
             aL1PingFlag = !aL1PingFlag;
         }
         if ((kidx + 1) % stepkb_ == 0) {
-            SetFlag<HardEvent::MTE1_MTE2>(bL1PingFlag ? eBL1Ping21 : eBL1Pong21);
+            SetFlag<HardEvent::MTE1_MTE2>(bL1PingFlag ? eBL1Ping21_ : eBL1Pong21_);
             bL1PingFlag = !bL1PingFlag;
         }
         CrossCoreWaitFlag(wsPingFlag ? V2C_PING_FLAG : V2C_PONG_FLAG);
@@ -450,19 +372,7 @@ QuantBatchMatmulV4Perblock<xType, wType, biasType, x1scaleType, x2scaleType, yTy
     GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace,
     const QuantBatchMatmulV4PerblockTilingData* tilingData, TPipe* tPipe)
 {
-    subBlockIdx_ = GetSubBlockIdx();
-    blockIdx_ = GetBlockIdx();
-    if ASCEND_IS_AIV {
-        if (GetTaskRation() != 0) { blockIdx_ /= GetTaskRation(); }
-    }
-    usedCoreNum_ = tilingData->matmulTiling.usedCoreNum;
-
-    if (blockIdx_ >= usedCoreNum_) { return; }
-    baseM_ = tilingData->matmulTiling.baseM;
-    baseN_ = tilingData->matmulTiling.baseN;
-    stepka_ = tilingData->matmulTiling.stepKa;
-    stepkb_ = tilingData->matmulTiling.stepKb;
-
+    commonInit(tPipe, &(tilingData->matmulTiling));
     groupSizeM_ = tilingData->groupSizeM;
     groupSizeN_ = tilingData->groupSizeN;
     groupSizeK_ = tilingData->groupSizeK;
@@ -472,9 +382,6 @@ QuantBatchMatmulV4Perblock<xType, wType, biasType, x1scaleType, x2scaleType, yTy
 
     loopk_ = CeilDiv(tilingData->matmulTiling.singleCoreK, groupSizeK_);
     singleCoreK_ = tilingData->matmulTiling.singleCoreK;
-
-    pipe_ = tPipe;
-    mmObj_.Init(&(tilingData->matmulTiling), pipe_);
 
     x1Global_.SetGlobalBuffer(reinterpret_cast<__gm__ xType*>(x1));
     x2Global_.SetGlobalBuffer(reinterpret_cast<__gm__ wType*>(x2));
@@ -488,8 +395,6 @@ QuantBatchMatmulV4Perblock<xType, wType, biasType, x1scaleType, x2scaleType, yTy
     ubCalcN_ = tilingData->ubCalcN;
 
     InitLocalBuffers();
-    offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
-    offsetWorkspacePong_ = offsetWorkspaceC_ + baseM_ * baseN_;
 
     block_.Init(&(tilingData->tileL2cacheTiling), &(tilingData->matmulTiling));
     update_.template Init<X1_FORMAT, X2_FORMAT, false, true>(&tilingData->matmulTiling, block_.params_);
@@ -541,23 +446,22 @@ template <
 __aicore__ inline void
 QuantBatchMatmulV4Perblock<xType, wType, biasType, x1scaleType, x2scaleType, yType, weightNz>::Process()
 {
-    if (blockIdx_ >= usedCoreNum_) {
-        return;
-    }
-    bool reverse = true;
-    // 首块计算，兼容无L2cache切分场景，减少scalar计算
-    // 反向flag
-    if ASCEND_IS_AIC {
-        initEventID();
-        SetFlag<HardEvent::MTE1_MTE2>(eAL1Ping12);
-        SetFlag<HardEvent::MTE1_MTE2>(eAL1Pong12);
-        SetFlag<HardEvent::MTE1_MTE2>(eBL1Ping12);
-        SetFlag<HardEvent::MTE1_MTE2>(eBL1Pong12);
-    }
+    if (blockIdx_ >= usedCoreNum_) { return; }
     if ASCEND_IS_AIV {
         CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_MTE2>(V2C_PING_FLAG);
         CrossCoreSetFlag<CV_SYNC_FLAG, PIPE_MTE2>(V2C_PONG_FLAG);
     }
+    // 首块计算，兼容无L2cache切分场景，减少scalar计算
+    // 反向flag
+    if ASCEND_IS_AIC {
+        initEventID();
+        SetFlag<HardEvent::MTE1_MTE2>(eAL1Ping12_);
+        SetFlag<HardEvent::MTE1_MTE2>(eAL1Pong12_);
+        SetFlag<HardEvent::MTE1_MTE2>(eBL1Ping12_);
+        SetFlag<HardEvent::MTE1_MTE2>(eBL1Pong12_);
+    }
+
+    bool reverse = true;
     block_.InitFirstTileBlockIndex();
     OneTileCompute(0, 0);
 
@@ -575,10 +479,10 @@ QuantBatchMatmulV4Perblock<xType, wType, biasType, x1scaleType, x2scaleType, yTy
 
     // 反向flag
     if ASCEND_IS_AIC {
-        WaitFlag<HardEvent::MTE1_MTE2>(eAL1Ping12);
-        WaitFlag<HardEvent::MTE1_MTE2>(eAL1Pong12);
-        WaitFlag<HardEvent::MTE1_MTE2>(eBL1Ping12);
-        WaitFlag<HardEvent::MTE1_MTE2>(eBL1Pong12);
+        WaitFlag<HardEvent::MTE1_MTE2>(eAL1Ping12_);
+        WaitFlag<HardEvent::MTE1_MTE2>(eAL1Pong12_);
+        WaitFlag<HardEvent::MTE1_MTE2>(eBL1Ping12_);
+        WaitFlag<HardEvent::MTE1_MTE2>(eBL1Pong12_);
         CrossCoreWaitFlag(V2C_PING_FLAG);
         CrossCoreWaitFlag(V2C_PONG_FLAG);
         mmObj_.End();

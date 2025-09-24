@@ -43,6 +43,7 @@ static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
 static const int64_t LAST_AXIS_LIMIT = 65535;
 static const int64_t PERGROUP_GROUP_SIZE = 32;
+static const int64_t PERGROUP_GROUPSIZEK_SIZE = 256;
 static const int64_t MXFP_DIVISOR_SIZE = 64;
 static const int64_t MXFP_MULTI_BASE_SIZE = 2;
 static const uint64_t PERBLOCK_BLOCK_SIZE = 128;
@@ -258,6 +259,49 @@ void QuantMatmulChecker::Init()
         GetX1X2DimValue();
         isA4W4_ = IsInt4Input(x1_, x2_);
     }
+}
+
+bool QuantMatmulChecker::IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) const
+{
+    if (x1Scale_ == nullptr || x2Scale_ == nullptr || x2Offset_ == nullptr) {
+        return false;
+    }
+
+    if (x1Scale_->GetDataType() != op::DataType::DT_FLOAT || x1Scale_->GetViewShape().GetDimNum() <= 1) {
+        return false;
+    }
+
+    if (x2Scale_->GetDataType() != op::DataType::DT_FLOAT || x2Scale_->GetViewShape().GetDimNum() <= 1) {
+        return false;
+    }
+
+    if (x2Offset_->GetDataType() != op::DataType::DT_FLOAT16 || x2Offset_->GetViewShape().GetDimNum() <= 1) {
+        return false;
+    }
+
+    auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors_);
+    if (bias != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias is currently not supported.");
+        return false;
+    }
+
+    int64_t m = (transposeX1_ ? x1_->GetViewShape().GetDim(1) : x1_->GetViewShape().GetDim(0));
+    int64_t k = (transposeX2_ ? x2_->GetViewShape().GetDim(1) : x2_->GetViewShape().GetDim(0));
+    int64_t n = (transposeX2_ ? x2_->GetViewShape().GetDim(0) : x2_->GetViewShape().GetDim(1));
+
+    int32_t ALIGN1024 = 1024;
+    int32_t ALIGN256 = 256;
+    if (k % ALIGN1024 != 0 || n % ALIGN256 != 0) {
+        return false;
+    }
+
+    return (
+        IsInt4Input(x1_, x2_) && (x1Scale_->GetViewShape().GetDim(0) == m) &&
+        (x1Scale_->GetViewShape().GetDim(1) == 1) &&
+        (x2Scale_->GetViewShape().GetDim(0) == CeilDiv(k, static_cast<int64_t>(groupSizeK))) &&
+        (x2Scale_->GetViewShape().GetDim(1) == n) &&
+        (x2Offset_->GetViewShape().GetDim(0) == CeilDiv(k, static_cast<int64_t>(groupSizeK))) &&
+        (x2Offset_->GetViewShape().GetDim(1) == n));
 }
 
 std::string QuantMatmulChecker::GetX1ScaleName() const
@@ -527,7 +571,10 @@ bool QuantMatmulChecker::CheckDimValue() const
         OP_LOGW("It is not recommended to convert x2 to private format when the last two dimension of x2 exist 1");
     }
 
-    if (x2Scale_->GetViewShape().GetDim(0) != x2NDim_ && x2Scale_->GetViewShape().GetDim(0) != 1) {
+    const uint64_t groupSizeK = static_cast<uint64_t>(groupSize_ & GROUP_MNK_BIT_SIZE);
+    bool isA4W4PergroupNonSymmetric = IsA4W4PergroupNonSymmetric(groupSizeK);
+    if (!isA4W4PergroupNonSymmetric && x2Scale_->GetViewShape().GetDim(0) != x2NDim_ &&
+        x2Scale_->GetViewShape().GetDim(0) != 1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When quantification of x2 is pertensor or perchannel quant, \
 the size of %s's last dimension should equal to the size of x2's n dimension %ld or 1, but actual is %ld.",
                 GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(0));
@@ -535,13 +582,16 @@ the size of %s's last dimension should equal to the size of x2's n dimension %ld
     }
 
     if (x2Offset_ != nullptr) {
-        CHECK_RET(OpCheckWrongDimension(interfaceType_, X2OFFSET_NAME, x2Offset_, 1UL), false);
-        if (x2Offset_->GetViewShape().GetDim(0) != x2NDim_ && x2Offset_->GetViewShape().GetDim(0) != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+        if (!isA4W4PergroupNonSymmetric) {
+            CHECK_RET(OpCheckWrongDimension(interfaceType_, X2OFFSET_NAME, x2Offset_, 1UL), false);
+            if (x2Offset_->GetViewShape().GetDim(0) != x2NDim_ && x2Offset_->GetViewShape().GetDim(0) != 1) {
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID,
                     "The size of %s's 1st dimension should equal to the size x2's n dimension %ld or 1, \
-but actual is %ld.",
+    but actual is %ld.",
                     GetX2OffsetName().c_str(), x2NDim_, x2Offset_->GetViewShape().GetDim(0));
-            return false;
+                return false;
+            }
         }
     }
     return true;
@@ -700,6 +750,8 @@ bool QuantMatmulChecker::CheckScaleDimRange() const
     if (x1Scale_ != nullptr) {
         auto x1ScaleDim = x1Scale_->GetViewShape().GetDimNum();
         auto x2ScaleDim = x2Scale_->GetViewShape().GetDimNum();
+        const uint64_t groupSizeK = static_cast<uint64_t>(groupSize_ & GROUP_MNK_BIT_SIZE);
+        bool isA4W4PergroupNonSymmetric = IsA4W4PergroupNonSymmetric(groupSizeK);
         if (IsMicroScaling(x1Scale_, x2Scale_)) {
             if (x1ScaleDim != MX_SCALE_DIM) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In mx quantification, \
@@ -713,6 +765,8 @@ the dimension of %s should be %zu. Actual dimension of %s: %zu.",
                         GetX2ScaleName().c_str(), MX_SCALE_DIM, GetX2ScaleName().c_str(), x2ScaleDim);
                 return false;
             }
+        } else if (isA4W4PergroupNonSymmetric) {
+            return true;
         } else {
             bool isPerblock = IsPerblock(x1_, x2_, x1Scale_, x2Scale_);
             if ((isPerblock && x1ScaleDim != x1_->GetViewShape().GetDimNum()) || (!isPerblock && x1ScaleDim != 1)) {
@@ -722,7 +776,7 @@ dimension of %s is %zu, x1 is %zu", GetX1ScaleName().c_str(), GetX1ScaleName().c
                         x1ScaleDim, x1_->GetViewShape().GetDimNum());
                 return false;
             }
-            if ((isPerblock && x2ScaleDim != x2_->GetViewShape().GetDimNum())|| (!isPerblock && x2ScaleDim != 1)) {
+            if ((isPerblock && x2ScaleDim != x2_->GetViewShape().GetDimNum()) || (!isPerblock && x2ScaleDim != 1)) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When quantification mode is G-B or B-B quantification, \
 the dimension of %s and x1 should be same. For other quantification mode, the dimension of %s should be 1, actual \
 that of %s is %zu, x1 is %zu",  GetX2ScaleName().c_str(),  GetX2ScaleName().c_str(),  GetX2ScaleName().c_str(),
@@ -749,7 +803,7 @@ bool QuantMatmulChecker::CheckGroupSize() const
         if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1ULL || groupSizeN != 1ULL) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "Unsupported groupSize. In mx quantification, input or infered groupSize should be \
-4295032864(for torch api, group_sizes should be [1, 1, 32]). Actual groupSize: %ld(for torch api \
+4295032864(for torch api, group_sizes should be [1, 1, 32]). Actual groupSize: %lu(for torch api \
 group_sizes is [%lu, %lu, %lu]).",
                     groupSize_, groupSizeM, groupSizeN, groupSizeK);
             return false;
@@ -776,11 +830,11 @@ groupSizeM(for torch api, group_size[0]) \
 should be 128 or 1. Actual groupSizeM: %lu, groupSizeM = (groupSize >> 32) & 0xFFFF.", groupSizeM);
             return false;
         }
-    } else if (groupSize_ != 0) {
+    } else if (groupSize_ != 0UL) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Unsupported groupSize. When quantification mode is not G-B or B-B or mx quantification, \
 groupSize should be 0(torch api group_sizes should be [0, 0, 0] or None). \
-Actual groupSize: %ld(torch api group_sizes is [%lu, %lu, %lu]).",
+Actual groupSize: %lu(torch api group_sizes is [%lu, %lu, %lu]).",
                 groupSize_, groupSizeM, groupSizeN, groupSizeK);
         return false;
     }
@@ -956,10 +1010,13 @@ dtype is %s.",
         return false;
     }
     if (x2Offset_ != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Input %s is not supported when x1, x2 are INT8 and %s, %s are FLOAT.",
+        if (x1_->GetDataType() == op::DataType::DT_INT8 && x2_->GetDataType() == op::DataType::DT_INT8 &&
+            x1Scale_->GetDataType() != op::DataType::DT_FLOAT && x2Scale_->GetDataType() != op::DataType::DT_FLOAT) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Input %s is not supported when x1, x2 are INT8 and %s, %s are FLOAT.",
                 GetX2OffsetName().c_str(), GetX1ScaleName().c_str(), GetX2ScaleName().c_str());
-        return false;
+            return false;
+        }
     }
     return true;
 }

@@ -526,9 +526,9 @@ bool QuantBatchMatmulV3Tiling::CheckShape(const std::vector<gert::Shape *> &mand
     auto x2Shape = *mandtoryShape[1]; // using index 1 to get x2Shape
     auto scaleShape = *mandtoryShape[2]; // using index 2 to get scaleShape
 
-    OP_TILING_CHECK(scaleShape.GetDimNum() != 1,
+    OP_TILING_CHECK(scaleShape.GetDimNum() != 1 && scaleShape.GetDimNum() != 2,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "Only support for scale dimension equals to 1, but actually it is %zu.",
+                                          "Only support for scale dimension equals to 1 and 2, but actually it is %zu.",
                                           scaleShape.GetDimNum()), return false);
 
     if (!CheckShapeInRangeForOptionalInputs(biasShape, pertokenShape)){

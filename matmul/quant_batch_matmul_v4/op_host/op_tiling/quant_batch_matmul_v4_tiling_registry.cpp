@@ -15,6 +15,7 @@
 #include "register/op_impl_registry.h"
 #include "quant_batch_matmul_v4_msd_tiling.h"
 #include "quant_batch_matmul_v4_perblock_tiling.h"
+#include "quant_batch_matmul_v4_pergroup_tiling.h"
 #include "quant_batch_matmul_v4_compile_info.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
@@ -25,9 +26,11 @@ using Ops::NN::Optiling::TilingRegistry;
 constexpr int32_t BASIS_PRIORITY = 0;
 constexpr int32_t MSD_PRIORITY = 1;
 constexpr int32_t PERBLOCK_PRIORITY = 2;
+constexpr int32_t PERGROUP_PRIORITY = 3;
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4MsdTiling, MSD_PRIORITY);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PerblockTiling, PERBLOCK_PRIORITY);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PergroupTiling, PERGROUP_PRIORITY);
 
 ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext *context)
 {
@@ -44,7 +47,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext *context)
     }
     if (socVersion == platform_ascendc::SocVersion::ASCEND910B ||
             socVersion == platform_ascendc::SocVersion::ASCEND910_93) {
-        std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY};
+        std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
     }
     std::vector<int32_t> registerList = {BASIS_PRIORITY};

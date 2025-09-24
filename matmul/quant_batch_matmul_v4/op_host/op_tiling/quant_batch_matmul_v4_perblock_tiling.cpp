@@ -30,7 +30,7 @@ ge::graphStatus QuantBatchMatmulV4PerblockTiling::GetShapeAttrsInfo()
         return ge::GRAPH_PARAM_INVALID);
     OP_TILING_CHECK(
         !AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context_ info."), return ge::GRAPH_FAILED);
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context_ info."), return ge::GRAPH_PARAM_INVALID);
     OP_LOGD(
         inputParams_.opName, "Input params: M K N [%ld, %ld, %ld], transposeA[%s], transposeB[%s]", inputParams_.mSize,
         inputParams_.kSize, inputParams_.nSize, inputParams_.transA ? "true" : "false",
@@ -385,7 +385,7 @@ ge::graphStatus QuantBatchMatmulV4PerblockTiling::InstantiateTilingData()
 uint64_t QuantBatchMatmulV4PerblockTiling::GetTilingKey() const
 {
     return RecursiveSum(inputParams_.transA, inputParams_.transB, QuantBatchMatmulV4QuantType::MX,
-                        /*hasAntiQuantOffset*/0, /*weightNz*/0, PerblockKernelTemplateType::BASIS);
+                        /*hasAntiQuantOffset*/0, /*weightNz*/0, KernelTemplateType::PERBLOCK_BASIS);
 }
 
 const gert::Shape QuantBatchMatmulV4PerblockTiling::GetShape(const size_t index)

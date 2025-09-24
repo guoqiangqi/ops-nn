@@ -346,7 +346,7 @@ void QuantBatchMatmulV4MsdTiling::InitPlatformInfo(const QuantBatchMatmulV4Compi
 uint64_t QuantBatchMatmulV4MsdTiling::GetTilingKey() const
 {
     return RecursiveSum(inputParams_.transA, inputParams_.transB, inputParams_.antiQuantType,
-                        inputParams_.hasAntiQuantOffset, inputParams_.weightNz, MsdKernelTemplateType::BASIS);
+                        inputParams_.hasAntiQuantOffset, inputParams_.weightNz, KernelTemplateType::MSD_BASIS);
 }
 
 const gert::Shape QuantBatchMatmulV4MsdTiling::GetShape(const size_t index) const

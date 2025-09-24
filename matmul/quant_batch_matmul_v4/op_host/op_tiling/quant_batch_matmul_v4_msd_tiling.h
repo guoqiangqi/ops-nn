@@ -21,34 +21,11 @@
 
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v4_compile_info.h"
+#include "quant_batch_matmul_v4_tiling_info.h"
 #include "tiling_base/tiling_base.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
-
-// input IDX
-constexpr size_t X1_IDX = 0UL;
-constexpr size_t X2_IDX = 1UL;
-constexpr size_t BIAS_IDX = 2UL;
-constexpr size_t X1_SCALE_IDX = 3UL;
-constexpr size_t X2_SCALE_IDX = 4UL;
-constexpr size_t X2_OFFSET_IDX = 7UL;
-constexpr size_t Y_SCALE_IDX = 5UL;
-constexpr size_t Y_OFFSET_IDX = 8UL;
-// output IDX
-constexpr size_t Y_OUTPUT_IDX = 0UL;
-// attr IDX
-constexpr size_t TRANSPOSE_X1_IDX = 2UL;
-constexpr size_t TRANSPOSE_X2_IDX = 3UL;
-constexpr size_t GROUP_SIZE_IDX = 4UL;
-
-enum class QuantBatchMatmulV4QuantType : std::uint8_t {
-    NONE = 0,
-    PER_TENSOR = 1,
-    PER_CHANNEL = 2,
-    PER_GROUP = 3,
-    MX = 4
-};
 
 struct QuantBatchMatmulMsdInfo {
     bool transA;
@@ -69,10 +46,6 @@ struct QuantBatchMatmulMsdInfo {
     ge::DataType yOffsetDtype;
     QuantBatchMatmulV4QuantType antiQuantType;
     const char *opName;
-};
-
-enum class MsdKernelTemplateType : std::uint8_t {
-    BASIS = 1
 };
 
 BEGIN_TILING_DATA_DEF(QuantBatchMatmulV4MsdTilingData)

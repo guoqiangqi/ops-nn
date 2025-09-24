@@ -35,6 +35,7 @@ public:
     ~QuantMatmulChecker() = default;
     void Init();
     aclnnStatus CheckParams() const;
+    bool IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) const;
 
 private:
     void GetX1X2DimValue();
@@ -73,11 +74,13 @@ private:
     std::string GetX2ScaleName() const;
     std::string GetX2OffsetName() const;
 
-private:
+public:
     const TupleInput inputTensors_;
     const TupleQuant quantTensors_;
     const TupleAttr boolsTrans_;
     const aclTensor *out_ = nullptr;
+
+private:
     const aclTensor *x1_ = nullptr;
     const aclTensor *x2_ = nullptr;
     const aclTensor *x1Scale_ = nullptr;
@@ -90,7 +93,7 @@ private:
     bool transposeX1_ = false;
     bool transposeX2_ = false;
     bool isA4W4_ = false;
-    int64_t groupSize_ = 0;
+    uint64_t groupSize_ = 0;
     int64_t interfaceType_ = 5;
     DataType outType_;
     DataType x2ScaleType_;

@@ -1119,3 +1119,87 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A8W4_MSD_15)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_1)
+{
+    // A4W4 pergroup方案, m轴=1
+    TensorDesc x1_desc = TensorDesc({1, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({20480, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({1,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({20,20480}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({20,20480}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({1, 20480}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L | (1L << 16) | (1L << 32); // groupSizeK | (groupSizeN << 16) | (groupSizeM << 32)
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(
+            x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false,
+            true, groupSize),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_2)
+{
+    // A4W4 pergroup方案, m轴=7
+    TensorDesc x1_desc = TensorDesc({7, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({20480, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({7,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({20,20480}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({20,20480}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({7, 20480}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L | (1L << 16) | (1L << 32); // groupSizeK | (groupSizeN << 16) | (groupSizeM << 32)
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(
+            x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false,
+            true, groupSize),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_3)
+{
+    // A4W4 pergroup方案, m轴=8
+    TensorDesc x1_desc = TensorDesc({8, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({20480, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({8,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({20,20480}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({20,20480}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({8, 20480}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L | (1L << 16) | (1L << 32); // groupSizeK | (groupSizeN << 16) | (groupSizeM << 32)
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(
+            x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false,
+            true, groupSize),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_test_case_A4W4_PERGROUP_4)
+{
+    // A4W4 pergroup方案, m轴=9
+    TensorDesc x1_desc = TensorDesc({9, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({20480, 5120}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x1scale_desc = TensorDesc({9,1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2scale_desc = TensorDesc({20,20480}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc x2offset_desc = TensorDesc({20,20480}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({9, 20480}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t groupSize = 256L | (1L << 16) | (1L << 32); // groupSizeK | (groupSizeN << 16) | (groupSizeM << 32)
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(
+            x1_desc, x2_desc, x1scale_desc, x2scale_desc, nullptr, nullptr, x2offset_desc, nullptr, nullptr, false,
+            true, groupSize),
+        OUTPUT(out_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
