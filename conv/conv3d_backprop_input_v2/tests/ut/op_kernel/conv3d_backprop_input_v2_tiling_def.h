@@ -143,36 +143,6 @@ __inline__ __attribute__((always_inline)) __aicore__ void InitTilingData(
     if (all_bytes & 0x00000001) {
         (*(uint8_t*)((uint8_t*)tilingdata + i)) = (*(const __gm__ uint8_t*)((const __gm__ uint8_t*)p_tilingdata + i));
     }
-#else
-    __ubuf__ uint8_t* tilingdata_in_ub = (__ubuf__ uint8_t*)get_imm(0);
-    uint32_t len_burst = (sizeof(T) + 31) / 32;
-    copy_gm_to_ubuf(((__ubuf__ uint8_t*)tilingdata_in_ub), p_tilingdata, 0, 1, len_burst, 0, 0);
-    set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-    constexpr uint32_t all_bytes = sizeof(T);
-    constexpr uint32_t judge_bytes = all_bytes > 15 ? all_bytes - 15 : 0;
-    uint32_t i = 0;
-    for (; i < judge_bytes; i += 16) {
-        (*(uint64_t*)((uint8_t*)tilingdata + i)) = (*(__ubuf__ uint64_t*)((__ubuf__ uint8_t*)tilingdata_in_ub + i));
-        (*(uint64_t*)((uint8_t*)tilingdata + i + 8)) =
-            (*(__ubuf__ uint64_t*)((__ubuf__ uint8_t*)tilingdata_in_ub + i + 8));
-    }
-    if (all_bytes & 0x00000008) {
-        (*(uint64_t*)((uint8_t*)tilingdata + i)) = (*(__ubuf__ uint64_t*)((__ubuf__ uint8_t*)tilingdata_in_ub + i));
-        i += 8;
-    }
-    if (all_bytes & 0x00000004) {
-        (*(uint32_t*)((uint8_t*)tilingdata + i)) = (*(__ubuf__ uint32_t*)((__ubuf__ uint8_t*)tilingdata_in_ub + i));
-        i += 4;
-    }
-    if (all_bytes & 0x00000002) {
-        (*(uint16_t*)((uint8_t*)tilingdata + i)) = (*(__ubuf__ uint16_t*)((__ubuf__ uint8_t*)tilingdata_in_ub + i));
-        i += 2;
-    }
-    if (all_bytes & 0x00000001) {
-        (*(uint8_t*)((uint8_t*)tilingdata + i)) = (*(__ubuf__ uint8_t*)((__ubuf__ uint8_t*)tilingdata_in_ub + i));
-    }
-    pipe_barrier(PIPE_ALL);
 #endif
 }
 #define GET_TILING_DATA(tiling_data, tiling_arg) \

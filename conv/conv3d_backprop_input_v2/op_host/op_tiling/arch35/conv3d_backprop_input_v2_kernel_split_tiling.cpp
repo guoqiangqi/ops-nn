@@ -304,7 +304,7 @@ void Conv3DDXV2KernelSplitTiling::UpdateWorkSpaceSize(L0TilingParams& l0Params)
 }
 
 void Conv3DDXV2KernelSplitTiling::SetTilingCondition(
-    const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
+    [[maybe_unused]] const CoreTilingParams& coreParams, const L1TilingParams& l1Params, [[maybe_unused]] const L0TilingParams& l0Params)
 {
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
     b1DbFlag_ = l1Params.bl1Pbuffer == DB_ON;

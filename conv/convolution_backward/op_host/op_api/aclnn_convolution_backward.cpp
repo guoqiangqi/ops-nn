@@ -1604,7 +1604,7 @@ static aclnnStatus GenConvMmDwInputByMode(BatchMatmulInput &batchMmInput,
 static aclnnStatus GenConvMmDwOutputByMode(aclTensor *&mmDwOutputNDFp32,
                                        ConvolutionBackwardResult &outputTensor,
                                        aclOpExecutor *executor,
-                                       Conv3DBp2MmMode conv2MmMode)
+                                       [[maybe_unused]] Conv3DBp2MmMode conv2MmMode)
 {
     auto gradInput = outputTensor.gradInput;
     auto gradWeight = outputTensor.gradWeight;
@@ -2042,7 +2042,6 @@ static aclnnStatus CalculateConv3DTransposeBackward(ConvolutionBackwardInputTens
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-  auto dim = inputTensor.input->GetViewShape().GetDimNum();
   DataType promoteType;
   bool useHf32 = false;
   if ((*params.outputMask)[1]) {
@@ -2567,8 +2566,17 @@ static aclnnStatus CalculateConvolutionTbcBackwardBy3D(ConvolutionBackwardInputT
     }
 
     auto gradInputResult = l0op::ViewCopy(resultTensor.gradInput, finalTensor.gradInput, executor);
+    OP_CHECK(gradInputResult != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The tbc output viewprocess failed, gradInput with ViewCopy return nullptr."),
+             return ACLNN_ERR_INNER_NULLPTR);
     auto gradWeightResult = l0op::ViewCopy(resultTensor.gradWeight, finalTensor.gradWeight, executor);
+    OP_CHECK(gradWeightResult != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The tbc output viewprocess failed, gradWeight with ViewCopy return nullptr."),
+             return ACLNN_ERR_INNER_NULLPTR);
     auto gradBiasResult = l0op::ViewCopy(resultTensor.gradBias, finalTensor.gradBias, executor);
+    OP_CHECK(gradBiasResult != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The tbc output viewprocess failed, gradBias with ViewCopy return nullptr."),
+             return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 }

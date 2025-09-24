@@ -17,7 +17,7 @@
 
 namespace optiling {
 
-bool GetTbeTiling(gert::TilingContext* context, Conv3dBackpropV2TBETilingData& tbeTilingForV2, const optiling::OpTypeV2 opType)
+bool GetTbeTiling(gert::TilingContext* context, [[maybe_unused]] Conv3dBackpropV2TBETilingData& tbeTilingForV2, [[maybe_unused]] const optiling::OpTypeV2 opType)
 {
     OP_LOGW(context, "GetTbeTiling stub function not implemented");
     return false;

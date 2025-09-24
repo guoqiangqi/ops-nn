@@ -43,7 +43,6 @@ __global__ __aicore__ void conv3d_backprop_filter_v2(
     if (workSpace == nullptr) {
         return;
     }
-    SetSysWorkspace(workSpace);
     GM_ADDR user1 = GetUserWorkspace(workSpace);
     if (user1 == nullptr) {
         return;

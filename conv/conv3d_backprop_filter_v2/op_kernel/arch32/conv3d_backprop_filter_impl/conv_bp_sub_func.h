@@ -215,7 +215,7 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
         self->ctx.mmad_);
     // MMAD计算量baseM*baseN小于一定阈值时需要添加PIPE_M同步,当前平台阈值为10*256
     if (self->ctx.mmad_.m * self->ctx.mmad_.n < 2560) {
-        pipe_barrier(PIPE_M);
+        AscendC::PipeBarrier<PIPE_M>();
     }
 }
 
