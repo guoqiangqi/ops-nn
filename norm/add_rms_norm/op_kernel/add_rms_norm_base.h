@@ -47,50 +47,6 @@ template <typename Tp>
 struct is_same<Tp, Tp> : public true_type {
 };
 
-__aicore__ inline void ReduceSumFP32(
-    const LocalTensor<float>& dst_local, const LocalTensor<float>& src_local, const LocalTensor<float>& work_local,
-    int32_t count)
-{
-    // count need smaller than 255 repeat
-    if (g_coreType == AIV) {
-        uint64_t mask = NUM_PER_REP_FP32;
-        int32_t repeatTimes = count / NUM_PER_REP_FP32;
-        int32_t tailCount = count % NUM_PER_REP_FP32;
-        int32_t bodyCount = repeatTimes * NUM_PER_REP_FP32;
-        BinaryRepeatParams repeatParams;
-        repeatParams.src0RepStride = ONE_REPEAT_BYTE_SIZE / ONE_BLK_SIZE;
-        repeatParams.src0BlkStride = 1;
-        repeatParams.src1RepStride = 0;
-        repeatParams.src1BlkStride = 1;
-        repeatParams.dstRepStride = 0;
-        repeatParams.dstBlkStride = 1;
-        Duplicate(work_local, ZERO, NUM_PER_REP_FP32);
-        PipeBarrier<PIPE_V>();
-        if (likely(repeatTimes > 0)) {
-            Add(work_local, src_local, work_local, mask, repeatTimes, repeatParams);
-            PipeBarrier<PIPE_V>();
-        }
-        if (unlikely(tailCount != 0)) {
-            Add(work_local, src_local[bodyCount], work_local, tailCount, 1, repeatParams);
-            PipeBarrier<PIPE_V>();
-        }
-        AscendCUtils::SetMask<float>(NUM_PER_REP_FP32);
-        vcadd((__ubuf__ float*)dst_local.GetPhyAddr(), (__ubuf__ float*)work_local.GetPhyAddr(), 1, 0, 1, 0, false);
-        PipeBarrier<PIPE_V>();
-    }
-}
-
-__aicore__ inline void ReduceSumCustom(
-    const LocalTensor<float>& dst_local, const LocalTensor<float>& src_local, const LocalTensor<float>& work_local,
-    int32_t count)
-{
-#if __CCE_AICORE__ == 220
-    ReduceSumFP32(dst_local, src_local, work_local, count);
-#else
-    ReduceSum(dst_local, src_local, dst_local, count);
-#endif
-}
-
 __aicore__ inline void ReduceSumFP32ToBlock(
     const LocalTensor<float>& dst_local, const LocalTensor<float>& src_local, const LocalTensor<float>& work_local,
     int32_t count)

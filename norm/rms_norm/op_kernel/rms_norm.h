@@ -44,7 +44,6 @@ public:
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
         InitRstdData();
 #endif
-
         // pipe alloc memory to queue, the unit is Bytes
         pipe.InitBuffer(inQueueX, BUFFER_NUM, ub_factor * sizeof(T));
         pipe.InitBuffer(inQueueGamma, BUFFER_NUM, ub_factor * sizeof(T_GAMMA));
