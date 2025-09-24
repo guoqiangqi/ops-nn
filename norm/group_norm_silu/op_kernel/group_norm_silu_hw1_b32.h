@@ -167,36 +167,36 @@ __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessYWithEqualC(const int64_t&
     int64_t loopC = tiling->shapeC / processSize;
     int64_t cTail = tiling->shapeC - loopC * processSize;
     for (int64_t gIdx = 0; gIdx < groups; gIdx++) {
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         for (int64_t cIdx = 0; cIdx < loopC; cIdx++) {
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             LocalTensor<T> xUb = outQueueY.AllocTensor<T>();
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             DataCopy(xUb, betaGm, processSize);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             outQueueY.EnQue(xUb);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             LocalTensor<T> xUb1 = outQueueY.DeQue<T>();
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             CalcSilu(xUb1, processSize);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             DataCopy(yGm[gmOffset + gIdx * tiling->shapeC + cIdx * processSize], xUb1, processSize);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             outQueueY.FreeTensor(xUb1);
         }
         if (cTail > 0) {
             LocalTensor<T> xUb = outQueueY.AllocTensor<T>();
             this->template CopyInData<T, false>(xUb, betaGm, cTail);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             outQueueY.EnQue(xUb);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             LocalTensor<T> xUb1 = outQueueY.DeQue<T>();
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             CalcSilu(xUb1, cTail);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             this->template CopyOutData<T, false>(
                 yGm[gmOffset + gIdx * tiling->shapeC + loopC * processSize], xUb1, cTail);
-            pipe_barrier(PIPE_ALL);
+            PipeBarrier<PIPE_ALL>();
             outQueueY.FreeTensor(xUb1);
         }
     }
@@ -225,27 +225,27 @@ __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessMeanWithEqualC(const int64
     int64_t loopC = groups * tiling->shapeC / processSize;
     int64_t cTail = groups * tiling->shapeC - loopC * processSize;
     for (int64_t cIdx = 0; cIdx < loopC; cIdx++) {
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         LocalTensor<T> xUb = inQueueX.AllocTensor<T>();
         DataCopy(xUb, xGm[gmOffset + cIdx * processSize], processSize);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         inQueueX.EnQue(xUb);
         LocalTensor<T> xUb1 = inQueueX.DeQue<T>();
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         DataCopy(meanGm[gmOffset + cIdx * processSize], xUb1, processSize);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         inQueueX.FreeTensor(xUb1);
     }
     if (cTail > 0) {
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         LocalTensor<T> xUb = inQueueX.AllocTensor<T>();
         this->template CopyInData<T, false>(xUb, xGm[gmOffset + loopC * processSize], cTail);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         inQueueX.EnQue(xUb);
         LocalTensor<T> xUb1 = inQueueX.DeQue<T>();
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         this->template CopyOutData<T, false>(meanGm[gmOffset + loopC * processSize], xUb1, cTail);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         inQueueX.FreeTensor(xUb1);
     }
 }
@@ -256,13 +256,13 @@ __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessRstdWithEqualC(const int64
     int64_t loopC = groups * tiling->shapeC / processSize;
     int64_t cTail = groups * tiling->shapeC - loopC * processSize;
     Duplicate<T>(tempX.Get<T>(), float(1.0) / sqrt(tiling->epsilon), processSize);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();
     for (int64_t cIdx = 0; cIdx < loopC; cIdx++) {
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         DataCopy(rstdGm[gmOffset + cIdx * processSize], tempX.Get<T>(), processSize);
     }
     if (cTail > 0) {
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
         this->template CopyOutData<T, false>(rstdGm[gmOffset + loopC * processSize], tempX.Get<T>(), cTail);
     }
 }
