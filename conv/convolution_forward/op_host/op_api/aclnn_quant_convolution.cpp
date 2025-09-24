@@ -65,8 +65,8 @@ using QUANT_CONV_V2_FUNCTION = const aclTensor* (*) (const aclTensor* input, con
 #define CHECK_PARAMS_GT(param, boundary)                                                                             \
     do {                                                                                                             \
         if ((param) <= (boundary)) {                                                                                 \
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected %s > %s, get %s", #param, op::ToString(boundary).GetString(), \
-                    op::ToString(param).GetString());                                                                \
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected %s larger than %s, but get %s", #param,                       \
+                    op::ToString(boundary).GetString(), op::ToString(param).GetString());                            \
             return ACLNN_ERR_PARAM_INVALID;                                                                          \
         }                                                                                                            \
     } while (0)
@@ -587,8 +587,8 @@ public:
             }
         } else {
             if (scaleDtype != DataType::DT_FLOAT) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected scaleDtype equals %d, get %d",
-                    DataType::DT_FLOAT, scaleDtype);
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected scaleDtype equals %s, get %s",
+                    op::ToString(DataType::DT_FLOAT).GetString(), op::ToString(scaleDtype).GetString());
                 return ACLNN_ERR_PARAM_INVALID;
             }
         }
@@ -804,41 +804,41 @@ private:
 
     static aclnnStatus CheckShapeValue(QuantConvEngine &engine)
     {
-        int64_t batch = engine.meta.input.N();
-        int64_t fMapCin = engine.meta.input.C();
-        int64_t dIn = engine.meta.input.D();
-        int64_t hIn = engine.meta.input.H();
-        int64_t wIn = engine.meta.input.W();
-        int64_t cOut = engine.meta.weight.N();
-        int64_t weightCin = engine.meta.weight.C();
-        int64_t kD = engine.meta.weight.D();
-        int64_t kH = engine.meta.weight.H();
-        int64_t kW = engine.meta.weight.W();
+        int64_t inputDimN = engine.meta.input.N();
+        int64_t iuputDimC = engine.meta.input.C();
+        int64_t inputDimD = engine.meta.input.D();
+        int64_t inputDimH = engine.meta.input.H();
+        int64_t inputDimW = engine.meta.input.W();
+        int64_t weightDimN = engine.meta.weight.N();
+        int64_t weightDimC = engine.meta.weight.C();
+        int64_t weightDimD = engine.meta.weight.D();
+        int64_t weightDimH = engine.meta.weight.H();
+        int64_t weightDimW = engine.meta.weight.W();
 
         // enbale empty tensor
-        CHECK_PARAMS_GT(batch, 0L);
-        CHECK_PARAMS_GT(dIn, 0L);
-        CHECK_PARAMS_GT(hIn, 0L);
-        CHECK_PARAMS_GT(wIn, 0L);
-        CHECK_PARAMS_GT(cOut, 0L);
+        CHECK_PARAMS_GT(inputDimN, 0L);
+        CHECK_PARAMS_GT(inputDimD, 0L);
+        CHECK_PARAMS_GT(inputDimH, 0L);
+        CHECK_PARAMS_GT(inputDimW, 0L);
+        CHECK_PARAMS_GT(weightDimN, 0L);
 
-        CHECK_PARAMS_GT(fMapCin, 0L);
-        CHECK_PARAMS_GT(weightCin, 0L);
-        CHECK_PARAMS_GT(kD, 0L);
-        CHECK_PARAMS_GT(kH, 0L);
-        CHECK_PARAMS_GT(kW, 0L);
+        CHECK_PARAMS_GT(iuputDimC, 0L);
+        CHECK_PARAMS_GT(weightDimC, 0L);
+        CHECK_PARAMS_GT(weightDimD, 0L);
+        CHECK_PARAMS_GT(weightDimH, 0L);
+        CHECK_PARAMS_GT(weightDimW, 0L);
 
         if (engine.params.bias) {
-            if (engine.meta.bias.shape[0] != cOut) {
+            if (engine.meta.bias.shape[0] != weightDimN) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected bias shape equal cout %ld, get %ld",
-                    cOut, engine.meta.bias.shape[0]);
+                    weightDimN, engine.meta.bias.shape[0]);
                 return ACLNN_ERR_PARAM_INVALID;
             }
         }
 
-        if (engine.meta.scale.shape[0] != cOut) {
+        if (engine.meta.scale.shape[0] != weightDimN) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected scale shape equal cout %ld, get %ld",
-                cOut, engine.meta.scale.shape[0]);
+                weightDimN, engine.meta.scale.shape[0]);
             return ACLNN_ERR_PARAM_INVALID;
         }
         return ACLNN_SUCCESS;
