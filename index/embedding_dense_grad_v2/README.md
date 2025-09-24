@@ -1,4 +1,4 @@
-# EmbeddingDenseGradV2简介
+# EmbeddingDenseGradV2
 
 ##  产品支持情况
 
@@ -14,16 +14,16 @@
 
 ## 功能说明
 
-算子功能：实现 aclnnEmbedding 的反向计算, 将相同索引`indices`对应grad的一行累加到out上。
+ - 算子功能：实现Embedding的反向计算，将相同索引indices对应grad的一行累加到out上。
 
-## 算子规格
+## 参数说明
 
-  <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-    <col style="width: 170px">
-    <col style="width: 170px">
-    <col style="width: 310px">
-    <col style="width: 212px">
-    <col style="width: 100px">
+  <table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
+    <col style="width: 50px">
+    <col style="width: 60px">
+    <col style="width: 250px">
+    <col style="width: 150px">
+    <col style="width: 60px">
     </colgroup>
     <thead>
       <tr>
@@ -37,58 +37,58 @@
       <tr>
         <td>grad</td>
         <td>输入</td>
-        <td>数据的原始梯度，Device侧的aclTensor。</td>
+        <td>表示数据的原始梯度。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
-        <td>indices</td>
+        <td>sort_indices</td>
         <td>输入</td>
-        <td>grad输入对应的索引值，Device侧的aclTensor</td>
+        <td>表示grad输入对应的索引值。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
       </tr>
       <tr>
-        <td>numWeights</td>
-        <td>属性</td>
-        <td>输出tensor的首轴大小。</td>
-        <td>uint64_t</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>paddingIdx</td>
-        <td>属性</td>
-        <td>将输出tensor中第paddingIdx行填充成0，如果paddingIdx为负数则不进行处理。</td>
-        <td>uint64_t</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>scaleGradByFreq</td>
-        <td>属性</td>
-        <td>根据单词出现的频率，是否对梯度进行缩放。若为true，对结果按词频进行缩放，若为false，不进行处理。</td>
-        <td>bool</td>
-        <td>-</td>
-      </tr>
-      <tr>
         <td>out</td>
         <td>输出</td>
-        <td>梯度求和的结果输出，Device侧的aclTensor</td>
+        <td>表示梯度求和的结果输出。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
+      <tr>
+        <td>num_weights</td>
+        <td>属性</td>
+        <td>表示输出tensor的首轴大小。</td>
+        <td>Int</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>padding_idx</td>
+        <td>可选属性</td>
+        <td><ul><li>将输出tensor中第paddingIdx行填充成0，如果paddingIdx为负数则不进行处理。</li><li>默认值为-1。</li></td>
+        <td>Int</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>scale_grad_by_freq</td>
+        <td>可选属性</td>
+        <td><ul><li>根据单词出现的频率，是否对梯度进行缩放。</li><li>默认值为false。</li></td>
+        <td>Bool</td>
+        <td>-</td>
+      </tr>
     </tbody></table>
 
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：grad不支持BFLOAT16、FLOAT16,indices不支持INT64。
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：grad不支持BFLOAT16、FLOAT16，indices不支持INT64。
 
 ## 约束说明
 
-- 昇腾910B AI处理器、昇腾910_93 AI处理器：
-  - 在参数shape超过以下限制时，输出无法保证高精度，若开启了确定性计算，也无法保证高性能
-    - grad合轴成二维shape后，第一个维度超过INT32_MAX(2147483647)
-    - numWeights超过INT32_MAX(2147483647)
-  - indices合轴后维度超过INT32_INF(2139095040)时，无法保证高性能
+- Atlas A3 训练系列产品/Atlas A3 推理系列产品、Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：
+  - 在参数shape超过以下限制时，输出无法保证高精度，若开启了确定性计算，也无法保证高性能。
+    - grad合轴成二维shape后，第一个维度超过INT32_MAX(2147483647)。
+    - num_weights超过INT32_MAX(2147483647)。
+  - sort_indices合轴后维度超过INT32_INF(2139095040)时，无法保证高性能。
 
-## 算子调用
+## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|

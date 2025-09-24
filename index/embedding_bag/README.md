@@ -19,39 +19,39 @@
     假设:
     ```
     weight的shape为(numWeight, embeddingDim)
-    indices的shape为(bagIndices)
-    offsets的shape为(bagOffsets)
+    indices的shape为(indices)
+    offsets的shape为(offsets)
     ```
     - 当mode为sum模式：
       ```
-      output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-      offset2bag的shape 为 (bagIndices,)
-      bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-      maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+      y的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
+      offset2bag的shape 为 (indices,)
+      bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
+      max_indices的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
       ```
     - 当mode为mean模式：
       ```
-      output的shape 为 includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-      offset2bag的shape 为 (bagIndices,)
-      bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-      maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
+      y的shape 为 include_last_offset? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
+      offset2bag的shape 为 (indices,)
+      bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
+      max_indices的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
       ```
     - 当mode为max模式：
       ```
-      output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-      offset2bag的shape 为 (bagIndices,)
-      bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
-      maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
+      y的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
+      offset2bag的shape 为 (indices,)
+      bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
+      max_indices的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
       ```
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
+<table style="undefined;table-layout: fixed; width: 1250px"><colgroup>
+  <col style="width: 50px">
+  <col style="width: 60px">
+  <col style="width: 180px">
   <col style="width: 100px">
+  <col style="width: 40px">
   </colgroup>
   <thead>
     <tr>
@@ -65,93 +65,93 @@
     <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>词嵌入矩阵，包含所有词的嵌入向量，Device侧的aclTensor。</td>
+      <td>词嵌入矩阵，包含所有词的嵌入向量。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>indices</td>
       <td>输入</td>
-      <td>包含索引的张量，指定要从weight中提取哪些词的嵌入向量，Device侧的aclTensor。</td>
-      <td>INT32</td>
+      <td>包含索引的张量，指定要从weight中提取哪些词的嵌入向量。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>offsets</td>
-      <td>输入</td>
-      <td>用于将indices分割成多个`bag`的偏移量张量，Device侧的aclTensor。</td>
-      <td>INT32</td>
+      <td>可选输入</td>
+      <td>用于将indices分割成多个bag的偏移量张量。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
-    <tr>
-      <td>scaleGradByFreq</td>
-      <td>属性</td>
-      <td>用于控制是否根据词频缩放梯度。</td>
-      <td>bool</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>mode</td>
-      <td>属性</td>
-      <td>用于控制聚合模式，Host侧的整型。</td>
-      <td>int64_t</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>sparse</td>
-      <td>属性</td>
-      <td>用于控制稀疏模式，Host侧的bool类型。</td>
-      <td>bool</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>perSampleWeights</td>
-      <td>输入</td>
-      <td>指定样本权重，Device侧的aclTensor。</td>
+     <tr>
+      <td>per_sample_weights</td>
+      <td>可选输入</td>
+      <td>指定样本权重。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
-    <tr>
-      <td>includeLastOffset</td>
-      <td>属性</td>
-      <td>控制是否包含最后的偏移，Host侧的bool类型。</td>
-      <td>bool</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>paddingIdx</td>
-      <td>属性</td>
-      <td>控制不参与计算的indices，Host侧的整型。</td>
-      <td>int64_t</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>output</td>
+     <tr>
+      <td>y</td>
       <td>输出</td>
-      <td>词嵌入矩阵聚合后的结果，Device侧的aclTensor。</td>
-      <td>INT32</td>
+      <td>词嵌入矩阵聚合后的结果。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>offset2bag</td>
       <td>输出</td>
-      <td>bag的起始偏移，Device侧的aclTensor。</td>
-      <td>INT32</td>
+      <td>bag的起始偏移。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>bagSize</td>
+      <td>bag_size</td>
       <td>输出</td>
-      <td>每个bag的大小，Device侧的aclTensor。</td>
-      <td>INT32</td>
+      <td>每个bag的大小。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>maxIndices</td>
+      <td>max_indices</td>
       <td>输出</td>
-      <td>当mode为max时，词嵌入向量最大值所在的行，Device侧的aclTensor。</td>
-      <td>INT32</td>
+      <td>当mode为max时，词嵌入向量最大值所在的行。</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
+    </tr>
+    <tr>
+      <td>mode</td>
+      <td>可选属性</td>
+      <td><ul><li>用于控制聚合模式。</li><li>默认值为"mean"。</li></td>
+      <td>String</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>scale_grad_by_freq</td>
+      <td>可选属性</td>
+      <td><ul><li>用于控制是否根据词频缩放梯度。</li><li>默认值为false。</li></td>
+      <td>Bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>sparse</td>
+      <td>可选属性</td>
+      <td><ul><li>用于控制稀疏模式。</li><li>默认值为false。</li></td>
+      <td>Bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>include_last_offset</td>
+      <td>可选属性</td>
+      <td><ul><li>控制是否包含最后的偏移。</li><li>默认值为false。</li></td>
+      <td>Bool</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>padding_idx</td>
+      <td>可选属性</td>
+      <td><ul><li>控制是否包含最后的偏移。</li><li>默认值为-1。</li></td>
+      <td>Int</td>
+      <td>-</td>
     </tr>
   </tbody></table>
 
