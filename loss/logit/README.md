@@ -11,6 +11,7 @@
 |  <term>Atlas 推理系列产品 </term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
+|  <term>Kirin X90 处理器系列产品</term>       |     √   |
 
 ## 功能说明
 
@@ -75,6 +76,8 @@
       <td>ND</td>
     </tr>
   </tbody></table>
+
+- Kirin X90 处理器系列产品：不支持BFLOAT16
 
 ## 约束说明
 
