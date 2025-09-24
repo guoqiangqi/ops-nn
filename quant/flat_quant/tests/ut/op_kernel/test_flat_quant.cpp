@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 #include "flat_quant_tiling_def.h"
 
 extern "C" __global__ __aicore__ void flat_quant(

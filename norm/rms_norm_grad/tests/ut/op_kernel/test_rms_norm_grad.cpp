@@ -16,7 +16,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "rms_norm_grad_tiling_def.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 
 #include <cstdint>
 

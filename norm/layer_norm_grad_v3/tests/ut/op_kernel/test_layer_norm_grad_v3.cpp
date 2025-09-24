@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 #include "gtest/gtest.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 #include "layer_norm_grad_v3_tiling_def.h"
 #include "tikicpulib.h"
 

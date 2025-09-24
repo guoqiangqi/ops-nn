@@ -6,7 +6,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "group_quant_tiling_def.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 
 #include <cstdint>
 

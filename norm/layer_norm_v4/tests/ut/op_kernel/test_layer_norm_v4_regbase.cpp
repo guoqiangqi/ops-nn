@@ -21,7 +21,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "layer_norm_v4_regbase_tiling.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 
 #include <cstdint>
 

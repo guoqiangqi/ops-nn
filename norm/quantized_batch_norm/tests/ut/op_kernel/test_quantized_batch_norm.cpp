@@ -21,7 +21,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "quantized_batch_norm_tiling_def.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 
 #include <cstdint>
 
