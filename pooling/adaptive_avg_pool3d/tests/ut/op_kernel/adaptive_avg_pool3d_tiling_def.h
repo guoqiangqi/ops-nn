@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef __ADAPTIVE_AVG_POOL3D_TILING_H__
-#define __ADAPTIVE_AVG_POOL3D_TILING_H__
+#ifndef __ADAPTIVE_AVG_POOL3D_TILING_DEF_H__
+#define __ADAPTIVE_AVG_POOL3D_TILING_DEF_H__
 
 #include <cstdint>
 #include <cstring>
@@ -49,4 +49,4 @@ inline void InitAdaptiveAvgPool3dTilingData(uint8_t* tiling, AdaptiveAvgPool3dTi
     AdaptiveAvgPool3dTilingData tiling_data;     \
     InitAdaptiveAvgPool3dTilingData(tiling_arg, &tiling_data)
 
-#endif // __ADAPTIVE_AVG_POOL3D_TILING_H__
+#endif // __ADAPTIVE_AVG_POOL3D_TILING_DEF_H__

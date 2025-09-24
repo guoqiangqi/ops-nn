@@ -18,7 +18,7 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 
-#include "adaptive_avg_pool3d_tiling.h"
+#include "adaptive_avg_pool3d_tiling_def.h"
 
 using namespace std;
 

@@ -11,7 +11,6 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_fake_quant_affine_cachemask_tiling.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"

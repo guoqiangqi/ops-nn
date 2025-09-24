@@ -15,7 +15,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "max_pool3d_grad_with_argmax_tiling.h"
+#include "max_pool3d_grad_with_argmax_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>

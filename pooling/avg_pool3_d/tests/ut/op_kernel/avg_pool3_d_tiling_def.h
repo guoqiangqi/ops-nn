@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef __AVG_POOL3_D_TILING_H__
-#define __AVG_POOL3_D_TILING_H__
+#ifndef __AVG_POOL3_D_TILING_DEF_H__
+#define __AVG_POOL3_D_TILING_DEF_H__
 
 #include <cstdint>
 #include <cstring>
@@ -81,4 +81,4 @@ inline void InitAvgPool3DTilingData(uint8_t* tiling, AvgPool3DTilingData* const_
 AvgPool3DTilingData tiling_data; \
 InitAvgPool3DTilingData(tiling_arg, &tiling_data)
 
-#endif // __AVG_POOL3_D_TILING_H__
+#endif // __AVG_POOL3_D_TILING_DEF_H__

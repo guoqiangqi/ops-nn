@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef _ADA_MAX_POOL3d_GRAD_TILING_H_
-#define _ADA_MAX_POOL3d_GRAD_TILING_H_
+#ifndef _ADA_MAX_POOL3d_GRAD_TILING_DEF_H_
+#define _ADA_MAX_POOL3d_GRAD_TILING_DEF_H_
 
 #include <cstdint>
 #include <cstring>
@@ -71,4 +71,4 @@ inline void InitTilingData(uint8_t* tiling, AdaptiveMaxPool3DGradTilingData* con
 #define DTYPE_GRAD half
 #define DTYPE_ARGMAX int32_t
 #define DTYPE_Y half
-#endif // _ADA_MAX_POOL3d_GRAD_TILING_H_
+#endif // _ADA_MAX_POOL3d_GRAD_TILING_DEF_H_

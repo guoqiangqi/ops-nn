@@ -19,7 +19,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "avg_pool3_d_tiling.h"
+#include "avg_pool3_d_tiling_def.h"
 
 using namespace std;
 

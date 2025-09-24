@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef _GE_MAX_POOL3D_WITH_ARGMAX_V2_TILING_H_
-#define _GE_MAX_POOL3D_WITH_ARGMAX_V2_TILING_H_
+#ifndef _GE_MAX_POOL3D_WITH_ARGMAX_V2_TILING_DEF_H_
+#define _GE_MAX_POOL3D_WITH_ARGMAX_V2_TILING_DEF_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 

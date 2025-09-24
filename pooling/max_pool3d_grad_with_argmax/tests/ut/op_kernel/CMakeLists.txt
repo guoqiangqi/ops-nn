@@ -8,34 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
-message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
-foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
-        add_subdirectory(${SUB_DIR})
-    endif()
-endforeach()
-
-
-# 算子自己的tiling文件路径
-set(max_pool3d_grad_with_argmax_tiling_files
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_cutk_tiling.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_normal_tiling.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_scatter_tiling.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_tiling_base.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_tiling_basesplit.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_tiling_nosplit.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_tiling_splitd.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_tiling_splith.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_tiling_splitw.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/max_pool3d_grad_with_argmax_tiling.cpp
-    )
-
-# 使用AddOpTestCase
-# param1：算子名称，以kernel方式命名
-# param2：soc版本，多个以分号分隔，例如："ascend910_9599;AscendB1"
-# param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
-# param4：该算子依赖的所有tiling源码文件
-if (UT_TEST_ALL OR FAST_OP_UT)
-    # AddOpTestCase(max_pool3d_grad_with_argmax "ascend910B1" "-DDTYPE_X=float" "${max_pool3d_grad_with_argmax_tiling_files}")
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(max_pool3d_grad_with_argmax  "ascend910B1" "-DDTYPE_X=float -DDTYPE_GRAD=float -DDTYPE_ARGMAX=int32_t -DDTYPE_Y=float")
 endif()

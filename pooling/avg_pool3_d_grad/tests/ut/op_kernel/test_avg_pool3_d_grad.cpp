@@ -14,7 +14,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "avg_pool3_d_grad_tiling.h"
+#include "avg_pool3_d_grad_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>

@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef _FAST_OP_TEST_FAKE_QUANT_AFFINE_CACHEMASK_TILING_H_
-#define _FAST_OP_TEST_FAKE_QUANT_AFFINE_CACHEMASK_TILING_H_
+#ifndef _FAST_OP_TEST_FAKE_QUANT_AFFINE_CACHEMASK_TILING_DEF_H_
+#define _FAST_OP_TEST_FAKE_QUANT_AFFINE_CACHEMASK_TILING_DEF_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -54,4 +54,4 @@ struct FakeQuantAffineCachemaskTilingData {
     \     
   (tilingData)                                                                              \
         .tileLength = tilingDataPointer->tileLength;
-#endif // _FAST_OP_TEST_FAKE_QUANT_AFFINE_CACHEMASK_TILING_H_
+#endif // _FAST_OP_TEST_FAKE_QUANT_AFFINE_CACHEMASK_TILING_DEF_H_

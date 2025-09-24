@@ -11,7 +11,7 @@
 #include <array>
 #include <vector>
 #include <gtest/gtest.h>
-#include "apply_top_k_top_p_with_sorted_tiling.h"
+#include "apply_top_k_top_p_with_sorted_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"

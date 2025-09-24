@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef AVG_POOL3_D_GRAD_TILING_H
-#define AVG_POOL3_D_GRAD_TILING_H
+#ifndef AVG_POOL3_D_GRAD_TILING_DEF_H
+#define AVG_POOL3_D_GRAD_TILING_DEF_H
 
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -83,7 +83,7 @@ struct AvgPool3dGradTilingHWParam {
     uint64_t hwAlign = 0;
 };
 
-struct AvgPool3dGradTilingBlockParam{
+struct AvgPool3dGradTilingBlockParam {
     uint64_t singleCoreNc = 0;
     uint64_t singleCoreDo = 0;
     uint64_t singleCoreHo = 0;
@@ -117,7 +117,8 @@ struct AvgPool3dGradTilingParam {
 
 #pragma pack()
 
-inline void InitAvgPool3dGradTilingParam(uint8_t* tiling, AvgPool3dGradTilingParam* const_data) {
+inline void InitAvgPool3dGradTilingParam(uint8_t* tiling, AvgPool3dGradTilingParam* const_data)
+{
     memcpy(const_data, tiling, sizeof(AvgPool3dGradTilingParam));
 }
 
@@ -126,4 +127,3 @@ inline void InitAvgPool3dGradTilingParam(uint8_t* tiling, AvgPool3dGradTilingPar
     AvgPool3dGradTilingParam tiling_data;        \
     InitAvgPool3dGradTilingParam(tiling_arg, &tiling_data)
 #endif
-
