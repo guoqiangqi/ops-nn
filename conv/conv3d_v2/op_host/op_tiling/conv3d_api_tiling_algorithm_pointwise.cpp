@@ -89,16 +89,18 @@ int64_t Conv3dTilingAlgorithmPointWise::InitCalcL1Params()
         tilingIns_->shapeCalc.singleCi1 * this->l1TilingCalc.ci0HkWk * tilingIns_->shapeCalc.singleCo1 *
         static_cast<uint64_t>(tilingIns_->cubeInfo.n0) * this->weightDTypeSize;
     // cal min/kfullload fmap size in L1(mL0)
-
+    uint64_t multiK0 = tilingIns_->descInfo.fMapType.dtype == ConvDtype::FLOAT32
+        ? static_cast<uint64_t>(CONST_VALUE_2)
+        : static_cast<uint64_t>(1);
     this->l1TilingCalc.fmapMinLoadL1Size = tilingIns_->cubeInfo.k0 * this->l0TilingParams.mL0 *
-        this->fMapDTypeSize * this->doubleBufferValue.pbAL1;
+        this->fMapDTypeSize * this->doubleBufferValue.pbAL1 * multiK0;
 
     this->l1TilingCalc.fmapKL1FullLoadSize = static_cast<uint64_t>(tilingIns_->shapeInfo.singlekD) * tilingIns_->shapeCalc.singleCi1 *
         static_cast<uint64_t>(tilingIns_->cubeInfo.k0) * this->l0TilingParams.mL0 * static_cast<uint64_t>(this->doubleBufferValue.pbAL1) *
         this->fMapDTypeSize;
     // cal min/kfullload weiht size in L1
     this->l1TilingCalc.weightMinLoadL1Size = this->l1TilingCalc.ci0HkWk * this->l0TilingParams.nL0 *
-        this->doubleBufferValue.pbBL1 * this->weightDTypeSize;
+        this->doubleBufferValue.pbBL1 * this->weightDTypeSize * multiK0;
     this->l1TilingCalc.weightKL1FullLoadSize = static_cast<uint64_t>(tilingIns_->shapeInfo.singlekD) * tilingIns_->shapeCalc.singleCi1 *
         this->l1TilingCalc.ci0HkWk * this->l0TilingParams.nL0 * static_cast<uint64_t>(this->doubleBufferValue.pbBL1) * this->weightDTypeSize;
     // cal bias size in L1
@@ -220,7 +222,7 @@ uint64_t Conv3dTilingAlgorithmPointWise::CalcL1SizeForL0Tiling(uint64_t currmL0,
     usedL1Size += currnL0 * AlignB(tilingIns_->cubeInfo.k0, POINT_WISE_ALIGN_UNIT) *
                     weightDTypeSize * this->doubleBufferValue.pbBL1;
     if (tilingIns_->hasBias) {
-        uint64_t biasSize = currnL0 * biasDTypeSize;
+        uint64_t biasSize = currnL0 * biasDTypeSize * POINT_WISE_BIAS_CUBE_UNIT;
         usedL1Size += biasSize;
     }
     return usedL1Size;
