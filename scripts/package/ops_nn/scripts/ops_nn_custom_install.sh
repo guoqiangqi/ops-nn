@@ -47,7 +47,6 @@ create_ops_nn_opp_link() {
     link_to_file="$2"
     ops_path="$3"
     link_from_file="$4"
-    logandprint "[INFO]: create_ops_nn_opp_link ${opp_path} ${link_to_file} ${ops_path} ${link_from_file}"
     if [ ! -d "${opp_path}" ]; then
         mkdir -p "${opp_path}" || { echo "Failed to create directory $opp_path" >&2; return 1;}
     fi
@@ -57,19 +56,19 @@ create_ops_nn_opp_link() {
     fi
     if [ -f ${ops_path}/${link_from_file} ] || [ -d ${ops_path}/${link_from_file} ]; then
         createrelativelysoftlink "${ops_path}""/""${link_from_file}" "${opp_path}""/""${link_to_file}"
+        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for "${opp_path}""/""${link_to_file}"." 
     fi
-    # logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${opp_path}""/""${link_to_file}". That may \
-    # cause some issues."
 }
 
 create_ops_nn_opp_link_list() {
     opp_path="$1"
     ops_path="$2"
-    logandprint "[INFO]: create_ops_nn_opp_link_list ${opp_path} ${ops_path}"
     if [ ! -d "${opp_path}" ]; then
         mkdir -p "${opp_path}"
     fi
-
+    if [ ! -f "${ops_path}" && ! -d "${ops_path}" ]; then
+        return
+    fi
     for file in $(find "$ops_path" -maxdepth 1 | grep -v "$ops_path$"); do
         filename=$(basename "$file")
         if [ -f ${opp_path}/${filename} ] || [ -L ${opp_path}/${filename} ] || [ -d ${opp_path}/${filename} ]; then
@@ -86,9 +85,9 @@ create_ops_nn_opp_link_list() {
             fi
             rm -rf ${opp_path}/${filename}
         fi
+
         createrelativelysoftlink "$file" "$opp_path/$filename"
-    #     logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${opp_path}""/""${filename}"). That may \
-    # cause some issues."
+        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${opp_path}""/""${filename}"). "
     done
 }
 

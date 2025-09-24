@@ -1112,20 +1112,7 @@ while true
 do
     # skip 2 parameters avoid run pkg and directory as input parameter
     case "$1" in
-    --version)
-        if [ -e "${_VERSION_INFO_FILE}" ]; then
-            . "${_VERSION_INFO_FILE}"
-            echo ${Version}
-            exitlog
-            exit 0
-        else
-            echo "[ERROR]: ERR_NO:${FILE_NOT_EXIST};ERR_DES:The version file \
-(${_VERSION_INFO_FILE}) not exists or without execute permission."
-            exitlog
-            exit 1
-        fi
-        ;;
-    --run | --full | --devel)
+    --full)
         in_install_type=$(echo ${1} | awk -F"--" '{print $2}')
         is_install=y
         iter_i=$(( ${iter_i} + 1 ))
@@ -1147,22 +1134,6 @@ do
         # check path
         judgment_path "${in_install_path}"
         check_install_path "${in_install_path}" "--install-path"
-        shift
-        ;;
-    --chip=*)
-        tmp_chip_type=$(echo $1 | cut -d"=" -f2 )
-        if test -z "$tmp_chip_type"; then
-            echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Paramter --chip cannot be null."
-            exitlog
-            exit 1
-        fi
-        if [ "${is_uninstall}" = "y" ]; then
-            echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Paramter --chip is not supported to used by this way. please use with \
-'--full', '--devel', '--run', '--upgrade'."
-            exitlog
-            exit 1
-        fi
-        is_chip=y
         shift
         ;;
     --feature=*)
@@ -1193,23 +1164,8 @@ do
         iter_i=$(( ${iter_i} + 1 ))
         shift
         ;;
-    --check-path=*)
-        check_path=$1
-        iter_i=$(( ${iter_i} + 1 ))
-        shift
-        ;;
-    --pre-check)
-        is_precheck=y
-        shift
-        ;;
     --setenv)
         is_setenv=y
-        shift
-        ;;
-    --docker-root=*)
-        is_docker_install=y
-	docker_root=$(echo $1 | cut -d"=" -f2 )
-        check_docker_path ${docker_root}
         shift
         ;;
     -*)

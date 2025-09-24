@@ -37,3 +37,15 @@ if [ "${num}" -eq 0 ]; then
     fi
 fi
 
+architecture=$(uname -m)
+library_optiling_path="built-in/op_impl/ai_core/tbe/optiling/lib/linux"
+ld_library_path="${LD_LIBRARY_PATH}"
+num=$(echo ":${ld_library_path}:" | grep "${library_optiling_path}" | wc -l)
+if [ "${num}" -eq 0 ]; then
+    lib_optiling_path="${CANN_PATH}/../latest/opp/built-in/op_impl/ai_core/tbe/optiling/lib/linux/${architecture}"
+    if [ "-${ld_library_path}" = "-" ]; then
+        export LD_LIBRARY_PATH="${lib_optiling_path}"
+    else
+        export LD_LIBRARY_PATH="${lib_optiling_path}:${ld_library_path}"
+    fi
+fi
