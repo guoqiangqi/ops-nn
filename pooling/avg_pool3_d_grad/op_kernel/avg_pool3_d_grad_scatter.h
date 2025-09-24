@@ -157,7 +157,7 @@ __aicore__ inline void AvgPool3DGradScatter<T>::CalcBlock(uint64_t doBlockIdx, u
                           doBlockIdx * this->outH * this->outW + hoBlockIdx * this->outW + woBlockIdx;
 
     this->CopyInGrad(gradOffset, this->ncShape, ubLength);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();
     this->Compute(this->ncShape);
     if (!std::is_same<T, float>::value) {
         this->ubW = 16;

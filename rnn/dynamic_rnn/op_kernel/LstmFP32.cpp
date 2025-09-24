@@ -105,7 +105,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::CopyWithSigmoidAddBias(
     this->CopyGate(ubLocalIn, mixGm, mIdx, nIdx, gateOffset);
     ubLocalIn = this->qidVecIn.template DeQue<float>();
     Adds(ubLocalIn, ubLocalIn, (float)this->tiling->forgetBias, this->calcSizeAlign);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     Sigmoid(dstUb, ubLocalIn, this->calcSizeAlign);
     this->qidVecIn.FreeTensor(ubLocalIn);
 }
@@ -173,9 +173,9 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::CopyInHC(
         padParams);
     this->qidVecIn.EnQue(ubLocalIn);
     ubLocalIn = this->qidVecIn.template DeQue<T>();
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     Adds(dstUb, ubLocalIn, (float)0.0, this->calcSizeAlign);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     this->qidVecIn.FreeTensor(ubLocalIn);
 }
 
@@ -209,9 +209,9 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::CopyInSeq(
         padParams);
     this->qidVecIn.EnQue(ubLocalIn);
     ubLocalIn = this->qidVecIn.template DeQue<T>();
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     Adds(dstUb, ubLocalIn, (float)0.0, this->calcSizeAlign);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     this->qidVecIn.FreeTensor(ubLocalIn);
 }
 
@@ -220,7 +220,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::CopyOutput(
     GlobalTensor<T> &gm, LocalTensor<T> &ub, int64_t tIdx, int64_t mIdx, int64_t nIdx)
 {
     LocalTensor<T> outLocal = this->qidVecOut.template AllocTensor<T>();
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     Muls(outLocal, ub, (float)1.0, this->calcSizeAlign);
     this->qidVecOut.EnQue(outLocal);
     outLocal = this->qidVecOut.template DeQue<T>();
@@ -277,7 +277,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorOnce(
     this->calcSize = this->calcM * this->calcN;
     this->calcSizeAlign = this->calcM * this->Ceil(this->calcN, this->calBlockSize) * this->calBlockSize;
 
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // f 1 2 3 4 -> [1] 2 3 4
     auto fSigmoid = this->ubLocal1;
@@ -285,36 +285,36 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorOnce(
     CopyGate(ubLocalIn, mixGm, mIdx, nIdx, this->fOffset);
     ubLocalIn = this->qidVecIn.template DeQue<float>();
     Adds(ubLocalIn, ubLocalIn, (float)this->tiling->forgetBias, this->calcSizeAlign);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     Sigmoid(fSigmoid, ubLocalIn, this->calcSizeAlign);
     this->qidVecIn.FreeTensor(ubLocalIn);
     if (this->tiling->isTraining == 1) {
         CopyOutput(this->outputGm.outFGm, fSigmoid, tIdx, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // [1] 2 3 4 -> 1 [2] 3 4
     auto cTmp1 = this->ubLocal2;
     CopyWithMul(cTmp1, fSigmoid, this->inputGm.initCGm, mIdx, nIdx);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     // i 1 [2] 3 4 -> [1] [2] 3 4
     auto iSigmoid = this->ubLocal1;
     CopyWithSigmoid(iSigmoid, mixGm, mIdx, nIdx, this->iOffset);
     if (this->tiling->isTraining == 1) {
         CopyOutput(this->outputGm.outIGm, iSigmoid, tIdx, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     // j [1] [2] 3 4 -> [1] [2] [3] 4
     auto jTanh = this->ubLocal3;
     CopyWithTanh(jTanh, mixGm, mIdx, nIdx, this->jOffset);
     if (this->tiling->isTraining == 1) {
         CopyOutput(this->outputGm.outJGm, jTanh, tIdx, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     // i * j [1] [2] [3] 4 -> 1 [2] 3 [4]
     auto cTmp2 = this->ubLocal4;
     Mul(cTmp2, jTanh, iSigmoid, this->calcSizeAlign);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // i * j + f * c 1 [2] 3 [4] -> [1] 2 3 4
     auto updateC = this->ubLocal1;
@@ -325,21 +325,21 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorOnce(
         auto seqLength = this->ubLocal4;
         CopyInHC(initC, this->inputGm.initCGm, 0, mIdx, nIdx);
         Sub(updateC, updateC, initC, this->calcSizeAlign);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         CopyInSeq(seqLength, this->inputGm.seqLengthGm, tIdx, mIdx, nIdx);
         Mul(updateC, updateC, seqLength, this->calcSizeAlign);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Add(updateC, updateC, initC, this->calcSizeAlign);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
 
     if (this->tiling->cellClip > 0) {
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Mins(updateC, updateC, static_cast<float>(this->tiling->cellClip), this->calcSizeAlign);
     }
 
     CopyOutput(this->outputGm.outCGm, updateC, tIdx, mIdx, nIdx);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // tanh(c) 1 [2] 3 4 -> 1 [2] 3 4
     auto cTanh = this->ubLocal2;
@@ -347,31 +347,31 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorOnce(
     if (this->tiling->isTraining == 1) {
         CopyOutput(this->outputGm.outTanhCGm, cTanh, tIdx, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     // o 1 [2] 3 4 -> [1] [2] 3 4
     auto oSigmoid = this->ubLocal1;
     CopyWithSigmoid(oSigmoid, mixGm, mIdx, nIdx, this->oOffset);
     if (this->tiling->isTraining == 1) {
         CopyOutput(this->outputGm.outOGm, oSigmoid, tIdx, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // o * Tanh(c) [1] [2] 3 4 -> 1 2 [3] 4
     auto updateH = this->ubLocal3;
     Mul(updateH, oSigmoid, cTanh, this->calcSizeAlign);
 
     if (this->tiling->isSeqLength == 1) {
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         auto updateY = this->ubLocal1;
         auto initH = this->ubLocal2;
         auto seqLength = this->ubLocal4;
         Mul(updateY, updateH, seqLength, this->calcSizeAlign);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         CopyInHC(initH, this->inputGm.initHGm, 0, mIdx, nIdx);
         Sub(updateH, updateH, initH, this->calcSizeAlign);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Mul(updateH, updateH, seqLength, this->calcSizeAlign);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Add(updateH, updateH, initH, this->calcSizeAlign);
         CopyOutput(this->outputGm.outYGm, updateY, tIdx, mIdx, nIdx);
     } else {
@@ -408,7 +408,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorInitHC(int64_t mIdx,
     this->calcSize = this->calcM * this->calcN;
     this->calcSizeAlign = this->calcM * this->Ceil(this->calcN, this->calBlockSize) * this->calBlockSize;
 
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // f 1 2 3 4 -> [1] 2 3 4
     auto fSigmoid = this->ubLocal1;
@@ -417,7 +417,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorInitHC(int64_t mIdx,
         this->CopyOutput(this->outputGm.outFGm, fSigmoid, 0, mIdx, nIdx);
     }
 
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // i 1 [2] 3 4 -> [1] [2] 3 4
     auto iSigmoid = this->ubLocal1;
@@ -426,7 +426,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorInitHC(int64_t mIdx,
     if (this->tiling->isTraining == 1) {
         this->CopyOutput(this->outputGm.outIGm, iSigmoid, 0, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // j [1] [2] 3 4 -> [1] [2] [3] 4
     auto jTanh = this->ubLocal3;
@@ -434,12 +434,12 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorInitHC(int64_t mIdx,
     if (this->tiling->isTraining == 1) {
         this->CopyOutput(this->outputGm.outJGm, jTanh, 0, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // i * j [1] [2] [3] 4 -> 1 [2] 3 [4]
     auto cTmp2 = this->ubLocal4;
     Mul(cTmp2, jTanh, iSigmoid, this->calcSizeAlign);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // i * j + f * c 1 [2] 3 [4] -> [1] 2 3 4
     auto updateC = cTmp2;
@@ -448,16 +448,16 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorInitHC(int64_t mIdx,
         auto seqLength = this->ubLocal3;
         this->CopyInSeq(seqLength, this->inputGm.seqLengthGm, 0, mIdx, nIdx);
         Mul(updateC, updateC, seqLength, this->calcSizeAlign);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
 
     if (this->tiling->cellClip > 0) {
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Mins(updateC, updateC, static_cast<float>(this->tiling->cellClip), this->calcSizeAlign);
     }
 
     this->CopyOutput(this->outputGm.outCGm, updateC, 0, mIdx, nIdx);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // tanh(c) 1 [2] 3 4 -> 1 [2] 3 4
     auto cTanh = this->ubLocal2;
@@ -465,14 +465,14 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorInitHC(int64_t mIdx,
     if (this->tiling->isTraining == 1) {
         this->CopyOutput(this->outputGm.outTanhCGm, cTanh, 0, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     // o 1 [2] 3 4 -> [1] [2] 3 4
     auto oSigmoid = this->ubLocal1;
     this->CopyWithSigmoid(oSigmoid, mixGm, mIdx, nIdx, this->oOffset);
     if (this->tiling->isTraining == 1) {
         this->CopyOutput(this->outputGm.outOGm, oSigmoid, 0, mIdx, nIdx);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
 
     // o * Tanh(c) [1] [2] 3 4 -> 1 2 [3] 4
     auto updateH = this->ubLocal4;
@@ -480,7 +480,7 @@ __aicore__ inline void LstmMmSplitNDNDFP32<T>::ProcessVectorInitHC(int64_t mIdx,
 
     if (this->tiling->isSeqLength == 1) {
         auto seqLength = this->ubLocal3;
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Mul(updateH, updateH, seqLength, this->calcSizeAlign);
     }
 

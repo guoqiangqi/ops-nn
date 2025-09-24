@@ -191,7 +191,7 @@ private:
             }
         }
         if (deterministicFlag == 1) {
-            pipe_barrier(PIPE_MTE3);
+            PipeBarrier<PIPE_MTE3>();
         }
     }
 

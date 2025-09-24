@@ -127,7 +127,7 @@ __aicore__ inline void KernelAvgPool3DGradT<T>::ProcessPerLine(int64_t index, in
     }
 
     if (this->isDetermine) {
-        pipe_barrier(PIPE_MTE3);
+        PipeBarrier<PIPE_MTE3>();
     }
 }
 

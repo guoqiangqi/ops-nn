@@ -136,7 +136,7 @@ public:
     {
         LocalTensor<float> kernelIdx = kernelIdxBuf.Get<float>();
         GenkernelIndex(kernelIdx);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         core_.coeffD = 1.f * params_.hiDim * params_.wiDim;
         core_.coeffH = 1.f * params_.wiDim;
         core_.hwDims = 1.f * params_.hiDim * params_.wiDim;
@@ -246,11 +246,11 @@ public:
             Compare(
                 maskUb, kernelIdx, indicesFloat[params_.singleCoreNc * woCntIndex], CMPMODE::EQ, mask,
                 params_.maxKdhwLen, repeatParams);
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();
             // 5.2 Select
             LocalTensor<TGrad> gradSelUb = tempGradBuf.Get<TGrad>();
             SelectGrad(gradSelUb, maskUb, gradTranUb, woCntIndex);
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();
             // 5.3 Calc y
             LocalTensor<TGrad> yTranspose = yTransposeBuf.Get<TGrad>();
             LocalTensor<float> yTransposeFP32 = yTransposeBuf.Get<float>();
@@ -269,19 +269,19 @@ public:
 
         // 1.Dup first Value
         Duplicate(dstLocal, firstValue, params_.singleCoreNc);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         // 2. Gen kw * vL
         for (uint64_t wIdx = 1; wIdx < kW; wIdx++) {
             Adds(dstLocal[wIdx * params_.singleCoreNc], dstLocal, 1.f * wIdx, params_.singleCoreNc);
         }
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         // 3. Gen kh * kw * vL
         for (uint64_t hIdx = 1; hIdx < kH; hIdx++) {
             Adds(dstLocal[hIdx * kW * params_.singleCoreNc], dstLocal, 1.f * (hIdx * kW), kW * params_.singleCoreNc);
         }
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         // 4. Gen kd * kh * kw * vL
         for (uint64_t dIdx = 1; dIdx < kD; dIdx++) {
@@ -329,41 +329,41 @@ public:
         // indicesW = indices % wi
         LocalTensor<float> tempLocal = tempBuf.Get<float>();
         Cast(indicesFloat, argmaxTranUb, AscendC::RoundMode::CAST_NONE, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         // 3.1 indicesD = indices / (hi * wi)
         Duplicate<float>(tempLocal, core_.coeffD, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Div(tempLocal, indicesFloat, tempLocal, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Cast(indicesD, tempLocal, AscendC::RoundMode::CAST_FLOOR, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         // 3.2 indicesH = indices % (hi * wi) / wi
         // indicesH = (indices - (hi * wi) * indicesD) / wi
         Muls(indicesH, indicesD, core_.hwDims, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Sub(indicesH, indicesFloat, indicesH, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Duplicate<float>(tempLocal, core_.coeffH, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Div(tempLocal, indicesH, tempLocal, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Cast(indicesH, tempLocal, AscendC::RoundMode::CAST_FLOOR, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         // 3.3 indicesW = indices % wi
         // indicesW = indices - indices / wi * wi
         Duplicate<float>(tempLocal, core_.coeffH, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Div(tempLocal, indicesFloat, tempLocal, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Cast(indicesW, tempLocal, AscendC::RoundMode::CAST_FLOOR, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Muls(indicesW, indicesW, 1.f * (params_.wiDim), params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Sub(indicesW, indicesFloat, indicesW, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
 
     __aicore__ inline void CalcIndicesInWindow(
@@ -372,7 +372,7 @@ public:
     {
         Adds(indicesD, indicesD, -1.f * block_.startD, params_.singleCoreNc * block_.dohowoAlign8);
         Adds(indicesH, indicesH, -1.f * block_.startH, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         for (uint64_t woCntIndex = 0; woCntIndex < block_.woShape; woCntIndex++) {
             uint64_t curWoBlockIdx = woBlockIdx + woCntIndex;
@@ -381,16 +381,16 @@ public:
                 indicesW[params_.singleCoreNc * woCntIndex], indicesW[params_.singleCoreNc * woCntIndex],
                 -1.f * block_.startW, params_.singleCoreNc);
         }
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         // indices_kernel = indices_d_kernel * khLen * kwLen + indices_h_kernel * kwLen + indices_w_kernel
         Muls(indicesFloat, indicesD, 1.f * params_.maxKh * params_.maxKw, params_.singleCoreNc * block_.dohowoAlign8);
         Muls(indicesH, indicesH, 1.f * params_.maxKw, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Add(indicesFloat, indicesFloat, indicesH, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Add(indicesFloat, indicesFloat, indicesW, params_.singleCoreNc * block_.dohowoAlign8);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
     }
 
     __aicore__ inline void CalcY(
@@ -405,7 +405,7 @@ public:
                     if constexpr (is_same<TGrad, bfloat16_t>::value) {
                         LocalTensor<half> yTransposeFp16 = yTranspose.template ReinterpretCast<half>();
                         LocalTensor<half> gradSelUbFp16 = gradSelUb.template ReinterpretCast<half>();
-                        pipe_barrier(PIPE_V);
+                        PipeBarrier<PIPE_V>();
                         Muls(
                             yTransposeFp16[(kD * block_.deltaH + kH) * kWAlignDtype * block_.ncShape],
                             gradSelUbFp16[(kD * params_.maxKh + kH) * params_.maxKw * block_.ncShape],
@@ -423,7 +423,7 @@ public:
             Cast(
                 gradSelFP32, gradSelUb[params_.singleCoreNc * params_.maxKdhwLen], RoundMode::CAST_NONE,
                 params_.maxKdhwLen * params_.singleCoreNc);
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();
             for (uint64_t kD = 0; kD < params_.maxKd; kD++) {
                 for (uint64_t kH = 0; kH < params_.maxKh; kH++) {
                     Muls(
@@ -479,7 +479,7 @@ public:
                     Copy(
                         dstLocalFp16[params_.singleCoreNc * repeat], src0LocalFp16[params_.singleCoreNc * woCntIndex],
                         mask, repeat, copyRepeatParams);
-                    pipe_barrier(PIPE_V);
+                    PipeBarrier<PIPE_V>();
                     Select(
                         dstLocalFp16[params_.singleCoreNc * repeat], maskUb,
                         dstLocalFp16[params_.singleCoreNc * repeat], static_cast<half>(0),
@@ -487,7 +487,7 @@ public:
                 } else {
                     Copy(
                         dstLocalFp16, src0LocalFp16[params_.singleCoreNc * woCntIndex], mask, repeat, copyRepeatParams);
-                    pipe_barrier(PIPE_V);
+                    PipeBarrier<PIPE_V>();
                     Select(
                         dstLocalFp16, maskUb, dstLocalFp16, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE,
                         repeat * params_.singleCoreNc);
@@ -497,13 +497,13 @@ public:
                     Copy(
                         dstLocal[params_.singleCoreNc * repeat], src0Local[params_.singleCoreNc * woCntIndex], mask,
                         repeat, copyRepeatParams);
-                    pipe_barrier(PIPE_V);
+                    PipeBarrier<PIPE_V>();
                     Select(
                         dstLocal[params_.singleCoreNc * repeat], maskUb, dstLocal[params_.singleCoreNc * repeat],
                         static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, repeat * params_.singleCoreNc);
                 } else {
                     Copy(dstLocal, src0Local[params_.singleCoreNc * woCntIndex], mask, repeat, copyRepeatParams);
-                    pipe_barrier(PIPE_V);
+                    PipeBarrier<PIPE_V>();
                     Select(
                         dstLocal, maskUb, dstLocal, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE,
                         repeat * params_.singleCoreNc);

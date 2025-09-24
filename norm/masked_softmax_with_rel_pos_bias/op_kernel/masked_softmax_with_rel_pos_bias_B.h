@@ -228,7 +228,7 @@ class MaskedSoftmaxWithRelPosBiasB {
     uint32_t xOffset = 0;
     if constexpr (existMuls) {
       Muls(yLocal, xLocal, static_cast<T>(tilingData->scaleValue), mulsNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       for (uint32_t stackIdx = 0; stackIdx < stackNum; stackIdx++) {
         Add(yLocal[xOffset], yLocal[xOffset], attenMaskLocal, wns1s2Aligned);
         xOffset += wns1s2Aligned;
@@ -239,14 +239,14 @@ class MaskedSoftmaxWithRelPosBiasB {
         xOffset += wns1s2Aligned;
       }
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     xOffset = 0;
     LocalTensor<T> biasLocal = attenMaskLocal[wns1s2Aligned];
     for (uint32_t stackIdx = 0; stackIdx < stackNum; stackIdx++) {
       Add(yLocal[xOffset], yLocal[xOffset], biasLocal, wns1s2Aligned);
       xOffset += wns1s2Aligned;
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     AscendC::SoftMax<T, false, false>(yLocal, yLocal, softmaxTilingData, softmaxShapeInfo);
     vecOutQueue.EnQue<T>(yLocal);
     vecInQueue.FreeTensor(xLocal);
@@ -259,7 +259,7 @@ class MaskedSoftmaxWithRelPosBiasB {
     uint32_t xOffset = 0;
     if constexpr (existMuls) {
       Muls(yLocal, xLocal, static_cast<T>(tilingData->scaleValue), mulsNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       for (uint32_t stackIdx = 0; stackIdx < stackNum; stackIdx++) {
         Add(yLocal[xOffset], yLocal[xOffset], biasLocal, wns1s2Aligned);
         xOffset += wns1s2Aligned;
@@ -270,7 +270,7 @@ class MaskedSoftmaxWithRelPosBiasB {
         xOffset += wns1s2Aligned;
       }
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     AscendC::SoftMax<T, false, false>(yLocal, yLocal, softmaxTilingData, softmaxShapeInfo);
     vecOutQueue.EnQue<T>(yLocal);
     vecInQueue.FreeTensor(xLocal);
@@ -463,11 +463,11 @@ class MaskedSoftmaxWithRelPosBiasBBf16AndHalf
     LocalTensor<T> xLocal = this->vecInQueue.template DeQue<T>();
     LocalTensor<T> yLocal = this->vecOutQueue.template AllocTensor<T>();
     Cast(xCastTensor, xLocal, RoundMode::CAST_NONE, mulsNum);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     uint32_t xOffset = 0;
     if constexpr (existMuls) {
       Muls(xCastTensor, xCastTensor, this->tilingData->scaleValue, mulsNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       for (uint32_t stackIdx = 0; stackIdx < stackNum; stackIdx++) {
         Add(xCastTensor[xOffset], xCastTensor[xOffset], attenMaskLocal, this->wns1s2Aligned);
         xOffset += this->wns1s2Aligned;
@@ -478,15 +478,15 @@ class MaskedSoftmaxWithRelPosBiasBBf16AndHalf
         xOffset += this->wns1s2Aligned;
       }
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     xOffset = 0;
     for (uint32_t stackIdx = 0; stackIdx < stackNum; stackIdx++) {
       Add(xCastTensor[xOffset], xCastTensor[xOffset], biasCastTensor, this->wns1s2Aligned);
       xOffset += this->wns1s2Aligned;
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     AscendC::SoftMax<float, false, false>(xCastTensor, xCastTensor, softmaxTilingData, softmaxShapeInfo);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     // CAST_RINT 应该存在精度损失
     if constexpr (AscendC::IsSameType<T, half>::value) {
       Cast(yLocal, xCastTensor, RoundMode::CAST_NONE, mulsNum);
@@ -503,11 +503,11 @@ class MaskedSoftmaxWithRelPosBiasBBf16AndHalf
     LocalTensor<T> xLocal = this->vecInQueue.template DeQue<T>();
     LocalTensor<T> yLocal = this->vecOutQueue.template AllocTensor<T>();
     Cast(xCastTensor, xLocal, RoundMode::CAST_NONE, mulsNum);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     uint32_t xOffset = 0;
     if constexpr (existMuls) {
       Muls(xCastTensor, xCastTensor, this->tilingData->scaleValue, mulsNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       for (uint32_t stackIdx = 0; stackIdx < stackNum; stackIdx++) {
         Add(xCastTensor[xOffset], xCastTensor[xOffset], biasLocal, this->wns1s2Aligned);
         xOffset += this->wns1s2Aligned;
@@ -518,9 +518,9 @@ class MaskedSoftmaxWithRelPosBiasBBf16AndHalf
         xOffset += this->wns1s2Aligned;
       }
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     AscendC::SoftMax<float, false, false>(xCastTensor, xCastTensor, softmaxTilingData, softmaxShapeInfo);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     if constexpr (AscendC::IsSameType<T, half>::value) {
       Cast(yLocal, xCastTensor, RoundMode::CAST_NONE, mulsNum);
     } else {

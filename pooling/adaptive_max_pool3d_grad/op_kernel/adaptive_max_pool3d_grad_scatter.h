@@ -48,9 +48,9 @@ public:
     __aicore__ inline void InitYGMGlobalMemory(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR usrWorkspace)
     {
         InitGlobalMemory(this->yGm, this->params_.initLen, static_cast<TY>(0));
-        event_t eventMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-        set_flag(PIPE_MTE3, PIPE_S, eventMTE3);
-        wait_flag(PIPE_MTE3, PIPE_S, eventMTE3);
+        event_t eventMTE3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+        SetFlag<HardEvent::MTE3_S>(eventMTE3ToS);
+        WaitFlag<HardEvent::MTE3_S>(eventMTE3ToS);
     }
 
     __aicore__ inline void CalcOutOffset()
@@ -58,9 +58,9 @@ public:
         LocalTensor<TArgmax> argmaxUb = this->argmaxQue.template DeQue<TArgmax>(); //  need free in the end
         LocalTensor<TGrad> gradUb = this->gradQue.template DeQue<TGrad>();         //  need free in the end
 
-        event_t eventMTE2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        set_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
-        wait_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
+        event_t eventMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventMTE2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventMTE2ToS);
 
         uint64_t basedhwLen = this->block_.doShape * this->block_.woShape * this->block_.hoShape;
         for (uint64_t ncIdx = 0; ncIdx < this->block_.ncShape; ncIdx++) {
@@ -87,7 +87,7 @@ public:
         this->CopyInGrad();
         this->CopyInArgmax();
         CalcOutOffset();
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void Process()

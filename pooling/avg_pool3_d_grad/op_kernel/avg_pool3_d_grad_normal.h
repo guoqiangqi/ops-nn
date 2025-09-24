@@ -254,7 +254,7 @@ __aicore__ inline void AvgPool3DGradNormal<T>::Compute(int64_t ubReadIndex, int6
     }
     // dStart dEnd hStart hEnd Wstart Wend , baseDi, baseHi, baseWi
     // ubWrite
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();
 
     for (int k = this->wStart - this->blockWStart; k < this->wEnd - this->blockWStart; k++) {
         auto ubWriteIndex = k;

@@ -160,27 +160,27 @@ class MaskedSoftmaxWithRelPosBiasBW {
         // cast
         Cast(xFloatLocal, xLocal, RoundMode::CAST_NONE, totalSizeAligned);
         Cast(biasMaskFloatLocal, biasMaskLocal, RoundMode::CAST_NONE, totalSizeAligned);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         if (existMuls) {
           Muls(xFloatLocal, xFloatLocal, scaleValue, totalSizeAligned);
-          pipe_barrier(PIPE_V);
+          PipeBarrier<PIPE_V>();
         }
         if constexpr (existAtten) {
           LocalTensor<float> attenMaskFloatLocal = floatLocal[totalSizeAligned];
           LocalTensor<T> attenMaskLocal = attenMaskQueue.DeQue<T>();
           Cast(attenMaskFloatLocal, attenMaskLocal, RoundMode::CAST_NONE, totalSizeAligned);
-          pipe_barrier(PIPE_V);
+          PipeBarrier<PIPE_V>();
           Add(xFloatLocal, xFloatLocal, attenMaskFloatLocal, totalSizeAligned);
-          pipe_barrier(PIPE_V);
+          PipeBarrier<PIPE_V>();
           attenMaskQueue.FreeTensor(attenMaskLocal);
         }
 
         Add(xFloatLocal, xFloatLocal, biasMaskFloatLocal, totalSizeAligned);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
 
         SoftMaxShapeInfo softmaxShapeInfo{ns1, s2AlignedSize, ns1, s2_};
         AscendC::SoftMax<float, false, false>(xFloatLocal, xFloatLocal, softMaxTiling, softmaxShapeInfo);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         if constexpr (AscendC::IsSameType<T, half>::value) {
           Cast(yLocal, xFloatLocal, RoundMode::CAST_NONE, totalSizeAligned);
         } else {

@@ -145,36 +145,36 @@ class MaskedSoftmaxWithRelPosBiasBWN {
           }
       }
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     LocalTensor<T> biasLocal = attenMaskLocal[totalSizeAligned];
     LocalTensor<T> yLocal = vecOutQueue.AllocTensor<T>();
     uint32_t calNum = stackSize1 * s1s2AlignedSize_;
     if constexpr (existMuls && existAtten) {
       Muls(xLocal, xLocal, static_cast<T>(tilingData->scaleValue), calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(yLocal, xLocal, attenMaskLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(xLocal, yLocal, biasLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<T, true, false>(yLocal, xLocal, softmaxTilingData, softmaxShapeInfo);
     } else if constexpr (existMuls) {
       Muls(yLocal, xLocal, static_cast<T>(tilingData->scaleValue), calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(xLocal, yLocal, biasLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<T, true, false>(yLocal, xLocal, softmaxTilingData, softmaxShapeInfo);
     } else if constexpr (existAtten) {
       Add(yLocal, xLocal, attenMaskLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(xLocal, yLocal, biasLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<T, true, false>(yLocal, xLocal, softmaxTilingData, softmaxShapeInfo);
     } else {
       Add(xLocal, xLocal, biasLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<T, true, false>(yLocal, xLocal, softmaxTilingData, softmaxShapeInfo);
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     vecOutQueue.EnQue<T>(yLocal);
     vecInQueue.FreeTensor(xLocal);
     maskQueue.FreeTensor(attenMaskLocal);
@@ -225,60 +225,60 @@ class MaskedSoftmaxWithRelPosBiasBWN {
       CastAttenMaskForBf16AndFp16(attenMaskLocal, attenMaskFloatLocal, tmpn);
     }
     Cast(biasMaskFloatLocal, biasLocal, RoundMode::CAST_NONE, calNum);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();
     // 这里保证了源地址和目的地址不是同一个，解决ub bank冲突
     if constexpr (existMuls && existAtten) {
       Muls(yFloatLocal, xFloatLocal, tilingData->scaleValue, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(xFloatLocal, yFloatLocal, attenMaskFloatLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(yFloatLocal, xFloatLocal, biasMaskFloatLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<float, true, false>(xFloatLocal, yFloatLocal, softmaxTilingData, softmaxShapeInfo);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       if constexpr (AscendC::IsSameType<T, half>::value) {
         Cast(yLocal, xFloatLocal, RoundMode::CAST_NONE, calNum);
       } else {
         Cast(yLocal, xFloatLocal, RoundMode::CAST_RINT, calNum);
       }
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
     } else if constexpr (existMuls) {
       Muls(yFloatLocal, xFloatLocal, tilingData->scaleValue, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(xFloatLocal, yFloatLocal, biasMaskFloatLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<float, true, false>(yFloatLocal, xFloatLocal, softmaxTilingData, softmaxShapeInfo);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       if constexpr (AscendC::IsSameType<T, half>::value) {
         Cast(yLocal, yFloatLocal, RoundMode::CAST_NONE, calNum);
       } else {
         Cast(yLocal, yFloatLocal, RoundMode::CAST_RINT, calNum);
       }
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
     } else if constexpr (existAtten) {
       Add(yFloatLocal, xFloatLocal, attenMaskFloatLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       Add(xFloatLocal, yFloatLocal, biasMaskFloatLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<float, true, false>(yFloatLocal, xFloatLocal, softmaxTilingData, softmaxShapeInfo);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       if constexpr (AscendC::IsSameType<T, half>::value) {
         Cast(yLocal, yFloatLocal, RoundMode::CAST_NONE, calNum);
       } else {
         Cast(yLocal, yFloatLocal, RoundMode::CAST_RINT, calNum);
       }
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
     } else {
       Add(yFloatLocal, xFloatLocal, biasMaskFloatLocal, calNum);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       AscendC::SoftMax<float, true, false>(xFloatLocal, yFloatLocal, softmaxTilingData, softmaxShapeInfo);
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
       if constexpr (AscendC::IsSameType<T, half>::value) {
         Cast(yLocal, xFloatLocal, RoundMode::CAST_NONE, calNum);
       } else {
         Cast(yLocal, xFloatLocal, RoundMode::CAST_RINT, calNum);
       }
-      pipe_barrier(PIPE_V);
+      PipeBarrier<PIPE_V>();
     }
     vecOutQueue.EnQue<T>(yLocal);
     vecInQueue.FreeTensor(xLocal);
