@@ -100,12 +100,10 @@ public:
 
         auto dequeLocal = inQueueSelf.DeQue<T>();
         if constexpr (IS_CAST_FLOAT) {
-            set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-            wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+            PIPE_MTE2_V();
             Cast(calcSelfLocal, dequeLocal, RoundMode::CAST_NONE, updatesAlign);
         } else {
-            set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-            wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+            PIPE_MTE2_S();
             DataCopy(calcSelfLocal, dequeLocal, updatesAlign);
         }
         inQueueSelf.FreeTensor(dequeLocal);
@@ -116,12 +114,10 @@ public:
         auto outputLocal = outQueueSelf.AllocTensor<T>();
         if constexpr (IS_CAST_FLOAT) {
             Cast(outputLocal, calcSelfLocal, RoundMode::CAST_RINT, updatesAlign);
-            set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-            wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+            PIPE_V_MTE3();
         } else {
             DataCopy(outputLocal, calcSelfLocal, updatesAlign);
-            set_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
-            wait_flag(PIPE_S, PIPE_MTE3, EVENT_ID0);
+            PIPE_S_MTE3();
         }
         outQueueSelf.EnQue(outputLocal);
 
@@ -171,8 +167,7 @@ public:
                 offset = 1;
             }
             DataCopyPad(posLocal, posGm[indicesOffset], indicesExtParams, uPadParams);
-            set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-            wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+            PIPE_MTE2_S();
             start = indicesLocal.GetValue(0);
             for (size_t j = 0; j < currentNum; ++j) {
                 last = start;
@@ -215,8 +210,7 @@ public:
                 indicesExtParams2 = {(uint16_t)1, static_cast<uint32_t>((currentNum + 1) * sizeof(int)), 0, 0, 0};
                 DataCopyPad(indicesLocal, indicesGm[indicesOffset - 1], indicesExtParams2, uPadParams);
                 DataCopyPad(posLocal, posGm[indicesOffset], indicesExtParams, uPadParams);
-                set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-                wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+                PIPE_MTE2_S();
                 for (size_t j = 0; j < currentNum; ++j) {
                     last = start;
                     start = indicesLocal.GetValue(j + 1);
@@ -253,6 +247,30 @@ public:
         }
         inQueueIndics.FreeTensor(indicesLocal);
         inQueuePos.FreeTensor(posLocal);
+    }
+
+    __aicore__ inline void PIPE_MTE2_V() {
+        int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+        WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+    }
+
+    __aicore__ inline void PIPE_MTE2_S() {
+        int32_t eventIDMTE2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+    }
+
+    __aicore__ inline void PIPE_V_MTE3() {
+        int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+        WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    }
+
+    __aicore__ inline void PIPE_S_MTE3() {
+        int32_t eventIDSToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
+        WaitFlag<HardEvent::S_MTE3>(eventIDSToMTE3);
     }
 
 private:

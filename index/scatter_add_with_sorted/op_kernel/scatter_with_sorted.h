@@ -78,12 +78,10 @@ public:
             if (i == updatesLoop - 1) {
                 updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(updatesLast * sizeof(T)), 0, 0, 0};
             }
-            set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
-            wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+            PIPE_MTE3_MTE2();
             DataCopyPad(
                 updatesLocal, updatesGm[updateIndex * updatesOneTime + updatesEach * i], updatesExtParams, tPadParams);
-            set_flag(PIPE_MTE2, PIPE_MTE3, EVENT_ID0);
-            wait_flag(PIPE_MTE2, PIPE_MTE3, EVENT_ID0);
+            PIPE_MTE2_MTE3();
             DataCopyPad(inputGm[inputIndex * inputOneTime + updatesEach * i], updatesLocal, updatesExtParams);
         }
         PipeBarrier<PIPE_ALL>();
@@ -112,8 +110,7 @@ public:
                 DataCopyPad(posLocal, posGm[indicesOffset - 1], indicesExtParams2, uPadParams);
                 offset = 1;
             }
-            set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-            wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+            PIPE_MTE2_S();
             start = indicesLocal.GetValue(0);
             for (size_t j = offset; j < currentNum + offset; ++j) {
                 last = start;
@@ -151,8 +148,7 @@ public:
                 indicesExtParams2 = {(uint16_t)1, static_cast<uint32_t>((currentNum + 1) * sizeof(int)), 0, 0, 0};
                 DataCopyPad(indicesLocal, indicesGm[indicesOffset - 1], indicesExtParams2, uPadParams);
                 DataCopyPad(posLocal, posGm[indicesOffset - 1], indicesExtParams2, uPadParams);
-                set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-                wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+                PIPE_MTE2_S();
                 for (size_t j = 0; j < currentNum; ++j) {
                     last = start;
                     start = indicesLocal.GetValue(j + 1);
@@ -172,6 +168,24 @@ public:
 
         inQueueIndics.FreeTensor(indicesLocal);
         inQueuePos.FreeTensor(posLocal);
+    }
+
+    __aicore__ inline void PIPE_MTE3_MTE2() {
+        int32_t eventIDMTE3ToMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+        SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+    }
+
+    __aicore__ inline void PIPE_MTE2_MTE3() {
+        int32_t eventIDMTE2ToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
+        SetFlag<HardEvent::MTE2_MTE3>(eventIDMTE2ToMTE3);
+        WaitFlag<HardEvent::MTE2_MTE3>(eventIDMTE2ToMTE3);
+    }
+
+    __aicore__ inline void PIPE_MTE2_S() {
+        int32_t eventIDMTE2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
     }
 
 private:

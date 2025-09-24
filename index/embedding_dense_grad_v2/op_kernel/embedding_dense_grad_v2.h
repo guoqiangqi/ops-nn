@@ -176,9 +176,9 @@ private:
         DataCopyPadParams padParams{true, 0, 0, 0};
         DataCopyPad(posIdxLocal, posIdxGm_[indicesOffset], indiceCopyParams, padParams);
         DataCopyPad(indiceLocal, indiceGm_[indicesOffset], indiceCopyParams, padParams);
-        event_t eventMTE2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        set_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
-        wait_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
+        int32_t eventIDMTE2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
         gradAddrOffset = posIdxLocal.GetValue(0) * embeddingDim_ + formerEmbeddingDim_ * dimJ;
         DataCopyPad(gradLocal, gradGm_[gradAddrOffset], gradCopyParams, padParams);
         gradQue_.EnQue<T>(gradLocal);

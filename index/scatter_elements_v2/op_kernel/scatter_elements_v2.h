@@ -184,20 +184,17 @@ public:
                 (uint16_t)1, static_cast<uint32_t>(currentIndices * indicesOneTime * sizeof(U)), 0, 0, 0};
             updatesExtParams = {
                 (uint16_t)1, static_cast<uint32_t>(currentIndices * updatesOneTime * sizeof(T)), 0, 0, 0};
-            set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
-            wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+            PIPE_MTE3_MTE2();
             CopyInIndex(indicesIndex);
             DataCopyPad(updatesLocal, updatesGm[updatesIndex], updatesExtParams, tPadParams);
             DataCopyPad(inputLocal, inputGm[inputIndex], inputExtParams, tPadParams);
             if constexpr (IS_CAST_FLOAT) {
-                set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-                wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+                PIPE_MTE2_V();
                 Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
                 Cast(updatesTemp, updatesLocal, RoundMode::CAST_NONE, indicesAlign);
             }
             if constexpr (IS_CAST_INT) {
-                set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-                wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+                PIPE_MTE2_V();
                 Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
             }
             PipeBarrier<PIPE_ALL>();
@@ -211,8 +208,7 @@ public:
             PipeBarrier<PIPE_ALL>();
             if constexpr (IS_CAST_FLOAT) {
                 Cast(inputLocal, inputTemp, RoundMode::CAST_RINT, inputAlign);
-                set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-                wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+                PIPE_V_MTE3();
             }
             DataCopyPad(inputGm[inputIndex], inputLocal, inputExtParams);
         }
@@ -231,8 +227,7 @@ public:
             uint64_t updatesIndex = index * updatesOneTime;
 
             for (uint64_t i = 0; i < inputLoop; ++i) {
-                set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
-                wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+                PIPE_MTE3_MTE2();
                 uint64_t currentInput = pieceEach;
                 if (i == inputLoop - 1) {
                     currentInput = pieceLast;
@@ -241,8 +236,7 @@ public:
                 DataCopyPad(inputLocal, inputGm[inputIndex + i * pieceEach], inputExtParams, tPadParams);
 
                 if constexpr (IS_CAST_FLOAT) {
-                    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-                    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+                    PIPE_MTE2_V();
                     Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
                 }
 
@@ -255,8 +249,7 @@ public:
                     updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * sizeof(T)), 0, 0, 0};
                     CopyInIndex(indicesIndex + j * indicesEach);
                     DataCopyPad(updatesLocal, updatesGm[updatesIndex + j * indicesEach], updatesExtParams, tPadParams);
-                    set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-                    wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+                    PIPE_MTE2_V();
                     if constexpr (IS_CAST_INT) {
                         Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
                         PipeBarrier<PIPE_V>();
@@ -267,8 +260,7 @@ public:
                     Adds(
                         indices32Local, indices32Local, static_cast<int>(-i * pieceEach - currentPiece * inputOnePiece),
                         static_cast<int>(indicesAlign));
-                    set_flag(PIPE_V, PIPE_S, EVENT_ID0);
-                    wait_flag(PIPE_V, PIPE_S, EVENT_ID0);
+                    PIPE_V_S();
                     for (uint64_t k = 0; k < currentIndices; ++k) {
                         auto kIndex = indices32Local.GetValue(k);
                         if (kIndex < 0 || kIndex >= currentInput) {
@@ -280,8 +272,7 @@ public:
                 PipeBarrier<PIPE_ALL>();
                 if constexpr (IS_CAST_FLOAT) {
                     Cast(inputLocal, inputTemp, RoundMode::CAST_RINT, inputAlign);
-                    set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-                    wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+                    PIPE_V_MTE3();
                 }
                 DataCopyPad(inputGm[inputIndex + i * pieceEach], inputLocal, inputExtParams);
             }
@@ -291,6 +282,30 @@ public:
             inQueueIndics.FreeTensor(indicesLocal);
         }
         inQueueUpdates.FreeTensor(updatesLocal);
+    }
+
+    __aicore__ inline void PIPE_MTE3_MTE2() {
+        int32_t eventIDMTE3ToMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+        SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+    }
+
+    __aicore__ inline void PIPE_MTE2_V() {
+        int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+        WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+    }
+
+    __aicore__ inline void PIPE_V_MTE3() {
+        int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+        WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    }
+
+    __aicore__ inline void PIPE_V_S() {
+        int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIDVToS);
+        WaitFlag<HardEvent::V_S>(eventIDVToS);
     }
 
 private:

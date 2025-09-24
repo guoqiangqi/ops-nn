@@ -163,8 +163,7 @@ private:
         DataCopyPadParams padParams{true, 0, 0, 0};
         DataCopyPad(indiceLocal, indiceGlobalGm_[idAddrOffset - ADDR_BACK_STEP], indiceCopyParams, padParams);
         event_t eventMTE2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        set_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
-        wait_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
+        PIPE_MTE2_S();
         standIdice_ = indiceLocal.GetValue(0);
         indiceQue_.FreeTensor<int>(indiceLocal);
     }
@@ -178,8 +177,7 @@ private:
         DataCopyPadParams padParams{true, 0, 0, 0};
         DataCopyPad(indiceLocal, indiceGm_[idAddrOffset], indiceCopyParams, padParams);
         event_t eventMTE2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        set_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
-        wait_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
+        PIPE_MTE2_S();
         if ((indiceLocal.GetValue(0) == standIdice_) == flag) {
             indiceQue_.FreeTensor<int>(indiceLocal);
             return false;
@@ -190,8 +188,7 @@ private:
         LocalTensor<int> posIdxLocal = posIdxQue_.AllocTensor<int>();
         DataCopyParams gradCopyParams{1, static_cast<uint16_t>(nowEmbeddingDim_ * sizeof(T)), 0, 0};
         DataCopyPad(posIdxLocal, posIdxGm_[idAddrOffset], indiceCopyParams, padParams);
-        set_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
-        wait_flag(PIPE_MTE2, PIPE_S, eventMTE2S);
+        PIPE_MTE2_S();
         uint64_t gradAddrOffset = posIdxLocal.GetValue(0) * embeddingDim_ + formerEmbeddingDim_ * dimJ;
         DataCopyPad(gradLocal, gradGm_[gradAddrOffset], gradCopyParams, padParams);
         gradQue_.EnQue<T>(gradLocal);
@@ -315,6 +312,11 @@ private:
         addCount_[id] = INIT_PARAM;
     }
 
+    __aicore__ inline void PIPE_MTE2_S() {
+        int32_t eventIDMTE2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+    }
 private:
     GlobalTensor<T> gradGm_;
     GlobalTensor<T> outputGm_;

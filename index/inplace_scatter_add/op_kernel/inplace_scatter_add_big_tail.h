@@ -184,12 +184,12 @@ public:
       auto updatesLocal = this->allUbLocal[dst];
       while(true) {
         if (end - start == 1) {
-          pipe_barrier(PIPE_V);
+          PipeBarrier<PIPE_V>();
           Add(updatesLocal[start * this->NAligned], updatesLocal[start * this->NAligned], updatesLocal[end * this->NAligned], this->NAligned);
           break;
         } else {
           uint32_t mid = start + (end - start) / DOUBLE + 1;
-          pipe_barrier(PIPE_V);
+          PipeBarrier<PIPE_V>();
           Add(updatesLocal[start * this->NAligned], updatesLocal[start * this->NAligned], updatesLocal[mid * this->NAligned], (end - mid + 1) * this->NAligned);
           end = mid - 1;
         }

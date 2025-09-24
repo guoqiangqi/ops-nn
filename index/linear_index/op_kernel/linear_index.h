@@ -105,8 +105,9 @@ public:
             }
             indicesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentNum * sizeof(T)), 0, 0, 0};
             outExtParams = {(uint16_t)1, static_cast<uint32_t>(currentNum * sizeof(int)), 0, 0, 0};
-            set_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
-            wait_flag(PIPE_MTE3, PIPE_MTE2, EVENT_ID0);
+            int32_t eventIDMTE3ToMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+            SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             if constexpr (IS_CAST_INT) {
                 DataCopyPadGm2UBImpl(
                     (__ubuf__ uint32_t*)indicesLocal.GetPhyAddr(),
@@ -115,8 +116,9 @@ public:
             } else {
                 DataCopyPad(indices32Local, indicesGm[indicesOffset], indicesExtParams, tPadParams);
             }
-            set_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
-            wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID0);
+            int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+            WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
             if constexpr (IS_CAST_INT) {
                 Cast<int, T>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
                 PipeBarrier<PIPE_V>();
@@ -164,8 +166,9 @@ public:
                 PipeBarrier<PIPE_V>();
                 Add(indices32Local, indicesTemp, indices32Local, indicesAlign);
             }
-            set_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
-            wait_flag(PIPE_V, PIPE_MTE3, EVENT_ID0);
+            int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+            WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
 
             DataCopyPad(outputGm[indicesOffset], indices32Local, outExtParams);
         }
