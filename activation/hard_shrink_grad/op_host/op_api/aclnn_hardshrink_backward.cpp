@@ -15,6 +15,7 @@
 
 #include "aclnn_hardshrink_backward.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "hardshrink_grad.h"
@@ -128,6 +129,25 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
+static std::tuple<const aclTensor *, const aclTensor *> BroadcastTo(const aclTensor *gradOutput, const aclTensor *self,
+                                                                    aclOpExecutor *executor) {
+    Shape broadcastShape;
+    if (!BroadcastInferShape(self->GetViewShape(), gradOutput->GetViewShape(), broadcastShape)) {
+        return std::tuple(nullptr, nullptr);
+    }
+    FVector<int64_t, op::MAX_DIM_NUM> broadcastDims = ToShapeVector(broadcastShape);
+    auto broadcastShapeArray = executor->AllocIntArray(broadcastDims.data(), broadcastDims.size());
+    CHECK_RET(broadcastShapeArray != nullptr, std::tuple(nullptr, nullptr));
+
+    self = l0op::BroadcastTo(self, broadcastShapeArray, executor);
+    CHECK_RET(self != nullptr, std::tuple(nullptr, nullptr));
+
+    gradOutput = l0op::BroadcastTo(gradOutput, broadcastShapeArray, executor);
+    CHECK_RET(gradOutput != nullptr, std::tuple(nullptr, nullptr));
+
+    return std::tie(gradOutput, self);
+}
+
 aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* self, const aclScalar* lambd, aclTensor* gradInput,
     uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -165,6 +185,17 @@ aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 如果是viewShape不同，则需要broadCast成shape相同的
+    if (gradOutput->GetViewShape() != self->GetViewShape()) {
+        auto broadCastResult = BroadcastTo(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
+
+        gradOutputContiguous = std::get<0>(broadCastResult);
+        CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        selfContiguous = std::get<1>(broadCastResult);
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 将输入tensor cast到promote数据类型
     auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, uniqueExecutor.get());
