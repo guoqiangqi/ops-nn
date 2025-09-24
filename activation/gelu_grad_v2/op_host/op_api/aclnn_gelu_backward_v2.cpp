@@ -29,12 +29,12 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 
 static bool CheckNotNull(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const std::string &approximate)
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const char* approximate)
 {
     OP_CHECK_NULL(gradOutput, return false);
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(gradInput, return false);
-    if (approximate.empty()) {
+    if (!approximate) {
         return false;
     }
     return true;
@@ -76,7 +76,7 @@ static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self,
 
 namespace
 {
-static bool CheckAttrValue(const std::string &approximate)
+static bool CheckAttrValue(const char* approximate)
 {
     std::string approximate_mode(approximate);
     if (approximate_mode != "tanh" && approximate_mode != "none") {
@@ -90,7 +90,7 @@ static bool CheckAttrValue(const std::string &approximate)
 }
 
 static aclnnStatus CheckParams(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const std::string &approximate)
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const char* approximate)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, gradInput, approximate), ACLNN_ERR_PARAM_NULLPTR);
@@ -132,7 +132,7 @@ static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape b
 }
 
 aclnnStatus aclnnGeluBackwardV2GetWorkspaceSize(
-    const aclTensor* gradOutput, const aclTensor* self, std::string &approximate, aclTensor* gradInput,
+    const aclTensor* gradOutput, const aclTensor* self, char* approximate, aclTensor* gradInput,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGeluBackwardV2, DFX_IN(gradOutput, self, approximate), DFX_OUT(gradInput));
@@ -182,8 +182,7 @@ aclnnStatus aclnnGeluBackwardV2GetWorkspaceSize(
     CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用l0算子GeluGradV2进行计算,输出dtype与gradInput一致
-    std::string approximate_mode(approximate);
-    auto GeluBackwardResult = l0op::GeluGradV2(gradOutputCasted, selfCasted, approximate_mode, uniqueExecutor.get());
+    auto GeluBackwardResult = l0op::GeluGradV2(gradOutputCasted, selfCasted, approximate, uniqueExecutor.get());
     CHECK_RET(GeluBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续

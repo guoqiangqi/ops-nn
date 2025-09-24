@@ -49,7 +49,7 @@ static bool IsAiCoreSupport(const aclTensor* gradOutput, const aclTensor* self)
 
 // AiCore逻辑
 static void GeluGradV2AiCore(
-    const aclTensor* gradOutput, const aclTensor* self, const std::string& approximate, aclTensor* gradInput,
+    const aclTensor* gradOutput, const aclTensor* self, const char* approximate, aclTensor* gradInput,
     aclOpExecutor* executor)
 {
     L0_DFX(GeluGradV2AiCore, gradOutput, self, approximate, gradInput);
@@ -62,7 +62,7 @@ static void GeluGradV2AiCore(
 }
 
 const aclTensor* GeluGradV2(
-    const aclTensor* gradOutput, const aclTensor* self, const std::string& approximate, aclOpExecutor* executor)
+    const aclTensor* gradOutput, const aclTensor* self, const char* approximate, aclOpExecutor* executor)
 {
     L0_DFX(GeluGradV2, gradOutput, self, approximate);
     // 判断走AiCore还是AiCPU，目前无AiCPU实现，默认走AiCore
