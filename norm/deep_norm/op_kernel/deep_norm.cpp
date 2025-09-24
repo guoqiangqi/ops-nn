@@ -46,45 +46,6 @@ public:
         return x > y ? x : y;
     }
 
-    __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32_t count)
-    {
-        int32_t elementNumPerRep = ONE_REPEAT_BYTE_SIZE / sizeof(float);
-        int32_t repeatTimes = count / elementNumPerRep;
-        int32_t tailCount = count % elementNumPerRep;
-        int32_t bodyCount = repeatTimes * elementNumPerRep;
-#ifdef __CCE_KT_TEST__
-        assert(count <= MAX_REPEAT_TIMES * elementNumPerRep);
-#endif
-        float value = 0.0;
-        if (g_coreType == AIV) {
-            if (likely(repeatTimes > 0)) {
-                AscendCUtils::SetMask<float>(elementNumPerRep);
-                vcadd(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), repeatTimes, 1, 1, 8, true);
-                SetFlag<HardEvent::V_S>(EVENT_ID0);
-                WaitFlag<HardEvent::V_S>(EVENT_ID0);
-#ifdef __CCE_KT_TEST__
-                uint64_t acc_val = get_acc_val();
-#else
-                uint64_t acc_val = GetAccVal();
-#endif
-                value = *reinterpret_cast<float*>(&acc_val);
-            }
-            if (unlikely(tailCount != 0)) {
-                AscendCUtils::SetMask<float>(tailCount);
-                vcadd(nullptr, (__ubuf__ float*)src_local[bodyCount].GetPhyAddr(), 1, 1, 1, 8, true);
-                SetFlag<HardEvent::V_S>(EVENT_ID0);
-                WaitFlag<HardEvent::V_S>(EVENT_ID0);
-#ifdef __CCE_KT_TEST__
-                uint64_t acc_val = get_acc_val();
-#else
-                uint64_t acc_val = GetAccVal();
-#endif
-                value += *reinterpret_cast<float*>(&acc_val);
-            }
-        }
-        return value;
-    }
-
     __aicore__ inline void ReduceSumShort(
         const LocalTensor<float>& dst_local, const LocalTensor<float>& src_local, const LocalTensor<float>& tmp_local,
         int32_t len, int32_t repeat)
@@ -120,16 +81,12 @@ public:
 
     __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int32_t count)
     {
-#if __CCE_AICORE__ == 220
-        return ReduceSumFP32(src_local, count);
-#else
         LocalTensor<float> dst_local = x_buf_fp32.Get<float>();
         ReduceSum(dst_local, src_local, dst_local, count);
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
-        float rstd_value = dst_local.GetValue(0);
+        float rstd_value = GetAccVal<float>();
         return rstd_value;
-#endif
     }
 
     __aicore__ inline void InitBase(

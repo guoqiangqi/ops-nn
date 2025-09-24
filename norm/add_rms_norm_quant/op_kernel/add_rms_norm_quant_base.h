@@ -94,12 +94,10 @@ __aicore__ inline void ReduceSumFP32(
     AscendCUtils::SetMask<float>(NUM_PER_REP_FP32);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
     if (g_coreType == AIV) {
-        vcadd((__ubuf__ float*)dst_local.GetPhyAddr(), (__ubuf__ float*)work_local.GetPhyAddr(), 1, 0, 1, 0, false);
+        WholeReduceSum<float, false>(dst_local, work_local, NUM_PER_REP_FP32, 1, 0, 1, 0);
     }
 #else
-    vcadd(
-        (__ubuf__ float*)dst_local.GetPhyAddr(), (__ubuf__ float*)work_local.GetPhyAddr(), 1, 1, 1,
-        DEFAULT_REPEAT_STRIDE);
+    WholeReduceSum<float, false>(dst_local, work_local, NUM_PER_REP_FP32, 1, 1, 1, DEFAULT_REPEAT_STRIDE);
 #endif
     PipeBarrier<PIPE_V>();
 }
