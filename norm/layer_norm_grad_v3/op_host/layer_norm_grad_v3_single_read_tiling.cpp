@@ -35,7 +35,7 @@ bool LayerNormGradV3SingleReadTiling::IsCapable()
         return false;
     }
     if (LNG_MIN_COL > commonParams.colSize || commonParams.colSize > LNG_MAX_COL) {
-        OP_LOGE(context_->GetNodeName(),
+        OP_LOGI(context_->GetNodeName(),
             "LayerNormGradV3SingleReadTiling: col value(=%ld) is not support now, "
             "please check.",
             commonParams.colSize);

@@ -39,7 +39,7 @@ bool LayerNormGradV3CommonTiling::IsCapable()
         return false;
     }
     if (commonParams.colSize > COMMON_LNG_MAX_COL) {
-        OP_LOGE(
+        OP_LOGI(
             context_,
             "LayerNormGradV3CommonTiling: col value(=%ld) is not support now, "
             "please check.",

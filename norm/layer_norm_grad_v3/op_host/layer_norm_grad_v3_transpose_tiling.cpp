@@ -55,7 +55,7 @@ bool LayerNormGradV3TransposeTiling::IsCapable()
         return false;
     }
     if ((commonParams.colSize > TRANSPOSE_COL_LIMIT) || (commonParams.colSize == commonParams.colAlign)) {
-        OP_LOGE(
+        OP_LOGI(
             context_->GetNodeName(),
             "LayerNormGradV3Transpose Template only support colSize <= 64 and not 32B align, colSize: %u",
             static_cast<uint32_t>(commonParams.colSize));
