@@ -12,7 +12,6 @@
  * \file chamfer_distance_grad.cpp
  * \brief
  */
-#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {

@@ -131,10 +131,10 @@ __aicore__ inline void CrossEntropyLossGradWeightNone<T>::ComputerEachBatch(uint
   }
   if (this->colLoopNumTail != 0) {
     this->CopyInLog(nLoopIdx, this->colLoop, this->colLoopNumTail);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
     ComputeLog(nLoopIdx, this->colLoop, this->colLoopNumTail);
     this->CopyOutLog(nLoopIdx, this->colLoop, this->colLoopNumTail);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
   }
 }
 
@@ -142,7 +142,7 @@ template <typename T>
 __aicore__ inline void CrossEntropyLossGradWeightNone<T>::Process() {
   this->ComputeIgnoreMask(this->nLoopNum);  // ignore_mask
   if (this->reduction == REDUCTION_NONE) {
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
     this->GradReductionNone(this->nLoopNum);
     for (uint64_t nLoopIdx = 0; nLoopIdx < this->nLoopNum; nLoopIdx++) {
       ComputerEachBatch(nLoopIdx, this->nLoopNum);
@@ -159,7 +159,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNone<T>::Process() {
   }
   else {
     this->GradReductionMeanSum();
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
     Muls(this->targetCast, this->ignoreSelect, this->meanSumOutGrad, this->nLoopNum);   // loss_out_grad = nll_loss_grad
     for (uint64_t nLoopIdx = 0; nLoopIdx < this->nLoopNum; nLoopIdx++) {
       ComputerEachBatch(nLoopIdx, this->nLoopNum);

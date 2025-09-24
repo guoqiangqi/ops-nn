@@ -176,7 +176,7 @@ __aicore__ inline float ApplyAdamWV2B16<T, U>::ScalarPow(float x, float y)
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     float result = outLocal.GetValue(0);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
     return result;
 }
 

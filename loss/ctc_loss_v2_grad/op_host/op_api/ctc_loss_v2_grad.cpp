@@ -92,8 +92,8 @@ static bool IsAscend91055iCoreSupport(const aclTensor* logProbs, const aclTensor
 
 // 根据size判断算子是否支持走aicore CTCLossV2Grad
 static bool IsV2AiCoreSupport(
-    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets, const aclTensor* inputLengthsTensor,
-    bool is910bSocVersion)
+    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets,
+    const aclTensor* inputLengthsTensor)
 {
     if (targets->IsEmpty()) {
         return false;
@@ -126,8 +126,7 @@ static bool IsV2AiCoreSupport(
 
 // 根据size判断算子是否支持走aicore CTCLossV3Grad
 static bool IsV3AiCoreSupport(
-    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets, const aclTensor* inputLengthsTensor,
-    bool is910bSocVersion)
+    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets, bool is910bSocVersion)
 {
     if (targets->IsEmpty()) {
         return false;
@@ -239,12 +238,12 @@ const aclTensor* CtcLossV2Grad(
     bool is910bSocVersion =
         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
-    if (IsV3AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor, is910bSocVersion)) {
+    if (IsV3AiCoreSupport(logProbs, logAlpha, targets, is910bSocVersion)) {
         return CtcLossV3GradAiCore(
             gradOut, logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank,
             zeroInfinity, result, executor);
     } else if (
-        IsV2AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor, is910bSocVersion) ||
+        IsV2AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor) ||
         IsAscend91055iCoreSupport(logProbs, targets)) {
         return CtcLossV2GradAiCore(
             gradOut, logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank,

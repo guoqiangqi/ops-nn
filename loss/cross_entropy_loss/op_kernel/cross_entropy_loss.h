@@ -134,8 +134,8 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetSumLoss()
     this->reduceRes(0) =
         (len > NUM_4096 && len < FP32_128_REPEAT) ? this->reduceRes(0) + this->reduceRes(1) : this->reduceRes(0);
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
-    set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-    wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+    SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
     AscendC::DataCopyExtParams copyParams{1, 4, 0, 0, 0};
     AscendC::DataCopyPad(this->workspaceGm[this->coreIndex], this->reduceRes, copyParams);
     if (this->isSmoothing) {
@@ -162,8 +162,8 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetNoneLoss()
     }
     AscendC::Cast(this->probOutBuf, this->lnLocal, AscendC::RoundMode::CAST_RINT, len);
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
-    set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-    wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+    SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
     if (len % BLOCK_32 == 0) {
         AscendC::DataCopy(this->lossGm, this->probOutBuf, len);
     } else {
@@ -221,16 +221,16 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetExpSum(
         for (size_t j = 0; j < this->vecLoopNum; ++j) {
             this->GetReduceSum(inputBuf[ubOffset], workLocal, this->reduceCalc, FP32_128_REPEAT);
             event_t eventVS = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, eventVS);
-            wait_flag(PIPE_V, PIPE_S, eventVS);
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             batchSum += this->reduceCalc(0);
             ubOffset += FP32_128_REPEAT;
         }
         if (this->vecTailNum != 0) {
             this->GetReduceSum(inputBuf[ubOffset], workLocal, this->reduceCalc, this->vecTailNum);
             event_t eventVS = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, eventVS);
-            wait_flag(PIPE_V, PIPE_S, eventVS);
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             batchSum += this->vecTailNum > NUM_4096 ? this->reduceCalc(0) + this->reduceCalc(1) : this->reduceCalc(0);
         }
     }
@@ -245,16 +245,16 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetExpSum(
         for (size_t j = 0; j < this->tailVecLoopNum; ++j) {
             this->GetReduceSum(inputBuf[tailOffset], workLocal, this->reduceCalc, FP32_128_REPEAT);
             event_t eventVS = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, eventVS);
-            wait_flag(PIPE_V, PIPE_S, eventVS);
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             batchSum += this->reduceCalc(0);
             tailOffset += FP32_128_REPEAT;
         }
         if (this->tailVecTailNum != 0) {
             this->GetReduceSum(inputBuf[tailOffset], workLocal, this->reduceCalc, this->tailVecTailNum);
             event_t eventVS = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_S));
-            set_flag(PIPE_V, PIPE_S, eventVS);
-            wait_flag(PIPE_V, PIPE_S, eventVS);
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             batchSum +=
                 this->tailVecTailNum > NUM_4096 ? this->reduceCalc(0) + this->reduceCalc(1) : this->reduceCalc(0);
         }
@@ -338,8 +338,8 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetLnWeightSum(const LocalTensor<
                               this->reduceCalc(0);
 
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
-    set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-    wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+    SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
     AscendC::DataCopyPad(this->workspaceGm[this->coreIndex], this->reduceRes, copyParams);
     AscendC::DataCopyPad(this->workspaceGm[NUM_64 + this->coreIndex], this->reduceCalc, copyParams);
     if (this->isSmoothing) {
@@ -357,8 +357,8 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetSmoothingLossSum()
                               this->castTmpBuf(0);
 
     event_t eventVMTE3 = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
-    set_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
-    wait_flag(PIPE_V, PIPE_MTE3, eventVMTE3);
+    SetFlag<HardEvent::V_MTE3>(eventVMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
     AscendC::DataCopyPad(this->workspaceGm[NUM_128 + this->coreIndex], this->castTmpBuf, copyParams);
 }
 
@@ -369,8 +369,8 @@ __aicore__ inline void CrossEntropyLoss<OriT>::CalcMeanLoss()
     AscendC::LocalTensor<OriT> meanLoss = this->calcBuf.template GetWithOffset<OriT>(BLOCK_32, NUM_192 * FP32_BYTE_LEN);
     AscendC::DataCopy(syncLocal, this->workspaceGm, NUM_192);
     event_t eventMTE2V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
-    set_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
-    wait_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
+    SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
     AscendC::WholeReduceSum(syncLocal, syncLocal, this->usedCoreNum, 1, 1, 1, 8);
     AscendC::WholeReduceSum(syncLocal[NUM_64], syncLocal[NUM_64], this->usedCoreNum, 1, 1, 1, 8);
     float loss = 0.0;
@@ -395,8 +395,8 @@ __aicore__ inline void CrossEntropyLoss<OriT>::CalcSumLoss()
     AscendC::LocalTensor<OriT> sumLoss = this->calcBuf.template GetWithOffset<OriT>(BLOCK_32, NUM_192 * FP32_BYTE_LEN);
     AscendC::DataCopy(syncLocal, this->workspaceGm, NUM_192);
     event_t eventMTE2V = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
-    set_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
-    wait_flag(PIPE_MTE2, PIPE_V, eventMTE2V);
+    SetFlag<HardEvent::MTE2_V>(eventMTE2V);
+    WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
     AscendC::WholeReduceSum(syncLocal, syncLocal, this->usedCoreNum, 1, 1, 1, 8);
     if (this->isSmoothing) {
         float smoothingScale = this->labelSmoothing / this->targetNum;

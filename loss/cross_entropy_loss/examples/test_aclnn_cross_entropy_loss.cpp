@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <string>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_cross_entropy_loss.h"
@@ -113,7 +114,7 @@ int main() {
     std::vector<float> lseForZlossOutHostData = {0, 0};
 
     // attr
-    char* reduction = "mean";
+    std::string reduction = "mean";
     int64_t ignoreIndex = -100;
     float labelSmoothing = 0.0;
     float lseSquareScaleForZloss = 0.0;

@@ -52,7 +52,7 @@ static const std::initializer_list<op::DataType> IDX_DTYPE_SUPPORT_LIST = {op::D
 
 static bool CheckDtypeValid(
     const aclTensor* xyz1, const aclTensor* xyz2, const aclTensor* idx1, const aclTensor* idx2,
-    const aclTensor* gradDist1, const aclTensor* gradDist2, aclTensor* gradXyz1, aclTensor* gradXyz2)
+    const aclTensor* gradDist1, const aclTensor* gradDist2, const aclTensor* gradXyz1, const aclTensor* gradXyz2)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(xyz1, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(xyz2, DTYPE_SUPPORT_LIST, return false);

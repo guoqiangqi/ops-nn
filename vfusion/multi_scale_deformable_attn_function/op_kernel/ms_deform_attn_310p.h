@@ -406,9 +406,9 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::CoordinatesFrameRa
                                                                                     int32_t upBound)
 {
     Mins(iIntUb, iIntUb, upBound, CAL_H_W_BLOCK);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     Maxs(iIntUb, iIntUb, 0, CAL_H_W_BLOCK);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
 }
 
 /**
@@ -434,7 +434,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::CoordinatesGetMask
     CompareScalar<float, uint8_t, false>(maskYUb, iYFpUb, static_cast<float>(inputH_ - 1), CMPMODE::LE,
                                          MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
 
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
 
     int32_t maskNum = (MASK_UB_SIZE + 1) / 2;  // 除2数据量按照uint16类型折半
     auto maskTmpXUbTmp = maskTmpXUb.ReinterpretCast<uint16_t>();
@@ -446,10 +446,10 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::CoordinatesGetMask
                          {1, 1, 1, 8, 8, 8});
     And<uint16_t, false>(maskYUbTmp, maskTmpYUbTmp, maskYUbTmp, MASK_PLACEHOLDER, MASK_UB_SIZE / B32_MASK,
                          {1, 1, 1, 8, 8, 8});
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     And<uint16_t, false>(maskXUbTmp, maskYUbTmp, maskXUbTmp, MASK_PLACEHOLDER, MASK_UB_SIZE / B32_MASK,
                          {1, 1, 1, 8, 8, 8});
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     maskXUb = maskXUbTmp.ReinterpretCast<uint8_t>();
     maskYUb = maskYUbTmp.ReinterpretCast<uint8_t>();
 }
@@ -482,17 +482,17 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::ClipCoordinates(
         LocalTensor<int32_t> inputYIntTmpUb = tmpIntUb;
         Adds<int32_t, false>(inputXIntTmpUb, iXIntUb, 0, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
         Adds<int32_t, false>(inputYIntTmpUb, iYIntUb, 0, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();;
         // 重计算坐标，使坐标不超过边界
         CoordinatesFrameRange(inputXIntTmpUb, (int32_t)(inputW_ - 1));
         CoordinatesFrameRange(inputYIntTmpUb, (int32_t)(inputH_ - 1));
 
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();;
 
         // cood = y + x * IW
         Muls<int32_t, false>(inputYIntTmpUb, inputYIntTmpUb, (int32_t)inputW_, MASK_PLACEHOLDER,
                              CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();;
         Add<int32_t, false>(coorUb, coorUb, inputYIntTmpUb, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
                             {1, 1, 1, 8, 8, 8});
     }
@@ -616,7 +616,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::MTE2ForLargeC(int1
         int64_t xLocationOffset = xLocation + i * doubleChannelAlign / 2;
         int64_t valueGMOffset = coordVal + i * inputW_ * inputC_;
         DataCopy(xLocal[xLocationOffset], valueGm_[valueGMOffset], params);
-        pipe_barrier(PIPE_ALL);
+        PipeBarrier<PIPE_ALL>();;
     }
 }
 
@@ -637,7 +637,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::CoordinatesSelectS
     uint8_t repeat = Ceil(calNum, B32_VECTOR_MASK);
     Select<float, uint8_t, false>(oFpUb, maskUb, iFpUb, scalarVal, SELMODE::VSEL_TENSOR_SCALAR_MODE, B32_VECTOR_MASK,
                                   repeat, repParams);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
 }
 
 template <typename T>
@@ -651,7 +651,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::calculateEachPoint
         Mul<float, false>(outValueUb[outOffset], outValueUb[outOffset], weightUb[weightsOffset], MASK_PLACEHOLDER,
                           calCElems, {1, 1, 1, 16, 16, 0});
     }
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     Add<float, false>(outValueUbSum, outValueUbSum, outValueUb, MASK_PLACEHOLDER,
                       TRANSE_REP_STRIDE * channelAlign / B32_MASK, {1, 1, 1, 8, 8, 8});
 }
@@ -836,7 +836,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PointBilinear2(
             uint32_t srcShape[2] = {1, (uint32_t)8};
 
             BroadCast<float, 2, 0>(dupUb9, weightMaskUbTmpfp32_9, dstShape, srcShape);
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
 
             Select<float, uint32_t, false>(outValueUb4, dupUbU32_9, outValueUb4, outValueUb2,
                                            SELMODE::VSEL_TENSOR_TENSOR_MODE, 64, calCElems * (TRANSE_REP_STRIDE / 64),
@@ -844,14 +844,14 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PointBilinear2(
 
             BroadCast<float, 2, 0>(dupUb6, weightMaskUbTmpfp32_6, dstShape, srcShape);
 
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
             Select<float, uint32_t, false>(outValueUb4, dupUbU32_6, outValueUb4, outValueUb3,
                                            SELMODE::VSEL_TENSOR_TENSOR_MODE, 64, calCElems * (TRANSE_REP_STRIDE / 64),
                                            repParams);
 
             BroadCast<float, 2, 0>(dupUb8, weightMaskUbTmpfp32_8, dstShape, srcShape);
 
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
             Select<float, uint32_t, false>(outValueUb4, dupUbU32_8, outValueUb4, outValueUb,
                                            SELMODE::VSEL_TENSOR_TENSOR_MODE, 64, calCElems * (TRANSE_REP_STRIDE / 64),
                                            repParams);
@@ -862,7 +862,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PointBilinear2(
 
             BroadCast<float, 2, 0>(dupUb3, weightMaskUbTmpfp32_3, dstShape, srcShape);
 
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
             Select<float, uint32_t, false>(outValueUb2, dupUbU32, outValueUb2, outValueUb,
                                            SELMODE::VSEL_TENSOR_TENSOR_MODE, 64, calCElems * (TRANSE_REP_STRIDE / 64),
                                            repParams);
@@ -872,7 +872,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PointBilinear2(
             Select<float, uint32_t, false>(outValueUb4, dupUbU32_4, outValueUb4, (float)0.0,
                                            SELMODE::VSEL_TENSOR_SCALAR_MODE, 64, calCElems * (TRANSE_REP_STRIDE / 64),
                                            repParams);
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
 
             calculateEachPointValue(nIdx, calCElems, channelAlign, loopOffset, weightUb, outValueUb, outValueUbSum);
             calculateEachPointValue(nIdx, calCElems, channelAlign, loopOffset, weightUb2, outValueUb2, outValueUbSum);
@@ -905,7 +905,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::GridOutForNCHW(
     LocalTensor<float> bufTensor = bufferBuf_.Get<float>();
     if (alignmentType_ != ALIGNMENT_TYPE_1) {
         if (loopElemsAlign != loopElems) {
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
             for (int16_t i = 0; i < calCElems; i++) {
                 GatherMask(bufTensor[i * BLOCK_NUM], outValueUbSum[i * TRANSE_REP_STRIDE + loopElems - BLOCK_NUM], bufPattern,
                            true, mask, {1, 1, 8, 8}, rsvdCnt);
@@ -921,7 +921,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::GridOutForNCHW(
         }
     } else {
         if (loopElemsAlign != loopElems) {
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
             for (int16_t i = 0; i < calCElems; i++) {
                 Duplicate(outValueUbSum[i * TRANSE_REP_STRIDE + loopElems], 0.0f, loopElemsAlign - loopElems);
             }
@@ -989,13 +989,13 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PerLoopCompute(
 
     uint8_t src0RepeatStride = 8;
     uint8_t src1RepeatStride = 8;
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     LocalTensor<float> inputXFpLocal = gridLocal;
     LocalTensor<float> inputYFpLocal = gridLocal[CAL_H_W_BLOCK];
     // 分别取x和y
     GatherMask(inputXFpLocal, inputXYUb, xPattern, true, mask, {1, 1, src0RepeatStride, src1RepeatStride}, rsvdCnt);
     GatherMask(inputYFpLocal, inputXYUb, yPattern, true, mask, {1, 1, src0RepeatStride, src1RepeatStride}, rsvdCnt);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
 
     SetMaskNorm();
     SetVectorMask<float, MaskMode::NORMAL>(0xffffffffffffffff, 0xffffffffffffffff);  // 逐bit模式
@@ -1006,11 +1006,11 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PerLoopCompute(
     Muls<float, false>(inputYFpLocal, inputYFpLocal, (float)((float)0.5 * inputH_), MASK_PLACEHOLDER,
                        CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
 
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     Adds<float, false>(inputXFpLocal, inputXFpLocal, (float)(-0.5), MASK_PLACEHOLDER, CAL_H_W_BLOCK * 2 / B32_MASK,
                        {1, 1, 8, 8});
 
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
 
     // tmpOutQue_
     LocalTensor<int32_t> inputXWIntLocal = tmpOutQue_.Get<int32_t>(CAL_H_W_BLOCK);
@@ -1025,7 +1025,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PerLoopCompute(
 
     Cast(inputXWIntLocal, inputXFpLocal, RoundMode::CAST_FLOOR, CAL_H_W_BLOCK);
     Cast(inputYWIntLocal, inputYFpLocal, RoundMode::CAST_FLOOR, CAL_H_W_BLOCK);
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     Cast(inputXWFpLocal, inputXWIntLocal, RoundMode::CAST_NONE, CAL_H_W_BLOCK);
     Cast(inputYWFpLocal, inputYWIntLocal, RoundMode::CAST_NONE, CAL_H_W_BLOCK);
     // 分别计算左上，右上，左下，右下的坐标
@@ -1035,7 +1035,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PerLoopCompute(
                        {1, 1, 8, 8});
     Adds<float, false>(inputYEFpLocal, inputYWFpLocal, (float)1.0, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
                        {1, 1, 8, 8});
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
 
     LocalTensor<float> nwWeightLocal = weightBuf_.Get<float>(CAL_H_W_BLOCK);
     LocalTensor<float> neWeightLocal = weightBuf_.GetWithOffset<float>(CAL_H_W_BLOCK, CAL_H_W_BLOCK * 4);
@@ -1056,7 +1056,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PerLoopCompute(
     Sub<float, false>(weightTmp3Local, inputYFpLocal, inputYWFpLocal, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
                       {1, 1, 1, 8, 8, 8});
 
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
     Mul<float, false>(nwWeightLocal, weightTmpLocal, weightTmp2Local, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
                       {1, 1, 1, 8, 8, 8});
     Mul<float, false>(neWeightLocal, weightTmp1Local, weightTmp2Local, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
@@ -1065,7 +1065,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::PerLoopCompute(
                       {1, 1, 1, 8, 8, 8});
     Mul<float, false>(seWeightLocal, weightTmp1Local, weightTmp3Local, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
                       {1, 1, 1, 8, 8, 8});
-    pipe_barrier(PIPE_V);
+    PipeBarrier<PIPE_V>();;
 
     LocalTensor<int32_t> coordinatesLocal = coorBuf_.Get<int32_t>(CAL_H_W_BLOCK);
 
@@ -1155,7 +1155,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::InputGenerate(int6
 
     Muls(location, location, (float)2, locationLength);
     Adds(location, location, (float)(-1), locationLength);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
 }
 
 template <typename T>
@@ -1223,10 +1223,10 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::outTransCal(
         // sumOutputLen * numPoints_ 转置成 numPoints_ * sumOutputLen
         v4dtrans(((__ubuf__ uint32_t*)outTransTensor.GetPhyAddr()), ((__ubuf__ uint32_t*)tmpOut.GetPhyAddr()),
                  sumOutputLen, numPoints_, 1);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();;
         for (int32_t i = 1; i < numPoints_; i++) {
             Add(outTransTensor, outTransTensor, outTransTensor[sumOutputLen * i], sumOutputLen);
-            pipe_barrier(PIPE_V);
+            PipeBarrier<PIPE_V>();;
         }
     } else {
         for (int32_t i = 0; i < sumOutputLen; i++) {
@@ -1282,10 +1282,10 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::outTransCopyOut(
                     SetAtomicNone();
                 } else {
                     // outRepeatLen没有32对齐处理：临时存储outTransTensor中一行的值,补0 32对齐后再拷入
-                    pipe_barrier(PIPE_V);
+                    PipeBarrier<PIPE_V>();;
                     LocalTensor<float> tmpOutTransTensor = workLocalQue_.Get<float>();
                     Duplicate(tmpOutTransTensor, 0.0f, tmpOutTransTensor.GetSize());
-                    pipe_barrier(PIPE_V);
+                    PipeBarrier<PIPE_V>();;
                     Add(tmpOutTransTensor, tmpOutTransTensor, outTransTensor[i * outRepeatLen], outRepeatLen);
                     SetFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
                     WaitFlag<HardEvent::V_MTE3>(eventIdVToMTE3);

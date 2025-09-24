@@ -144,10 +144,10 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T>::ComputerEachBatch(u
   }
   if (this->colLoopNumTail != 0) {
     this->CopyInLog(nLoopIdx, this->colLoop, this->colLoopNumTail);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
     ComputeLog(nLoopIdx, this->colLoop, this->colLoopNumTail);
     this->CopyOutLog(nLoopIdx, this->colLoop, this->colLoopNumTail);
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
   }
 }
 
@@ -155,7 +155,7 @@ template <typename T>
 __aicore__ inline void CrossEntropyLossGradWeightNotNone<T>::Process() {
   this->ComputeIgnoreMask(this->nLoopNum);  // ignore_mask
   if (this->reduction == REDUCTION_NONE) {
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();;
     this->GradReductionNone(this->nLoopNum);
     TargetWeight(this->targetOffset, this->nLoopNum);
     Mul(targetWeightLocal, targetWeightLocal, this->targetCast, this->nLoopNum);
@@ -164,7 +164,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T>::Process() {
     }
   } else if (this->reduction == REDUCTION_MEAN) {
     TargetWeight(this->targetOffset, this->nLoopNum);
-    pipe_barrier(PIPE_ALL);    // 要等前面两个都算完才能计算TargetWeightSum
+    PipeBarrier<PIPE_ALL>();;    // 要等前面两个都算完才能计算TargetWeightSum
     TargetWeightSum(this->nLoopNum);
     this->GradReductionMeanSum();
     float loss_out_grad = this->meanSumOutGrad / blockBuf2Local.GetValue(0);
@@ -175,7 +175,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T>::Process() {
     }
   } else if (this->reduction == REDUCTION_SUM) {
     this->GradReductionMeanSum();
-    pipe_barrier(PIPE_ALL);    // 要等前面两个都算完才能计算Muls
+    PipeBarrier<PIPE_ALL>();;    // 要等前面两个都算完才能计算Muls
     Muls(this->targetCast, this->ignoreSelect, this->meanSumOutGrad, this->nLoopNum);   // loss_out_grad
     TargetWeight(this->targetOffset, this->nLoopNum);
     Mul(targetWeightLocal, targetWeightLocal, this->targetCast, this->nLoopNum);  // nll_loss_grad

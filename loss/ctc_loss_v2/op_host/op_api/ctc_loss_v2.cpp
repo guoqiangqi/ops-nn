@@ -117,7 +117,7 @@ static bool IsV2AiCoreSupport(
 
 // 根据size判断算子是否支持走aicore CTCLossV3
 static bool IsV3AiCoreSupport(
-    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets, const aclTensor* inputLengthsTensor)
+    const aclTensor* logProbs, const aclTensor* logAlpha, const aclTensor* targets)
 {
     auto logAlphaShape = logAlpha->GetViewShape();
     int64_t maxLabel = (logAlphaShape.GetDim(LABEL_INDEX) - 1) / COEF;
@@ -248,7 +248,7 @@ const std::tuple<aclTensor*, aclTensor*> CtcLossV2(
         return CtcLossAiCore(
             logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank, zeroInfinity,
             executor);
-    } else if (IsV3AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor) && !targets->IsEmpty()) {
+    } else if (IsV3AiCoreSupport(logProbs, logAlpha, targets) && !targets->IsEmpty()) {
         return CtcLossV3AiCore(
             logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank, zeroInfinity,
             executor);
