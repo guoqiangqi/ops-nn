@@ -23,8 +23,7 @@ using namespace AscendC;
 
 constexpr int32_t BLOCK = 32;
 
-template <typename T>
-struct VciTypeGet<> {};
+template <typename T> struct VciTypeGet;
 template <>
 struct VciTypeGet<uint32_t> {
     using T = int32_t;
