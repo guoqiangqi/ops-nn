@@ -32,7 +32,6 @@ void MatMulV3AswTiling::CalcTailBasicBlock()
     uint64_t tailCnt = mnCnt <= compileInfo_.aicNum ? 0UL : mnCnt % compileInfo_.aicNum;
     runInfo_.tailInfo.mCnt = 1UL;
     runInfo_.tailInfo.nCnt = 1UL;
-
     if (tailCnt != 0UL) {
         while ((runInfo_.tailInfo.mCnt + 1UL) * runInfo_.tailInfo.nCnt * tailCnt <= compileInfo_.aicNum) {
             runInfo_.tailInfo.mCnt += 1UL;

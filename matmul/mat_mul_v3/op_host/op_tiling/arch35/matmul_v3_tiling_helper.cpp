@@ -139,13 +139,14 @@ MatMulV3L0C2Out GetL0C2OutDefault(const MatmulV3CompileInfo & /* compileInfo */,
 MatMulV3L0C2Out GetL0C2Out91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
                                 const MatMulV3RunInfo &runInfo)
 {
-    bool isValidMKN = args.kValue <= BASIC_BLOCK_SIZE_256 && args.mValue >= BASIC_BLOCK_SIZE_256 &&
-                      args.nValue >= BASIC_BLOCK_SIZE_256;
+    bool isValidMKN = args.kValue <= BASIC_BLOCK_SIZE_256 && args.mValue >= BASIC_BLOCK_SIZE_256;
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args.nValue, runInfo.singleCoreN);
     // make sure the fixpipe stream is large enough to be bound
     bool isMultiRound = mCnt * nCnt >= NUM_TWO * compileInfo.aicNum;
-    bool isUnalignedN = args.nValue * args.bDtypeSize % 128UL != 0;  // 128: SMALL_SHAPE_LOWER_THRES
+    uint64_t cDtypeSize = ge::GetSizeByDataType(args.cType);
+    // 128: SMALL_SHAPE_LOWER_THRES
+    bool isUnalignedN = args.nValue * cDtypeSize % 128UL != 0 && args.nValue * cDtypeSize > BASIC_BLOCK_SIZE_256;  
     bool fixpipeBound = isValidMKN && isMultiRound && isUnalignedN;
     if (!fixpipeBound) {
         return MatMulV3L0C2Out::ON_THE_FLY;

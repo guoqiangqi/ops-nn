@@ -213,7 +213,7 @@ protected:
                 return factor;
             }
         }
-        return 1;
+        return 1UL;
     }
 
     virtual ge::graphStatus GetTilingData(MatMulV3TilingData &tilingData) const
@@ -295,9 +295,10 @@ protected:
         tilingData.baseK = runInfo_.baseK;
         tilingData.mTailCnt = runInfo_.tailInfo.mCnt;
         tilingData.nTailCnt = runInfo_.tailInfo.nCnt;
-        tilingData.isHf32 = args_.isHf32;
-        tilingData.l1BufferNum = runInfo_.l1BufferNum;
-        tilingData.l0cDB = static_cast<int32_t>(runInfo_.dbL0C);
+        tilingData.isHf32 = static_cast<uint8_t>(args_.isHf32);
+        tilingData.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
+        tilingData.l0cDB = static_cast<uint8_t>(runInfo_.dbL0C);
+        tilingData.ubDB = static_cast<uint8_t>(runInfo_.mixInfo.ubDB);
         tilingData.mBaseTailSplitCnt = runInfo_.mBaseTailSplitCnt;
         tilingData.nBaseTailSplitCnt = runInfo_.nBaseTailSplitCnt;
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
