@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-// /home/l30058153/canndev-r1.19.2/ops/built-in/op_tiling/runtime/dequant_bias/dequant_bias_tiling.h
+
 #include <iostream>
 #include <fstream>
 #include <vector>
