@@ -25,8 +25,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropFilterV2", Conv3DBackpropFilterV2Tiling, 1);
-
 static ge::graphStatus Conv3DBackpropFilterV2TilingFunc(gert::TilingContext *context)
 {
     return TilingRegistry::GetInstance().DoTilingImpl(context);

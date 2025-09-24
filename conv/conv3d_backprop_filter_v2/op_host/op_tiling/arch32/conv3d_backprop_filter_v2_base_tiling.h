@@ -15,18 +15,20 @@
 
 #ifndef CONV3D_BACKPROP_FILTER_V2_BASE_TILING_H
 #define CONV3D_BACKPROP_FILTER_V2_BASE_TILING_H
-#include "../common/conv_backprop_filter_context_utils.h"
-#include <log/log.h>
-#include "tiling_base/tiling_base.h"
-#include "common/op_host/op_tiling/tbe_tiling_api.h"
-#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
-#include "common/op_host/op_tiling/math_util.h"
 
-namespace optiling {
+#include <log/log.h>
+#include "../common/conv_backprop_filter_context_utils.h"
+#include "tiling_base/tiling_base.h"
+#include "conv/common/op_host/op_tiling/tbe_tiling_api.h"
+#include "conv/common/op_host/op_tiling/math_util.h"
+#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
+
 using namespace AscendC;
 using namespace Ops::NN::Optiling;
-using namespace Ops::NN::Conv;
 
+namespace Ops {
+namespace NN {
+namespace Conv {
 struct TilingValueDw
 {
     uint64_t batchDim;
@@ -127,6 +129,8 @@ protected:
     Conv3dBackpropV2TBETilingData tbeTiling_;
 };
 
-}  // namespace optiling
+}
+}
+}
 
 #endif  // CONV3D_BACKPROP_FILTER_V2_BASE_TILING_H

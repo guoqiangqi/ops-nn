@@ -9,18 +9,20 @@
  */
 
 /*!
- * \file conv3d_dw_v2_basic_block_tiling.cc
+ * \file conv3d_backprop_filter_v2_basic_block_tiling.cpp
  * \brief
  */
 
-#include "conv3d_dw_v2_basic_block_tiling.h"
-#include "conv3d_backprop_filter_v2_base_tiling.h"
-#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
+#include "conv3d_backprop_filter_v2_basic_block_tiling.h"
+
 #include <map>
 #include <numeric>
 #include <util/math_util.h>
 #include <graph/utils/type_utils.h>
 #include <log/log.h>
+
+#include "conv3d_backprop_filter_v2_base_tiling.h"
+#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
 #include "tiling_base/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
@@ -54,8 +56,9 @@ constexpr uint64_t L0B_SIZE = 65536;
 constexpr uint64_t L0C_SIZE = 131072;
 }  // namespace
 
-namespace optiling {
-
+namespace Ops {
+namespace NN {
+namespace Conv {
 ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
 {
     if (IsSocVersion91095()) {
@@ -613,5 +616,6 @@ void Conv3DDWV2BasicBlockTiling::PrintBasickBlockTilingData()
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropFilterV2", Conv3DDWV2BasicBlockTiling, 0);
-
-}  // namespace optiling
+}
+}
+}

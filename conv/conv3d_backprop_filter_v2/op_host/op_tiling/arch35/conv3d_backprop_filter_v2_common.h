@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv3d_dw_v2_common.h
+ * \file conv3d_backprop_filter_v2_common.h
  * \brief
  */
 #ifndef CONV3D_DW_V2_COMMON_H

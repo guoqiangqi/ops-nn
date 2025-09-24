@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv3d_dw_v2_basic_block_tiling.h
+ * \file conv3d_backprop_filter_v2_basic_block_tiling.h
  * \brief
  */
 #ifndef CONV3D_DW_BASIC_BLOCK_TILING_ADVANCE_H
@@ -21,15 +21,13 @@
 #include "tiling_base/tiling_key.h"
 #include "tiling_base/tiling_base.h"
 #include "common/op_host/op_tiling/tbe_tiling_api.h"
-#include "conv3d_dw_v2_common.h"
+#include "conv3d_backprop_filter_v2_common.h"
 #include "../common/conv_backprop_filter_context_utils.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
-using namespace optiling;
 using namespace Ops::NN::Optiling;
-// TConv3DDwTilingAdvance 注册需要对齐文件到32行
 BEGIN_TILING_DATA_DEF(TConv3DDwTilingAdvance)
     TILING_DATA_FIELD_DEF(uint32_t, batch);
     TILING_DATA_FIELD_DEF(uint32_t, cin);
@@ -114,7 +112,7 @@ BEGIN_TILING_DATA_DEF(Conv3DBackpropFilterV2TilingDataAdvance)
     TILING_DATA_FIELD_DEF_STRUCT(TConv3DDwBasicBlockTilingAdvance, basicBlockTiling);
 END_TILING_DATA_DEF;
 
-struct TilingValueDw
+struct TilingValueDwArch35
 {
     uint64_t batchDim;
     uint32_t groupDim;
@@ -145,7 +143,7 @@ struct TilingValueDw
     uint32_t al1Bound;
 };
 
-struct BasicBlockTilingParams
+struct BasicBlockTilingParamsArch35
 {
     uint32_t usedCoreNum = 0;
     uint64_t totalCnt = 0;
@@ -177,20 +175,20 @@ struct BasicBlockTilingParams
     uint32_t isSplitKernelHW = 0;
 };
 
-struct MatMulInfo
+struct MatMulInfoArch35
 {
     uint64_t mValue = 0;
     uint64_t kValue = 0;
     uint64_t nValue = 0;
 };
 
-class Conv3DDWV2BasicBlockTiling : public TilingBaseClass {
+class Conv3DDWV2BasicBlockTilingArch35 : public TilingBaseClass {
 public:
-    explicit Conv3DDWV2BasicBlockTiling(gert::TilingContext *context) : TilingBaseClass(context)
+    explicit Conv3DDWV2BasicBlockTilingArch35(gert::TilingContext *context) : TilingBaseClass(context)
     {
         Reset();
     }
-    ~Conv3DDWV2BasicBlockTiling() override = default;
+    ~Conv3DDWV2BasicBlockTilingArch35() override = default;
 
     void Reset(gert::TilingContext *context) override
     {
@@ -224,9 +222,9 @@ protected:
     void PrintTilingData();
     void SetShapeTiling(TConv3DDwTilingAdvance &dwt);
     void SetAttrTiling(TConv3DDwTilingAdvance &dwt);
-    void InitTilingValue(TilingValueDw& tilingParams);
-    void InitCalTilingValue(TilingValueDw& tilingParams);
-    void SetTilingValue(TConv3DDwTilingAdvance& dwt, const TilingValueDw& tilingParams);
+    void InitTilingValue(TilingValueDwArch35& tilingParams);
+    void InitCalTilingValue(TilingValueDwArch35& tilingParams);
+    void SetTilingValue(TConv3DDwTilingAdvance& dwt, const TilingValueDwArch35& tilingParams);
 
     // Basic Block methods
     void CalcRealGroup();
@@ -242,7 +240,7 @@ protected:
     bool trySplitKernelAndWo();
     bool MultiCoreSplitMN();
     bool checkLargeSpecs();
-    int32_t GetHiCal(const BasicBlockTilingParams &blockTiling, int32_t currentSplitWo, bool isSplitKernelHW);
+    int32_t GetHiCal(const BasicBlockTilingParamsArch35 &blockTiling, int32_t currentSplitWo, bool isSplitKernelHW);
     int32_t GetWiCal(int32_t splitWo, bool isSplitKernelHW);
     void PrintBasickBlockTilingData();
     void SetBasicBlockAttrsTiling();
@@ -252,16 +250,16 @@ protected:
     uint32_t CalculateBl1Cin1CopyLen(uint32_t newBaseN);
     uint64_t CalculateL1SizeGap();
     uint64_t IsCurBlockL1Invalid();
-    uint64_t IsCurBlockL1Invalid(const BasicBlockTilingParams &blockTiling);
-    uint64_t CalBL1Bound(const BasicBlockTilingParams &blockTiling);
-    uint64_t CalAL1Bound(const BasicBlockTilingParams &blockTiling);
-    uint64_t CalBL1BoundSplitWo(const BasicBlockTilingParams &blockTiling, int32_t currentSplitWo, int32_t currentSplitWi);
-    uint64_t CalAL1BoundSplitWo(const BasicBlockTilingParams &blockTiling, int32_t currentSplitWo);
+    uint64_t IsCurBlockL1Invalid(const BasicBlockTilingParamsArch35 &blockTiling);
+    uint64_t CalBL1Bound(const BasicBlockTilingParamsArch35 &blockTiling);
+    uint64_t CalAL1Bound(const BasicBlockTilingParamsArch35 &blockTiling);
+    uint64_t CalBL1BoundSplitWo(const BasicBlockTilingParamsArch35 &blockTiling, int32_t currentSplitWo, int32_t currentSplitWi);
+    uint64_t CalAL1BoundSplitWo(const BasicBlockTilingParamsArch35 &blockTiling, int32_t currentSplitWo);
     void SetStepK4SplitMN();
     uint64_t GetBaseK(uint64_t baseM, uint64_t baseN);
 
-    BasicBlockTilingParams blockTiling_;
-    MatMulInfo mmInfo_;
+    BasicBlockTilingParamsArch35 blockTiling_;
+    MatMulInfoArch35 mmInfo_;
     uint32_t channelVal_ = 0;
     uint32_t libApiWorkSpaceSize_ = 0;
     uint32_t coreNum_ = 1;

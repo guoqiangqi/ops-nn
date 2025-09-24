@@ -9,25 +9,25 @@
  */
 
 /*!
- * \file conv3d_backprop_filter_v2_base_tiling.cc
+ * \file conv3d_backprop_filter_v2_base_tiling.cpp
  * \brief
  */
 #include "conv3d_backprop_filter_v2_base_tiling.h"
-#include "../common/conv_backprop_filter_context_utils.h"
-#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
+
 #include <map>
 #include <numeric>
 #include <util/math_util.h>
 #include <platform/platform_infos_def.h>
 #include <graph/utils/type_utils.h>
 #include <log/log.h>
+
+#include "../common/conv_backprop_filter_context_utils.h"
+#include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
 #include "../../../op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
-
-using namespace Ops::NN::Conv;
-using namespace optiling;
 
 namespace {
 const size_t X_INDEX = 0;
@@ -60,13 +60,13 @@ constexpr int64_t WORKSIZE = 16 * 1024 * 1024; // 16 * 1024 * 1024: 16M LibApiWo
 // singleCoreBatch, singleCoreGroup, singleCoreCout, singleCoreCin, singleCoreHo,
 // al0Pbuffer, bl0Pbuffer, cl0Pbuffer, al1Pbuffer, bl1Pbuffer, baseM, baseK, baseN,
 // stepM, stepN, stepKa, stepKb, iterateOrder}
-const std::map<std::string, TilingValueDw> TILINGDATA_MAP_B3 {
+const std::map<std::string, Ops::NN::Conv::TilingValueDw> TILINGDATA_MAP_B3 {
     {"16_20_4_128_128_4_130_130_3_3_3_1_1_1_0_0_0_0_0_0_1_1_1",
     {20, 1, 1, 1, 1, 1, 16, 1, 1, 64, 192, 128, 2, 2, 1, 2, 2, 64, 64, 256, 1, 1, 8, 8 ,1, 98304}},
     {"16_20_8_64_64_8_66_66_3_3_3_1_1_1_0_0_0_0_0_0_1_1_1",
     {20, 1, 1, 1, 1, 1, 16, 1, 1, 128, 384, 64, 2, 2, 1, 2, 2, 128, 64, 256, 1, 1, 4, 4, 1, 131072}},
 };
-const std::map<std::string, TilingValueDw> TILINGDATA_MAP_B2 {
+const std::map<std::string, Ops::NN::Conv::TilingValueDw> TILINGDATA_MAP_B2 {
     {"8_20_1_128_128_4_130_130_3_3_3_1_1_1_0_0_0_0_0_0_1_1_1",
     {2, 1, 1, 1, 6, 2, 80, 1, 1, 16, 96, 22, 2, 2, 2, 2, 1, 16, 16, 864, 1, 1, 176, 44, 1, 112320}},
 };
@@ -88,7 +88,9 @@ int32_t CalcHo(int64_t k, int32_t wo, const std::string &op_type) {
 }
 }  // namespace
 
-namespace optiling {
+namespace Ops {
+namespace NN {
+namespace Conv {
 bool Conv3DBackpropFilterV2Tiling::IsSocVersion91095() const
 {
     return context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion
@@ -704,4 +706,7 @@ void Conv3DBackpropFilterV2Tiling::PrintTilingData()
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
 }
 
-}  // namespace optiling
+REGISTER_TILING_TEMPLATE("Conv3DBackpropFilterV2", Conv3DBackpropFilterV2Tiling, 1);
+}
+}
+}

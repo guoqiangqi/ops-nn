@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv3d_dw_v2_stream_k_tiling.h
+ * \file conv3d_backprop_filter_v2_stream_k_tiling.h
  * \brief
  */
 #ifndef CONV3D_DW_STREAM_K_TILING_H
@@ -17,15 +17,15 @@
 
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
-#include "conv3d_dw_v2_basic_block_tiling.h"
-#include "conv3d_dw_v2_common.h"
+#include "conv3d_backprop_filter_v2_basic_block_tiling.h"
+#include "conv3d_backprop_filter_v2_common.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
-class Conv3DBackpropFilterV2StreamKTiling : public Conv3DDWV2BasicBlockTiling {
+class Conv3DBackpropFilterV2StreamKTiling : public Conv3DDWV2BasicBlockTilingArch35 {
 public:
-    explicit Conv3DBackpropFilterV2StreamKTiling(gert::TilingContext *context) : Conv3DDWV2BasicBlockTiling(context) {
+    explicit Conv3DBackpropFilterV2StreamKTiling(gert::TilingContext *context) : Conv3DDWV2BasicBlockTilingArch35(context) {
         Reset();
     }
     ~Conv3DBackpropFilterV2StreamKTiling() override = default;

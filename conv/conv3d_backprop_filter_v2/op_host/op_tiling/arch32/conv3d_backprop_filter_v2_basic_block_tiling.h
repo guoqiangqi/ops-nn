@@ -9,23 +9,23 @@
  */
 
 /*!
- * \file conv3d_dw_v2_basic_block_tiling.h
+ * \file conv3d_backprop_filter_v2_basic_block_tiling.h
  * \brief
  */
 #ifndef CONV3D_DW_BASIC_BLOCK_TILING_H
 #define CONV3D_DW_BASIC_BLOCK_TILING_H
 
+#include <register/tilingdata_base.h>
 #include "conv3d_backprop_filter_v2_base_tiling.h"
 #include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
-#include "register/tilingdata_base.h"
 #include "tiling_base/tiling_base.h"
-#include "common/op_host/op_tiling/math_util.h"
-namespace optiling {
+#include "conv/common/op_host/op_tiling/math_util.h"
 
 using namespace AscendC;
-using namespace optiling;
-using namespace Ops::NN::Conv;
 
+namespace Ops {
+namespace NN {
+namespace Conv {
 struct BasicBlockTilingParams
 {
     uint32_t usedCoreNum = 0;
@@ -95,7 +95,7 @@ protected:
     BasicBlockTilingParams blockTiling_;
     MatMulInfo mmInfo_;
 };
-
-}  // namespace optiling
-
+}
+}
+}
 #endif  // CONV3D_DW_BASIC_BLOCK_TILING_H
