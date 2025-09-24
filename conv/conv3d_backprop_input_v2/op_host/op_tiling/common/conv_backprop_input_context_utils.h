@@ -91,7 +91,7 @@ struct Conv3dBpInputV2RunInfo {
     ge::Format yFormat = ge::FORMAT_NCDHW;
 };
 
-bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opTypeTbe);
+bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opType);
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

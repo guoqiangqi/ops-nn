@@ -1682,7 +1682,7 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
                     OP_LOGE(opName, "the output padding:%zu is invalid, it should be 5d",
                             outputPadding->GetSize()),
                     return false);
-        const auto outputPaddingData = reinterpret_cast<const int64_t *>(outputPadding->GetData());
+        const auto outputPaddingData = static_cast<const int64_t *>(outputPadding->GetData());
         bool outputPaddingAllzero = true;
         std::vector<int64_t> outputPaddingValue;
         for (size_t index = 0; index < outputPadding->GetSize(); index++) {
