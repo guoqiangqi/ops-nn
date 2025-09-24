@@ -461,10 +461,6 @@ checkopts() {
         usage
         exit 1
       fi
-    elif [[ "$arg" != *"pr_filelist"* ]]; then 
-      print_error "unsupport option $arg"
-      usage
-      exit 1
     fi
   done
 
