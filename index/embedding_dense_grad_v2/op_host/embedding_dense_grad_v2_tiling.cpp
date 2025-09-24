@@ -47,7 +47,7 @@ public:
     void TilingDataPrint() const;
 
 private:
-    inline void SetTilingKeyMode();
+    inline void SetTilingKeyMode() const;
     inline void BaseTiling(const int64_t gradRow);
     inline void Tiling4Scale();
     inline void Tiling4Deterministic(const int64_t gradRow);
@@ -120,7 +120,7 @@ private:
     uint64_t maxFormerNum = 0; // max formerEmbeddingDim_ that ub can calculate
 };
 
-inline void EmbeddingDenseGradV2Tiling::SetTilingKeyMode()
+inline void EmbeddingDenseGradV2Tiling::SetTilingKeyMode() const
 {
     bool isSmallDim = CheckIsSmallDim(embeddingDim_);
     uint64_t tilingKey = Ops::NN::Optiling::RecursiveSum(scaleGrad_, isDeterministMode_, isSmallDim);

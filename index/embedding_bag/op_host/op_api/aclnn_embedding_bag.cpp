@@ -75,7 +75,7 @@ static inline bool CheckNotNull(
 
 static bool CheckDtypeValid(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
-    const aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices)
+    const aclTensor* output, const aclTensor* offset2bag, const aclTensor* bagSize, const aclTensor* maxIndices)
 {
     // 检查weight的数据类型是否在算子的支持列表内
     if (weight != nullptr) {
@@ -137,7 +137,7 @@ static bool CheckDtypeValid(
 
 static bool CheckDims(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
-    const std::string& modeStr, const aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices)
+    const std::string& modeStr, const aclTensor* output, const aclTensor* offset2bag, const aclTensor* bagSize, const aclTensor* maxIndices)
 {
     if (weight != nullptr) {
         OP_CHECK_MAX_DIM(weight, MAX_SUPPORT_DIM, return false);
@@ -196,8 +196,8 @@ static op::Shape GetOutPutShape(
 
 static bool CheckShape(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
-    const std::string& modeStr, bool includeLastOffset, const aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize,
-    const aclTensor* maxIndices)
+    const std::string& modeStr, bool includeLastOffset, const aclTensor* output, const aclTensor* offset2bag,
+    const aclTensor* bagSize, const aclTensor* maxIndices)
 {
     if (modeStr != "sum" && perSampleWeights != nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "per_sample_weights only supported with mode='sum'");
