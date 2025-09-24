@@ -31,12 +31,11 @@ namespace {
     constexpr int32_t BLOCK_CUBE = static_cast<int32_t>(AscendC::BLOCK_CUBE);
     constexpr uint32_t DB_ON = 2;
     constexpr uint64_t MAX_UINT16 = 65535;
-    constexpr int32_t MAX_DILATION_D = 255;
     constexpr uint64_t L0C_SIZE = 262144;
     constexpr size_t Y_INDEX = 2;
     constexpr size_t FILTER_INDEX = 0;
     constexpr size_t OUTPUT_BP_INDEX = 0;
-    constexpr int32_t SPLIT_WO_THRESHOLD = 512; //注意，修改此处值需要联动修改其它cc文件中同名的定义，后续优化，一份定义
+    constexpr int32_t SPLIT_WO_THRESHOLD = 512;  
 }  // namespace
 
 namespace Ops {
@@ -208,6 +207,9 @@ void Conv3DDWV2BasicBlockTiling::UpdateSingleCoreInfo()
 
     uint64_t l1Cin1 = std::max(blockTiling_.stepN * blockTiling_.blockBaseN /
         (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), static_cast<uint32_t>(1));
+    if (blockTiling_.isSplitKernelHW) {
+        l1Cin1 = static_cast<uint64_t>(1);     //切kernel需要保证ll1只包含一个hwk16
+    }
     blockTiling_.singleCoreN = l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE;
 
     blockTiling_.singleCoreK = mmInfo_.kValue;
@@ -316,40 +318,103 @@ bool Conv3DDWV2BasicBlockTiling::ShrinkSplitWOIAndTryTiling(int32_t shrinkSplitW
     int32_t k0Nums = shrinkSplitWoStart / tilingData_.dwTiling.get_k0();
     while (IsCurBlockL1Invalid() && k0Nums >= 1) {
         blockTiling_.splitWo = k0Nums * tilingData_.dwTiling.get_k0();
-        blockTiling_.splitWi = (blockTiling_.splitWo - 1) * runInfo_.stride_w + (runInfo_.kw - 1) * runInfo_.dilation_w + 1;
         blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
-        blockTiling_.tailWi = (blockTiling_.tailWo - 1) * runInfo_.stride_w + (runInfo_.kw - 1) * runInfo_.dilation_w + 1;
+        blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
+        blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
         InitBaseMNK();
         SetStepK4SplitMN();
         k0Nums = k0Nums >> 1;
     }
 
-    bool isInValid = IsCurBlockL1Invalid();
-    uint32_t al1LoadSize = CalAL1Bound(blockTiling_) * dtypeByte_ * blockTiling_.dbL1A;
-    uint32_t bl1LoadSize = CalBL1Bound(blockTiling_) * dtypeByte_ * blockTiling_.dbL1B;
-    OP_LOGI(opName_, "After ShrinkSplitWoI, al1Size: %u, bl1Size: %u, l1Size: %u",
-            al1LoadSize, bl1LoadSize, tilingData_.params.get_totalL1Size());
-
-    return isInValid;
+    return IsCurBlockL1Invalid();
 }
 
+bool Conv3DDWV2BasicBlockTiling::trySplitKernelHW() {
+    blockTiling_.isSplitKernelHW = 1; //更新isSplitKernelHW必须要更新blockTiling_.splitWi参数
+    blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
+    blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
+
+    InitBaseMNK();
+    SetStepK4SplitMN();
+
+    return IsCurBlockL1Invalid();
+}
+
+//tiling无效，返回true，否则返回true
+bool Conv3DDWV2BasicBlockTiling::trySplitWo() {
+    if (!enableSplitW) {
+        return true;
+    }
+
+    return ShrinkSplitWOIAndTryTiling(SPLIT_WO_SIZE);
+}
+
+bool Conv3DDWV2BasicBlockTiling::trySplitKernelAndWo() {
+    //直接将wo切块成k0，splitkernel标志置true
+    blockTiling_.isSplitKernelHW = 1;
+    if (enableSplitW) {     //切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
+        blockTiling_.splitWo = tilingData_.dwTiling.get_k0();
+        blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
+        blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
+        blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
+    }
+
+    InitBaseMNK();
+    SetStepK4SplitMN();
+
+    return IsCurBlockL1Invalid();
+}
+
+bool Conv3DDWV2BasicBlockTiling::checkLargeSpecs() {
+    constexpr int32_t MAX_KERNEL_H = 255;
+    constexpr int32_t MAX_KERNEL_W = 255;
+    constexpr int32_t MAX_DILATION_H = 255;
+    constexpr int32_t MAX_DILATION_W = 255;
+    if (runInfo_.kh > MAX_KERNEL_H || runInfo_.kw > MAX_KERNEL_W || runInfo_.dilation_h > MAX_DILATION_H ||
+                 runInfo_.dilation_w > MAX_DILATION_W) {
+        return true;
+    }
+
+    return false;
+}
+
+bool Conv3DDWV2BasicBlockTiling::tryNormalTiling() {
+    InitBaseMNK();
+    SetStepK4SplitMN();
+
+    return IsCurBlockL1Invalid();
+}
+
+/*********************************************************************************************************************
+函数tiling成功，则返回True，否则返回false
+先判断是否是超过LOAD3D指令限制，根据返回值走入不同的分支；
+非LOAD3D指令限制：尝试streamK普通tiling,如果未超过L1，则tiling成功；
+                 反之，则进行切W，如果未超过L1，则tiling成功；
+                 反之,同时切Kernel和W，理论上能够成功，不成功则返回失败；
+LOAD3D指令限制：尝试切Kernel，将isSplitKernelHW标识设置为1，进行streamK tiling，如果未超过L1，则tiling成功；
+               反之,同时切Kernel和W，理论上能够成功，不成功则返回失败；
+**********************************************************************************************************************/
 bool Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
 {
     blockTiling_.iterateOrder = mmInfo_.mValue > mmInfo_.nValue ? 1 : 0;
-    InitBaseMNK();
-    SetStepK4SplitMN();
-    //如果当前还是无法满足L1容量要求，则将wo按照128进行切分，进行最后一次尝试
-    if (IsCurBlockL1Invalid()) {
-        if (enableSplitW) {
-            if (ShrinkSplitWOIAndTryTiling(SPLIT_WO_SIZE)) {
-                return false;
-            }
-        } else {
-            return false;
-        }
+    bool tilingFailedFlag = true;
+    if (!checkLargeSpecs()) {
+        tilingFailedFlag = tryNormalTiling();
+    } else {
+        tilingFailedFlag = trySplitKernelHW();
     }
 
-    return true;
+    if (!tilingFailedFlag) {
+        return true;
+    }
+
+    //无法满足L1容量要求，先检查规格，如果规格未超LOAD3D指令限制，则尝试切W
+    if (!checkLargeSpecs() && !trySplitWo()) {
+        return true;
+    }
+    
+    //无法满足L1容量，尝试同时进行切kernel和切W
+    return !trySplitKernelAndWo();
 }
 
 void Conv3DDWV2BasicBlockTiling::SetStepK4SplitMN()
@@ -603,7 +668,11 @@ uint64_t Conv3DDWV2BasicBlockTiling::CalBL1Bound(const BasicBlockTilingParams &b
     return (bL1SizeSplitWo > bL1TailWo) ? (bL1SizeSplitWo) : (bL1TailWo);
 }
 
-uint64_t Conv3DDWV2BasicBlockTiling::CalBL1BoundSplitWo(const BasicBlockTilingParams &blockTiling, int32_t currentSplitWo, int32_t currentSplitWi) {
+int32_t Conv3DDWV2BasicBlockTiling::GetHiCal(const BasicBlockTilingParams &blockTiling, int32_t currentSplitWo, 
+                    bool isSplitKernelHW) {
+    if (currentSplitWo == 0) {
+        return -1;
+    }
     int32_t hoCal = 0;
     int32_t kBl1Size = blockTiling.blockBaseK * blockTiling.stepKb;
     if (kBl1Size % currentSplitWo == 0 || currentSplitWo % kBl1Size == 0) {
@@ -613,7 +682,29 @@ uint64_t Conv3DDWV2BasicBlockTiling::CalBL1BoundSplitWo(const BasicBlockTilingPa
     } else {
         hoCal = NUM_HALF;
     }
-    int32_t hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
+    int32_t hiCal = 0;
+    if (!isSplitKernelHW) {
+        hiCal = (hoCal - 1) * runInfo_.stride_h + (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
+    } else {
+        hiCal = (hoCal - 1) * runInfo_.stride_h + 1;
+    }
+
+    return hiCal;
+}
+
+int32_t Conv3DDWV2BasicBlockTiling::GetWiCal(int32_t splitWo, bool isSplitKernelHW) {
+    int32_t splitWi = 0;
+    if (!isSplitKernelHW) {
+        splitWi = (splitWo - 1) * runInfo_.stride_w + (runInfo_.kw - 1) * runInfo_.dilation_w + 1;
+    } else {
+        splitWi = (splitWo - 1) * runInfo_.stride_w + 1;
+    }
+
+    return splitWi;
+}
+
+uint64_t Conv3DDWV2BasicBlockTiling::CalBL1BoundSplitWo(const BasicBlockTilingParams &blockTiling, int32_t currentSplitWo, int32_t currentSplitWi) {
+    int32_t hiCal = GetHiCal(blockTiling, currentSplitWo, blockTiling.isSplitKernelHW);
     uint32_t kernelHW = static_cast<uint32_t>(runInfo_.kh * runInfo_.kw);
     uint32_t bL1N = Ops::Base::CeilDiv(blockTiling.stepN * blockTiling.blockBaseN, AscendC::BLOCK_CUBE);
     uint32_t bL1Cin1CopyLen = Ops::Base::CeilDiv(bL1N, kernelHW); // 向上取整，拖尾时默认多搬一行
@@ -661,6 +752,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
     tilingData_.dwTiling.set_al1Bound(CalAL1Bound(blockTiling_));
     dwt.set_singleCoreCout(blockTiling_.singleCoreM);
     dwt.set_splitWo(blockTiling_.splitWo);
+    dwt.set_isSplitKernelHW(blockTiling_.isSplitKernelHW);
 
     uint64_t l1Cin1 = std::max(blockTiling_.singleCoreN /
         (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), static_cast<uint64_t>(1));
@@ -703,16 +795,8 @@ bool Conv3DDWV2BasicBlockTiling::CheckAttrs()
     OP_LOGE_IF(isHiF8Flag_ && runInfo_.groups != 1, false, opName_,
                "hifloat8 dtype only supports groups = 1, currently is %d", runInfo_.groups);
 
-    OP_LOGE_IF(runInfo_.dilation_d < 1 || runInfo_.dilation_d > MAX_DILATION_D, false, opName_,
-                "dilation_d[%d] is invalid, it shoud be in range: [1, %d]", runInfo_.dilation_d, MAX_DILATION_D);
     OP_LOGE_IF(runInfo_.groups < 1 || runInfo_.groups > UINT16_MAX, false, opName_,
                 "Groups[%d] is invalid, it shoud be in range: [1, %d]", runInfo_.groups, UINT16_MAX);
-
-    int32_t kernelHDilation = (runInfo_.kh - 1) * runInfo_.dilation_h + 1;
-    OP_LOGE_IF(runInfo_.pad_u >= kernelHDilation, false, opName_,
-        "pad_u[%d] is invalid, it should be less than (kernel_h - 1) * dilation_h + 1 = [%d]", runInfo_.pad_u, kernelHDilation);
-    OP_LOGE_IF(runInfo_.pad_d >= kernelHDilation, false, opName_,
-        "pad_d[%d] is invalid, it should be less than (kernel_h - 1) * dilation_h + 1 = [%d]", runInfo_.pad_d, kernelHDilation);
 
     return true;
 }
@@ -924,7 +1008,7 @@ void Conv3DDWV2BasicBlockTiling::PrintTilingData()
        << " iterateOrder: " << tiling.get_iterateOrder() << " hf32Flag: " << tiling.get_hf32Flag()
        << " splitThresHold: " << SPLIT_WO_THRESHOLD
        << " splitWoSize: " << tiling.get_splitWo() << " al1Bound: " << tiling.get_al1Bound()
-       << " bl1Bound: " << tiling.get_bl1Bound();
+       << " bl1Bound: " << tiling.get_bl1Bound() << " isSplitKernelHW: " << tiling.get_isSplitKernelHW();
 
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
 }

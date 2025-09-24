@@ -84,9 +84,9 @@ BEGIN_TILING_DATA_DEF(TConv3DDwTilingAdvance)
     TILING_DATA_FIELD_DEF(uint32_t, singleCoreCout);
     TILING_DATA_FIELD_DEF(uint32_t, singleCoreHo);
     TILING_DATA_FIELD_DEF(int32_t, splitWo);
-    TILING_DATA_FIELD_DEF(uint32_t, reserved);
     TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatch);
     TILING_DATA_FIELD_DEF(uint64_t, singleCoreCin);
+    TILING_DATA_FIELD_DEF(bool, isSplitKernelHW);
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(Conv3DBackpropFilterV2ParamsAdvance)
@@ -174,6 +174,7 @@ struct BasicBlockTilingParams
     int32_t tailWo = 0;
     int32_t tailWi = 0;
     uint32_t groupEnlarge = 0;
+    uint32_t isSplitKernelHW = 0;
 };
 
 struct MatMulInfo
@@ -235,7 +236,14 @@ protected:
     void UpdateStepMNK();
     virtual void UpdateSingleCoreInfo();
     bool ShrinkSplitWOIAndTryTiling(int32_t shrinkSplitWoStart);
+    bool trySplitKernelHW();
+    bool trySplitWo();
+    bool tryNormalTiling();
+    bool trySplitKernelAndWo();
     bool MultiCoreSplitMN();
+    bool checkLargeSpecs();
+    int32_t GetHiCal(const BasicBlockTilingParams &blockTiling, int32_t currentSplitWo, bool isSplitKernelHW);
+    int32_t GetWiCal(int32_t splitWo, bool isSplitKernelHW);
     void PrintBasickBlockTilingData();
     void SetBasicBlockAttrsTiling();
     void ShrinkBaseBlock();

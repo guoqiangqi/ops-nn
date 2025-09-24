@@ -56,9 +56,9 @@ void Conv3DBackpropFilterV2StreamKTiling::InitSplitWOI() {
              blockTiling_.splitWi = runInfo_.wi;
          } else {
              blockTiling_.splitWo = SPLIT_WO_SIZE;
-             blockTiling_.splitWi = (blockTiling_.splitWo - 1) * runInfo_.stride_w + (runInfo_.kw - 1) * runInfo_.dilation_w + 1;
+             blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
              blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
-             blockTiling_.tailWi = (blockTiling_.tailWo - 1) * runInfo_.stride_w + (runInfo_.kw - 1) * runInfo_.dilation_w + 1;
+             blockTiling_.tailWi = GetWiCal(blockTiling_.tailWo, blockTiling_.isSplitKernelHW);
          }
     } else {
         blockTiling_.splitWo = runInfo_.wo;
