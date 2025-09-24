@@ -1,3 +1,12 @@
+/**
+* Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+* This file is a part of the CANN Open Software.
+* Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+* Please refer to the License for details. You may not use this file except in compliance with the License.
+* THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+* INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+* See LICENSE in the root of the software repository for the full text of the License.
+*/
 
 #include <iostream>
 #include <fstream>
@@ -175,9 +184,14 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vect
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto add1 = op::Assert("add1");
-    std::vector<int64_t> xShape = {4, 4};
-    ADD_INPUT(1, x, inDtype, xShape);
-    ADD_OUTPUT(1, y, DT_BOOL, xShape);
+    std::vector<int64_t> condShape  = {};
+    std::vector<int64_t> data1Shape = {2, 2};
+    std::vector<int64_t> data2Shape = {3};
+    ADD_INPUT(1, input_condition, DT_BOOL, condShape);
+    ADD_INPUT(2, input_data, DT_FLOAT, data1Shape);
+    ADD_INPUT(3, input_data, DT_FLOAT, data2Shape);
+
+    ADD_INPUT_ATTR(summarize, 5);
 
     outputs.push_back(add1);
     // 添加完毕
