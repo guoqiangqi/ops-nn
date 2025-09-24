@@ -20,7 +20,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "debug" "noexec" "opkernel" "jit" "pkg"
   "disable_asan" "make_clean_all" "make_clean"
-  "ophost" "opapi" "run_example"
+  "ophost" "opapi" "run_example" "example_name"
 )
 
 in_array() {
@@ -209,11 +209,14 @@ usage() {
       run_example)
         echo "Run example Options:"
         echo $dotted_line
-        echo "    --run_example op_name example  mode[eager:graph]      Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
+        echo "    --run_example op_name  mode[eager:graph] [pkg_mode --vendor_name=name --example_name=name]      Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --run_example mat_mul_v3 mm eager"
-        echo "    bash build.sh --run_example mat_mul_v3 mm graph"
+        echo "    bash build.sh --run_example mat_mul_v3 eager"
+        echo "    bash build.sh --run_example mat_mul_v3 graph"
+        echo "    bash build.sh --run_example mat_mul_v3 eager --example_name=mm"
+        echo "    bash build.sh --run_example mat_mul_v3 eager cust"
+        echo "    bash build.sh --run_example mat_mul_v3 eager cust --vendor_name=custom"
         return
         ;;
     esac
@@ -379,7 +382,7 @@ set_ut_mode() {
   # 检查测试项，至少有一个
   if [[ "$UT_TEST_ALL" == "FALSE" && "$OP_HOST_UT" == "FALSE" && "$OP_API_UT" == "FALSE" && "$OP_KERNEL_UT" == "FALSE" ]]; then
     print_error "At least one test target must be specified (ophost test, opapi test, opgraph test, opkernel test)"
-    usage 
+    usage
     exit 1
   fi
 
@@ -524,6 +527,7 @@ checkopts() {
           VENDOR_NAME=${OPTARG#*=}
           ENABLE_CUSTOM=TRUE
           ;;
+        example_name=*) EXAMPLE_NAME=${OPTARG#*=} ;;
         debug) ENABLE_DEBUG=TRUE ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
         opkernel)
@@ -538,7 +542,11 @@ checkopts() {
           ENABLE_BINARY=FALSE
           ;;
         disable_asan) ENABLE_ASAN=FALSE ;;
-        run_example) ENABLE_RUN_EXAMPLE=TRUE ;;
+        run_example) ENABLE_RUN_EXAMPLE=TRUE
+          step=0
+          set_example_opt $2 $3 $4
+          shift $step
+          ;;
         make_clean_all) make_clean_all
                         exit 0 ;;
         make_clean) make_clean
@@ -575,14 +583,24 @@ checkopts() {
     OP_HOST=TRUE
     OP_API=TRUE
   fi
-  if [[ "$1" == "--run_example" ]]; then
-    OP_NAME="$2"
-    EXAMPLE_NAME="$3"
-    EXAMPLE_MODE="$4"
-  fi
   check_param
   set_create_libs
   set_ut_mode
+}
+
+set_example_opt() {
+  if [[ -n $1 && $1 != -* ]]; then
+    OP_NAME=$1
+    step=$((step + 1))
+  fi
+  if [[ -n $2 && $2 != -* ]]; then
+    EXAMPLE_MODE=$2
+    step=$((step + 1))
+  fi
+  if [[ -n $3 && $3 != -* ]]; then
+    PKG_MODE=$3
+    step=$((step + 1))
+  fi
 }
 
 custom_cmake_args() {
@@ -807,24 +825,75 @@ build_ut() {
   fi
 }
 
+build_single_example() {
+  echo "Start to run example,op_name:${OP_NAME} example_name:${EXAMPLE_NAME} mode:${EXAMPLE_MODE}."
+
+  if [[ "${EXAMPLE_MODE}" == "eager" ]]; then
+    if [[ "${PKG_MODE}" == "cust" ]]; then
+      if [[ "${VENDOR_NAME}" == "" ]]; then
+        VENDOR_NAME="custom"
+      fi
+      export CUST_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"     # 仅自定义算子需要
+      export CUST_INCLUDE_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include" # 仅自定义算子需要
+      g++ ${file} -I ${INCLUDE_PATH} -I ${CUST_INCLUDE_PATH} -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi -lcust_opapi -lascendcl -lnnopbase -o test_aclnn_${EXAMPLE_NAME} -Wl,-rpath=${CUST_LIBRARY_PATH}
+    elif [[ "${PKG_MODE}" == "" ]]; then
+      g++ ${file} -I ${INCLUDE_PATH} -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi -lascendcl -lnnopbase -o test_aclnn_${EXAMPLE_NAME}
+    else
+      usage
+      exit 1
+    fi
+  elif [[ "${EXAMPLE_MODE}" == "graph" ]]; then
+    g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} -lgraph -lge_runner -lgraph_base -o test_geir_${EXAMPLE_NAME}
+  fi
+  ${BUILD_PATH}/"${pattern}${EXAMPLE_NAME}" && success_example+=(${EXAMPLE_NAME})
+}
+
 build_example() {
   echo $dotted_line
-  echo "Start to run example,op_name:${OP_NAME} example_name:${EXAMPLE_NAME} mode:${EXAMPLE_MODE}"
 
   if [ ! -d "${BUILD_PATH}" ]; then
     mkdir -p "${BUILD_PATH}"
   fi
   cd "${BUILD_PATH}"
   if [[ "${EXAMPLE_MODE}" == "eager" ]]; then
-    file=$(find ../ -path "*/${OP_NAME}/examples/*" -name test_aclnn_${EXAMPLE_NAME}.cpp)
-    g++ ${file} -I ${INCLUDE_PATH} -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi -lopapi_nn -lascendcl -lnnopbase -o test_aclnn_${EXAMPLE_NAME}
-    ./test_aclnn_${EXAMPLE_NAME}
+    pattern="test_aclnn_"
   elif [[ "${EXAMPLE_MODE}" == "graph" ]]; then
-    file=$(find ../ -path "*/${OP_NAME}/examples/*" -name test_geir_${EXAMPLE_NAME}.cpp)
-    g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} -lgraph -lge_runner -lgraph_base -o test_geir_${EXAMPLE_NAME}
-    ./test_geir_${EXAMPLE_NAME}
+    pattern="test_geir_"
   else
     usage
+    exit 1
+  fi
+
+  OLDIFS=$IFS
+  IFS=$'\n'
+  files=($(find ../ -path "*/${OP_NAME}/examples/*" -name "${pattern}*.cpp"))
+  IFS=$OLDIFS
+
+  failed_example=()
+  success_example=()
+  examples=()
+  for file in "${files[@]}"; do
+    example_name=${file#*"${pattern}"}
+    example_name=${example_name%.*}
+    examples+=($example_name)
+    if [[ $EXAMPLE_NAME == "" ]]; then
+      EXAMPLE_NAME=$example_name
+    fi
+    if [[ $EXAMPLE_NAME == $example_name ]]; then
+      build_single_example || {
+        echo "run ${pattern}${EXAMPLE_NAME} failed."
+        failed_example+=(${EXAMPLE_NAME})
+      }
+    fi
+  done
+
+  examples=$(IFS=,; echo "${examples[@]}")
+  failed_example=$(IFS=,; echo "${failed_example[@]}")
+  success_example=$(IFS=,; echo "${success_example[@]}")
+
+  if [[ ${failed_example} != "" || ${success_example} == "" ]]; then
+    echo "Run example failed, op_name: ${OP_NAME}, exist examples: ${examples}, success examples: ${success_example},\
+ failed_example: ${failed_example[@]}, mode: ${EXAMPLE_MODE}."
     exit 1
   fi
 }
@@ -852,6 +921,10 @@ main() {
     build_ut
     exit $?
   fi
+  if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
+    build_example
+    exit $?
+  fi
   if [ "$ENABLE_CREATE_LIB" == "TRUE" ]; then
     build_lib
   fi
@@ -860,9 +933,6 @@ main() {
   fi
   if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
     build_pkg
-  fi
-  if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
-    build_example
   fi
 }
 

@@ -28,7 +28,7 @@ function(pack_custom)
       ENABLE_SOURCE_PACKAGE True
       ENABLE_BINARY_PACKAGE True
       INSTALL_PATH ${CMAKE_INSTALL_PREFIX}/
-      VENDOR_NAME "${VENDOR_NAME}_nn"
+      VENDOR_NAME "${VENDOR_PACKAGE_NAME}"
       ENABLE_DEFAULT_PACKAGE_NAME_RULE False
   )
   set(op_package_list)
