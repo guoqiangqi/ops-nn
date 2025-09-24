@@ -98,6 +98,7 @@ class OpDependenciesParser:
                 self.parse_line(line)
         for (op_category, ops) in self.all_category_ops.items():
             common_name = op_category + '.common'
+            self.all_ops.append(common_name)
             if common_name in ops:
                 self.all_ops_reverse_dependency[common_name] = []
                 self.all_ops_reverse_dependency[common_name].extend(ops)
