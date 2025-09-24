@@ -55,7 +55,9 @@ create_ops_nn_opp_link() {
     if [ -f ${opp_path}/${link_to_file} ] || [ -L ${opp_path}/${link_to_file} ] || [ -d ${opp_path}/${link_to_file} ]; then
         rm -rf ${opp_path}/${link_to_file}
     fi
-    createrelativelysoftlink "${ops_path}""/""${link_from_file}" "${opp_path}""/""${link_to_file}"
+    if [ -f ${ops_path}/${link_from_file} ] || [ -d ${ops_path}/${link_from_file} ]; then
+        createrelativelysoftlink "${ops_path}""/""${link_from_file}" "${opp_path}""/""${link_to_file}"
+    fi
     # logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${opp_path}""/""${link_to_file}". That may \
     # cause some issues."
 }

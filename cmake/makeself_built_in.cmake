@@ -97,6 +97,6 @@ endif()
 execute_process(
     COMMAND mkdir -p ${CPACK_PACKAGE_DIRECTORY}
     COMMAND mv ${STAGING_DIR}/${package_name} ${CPACK_PACKAGE_DIRECTORY}/
-    COMMAND echo "Move ${STAGING_DIR}/${package_name} to ${CPACK_PACKAGE_DIRECTORY}/"
+    COMMAND echo "build pkg success: ${CPACK_PACKAGE_DIRECTORY}/${package_name}"
     WORKING_DIRECTORY ${STAGING_DIR}
 )
