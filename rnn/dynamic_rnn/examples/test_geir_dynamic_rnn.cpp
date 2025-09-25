@@ -30,8 +30,6 @@
 #include "ge_api.h"
 #include "array_ops.h"
 #include "ge_ir_build.h"
-
-#include "experiment_ops.h"
 #include "nn_other.h"
 #include "../op_graph/dynamic_rnn_proto.h"
 
