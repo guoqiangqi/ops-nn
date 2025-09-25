@@ -162,13 +162,10 @@ private:
         // calculate mean row-by-row
         for (uint32_t rowIdx = 0; rowIdx < nRow; ++rowIdx) {
             uint32_t currentRowOffset = rowIdx * rowAlign;
-            SetMaskCount();
-            SetVectorMask<float, MaskMode::COUNTER>(0, rowSize);
-            vcadd(nullptr, (__ubuf__ float*)yLocal.GetPhyAddr() + currentRowOffset, 1, 1, 1, 8, 1);
+            ReduceSum(yLocal[currentRowOffset], yLocal[currentRowOffset], yLocal[currentRowOffset], rowSize);
             acc_val = GetAccVal();
             value = *reinterpret_cast<float*>(&acc_val);
             meanLocal.SetValue(rowIdx, static_cast<float>(value));
-            SetMaskNorm();
             Adds(yLocal[currentRowOffset], xLocal[currentRowOffset], -value, rowSize);
         }
 
@@ -205,9 +202,7 @@ private:
         // process rstd row-by-row
         for (uint32_t rowIdx = 0; rowIdx < nRow; ++rowIdx) {
             uint32_t currentRowOffset = rowIdx * rowAlign;
-            SetMaskCount();
-            SetVectorMask<float, MaskMode::COUNTER>(0, rowSize);
-            vcadd(nullptr, (__ubuf__ float*)xLocal.GetPhyAddr() + currentRowOffset, 1, 1, 1, 8, 1);
+            ReduceSum(xLocal[currentRowOffset], xLocal[currentRowOffset], xLocal[currentRowOffset], rowSize);
             acc_val = GetAccVal();
             value = *reinterpret_cast<float*>(&acc_val);
             float rstdValue = static_cast<float>(1.0) / sqrt(value + static_cast<float>(eps));
@@ -233,7 +228,6 @@ private:
                     dataCopyParams, padParams);
             }
 
-            SetMaskNorm();
             Muls(yLocal[currentRowOffset], yLocal[currentRowOffset], rstdValue, rowSize);
 
             // if sizeof(Tweight) == 2, wait for gamma loaded, cast gamma to float

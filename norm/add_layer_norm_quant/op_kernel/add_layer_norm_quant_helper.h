@@ -117,16 +117,11 @@ __aicore__ inline float ReduceMaxFP32(const LocalTensor<float>& src_local, int32
     float value = 0.0;
 #if __CCE_AICORE__ == 220
     if (g_coreType == AIV) {
-        SetMaskCount();
-        SetVectorMask<float, MaskMode::COUNTER>(0, count);
-        vcmax(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), 1, 1, 1, 8, Order_t::ONLY_VALUE);
+        ReduceMax(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(event_v_s);
         WaitFlag<HardEvent::V_S>(event_v_s);
-        uint64_t reg_val = get_max_min_cnt();
-        value = *reinterpret_cast<float*>(&reg_val);
-        SetMaskNorm();
-        SetVectorMask<float, MaskMode::NORMAL>(static_cast<uint64_t>(-1), static_cast<uint64_t>(-1));
+        value = src_local.GetValue(0);
     }
 #else
     ReduceMax(src_local, src_local, src_local, count);
@@ -168,16 +163,12 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
     float value = 0.0;
 #if __CCE_AICORE__ == 220
     if (g_coreType == AIV) {
-        SetMaskCount();
-        SetVectorMask<float, MaskMode::COUNTER>(0, count);
-        vcadd(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), 1, 1, 1, 8, true);
+        ReduceSum(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(event_v_s);
         WaitFlag<HardEvent::V_S>(event_v_s);
         uint64_t acc_val = GetAccVal();
         value = *reinterpret_cast<float*>(&acc_val);
-        SetMaskNorm();
-        SetVectorMask<float, MaskMode::NORMAL>(static_cast<uint64_t>(-1), static_cast<uint64_t>(-1));
     }
 #else
     ReduceSum(src_local, src_local, src_local, count);
