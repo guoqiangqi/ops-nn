@@ -10,4 +10,4 @@
 
 message(STATUS "=== Debug: start ops.foreach.foreach_round_off_number.op_host.CMakeLists.txt ")
 
-add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_round_off_number ACLNNTYPE aclnn)
+add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_round_off_number ACLNNTYPE aclnn DEPENDENCIES foreach_utils)

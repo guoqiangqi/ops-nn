@@ -11,4 +11,4 @@
 
 message(STATUS "=== Debug: start ops.foreach.foreach_pow_scalar_list.op_host.CMakeLists.txt ")
 
-add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_pow_scalar_list ACLNNTYPE aclnn)
+add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE foreach_pow_scalar_list ACLNNTYPE aclnn DEPENDENCIES foreach_utils)

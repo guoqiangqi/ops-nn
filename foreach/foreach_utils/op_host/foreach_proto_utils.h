@@ -104,7 +104,7 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype)
         .DataType(tensor_dtype_list)                 \
         .Format(format_list)                         \
         .UnknownShapeFormat(format_list)             \
-        .AutoContiguous()
+        .AutoContiguous();
 
 #define FOREACH_OPDEF_PARAM_SCALAR_TENSOR(PARAM_TYPE, NAME, SCALE_TENSOR_DTYPE_LIST) \
     this->PARAM_TYPE(#NAME)                                                          \
@@ -169,7 +169,7 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype)
     FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(__VA_ARGS__);         \
     FOREACH_SCALAR_DTYPE_PREPARE;                                 \
     FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)                      \
-    FOREACH_OPDEF_PARAM_SCALAR(Input, scalar, scalar_dtype_list)  \
+    FOREACH_OPDEF_PARAM_SCALARLIST(Input, scalars)                \
     FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
 #define FOREACH_POINTWISE_LIST_PARAM(...)                 \
