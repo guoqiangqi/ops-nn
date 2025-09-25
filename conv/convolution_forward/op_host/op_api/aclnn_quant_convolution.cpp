@@ -1129,7 +1129,7 @@ public:
                 quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdFp16", input, weight, bias, scale, offset,
                                                        stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
             } else if (outputDtype == DataType::DT_BF16) {
-                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdBf16", input, weight, bias, scale, offset, 
+                quantConvOut = FUNCTION_CALL_BY_OPTYPE(l0Functions, "QuantConv3d6HdInt8To6HdBf16", input, weight, bias, scale, offset,
                                                        stride, padding, dilation, groups, offsetx, roundMode, outputDtype, executor);
             }
         }
@@ -1205,7 +1205,6 @@ public:
     }
 };
 
-namespace {
 std::shared_ptr<QuantConvolutionImpl> CreateQuantConvolutionImpl(const aclTensor* input, const aclTensor* weight,
     const aclTensor* bias, const aclTensor* scale, const aclTensor *offset,
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, const bool transposed,
@@ -1231,11 +1230,13 @@ std::shared_ptr<QuantConvolutionImpl> CreateQuantConvolutionImpl(const aclTensor
             return nullptr;
     }
 }
-} // namespace
+
+} // namespace AclnnQuantConvolution
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
 aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor *input, const aclTensor *weight, const aclTensor *bias,
                                                   const aclTensor *scale, const aclTensor *offset, const aclIntArray *stride,
                                                   const aclIntArray *padding, const aclIntArray *dilation,
@@ -1260,9 +1261,10 @@ aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor *input, const 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    std::shared_ptr<QuantConvolutionImpl> quantConvImpl = CreateQuantConvolutionImpl(input, weight, bias, scale,
-        offset, stride, padding, dilation, transposed, outputPadding, groups, offsetx, roundMode, output,
-        uniqueExecutor.get());
+    std::shared_ptr<AclnnQuantConvolution::QuantConvolutionImpl> quantConvImpl =
+        AclnnQuantConvolution::CreateQuantConvolutionImpl(
+            input, weight, bias, scale, offset, stride, padding, dilation, transposed, outputPadding, groups, offsetx,
+            roundMode, output, uniqueExecutor.get());
     if (quantConvImpl == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER, "create quant convolution failed, convolution = nullptr");
         return ACLNN_ERR_INNER;
@@ -1302,5 +1304,3 @@ aclnnStatus aclnnQuantConvolution(void* workspace, const uint64_t workspaceSize,
 #ifdef __cplusplus
 }
 #endif
-
-} // namespace AclnnQuantConvolution

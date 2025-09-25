@@ -4033,9 +4033,12 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(
     }
 }
 
+} // namespace AclnnConvolution
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
 aclnnStatus aclnnConvolutionGetWorkspaceSize(
     const aclTensor* input, const aclTensor* weight, const aclTensor* bias, const aclIntArray* stride,
     const aclIntArray* padding, const aclIntArray* dilation, bool transposed, const aclIntArray* outputPadding,
@@ -4087,7 +4090,7 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
             auto resForBmm = CommonPostProcessForBmm(output, convTranspose1DOut, uniqueExecutor.get());
             CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
         } else {
-            std::shared_ptr<ConvolutionImpl> convImpl = CreateConvolutionImpl(
+            std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
                 input, weight, bias, stride, padding, dilation, transposed, false, outputPadding, groups, cubeMathType,
                 output, uniqueExecutor.get());
             if (convImpl == nullptr) {
@@ -4272,5 +4275,3 @@ aclnnStatus aclnnConvDepthwise2d(
 #ifdef __cplusplus
 }
 #endif
-
-} // namespace AclnnConvolution
