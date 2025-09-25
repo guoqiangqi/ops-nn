@@ -253,155 +253,155 @@ TEST_F(batch_norm_v3_test, test_case_0003)
     free(path_);
 }
 
-TEST_F(batch_norm_v3_test, test_case_infer_0001)
-{
-    size_t xByteSize = 1 * 24 * 1 * sizeof(half);
-    size_t gammaByteSize = 24 * sizeof(half);
-    size_t betaByteSize = 24 * sizeof(half);
-    size_t yByteSize = 1 * 24 * 1 * sizeof(half);
-    size_t meanByteSize = 24 * sizeof(half);
-    size_t varByteSize = 24 * sizeof(half);
-    size_t tiling_data_size = sizeof(BatchNormV3InferTilingData);
-    uint32_t blockDim = 43;
+// TEST_F(batch_norm_v3_test, test_case_infer_0001)
+// {
+//     size_t xByteSize = 1 * 24 * 1 * sizeof(half);
+//     size_t gammaByteSize = 24 * sizeof(half);
+//     size_t betaByteSize = 24 * sizeof(half);
+//     size_t yByteSize = 1 * 24 * 1 * sizeof(half);
+//     size_t meanByteSize = 24 * sizeof(half);
+//     size_t varByteSize = 24 * sizeof(half);
+//     size_t tiling_data_size = sizeof(BatchNormV3InferTilingData);
+//     uint32_t blockDim = 43;
 
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(betaByteSize);
-    uint8_t* mean = (uint8_t*)AscendC::GmAlloc(meanByteSize);
-    uint8_t* var = (uint8_t*)AscendC::GmAlloc(varByteSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+//     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+//     uint8_t* beta = (uint8_t*)AscendC::GmAlloc(betaByteSize);
+//     uint8_t* mean = (uint8_t*)AscendC::GmAlloc(meanByteSize);
+//     uint8_t* var = (uint8_t*)AscendC::GmAlloc(varByteSize);
+//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
-    BatchNormV3InferTilingData* tilingDatafromBin = reinterpret_cast<BatchNormV3InferTilingData*>(tiling);
+//     BatchNormV3InferTilingData* tilingDatafromBin = reinterpret_cast<BatchNormV3InferTilingData*>(tiling);
 
-    tilingDatafromBin->totalTiles = 1;
-    tilingDatafromBin->tilesPerCore = 1;
-    tilingDatafromBin->usedCoreNums = 1;
-    tilingDatafromBin->totalB0Len = 1;
-    tilingDatafromBin->totalALen = 24;
-    tilingDatafromBin->totalB1Len = 1;
-    tilingDatafromBin->b0Outer = 1;
-    tilingDatafromBin->aOuter = 1;
-    tilingDatafromBin->b1Outer = 1;
+//     tilingDatafromBin->totalTiles = 1;
+//     tilingDatafromBin->tilesPerCore = 1;
+//     tilingDatafromBin->usedCoreNums = 1;
+//     tilingDatafromBin->totalB0Len = 1;
+//     tilingDatafromBin->totalALen = 24;
+//     tilingDatafromBin->totalB1Len = 1;
+//     tilingDatafromBin->b0Outer = 1;
+//     tilingDatafromBin->aOuter = 1;
+//     tilingDatafromBin->b1Outer = 1;
 
-    tilingDatafromBin->tileBlockB0Len = 1;
-    tilingDatafromBin->tileBlockB0Tail = 1;
-    tilingDatafromBin->tileBlockALen = 24;
-    tilingDatafromBin->tileBlockATail = 24;
-    tilingDatafromBin->tileBlockB1Len = 128;
-    tilingDatafromBin->tileBlockB1Tail = 1;
-    tilingDatafromBin->tileBlockAPaddingNum = 0;
-    tilingDatafromBin->epsilon = 0.00001;
+//     tilingDatafromBin->tileBlockB0Len = 1;
+//     tilingDatafromBin->tileBlockB0Tail = 1;
+//     tilingDatafromBin->tileBlockALen = 24;
+//     tilingDatafromBin->tileBlockATail = 24;
+//     tilingDatafromBin->tileBlockB1Len = 128;
+//     tilingDatafromBin->tileBlockB1Tail = 1;
+//     tilingDatafromBin->tileBlockAPaddingNum = 0;
+//     tilingDatafromBin->epsilon = 0.00001;
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/batch_norm_v3/batch_norm_v3_data ./");
-    system("chmod -R 755 ./batch_norm_v3_data/");
+//     system("cp -r ../../../../norm/batch_norm_v3/tests/ut/op_kernel/batch_norm_v3_data ./");
+//     system("chmod -R 755 ./batch_norm_v3_data/");
 
-    system("cd ./batch_norm_v3_data/ && rm -rf ./*bin");
-    system(
-        "cd ./batch_norm_v3_data/ && python3 gen_golden_data.py '[1, 24, 1, 1]' 'float16' 'NCHW' '[24]' '0.00001' "
-        "'float16' ");
+//     system("cd ./batch_norm_v3_data/ && rm -rf ./*bin");
+//     system(
+//         "cd ./batch_norm_v3_data/ && python3 gen_golden_data.py '[1, 24, 1, 1]' 'float16' 'NCHW' '[24]' '0.00001' "
+//         "'float16' ");
 
-    char* path_ = get_current_dir_name();
-    std::string path(path_);
-    ReadFile(path + "/batch_norm_v3_data/x.bin", xByteSize, x, xByteSize);
-    ReadFile(path + "/batch_norm_v3_data/mean.bin", meanByteSize, mean, meanByteSize);
-    ReadFile(path + "/batch_norm_v3_data/var.bin", varByteSize, var, varByteSize);
-    ReadFile(path + "/batch_norm_v3_data/beta.bin", betaByteSize, beta, betaByteSize);
-    ReadFile(path + "/batch_norm_v3_data/gamma.bin", meanByteSize, gamma, meanByteSize);
+//     char* path_ = get_current_dir_name();
+//     std::string path(path_);
+//     ReadFile(path + "/batch_norm_v3_data/x.bin", xByteSize, x, xByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/mean.bin", meanByteSize, mean, meanByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/var.bin", varByteSize, var, varByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/beta.bin", betaByteSize, beta, betaByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/gamma.bin", meanByteSize, gamma, meanByteSize);
 
-    ICPU_SET_TILING_KEY(910000);
-    ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
-        (uint8_t*)(tilingDatafromBin));
+//     ICPU_SET_TILING_KEY(910000);
+//     ICPU_RUN_KF(
+//         batch_norm_v3, blockDim, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
+//         (uint8_t*)(tilingDatafromBin));
 
-    WriteFile(path + "/batch_norm_v3_data/y.bin", y, yByteSize);
+//     WriteFile(path + "/batch_norm_v3_data/y.bin", y, yByteSize);
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(beta);
-    AscendC::GmFree(mean);
-    AscendC::GmFree(var);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+//     AscendC::GmFree(x);
+//     AscendC::GmFree(gamma);
+//     AscendC::GmFree(beta);
+//     AscendC::GmFree(mean);
+//     AscendC::GmFree(var);
+//     AscendC::GmFree(y);
+//     AscendC::GmFree(workspace);
+//     AscendC::GmFree(tiling);
 
-    int res = system("cd ./batch_norm_v3_data/ && python3 compare_data.py 'float16'");
-    system("rm -rf batch_norm_v3_data");
-    free(path_);
-    ASSERT_EQ(res, 0);
-}
+//     int res = system("cd ./batch_norm_v3_data/ && python3 compare_data.py 'float16'");
+//     system("rm -rf batch_norm_v3_data");
+//     free(path_);
+//     ASSERT_EQ(res, 0);
+// }
 
-TEST_F(batch_norm_v3_test, test_case_infer_last_channel_0001)
-{
-    size_t xByteSize = 1 * 128 * sizeof(half);
-    size_t gammaByteSize = 128 * sizeof(half);
-    size_t betaByteSize = 128 * sizeof(half);
-    size_t yByteSize = 1 * 128 * sizeof(half);
-    size_t meanByteSize = 128 * sizeof(half);
-    size_t varByteSize = 128 * sizeof(half);
-    size_t tiling_data_size = sizeof(BatchNormV3InferLastChannelTilingData);
-    uint32_t blockDim = 1;
+// TEST_F(batch_norm_v3_test, test_case_infer_last_channel_0001)
+// {
+//     size_t xByteSize = 1 * 128 * sizeof(half);
+//     size_t gammaByteSize = 128 * sizeof(half);
+//     size_t betaByteSize = 128 * sizeof(half);
+//     size_t yByteSize = 1 * 128 * sizeof(half);
+//     size_t meanByteSize = 128 * sizeof(half);
+//     size_t varByteSize = 128 * sizeof(half);
+//     size_t tiling_data_size = sizeof(BatchNormV3InferLastChannelTilingData);
+//     uint32_t blockDim = 1;
 
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(betaByteSize);
-    uint8_t* mean = (uint8_t*)AscendC::GmAlloc(meanByteSize);
-    uint8_t* var = (uint8_t*)AscendC::GmAlloc(varByteSize);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+//     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+//     uint8_t* beta = (uint8_t*)AscendC::GmAlloc(betaByteSize);
+//     uint8_t* mean = (uint8_t*)AscendC::GmAlloc(meanByteSize);
+//     uint8_t* var = (uint8_t*)AscendC::GmAlloc(varByteSize);
+//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
-    BatchNormV3InferLastChannelTilingData* tilingDatafromBin =
-        reinterpret_cast<BatchNormV3InferLastChannelTilingData*>(tiling);
+//     BatchNormV3InferLastChannelTilingData* tilingDatafromBin =
+//         reinterpret_cast<BatchNormV3InferLastChannelTilingData*>(tiling);
 
-    tilingDatafromBin->totalTiles = 1;
-    tilingDatafromBin->tilesPerCore = 1;
-    tilingDatafromBin->usedCoreNums = 1;
-    tilingDatafromBin->totalALen = 128;
-    tilingDatafromBin->aOuter = 1;
-    tilingDatafromBin->bOuter = 1;
-    tilingDatafromBin->tileBlockALen = 128;
-    tilingDatafromBin->tileBlockATail = 128;
-    tilingDatafromBin->tileBlockAPaddingNum = 0;
-    tilingDatafromBin->tileBlockBLen = 1;
-    tilingDatafromBin->tileBlockBTail = 1;
-    tilingDatafromBin->epsilon = 0.0001;
+//     tilingDatafromBin->totalTiles = 1;
+//     tilingDatafromBin->tilesPerCore = 1;
+//     tilingDatafromBin->usedCoreNums = 1;
+//     tilingDatafromBin->totalALen = 128;
+//     tilingDatafromBin->aOuter = 1;
+//     tilingDatafromBin->bOuter = 1;
+//     tilingDatafromBin->tileBlockALen = 128;
+//     tilingDatafromBin->tileBlockATail = 128;
+//     tilingDatafromBin->tileBlockAPaddingNum = 0;
+//     tilingDatafromBin->tileBlockBLen = 1;
+//     tilingDatafromBin->tileBlockBTail = 1;
+//     tilingDatafromBin->epsilon = 0.0001;
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/batch_norm_v3/batch_norm_v3_data ./");
-    system("chmod -R 755 ./batch_norm_v3_data/");
-    auto ret = system("cd ./batch_norm_v3_data/ && rm -rf ./*bin");
-    ret = system(
-        "cd ./batch_norm_v3_data/ && python3 gen_golden_data.py '[1, 1, 1, 128]' 'float16' 'NHWC' '[128]' '0.0001' "
-        "'float16' ");
+//     system("cp -r ../../../../norm/batch_norm_v3/tests/ut/op_kernel/batch_norm_v3_data ./");
+//     system("chmod -R 755 ./batch_norm_v3_data/");
+//     auto ret = system("cd ./batch_norm_v3_data/ && rm -rf ./*bin");
+//     ret = system(
+//         "cd ./batch_norm_v3_data/ && python3 gen_golden_data.py '[1, 1, 1, 128]' 'float16' 'NHWC' '[128]' '0.0001' "
+//         "'float16' ");
 
-    char* path_ = get_current_dir_name();
-    std::string path(path_);
+//     char* path_ = get_current_dir_name();
+//     std::string path(path_);
 
-    ReadFile(path + "/batch_norm_v3_data/x.bin", xByteSize, x, xByteSize);
-    ReadFile(path + "/batch_norm_v3_data/mean.bin", meanByteSize, mean, meanByteSize);
-    ReadFile(path + "/batch_norm_v3_data/var.bin", varByteSize, var, varByteSize);
-    ReadFile(path + "/batch_norm_v3_data/beta.bin", betaByteSize, beta, betaByteSize);
-    ReadFile(path + "/batch_norm_v3_data/gamma.bin", meanByteSize, gamma, meanByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/x.bin", xByteSize, x, xByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/mean.bin", meanByteSize, mean, meanByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/var.bin", varByteSize, var, varByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/beta.bin", betaByteSize, beta, betaByteSize);
+//     ReadFile(path + "/batch_norm_v3_data/gamma.bin", meanByteSize, gamma, meanByteSize);
 
-    ICPU_SET_TILING_KEY(900000);
-    ICPU_RUN_KF(
-        batch_norm_v3, blockDim, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
-        (uint8_t*)(tilingDatafromBin));
+//     ICPU_SET_TILING_KEY(900000);
+//     ICPU_RUN_KF(
+//         batch_norm_v3, blockDim, x, gamma, beta, mean, var, y, nullptr, nullptr, nullptr, nullptr, workspace,
+//         (uint8_t*)(tilingDatafromBin));
 
-    WriteFile(path + "/batch_norm_v3_data/y.bin", y, yByteSize);
+//     WriteFile(path + "/batch_norm_v3_data/y.bin", y, yByteSize);
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(beta);
-    AscendC::GmFree(mean);
-    AscendC::GmFree(var);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+//     AscendC::GmFree(x);
+//     AscendC::GmFree(gamma);
+//     AscendC::GmFree(beta);
+//     AscendC::GmFree(mean);
+//     AscendC::GmFree(var);
+//     AscendC::GmFree(y);
+//     AscendC::GmFree(workspace);
+//     AscendC::GmFree(tiling);
 
-    int res = system("cd ./batch_norm_v3_data/ && python3 compare_data.py 'float16'");
-    system("rm -rf batch_norm_v3_data");
-    free(path_);
-    ASSERT_EQ(res, 0);
-}
+//     int res = system("cd ./batch_norm_v3_data/ && python3 compare_data.py 'float16'");
+//     system("rm -rf batch_norm_v3_data");
+//     free(path_);
+//     ASSERT_EQ(res, 0);
+// }

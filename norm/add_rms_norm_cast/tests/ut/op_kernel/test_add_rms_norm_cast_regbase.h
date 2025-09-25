@@ -7,14 +7,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef ADD_RMS_NORM_CAST_TILING_H_
-#define ADD_RMS_NORM_CAST_TILING_H_
+#ifndef ADD_RMS_NORM_CAST_REGBASE_TILING_H_
+#define ADD_RMS_NORM_CAST_REGBASE_TILING_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 
 #define DT_BF16 bfloat16_t
 #define ORIG_DTYPE_START DT_BF16
-#define_CCE_UT_TEST__
+#define __CCE_UT_TEST__
 
 #define DTYPE_X1 bfloat16_t
 

@@ -32,6 +32,10 @@ struct AscendQuantV2TilingData {
     int16_t sqrtMode;
     int16_t roundMode;
     int16_t reserve1;
+    int64_t E;
+    int64_t K;
+    int64_t N;
+    int64_t needCoreNum;
 };
 
 #pragma pack()
@@ -63,5 +67,9 @@ struct AscendQuantV2TilingData {
     (tilingData).hasOffset = tilingDataPointer->hasOffset;                       \
     (tilingData).sqrtMode = tilingDataPointer->sqrtMode;                         \
     (tilingData).roundMode = tilingDataPointer->roundMode;                       \
-    (tilingData).reserve1 = tilingDataPointer->reserve1;
+    (tilingData).reserve1 = tilingDataPointer->reserve1;                         \
+    (tilingData).E = tilingDataPointer->E;                                       \
+    (tilingData).K = tilingDataPointer->K;                                       \
+    (tilingData).N = tilingDataPointer->N;                                       \
+    (tilingData).needCoreNum = tilingDataPointer->needCoreNum;
 #endif

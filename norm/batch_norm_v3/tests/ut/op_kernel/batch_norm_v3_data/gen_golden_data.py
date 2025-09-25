@@ -1,3 +1,14 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This file is a part of the CANN Open Software.
+# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 import sys
 import torch
 import numpy as np
@@ -67,9 +78,9 @@ def gen_golden_data(x_shape, x_dtype, x_format, beta_shape, epsilon, mean_dtype)
     y.tofile("./golden_y.bin")
 
     running_mean = tensor_mean.numpy()
-    running_mean = running_mean.numpy().astype(mean_dtype)
+    running_mean = running_mean.astype(mean_dtype)
     running_var = tensor_var.numpy()
-    running_var = running_var.numpy().astype(mean_dtype)
+    running_var = running_var.astype(mean_dtype)
     save_mean = res[1].numpy()
 
     running_mean.tofile("./golden_running_mean.bin")

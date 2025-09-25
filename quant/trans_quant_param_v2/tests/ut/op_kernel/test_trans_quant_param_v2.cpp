@@ -56,7 +56,7 @@ TEST_F(trans_quant_param_v2_test, test_case_2_1)
     memset(workspace, 0, 16 * 1024 * 1024);
 
     system(
-        "cp -r ../../../../../../../ops/quant/trans_quant_param_v2/tests/ut/op_kernel/trans_quant_param_data "
+        "cp -r ../../../../quant/trans_quant_param_v2/tests/ut/op_kernel/trans_quant_param_data "
         "./");
     system("chmod -R 755 ./trans_quant_param_data/");
     system("cd ./trans_quant_param_data/ && rm -rf ./*bin");

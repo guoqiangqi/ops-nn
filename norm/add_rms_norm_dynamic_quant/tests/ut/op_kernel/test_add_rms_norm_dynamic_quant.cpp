@@ -22,7 +22,7 @@
 using namespace std;
 
 extern "C" void add_rms_norm_dynamic_quant(
-    uint8_t* x1, uint8_t* x2, uint8_t* gamma, uint8_t* scales1, uint8_t* scales2, uint8_t* y1, uint8_t* y2, uint8_t* x,
+    uint8_t* x1, uint8_t* x2, uint8_t* gamma, uint8_t* scales1, uint8_t* scales2, uint8_t* beta, uint8_t* y1, uint8_t* y2, uint8_t* x,
     uint8_t* outScale1, uint8_t* outScale2, uint8_t* workspace, uint8_t* tiling);
 
 class add_rms_norm_dynamic_quant_test : public testing::Test
@@ -53,6 +53,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
     uint8_t* smooth1 = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
     uint8_t* smooth2 = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
+    uint8_t* beta = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
 
     uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
     uint8_t* y2 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
@@ -79,24 +80,26 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
     tilingDatafromBin->lastDimLoopNum = 1;
     tilingDatafromBin->lastDimSliceLen = 8864;
     tilingDatafromBin->lastDimSliceLenTail = D;
-    tilingDatafromBin->smoothNum = 2;
+    tilingDatafromBin->smoothNum1 = 1;
+    tilingDatafromBin->smoothNum2 = 1;
     tilingDatafromBin->epsilon = 1e-5;
     tilingDatafromBin->outQuant1Flag = -1;
     tilingDatafromBin->outQuant2Flag = -1;
     tilingDatafromBin->avgFactor = (1.0 / D);
+    tilingDatafromBin->betaFlag = 1;
 
     // dual normal bf16/fp16
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, outScale1, outScale2,
+        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, beta, y1, y2, x, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, outScale1, outScale2,
+        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, beta,  y1, y2, x, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(
-        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, outScale1, outScale2,
+        add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, beta, y1, y2, x, outScale1, outScale2,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x1);
@@ -104,6 +107,7 @@ TEST_F(add_rms_norm_dynamic_quant_test, test_case_dynamic_dual_smooth)
     AscendC::GmFree(gamma);
     AscendC::GmFree(smooth1);
     AscendC::GmFree(smooth2);
+    AscendC::GmFree(beta);
     AscendC::GmFree(y1);
     AscendC::GmFree(y2);
     AscendC::GmFree(x);

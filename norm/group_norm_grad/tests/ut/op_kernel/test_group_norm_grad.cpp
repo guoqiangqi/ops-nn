@@ -75,7 +75,7 @@ TEST_F(group_norm_grad_test, test_case_mode0_align)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 576 8 float");
@@ -166,7 +166,7 @@ TEST_F(group_norm_grad_test, test_case_mode0_not_align)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 566 8 float");
@@ -258,7 +258,7 @@ TEST_F(group_norm_grad_test, test_case_mode1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 8192 8 float");
@@ -348,7 +348,7 @@ TEST_F(group_norm_grad_test, test_case_mode2)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 40 4096 8 float");
@@ -438,7 +438,7 @@ TEST_F(group_norm_grad_test, test_case_mode3)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 16384 8 float");
@@ -529,7 +529,7 @@ TEST_F(group_norm_grad_test, test_case_mode5_float32_deterministic)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 32 64 1 64 float");
@@ -619,7 +619,7 @@ TEST_F(group_norm_grad_test, test_case_mode0_bf16)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 576 8 float16");
@@ -710,7 +710,7 @@ TEST_F(group_norm_grad_test, test_case_mode1_bf16)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 8192 8 float16");
@@ -801,7 +801,7 @@ TEST_F(group_norm_grad_test, test_case_mode3_bf16)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 16384 8 float16");
@@ -892,7 +892,7 @@ TEST_F(group_norm_grad_test, test_case_mode2_fp16)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 8;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 1 32 4096 8 float16");
@@ -983,7 +983,7 @@ TEST_F(group_norm_grad_test, test_case_mode5_fp16_deterministic)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 48;
 
-    system("cp -r ../../../../../../../ops/norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
+    system("cp -r ../../../../norm/group_norm_grad/tests/ut/op_kernel/group_norm_grad_data ./");
     system("chmod -R 755 ./group_norm_grad_data/");
     system("cd ./group_norm_grad_data/ && rm -rf ./*bin");
     system("cd ./group_norm_grad_data/ && python3 gen_data.py 128 512 1 512 float16");

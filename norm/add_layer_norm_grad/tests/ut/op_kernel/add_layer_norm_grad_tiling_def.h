@@ -51,6 +51,7 @@ struct AddLayerNormGradTilingData {
     uint32_t roundUp1Dtype = 0;
     uint32_t roundUpNumLastDimFloat = 0;
     uint32_t workspace_size = 0;
+    uint32_t isDeterministicKey = 0;
 };
 
 #pragma pack()
@@ -95,5 +96,6 @@ struct AddLayerNormGradTilingData {
     (tilingData).roundUpNumLastDimDtype = tilingDataPointer->roundUpNumLastDimDtype; \
     (tilingData).roundUp1Dtype = tilingDataPointer->roundUp1Dtype;                   \
     (tilingData).roundUpNumLastDimFloat = tilingDataPointer->roundUpNumLastDimFloat; \
-    (tilingData).workspace_size = tilingDataPointer->workspace_size;
+    (tilingData).workspace_size = tilingDataPointer->workspace_size;                 \
+    (tilingData).isDeterministicKey = tilingDataPointer->isDeterministicKey;
 #endif

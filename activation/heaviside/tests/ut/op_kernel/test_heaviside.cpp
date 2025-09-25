@@ -14,7 +14,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_heaviside.h"
+#include "heaviside_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>
@@ -43,7 +43,7 @@ TEST_F(heaviside_test, test_heaviside_float_0)
 
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/heaviside/heaviside_data ./ ");
+        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./ ");
     system("chmod -R 755 ./heaviside_data/");
     system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
     size_t M = 2;
@@ -95,7 +95,7 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
 
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/heaviside/heaviside_data ./");
+        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
     system("chmod -R 755 ./heaviside_data/");
     system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
     size_t M = 2;
@@ -147,7 +147,7 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
 
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/heaviside/heaviside_data ./");
+        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
     system("chmod -R 755 ./heaviside_data/");
     system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
     size_t M = 2;

@@ -43,7 +43,7 @@ TEST_F(flat_quant_test, test_case_float16_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/flat_quant/flat_quant_data ./");
+        "../../../../quant/flat_quant/tests/ut/op_kernel/flat_quant_data ./");
     system("chmod -R 755 ./flat_quant_data/");
     system("cd ./flat_quant_data/ && python3 gen_data.py '(16, 16, 16)' '(16, 16)' '(16, 16)' 'float16'");
 

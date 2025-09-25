@@ -32,19 +32,21 @@ static ge::graphStatus InferShape4TransQuantParamV2(gert::InferShapeContext* con
     const gert::Shape* scaleShape = context->GetInputShape(INPUT_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
 
-    const gert::Shape* offsetShape = context->GetInputShape(INPUT_OFFSET_INDEX);
+    const gert::Shape* offsetShape = context->GetOptionalInputShape(INPUT_OFFSET_INDEX);
 
     gert::Shape* outYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outYShape);
 
     OP_LOGD(context->GetNodeName(), "scaleShape: %s", Ops::Base::ToString(*scaleShape).c_str());
     OP_LOGD(context->GetNodeName(), "outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
-    
-    if (offsetShape != nullptr) {
+    if (offsetShape == nullptr) {
+        OP_LOGD(context->GetNodeName(), "offsetShape is null");
+    } else {
         OP_LOGD(context->GetNodeName(), "offsetShape: %s", Ops::Base::ToString(*offsetShape).c_str());
     }
     
     OP_LOGD(context->GetNodeName(), "now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
+    OP_LOGD(context->GetNodeName(), "now scaleShape: %s", Ops::Base::ToString(*scaleShape).c_str());
     *outYShape = *scaleShape;
     OP_LOGD(context->GetNodeName(), "now outYShape: %s", Ops::Base::ToString(*outYShape).c_str());
 

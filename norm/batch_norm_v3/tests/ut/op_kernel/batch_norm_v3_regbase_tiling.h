@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef BATCH_NORM_V3_TILING_H_
-#define BATCH_NORM_V3_TILING_H_
+#ifndef BATCH_NORM_V3_REGBASE_TILING_H_
+#define BATCH_NORM_V3_REGBASE_TILING_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 

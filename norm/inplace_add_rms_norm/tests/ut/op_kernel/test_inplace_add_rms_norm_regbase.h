@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef INPLACE_ADD_RMS_NORM_TILING_H_
-#define INPLACE_ADD_RMS_NORM_TILING_H_
+#ifndef INPLACE_ADD_RMS_NORM_REGBASE_TILING_H_
+#define INPLACE_ADD_RMS_NORM_REGBASE_TILING_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 

@@ -32,11 +32,13 @@ struct AddRmsNormDynamicQuantTilingData {
     uint64_t lastDimLoopNum = 0;
     uint64_t lastDimSliceLen = 0;
     uint64_t lastDimSliceLenTail = 0;
-    uint32_t smoothNum = 0;
+    uint32_t smoothNum1 = 0;
+    uint32_t smoothNum2 = 0;
     float epsilon = 0;
-    float avgFactor = 0;
     int32_t outQuant1Flag = -1;
     int32_t outQuant2Flag = -1;
+    float avgFactor = 0;
+    uint32_t betaFlag = 0;
 };
 
 #pragma pack()
@@ -48,7 +50,7 @@ struct AddRmsNormDynamicQuantTilingData {
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
-#define GET_TILING_DATA(tilingData, tilingPointer) do {                                   \
+#define GET_TILING_DATA(tilingData, tilingPointer)                                        \
     AddRmsNormDynamicQuantTilingData tilingData;                                          \
     INIT_TILING_DATA(AddRmsNormDynamicQuantTilingData, tilingDataPointer, tilingPointer); \
     (tilingData).useCore = tilingDataPointer->useCore;                                    \
@@ -61,10 +63,12 @@ struct AddRmsNormDynamicQuantTilingData {
     (tilingData).lastDimLoopNum = tilingDataPointer->lastDimLoopNum;                      \
     (tilingData).lastDimSliceLen = tilingDataPointer->lastDimSliceLen;                    \
     (tilingData).lastDimSliceLenTail = tilingDataPointer->lastDimSliceLenTail;            \
-    (tilingData).smoothNum = tilingDataPointer->smoothNum;                                \
+    (tilingData).smoothNum1 = tilingDataPointer->smoothNum1;                              \
+    (tilingData).smoothNum2 = tilingDataPointer->smoothNum2;                              \
     (tilingData).epsilon = tilingDataPointer->epsilon;                                    \
     (tilingData).avgFactor = tilingDataPointer->avgFactor;                                \
     (tilingData).outQuant1Flag = tilingDataPointer->outQuant1Flag;                        \
-    (tilingData).outQuant2Flag = tilingDataPointer->outQuant2Flag
-} while (0)
+    (tilingData).outQuant2Flag = tilingDataPointer->outQuant2Flag;                        \
+    (tilingData).betaFlag = tilingDataPointer->betaFlag;
+
 #endif

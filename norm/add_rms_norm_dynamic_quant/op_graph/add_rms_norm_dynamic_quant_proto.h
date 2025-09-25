@@ -47,7 +47,8 @@ namespace ge {
 *              Support dtype: float16/bfloat16, support format: ND.
 * @li smooth_scale2: An optional input tensor. Describing the weight of the secend dynamic quantization.
 *              Support dtype: float16/bfloat16, support format: ND.
-
+* @li beta: An optional input tensor. Describing the offset value of dynamic quantization.
+*              Support dtype: float16/bfloat16, support format: ND. Has the same dtype and shape as "gamma".
 * @par Attributes
 * epsilon: An optional attribute. Describing the epsilon of the rmsnorm operation.
 *          The type is float. Defaults to 1e-6.
@@ -70,6 +71,7 @@ REG_OP(AddRmsNormDynamicQuant)
     .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(smooth_scale1, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(smooth_scale2, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_BF16}))
     .OUTPUT(y1, TensorType({DT_INT8, DT_INT8}))
     .OUTPUT(y2, TensorType({DT_INT8, DT_INT8}))
     .OUTPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
