@@ -152,7 +152,6 @@
 |	norm	|	[layer_norm_grad_v3](../../norm/layer_norm_grad_v3/README.md)	|		AI Core	|		|
 |	norm	|	[layer_norm_v4](../../norm/layer_norm_v4/README.md)	|		AI Core	|		|
 |	norm	|	[masked_softmax_with_rel_pos_bias](../../norm/masked_softmax_with_rel_pos_bias/README.md)	|		AI Core	|		|
-|	norm	|	[norm_common](../../norm/norm_common/README.md)	|		AI Core	|		|
 |	norm	|	[quantized_batch_norm](../../norm/quantized_batch_norm/README.md)	|	AI Core	|		|
 |	norm	|	[quantize_add_layer_norm](../../norm/quantize_add_layer_norm/README.md)	|		AI Core	|		|
 |	norm	|	[renorm](../../norm/renorm/README.md)	|		AI Core	|		|
@@ -161,11 +160,11 @@
 |	norm	|	[rms_norm_quant](../../norm/rms_norm_quant/README.md)	|		AI Core	|		|
 |	norm	|	[sync_batch_norm_backward_elemt](../../norm/sync_batch_norm_backward_elemt/README.md)	|		AI Core	|		|
 |	norm	|	[sync_batch_norm_backward_reduce](../../norm/sync_batch_norm_backward_reduce/README.md)	|		AI Core	|		|
+|	norm	|	[sync_batch_norm_gather_stats_with_counts](../../norm/sync_batch_norm_gather_stats_with_counts/README.md)	|		AI Core	|		|
 | optim   |      |     |           |            |
 | pooling   |      |     |           |            |
 |	quant	|	[ascend_anti_quant_v2](../../quant/ascend_anti_quant_v2/README.md)	|		AI Core	|		|
 |	quant	|	[ascend_quant_v2](../../quant/ascend_quant_v2/README.md)	|		AI Core	|		|
-|	quant	|	[common](../../quant/common/README.md)	|		AI Core	|		|
 |	quant	|	[dequant_bias](../../quant/dequant_bias/README.md)	|		AI Core	|		|
 |	quant	|	[dequant_swiglu_quant](../../quant/dequant_swiglu_quant/README.md)	|		AI Core	|		|
 |	quant	|	[dynamic_quant](../../quant/dynamic_quant/README.md)	|		AI Core	|		|
