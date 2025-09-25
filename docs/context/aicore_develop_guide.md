@@ -115,7 +115,7 @@ graph LR
 本项目`build.sh`，支持快速创建算子目录。进入项目根目录，执行以下命令：
 
 ```bash
-# 创建指定算子目录，如bash build.sh --genop=example/add_example
+# 创建指定算子目录，如bash build.sh --genop=op_class/op_name
 bash build.sh --genop=${op_class}/${op_name}
 ```
 - \$\{op_class\}表示算子类型，如matmul类。

@@ -225,7 +225,7 @@ usage() {
         echo "    --genop=op_class/op_name      Create the initial directory for op_name undef op_class"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --genop=example/add"
+        echo "    bash build.sh --genop=op_class/op_name"
         return
         ;;
       genop_aicpu)
@@ -234,7 +234,7 @@ usage() {
         echo "    --genop_aicpu=op_class/op_name      Create the initial directory for op_name undef op_class"
         echo $dotted_line
         echo "Examples:"
-        echo "    bash build.sh --genop_aicpu=example/add"
+        echo "    bash build.sh --genop_aicpu=op_class/op_name"
         return
         ;;
     esac
@@ -248,7 +248,7 @@ usage() {
   echo $dotted_line
   echo "    Build parameters "
   echo $dotted_line
-  echo "    -h Print usage"
+  echo "    --help, -h Print usage"
   echo "    -j[n] Compile thread nums, default is 8"
   echo "    -v Cmake compile verbose"
   echo "    -O[n] Compile optimization options, support [O0 O1 O2 O3]"
@@ -273,7 +273,7 @@ usage() {
   echo "    --opkernel build binary kernel"
   echo "    --pkg build run pkg"
   echo "    --jit build run pkg without kernel bin"
-  echo "    --run_example Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
+  echo "    --run_example Compile and execute the example. use --run_example --help for more detail"
   echo "    --genop Create the initial directory for op, like: --genop=op_class/op_name"
   echo "    --genop_aicpu Create the initial directory for AI CPU op, like: --genop_aicpu=op_class/op_name"
   echo "to be continued ..."
@@ -637,6 +637,7 @@ checkopts() {
   if [[ "$ENABLE_TEST" == "TRUE" && "$OP_HOST" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then
     OP_HOST=TRUE
     OP_API=TRUE
+    OP_KERNEL=TRUE
   fi
   if [[ "$ENABLE_JIT" == "TRUE" ]]; then
     ENABLE_PACKAGE=TRUE
@@ -952,9 +953,10 @@ build_example() {
 
 gen_op() {
   if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
-    echo "Error: op_class or op_name is not set."
+    print_error "op_class or op_name is not set."
     usage "genop"
-  fi
+    exit 1
+  fi 
 
   echo $dotted_line
   echo "Start to create the initial directory for ${GENOP_NAME} under ${GENOP_TYPE}"
@@ -983,7 +985,8 @@ gen_op() {
     sed -i "s/add_example/${GENOP_NAME}/g" "$file"
   done
 
-  for file in $(find "${BASE_DIR}" -name "add_example*"); do
+  cd ${BASE_DIR}
+  for file in $(find ./ -name "add_example*"); do
     new_file=$(echo "$file" | sed "s/add_example/${GENOP_NAME}/g")
     mv "$file" "$new_file"
   done
@@ -992,10 +995,11 @@ gen_op() {
 }
 
 gen_aicpu_op() {
-  if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
-    echo "Error: op_class or op_name is not set."
+if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
+    print_error "op_class or op_name is not set."
     usage "genop"
-  fi
+    exit 1
+  fi 
 
   echo $dotted_line
   echo "Start to create the AI CPU initial directory for ${GENOP_NAME} under ${GENOP_TYPE}"
@@ -1024,12 +1028,13 @@ gen_aicpu_op() {
     sed -i "s/add_example_aicpu/${GENOP_NAME}/g" "$file"
   done
 
-  for file in $(find "${BASE_DIR}" -name "add_example_aicpu*"); do
+  cd ${BASE_DIR}
+  for file in $(find ./ -name "add_example_aicpu*"); do
     new_file=$(echo "$file" | sed "s/add_example_aicpu/${GENOP_NAME}_aicpu/g")
     mv "$file" "$new_file"
   done
-
-  for file in $(find "${BASE_DIR}" -name "add_example*"); do
+  
+  for file in $(find ./ -name "add_example*"); do
     new_file=$(echo "$file" | sed "s/add_example/${GENOP_NAME}/g")
     mv "$file" "$new_file"
   done
