@@ -142,14 +142,14 @@ __aicore__ inline T ComputeSum(
         int64_t bodyCount = repeatTimes * elementNumPerRep;
         if (repeatTimes > 0) {
             AscendC::AscendCUtils::SetMask<T>(elementNumPerRep);
-            vcadd((__ubuf__ T*)tmp.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), repeatTimes, 1, 1, 8);
+            WholeReduceSum<T, false>(tmp, src, MASK_PLACEHOLDER, repeatTimes, 1, 1, 8);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0); // PipeBarrier(PIPE_V)?
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
         }
 
         if (tailCount != 0) {
             AscendC::AscendCUtils::SetMask<T>(tailCount);
-            vcadd((__ubuf__ T*)tmp[bodyCount].GetPhyAddr(), (__ubuf__ T*)src[bodyCount].GetPhyAddr(), 1, 1, 1, 8);
+            WholeReduceSum<T, false>(tmp[bodyCount], src[bodyCount], MASK_PLACEHOLDER, 1, 1, 1, 8);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
             sum += tmp.GetValue(bodyCount);
@@ -161,7 +161,7 @@ __aicore__ inline T ComputeSum(
 
     if (count > 1) {
         AscendC::AscendCUtils::SetMask<T>(count);
-        vcadd((__ubuf__ T*)tmp.GetPhyAddr(), (__ubuf__ T*)tmp.GetPhyAddr(), 1, 1, 1, 8);
+        WholeReduceSum<T, false>(tmp, tmp, MASK_PLACEHOLDER, 1, 1, 1, 8);
         AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
         AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
     }

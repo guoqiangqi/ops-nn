@@ -213,9 +213,7 @@ protected:
 #if defined(__DAV_C310__)
         DataCopyPad(dst, src, params);
 #elif defined(__CCE_AICORE__) && (__CCE_AICORE__ > 200)
-        copy_ubuf_to_gm_align_b8(
-            (__gm__ void*)dst.GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, params.blockCount, params.blockLen,
-            (uint8_t)0, (uint8_t)0, (uint32_t)0, (uint32_t)0);
+        DataCopyPad(dst, src, {params.blockCount, params.blockLen, 0, 0, 0});
 #else
         params.blockLen = params.blockLen / sizeof(T);
         SafeDataCopy(dst, src, params.blockLen);

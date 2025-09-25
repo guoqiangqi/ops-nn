@@ -628,13 +628,10 @@ private:
             Add(calcTensor, calcTensor, calcTensor[sumNum], sumNum);
             PipeBarrier<PIPE_V>();
         }
-        SetMaskCount();
-        SetVectorMask<float, MaskMode::COUNTER>(0x0, sumNum);
-        vcadd(nullptr, (__ubuf__ float*)calcTensor.GetPhyAddr(), 1, 1, 1, BLOCK_NUM_PER_REP, 1);
+        ReduceSum(calcTensor, calcTensor, calcTensor, sumNum);
         PipeBarrier<PIPE_V>();
         acc_val = GetAccVal();
         sumValue = *reinterpret_cast<float*>(&acc_val);
-        SetMaskNorm();
     }
 
 private:
