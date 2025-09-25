@@ -340,10 +340,22 @@ static void GetTilingData(ApplyAdamWV2TilingData& tilingData, const ApplyAdamWV2
 }
 
 ge::graphStatus Tiling4ApplyAdamWV2(gert::TilingContext* context)
-{
+{  
+    if (context == nullptr) {
+        OP_LOGE("Tiling4ApplyAdamWV2", "Tiling context is null");
+        return ge::GRAPH_FAILED;
+    }
+
     OP_LOGD(context, "Tiling4ApplyAdamWV2 running begin");
-    ApplyAdamWV2TilingParam tilingParam;
     auto compileInfo = context->GetCompileInfo<ApplyAdamWV2CompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (compileInfo->isRegbase) {
+        OP_LOGD(context, "Enter ApplyAdamWV2RegbaseTiling");
+        ApplyAdamWV2RegbaseTiling tiling(context);
+        return tiling.RunTiling();
+    }
+
+    ApplyAdamWV2TilingParam tilingParam;
     tilingParam.totalCoreNum = compileInfo->totalCoreNum;
     tilingParam.ubSize = compileInfo->ubSize;
 
@@ -390,6 +402,8 @@ static ge::graphStatus TilingPrepareForApplyAdamWV2(gert::TilingParseContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    compileInfo->isRegbase = (socVersion == platform_ascendc::SocVersion::ASCEND910_95) ? true : false;
     OP_CHECK_IF(
         (compileInfo->totalCoreNum <= 0),
         OP_LOGE(context, "TilingPrepareForApplyAdamWV2 fail to get core num."), return ge::GRAPH_FAILED);

@@ -28,6 +28,7 @@
 #include <vector>
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "apply_adam_w_v2_tiling_arch35.h"
 
 namespace optiling {
 
@@ -63,6 +64,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(ApplyAdamWV2, ApplyAdamWV2TilingData)
 
 struct ApplyAdamWV2CompileInfo {
+    bool isRegbase{false};
     int32_t totalCoreNum = 0;
     int64_t ubSize = 0;
 };

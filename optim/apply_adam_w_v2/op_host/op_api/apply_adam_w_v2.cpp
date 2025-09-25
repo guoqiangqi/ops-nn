@@ -30,9 +30,22 @@ void ApplyAdamWV2(
     L0_DFX(
         ApplyAdamWV2, varRef, mRef, vRef, maxGradNormOptionalRef, grad, step, lr, beta1, beta2, weightDecay, eps,
         amsgrad, maximize);
-    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
-        ApplyAdamWV2, OP_INPUT(varRef, mRef, vRef, grad, step, maxGradNormOptionalRef),
-        OP_ATTR(lr, beta1, beta2, weightDecay, eps, amsgrad, maximize));
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto retAicore = ACL_SUCCESS;
+    if (socVersion == SocVersion::ASCEND910_95) {
+        if (maxGradNormOptionalRef == nullptr) {
+            maxGradNormOptionalRef =
+                executor->AllocTensor(Shape({grad->GetViewShape()}), grad->GetDataType(), grad->GetViewFormat());
+        }
+        retAicore =
+            ADD_TO_LAUNCHER_LIST_AICORE(ApplyAdamWV2, OP_INPUT(varRef, mRef, vRef, grad, step, maxGradNormOptionalRef),
+                                        OP_OUTPUT(varRef, mRef, vRef, maxGradNormOptionalRef),
+                                        OP_ATTR(lr, beta1, beta2, weightDecay, eps, amsgrad, maximize));
+    } else {
+        retAicore =
+            ADD_TO_LAUNCHER_LIST_AICORE(ApplyAdamWV2, OP_INPUT(varRef, mRef, vRef, grad, step, maxGradNormOptionalRef),
+                                        OP_ATTR(lr, beta1, beta2, weightDecay, eps, amsgrad, maximize));
+    }
     if (retAicore != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ApplyAdamWV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
     }
