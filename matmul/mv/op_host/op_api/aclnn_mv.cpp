@@ -54,7 +54,7 @@ namespace{
 }
 
 // 1. vec、out的数据类型要与self一致  2. self的dtype为FP16/FP32。
-static bool CheckDtype(const aclTensor* self, const aclTensor* vec, aclTensor* out)
+static bool CheckDtype(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
 {
     // 1. vec、out的数据类型要与self一致
     // 先校验out和vec dtype一致

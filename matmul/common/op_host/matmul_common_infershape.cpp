@@ -83,16 +83,16 @@ protected:
     bool InferBatch() const;
     bool InferBias();
 
-    size_t num_dim;
-    size_t num_dima;
-    size_t num_dimb;
-    size_t num_dim_bias;
+    size_t num_dim = 0;
+    size_t num_dima = 0;
+    size_t num_dimb = 0;
+    size_t num_dim_bias = 0;
 
     const char* op_name;
     const Shape& shape_a;
     const Shape& shape_b;
-    bool trans_a;
-    bool trans_b;
+    bool trans_a = false;
+    bool trans_b = false;
     Shape& shape_out;
     const Shape* shape_bias;
 };

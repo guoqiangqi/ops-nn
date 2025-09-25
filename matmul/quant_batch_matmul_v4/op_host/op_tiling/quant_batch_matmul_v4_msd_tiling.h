@@ -135,7 +135,7 @@ protected:
     void InitPlatformInfo(const QuantBatchMatmulV4CompileInfo* compileInfoPtr_, matmul_tiling::PlatformInfo& platformInfo) const;
     ge::graphStatus CheckContext();
     ge::graphStatus InstantiateTilingData();
-    void PrintTilingData();
+    void PrintTilingData() const;
     void PrintMatmulTilingData() const;
     bool AnalyzeAttrs();
     bool AnalyzeDtype();

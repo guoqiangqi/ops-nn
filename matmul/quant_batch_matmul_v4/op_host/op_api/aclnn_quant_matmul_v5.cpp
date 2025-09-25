@@ -487,7 +487,7 @@ static inline bool CheckOutAndBiasShape(const TupleQuant& quantTensors, int64_t 
     return true;
 }
 
-static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim, int64_t x1MDim, int64_t x2KDim, int64_t x2NDim) {
+static inline bool CheckX1X2Shape(const TupleInput &inputTensors, int64_t x1KDim, int64_t x2KDim, int64_t x2NDim) {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isA8W4INT = isA8W4IntAfterPre(x1, x2);
@@ -552,7 +552,7 @@ static inline bool CheckShape(const TupleInput &inputTensors, const TupleQuant &
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the m-dim must > 0, which is %ld", x1MDim);
         return false;
     }
-    CHECK_RET(CheckX1X2Shape(inputTensors, x1KDim, x1MDim, x2KDim, x2NDim), false);
+    CHECK_RET(CheckX1X2Shape(inputTensors, x1KDim, x2KDim, x2NDim), false);
     int64_t groupDim = isA8W4INT ? (x2KDim + SUPPORTED_GROUP_SIZE_A8W4_INT - 1) / SUPPORTED_GROUP_SIZE_A8W4_INT :
                                     (x2KDim + SUPPORTED_GROUP_SIZE - 1) / SUPPORTED_GROUP_SIZE;
     CHECK_RET(CheckScaleX1Shape(quantTensors, x1MDim, groupDim, isA8W4INT), false);
@@ -634,13 +634,16 @@ static bool GetTransposeAttrValue(const aclTensor *tensor, bool transpose) {
 
 static const aclTensor* SetTensorToNDFormat(const aclTensor *input) {
     OP_LOGD("QuantMatmul set tensor to ND format.");
-    auto formatTensor = const_cast<aclTensor *>(input);
-    if (input->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
-        formatTensor->SetViewFormat(op::Format::FORMAT_ND);
-        formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
-        formatTensor->SetStorageFormat(op::Format::FORMAT_ND);
+    const aclTensor* output = nullptr;
+    if (input == nullptr) {
+        return output;
     }
-    return formatTensor;
+    if (input->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
+        output = l0op::ReFormat(input, op::Format::FORMAT_ND);
+    } else {
+        output = input;
+    }
+    return output;
 }
 
 static aclIntArray* GetPerm(int64_t dim, aclOpExecutor* executor) {

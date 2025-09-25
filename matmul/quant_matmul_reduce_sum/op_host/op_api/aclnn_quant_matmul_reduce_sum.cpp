@@ -76,7 +76,7 @@ public:
         executor_ = executor;
     }
 
-    aclnnStatus CheckInputs()
+    aclnnStatus CheckInputs() const
     {
         auto ret = CheckInputExistence();
         if (ret != ACLNN_SUCCESS) {

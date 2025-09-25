@@ -54,7 +54,7 @@ static bool CheckIsUnknownDimNum(const gert::Shape& shape)
     return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKNOWN_DIM_NUM;
 }
 
-static ge::graphStatus CheckScaleForTransposeBatchMatMul(InferShapeContext *context, const Shape *shape_x2) {
+static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext *context, const Shape *shape_x2) {
   const Shape *shape_scale = context->GetOptionalInputShape(kTransposeBatchMatMulScaleIdx);
   if (shape_scale != nullptr && shape_scale->GetDimNum() == 1) {
     int64_t scale_dim = shape_scale->GetDimNum();

@@ -78,7 +78,7 @@ static inline bool CheckSocVersionIsSupportBf16(void)
 }
 
 static inline bool CheckDtypeValid(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclTensor* out, int8_t cubeMathType)
+    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclTensor* out)
 {
     bool bf16flag = CheckSocVersionIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -194,7 +194,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckAddbmmOutputNotNull(out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(self, batch1, batch2, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(self, batch1, batch2, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查batch1和batch2是否满足shape条件
     CHECK_RET(CheckShape(self, batch1, batch2), ACLNN_ERR_PARAM_INVALID);

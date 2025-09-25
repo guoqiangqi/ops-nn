@@ -19,7 +19,7 @@
 
 namespace Ops {
 namespace NN {
-std::string DebugTilingContext(gert::TilingContext *context);
+std::string DebugTilingContext(const gert::TilingContext *context);
 std::string DebugTilingData(gert::TilingContext *context);
 }  // namespace NN
 }  // namespace Ops

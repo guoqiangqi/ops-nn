@@ -369,7 +369,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void QuantBatchMatmulV4MsdTiling::PrintTilingData()
+void QuantBatchMatmulV4MsdTiling::PrintTilingData() const
 {
     if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
         return;

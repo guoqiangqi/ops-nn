@@ -177,8 +177,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::DoOpTiling()
 ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::InstantiateTilingData()
 {
     if (tilingData_ == nullptr) {
-        tilingData_ = std::unique_ptr<WeightQuantBatchMatmulV2TilingData>(new (std::nothrow)
-                                                                              WeightQuantBatchMatmulV2TilingData());
+        tilingData_ = std::make_unique<WeightQuantBatchMatmulV2TilingData>();
     }
     OP_TILING_CHECK(
         tilingData_ == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(opName_, "failed to instantiate tilingData"),
