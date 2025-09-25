@@ -165,15 +165,20 @@ __inline__ __attribute__((always_inline)) __aicore__ void InitTilingData(const _
     copy_data_align64((uint8_t*)tilingdata, (__gm__ uint8_t *)p_tilingdata, all_bytes);
 #endif
 #else
-    __ubuf__ uint8_t *tilingdata_in_ub = (__ubuf__ uint8_t *)get_imm(0);
+    LocalTensor<uint8_t> tilingDataInUb;
+    GlobalTensor<uint8_t> tilingDataInGm;
+    tilingDataInGm.SetGlobalBuffer((__gm__ uint8_t *)p_tilingdata);
+    tilingDataInUb.InitBuffer(0, 192 * 1024); // 192 * 1024是UB大小
+    tilingDataInUb.address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::VECIN);
+    __ubuf__ uint8_t *tilingdata_in_ub = (__ubuf__ uint8_t *)tilingDataInUb.GetPhyAddr();
     constexpr uint32_t len_burst = (all_bytes + 31) / 32;
 #if defined(__DAV_C310__)
-    copy_gm_to_ubuf_align_v2((__ubuf__ uint8_t *)tilingdata_in_ub, (__gm__ uint8_t *)p_tilingdata, 0, 1, len_burst * 32, 0, 0, false, 0, 0, 0);
+    DataCopyPad(tilingDataInUb, tilingDataInGm, {1, len_burst * 32, 0, 0}, {false, 0, 0, 0});
 #else
-    copy_gm_to_ubuf(((__ubuf__ uint8_t *)tilingdata_in_ub), p_tilingdata, 0, 1, len_burst, 0, 0);
+    DataCopy(tilingDataInUb, tilingDataInGm, {1, len_burst, 0, 0});
 #endif
-    set_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
-    wait_flag(PIPE_MTE2, PIPE_S, EVENT_ID0);
+    SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
 #if defined(__DAV_C100__)
     constexpr uint32_t judge_bytes = all_bytes > 15 ? all_bytes - 15 : 0;
     uint32_t i = 0;
@@ -203,7 +208,7 @@ __inline__ __attribute__((always_inline)) __aicore__ void InitTilingData(const _
 #endif
 #endif
 #ifndef __CCE_KT_TEST__
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();
 #endif
 }
 #define GET_TILING_DATA(tiling_data, tiling_arg) \

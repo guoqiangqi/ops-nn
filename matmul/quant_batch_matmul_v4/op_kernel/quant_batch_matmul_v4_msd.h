@@ -177,9 +177,9 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
         Cast(xHighHalfTensor_, xTensor_, AscendC::RoundMode::CAST_NONE, kSize_);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Muls(xHighHalfTensor_, xHighHalfTensor_, OneEight, kSize_);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
         Cast(xHighI4Tensor_, xHighHalfTensor_, AscendC::RoundMode::CAST_FLOOR, kSize_);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
@@ -187,12 +187,12 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
         DataCopy(yGlobal_[offset], xHighI4Tensor_.ReinterpretCast<int8_t>(), halfKSize);
         SetFlag<HardEvent::MTE3_V>(EVENT_ID1);
         And(xLowHalfTensor_.ReinterpretCast<int16_t>(), xTensor_.ReinterpretCast<int16_t>(), xLowI16Tensor_, LEN_128, LEN_BASEK, {1,1,1,8,8,0});
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
         Cast(xLowHalfTensor2_.ReinterpretCast<half>(), xLowHalfTensor_.ReinterpretCast<int8_t>(), AscendC::RoundMode::CAST_NONE, kSize_);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         Adds(xHighHalfTensor_, xLowHalfTensor2_, MINUS_EIGHT, kSize_);
-        pipe_barrier(PIPE_V);
+        PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
         Cast(xLowI4Tensor_, xHighHalfTensor_.ReinterpretCast<half>(), AscendC::RoundMode::CAST_NONE, kSize_);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID1);

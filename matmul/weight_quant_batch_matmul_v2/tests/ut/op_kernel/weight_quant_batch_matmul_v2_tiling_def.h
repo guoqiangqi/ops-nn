@@ -207,10 +207,15 @@ __inline__ __attribute__((always_inline)) __aicore__ void InitTilingData(
         (*(uint8_t*)((uint8_t*)tilingdata + i)) = (*(const __gm__ uint8_t*)((const __gm__ uint8_t*)p_tilingdata + i));
     }
 #else
-    __ubuf__ uint8_t* tilingdata_in_ub = (__ubuf__ uint8_t*)get_imm(0);
+    LocalTensor<uint8_t> tilingDataInUb;
+    GlobalTensor<uint8_t> tilingDataInGm;
+    tilingDataInGm.SetGlobalBuffer((__gm__ uint8_t *)p_tilingdata);
+    tilingDataInUb.InitBuffer(0, 192 * 1024); // 192 * 1024是UB大小
+    tilingDataInUb.address_.logicPos = static_cast<uint8_t>(AscendC::TPosition::VECIN);
+    __ubuf__ uint8_t* tilingdata_in_ub = (__ubuf__ uint8_t *)tilingDataInUb.GetPhyAddr();
     uint32_t len_burst = (sizeof(T) + 31) / 32;
-    copy_gm_to_ubuf(((__ubuf__ uint8_t*)tilingdata_in_ub), p_tilingdata, 0, 1, len_burst, 0, 0);
-    pipe_barrier(PIPE_ALL);
+    DataCopy(tilingDataInUb, tilingDataInGm, {1, len_burst, 0, 0});
+    PipeBarrier<PIPE_ALL>();
     uint64_t all_bytes = sizeof(T);
     uint64_t res_bytes = all_bytes % 8;
     uint64_t i = 0;
@@ -228,7 +233,7 @@ __inline__ __attribute__((always_inline)) __aicore__ void InitTilingData(
     if (res_bytes & 0b1) {
         (*(uint8_t*)((uint8_t*)tilingdata + i)) = (*(__ubuf__ uint8_t*)((__ubuf__ uint8_t*)tilingdata_in_ub + i));
     }
-    pipe_barrier(PIPE_ALL);
+    PipeBarrier<PIPE_ALL>();
 #endif
 }
 #define GET_TILING_DATA(tiling_data, tiling_arg)    \

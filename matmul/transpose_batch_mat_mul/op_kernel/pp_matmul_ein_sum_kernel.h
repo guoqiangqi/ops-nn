@@ -111,13 +111,13 @@ public:
 
     __aicore__ FORCE_INLINE void Process()
     {
-        set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID0);
-        set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID1);
-        set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID2);
-        set_flag(PIPE_MTE1, PIPE_MTE2, EVENT_ID3);
-        set_flag(PIPE_FIX, PIPE_M, EVENT_ID0);
-        set_flag(PIPE_M, PIPE_MTE1, EVENT_ID0);
-        set_flag(PIPE_M, PIPE_MTE1, EVENT_ID1);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID1);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID2);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID3);
+        SetFlag<HardEvent::FIX_M>(EVENT_ID0);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID1);
 
         constexpr uint32_t K_ROUND_CONST = (std::is_same_v<InDtype, float>) ? CONST_8 : CONST_16;
         uint32_t L0_PINGPONG_BUFFER_SIZE = L0_PINGPONG_BUFFER_LEN / sizeof(InDtype);
@@ -200,7 +200,7 @@ public:
                 }
                 SET_FLAG(MTE2, MTE1, event_id);
                 // *** load matrix B to L1
-                wait_flag(PIPE_MTE1, PIPE_MTE2, event_id + 2);
+                WaitFlag<HardEvent::MTE1_MTE2>(event_id + 2);
                 if constexpr (FormatB != DataFormat::NZ) {
                     if (TB) {
                         CopyGmToCbuf<DataFormat::ND, DataFormat::NZ>(l1_buf_b,       // dst
@@ -319,7 +319,7 @@ public:
                     SET_FLAG(MTE2, MTE1, event_id_next);
 
                     // *** load matrix B to L1
-                    wait_flag(PIPE_MTE1, PIPE_MTE2, event_id_next + 2);
+                    WaitFlag<HardEvent::MTE1_MTE2>(event_id_next + 2);
                     if constexpr (FormatB != DataFormat::NZ) {
                         if (TB) {
                             CopyGmToCbuf<DataFormat::ND, DataFormat::NZ>(l1_buf_b_next,       // dst
@@ -434,7 +434,7 @@ public:
                     SET_FLAG(MTE2, MTE1, event_id_next);
 
                     // *** load matrix B to L1
-                    wait_flag(PIPE_MTE1, PIPE_MTE2, event_id_next + 2);
+                    WaitFlag<HardEvent::MTE1_MTE2>(event_id_next + 2);
                     if constexpr (FormatB != DataFormat::NZ) {
                         if (TB) {
                             CopyGmToCbuf<DataFormat::ND, DataFormat::NZ>(l1_buf_b_next,       // dst
