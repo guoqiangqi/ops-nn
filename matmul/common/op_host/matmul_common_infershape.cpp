@@ -232,8 +232,8 @@ bool InferShapeBatchMatMul::InferShape()
             shape_a.GetDim(i) < UNKNOWN_DIM_NUM,
             CUBE_INNER_ERR_REPORT(
                 op_name,
-                "[InferShape] Invalid x1 [%ld] dimension: value %ld is less than the minimum allowed value (-2)", i,
-                shape_a.GetDim(i)),
+                "[InferShape] Invalid x1 [%zu] dimension: value %ld is less than the minimum allowed value (-2)", i,
+                static_cast<int64_t>(shape_a.GetDim(i))),
             return false);
     }
     for (size_t i = 0; i < shape_b.GetDimNum(); ++i) {
@@ -241,8 +241,8 @@ bool InferShapeBatchMatMul::InferShape()
             shape_b.GetDim(i) < UNKNOWN_DIM_NUM,
             CUBE_INNER_ERR_REPORT(
                 op_name,
-                "[InferShape] Invalid x2 [%ld] dimension: value %ld is less than the minimum allowed value (-2)", i,
-                shape_b.GetDim(i)),
+                "[InferShape] Invalid x2 [%zu] dimension: value %ld is less than the minimum allowed value (-2)", i,
+                static_cast<int64_t>(shape_b.GetDim(i))),
             return false);
     }
     // using index - 2 to get m_dim

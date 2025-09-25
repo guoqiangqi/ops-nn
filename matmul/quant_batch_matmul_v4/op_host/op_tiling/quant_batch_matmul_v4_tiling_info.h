@@ -12,8 +12,10 @@
  * \brief
  */
 
- #ifndef QUANT_BATCH_MATMUL_V4_TILING_INFO_H
+#ifndef QUANT_BATCH_MATMUL_V4_TILING_INFO_H
 #define QUANT_BATCH_MATMUL_V4_TILING_INFO_H
+
+#include <cstddef>
 
 namespace optiling {
 
