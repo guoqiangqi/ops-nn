@@ -217,7 +217,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {2, 240, 288}, {2, 288, 96}, {2, 240, 96}, false, 0, 0, 24, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {2, 240, 288}, {2, 288, 96}, {2, 240, 96}, false, 0, 0, 24, 65536,
     "24 240 96 288 288 240 96 288 240 128 32 8 16 1 1 0 0 0 0 163840 2048 0 1 1 1 1 4 8 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 2 6 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 2 2 2 1 1 1 1 1 1 1 1 1 2 2 2 0 0 240 2 0 0 "
   },
   {
@@ -226,7 +226,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {10, 10, 32, 32}, {10, 10, 32, 32}, {10, 10, 32, 32}, false, 0, 0, 24, 10000000000000001001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {10, 10, 32, 32}, {10, 10, 32, 32}, {10, 10, 32, 32}, false, 0, 0, 24, 65552,
     "24 32 32 32 32 32 32 32 32 32 32 64 64 1 1 0 0 0 0 8192 4096 0 1 1 1 1 32 32 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 4 0 1 1 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 100 100 100 1 1 1 1 1 1 10 10 10 10 10 10 4 0 32 100 0 0 "
   },
   {
@@ -235,7 +235,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":20},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, true, 0, false, {57, 3, 1434, 380}, {57, 3, 813, 1434}, {57, 3, 380, 813}, false, 0, 0, 20, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, true, 0, false, {57, 3, 1434, 380}, {57, 3, 813, 1434}, {57, 3, 380, 813}, false, 0, 0, 20, 65536,
     "20 380 813 1434 1434 256 128 1434 256 128 32 8 16 1 1 0 0 0 0 325632 73728 0 1 1 1 1 4 8 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 2 7 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 20 171 171 171 1 1 1 1 1 1 57 57 57 3 3 3 0 0 380 171 0 0 "
   },
   {
@@ -244,7 +244,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {15, 993, 9472}, {15, 993, 224}, {15, 9472, 224}, false, 0, 0, 24, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {15, 993, 9472}, {15, 993, 224}, {15, 9472, 224}, false, 0, 0, 24, 65536,
     "24 9472 224 993 993 512 64 993 512 64 16 8 64 1 1 0 0 0 0 131072 16384 0 1 1 1 1 4 32 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 15 1 19 4 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 24 15 15 15 1 1 1 1 1 1 1 1 1 15 15 15 0 0 9472 15 0 0 "
   },
   {
@@ -253,7 +253,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {1024, 13, 12}, {12,12}, {1024, 13, 12}, false, 0, 0, 24, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {1024, 13, 12}, {12,12}, {1024, 13, 12}, false, 0, 0, 24, 65536,
     "24 13312 12 12 12 512 12 12 512 16 16 8 256 1 1 0 0 0 0 66560 32768 0 1 1 1 1 4 128 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 104 1 0 0 0 0 1 0 0 0 0 0 0 0 278 16 0 0 24 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 13 1 0 0 "
   },
   {
@@ -262,7 +262,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {1500, 21, 16}, {1500, 21, 4}, {1500, 16, 4}, false, 0, 0, 24, 10000000000000001010UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {1500, 21, 16}, {1500, 21, 4}, {1500, 16, 4}, false, 0, 0, 24, 4112,
     "24 16 4 21 21 16 4 21 16 16 32 128 128 1 1 0 0 0 0 3072 1024 0 1 1 1 1 64 64 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 62 0 1 1 1 1 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 62 0 16 1500 0 0 "
   },
   {
@@ -271,7 +271,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {1500, 21, 124}, {1500, 21, 124}, {1500, 124, 124}, false, 0, 0, 24, 10000000000000001010UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {1500, 21, 124}, {1500, 21, 124}, {1500, 124, 124}, false, 0, 0, 24, 4112,
     "24 124 124 21 21 124 124 21 128 128 32 16 16 1 1 0 0 0 0 6144 3072 0 1 1 1 1 8 8 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 14 0 1 1 1 1 0 0 1 0 1 1 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 14 0 124 1500 0 0 "
   },
   {
@@ -280,7 +280,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, true, 0, false, {1, 67664, 224}, {1, 400, 67664}, {1, 224, 400}, false, 0, 0, 24, 10000000000000000000UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, true, 0, false, {1, 67664, 224}, {1, 400, 67664}, {1, 224, 400}, false, 0, 0, 24, 0,
     "24 224 400 67664 67664 32 16 67664 32 16 32 64 128 1 1 0 0 0 0 180224 28672 0 1 1 1 1 32 64 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 3 7 9 0 0 1 1 0 1 0 0 0 0 0 0 0 0 17 1032 24 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 224 1 0 0 "
   },
   {
@@ -289,7 +289,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524032, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {256, 256}, {48, 256, 256}, {48, 256, 256}, false, 0, 0, 24, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {256, 256}, {48, 256, 256}, {48, 256, 256}, false, 0, 0, 24, 65536,
     "24 256 256 256 256 256 128 256 256 128 32 4 12 1 1 0 0 0 0 278528 16384 0 1 1 1 1 2 6 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 8 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1 48 48 1 1 1 1 1 1 1 1 1 1 48 48 0 0 256 48 0 0 "
   },
   {
@@ -298,7 +298,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524032, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {256, 512}, {48, 512, 256}, {48, 256, 256}, false, 0, 0, 24, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {256, 512}, {48, 512, 256}, {48, 256, 256}, false, 0, 0, 24, 65536,
     "24 256 256 512 512 256 128 512 256 128 64 4 12 1 1 0 0 0 0 278528 16384 0 1 1 1 1 2 6 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 8 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1 48 48 1 1 1 1 1 1 1 1 1 1 48 48 0 0 256 48 0 0 ",
     DT_FLOAT16, DT_FLOAT16
   },
@@ -308,7 +308,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {50, 26}, {1500, 50, 124}, {1500, 26, 124}, false, 0, 0, 24, 10000000000000000101UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {50, 26}, {1500, 50, 124}, {1500, 26, 124}, false, 0, 0, 24, 65792,
     "24 26 124 50 50 26 124 50 32 128 64 1 8 1 1 0 0 0 0 35840 16384 0 1 1 1 1 1 4 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1 1500 1500 1 1 1 1 1 1 1 1 1 1 1500 1500 0 0 26 1500 0 0 "
   },
   {
@@ -317,7 +317,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {49638, 1166, 2}, {49638, 2, 1}, {49638, 1166, 1}, false, 0, 0, 24, 10000000000000001000UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {49638, 1166, 2}, {49638, 2, 1}, {49638, 1166, 1}, false, 0, 0, 24, 16,
     "24 1166 1 2 2 1166 1 2 400 16 16 8 256 1 1 0 0 0 0 2560 4096 0 1 1 1 1 4 128 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6 0 1 1 10 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 24 49638 49638 49638 1 1 1 1 1 1 1 1 1 49638 49638 49638 6 0 1166 1346 0 0 "
   },
   {
@@ -326,7 +326,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524032, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {48, 256, 256}, {256, 256}, {48, 256, 256}, false, 0, 0, 24, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {48, 256, 256}, {256, 256}, {48, 256, 256}, false, 0, 0, 24, 65536,
     "24 256 256 256 256 256 128 256 256 128 32 4 12 1 1 0 0 0 0 114688 12288 0 1 1 1 1 2 6 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 2 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 24 48 1 48 1 1 1 1 1 1 1 1 1 48 1 48 0 0 256 48 0 0 "
   },
   {
@@ -335,7 +335,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524032, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {48, 512, 256}, {512, 256}, {48, 256, 256}, false, 0, 0, 24, 10000000000000000001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {48, 512, 256}, {512, 256}, {48, 256, 256}, false, 0, 0, 24, 65536,
     "24 256 256 512 512 256 128 512 256 128 64 4 12 1 1 0 0 0 0 114688 12288 0 1 1 1 1 2 6 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 2 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 24 48 1 48 1 1 1 1 1 1 1 1 1 48 1 48 0 0 256 48 0 0 ",
     DT_FLOAT16, DT_FLOAT16
   },
@@ -345,7 +345,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {1500, 50, 124}, {50, 26}, {1500, 124, 26}, false, 0, 0, 24, 10000000000000000201UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {1500, 50, 124}, {50, 26}, {1500, 124, 26}, false, 0, 0, 24, 66048,
     "24 124 26 50 50 124 26 50 128 32 64 8 1 1 1 0 0 0 0 35840 16384 0 1 1 1 1 4 1 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1500 1 1500 1 1 1 1 1 1 1 1 1 1500 1 1500 0 0 124 1500 0 0 "
   },
   {"BatchMatMulV3_MultiBatch_AL1FullLoad_general_test_01",
@@ -355,7 +355,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {1500, 1, 512}, {1500, 512, 128}, {1500, 1, 128}, false, 0, 0, 24, 10000000000000010001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {1500, 1, 512}, {1500, 512, 128}, {1500, 1, 128}, false, 0, 0, 24, 65537,
     "24 1 128 512 512 1 128 512 16 128 64 64 8 1 1 0 0 0 0 65536 1024 0 1 1 1 1 32 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 0 0 1 1500 7 1 "
   },
   {"BatchMatMulV3_MultiBatch_AL1FullLoad_general_test_02",
@@ -365,7 +365,7 @@ static TilingTestParam ascend910B_cases_params[] = {
       "block_dim":{"CORE_NUM":24},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
       "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 196608, "L2_SIZE": 201326592, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24, "socVersion": "Ascend910B" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, {1500, 1, 128}, {1500, 512, 128}, {1500, 1, 512}, false, 0, 0, 24, 10000000000000010001UL,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, {1500, 1, 128}, {1500, 512, 128}, {1500, 1, 512}, false, 0, 0, 24, 65537,
     "24 1 512 128 128 1 512 128 16 64 128 16 8 1 1 0 0 0 0 24576 2048 0 1 1 1 1 8 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 1 1 16 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 0 0 1 1500 31 1 "
   }
 };
@@ -601,7 +601,7 @@ TEST_F(BatchMatMulV3TilingRuntime, bias_cases) {
     "24 32 32 32 32 32 32 32 32 32 32 124 124 1 1 1 0 0 0 4160 4096 0 1 1 1 1 62 62 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 24 100 100 100 1 1 1 1 1 1 10 10 10 10 10 10 0 0 32 100 0 0 ",
     case_name, tiling_key);
   cout<<"===== "<<tiling_key<<" === "<<tiling_data_result<<std::endl;
-  ASSERT_EQ(tiling_key, 10000000000000000001UL);
+  ASSERT_EQ(tiling_key, 65536);
   ASSERT_EQ(block_dim, 24);
   ASSERT_EQ(tiling_data_result,golden_tiling_data);
 }
