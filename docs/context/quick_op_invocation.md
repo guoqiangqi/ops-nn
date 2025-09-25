@@ -54,7 +54,7 @@
     # 确保安装包具有可执行权限
     chmod +x cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run
     # 安装命令
-    ./cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}
+    ./cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}/ascend-toolkit
     ```
     - \$\{soc\_version\}：表示NPU型号。
     - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在/usr/local/Ascend目录下。
@@ -65,9 +65,9 @@
 
     ```bash
    # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
-   source /usr/local/Ascend/set_env.sh
+   source /usr/local/Ascend/ascend-toolkit/set_env.sh
    # 指定路径安装
-   # source ${install_path}/set_env.sh
+   source ${install_path}/ascend-toolkit/set_env.sh
     ```
 
 4. **下载源码**
@@ -141,7 +141,7 @@
 2. **安装ops-nn包**
 
     ```bash
-    ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=${install_path}
+    ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=${install_path}/ascend-toolkit
     ```
 
     \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在/usr/local/Ascend路径下。

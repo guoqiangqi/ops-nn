@@ -63,7 +63,7 @@ git clone https://gitcode.com/cann/${ops_project}.git
 # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 # 指定路径安装
-# source ${install_path}/ascend-toolkit/set_env.sh
+source ${install_path}/ascend-toolkit/set_env.sh
 ```
 
 ## 编译执行
@@ -73,20 +73,20 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 1. **编译自定义算子包。**
 
     进入待修改项目的根目录，执行如下编译命令：
-    
+
     ```bash
     bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
     ```
     - --soc：Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子（参见[算子列表](./op_list.md)）。格式形如"mat_mul_v3,gemm,..."，多算子之间用英文逗号","分隔。
-    
+
     若提示如下信息，说明编译成功。
     ```bash
     Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
     ```
     编译成功后，run包存放于项目根目录的build_out目录下。
-    
+
 2. **安装自定义算子包。**
     ```bash
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
