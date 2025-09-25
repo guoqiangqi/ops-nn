@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：[DeepNorm](./deep_norm/DeepNorm.md)的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。
+- 算子功能：[DeepNorm](../deep_norm/README.md)的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。
 
 - 计算公式：
 

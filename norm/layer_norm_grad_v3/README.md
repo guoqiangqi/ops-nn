@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：[LayerNormV4](./layer_norm/LayerNormV4.md)的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。 
+- 算子功能：[LayerNormV4](../layer_norm/README.md)的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。 
 - 计算公式：
   
   $$

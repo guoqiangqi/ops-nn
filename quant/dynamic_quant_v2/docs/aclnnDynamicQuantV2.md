@@ -115,7 +115,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>x</td>
       <td>输入</td>
       <td>算子输入的Tensor。对应公式中的`x`。</td>
-      <td><li>支持空tensor。</li></td>
+      <td><ul><li>支持空tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>大于1维</td>
@@ -135,7 +135,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>groupIndexOptional</td>
       <td>输入</td>
       <td>算子输入的groupIndex。</td>
-      <td><ul><li>支持空tensor。</li><li>shape只有一维。</li></td>
+      <td><ul><li>支持空tensor。</li><li>shape只有一维。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>dstType</td>
       <td>输入</td>
       <td>输出y的类型对应的枚举值。</td>
-      <td><ul><li>如果输出y类型为INT8，则为2；y类型为INT4时，则为29。</li></td>
+      <td><ul><li>如果输出y类型为INT8，则为2；y类型为INT4时，则为29。</li></ul></td>
       <td>Int64_t</td>
       <td>-</td>
       <td>-</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>yOut</td>
       <td>输出</td>
       <td>量化后的输出Tensor。对应公式中的`yOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape维度和x保持一致。</li></td>
+      <td><ul><li>支持空tensor。</li><li>shape维度和x保持一致。</li></ul></td>
       <td>INT4、INT8</td>
       <td>ND</td>
       <td>大于1维</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>scaleOut</td>
       <td>输出</td>
       <td>量化使用的scale。对应公式中的`scaleOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape维度为x的shape剔除最后一维。</li></td>
+      <td><ul><li>支持空tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>大于0维</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>offsetOut</td>
       <td>输出</td>
       <td>量化使用的scale。对应公式中的`offset`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape维度为x的shape剔除最后一维。</li></td>
+      <td><ul><li>支持空tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>大于0维</td>

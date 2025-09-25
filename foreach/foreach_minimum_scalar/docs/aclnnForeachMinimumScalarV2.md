@@ -77,7 +77,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>x</td>
       <td>输入</td>
       <td>对应公式中的`x`，表示取最小值运算的输入张量列表。</td>
-      <td><ul><li>支持空TensorList</li><li>该参数中所有Tensor的数据类型保持一致。</ul></td>
+      <td><ul><li>支持空TensorList</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>

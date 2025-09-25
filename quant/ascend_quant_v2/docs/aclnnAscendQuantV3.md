@@ -57,7 +57,6 @@ aclnnStatus aclnnAscendQuantV3(
 
 - **参数说明：**
 
-<<<<<<< HEAD
   <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
   <col style="width: 146px">
   <col style="width: 120px">
@@ -81,20 +80,20 @@ aclnnStatus aclnnAscendQuantV3(
     </tr></thead>
   <tbody>
       <tr>
-      <td>x</td>
-      <td>输入</td>
-      <td>需要做量化的输入。对应公式中的`x1`。</td>
-      <td><ul><li>ND场景下，如果dstType为3，shape的最后一维需要能被8整除；如果dstType为29，shape的最后一维需要能被2整除。</li><li>NZ场景下，shape只支持3维，shape的最后一维需要能被8整除。</li></ul></td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>ND、NZ</td>
-      <td>1-8</td>
-      <td>√</td>
+        <td>x</td>
+        <td>输入</td>
+        <td>需要做量化的输入。对应公式中的`x1`。</td>
+        <td><ul><li>ND场景下，如果dstType为3，shape的最后一维需要能被8整除；如果dstType为29，shape的最后一维需要能被2整除。</li><li>NZ场景下，shape只支持3维，shape的最后一维需要能被8整除。</li></ul></td>
+        <td>FLOAT32、FLOAT16、BFLOAT16</td>
+        <td>ND、NZ</td>
+        <td>1-8</td>
+        <td>√</td>
     </tr>
     <tr>
       <td>scale</td>
       <td>输入</td>
-      <td>量化中的scale值。对应公式中的`scale`。</td>
-      <td><ul><li>`scale`支持1维张量或多维张量，shape与输入`x`和属性`axis`有关（当`scale`的shape为1维张量时，`scale`的第0维需要等于x的第`axis`维或等于1；当`scale`的shape为多维张量时，`scale`的维数需要和`x`保持一致，`scale`的第`axis`维需要等于x的第`axis`维或等于1，且`scale`其他维度为1）。</li><li>如果x的dtype不是FLOAT32，dtype需要和x的dtype一致。当x为NZ输入时，值为1。scale的数据类型和x保持一致。</li></ul></td>
+      <td>量化中的scale值。对应公式中的`scale`。</td>    
+      <td><ul><li>`scale`支持1维张量或多维张量，shape与输入`x`和属性`axis`有关（当`scale`的shape为1维张量时，`scale`的第0维需要等于x的第`axis`维或等于1；当`scale`的shape为多维张量时，`scale`的维数需要和`x`保持一致，`scale`的第`axis`维需要等于x的第`axis`维或等于1，且`scale`其他维度为1）。</li><li>数据类型要和x保持一致。</li><li>如果x的dtype不是FLOAT32，dtype需要和x的dtype一致。当x为NZ输入时，值为1。scale的数据类型和x保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND、NZ</td>
       <td>-</td>
@@ -124,20 +123,20 @@ aclnnStatus aclnnAscendQuantV3(
   </tbody>
   </table>
 
- - 在ND场景下x支持的数据类型：
+ - 在ND场景下`x`支持的数据类型：
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
- - NZ场景下x支持的数据类型：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32。
- - ND场景下scale支持的数据类型：
+ - NZ场景下`x`支持的数据类型：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32。
+ - ND场景下`scale`支持的数据类型：
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16。
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
- - NZ场景下scale支持的数据类型：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32。
+ - NZ场景下`scale`支持的数据类型：<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32。
  - <term>Atlas 推理系列产品</term>：offset的数据类型支持FLOAT32、FLOAT16。
- - ND场景下y支持的数据类型：
+ - ND场景下`y`支持的数据类型：
    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8，INT32，INT4。
    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT8，INT32，INT4，HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
    - <term>Atlas 推理系列产品</term>：数据类型支持INT8。
- - NZ场景下y支持的数据类型：
+ - NZ场景下`y`支持的数据类型：
    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32。 
   
 

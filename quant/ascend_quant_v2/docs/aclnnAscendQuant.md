@@ -101,7 +101,7 @@ aclnnStatus aclnnAscendQuant(
       <td>offset</td>
       <td>输入</td>
       <td>可选参数，反向量化中的offset值。对应公式中的`offset`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scale`保持一致。</li></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scale`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnAscendQuant(
       <td>y</td>
       <td>输出</td>
       <td>量化的计算输出。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和`x`一致；其他类型时，shape与`x`一致。</li></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型为INT32时，shape的最后一维是`x`最后一维的1/8，其余维度和`x`一致；其他类型时，shape与`x`一致。</li></ul></td>
       <td>INT8、INT32、INT4</td>
       <td>ND</td>
       <td>1-8</td>

@@ -90,9 +90,9 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>scalar</td>
       <td>输入</td>
       <td>表示除法运算的第二个输入标量，对应公式中的`scalar`。</td>
-      <td><li>与入参`x`的数据类型具有一定对应关系:
+      <td><ul><li>与入参`x`的数据类型具有一定对应关系:
       <li>当`x`的数据类型为FLOAT, BFLOAT16时，数据类型支持FLOAT, DOUBLE。</li>
-      <li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16, DOUBLE。</li></td>
+      <li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16, DOUBLE。</li></ul></td>
       <td>FLOAT、FLOAT16、DOUBLE</td>
       <td>ND</td>
       <td>-</td>
@@ -102,7 +102,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>out</td>
       <td>输出</td>
       <td>表示张量x除以标量值scalar的输出张量列表，对应公式中的`y`。</td>
-      <td><li>支持空tensor。</li><li>数据类型、数据格式和shape与入参`x`的数据类型、数据格式和shape一致。该参数中所有Tensor的数据类型保持一致。</li></td>
+      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shapesize大于等于入参`x`的shapesize。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnForeachDivScalarV2(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td>传入的x、scalar和out是空指针。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
@@ -163,13 +163,13 @@ aclnnStatus aclnnForeachDivScalarV2(
     <tr>
       <td>x、scalar和out的数据类型不在支持的范围之内。 
       <tr>
-      <td>x和out的数据类型不一致。 </li>
+      <td>x和out的数据类型不一致。</li>
       <tr>
-      <td>x与out的shape不一致。 </li>
+      <td>x与out的shape不满足约束。</li>
       <tr>
-      <td>x或out中的Tensor的数据类型不一致。 </li>
+      <td>x或out中的Tensor的数据类型不一致。</li>
       <tr>
-      <td>x或out中的Tensor维度超过8维。 </li>
+      <td>x或out中的Tensor维度超过8维。</li>
       </td>
     </tr>
   </tbody></table>

@@ -145,7 +145,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+      <td> 传入的x、scalar、out是空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>x和out的数据类型不一致。</td>
     </tr>
      <tr>
-      <td>x1、x2、out的shape不满足约束。</td>
+      <td>x与out的shape不满足约束。</td>
     </tr>
         <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
