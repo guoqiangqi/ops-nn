@@ -21,7 +21,7 @@
   $$
   C=op(A) \times op(B) + bias
   $$
-  其中，$op(A)$，$op(B)$ 输入维度支持2~6维，最后两维做矩阵乘计算。例如，$op(A)$，$op(B)$ 输入维度分别为$(B, M, K)$，$(B, K, N)$ 时，$op(C)$ 维度为 $(B, M, K)$。$bias$ 是维度为$(B, 1, N)$的向量。
+  其中，$op(A)$，$op(B)$ 输入维度支持2~6维，最后两维做矩阵乘计算。例如，$op(A)$，$op(B)$ 输入维度分别为$(B, M, K)$，$(B, K, N)$ 时，$op(C)$ 维度为 $(B, M, N)$。$bias$ 是维度为$(B, 1, N)$的向量。
 
 ## 参数说明
 
@@ -85,4 +85,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_batchmatmul](examples/test_aclnn_batchmatmul.cpp) | 通过<br>[aclnnAddbmm&aclnnInplaceAddbmm](docs/aclnnAddbmm&aclnnInplaceAddbmm.md)<br>[aclnnBaddbmm&aclnnInplaceBaddbmm](docs/aclnnBaddbmm&aclnnInplaceBaddbmm.md)<br>[aclnnBatchMatMul](docs/aclnnBatchMatMul.md)<br>[aclnnBatchMatMulWeightNz](docs/aclnnBatchMatMulWeightNz.md)<br>等方式调用BatchMatMulV3算子。 |
+| aclnn接口  | [test_aclnn_batchmatmul](examples/test_aclnn_batchmatmul.cpp) | 通过<br>[aclnnAddbmm&aclnnInplaceAddbmm](./docs/aclnnAddbmm%26aclnnInplaceAddbmm.md)<br>[aclnnBaddbmm&aclnnInplaceBaddbmm](./docs/aclnnBaddbmm%26aclnnInplaceBaddbmm.md)<br>[aclnnBatchMatMul](docs/aclnnBatchMatMul.md)<br>[aclnnBatchMatMulWeightNz](docs/aclnnBatchMatMulWeightNz.md)<br>等方式调用BatchMatMulV3算子。 |
