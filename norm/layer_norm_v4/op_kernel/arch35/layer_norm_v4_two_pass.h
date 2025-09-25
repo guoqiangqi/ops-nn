@@ -16,8 +16,7 @@
 #ifndef LAYER_NORM_V4_TWO_PASS_H
 #define LAYER_NORM_V4_TWO_PASS_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
+#include "layer_norm_v4_common.h"
 
 namespace LayerNormV4 {
 using namespace AscendC;
@@ -30,28 +29,6 @@ using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
-
-constexpr static int64_t BLOCK_SIZE = 32;
-constexpr static uint32_t FLOAT_BYTES = 4;
-constexpr static int64_t MAX_STRIDE = 65535;
-constexpr static int64_t DOUBLE_BUFFER = 2;
-constexpr static int64_t LOOP_HIGH_SHIFT = 21;
-constexpr static int64_t LOOP_STRIDE_HIGH_SHIFT = 40;
-constexpr static float POS_INF = 3.40282366920938E+38;
-constexpr static float zero = 0.0f;
-constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN,
-};
-
-constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
 
 constexpr static LayerNormConfig hasGammaBetaConfig = {
     false,

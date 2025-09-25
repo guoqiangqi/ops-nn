@@ -151,6 +151,27 @@ REGISTER_TILING_DATA_CLASS(LayerNormV3_411, LayerNormV4TilingDataWelford)
 REGISTER_TILING_DATA_CLASS(LayerNormV3_420, LayerNormV4TilingDataWelford)
 REGISTER_TILING_DATA_CLASS(LayerNormV3_422, LayerNormV4TilingDataWelford)
 
+BEGIN_TILING_DATA_DEF(LayerNormV4TilingDataRegBaseTwoPassPerf)
+TILING_DATA_FIELD_DEF(int64_t, a);
+TILING_DATA_FIELD_DEF(int64_t, aBlockFactor);
+TILING_DATA_FIELD_DEF(int32_t, aUbFactor);
+TILING_DATA_FIELD_DEF(int32_t, aUbFactorAlignB32);
+TILING_DATA_FIELD_DEF(int32_t, r);
+TILING_DATA_FIELD_DEF(int32_t, rAlign);
+TILING_DATA_FIELD_DEF(int32_t, formerBlockUbLoops);
+TILING_DATA_FIELD_DEF(int32_t, tailBlockUbLoops);
+TILING_DATA_FIELD_DEF(int32_t, powerOfTwoForR);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(int8_t, nullptrGamma);
+TILING_DATA_FIELD_DEF(int8_t, nullptrBeta);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormV4_500, LayerNormV4TilingDataRegBaseTwoPassPerf)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_510, LayerNormV4TilingDataRegBaseTwoPassPerf)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_511, LayerNormV4TilingDataRegBaseTwoPassPerf)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_520, LayerNormV4TilingDataRegBaseTwoPassPerf)
+REGISTER_TILING_DATA_CLASS(LayerNormV4_522, LayerNormV4TilingDataRegBaseTwoPassPerf)
+
 struct ParamsLayerNomrV4 {
     uint64_t coreNum;
     uint64_t ubSizePlatForm;
@@ -193,6 +214,12 @@ enum class LayerNormV4TilingKey : int64_t
     LAYER_NORM_REGBASE_TWO_PASS_FLOAT16_FLOAT16 = 311,
     LAYER_NORM_REGBASE_TWO_PASS_BFLOAT16_FLOAT32 = 320,
     LAYER_NORM_REGBASE_TWO_PASS_BFLOAT16_BFLOAT16 = 322,
+    // Regbase two pass perf
+    LAYER_NORM_REGBASE_TWO_PASS_PERF_FLOAT32_FLOAT32 = 500,
+    LAYER_NORM_REGBASE_TWO_PASS_PERF_FLOAT16_FLOAT32 = 510,
+    LAYER_NORM_REGBASE_TWO_PASS_PERF_FLOAT16_FLOAT16 = 511,
+    LAYER_NORM_REGBASE_TWO_PASS_PERF_BFLOAT16_FLOAT32 = 520,
+    LAYER_NORM_REGBASE_TWO_PASS_PERF_BFLOAT16_BFLOAT16 = 522,
 };
 
 enum class LNTemplateKey : int
@@ -315,6 +342,26 @@ protected:
 
 protected:
     bool IsValidTileLength(int64_t tileLength);
+};
+
+class LayerNormV4RegBaseTwoPassPerfTiling : public LayerNormV4TilingBase {
+public:
+    explicit LayerNormV4RegBaseTwoPassPerfTiling(gert::TilingContext* context_) : LayerNormV4TilingBase(context_)
+    {}
+    ~LayerNormV4RegBaseTwoPassPerfTiling() override = default;
+    LayerNormV4TilingDataRegBaseTwoPassPerf td_;
+
+protected:
+    int64_t GetUBCanUseSize();
+    int64_t GetRowWeight();
+    bool CanFitInBuffer(int64_t curA);
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus PostTiling() override;
+
+    int64_t blockNum_;
 };
 
 int64_t GetDTypeKey(ge::DataType tensorDtype, ge::DataType paramDtype);
