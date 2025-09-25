@@ -15,7 +15,9 @@
 ## 功能说明
 
 - 算子功能：
-[aclnnLogit](aclnnLogit.md)的反向传播。
+
+  完成[aclnnLogit](../../logit/docs/aclnnLogit.md)的反向传播。
+
 - 计算公式：
 
 $$
@@ -29,7 +31,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnLogitGradGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnLogitGrad”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnLogitGradGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnLogitGrad”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnLogitGradGetWorkspaceSize(
@@ -96,6 +98,16 @@ aclnnStatus aclnnLogitGrad(
       <td>0-8</td>
       <td>√</td>
     </tr>
+      <tr>
+      <td>eps</td>
+      <td>输入</td>
+      <td>输入input的epsilon限制边界，防止除0错误，公式中的eps。</td>
+      <td>建议值-1。</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
@@ -106,7 +118,26 @@ aclnnStatus aclnnLogitGrad(
       <td>0-8</td>
       <td>√</td>
     </tr>
-    <tr>
+     <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
   </tbody>
   </table>
 

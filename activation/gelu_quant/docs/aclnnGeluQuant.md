@@ -137,6 +137,46 @@ aclnnStatus aclnnGeluQuant(
       <td>√</td>
     </tr>
       <tr>
+      <td>approximate</td>
+      <td>输入</td>
+      <td>公式中的approximate，gelu激活函数的模式。</td>
+      <td>approximate仅支持{"none", "tanh"}。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+       <tr>
+      <td>quantMode</td>
+      <td>输入</td>
+      <td>公式中的quantMode，量化的模式。</td>
+      <td>quantMode仅支持{"static", "dynamic"}, 分别对应量化模式为静态量化和动态量化。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+       <tr>
+      <td>roundMode</td>
+      <td>输入</td>
+      <td>公式中的approximate，gelu激活函数的模式。</td>
+      <td><ul><li>支持{"rint", "round", "hybrid"}模式。</li><li>dstType为2/35/36，对应的数据类型为INT8/FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li><li>dstType为34，对应的数据类型为HIFLOAT8，支持{"round", "hybrid"}。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>dstType</td>
+      <td>输入</td>
+      <td>公式中的dst_type。</td>
+      <td>指定数据转换后y的类型，输入范围为{2, 34, 35, 36}，分别对应输出y的数据类型为{2: INT8, 34: HIFLOAT8, 35: FLOAT8_E5M2, 36: FLOAT8_E4M3FN}。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
       <td>y</td>
       <td>输出</td>
       <td>激活后输出量化后的对应结果，公式中的y。</td>
@@ -155,6 +195,26 @@ aclnnStatus aclnnGeluQuant(
       <td>ND</td>
       <td>1-7</td>
       <td>√</td>
+    </tr>
+       <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

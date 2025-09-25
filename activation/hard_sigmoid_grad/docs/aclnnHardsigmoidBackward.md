@@ -14,54 +14,190 @@
 
 ## 功能说明
 
-算子功能：[aclnnHardsigmoid](./aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)的反向传播。
+算子功能：[aclnnHardsigmoid](../../hard_sigmoid/docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid.md)的反向传播。
 
 ## 函数原型
 
-每个算子分为[两段式接口](./common/两段式接口.md)，必须先调用“aclnnHardsigmoidBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardsigmoidBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnHardsigmoidBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardsigmoidBackward”接口执行计算。
 
-- `aclnnStatus aclnnHardsigmoidBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnHardsigmoidBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnHardsigmoidBackwardGetWorkspaceSize(
+  const aclTensor* gradOutput,
+  const aclTensor* self,
+  aclTensor*       out,
+  uint64_t*        workspaceSize,
+  aclOpExecutor**  executor)
+```
+
+```Cpp
+aclnnStatus aclnnHardsigmoidBackward(
+  void*           workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor*  executor,
+  aclrtStream     stream)
+```
+
 
 ## aclnnHardsigmoidBackwardGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 1330px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 220px">
+  <col style="width: 230px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>gradOutput</td>
+      <td>输入</td>
+      <td>计算入参。</td>
+      <td><ul><li>支持空Tensor。</li><li>gradOutput与self、out的shape一致。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>计算入参。</td>
+      <td><ul><li>支持空Tensor。</li><li>gradOutput与self、out的shape一致。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>为self的梯度值，公式中的grad\_input。</td>
+      <td><ul><li>gradOutput与self、out的shape一致。</li><li>数据类型需要是self与gradOutput推导之后可转换的数据类型（参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+   </tbody>
+  </table>
   
-  - gradOutput(aclTensor*，计算输入)：Device侧的aclTensor，shape支持0到8维。gradOutput与self、out的shape一致，支持[非连续的Tensor](./common/非连续的Tensor.md)，支持空Tensor。[数据格式](./common/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
-  - self(aclTensor*，计算输入)：Device侧的aclTensor，shape支持0到8维。gradOutput与self、out的shape一致，支持[非连续的Tensor](./common/非连续的Tensor.md)，支持空Tensor。[数据格式](./common/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
-  - out(aclTensor*，计算输出)：Device侧的aclTensor，gradOutput与self、out的shape一致，且数据类型需要是self与gradOutput推导之后可转换的数据类型（参见[互换转关系](./common/互转换关系.md)），支持[非连续的Tensor](./common/非连续的Tensor.md)，[数据格式](./common/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT。
-  - workspaceSize(uint64_t\*，出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor\**，出参)：返回op执行器，包含了算子计算流程。
+   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+ 
+
+- **返回值：**
   
-- **返回值**：
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
-  
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的 gradOutput、self、out是空指针时。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. gradOutput和self的数据类型不在支持的范围之内。
-                                        2. gradOutput、self、out的shape不同。
-                                        3. gradOutput和self推导后的数据类型不能转换成out的数据类型。
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
+  <col style="width: 272px">
+  <col style="width: 103px">
+  <col style="width: 604px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的gradOutput、self、out是空指针时。</td>
+    </tr>
+    <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>gradOutput和self的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、self、out的shape不同。</td>
+    </tr>
+    <tr>
+      <td>gradOutput和self推导后的数据类型不能转换成out的数据类型。</td>
+    </tr>
+  </tbody></table>
+
 
 ## aclnnHardsigmoidBackward
 
-- **参数说明**：
+- **参数说明：**
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnHardsigmoidBackwardGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>  
+
+- **返回值：**
   
-  - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnHardsigmoidBackwardGetWorkspaceSize获取。
-  - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
-- **返回值**：
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -69,7 +205,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](./common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

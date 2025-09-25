@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：完成Selu的反向。
+- 算子功能：完成[aclnnSelu](../../selu/docs/aclnnSelu&aclnnInplaceSelu.md)的反向。
 
 - 计算公式：
 
@@ -32,7 +32,7 @@
   
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSeluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSeluBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSeluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSeluBackward”接口执行计算。
 ```Cpp
 aclnnStatus aclnnSeluBackwardGetWorkspaceSize(
   const aclTensor* gradOutput,
@@ -105,6 +105,26 @@ aclnnStatus aclnnSeluBackward(
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

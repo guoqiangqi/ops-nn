@@ -13,8 +13,8 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
-
-算子功能：激活函数Prelu的反向函数。
+d
+算子功能：完成[aclnnPreluBackward](../../prelu_grad_update/docs/aclnnPreluBackward.md)的反向函数。
 gradInput的计算公式如下：
 
 $$
@@ -37,7 +37,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnPreluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnPreluBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnPreluBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnPreluBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnPreluBackwardGetWorkspaceSize(
@@ -89,10 +89,10 @@ aclnnStatus aclnnPreluBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>反向传播的梯度值。公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>dtype需要与self相同。</li><li>shape需要与self满足[broadcast关系](../../../docs/context/broadcast关系.md)，且Broadcast后shape与self的shape相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>dtype需要与self相同。</li><li>shape需要与self满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>，且Broadcast后shape与self的shape相等。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -112,17 +112,17 @@ aclnnStatus aclnnPreluBackward(
       <td><ul><li>支持空Tensor。</li><li>dtype需要与self相同。</li><li>当self的shape维度大于1维时，weight的shape维度可以与self的shape维度相同且第2维度的值保持一致，同时weight的shape其他维度的值为1；或者weight是1维Tensor，元素个数为self的shape的第2维度。</li><li></li>否则，weight元素个数为1。</ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradInput</td>
       <td>输出</td>
       <td>为self的梯度值。</td>
-      <td><ul><li>dtype需要与self相同。</li><li>shape需要与gradOutput满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li><li>gradInput的shape和数据类型与self的相同。</li></ul></td>
+      <td><ul><li>dtype需要与self相同。</li><li>shape需要与gradOutput满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradInput的shape和数据类型与self的相同。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -132,8 +132,28 @@ aclnnStatus aclnnPreluBackward(
       <td><ul><li>dtype需要与self相同。</li><li>需要与weight的数据类型相同。</li><li>gradWeight的shape与weight的shape保持一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>0-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

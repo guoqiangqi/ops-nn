@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-算子功能：完成[aclnnGeGluV3](./aclnnGeGluV3.md)的反向。
+算子功能：完成[aclnnGeGluV3](../../ge_glu_v2/docs/aclnnGeGluV3.md)的反向。
 
 ## 函数原型
 
@@ -73,7 +73,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td><ul><li>支持空Tensor。</li><li>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -83,7 +83,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td><ul><li>支持空Tensor。</li><li>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
       <td>gelu</td>
@@ -92,9 +92,39 @@ aclnnStatus aclnnGeGluV3Backward(
       <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput一样。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
+      <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>-</td>
+      <td>取值范围为[-self.dim(), self.dim()-1]。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
+      <tr>
+      <td>approximate</td>
+      <td>输入</td>
+      <td>-</td>
+      <td>取值范围是0('none')、1('tanh')。Atlas 推理系列产品只支持1('tanh')。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
+       <tr>
+      <td>activateLeft</td>
+      <td>输入</td>
+      <td>表示激活函数操作数据块的方向。</td>
+      <td>false表示对右边做activate。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
     <tr>
       <td>gradInput</td>
       <td>输出</td>
@@ -102,8 +132,28 @@ aclnnStatus aclnnGeGluV3Backward(
       <td><ul><li>数据类型与self一致。</li><li>shape需要与self一样。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

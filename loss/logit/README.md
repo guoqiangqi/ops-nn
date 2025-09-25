@@ -11,7 +11,6 @@
 |  <term>Atlas 推理系列产品 </term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
-|  <term>Kirin X90 处理器系列产品</term>       |     √   |
 
 ## 功能说明
 
@@ -77,8 +76,6 @@
     </tr>
   </tbody></table>
 
-- Kirin X90 处理器系列产品：不支持BFLOAT16
-
 ## 约束说明
 
 - input取值范围不在[0, 1]，输出nan，取值0时为-inf，取值为1时为inf。
@@ -89,3 +86,4 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_logit](./examples/test_aclnn_logit.cpp) | 通过[aclnnLogit](./docs/aclnnLogit.md)接口方式调用Logit算子。    |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/logit_proto.h)构图方式调用Logit算子。 |

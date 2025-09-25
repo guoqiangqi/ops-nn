@@ -78,7 +78,7 @@ aclnnStatus aclnnHeaviside(
       <td>input</td>
       <td>输入</td>
       <td>输入的张量，公式中的input。</td>
-      <td><ul><li>支持空Tensor。</li><li>需要与values满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>需要与values满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnHeaviside(
       <td>values</td>
       <td>输入</td>
       <td>input值为零时使用的值的张量，公式中的values。</td>
-      <td><ul><li>支持空Tensor。</li><li>需要与input满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>需要与input满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -103,6 +103,26 @@ aclnnStatus aclnnHeaviside(
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

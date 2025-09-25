@@ -46,7 +46,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAdvanceStepGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnAdvanceStep”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAdvanceStepGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnAdvanceStep”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAdvanceStepGetWorkspaceSize(
@@ -156,6 +156,56 @@ aclnnStatus aclnnAdvanceStep(
       <td>ND</td>
       <td>2</td>
       <td>×</td>
+    </tr> 
+      <tr>
+      <td>numSeqs</td>
+      <td>输入</td>
+      <td>记录输入的seq数量，大小与seqLens的长度一致。</td>
+      <td><ul><li>取值范围是大于0的正整数。</li><li>numSeqs的值大于输入numQueries的值。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
+      <tr>
+      <td>numQueries</td>
+      <td>输入</td>
+      <td>记录输入的Query的数量，大小与sampledTokenIds第一维的长度一致。</td>
+      <td>取值范围是大于0的正整数。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
+     <tr>
+      <td>blockSize</td>
+      <td>输入</td>
+      <td>每个block的大小，对应公式中的blockSize。</td>
+      <td>取值范围是大于0的正整数。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>      
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

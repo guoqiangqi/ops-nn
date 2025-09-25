@@ -89,6 +89,36 @@ aclnnStatus aclnnGeGluV3(
       <td>1-8</td>
       <td>√</td>
     </tr>
+      <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>可选入参。</td>
+      <td><ul><li>设定的slice轴，需要对self对应的轴进行对半切。</li><li>dim对应的self的轴必须是双数。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
+      <tr>
+      <td>approximate</td>
+      <td>输入</td>
+      <td>可选入参。</td>
+      <td>GeGluV3计算使用的激活函数索引，0表示使用none，1表示使用tanh。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
+       <tr>
+      <td>activateLeft</td>
+      <td>输入</td>
+      <td>表示激活函数操作数据块的方向。</td>
+      <td>false表示对右边做activate，true表示对左边做activate。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
     <tr>
       <td>out</td>
       <td>输出</td>
@@ -106,8 +136,28 @@ aclnnStatus aclnnGeGluV3(
       <td><ul><li>outGelu的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

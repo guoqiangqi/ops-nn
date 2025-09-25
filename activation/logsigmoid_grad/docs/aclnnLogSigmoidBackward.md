@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：[aclnnLogSigmoid](./aclnnLogSigmoid.md)的反向传播，根据上一层传播的梯度与LogSigmoid正向输入计算其梯度输入。
+- 算子功能：[aclnnLogSigmoid](../../logSigmoid/docs/aclnnLogSigmoid.md)的反向传播，根据上一层传播的梯度与LogSigmoid正向输入计算其梯度输入。
 
 - 计算公式：
 
@@ -30,7 +30,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnLogSigmoidBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLogSigmoidBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnLogSigmoidBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLogSigmoidBackward”接口执行计算。
 ```Cpp
 aclnnStatus aclnnLogSigmoidBackwardGetWorkspaceSize(
   const aclTensor* gradOutput,
@@ -82,7 +82,7 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td><ul><li>支持空Tensor。</li><li>graOutput、self、buffer与gradInput的shape一致。</li><li>graOutput、self、buffer与gradInput的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <td>self</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td><ul><li>支持空Tensor。</li><li>graOutput、self、buffer与gradInput的shape一致。</li><li>graOutput、self、buffer与gradInput的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
        <td>buffer</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td><ul><li>支持空Tensor。</li><li>graOutput、self、buffer与gradInput的shape一致。</li><li>graOutput、self、buffer与gradInput的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -112,6 +112,26 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

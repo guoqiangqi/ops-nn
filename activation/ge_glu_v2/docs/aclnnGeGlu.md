@@ -81,6 +81,26 @@ aclnnStatus aclnnGeGlu(
       <td>1-8</td>
       <td>√</td>
     </tr>
+      <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>可选入参。</td>
+      <td><ul><li>设定的slice轴，需要对self对应的轴进行对半切。</li><li>dim对应的self的轴必须是双数。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
+      <tr>
+      <td>approximate</td>
+      <td>输入</td>
+      <td>可选入参。</td>
+      <td>GeGlu计算使用的激活函数索引，0表示使用none，1表示使用tanh。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr> 
     <tr>
       <td>out</td>
       <td>输出</td>
@@ -100,6 +120,26 @@ aclnnStatus aclnnGeGlu(
       <td>ND</td>
       <td>-</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

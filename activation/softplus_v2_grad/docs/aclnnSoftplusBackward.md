@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：[aclnnSoftplus](./aclnnSoftplus.md)的反向传播。
+- 算子功能：[aclnnSoftplus](../../softplus_v2/docs/aclnnSoftplus.md)的反向传播。
 
 - 计算公式：
   $$
@@ -26,7 +26,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](./common/两段式接口.md)，必须先调用“aclnnSoftplusBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftplusBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSoftplusBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftplusBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSoftplusBackwardGetWorkspaceSize(
@@ -78,7 +78,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>输入的梯度。公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与self、gradInput相同。</li><li>shape需要与self满足[broadcast关系](../../../docs/context/broadcast关系.md)，且Broadcast后shape与self的shape相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与self、gradInput相同。</li><li>shape需要与self满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>，且Broadcast后shape与self的shape相等。</li></ul></td>
       <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -94,6 +94,26 @@ aclnnStatus aclnnSoftplusBackward(
       <td>0-8</td>
       <td>√</td>
     </tr>
+      <tr>
+      <td>beta</td>
+      <td>输入</td>
+      <td>公式中的beta，可表示与relu的近似程度。</td>
+      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>threshold</td>
+      <td>输入</td>
+      <td>公式中的threshold，表示阈值，大于此值时恢复为线性函数。</td>
+      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
     <tr>
       <td>gradInput</td>
       <td>输出</td>
@@ -104,8 +124,27 @@ aclnnStatus aclnnSoftplusBackward(
       <td>0-8</td>
       <td>√</td>
     </tr>
-    <tr>
-  </tbody>
+       <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    </tbody>
   </table>
   
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。

@@ -44,7 +44,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSwiGluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSwiGluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluQuant”接口执行计算。
 ```Cpp
 aclnnStatus aclnnSwiGluQuantGetWorkspaceSize(
   const aclTensor *x,
@@ -133,7 +133,27 @@ aclnnStatus aclnnSwiGluQuant(
       <td>ND</td>
       <td>-</td>
       <td>√</td>
-    </tr> 
+    </tr>
+      <tr>
+      <td>activateLeft</td>
+      <td>输出</td>
+      <td>输出张量。</td>
+      <td>true代表激活输入x的前半部分，false代表激活输入x后半部分。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+     <tr>
+      <td>quantModeOptional</td>
+      <td>输出</td>
+      <td>输出张量。</td>
+      <td>"static"表示静态量化、"dynamic"表示动态量化、"dynamic_msd"表示动态MSD量化。当前仅支持"dynamic"动态量化, "static"静态量化。静态量化仅支持per_tensor量化和per_channel量化，用户传入空指针时代表动态量化。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
     <tr>
       <td>yOut</td>
       <td>输出</td>
@@ -154,7 +174,26 @@ aclnnStatus aclnnSwiGluQuant(
       <td>-</td>
       <td>√</td>
     </tr>
-    <tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
   </tbody>
   </table>
   

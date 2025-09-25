@@ -11,7 +11,6 @@
 |  <term>Atlas 推理系列产品 </term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
-|  <term>Kirin X90 处理器系列产品</term>   |     √    |
 
 ## 功能说明
 
@@ -87,8 +86,6 @@
     </tr>
   </tbody></table>
 
-- Kirin X90 处理器系列产品：不支持BFLOAT16
-
 ## 约束说明
 
 典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。 
@@ -98,3 +95,4 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_gelu_mul](./examples/test_aclnn_gelu_mul.cpp) | 通过[aclnnGeluMul](./docs/aclnnGeluMul.md)接口方式调用GeluMul算子。    |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/gelu_mul_proto.h)构图方式调用GeluMul算子。 |

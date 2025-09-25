@@ -65,7 +65,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSwiGluQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluQuantV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSwiGluQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluQuantV2”接口执行计算。
 ```Cpp
 aclnnStatus aclnnSwiGluQuantV2GetWorkspaceSize(
   const aclTensor *x,
@@ -156,6 +156,46 @@ aclnnStatus aclnnSwiGluQuantV2(
       <td>-</td>
       <td>√</td>
     </tr> 
+      <tr>
+      <td>activateLeft</td>
+      <td>输出</td>
+      <td>表示左矩阵是否参与运算，用户必须传参。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+     <tr>
+      <td>quantModeOptional</td>
+      <td>输出</td>
+      <td>输出张量。</td>
+      <td>用户必须传参，"static"表示静态量化、"dynamic"表示动态量化、"dynamic_msd"表示动态MSD量化。当前仅支持"dynamic"动态量化，"static"静态量化。静态量化仅支持per_tensor量化和per_channel量化。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>groupListType</td>
+      <td>输出</td>
+      <td>输出张量。</td>
+      <td>用户必须传参，0表示cumsum模式、1表示count模式。当前仅支持0表示cumsum模式，1表示count模式。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+     <tr>
+      <td>dstType</td>
+      <td>输出</td>
+      <td>输出张量。</td>
+      <td>用户必须传参，2表示yOut为int8量化输出、29表示yOut为int4量化输出。当前仅支持输入2和29，默认值是2。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
     <tr>
       <td>yOut</td>
       <td>输出</td>
@@ -166,7 +206,26 @@ aclnnStatus aclnnSwiGluQuantV2(
       <td>-</td>
       <td>√</td>
     </tr>
-    <tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
   </tbody>
   </table>
   

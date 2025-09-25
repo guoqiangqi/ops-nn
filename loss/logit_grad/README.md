@@ -15,7 +15,7 @@
 ## 功能说明
 
 - 算子功能：
-[aclnnLogit](aclnnLogit.md)的反向传播。
+[aclnnLogit](../logit/docs/aclnnLogit.md)的反向传播。
 - 计算公式：
 
 $$
@@ -93,3 +93,4 @@ $$
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_logit_grad](./examples/test_aclnn_logit_grad.cpp) | 通过[aclnnLogitGrad](./docs/aclnnLogitGrad.md)接口方式调用LogitGrad算子。    |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/logit_grad_proto.h)构图方式调用LogitGrad算子。 |

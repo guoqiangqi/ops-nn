@@ -102,6 +102,16 @@ aclnnStatus aclnnGeluMul(
       <td>√</td>
     </tr>
       <tr>
+      <td>approximateOptional</td>
+      <td>输入</td>
+      <td>Gelu计算的模式。</td>
+      <td>只支持“none”和“tanh”，分别对应Gelu的erf模式和tanh模式，输入为空指针时为“none”。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
       <td>out</td>
       <td>输出</td>
       <td>输出的张量，公式中的out。</td>
@@ -110,6 +120,26 @@ aclnnStatus aclnnGeluMul(
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
+    </tr>
+       <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

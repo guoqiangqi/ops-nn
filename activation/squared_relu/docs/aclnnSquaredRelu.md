@@ -16,7 +16,7 @@
 
 - 算子功能：
 
-  `SquaredReLU` 函数是一个基于标准ReLU函数的变体，其主要特点是**对ReLU函数的输出进行平方**，常作为模型的激活函数。
+  `SquaredReLU` 函数是一个基于标准ReLU函数的变体，其主要特点是对ReLU函数的输出进行平方，常作为模型的激活函数。
 
 - 计算公式：
 
@@ -79,7 +79,7 @@ aclnnStatus aclnnSquaredRelu(
       <td>input</td>
       <td>输入</td>
       <td><ul><li>支持空Tensor。</li><li>输入的张量，公式中的x。</li></ul></td>
-      <td>需要与values满足broadcast关系。</td>
+      <td>需要与values满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1-8</td>
@@ -94,6 +94,26 @@ aclnnStatus aclnnSquaredRelu(
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

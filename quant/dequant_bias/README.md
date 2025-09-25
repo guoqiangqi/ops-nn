@@ -100,5 +100,5 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_dequant_bias](./examples/test_aclnn_dequant_bias.cpp) | 通过[aclnnDequantBias](./docs/aclnnDequantBias.md)接口方式调用DequantBias算子。    |
-| 图模式调用 | [test_geir_dequant_bias](./examples/test_geir_dequant_bias.cpp)   | 通过[算子IR](./op_graph/dequant_bias_proto.h)构图方式调用DequantBias算子。 |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/dequant_bias_proto.h)构图方式调用DequantBias算子。 |
 

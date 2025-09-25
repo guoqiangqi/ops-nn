@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-算子功能：完成[aclnnGeGlu](./aclnnGeGlu.md)和[aclnnGeGluV3](./aclnnGeGluV3.md)的反向。
+算子功能：完成[aclnnGeGlu](../ge_glu_v2/docs/aclnnGeGlu.md)和[aclnnGeGluV3](../ge_glu_v2/docs/aclnnGeGluV3.md)的反向。
 
 ## 参数说明
 
@@ -95,5 +95,6 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_ge_glu_backward](./examples/test_aclnn_ge_glu_backward.cpp) | 通过[aclnnGeGluBackward](./docs/aclnnGeGluBackward.md)接口方式调用aclnnGeGluBackward算子。    |
-| aclnn调用 | [test_aclnn_ge_glu_v3_backward](./examples/test_aclnn_ge_glu_v3_backward.cpp) | 通过[aclnnGeGluV3Backward](./docs/aclnnGeGluV3Backward.md)接口方式调用aclnnGeGluV3Backward算子。    |
+| aclnn调用 | [test_aclnn_ge_glu_backward](./examples/test_aclnn_ge_glu_backward.cpp) | 通过[aclnnGeGluBackward](./docs/aclnnGeGluBackward.md)接口方式调用GeGluGradV2算子。    |
+| aclnn调用 | [test_aclnn_ge_glu_v3_backward](./examples/test_aclnn_ge_glu_v3_backward.cpp) | 通过[aclnnGeGluV3Backward](./docs/aclnnGeGluV3Backward.md)接口方式调用GeGluGradV2算子。    |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/ge_glu_grad_v2_proto.h)构图方式调用GeGluGradV2算子。 |

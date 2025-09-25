@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：完成[aclnnGeluV2](aclnnGeluV2.md)的反向。
+- 算子功能：完成[aclnnGeluV2](../../gelu_v2/docs/aclnnGeluV2.md)的反向。
 
 - 计算公式：
 
@@ -44,7 +44,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnGeluBackwardV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluBackwardV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGeluBackwardV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluBackwardV2”接口执行计算。
 
 - `aclnnStatus aclnnGeluBackwardV2GetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, char *approximate, aclTensor *gradInput, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnGeluBackwardV2(void* workspace, uint64_t workspace_size, aclOpExecutor* executor, const aclrtStream stream)`

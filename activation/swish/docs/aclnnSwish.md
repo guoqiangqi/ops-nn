@@ -30,7 +30,7 @@
 
 ## 函数原型
 
-  每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSwishGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwish”接口执行计算。
+  每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSwishGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwish”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSwishGetWorkspaceSize(
@@ -85,6 +85,16 @@ aclnnStatus aclnnSwish(
       <td>0-8</td>
       <td>√</td>
     </tr>
+       <tr>
+      <td>betaOptional</td>
+      <td>输入</td>
+      <td>表示可调节参数，用于控制Swish函数的形状和斜率的标量，公式中的β。</td>
+      <td><ul><li>数据类型需要是可转换为FLOAT的数据类型（参见<a href="../../../docs/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>当betaOptional为空指针时，接口以1.0进行计算。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
@@ -94,6 +104,26 @@ aclnnStatus aclnnSwish(
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>
@@ -127,9 +157,6 @@ aclnnStatus aclnnSwish(
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
       <td>self、betaOptional或out的数据类型不在支持的范围内。</td>
-    </tr>
-    <tr>
-      <td>self和out的数据类型不一致。</td>
     </tr>
     <tr>
       <td>self和out的数据类型不一致。</td>

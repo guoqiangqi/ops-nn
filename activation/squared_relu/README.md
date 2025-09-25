@@ -74,4 +74,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_square_relu](./examples/test_aclnn_square_relu.cpp) | 通过[aclnnSquareRelu](./docs/aclnnSquareRelu.md)接口方式调用SquareRelu算子。    |
+| aclnn调用 | [test_aclnn_squared_relu](./examples/test_aclnn_squared_relu.cpp) | 通过[aclnnSquaredRelu](./docs/aclnnSquaredRelu.md)接口方式调用SquaredRelu算子。    |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/squared_relu_proto.h)构图方式调用SquaredRelu算子。 |

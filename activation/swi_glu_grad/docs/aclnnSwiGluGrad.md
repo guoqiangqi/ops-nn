@@ -13,7 +13,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
-- 算子功能：完成[aclnnSwiGlu](aclnnSwiGlu.md)的反向计算，完成x的SwiGlu反向梯度计算。
+- 算子功能：完成[aclnnSwiGlu](../../swi_glu/doc/aclnnSwiGlu.md)的反向计算，完成x的SwiGlu反向梯度计算。
 
 - 计算公式： 
   <p style="text-align: center">
@@ -25,7 +25,7 @@
   其中，A表示输入x根据指定dim维度一分为二后的前部分张量，B表示x均分后的后半部分张量。out<sub>A</sub>和out<sub>B</sub>合并为out。
 
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSwiGluGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluGrad”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSwiGluGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGluGrad”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSwiGluGradGetWorkspaceSize(
@@ -78,7 +78,7 @@ aclnnStatus aclnnSwiGluGrad(
       <td><ul><li>不支持空Tensor。</li><li>数据类型与计算输入x的类型一致。</li><li>shape中除dim维外，其它维的大小跟x一样，dim维的大小是x的一半。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -88,8 +88,18 @@ aclnnStatus aclnnSwiGluGrad(
       <td><ul><li>不支持空Tensor。</li><li>Tensor的维度必须大于0，shape中除dim维外，其它维的大小跟yGrad一样，dim维的大小是yGrad的两倍。</li><li>shape不支持非64字节对齐。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>需要进行切分的维度序号。</td>
+      <td>取值范围为[-x.dim(), x.dim()-1]。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>out</td>
@@ -98,11 +108,30 @@ aclnnStatus aclnnSwiGluGrad(
       <td><ul><li>数据类型与计算输入x的类型一致。</li><li>shape与x一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
-    <tr>
-  </tbody>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+   </tbody>
   </table>
   
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。

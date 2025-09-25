@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：LogSoftmax的反向传播。
+- 算子功能：完成[aclnnLogSoftmax](../../logSoftmax_v2/docs/aclnnLogSoftmax.md)的反向传播。
 - 计算公式：
 $$
 out = gradOutput - sum(gradOutput) \cdot exp(output)
@@ -22,7 +22,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnLogSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLogSoftmaxBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnLogSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLogSoftmaxBackward”接口执行计算。
 ```Cpp
 aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(
   const aclTensor *gradOutput,
@@ -77,6 +77,16 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>1-8</td>
       <td>√</td>
     </tr>
+      <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>反向传播函数的维度。</td>
+      <td>取值范围[-dim_num, dim_num]（dim_num为gradOutput的shape维度）。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
      <tr>
       <td>output</td>
       <td>输入</td>
@@ -96,6 +106,26 @@ aclnnStatus aclnnLogSoftmaxBackward(
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

@@ -78,3 +78,4 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_heaviside](./examples/test_aclnn_heaviside.cpp) | 通过[aclnnHeaviside](./docs/aclnnHeaviside.md)接口方式调用Heaviside算子。    |
+| 图模式调用 | -   | 通过[算子IR](./op_graph/heaviside_proto.h)构图方式调用Heaviside算子。 |

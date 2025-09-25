@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：激活函数[aclnnHardtanh](./aclnnHardtanh&aclnnInplaceHardtanh.md)的反向。
+- 算子功能：激活函数[aclnnHardtanh](../../hardtanh/docs/aclnnHardtanh&aclnnInplaceHardtanh.md)的反向。
 - 计算公式：
 
   $$
@@ -90,6 +90,7 @@ aclnnStatus aclnnHardtanhBackward(
       <td>0-8</td>
       <td>√</td>
     </tr>
+    <tr>
       <td>self</td>
       <td>输入</td>
       <td>正向的输入数据，公式中的self。</td>
@@ -98,6 +99,26 @@ aclnnStatus aclnnHardtanhBackward(
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>min</td>
+      <td>输入</td>
+      <td>线性范围的下限，公式中的min。</td>
+      <td>-</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>max</td>
+      <td>输入</td>
+      <td>线性范围的上限，公式中的max。</td>
+      <td>-</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
      <tr>
       <td>out</td>
@@ -108,6 +129,26 @@ aclnnStatus aclnnHardtanhBackward(
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>

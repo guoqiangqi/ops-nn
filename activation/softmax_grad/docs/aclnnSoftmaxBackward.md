@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：softmax的反向传播。
+- 算子功能：完成[softmax](../../softmax_v2/docs/aclnnsoftmax.md)的反向传播。
 - 计算公式：对于Softmax函数的求导，可以使用以下公式：
   out（输入梯度值）和gradOutput（上一层输出梯度）、output（Softmax正向输出）的关系可表示如下：
   $$
@@ -23,7 +23,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftmaxBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftmaxBackward”接口执行计算。
 ```Cpp
 aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(
   const aclTensor *gradOutput,
@@ -88,8 +88,17 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>0-8</td>
       <td>√</td>
     </tr>
-    <tr>
-    <tr>
+      <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>softmax函数的维度。</td>
+      <td>-</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+      <tr>
       <td>out</td>
       <td>输出</td>
       <td>函数的输出是输入的梯度值，。</td>
@@ -98,6 +107,26 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
     </tr>
     </tbody>
   </table>

@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：aclnnThreshold反向。
+- 算子功能：完成[aclnnThreshold](../../threshold/docs/aclnnThreshold&aclnnInplaceThreshold.md)的反向。
 - 计算公式：
   $$
   output = 
@@ -25,7 +25,7 @@
   $$
 
 ## 函数原型
-每个算子分为[两段式接口](./common/两段式接口.md)，必须先调用“aclnnThresholdBackwardGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnThresholdBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnThresholdBackwardGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnThresholdBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(
@@ -75,7 +75,7 @@ aclnnStatus aclnnThresholdBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>dtype需要与self保持一致。</li><li>shape需要与self满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>dtype需要与self保持一致。</li><li>shape需要与self满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li></ul></td>
       <td>FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -84,8 +84,18 @@ aclnnStatus aclnnThresholdBackward(
     <tr>
       <td>self</td>
       <td>输入</td>
+      <td>公式中的threshold。</td>
+      <td>数据类型与gradOutput的数据类型满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
+      <td>FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>threshold</td>
+      <td>输入</td>
       <td>公式中的self。</td>
-      <td><ul><li>支持空Tensor。</li><li>dtype需要与gradOutput保持一致。</li><li>shape需要与gradOutput满足[broadcast关系](../../../docs/context/broadcast关系.md)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>dtype需要与gradOutput保持一致。</li><li>shape需要与gradOutput满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系。</a></li></ul></td>
       <td>FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -102,11 +112,32 @@ aclnnStatus aclnnThresholdBackward(
       <td>0-8</td>
       <td>√</td>
     </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
   </tbody>
   </table>
   
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32、INT8、UINT8。
+    - <term>昇腾910_95 AI处理器</term>：仅取值为0.0时，支持本产品。数据类型支持FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64。
 
 
 - **返回值：**
