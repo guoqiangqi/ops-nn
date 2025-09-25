@@ -308,7 +308,7 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::PostTiling()
     size_t tilingDataSize = sizeof(Conv3DBackpropInputV2TilingData);
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), tilingDataSize);
+                           &tilingData_, tilingDataSize);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

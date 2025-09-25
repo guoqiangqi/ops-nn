@@ -509,7 +509,8 @@ uint64_t Conv3DDWV2BasicBlockTiling::IsCurBlockL1Invalid()
 uint64_t Conv3DDWV2BasicBlockTiling::CalBL1Bound()
 {
     int32_t hoCal = 0;
-    int32_t kBl1Size = blockTiling_.blockBaseK * blockTiling_.stepKb;
+    int32_t kBl1Size = static_cast<int32_t>(std::max(blockTiling_.blockBaseK * blockTiling_.stepKb, 1U));
+    runInfo_.wo = std::max(runInfo_.wo, 1);
     if (kBl1Size % runInfo_.wo == 0 || runInfo_.wo % kBl1Size == 0) {
         hoCal = Ops::Base::CeilDiv(kBl1Size, runInfo_.wo);
     } else if (kBl1Size > runInfo_.wo) {
@@ -592,7 +593,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::PostTiling()
                     CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", sizeof(Conv3DBackpropFilterV2TilingData)),
                     return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), sizeof(Conv3DBackpropFilterV2TilingData));
+                           &tilingData_, sizeof(Conv3DBackpropFilterV2TilingData));
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

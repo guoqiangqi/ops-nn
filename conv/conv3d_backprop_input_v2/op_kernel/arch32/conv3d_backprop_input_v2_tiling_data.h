@@ -14,8 +14,7 @@
  */
 #ifndef CONV3D_BACKPROP_INPUT_V2_TILING_DATA_H
 #define CONV3D_BACKPROP_INPUT_V2_TILING_DATA_H
-#include<cstdint>
-#include "kernel_tiling/kernel_tiling.h"
+#include <cstdint>
 
 namespace AscendC{
 // TConv3DInputV2Tiling对齐到第33行

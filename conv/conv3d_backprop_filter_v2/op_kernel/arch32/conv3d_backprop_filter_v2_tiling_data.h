@@ -20,8 +20,8 @@
  */
 #ifndef CONV3D_BACKPROP_FILTER_V2_TILING_DATA_H
 #define CONV3D_BACKPROP_FILTER_V2_TILING_DATA_H
-#include<cstdint>
-#include "kernel_tiling/kernel_tiling.h"
+#include <cstdint>
+
 namespace AscendC{
 struct TConv3DDwTiling {
     uint32_t batch = 0;

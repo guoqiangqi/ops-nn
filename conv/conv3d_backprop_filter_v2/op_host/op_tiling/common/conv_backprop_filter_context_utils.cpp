@@ -227,7 +227,7 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         OP_CHECK_IF(precision_mode == nullptr, OP_LOGE(op_name, "get precision_mode is null"), return false);
         // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
         // 0x10: support_of_bound_index  0x20: enable_float_32_execution  0x40: enable_hi_float_32_execution
-        runInfoV2.hf32Flag = static_cast<bool>(*precision_mode & 0x40) ? uint32_t(1) : uint32_t(0);
+        runInfoV2.hf32Flag = static_cast<bool>(*precision_mode == 0x40) ? uint32_t(1) : uint32_t(0);
     }
     return true;
 }

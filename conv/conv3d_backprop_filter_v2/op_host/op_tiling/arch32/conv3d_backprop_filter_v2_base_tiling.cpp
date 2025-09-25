@@ -196,7 +196,7 @@ ge::graphStatus Conv3DBackpropFilterV2Tiling::PostTiling()
                           tilingData_.params.batchDim * tilingData_.params.kDim *
                           tilingData_.params.groupDim * tilingData_.params.dkDim);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), sizeof(Conv3DBackpropFilterV2TilingData));
+                           &tilingData_, sizeof(Conv3DBackpropFilterV2TilingData));
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

@@ -15,7 +15,6 @@
 #ifndef OPS_CONV_OP_PROTO_CUBE_UTIL_H_
 #define OPS_CONV_OP_PROTO_CUBE_UTIL_H_
 
-#include <vector>
 #include "error_util.h"
 #include "runtime/infer_shape_context.h"
 
