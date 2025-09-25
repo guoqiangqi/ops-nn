@@ -520,7 +520,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::MTE2ForNHWC(
     auto timeStep = loopElems / 8;
 
     calCElemsAlign = Ceil(calCElems, 8) * 8;
-    int64_t doubleChannelAlign = channelAlign * 4;
+    int64_t doubleChannelAlign = static_cast<int64_t>(channelAlign) * 4;
     uint16_t blockCount = 2;
     uint16_t blockLen = calCElemsAlign * 2 / 8;
     uint16_t wcLength = inputW_ * inputC_ / 8;

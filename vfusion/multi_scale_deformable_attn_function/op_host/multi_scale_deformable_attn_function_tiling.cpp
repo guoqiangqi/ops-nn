@@ -109,7 +109,7 @@ static ge::graphStatus TilingFuncForMultiScaleDeformableAttn(gert::TilingContext
     auto spatialShape = spatialTensorPtr->GetStorageShape();
     auto attnWeightShape = attnWeightTensorPtr->GetStorageShape();
 
-    auto compileInfo = reinterpret_cast<const MultiScaleDeformableAttnFunctionCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const MultiScaleDeformableAttnFunctionCompileInfo*>(context->GetCompileInfo());
     uint64_t coreNum = compileInfo->totalCoreNum;
 
     deterministicFlag = context->GetDeterministic() == 1 ? 1 : 0;
