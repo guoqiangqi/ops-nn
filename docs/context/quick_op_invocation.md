@@ -30,7 +30,7 @@
 1. **安装社区版CANN toolkit包**
 
     根据实际环境，下载对应`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`包，下载链接为[toolkit x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/Ascend-cann-toolkit_8.3.RC1_linux-x86_64.run)、[toolkit aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/Ascend-cann-toolkit_8.3.RC1_linux-aarch64.run)。
-    
+
     ```bash
     # 确保安装包具有可执行权限
     chmod +x Ascend-cann-toolkit_${cann_version}_linux-${arch}.run
@@ -60,7 +60,7 @@
     - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在/usr/local/Ascend目录下。
 
 3. **配置环境变量**
-	
+
 	根据实际场景，选择合适的命令。
 
     ```bash
@@ -94,7 +94,7 @@
 1. **编译自定义算子包**
 
     进入项目根目录，执行如下编译命令：
-    
+
     ```bash
     bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
     # 以mat_mul_v3算子编译为例
@@ -103,19 +103,19 @@
     - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子（参见[算子列表](./op_list.md)）。格式形如"mat_mul_v3,gemm,..."，多算子之间用英文逗号","分隔。
-    
+
     若提示如下信息，说明编译成功。
     ```bash
     Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
     ```
     编译成功后，run包存放于项目根目录的build_out目录下。
-    
+
 2. **安装自定义算子包**
-   
+
     ```bash
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
-    
+
     自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest，可通过环境变量配置。
 
 ### ops-nn包
@@ -146,24 +146,26 @@
 
     \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在/usr/local/Ascend路径下。
 
-## 本地验证 
+## 本地验证
 
 通过项目根目录build.sh脚本，可快速调用算子和UT用例，验证项目功能是否正常，build参数介绍参见[build参数说明](./build.md)。
 
 目前算子支持API方式（aclnn接口）和图模式调用，**推荐aclnn调用**，项目可调用算子参见[算子列表](./op_list.md)，算子对应的aclnn接口参见[aclnn接口列表](./op_api_list.md)。
 
 - **执行算子样例**
-  
+
     - 完成ops-nn包安装后，可执行项目中已有算子的调用样例。编译执行命令如下：
 
         ```bash
-        bash build.sh --run_example ${op} ${example} ${mode}
+        bash build.sh --run_example ${op} ${mode} [${pkg_mode} --example_name=${example_name} --vendor_name=${vendor_name}]
         # 以mat_mul_v3算子执行test_aclnn_addmm_aclnninplace_addmm.cpp为例
-        # bash build.sh --run_example mat_mul_v3 addmm_aclnninplace_addmm eager   
+        # bash build.sh --run_example mat_mul_v3 eager --example_name=addmm_aclnninplace_addmm
         ```
         - \$\{op\}：表示待执行样例的算子名。
-        - \$\{example\}：表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
+        - \$\{example_name\}：可选参数，表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
         - \$\{mode\}：表示执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
+        - \$\{pkg_mode\}：可选参数，表示包模式，目前仅支持cust，表示自定义算子包。不加表示使用ops-nn包
+        - \$\{vendor_name\}：可选参数，表示自定义算子包编译时的vendor_name，默认为custom。
 
         执行完成后会打印运行结果。
 
@@ -185,7 +187,7 @@
   # 方式5: 编译对应功能的UT测试用例但不执行（选其一）
   # bash build.sh -u --noexec --[opapi|ophost|opkernel]
     ```
-  
+
     假设验证ophost功能是否正常，执行如下命令：
     ```bash
   bash build.sh -u --ophost

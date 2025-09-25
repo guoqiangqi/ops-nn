@@ -20,7 +20,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "debug" "noexec" "opkernel" "jit" "pkg"
   "disable_asan" "make_clean_all" "make_clean"
-  "ophost" "opapi" "run_example" "example_name" "genop=" "genop_aicpu="
+  "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu="
 )
 
 in_array() {
@@ -881,7 +881,7 @@ build_ut() {
 }
 
 build_single_example() {
-  echo "Start to run example,op_name:${OP_NAME} example_name:${EXAMPLE_NAME} mode:${EXAMPLE_MODE}."
+  echo "Start to run example,op_name:${OP_NAME} example_name:${example} mode:${EXAMPLE_MODE}."
 
   if [[ "${EXAMPLE_MODE}" == "eager" ]]; then
     if [[ "${PKG_MODE}" == "cust" ]]; then
@@ -890,17 +890,17 @@ build_single_example() {
       fi
       export CUST_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"     # 仅自定义算子需要
       export CUST_INCLUDE_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include" # 仅自定义算子需要
-      g++ ${file} -I ${INCLUDE_PATH} -I ${CUST_INCLUDE_PATH} -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi -lcust_opapi -lascendcl -lnnopbase -o test_aclnn_${EXAMPLE_NAME} -Wl,-rpath=${CUST_LIBRARY_PATH}
+      g++ ${file} -I ${INCLUDE_PATH} -I ${CUST_INCLUDE_PATH} -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi -lcust_opapi -lascendcl -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
     elif [[ "${PKG_MODE}" == "" ]]; then
-      g++ ${file} -I ${INCLUDE_PATH} -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi -lascendcl -lnnopbase -o test_aclnn_${EXAMPLE_NAME}
+      g++ ${file} -I ${INCLUDE_PATH} -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi -lopapi_nn -lascendcl -lnnopbase -o test_aclnn_${example}
     else
       usage
       exit 1
     fi
   elif [[ "${EXAMPLE_MODE}" == "graph" ]]; then
-    g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} -lgraph -lge_runner -lgraph_base -o test_geir_${EXAMPLE_NAME}
+    g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} -lgraph -lge_runner -lgraph_base -o test_geir_${example}
   fi
-  ${BUILD_PATH}/"${pattern}${EXAMPLE_NAME}" && success_example+=(${EXAMPLE_NAME})
+  ${BUILD_PATH}/"${pattern}${example}" && success_example+=(${example})
 }
 
 build_example() {
@@ -928,23 +928,20 @@ build_example() {
   success_example=()
   examples=()
   for file in "${files[@]}"; do
-    example_name=${file#*"${pattern}"}
-    example_name=${example_name%.*}
-    examples+=($example_name)
-    if [[ $EXAMPLE_NAME == "" ]]; then
-      EXAMPLE_NAME=$example_name
-    fi
-    if [[ $EXAMPLE_NAME == $example_name ]]; then
+    example=${file#*"${pattern}"}
+    example=${example%.*}
+    examples+=($example)
+    if [[ $EXAMPLE_NAME == "" || $EXAMPLE_NAME == $example ]]; then
       build_single_example || {
-        echo "run ${pattern}${EXAMPLE_NAME} failed."
-        failed_example+=(${EXAMPLE_NAME})
+        echo "run ${pattern}${example} failed."
+        failed_example+=(${example})
       }
     fi
   done
 
-  examples=$(IFS=,; echo "${examples[@]}")
-  failed_example=$(IFS=,; echo "${failed_example[@]}")
-  success_example=$(IFS=,; echo "${success_example[@]}")
+  examples=$(IFS=,; echo "${examples[*]}")
+  failed_example=$(IFS=,; echo "${failed_example[*]}")
+  success_example=$(IFS=,; echo "${success_example[*]}")
 
   if [[ ${failed_example} != "" || ${success_example} == "" ]]; then
     echo "Run example failed, op_name: ${OP_NAME}, exist examples: ${examples}, success examples: ${success_example},\
@@ -957,7 +954,7 @@ gen_op() {
   if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
     echo "Error: op_class or op_name is not set."
     usage "genop"
-  fi 
+  fi
 
   echo $dotted_line
   echo "Start to create the initial directory for ${GENOP_NAME} under ${GENOP_TYPE}"
@@ -1071,7 +1068,7 @@ main() {
     build_ut
     exit $?
   fi
-  
+
   if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
     build_example
     exit $?
