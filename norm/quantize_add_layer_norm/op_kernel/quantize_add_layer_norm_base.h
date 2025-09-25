@@ -100,31 +100,12 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
     assert(count <= MAX_REPEAT_TIMES * elementNumPerRep);
 #endif
     float value = 0.0;
-#if __CCE_AICORE__ == 220
-    if (g_coreType == AIV) {
-        if (likely(repeatTimes > 0)) {
-            AscendCUtils::SetMask<float>(elementNumPerRep);
-            vcadd(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), repeatTimes, 1, 1, 8, true);
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
-            uint64_t acc_val = GetAccVal();
-            value = *reinterpret_cast<float*>(&acc_val);
-        }
-        if (unlikely(tailCount != 0)) {
-            AscendCUtils::SetMask<float>(tailCount);
-            vcadd(nullptr, (__ubuf__ float*)src_local[bodyCount].GetPhyAddr(), 1, 1, 1, 8, true);
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
-            uint64_t acc_val = GetAccVal();
-            value += *reinterpret_cast<float*>(&acc_val);
-        }
-    }
-#else
     ReduceSum(src_local, src_local, src_local, count);
+    TEventID eventID = GetTPipePtr()->AllocEventID<HardEvent::V_S>();
+    SetFlag<HardEvent::V_S>(eventID);
+    WaitFlag<HardEvent::V_S>(eventID);
+    GetTPipePtr()->ReleaseEventID<HardEvent::V_S>(eventID);
     value = src_local.GetValue(0);
-#endif
     return value;
 }
 

@@ -484,12 +484,13 @@ private:
         PipeBarrier<PIPE_V>();
 
         // 2.2. broadcast reducesum value
-        InitVAForTranspose(
-            (__ubuf__ half*)transposeDstLocal.GetPhyAddr(), (__ubuf__ half*)transposeSrcLocal.GetPhyAddr());
-        CCEBroadCastShort(
-            (__ubuf__ int16_t*)xLocalFp32.GetPhyAddr(), (__ubuf__ float*)xLocalFp32.GetPhyAddr(),
-            (__ubuf__ int16_t*)transposeDstLocal.GetPhyAddr(), (__ubuf__ int16_t*)transposeSrcLocal.GetPhyAddr(),
-            (__ubuf__ int16_t*)orOffsetINT16.GetPhyAddr(), forCount, tailCount, repeat, repStride);
+        uint64_t srcLocalList[16];
+        uint64_t dstLocalList[16];
+        InitVAForTransposeAscendC((__ubuf__ half *)transposeDstLocal.GetPhyAddr(), (__ubuf__ half *)transposeSrcLocal.GetPhyAddr(), dstLocalList, srcLocalList);
+        CCEBroadCastShortAscendC(xLocalFp32.ReinterpretCast<int16_t>(), xLocalFp32.ReinterpretCast<float>(),
+                        transposeDstLocal.ReinterpretCast<int16_t>(), transposeSrcLocal.ReinterpretCast<int16_t>(),
+                        orOffsetINT16.ReinterpretCast<int16_t>(), dstLocalList, srcLocalList,
+                        forCount, tailCount, repeat, repStride);
         PipeBarrier<PIPE_V>();
 
         // 3. rstd process: x - mean
@@ -518,10 +519,10 @@ private:
         PipeBarrier<PIPE_V>();
 
         // 7. broadcast reducesum value
-        CCEBroadCastShort(
-            (__ubuf__ int16_t*)xLocalFp32.GetPhyAddr(), (__ubuf__ float*)xLocalFp32.GetPhyAddr(),
-            (__ubuf__ int16_t*)transposeDstLocal.GetPhyAddr(), (__ubuf__ int16_t*)transposeSrcLocal.GetPhyAddr(),
-            (__ubuf__ int16_t*)orOffsetINT16.GetPhyAddr(), forCount, tailCount, repeat, repStride);
+        CCEBroadCastShortAscendC(xLocalFp32.ReinterpretCast<int16_t>(), xLocalFp32.ReinterpretCast<float>(),
+                      transposeDstLocal.ReinterpretCast<int16_t>(), transposeSrcLocal.ReinterpretCast<int16_t>(),
+                      orOffsetINT16.ReinterpretCast<int16_t>(), dstLocalList, srcLocalList,
+                      forCount, tailCount, repeat, repStride);
         PipeBarrier<PIPE_V>();
         Mul(zLocalFp32, zLocalFp32, xLocalFp32, elementNum);
         PipeBarrier<PIPE_V>();

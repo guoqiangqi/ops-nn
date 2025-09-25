@@ -29,6 +29,7 @@ constexpr int32_t ELEM_PER_REP_FP16 = 128;
 constexpr uint32_t MAX_REP_NUM = 255;
 constexpr uint32_t BROADCAST_ND_DIM_NUM = 2;    // only support 1 or 2
 constexpr uint32_t BROADCAST_ND_LAST_INDEX = 1; // only support 0 or 1
+constexpr uint32_t LAYER_NUM_TWO = 2;
 
 #if __CCE_AICORE__ == 220
 #define OUTPUT_MEAN_RSTD 1
@@ -106,29 +107,9 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
     assert(count <= MAX_REPEAT_TIMES * elementNumPerRep);
 #endif
     float value = 0.0;
-#if __CCE_AICORE__ == 220
-    if (g_coreType == AIV) {
-        if (likely(repeatTimes > 0)) {
-            AscendCUtils::SetMask<float>(elementNumPerRep);
-            vcadd(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), repeatTimes, 1, 1, 8, true);
-            SetFlag<HardEvent::V_S>(EVENT_ID0);
-            WaitFlag<HardEvent::V_S>(EVENT_ID0);
-            uint64_t acc_val = GetAccVal();
-            value = *reinterpret_cast<float*>(&acc_val);
-        }
-        if (unlikely(tailCount != 0)) {
-            AscendCUtils::SetMask<float>(tailCount);
-            vcadd(nullptr, (__ubuf__ float*)src_local[bodyCount].GetPhyAddr(), 1, 1, 1, 8, true);
-            SetFlag<HardEvent::V_S>(EVENT_ID0);
-            WaitFlag<HardEvent::V_S>(EVENT_ID0);
-            uint64_t acc_val = GetAccVal();
-            value += *reinterpret_cast<float*>(&acc_val);
-        }
-    }
-#else
+    ResetMask();
     ReduceSum(src_local, src_local, src_local, count);
-    value = src_local.GetValue(0);
-#endif
+    value = GetAccVal<float>();
     return value;
 }
 
@@ -181,16 +162,7 @@ __aicore__ inline void ReduceSumForSmallReduceDimPreRepeat(
     }
     PipeBarrier<PIPE_V>();
     AscendCUtils::SetMask<float>(ELEM_PER_REP_FP32); // set mask = 64
-#if __CCE_AICORE__ == 220
-    if (g_coreType == AIV) {
-        vcadd(
-            (__ubuf__ float*)dstLocal.GetPhyAddr(), (__ubuf__ float*)tmpLocal.GetPhyAddr(), repeat, 1, 1,
-            FLOAT_BLOCK_ELEM, false);
-    }
-#else
-    vcadd(
-        (__ubuf__ float*)dstLocal.GetPhyAddr(), (__ubuf__ float*)tmpLocal.GetPhyAddr(), repeat, 1, 1, FLOAT_BLOCK_ELEM);
-#endif
+    WholeReduceSum<float, false>(dstLocal, tmpLocal, MASK_PLACEHOLDER, repeat, 1, 1, FLOAT_BLOCK_ELEM);
 }
 
 /*
@@ -223,74 +195,74 @@ __aicore__ inline void ReduceSumForSmallReduceDim(
     }
 }
 
-__aicore__ inline void InitVAForTranspose(__ubuf__ half* transposeDstAddr, __ubuf__ half* transposeSrcAddr)
-{
-    uint64_t va_reg_array_1[8] = {
-        ((uint64_t)transposeDstAddr),
-        ((uint64_t)(transposeDstAddr + (int64_t)128)),
-        ((uint64_t)(transposeDstAddr + (int64_t)256)),
-        ((uint64_t)(transposeDstAddr + (int64_t)384)),
-        ((uint64_t)(transposeDstAddr + (int64_t)512)),
-        ((uint64_t)(transposeDstAddr + (int64_t)640)),
-        ((uint64_t)(transposeDstAddr + (int64_t)768)),
-        ((uint64_t)(transposeDstAddr + (int64_t)896))};
-    set_va_reg_sb(VA0, va_reg_array_1);
-    uint64_t va_reg_array_2[8] = {
-        ((uint64_t)(transposeDstAddr + (int64_t)1024)), ((uint64_t)(transposeDstAddr + (int64_t)1152)),
-        ((uint64_t)(transposeDstAddr + (int64_t)1280)), ((uint64_t)(transposeDstAddr + (int64_t)1408)),
-        ((uint64_t)(transposeDstAddr + (int64_t)1536)), ((uint64_t)(transposeDstAddr + (int64_t)1664)),
-        ((uint64_t)(transposeDstAddr + (int64_t)1792)), ((uint64_t)(transposeDstAddr + (int64_t)1920))};
-    set_va_reg_sb(VA1, va_reg_array_2);
-    uint64_t va_reg_array_3[8] = {
-        ((uint64_t)transposeSrcAddr),
-        ((uint64_t)(transposeSrcAddr + (int64_t)16)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)256)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)272)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)512)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)528)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)768)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)784))};
-    set_va_reg_sb(VA2, va_reg_array_3);
-    uint64_t va_reg_array_4[8] = {
-        ((uint64_t)(transposeSrcAddr + (int64_t)1024)), ((uint64_t)(transposeSrcAddr + (int64_t)1040)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)1280)), ((uint64_t)(transposeSrcAddr + (int64_t)1296)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)1536)), ((uint64_t)(transposeSrcAddr + (int64_t)1552)),
-        ((uint64_t)(transposeSrcAddr + (int64_t)1792)), ((uint64_t)(transposeSrcAddr + (int64_t)1808))};
-    set_va_reg_sb(VA3, va_reg_array_4);
+__aicore__ inline void InitVAForTransposeAscendC(__ubuf__ half *transposeDstAddr, __ubuf__ half *transposeSrcAddr, uint64_t dstLocalList[16], uint64_t srcLocalList[16]) {
+  for (int i = 0; i < 16; ++i) {
+    dstLocalList[i] = (uint64_t)(transposeDstAddr + i * 128);
+    srcLocalList[i] = (uint64_t)(transposeSrcAddr + (i % 2 ? 16 : 0) + (i / 2) * 256);
+  }
 }
 
 /*
  * for reduce dim > 64, need run InitVAForTranspose first.
  */
-__aicore__ inline void CCEBroadCastShort(
-    __ubuf__ int16_t* dstAddr, __ubuf__ float* srcAddr, __ubuf__ int16_t* transposeDstAddr,
-    __ubuf__ int16_t* transposeSrcAddr, __ubuf__ int16_t* orOffsetINT16Addr, const uint32_t forCount,
-    const uint32_t tailCount, const uint32_t repeat, const uint8_t repStride)
+__aicore__ inline void CCEBroadCastShortAscendC(const LocalTensor<int16_t>& dstAddr, const LocalTensor<float>& srcAddr,
+                                         const LocalTensor<int16_t>& transposeDstAddr, const LocalTensor<int16_t>& transposeSrcAddr,
+                                         const LocalTensor<int16_t>& orOffsetINT16Addr, uint64_t *dstLocalList, uint64_t *srcLocalList,
+                                         const uint32_t forCount, const uint32_t tailCount, const uint32_t repeat, const uint8_t repStride)
 {
-    set_vector_mask(0x0, 0xffff);
-    vector_dup(orOffsetINT16Addr, (int16_t)0, 1, 0, 0, (uint8_t)0, (uint8_t)0); // all zero
-    copy_ubuf_to_ubuf((__ubuf__ float*)transposeSrcAddr, srcAddr, 0, 1, repStride, 0, 0);
-    PipeBarrier<PIPE_V>();
+  SetMaskNorm();
+  SetVectorMask<int16_t, MaskMode::NORMAL>(0x0, 0xffff);
+  Duplicate<int16_t, false>(orOffsetINT16Addr, (int16_t)0, MASK_PLACEHOLDER, 1, (uint16_t)0, (uint8_t)0);    // all zero
+  ResetMask();
 
-    vtranspose((__ubuf__ uint16_t*)transposeDstAddr, (__ubuf__ uint16_t*)transposeSrcAddr);
-    AscendCUtils::SetMask<half>(ELEM_PER_REP_FP16);
-    PipeBarrier<PIPE_V>();
+  DataCopy<float>(transposeSrcAddr.ReinterpretCast<float>(), srcAddr, repStride * FLOAT_BLOCK_ELEM);
+  PipeBarrier<PIPE_V>();
 
-    vor(transposeSrcAddr, transposeDstAddr, orOffsetINT16Addr, 8, 1, 1, 0, 16, 0, 0);
-    vor(transposeSrcAddr + (int64_t)ELEM_PER_REP_FP16, transposeDstAddr + (int64_t)ELEM_PER_REP_FP16, orOffsetINT16Addr,
-        8, 1, 1, 0, 16, 0, 0);
-    PipeBarrier<PIPE_V>();
-    scatter_vnchwconv_b16(VA0, VA2, 8, 1, 2); // transpose
-    PipeBarrier<PIPE_V>();
-    for (int64_t forIndex = 0; forIndex < (int64_t)forCount; ++forIndex) {
-        vor(dstAddr + (forIndex * (int64_t)ELEM_PER_REP_FP16), transposeDstAddr, orOffsetINT16Addr, repeat, 1, 0, 0,
-            repStride, 1, 0);
-    }
-    if (tailCount != 0) {
-        AscendCUtils::SetMask<half>(tailCount * 2);
-        vor(dstAddr + (forCount * (int64_t)ELEM_PER_REP_FP16), transposeDstAddr, orOffsetINT16Addr, repeat, 1, 0, 0,
-            repStride, 1, 0);
-    }
+  Transpose(transposeDstAddr.ReinterpretCast<uint16_t>(), transposeSrcAddr.ReinterpretCast<uint16_t>());
+
+  PipeBarrier<PIPE_V>();
+
+  BinaryRepeatParams repeatParams;
+  repeatParams.src0RepStride = 0;
+  repeatParams.src0BlkStride = 1;
+  repeatParams.src1RepStride = 0;
+  repeatParams.src1BlkStride = 0;
+  repeatParams.dstRepStride = FLOAT_BLOCK_ELEM * LAYER_NUM_TWO;
+  repeatParams.dstBlkStride = 1;
+  SetVectorMask<int16_t, MaskMode::NORMAL>(ELEM_PER_REP_FP16);
+  Or<int16_t, false>(transposeSrcAddr, transposeDstAddr,
+      orOffsetINT16Addr, MASK_PLACEHOLDER, FLOAT_BLOCK_ELEM, repeatParams);
+  Or<int16_t, false>(transposeSrcAddr[(int64_t)ELEM_PER_REP_FP16],
+      transposeDstAddr[(int64_t)ELEM_PER_REP_FP16],
+      orOffsetINT16Addr, MASK_PLACEHOLDER, FLOAT_BLOCK_ELEM, repeatParams);
+
+  PipeBarrier<PIPE_V>();
+  TransDataTo5HDParams transDataParams;
+  transDataParams.repeatTimes = FLOAT_BLOCK_ELEM;
+  transDataParams.srcRepStride = LAYER_NUM_TWO;
+  transDataParams.dstRepStride = 1;
+  TransDataTo5HD<int16_t>(dstLocalList, srcLocalList, transDataParams);
+  PipeBarrier<PIPE_V>();
+  BinaryRepeatParams repeatParams1;
+  repeatParams1.src0RepStride = 1;
+  repeatParams1.src0BlkStride = 0;
+  repeatParams1.src1RepStride = 0;
+  repeatParams1.src1BlkStride = 0;
+  repeatParams1.dstRepStride = repStride;
+  repeatParams1.dstBlkStride = 1;
+  for (int64_t forIndex = 0; forIndex < (int64_t)forCount; ++forIndex) {
+    Or<int16_t, false>(dstAddr[forIndex * (int64_t)ELEM_PER_REP_FP16],
+        transposeDstAddr,
+        orOffsetINT16Addr, MASK_PLACEHOLDER,
+        repeat, repeatParams1);
+  }
+  if (tailCount != 0) {
+    SetVectorMask<int16_t, MaskMode::NORMAL>(tailCount * LAYER_NUM_TWO);
+    Or<int16_t, false>(dstAddr[forCount * (int64_t)ELEM_PER_REP_FP16],
+        transposeDstAddr,
+        orOffsetINT16Addr, MASK_PLACEHOLDER,
+        repeat, repeatParams1);
+  }
 }
 
 __aicore__ inline void Level0MulFp32Short(
