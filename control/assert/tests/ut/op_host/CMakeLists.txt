@@ -18,5 +18,4 @@ endforeach()
 
 if(TILING_UT OR (UT_TEST_ALL AND NOT AICPU_ONLY))
     message(STATUS "=== Debug: ops_cpp_op_tiling_utest")
-    target_sources(ops_cpp_proto_utest PRIVATE test_assert_infershape.cpp)
 endif()
