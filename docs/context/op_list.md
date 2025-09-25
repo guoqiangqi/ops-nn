@@ -54,7 +54,7 @@
 |	activation	|	[swi_glu](../../activation/swi_glu/README.md)	|		AI Core	|		|
 |	activation	|	[swi_glu_grad](../../activation/swi_glu_grad/README.md)	|		AI Core	|		|
 | conv   | [conv3d_v2](../../conv/conv3d_v2/README.md)  |  AI Core  |   |
-| control   |      |     |           |            |
+|   control | [assert](../../control/assert/README.md)  |  AI CPU  |   |
 |	foreach	|	[foreach_abs](../../foreach/foreach_abs/README.md)	|		AI Core	|		|
 |	foreach	|	[foreach_acos](../../foreach/foreach_acos/README.md)	|		AI Core	|		|
 |	foreach	|	[foreach_addcdiv_list](../../foreach/foreach_addcdiv_list/README.md)	|		AI Core	|		|
