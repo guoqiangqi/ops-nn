@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "../../../norm/group_norm_silu/op_host/op_api/group_norm_silu.h"
+#include "norm/group_norm_silu/op_host/op_api/group_norm_silu.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/ones_like.h"
 #include "level0/zero_op.h"
