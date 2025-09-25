@@ -116,7 +116,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输出张量y对L的梯度。</a></td>
       <td>  
        <ul><li>支持空Tensor。</li>
-       <li>数据类型与input、weight满足数据类型推导规则(参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推关系</a>和<a href="../../../docs/context/约束说明.md" target="_blank">约束说明</a>)。</li>
+       <li>数据类型与input、weight满足数据类型推导规则(参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>)。</li>
        <li>shape不支持broadcast，要求和input、weight满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与input、gradInput一致。</li>
       </td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>公式中的x。</td>
       <td>
        <ul><li>支持空Tensor。</li>
-       <li>数据类型与gradOutput、weight满足数据类型推导规则(参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推关系</a>和<a href="../../../docs/context/约束说明.md" target="_blank">约束说明</a>)。</li>
+       <li>数据类型与gradOutput、weight满足数据类型推导规则(参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>)。</li>
        <li>shape不支持broadcast，要求和gradOutput、weight满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与gradOutput、gradInput一致。</li>
       </td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>公式中的w。</td>
       <td>
        <ul><li>支持空Tensor。</li>
-       <li>数据类型与gradOutput、input满足数据类型推导规则(参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推关系</a>和<a href="../../../docs/context/约束说明.md" target="_blank">约束说明</a>)。</li>
+       <li>数据类型与gradOutput、input满足数据类型推导规则(参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>)。</li>
        <li>shape不支持broadcast，要求和gradOutput、input满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与gradWeight一致。</li>
       </td>
@@ -334,8 +334,28 @@ aclnnStatus aclnnConvolutionBackward(
     </tr>
    </tbody>
   </table>  
- 
-
+  
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
+    - 不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
+    - gradOutput、weight参数下，不支持空Tensor。
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+    - 不支持HIFLOAT8、FLOAT8_E4M3FN。
+  - <term>昇腾910_95 AI处理器</term>：
+    - 只有在transposed=false时，数据类型才额外支持FLOAT8_E4M3FN(仅计算输入梯度时支持)。   
+    - 对于gradWeight参数：不支持HIFLOAT8、FLOAT8_E4M3FN，当weight为HIFLOAT8时，仅支持FLOAT数据类型。其他场景下，数据类型与weight保持一致。
+    - 对于gradBias参数：不支持HIFLOAT8、FLOAT8_E4M3FN。
+    - 对于outputPadding参数：当transpose=True求权重的梯度时数据类型为HIFLOAT8，要求每个元素值为0。  
+    - cubeMathType说明：
+      - 枚举值为0
+          - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。
+      - 枚举值为1
+          - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。
+          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
+      - 枚举值为2
+          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是BFLOAT16时不支持该选项。当输入为其他数据类型时不做处理。
+      - 枚举值为3
+          - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持。
+          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
 
 - **返回值：**
 
@@ -443,14 +463,12 @@ aclnnStatus aclnnConvolutionBackward(
     <col style="width:200px">
     <col style="width:800px">
     <col style="width:900px">
-    <col style="width:400px">
     </colgroup>
    <thead>
     <tr>
      <th><term>约束类型</term></th>
      <th><term>昇腾910_95 AI处理器</term></th>
-     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件、Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
-     <th><term>Atlas 200/300/500 推理产品</term></th>
+     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
    </tr>
    </thead>
    <tbody>
@@ -458,29 +476,25 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">空Tensor约束</th>   
      <td>  
-       <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2。</li>
+       <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2，其中padding在2D的时候可以是4维。</li>
        <li>transposed=false时，D、H、W维度约束满足公式一（见表格下方说明）。</li>
        <li>transposed=true时：</li>
        <ul><li>weight的N轴必须大于0。</li>
        <li>weight的N轴必须和input的C轴相等。</li>
      </td>
      <td>  
-       <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2。</li>
+       <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2，其中padding在2D的时候可以是4维。</li>
        <li>transposed=false时，D、H、W维度约束满足公式一（见表格下方说明）。</li>
        <li>transposed=true时：</li>
        <ul><li>weight的N轴必须大于0。</li>
        <li>weight的N轴必须和input的C轴相等。</li>
      </td>
-     <td>-</td>
    </tr>
    <tr>
      <th scope="row">gradOutput约束</th>
      <td>-</td>
      <td>
      <ul><li>1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1, 当input为空Tensor时，支持N、C、D、H、W维度为0。</li>
-     </td>
-     <td>
-     <ul><li>当input为空tensor时，支持N、C、D、H、W维度为0。</li>
      </td>
    </tr>
    <tr>
@@ -494,7 +508,6 @@ aclnnStatus aclnnConvolutionBackward(
         <ul><li>transposed=true：支持N维度为0的空Tensor。当N维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
         <li>transposed=false：支持N、C维度为0的空Tensor（C维度为0时要求weight的C维度也为0）。当N或C维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
      </td>
-     <td>-</td>
    </tr>
    <tr>
      <th scope="row">weight约束</th>
@@ -507,7 +520,6 @@ aclnnStatus aclnnConvolutionBackward(
        <ul><li>transposed=true: 当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
        <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li>
      </td>
-     <td>-</td>
    </tr>
    <tr>
      <th scope="row">stride约束</th>
@@ -517,7 +529,6 @@ aclnnStatus aclnnConvolutionBackward(
      <td>
      <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。</li>
      </td>
-     <td>-</td>
    </tr>
    <tr>
      <th scope="row">padding约束</th>
@@ -527,7 +538,6 @@ aclnnStatus aclnnConvolutionBackward(
      <td>
      <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。</li>
      </td>
-     <td>-</td>
    </tr>
    <tr>
      <th scope="row">dilation约束</th>
@@ -537,7 +547,6 @@ aclnnStatus aclnnConvolutionBackward(
      <td>
      <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。</li>
      </td>
-     <td>-</td>
    </tr>
    </tbody>
   </table>

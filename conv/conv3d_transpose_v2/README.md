@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -37,20 +37,20 @@
 | <div style="width:120px">参数名</div>  | <div style="width:120px">输入/输出/属性</div>  | <div style="width:380px">描述</div> | <div style="width:350px">数据类型</div>  | <div style="width:220px">数据格式</div> |
 | ------------------| ------------------ | ------------------------------------------------------------------------------------------------- | ----------------- | --------------------- |
 | input_size | 输入  | <ul><li>1D张量，用于表示输入张量的形状。</li></ul> | INT32、INT64 | - |
-| x  | 输入 | <ul><li>相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li></ul> | FLOAT16、FLOAT32、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN| NDHWC、NCDHW |
+| x  | 输入 | <ul><li>输入特征图，相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li></ul> | FLOAT16、FLOAT32、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN| NDHWC、NCDHW |
 | filter | 输入 | <ul><li>一个5D张量，代表卷积核尺寸，相当于公式中的kernelSize[0]、kernelSize[1]、kernelSize[2]。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NCDHW、NDHWC、DHWCN |
-| bias | 输入 | <ul><li>一个1D张量，可选参数，当前未启用。</li></ul> | FLOAT16、FLOAT32 | - |
-| offset_w | 输入 | <ul><li>一个1D张量，可选参数，用于量化反卷积，当前未启用。</li></ul> | INT8 | - |
-| strides | 必填属性 | <ul><li>一个包含5个整数的元组或列表，用于指定滑动窗口在输入张量'x'每个维度上的步长。</li></ul>  | - | - |
+| bias | 可选属性 | <ul><li>一个1D张量，当前未启用。</li></ul> | FLOAT16、FLOAT32 | - |
+| offset_w | 可选属性 | <ul><li>一个1D张量，用于量化反卷积，当前未启用。</li></ul> | INT8 | - |
+| strides | 必填属性 | <ul><li>一个包含5个整数的元组或列表，用于指定滑动窗口在输入张量'x'每个维度上的步长。</li><li>轴顺序与特征图格式一致。</li></ul>  | - | - |
 | pads | 必填属性 | <ul><li>一个包含6个整数的元组或列表，用于指定各方向的填充量，相当于公式中的padding[0]、padding[1]、padding[2]。</li></ul> | - | - |
-| dilations | 可选属性 | <ul><li>一个包含5个整数的元组或列表，表示输入各维度的膨胀（空洞）因子，相当于公式中的dilation[0]、dilation[1]、dilation[2]</li><li>默认值为[1,1,1,1,1]。</li></ul>| - | - |
+| dilations | 可选属性 | <ul><li>一个包含5个整数的元组或列表，表示输入各维度的膨胀（空洞）因子，相当于公式中的dilation[0]、dilation[1]、dilation[2]</li><li>默认值为[1,1,1,1,1]。</li><li>轴顺序与特征图格式一致。</li></ul>| - | - |
 | groups | 可选属性 | <ul><li>整数，范围为[1,65535]，默认1。</li><li>表示从$c_{in}$到$c_{out}$的分组连接数。</li><li>$c_{in}$与$c_{out}$必须能被'groups'整除。</li><li>不同'groups'与dtype的组合支持见下方表格说明。</li></ul> | - | - |
 | data_format | 可选属性 | <ul><li>字符串，取值必须为["NDHWC","NCDHW"]之一，默认"NDHWC"。对应关系为：batch(N)、depth(D)、height(H)、width(W)、channels(C)。</li><li>指定'x'与'y'的数据排布格式。</li></ul> | - | - |
 | output_padding | 可选属性 | <ul><li>将在输出形状末尾额外增加的尺寸，默认值为[0,0,0,0,0]。</li></ul> | - | - |
 | offset_x  | 可选属性 | <ul><li>默认值为 0，保留字段。</li></ul> | - | - |
 | y | 输出 | <ul><li>相当于公式中的($N,C_{out},D_{out},H_{out},W_{out}$)。</li><li>数据格式与'x'一致。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NDHWC、NCDHW |
 
-- 第三方框架兼容性：兼容TensorFlow的conv3d_backprop_input
+- <term>昇腾910_95 AI处理器</term>：当'out_backprop'和'y'数据格式为NDHWC，dtype为非8bit时，暂不支持groups>1。
 - 不同groups取值与dtype的组合说明
 
     | groups |        dtype           |   x format  | filter format |    y format    |
@@ -75,18 +75,12 @@
     - 当数据格式为DHWCN或NDHWC时，不支持HIFLOAT8、FLOAT8_E4M3FN。
     - 高度(H)与宽度(W)维长度必须在[1,511]范围内。
 * strides
-    - 轴顺序与特征图格式一致：
-        - [batch, stride_depth, stride_height, stride_width, channels]
-        - [batch, channels, stride_depth, stride_height, stride_width]
     - N和C的维度必须为1。
     - H和W的维度的取值范围必须在[1,63]之间。
     - D维度的取值范围必须在[1,255]之间。
 * pads
     - 所有维度的取值范围必须在[0,255]之间。
 * dilations
-    - 轴顺序与输入张量'x'的数据格式一致：
-        - [batch, channels, dilation_depth, dilation_height, dilation_width]
-        - [batch, dilation_depth, dilation_height, dilation_width, channels]
     - N与C的维度必须为1。
     - W、H和D维度的取值范围必须在 [1,255] 之间。
 * output_padding 

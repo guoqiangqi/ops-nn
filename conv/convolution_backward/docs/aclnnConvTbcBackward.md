@@ -20,6 +20,10 @@
 
   假定输入Conv_tbc正向的输入$input$的shape是$(H_{\text{in}},N,C_{\text{in}})$，输出梯度$gradOutput$的shape是$(H_{\text{out}},N,C_{\text{out}})$，卷积核$weight$的shape是$(K,C_{\text{in}},C_{\text{out}})$，偏置$bias$的shape为$(C_{\text{out}})$。
 
+  $$
+  H_{out} = {H_{in} + 2*pad + 1 - K}
+  $$
+
   输入张量input的梯度输出$gradInput_{(t,b,c)}$将被表示为：
 
   $$
@@ -140,7 +144,7 @@ aclnnStatus aclnnConvTbcBackward(
        <li>shape可用公式四表示（见表格下方说明）。</li>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
-     <td>ND</td>
+     <td>ND、NCL</td>
      <td>-</td>
      <td>√</td>
     </tr>
@@ -210,7 +214,7 @@ aclnnStatus aclnnConvTbcBackward(
       <li>shape可用公式七表示（见表格下方说明）。</li>
     </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
-     <td>ND</td>
+     <td>ND、NCL</td>
      <td>-</td>
      <td>×</td>
     </tr>
@@ -242,6 +246,7 @@ aclnnStatus aclnnConvTbcBackward(
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
       - 不支持HIFLOAT8、FLOAT8_E4M3FN。
   - <term>昇腾910_95 AI处理器</term>：
+      - 不支持空Tensor。
       - 只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。
   - 公式一：$(H_{\text{out}},N,C_{\text{out}})$
   - 公式二：$(H_{\text{in}},N,C_{\text{in}})$
@@ -384,13 +389,13 @@ aclnnStatus aclnnConvTbcBackward(
    <tr>
      <th scope="row">gradOutput约束</th>   
      <td>
-        <ul><li>各个维度的大小应该在[1,2147483646]的范围内。</li></ul>
+        <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
      </td>
    </tr>
    <tr>
      <th scope="row">input约束</th>   
      <td>
-        <ul><li>各个维度的大小应该在[1,2147483646]的范围内。</li></ul>
+        <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
      </td>
    </tr>
    <tr>
