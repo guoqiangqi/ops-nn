@@ -18,6 +18,7 @@
 #include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
 #include "level0/fill.h"
 #include "level0/mul.h"
+#include "level0/batch_matmul_v2tov3.h"
 #include "aclnn_kernels/transdata.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
@@ -63,13 +64,7 @@ static const int32_t LAST_DIM = 1;
 static const uint64_t NUM_TWO = 2UL;
 static const int64_t BLOCK_BYTE_SIZE = 32L;
 static const uint64_t BLOCK_CUBE = 16UL;
-static const uint64_t L1_CACHE_BYTE_SIZE = 512UL * 1024UL;
-static const int64_t CACHELINE = 512L;
-static const uint64_t BASIC_ALIGN_16 = 16UL;
 static const uint64_t KB_SIZE = 1024UL;
-static const uint64_t MB_SIZE = 1024UL * 1024UL;
-static const uint64_t MULTI_BATCH_THRES = 4UL;
-static const std::vector<uint64_t> SUPPORT_ND2NZ_GM2L0_WITHOUT32B = {64, 96, 128, 160, 192, 224, 256, 384};
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -342,116 +337,6 @@ static aclnnStatus GetBatchMatmulOpInfo(
     return ACLNN_SUCCESS;
 }
 
-static const std::initializer_list<std::initializer_list<int64_t>> ASCEND_C_WHITE_LIST = {
-    // batchA0, batchA1, batchA2, batchA3, batch_b0, batch_b1, batch_b2, batch_b3, m, k, n, transposeX1, transposeX2,
-    // hasBias, DtypeFlag
-    {1, 1, 1, 4800, 1, 1, 1, 4800, 1, 128, 8, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 40, 256, 0, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 300, 256, 0, 0, 0, 0},
-    {1, 1, 7000, 4, 1, 1, 7000, 4, 1, 100, 32, 0, 1, 0, 0},
-    // for test(fp32)
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1024, 300, 128, 0, 0, 0, 0},
-    {1, 1, 1, 1, 1, 1, 1, 1, 1024, 300, 128, 0, 0, 1, 0},
-    // for test(fp16)
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1024, 300, 128, 0, 0, 0, 1},
-    {1, 1, 1, 1, 1, 1, 1, 1, 1024, 300, 128, 0, 0, 1, 1},
-    // fp32 whitelist
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 128, 8, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 256, 40, 0, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 256, 40, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 128, 300, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 8, 128, 0, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 40, 256, 0, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 300, 128, 0, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 300, 256, 0, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 4, 976, 0, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 16, 1, 976, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 976, 16, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 1, 976, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 976, 4, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 8, 4, 128, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 128, 8, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 256, 40, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 300, 4, 128, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 128, 300, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 300, 4, 256, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 256, 4, 40, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 128, 4, 300, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 256, 4, 300, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 300, 1, 128, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 300, 1, 256, 1, 0, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 8, 128, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 40, 256, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 300, 128, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 4, 300, 256, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 128, 8, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 256, 40, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 128, 300, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 40, 256, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 300, 128, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 300, 256, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 8, 128, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 40, 256, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 300, 128, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 300, 256, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 4, 976, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 976, 16, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 1, 976, 4, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 128, 8, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 8, 4, 128, 1, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 300, 256, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 300, 4, 128, 1, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 300, 4, 256, 1, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 256, 40, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 300, 128, 0, 1, 0, 0},
-    // 生成式网络case，多batch模板，当前不开放
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 211, 211, 32, 0, 0, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 211, 211, 32, 0, 1, 0, 0},
-    // jd百亿补贴，shape过小且左右矩阵差距大，无法泛化放开
-    {1, 1, 1, 128, 1, 1, 1, 128, 1523, 4, 1, 0, 1, 0, 0},
-    // hf32 whitelist
-    {1, 1, 1, 7000, 1, 1, 1, 7000, 1, 976, 4, 0, 1, 0, 0},
-    {1, 1, 1, 1024, 1, 1, 1, 1024, 4, 40, 256, 0, 1, 0, 0},
-    {1, 1, 1, 2400, 1, 1, 1, 2400, 1, 300, 128, 0, 0, 0, 0},
-    {1, 1, 1, 7000, 1, 1, 1, 7000, 1, 10, 128, 0, 0, 0, 0},
-    {1, 1, 1, 7000, 1, 1, 1, 7000, 1, 128, 10, 0, 1, 0, 0},
-    // swing transformer
-    {1, 1, 16, 24, 1, 1, 16, 24, 576, 32, 576, 0, 0, 0, 0},
-    {1, 1, 256, 6, 1, 1, 256, 6, 576, 32, 576, 0, 0, 0, 0},
-    {1, 1, 64, 12, 1, 1, 64, 12, 576, 32, 576, 0, 0, 0, 0},
-    // for MOE
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 83, 6, 6, 0, 0, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 6, 83, 6, 1, 0, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 83, 6, 6, 0, 1, 0, 1},
-    {1, 1, 1, 1500, 1, 1, 1, 1500, 1, 512, 128, 0, 0, 0, 0},
-    {1, 1, 1, 1500, 1, 1, 1, 1500, 1, 128, 512, 0, 1, 0, 0},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 16, 30, 0, 1, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 30, 16, 0, 0, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 60, 16, 0, 0, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 16, 60, 0, 1, 0, 1},
-    {1, 1, 1, 2, 1, 1, 1, 2, 9016, 8192, 9016, 0, 1, 0, 1},
-    {1, 1, 1, 2, 1, 1, 1, 2, 9016, 8192, 8192, 0, 0, 0, 1},
-    {1, 1, 1, 2, 1, 1, 1, 2, 8192, 9016, 8192, 1, 0, 0, 1},
-    {1, 1, 1, 2, 1, 1, 1, 2, 9016, 8192, 8192, 0, 1, 0, 1},
-    // for jd recommendation
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 300, 16, 5, 0, 1, 0, 0},
-    {1, 1, 128, 8, 1, 1, 1, 8, 1, 300, 32, 0, 0, 0, 0},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 300, 5, 16, 0, 0, 0, 0},
-    // 客户case多batch输出v2切v3，当前无法泛化放开
-    {1, 1, 2048, 300, 1, 1, 2048, 300, 1, 16, 16, 0, 0, 0, 0},
-    {1, 1, 1, 185, 1, 1, 1, 185, 320, 10, 8, 0, 0, 0, 0}};
-
-static const std::initializer_list<std::initializer_list<int64_t>> ASCEND_C_WHITE_B4_LIST = {
-    // batchA0, batchA1, batchA2, batchA3, batch_b0, batch_b1, batch_b2, batch_b3, m, k, n, transposeX1, transposeX2,
-    // hasBias, DtypeFlag
-    // for MOE
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 83, 6, 6, 0, 0, 0, 1},    {1, 1, 1, 2048, 1, 1, 1, 2048, 6, 83, 6, 1, 0, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 83, 6, 6, 0, 1, 0, 1},    {1, 1, 1, 1500, 1, 1, 1, 1500, 1, 512, 128, 0, 0, 0, 0},
-    {1, 1, 1, 1500, 1, 1, 1, 1500, 1, 128, 512, 0, 1, 0, 0}, {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 16, 30, 0, 1, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 30, 16, 0, 0, 0, 1},   {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 60, 16, 0, 0, 0, 1},
-    {1, 1, 1, 2048, 1, 1, 1, 2048, 1, 16, 60, 0, 1, 0, 1},   {1, 1, 1, 2, 1, 1, 1, 2, 9016, 8192, 9016, 0, 1, 0, 1},
-    {1, 1, 1, 2, 1, 1, 1, 2, 9016, 8192, 8192, 0, 0, 0, 1},  {1, 1, 1, 2, 1, 1, 1, 2, 9016, 8192, 8192, 0, 1, 0, 1}};
-
 static inline FVector<int64_t> GetBatchDim(const aclTensor* inputTensor)
 {
     size_t tensorDim = inputTensor->GetViewShape().GetDimNum();
@@ -468,23 +353,7 @@ static inline FVector<int64_t> GetBatchDim(const aclTensor* inputTensor)
     return batchDim;
 }
 
-inline static bool IsOnTheWay(ge::Format matFormat, uint64_t innerSize, uint64_t dtypeSize)
-{
-    if (matFormat == ge::FORMAT_ND) {
-        return (
-            std::find(
-                SUPPORT_ND2NZ_GM2L0_WITHOUT32B.begin(), SUPPORT_ND2NZ_GM2L0_WITHOUT32B.end(), innerSize * dtypeSize) !=
-            SUPPORT_ND2NZ_GM2L0_WITHOUT32B.end());
-    }
-    return false;
-}
-
-inline static bool Is256BAlign(int64_t base, uint64_t dTypeSize)
-{
-    return (base * dTypeSize % 256 == 0); // 256: align byte size
-}
-
-static uint64_t CeilAlign(uint64_t x, uint64_t align)
+inline static uint64_t CeilAlign(uint64_t x, uint64_t align)
 {
     if (align == 0) {
         return x;
@@ -493,78 +362,6 @@ static uint64_t CeilAlign(uint64_t x, uint64_t align)
     return (x % align == 0) ? x : (ratio + 1UL) * align;
 };
 
-static bool CheckHitMultiBatchUnAligned(const MmOpInfo& mmOpInfo, BmmNd2nzInfo& bmmNd2nzInfo)
-{
-    int64_t innerADim = bmmNd2nzInfo.transX1 ? bmmNd2nzInfo.mDim : bmmNd2nzInfo.kDim;
-    int64_t innerBDim = bmmNd2nzInfo.transX2 ? bmmNd2nzInfo.kDim : bmmNd2nzInfo.nDim;
-    int64_t outerADim = bmmNd2nzInfo.transX1 ? bmmNd2nzInfo.kDim : bmmNd2nzInfo.mDim;
-    int64_t outerBDim = bmmNd2nzInfo.transX2 ? bmmNd2nzInfo.nDim : bmmNd2nzInfo.kDim;
-    int64_t dtypeASize = bmmNd2nzInfo.dtypeASize;
-    int64_t dtypeBSize = bmmNd2nzInfo.dtypeBSize;
-    bool innerAlignA = Is256BAlign(innerADim, dtypeASize);
-    bool innerAlignB = Is256BAlign(innerBDim, dtypeBSize);
-    bool supportNd2NzOnTheFlyA = IsOnTheWay(mmOpInfo.support_info.self_format, innerADim, dtypeASize);
-    bool supportNd2NzOnTheFlyB = IsOnTheWay(mmOpInfo.support_info.mat2_format, innerBDim, dtypeBSize);
-    bmmNd2nzInfo.nd2nzA = !innerAlignA && !supportNd2NzOnTheFlyA && outerADim > 4; // 外轴<=4会导致数据量增大减慢搬运
-    bmmNd2nzInfo.nd2nzA = bmmNd2nzInfo.nd2nzA && (innerADim > 1) &&
-                          (innerADim * dtypeASize <= 192 ||                         // 192B为最大奇数内轴长度
-                           (innerADim * dtypeASize <= 384 && innerADim % 2 == 0) || // 384B为最大偶数内轴长度
-                           (innerADim * dtypeASize <= CACHELINE && innerADim % 4 == 0));
-    bmmNd2nzInfo.nd2nzB = !innerAlignB && !supportNd2NzOnTheFlyB && outerBDim > 4; // 外轴<=4会导致数据量增大减慢搬运
-    bmmNd2nzInfo.nd2nzB = bmmNd2nzInfo.nd2nzB && (innerBDim > 1) &&
-                          (innerBDim * dtypeBSize <= 192 ||                         // 192B为最大奇数内轴长度
-                           (innerBDim * dtypeBSize <= 384 && innerBDim % 2 == 0) || // 384B为最大偶数内轴长度
-                           (innerBDim * dtypeBSize <= CACHELINE && innerBDim % 4 == 0));
-    return (
-        innerADim != BLOCK_BYTE_SIZE / dtypeASize && innerBDim != BLOCK_BYTE_SIZE / dtypeBSize &&
-        (bmmNd2nzInfo.nd2nzA || bmmNd2nzInfo.nd2nzB));
-}
-
-static bool CheckHitMultiBatchAL1FullLoad(
-    const BmmNd2nzInfo& bmmNd2nzInfo, const aclTensor* x1, const aclTensor* x2, uint64_t batchCNum, int coreNum)
-{
-    if (!(!bmmNd2nzInfo.transX1 && !bmmNd2nzInfo.transX2) ||
-        (x1->GetDataType() != DataType::DT_FLOAT || x2->GetDataType() != DataType::DT_FLOAT) ||
-        bmmNd2nzInfo.mDim != 1) {
-        return false;
-    }
-    uint64_t shapeM = CeilAlign(static_cast<uint64_t>(bmmNd2nzInfo.mDim), BLOCK_CUBE);
-    uint64_t shapeN = CeilAlign(static_cast<uint64_t>(bmmNd2nzInfo.nDim), BLOCK_CUBE);
-    uint64_t shapeK = CeilAlign(static_cast<uint64_t>(bmmNd2nzInfo.kDim), BLOCK_CUBE);
-    auto floorDiv = [](uint64_t x, uint64_t y) -> uint64_t { return y == 0 ? x : x / y; };
-    uint64_t max_elements = 131008; // L1最多能放131008个float32
-    uint64_t bBatch = max_elements / (shapeM * shapeK + shapeK * shapeN);
-    if (bBatch != 1UL) {
-        return false;
-    }
-    uint64_t aBatch = (max_elements - (shapeK * shapeN)) / (shapeM * shapeK);
-    uint64_t preCoreBatch = floorDiv(batchCNum, coreNum);
-    // if preCoreBatch < 2, no need use Multibatch
-    aBatch = std::max(std::min(aBatch, preCoreBatch), 1UL);
-    return aBatch >= 2UL;
-}
-
-static bool CheckHitMultiBatch(const BmmNd2nzInfo& bmmNd2nzInfo, uint64_t batchCNum, int32_t coreNum)
-{
-    uint64_t shapeM = CeilAlign(static_cast<uint64_t>(bmmNd2nzInfo.mDim), BLOCK_CUBE);
-    uint64_t shapeN = CeilAlign(static_cast<uint64_t>(bmmNd2nzInfo.nDim), BLOCK_CUBE);
-    uint64_t shapeK = CeilAlign(static_cast<uint64_t>(bmmNd2nzInfo.kDim), BLOCK_CUBE);
-    auto floorDiv = [](uint64_t x, uint64_t y) -> uint64_t { return y == 0 ? x : x / y; };
-
-    // aclnn目前不支持bias，开放后需要加上biasSize
-    uint64_t l1Size = GetL1Size(GetCurrentPlatformInfo().GetSocLongVersion());
-    uint64_t iterBatch = floorDiv(l1Size * KB_SIZE, ((shapeM * shapeK + shapeK * shapeN) * bmmNd2nzInfo.dtypeASize));
-    if (iterBatch > (static_cast<uint64_t>(UINT32_MAX) / BASIC_ALIGN_16) * BASIC_ALIGN_16) {
-        OP_LOGI("iterBatch size is greater than floorAlign(UINT32_MAX, 16) or less zhan 0");
-        return false;
-    }
-    uint64_t preCoreBatch = floorDiv(batchCNum, coreNum);
-    // if preCoreBatch < 2, no need use Multibatch
-    iterBatch = std::max(std::min(iterBatch, preCoreBatch), 1UL);
-    uint64_t loopIndex = floorDiv(batchCNum, iterBatch);
-    // 限制搬入大于四次走入多batch模板
-    return (iterBatch > 1) && (loopIndex > coreNum * MULTI_BATCH_THRES);
-}
 
 inline static bool IsBatchEqual(const FVector<int64_t>& batchDimForX1, const FVector<int64_t>& batchDimForX2)
 {
@@ -591,259 +388,15 @@ inline static uint64_t GetBatchDimAll(const aclTensor* x)
     return static_cast<uint64_t>(result);
 };
 
-static bool CheckMeetV3ConditionBf16MEqual1(bool transX1, bool transX2, int64_t mDim, int64_t kDim, int64_t nDim)
-{
-    if (!transX1 && !transX2 && mDim == 1 &&             // mDim大小为1的场景
-        (60 <= kDim && kDim <= 300 && kDim % 16 != 0) && // kDim范围在60到300之间并且不是16的倍数
-        nDim == 16) {                                    // nDim大小为16的场景
-        OP_LOGD("Hit bf16 condition from bmmv2 to bmmv3 when M = 1 and transX2 is false.");
-        return true;
-    }
-    if (!transX1 && transX2 && mDim == 1 &&              // mDim大小为1的场景
-        kDim == 16 &&                                    // kDim大小为16的场景
-        (60 <= nDim && nDim <= 300 && nDim % 16 != 0)) { // nDim范围在60到300之间并且不是16的倍数
-        OP_LOGD("Hit bf16 condition from bmmv2 to bmmv3 when M = 1 and transX2 is true.");
-        return true;
-    }
-    return false;
-}
-
-static bool CheckMeetV3ConditionBf16(
-    uint64_t batch, const BmmNd2nzInfo& bmmNd2nzInfo, int64_t mDim, int64_t kDim, int64_t nDim)
-{
-    if (2048 <= batch && batch <= 4096) {                           // 批量大小在2048到4096之间
-        if (!bmmNd2nzInfo.transX1 && (64 <= mDim && mDim <= 128) && // mDim范围在64到128之间
-            (2 <= kDim && kDim <= 9) &&                             // kDim范围在2到9之间
-            (2 <= nDim && nDim <= 9)) {                             // nDim范围在2到9之间
-            OP_LOGD("Hit bf16 condition from bmmv2 to bmmv3 when transX1 is false.");
-            return true;
-        }
-        if (bmmNd2nzInfo.transX1 && (2 <= mDim && mDim <= 9) && // mDim范围在2到9之间
-            (64 <= kDim && kDim <= 128) &&                      // kDim范围在64到128之间
-            (2 <= nDim && nDim <= 9)) {                         // nDim范围在2到9之间
-            OP_LOGD("Hit bf16 condition from bmmv2 to bmmv3 when transX1 is true.");
-            return true;
-        }
-        return CheckMeetV3ConditionBf16MEqual1(bmmNd2nzInfo.transX1, bmmNd2nzInfo.transX2, mDim, kDim, nDim);
-    }
-    if (batch == 8 && GetCurrentPlatformInfo().GetCubeCoreNum() == 24) {        // 批量大小为8, 24核
-        bool baseRuleM = (mDim % 256 == 0) && (mDim >= 1536) && (mDim <= 8192); // m 泛化步长 256 上限8192 下界 1536
-        bool baseRuleK = (kDim % 256 == 0) && (kDim >= 1536) && (kDim <= 8192); // k 泛化步长 256 上限8192 下界 1536
-        bool baseRuleN = (nDim % 512 == 0) && (nDim >= 2048) && (nDim <= 8192); // m 泛化步长 512 上限8192 下界 2048
-        bool baseRuleMKN = baseRuleM && baseRuleK && baseRuleN;
-        bool addRuleK = !(bmmNd2nzInfo.transX1 && !bmmNd2nzInfo.transX2 && kDim != 1536); // 1536 kDim经验值
-        bool addRuleN = !(!bmmNd2nzInfo.transX1 && bmmNd2nzInfo.transX2 && nDim >= 3072); // 3072 nDim经验值
-        bool finalRule = baseRuleMKN && addRuleK && addRuleN;
-        if (finalRule) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool CheckMeetV3ConditionFp32(uint64_t batch, bool transX1, int64_t mDim, int64_t kDim, int64_t nDim)
-{
-    if (1500 <= batch && batch <= 6000) {             // 批量大小在1500到6000之间
-        if (!transX1 && mDim == 1 &&                  // mDim大小为1的场景
-            (128 <= kDim && kDim <= 1024) &&          // kDim范围在128到1024之间
-            (128 <= nDim && nDim <= 1024) &&          // nDim范围在128到1024之间
-            ((kDim % 512 == 0 && nDim % 128 == 0) ||  // kDim为512的倍数并且nDim为128的倍数
-             (kDim % 128 == 0 && nDim % 512 == 0))) { // kDim为128的倍数并且nDim为512的倍数
-            OP_LOGD("Hit fp32 condition from bmmv2 to bmmv3.");
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool CheckMeetV3SmallCase(const aclTensor* x1, const BmmNd2nzInfo& bmmNd2nzInfo)
-{
-    // batch数大于1000，内轴非32B或64B，m、k、n <= 64时切v3
-    const uint64_t aBatchDimAll = GetBatchDimAll(x1);
-    if (aBatchDimAll < 1000UL) {
-        return false;
-    }
-    uint64_t innerSizeA = bmmNd2nzInfo.transX1 ? bmmNd2nzInfo.mDim : bmmNd2nzInfo.kDim;
-    uint64_t innerSizeB = bmmNd2nzInfo.transX2 ? bmmNd2nzInfo.kDim : bmmNd2nzInfo.nDim;
-    uint64_t BYTE_32 = 32;
-    uint64_t BYTE_64 = 64;
-    if (innerSizeA * bmmNd2nzInfo.dtypeASize == BYTE_32 || innerSizeA * bmmNd2nzInfo.dtypeASize == BYTE_64 ||
-        innerSizeB * bmmNd2nzInfo.dtypeASize == BYTE_32 ||
-        innerSizeB * bmmNd2nzInfo.dtypeASize == BYTE_64) { // 内轴非32B或64B
-        return false;
-    }
-    uint64_t DIM_64 = 64;
-    uint64_t CORENUM_24 = 24;
-    if (bmmNd2nzInfo.mDim <= static_cast<int64_t>(DIM_64) && bmmNd2nzInfo.kDim <= static_cast<int64_t>(DIM_64) &&
-        bmmNd2nzInfo.nDim <= static_cast<int64_t>(DIM_64) && GetCurrentPlatformInfo().GetCubeCoreNum() == CORENUM_24) {
-        return true;
-    }
-    return false;
-}
-
-static bool CheckMeetV3Condition(const aclTensor* x1, const aclTensor* x2, const BmmNd2nzInfo& bmmNd2nzInfo)
-{
-    if (!IsBatchEqual(GetBatchDim(x1), GetBatchDim(x2))) {
-        OP_LOGI("The batchsizes of x1 and x2 are different.");
-        return false;
-    }
-    if (CheckMeetV3SmallCase(x1, bmmNd2nzInfo)) { // 大batch双边小矩阵v2切v3
-        OP_LOGI("Hit batch_mat_mul_v3 large batch small case.");
-        return true;
-    }
-    if (GetCurrentPlatformInfo().GetSocLongVersion() != "Ascend910B2") {
-        OP_LOGI("BMMV3 condition do not support the current SOC.");
-        return false;
-    }
-    uint64_t batch = GetBatchDimAll(x1);
-    bool perfBenefits = false;
-    if (x1->GetDataType() == DataType::DT_BF16) {
-        perfBenefits =
-            CheckMeetV3ConditionBf16(batch, bmmNd2nzInfo, bmmNd2nzInfo.mDim, bmmNd2nzInfo.kDim, bmmNd2nzInfo.nDim);
-    }
-    if (!perfBenefits && x1->GetDataType() == DataType::DT_FLOAT) {
-        perfBenefits = CheckMeetV3ConditionFp32(
-            batch, bmmNd2nzInfo.transX1, bmmNd2nzInfo.mDim, bmmNd2nzInfo.kDim, bmmNd2nzInfo.nDim);
-    }
-    if (perfBenefits) {
-        OP_LOGI("Hit batch_mat_mul_v3 shape of perf benefit.");
-        return true;
-    }
-    return false;
-}
-
-static bool CheckHitV3Shape(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool adjX1,
-    const bool adjX2)
-{
-    FVector<int64_t> batchDimForX1 = GetBatchDim(x1);
-    FVector<int64_t> batchDimForX2 = GetBatchDim(x2);
-    BmmNd2nzInfo bmmNd2nzInfo;
-    bmmNd2nzInfo.transX1 = adjX1;
-    bmmNd2nzInfo.transX2 = adjX2;
-    // There are 4 batch_dim in total;Index 1 for batchA1; Index 2 for batchA2; Index 3 for batchA3;
-    int64_t batchA0 = batchDimForX1[0];
-    int64_t batchA1 = batchDimForX1[1];
-    int64_t batchA2 = batchDimForX1[2];
-    int64_t batchA3 = batchDimForX1[3];
-    // There are 4 batch_dim in total;Index 1 for batchB1; Index 2 for batchB2; Index 3 for batchB3;
-    int64_t batchB0 = batchDimForX2[0];
-    int64_t batchB1 = batchDimForX2[1];
-    int64_t batchB2 = batchDimForX2[2];
-    int64_t batchB3 = batchDimForX2[3];
-    op::Shape shapeX1 = x1->GetViewShape();
-    op::Shape shapeX2 = x2->GetViewShape();
-    bmmNd2nzInfo.dtypeASize = ge::GetSizeByDataType(x1->GetDataType());
-    bmmNd2nzInfo.dtypeBSize = ge::GetSizeByDataType(x2->GetDataType());
-
-    bmmNd2nzInfo.mDim = adjX1 ? shapeX1[shapeX1.GetDimNum() - 1] : shapeX1[shapeX1.GetDimNum() - NUM_TWO];
-    bmmNd2nzInfo.kDim = adjX1 ? shapeX1[shapeX1.GetDimNum() - NUM_TWO] : shapeX1[shapeX1.GetDimNum() - 1];
-    bmmNd2nzInfo.nDim = adjX2 ? shapeX2[shapeX2.GetDimNum() - NUM_TWO] : shapeX2[shapeX2.GetDimNum() - 1];
-    bool hasBias = bias != nullptr;
-    int64_t x1DtypeFlag = (x1->GetDataType() == DataType::DT_FLOAT) ? FP32_FLAG : FP16_BF16_FLAG;
-
-    std::initializer_list<int64_t> checkCase = {
-        batchA0,
-        batchA1,
-        batchA2,
-        batchA3,
-        batchB0,
-        batchB1,
-        batchB2,
-        batchB3,
-        bmmNd2nzInfo.mDim,
-        bmmNd2nzInfo.kDim,
-        bmmNd2nzInfo.nDim,
-        static_cast<int64_t>(adjX1),
-        static_cast<int64_t>(adjX2),
-        static_cast<int64_t>(hasBias),
-        x1DtypeFlag};
-    OP_LOGI(
-        "Checking BMM-V3 Case: m = %ld, k = %ld, n = %ld, trans1 = %ld, trans2 = %ld, bias = %ld, dtype-flag = %ld",
-        bmmNd2nzInfo.mDim, bmmNd2nzInfo.kDim, bmmNd2nzInfo.nDim, static_cast<int64_t>(adjX1),
-        static_cast<int64_t>(adjX2), static_cast<int64_t>(hasBias), x1DtypeFlag);
-    auto whiteList = (GetCurrentPlatformInfo().GetSocLongVersion() == SOC_B4 ||
-                      GetCurrentPlatformInfo().GetSocLongVersion() == SOC_C4) ?
-                         ASCEND_C_WHITE_B4_LIST :
-                         ASCEND_C_WHITE_LIST;
-    bool ret = std::any_of(whiteList.begin(), whiteList.end(), [checkCase](std::initializer_list<int64_t> oneCase) {
-        return checkCase.size() == oneCase.size() && std::equal(oneCase.begin(), oneCase.end(), checkCase.begin());
-    });
-    if (ret) {
-        OP_LOGI("Hit batch_mat_mul_v3 white list.");
-        return ret;
-    }
-    if (IsBatchEqual(batchDimForX1, batchDimForX2) &&
-        CheckHitMultiBatch(bmmNd2nzInfo, GetBatchDimAll(x1), GetCurrentPlatformInfo().GetCubeCoreNum()) &&
-        CheckHitMultiBatchUnAligned(mmOpInfo, bmmNd2nzInfo)) {
-        OP_LOGI("Hit batch_mat_mul_v3 multi batch unAligned.");
-        return true;
-    }
-    if (IsBatchEqual(batchDimForX1, batchDimForX2) &&
-        GetCurrentPlatformInfo().GetCubeCoreNum() == 24 && // 限制24core环境
-        CheckHitMultiBatchAL1FullLoad(
-            bmmNd2nzInfo, x1, x2, GetBatchDimAll(x1), GetCurrentPlatformInfo().GetCubeCoreNum())) {
-        OP_LOGI("Hit batch_mat_mul_v3 multi batch AL1 fullLoad.");
-        return true;
-    }
-    return CheckMeetV3Condition(x1, x2, bmmNd2nzInfo);
-}
-
-static bool IsL1FullLoadScenario(const aclTensor* x1, const aclTensor* x2)
-{
-    const uint64_t aBatchDimAll = GetBatchDimAll(x1);
-    const uint64_t bBatchDimAll = GetBatchDimAll(x2);
-    const bool aNoBatch = aBatchDimAll <= 1;
-    const bool bNoBatch = bBatchDimAll <= 1;
-    if (aNoBatch == bNoBatch) {
-        return false;
-    }
-    const size_t dtypeSize = op::TypeSize(x1->GetDataType());
-    const uint64_t c0 = static_cast<uint64_t>(BLOCK_BYTE_SIZE) / dtypeSize;
-    const op::Shape shapeX1 = x1->GetViewShape();
-    const size_t dimNumX1 = shapeX1.GetDimNum();
-    const uint64_t dimOuterX1 = static_cast<uint64_t>(shapeX1.GetDim(dimNumX1 - PENULTIMATE_DIM));
-    const uint64_t dimInnerX1 = static_cast<uint64_t>(shapeX1.GetDim(dimNumX1 - LAST_DIM));
-    const op::Shape shapeX2 = x2->GetViewShape();
-    const size_t dimNumX2 = shapeX2.GetDimNum();
-    const uint64_t dimOuterX2 = static_cast<uint64_t>(shapeX2.GetDim(dimNumX2 - PENULTIMATE_DIM));
-    const uint64_t dimInnerX2 = static_cast<uint64_t>(shapeX2.GetDim(dimNumX2 - LAST_DIM));
-
-    auto getMatrixArea = [dtypeSize, c0](uint64_t batch, uint64_t dimOuter, uint64_t dimInner) -> uint64_t {
-        auto ceilAlign = [](uint64_t num, uint64_t align) -> uint64_t {
-            if (align == 0) {
-                return num;
-            }
-            const uint64_t ratio = num / align;
-            return (num % align == 0) ? num : (ratio + 1UL) * align;
-        };
-
-        return std::max(batch, 1UL) * ceilAlign(dimOuter, BLOCK_CUBE) * ceilAlign(dimInner, c0) * dtypeSize;
-    };
-    const uint64_t aSize = getMatrixArea(aBatchDimAll, dimOuterX1, dimInnerX1);
-    const uint64_t bSize = getMatrixArea(bBatchDimAll, dimOuterX2, dimInnerX2);
-    const uint32_t aicoreNum = GetCurrentPlatformInfo().GetCubeCoreNum();
-    // 非驻留tensor的c0在mmv3上没有优化，在MMV2上有优化
-    bool isAL1FullLoad =
-        dimInnerX2 != c0 &&
-        (aNoBatch && (aSize * NUM_TWO <= L1_CACHE_BYTE_SIZE) &&
-         (bSize >= L1_CACHE_BYTE_SIZE * aicoreNum || bBatchDimAll >= 4UL * aicoreNum)); // 设置单核上至少4个batch循环
-    bool isBL1FullLoad =
-        dimInnerX1 != c0 &&
-        (bNoBatch && (bSize * NUM_TWO <= L1_CACHE_BYTE_SIZE) &&
-         (aSize >= L1_CACHE_BYTE_SIZE * aicoreNum || aBatchDimAll >= 4UL * aicoreNum)); // 设置单核上至少4个batch循环
-    return isAL1FullLoad || isBL1FullLoad;
-}
-
 static bool CheckAscendCScenario(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool adjX1,
     const bool adjX2)
 {
-    if (mmOpInfo.support_info.self_format == ge::FORMAT_ND && 
+    if (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
         mmOpInfo.support_info.mat2_format != ge::FORMAT_ND) {
         OP_LOGI("Hit batch_mat_mul_v3 weightnz");
         return true;
-    }    
+    }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
         return true;
     }
@@ -852,10 +405,6 @@ static bool CheckAscendCScenario(
         mmOpInfo.support_info.self_format != ge::FORMAT_ND || mmOpInfo.support_info.mat2_format != ge::FORMAT_ND) {
         OP_LOGI("Not batch_mat_mul_v3 case for unsupported SOC version or unsupported Format.");
         return false;
-    }
-    if (IsL1FullLoadScenario(x1, x2)) {
-        OP_LOGI("Hit batch_mat_mul_v3 L1fullload case.");
-        return true;
     }
     if ((x1->GetDataType() != DataType::DT_FLOAT16 && x1->GetDataType() != DataType::DT_BF16 &&
          x1->GetDataType() != DataType::DT_FLOAT) ||
@@ -869,7 +418,8 @@ static bool CheckAscendCScenario(
         return false;
     }
 
-    return CheckHitV3Shape(x1, x2, bias, mmOpInfo, adjX1, adjX2);
+    return l0op::BmmCheckHitV3Shape(x1, x2, bias, adjX1, adjX2, mmOpInfo.support_info.self_format,
+                                    mmOpInfo.support_info.mat2_format);
 }
 
 const aclIntArray* GetOutputSize(
@@ -1104,7 +654,7 @@ static aclnnStatus CheckBmmOp(
         CHECK_RET(CheckDtypeValid(self, mat2, bias, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
     }
     CHECK_RET(CheckDtypeValid(self, mat2, bias, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);    
+    CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

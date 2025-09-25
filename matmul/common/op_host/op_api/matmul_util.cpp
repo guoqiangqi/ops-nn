@@ -18,6 +18,7 @@
 #include "level0/fill.h"
 #include "level0/padv3.h"
 #include "level0/mul.h"
+#include "level0/matmul_v2tov3.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -32,7 +33,6 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/mat_mul_v3/op_host/op_api/matmul.h"
-#include "aclnn_mm_white_list.h"
 
 using namespace std;
 using namespace op;
@@ -331,537 +331,16 @@ static MmOpInfo GetMatmulOpInfoWithTrans(
     return mmOpInfo;
 }
 
-inline bool CheckCacheL2(uint64_t sizeA, uint64_t sizeB, uint64_t sizeC)
-{
-    constexpr double cacheRatio = 0.6666;
-    uint64_t l2Size = GetL2Size(GetCurrentPlatformInfo().GetSocLongVersion());
-    uint64_t cacheL2Size = static_cast<uint64_t>(ceil(cacheRatio * l2Size) * MB);
-    uint64_t totalSize = sizeA + sizeB + sizeC;
-    return !(totalSize < (l2Size * MB) && sizeA < cacheL2Size && sizeB < cacheL2Size && sizeC < cacheL2Size);
-}
-
-inline static bool CheckNetShape(uint64_t mDim, uint64_t nDim, uint64_t kDim, bool isFloat32)
-{
-    constexpr uint64_t mStep = 16384UL;
-    constexpr uint64_t mLimitSize = 524288UL;
-    constexpr uint64_t netShapeArg1 = 7168UL;
-    constexpr uint64_t netShapeArg2 = 576UL;
-    constexpr uint64_t netShapeArg3 = 256UL;
-    // netshape1: k = 7168, n = 576, m = 32k -- 512k step 16k
-    // netshape4: k = 7168, n = 576, m = 262144
-    if (!isFloat32 && kDim == netShapeArg1 && nDim == netShapeArg2 &&
-        (mDim <= mLimitSize && mDim % mStep == 0 && mDim != mStep)) {
-        return true;
-    }
-    // netshape2: is float32 k = 7168, n = 256, m = 32k -- 512k step 16k
-    if (isFloat32 && kDim == netShapeArg1 && nDim == netShapeArg3 &&
-        (mDim <= mLimitSize && mDim % mStep == 0 && mDim != mStep)) {
-        return true;
-    }
-    // netshape3: N=7168, k = 576 & 1152 m = 32k -- 512k step 16K, is surported by CheckSize()
-    return false;
-}
-
-inline static bool CheckSize(uint64_t mDim, uint64_t nDim)
-{
-    constexpr uint64_t limitSizeM = 1152UL;
-    constexpr uint64_t limitSizeN = 960UL;
-    return (mDim >= limitSizeM && nDim >= limitSizeN);
-}
-
-inline static bool CheckKForNZ(int64_t kDim) {
-    // 测试发现k < 640 时性能较v2 NZ劣化
-    constexpr int64_t threshold = 640;
-    // 当前k范围在现有条件下仅走基础模板, 后续修改tiling需要重新评估
-    return (kDim >= threshold && kDim < SINGLE_CORE_SPLIT_K);
-}
-
-inline static bool CheckSupportMultiSplitK(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1, const bool transposeX2)
-{
-    constexpr int64_t splitKThres = 27392L;
-    constexpr int64_t deterThresOutSize = 4L;
-    constexpr int64_t mbSize = 1024L * 1024L;
-    constexpr int64_t splitKMultiThres = 8L;
-    bool splitKScene = IsSmallMNMultiSplitK(
-        static_cast<uint64_t>(mDim), static_cast<uint64_t>(kDim), static_cast<uint64_t>(nDim), transposeX1,
-        transposeX2);
-    return ((kDim >= splitKThres) && (mDim * nDim <= deterThresOutSize * mbSize) &&
-            kDim >= splitKMultiThres * std::max(mDim, nDim)) ||
-           splitKScene;
-}
-
-inline static bool CheckN1ToV3Case(const int64_t kDim, const int64_t nDim, const bool transposeX2)
-{
-    constexpr int64_t minKDim = 100000L;
-    constexpr int64_t nDimOne = 1L;
-    if (!transposeX2) {
-        return false;
-    }
-    bool dimScene = (nDim == nDimOne && kDim > minKDim);
-    return dimScene;
-}
-
-inline static bool CheckMFrom1To256(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1, const bool transposeX2)
-{
-    constexpr int64_t minMDim = 1L;
-    constexpr int64_t maxMDim = 256L;
-    constexpr int64_t kDimValue = 7168L;
-    constexpr int64_t nDimValue = 256L;
-    if (transposeX1 || !transposeX2) {
-        return false;
-    }
-    bool mDimScene = (minMDim <= mDim && mDim <= maxMDim && kDim == kDimValue && nDim == nDimValue);
-    return mDimScene;
-}
-
-inline static bool CheckSmallMNSupportMultiSplitK(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1, const bool transposeX2)
-{
-    // 如果MN <= 64, K >= 6144 时走多核切K
-    constexpr int64_t DIM64 = 64L;
-    constexpr int64_t DIM6144 = 6144L;
-    if (mDim <= DIM64 && nDim <= DIM64 && kDim >= DIM6144) {
-        return true;
-    }
-
-    constexpr int64_t minKDim = 1000L;
-    constexpr int64_t maxKDim = 4608L;
-    constexpr int64_t maxMnDim = 256L;
-    constexpr int64_t fp32Align = 8L;
-    if (!transposeX1 || transposeX2) {
-        return false;
-    }
-    bool dimScene = (kDim >= minKDim && kDim <= maxKDim && mDim <= maxMnDim && nDim <= maxMnDim);
-    bool dimAlignScene = (mDim % fp32Align != 0 && nDim % fp32Align == 0);
-    return dimScene && dimAlignScene;
-}
-
-inline static bool CheckSmallMNSupportMultiSplitKFp16Bf16(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1, const bool transposeX2)
-{
-    constexpr int64_t maxKDim = 4608L;
-    constexpr int64_t minKDim = 4000L;
-    constexpr int64_t maxMnDim = 256L;
-    constexpr int64_t minMnDim = 128L;
-    constexpr int64_t fp16Bf16Align = 8L;
-    if (transposeX2 || !transposeX1) {
-        return false;
-    }
-    bool dimScene =
-        (kDim >= minKDim && kDim <= maxKDim && mDim > minMnDim && mDim <= maxMnDim && nDim > minMnDim &&
-         nDim <= maxMnDim);
-    bool dimAlignScene = (mDim % fp16Bf16Align != 0 && nDim % fp16Bf16Align == 0);
-    return dimScene && dimAlignScene;
-}
-
-inline static bool CheckFixpipeBoundCase(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim, const aclTensor* x1, const bool transposeX1,
-    const bool transposeX2)
-{
-    int64_t dtypeASize = ge::GetSizeByDataType(x1->GetDataType());
-    CHECK_RET(dtypeASize != 0L, false);
-    // 考虑L0C上的较优的切分时N=256，不感知dtype， 因此限制N的大小为n < 256
-    bool smallBtensor = nDim < HALF_ALIGN_UNIT;
-    bool bigAtensor = mDim > ALIGN_UNIT * static_cast<int64_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
-    bool isFixpipeBound = (kDim <= HALF_ALIGN_UNIT) &&
-                          (nDim % (HALF_ALIGN_UNIT / dtypeASize) != 0 && ((HALF_ALIGN_UNIT / dtypeASize) % nDim != 0));
-    bool isScalarBound = (nDim < (32 / dtypeASize)) && (kDim < (32 / dtypeASize)); // 32 means block size
-    // this fp32 case whill hit BL1FullloadWithFixpipe ，scalar bound(when v3 solved ,can del4te)
-    bool isScalarBoundInV3FixpipeOPT =
-        !transposeX1 && (kDim <= 80 && kDim % 8 == 0) &&
-        (transposeX2 || (nDim <= 80 && nDim % 8 == 0)); // 80 is experience value. 8 means block / sizeof(float)
-    bool isMte2Bound = (dtypeASize == 2L);              // 2L means float16 and bfloat16
-    if (smallBtensor && bigAtensor && isFixpipeBound && !isScalarBound && !isScalarBoundInV3FixpipeOPT &&
-        !isMte2Bound) {
-        return true;
-    }
-    return false;
-}
-
-inline static bool IsSupportedInnerDim(
-    const op::Shape& shapeX1, int dtypeASize, const op::Shape& shapeX2, int dtypeBSize)
-{
-    int64_t checkSize = 0;
-    if ((shapeX1[shapeX1.GetDimNum() - 1] * dtypeASize) % 256 != 0) { // check if inner-dim is aligned to 256 byte
-        checkSize +=
-            shapeX1[shapeX1.GetDimNum() - 1] * shapeX1[shapeX1.GetDimNum() - 2] * dtypeASize; // 2: outer axis idx
-    }
-    if ((shapeX2[shapeX2.GetDimNum() - 1] * dtypeBSize) % 256 != 0) { // check if inner-dim is aligned to 256 byte
-        checkSize +=
-            shapeX2[shapeX2.GetDimNum() - 1] * shapeX2[shapeX2.GetDimNum() - 2] * dtypeBSize; // 2: outer axis idx
-    }
-    return checkSize <= INT32_MAX; // roughly 64GB of memory is required when matrix area approaches int32_max
-}
-
-inline static bool CheckSupportVnchwconv(int64_t outerDim, int64_t innerDim, int dtypeSize)
-{
-    if (dtypeSize == 0) {
-        return false;
-    }
-    const std::vector<uint64_t> supportNd2nzGm2l0 = {32, 64, 96, 128, 160, 192, 224, 256, 384}; // check if is inclusive
-    constexpr int64_t innerThres = 512L;                        // inner size should below 512
-    constexpr int64_t align256B = 256L;                         // whether the size is 256B aligned
-    bool is256BAlign = (innerDim * dtypeSize) % align256B == 0; // 256 means 256B align
-    bool supportNd2NzOnTheWay =
-        std::find(supportNd2nzGm2l0.begin(), supportNd2nzGm2l0.end(), innerDim * dtypeSize) != supportNd2nzGm2l0.end();
-    // outersize over 8192 and (innersize below 384B when it is even or below 192B when it is odd) for vnchw.
-    bool willFitVnchwCond = outerDim > 8192 && (innerDim > 1) &&
-                            (innerDim * dtypeSize <= 192 || (innerDim * dtypeSize <= 384 && innerDim % 2 == 0) ||
-                             (innerDim * dtypeSize <= innerThres && innerDim % 4 == 0));
-    bool willInnerSizeEqualC0 = (innerDim == (32L / dtypeSize));
-    // if the shape size is (1, 512B] and not aligned to 256B and not inclusive, matmul op can be changed as matmulv3.
-    return (willFitVnchwCond && !is256BAlign && !supportNd2NzOnTheWay && !willInnerSizeEqualC0);
-}
-
-static bool IsMiddleSizedShape(int64_t m, int64_t k, int64_t n)
-{
-    auto isMiddleSizedDim = [](int64_t dim) -> bool {
-        return dim >= 1024 && dim <= 10368; // currently define "middle-sized" dimension interval as [1024, 10368]
-    };
-    auto isMMiddleSizedDim = [](int64_t dim) -> bool {
-        return dim >= 1024 && dim <= 18000; // currently define "m-middle-sized" dimension interval as [1024, 18000]
-    };
-    auto isMultiple1280Dim = [](int64_t dim) -> bool {
-        return dim % 1280 == 0;
-    };
-    if (!(isMMiddleSizedDim(m) && isMiddleSizedDim(k) && isMiddleSizedDim(n))) {
-        OP_LOGD("Not V3 middle-size case, dim value not within range");
-        return false;
-    }
-    if (!(isMiddleSizedDim(m) || (isMultiple1280Dim(k) && isMultiple1280Dim(n)))) {
-        OP_LOGD("Not V3 middle-size case, dim value not within multiple 1280 optimize range");
-        return false;
-    }
-
-    int64_t coreNum = static_cast<int64_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
-    CHECK_COND(coreNum > 0L, false, "Invalid AI core num [%ld]", coreNum);
-
-    auto getAverageMADCount = [m, k, n, coreNum]() -> int64_t { // currently not apply to fp32 hf32
-        int64_t cntMAD = CeilDiv(m, BLOCK_CUBE) * CeilDiv(n, BLOCK_CUBE) * CeilDiv(k, BLOCK_CUBE);
-        return cntMAD / coreNum;
-    };
-    if (getAverageMADCount() <= 90000L) { // 90000 is threshold
-        OP_LOGD("Not V3 middle-size case, MAD count not great enough");
-        return false;
-    }
-
-    auto getCoreUtilization = [m, n, coreNum](int64_t baseM, int64_t baseN) -> double {
-        int64_t cnt = CeilDiv(m, baseM) * CeilDiv(n, baseN);
-        return static_cast<double>(cnt) / CeilAlign(cnt, coreNum);
-    };
-    if (getCoreUtilization(BASIC_BLOCK_SIZE_128, BASIC_BLOCK_SIZE_256) <= THRESHOLD &&
-        getCoreUtilization(BASIC_BLOCK_SIZE_256, BASIC_BLOCK_SIZE_128) <= THRESHOLD) { // 128 256 base block, 0.7 threshold
-        OP_LOGD("Not V3 middle-size case, AI core utilization not great enough");
-        return false;
-    }
-
-    return true;
-}
-
-inline static bool CheckSmallKSupportSingleSplitKFp16Bf16(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim)
-{
-    static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
-    static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
-    static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
-    // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
-    bool isSmallKwithLargeMN = (kDim == SINGLE_CORE_SPLIT_SMALL_K) &&
-                            (mDim % ALIGN_UNIT_128 == 0 && nDim % ALIGN_UNIT_128 == 0);
-    // 条件2： N>>M 且 M = 384 或 M>>N 且 N = 384 ;
-    bool isLargeNSmallM = (mDim == SINGLE_CORE_SPLIT_SMALL_MN && nDim >= SINGLE_CORE_SPLIT_LARGE_MN);
-    bool isLargeMSmallN = (nDim == SINGLE_CORE_SPLIT_SMALL_MN && mDim >= SINGLE_CORE_SPLIT_LARGE_MN);
-    // 条件3： M * N <= 0.65 * l2Size: fixpipe 拷出矩阵占L2缓存的比例过大时，会有读写冲突，导致性能出现劣化
-    uint64_t l2Size = GetL2Size(GetCurrentPlatformInfo().GetSocLongVersion());
-    constexpr double cacheRatio = 0.65;
-    int64_t l2CacheLimitation = static_cast<int64_t>(l2Size * cacheRatio * MB) / FP32_HF32_DTYPE_SIZE;
-    bool isL2Enough = (nDim * mDim <= l2CacheLimitation);
-    return (isSmallKwithLargeMN && (isLargeNSmallM || isLargeMSmallN) && isL2Enough);
-}
-
-inline static bool IsMKNAlign512BFp16Bf16(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1,
-    const bool transposeX2)
-{   
-    // 256 means 512Byte / 2Byte, 
-    constexpr int64_t alig512BFp16 = 256L;
-    if(mDim % alig512BFp16 != 0 || kDim % alig512BFp16 != 0 || nDim % alig512BFp16 != 0) {
-        return false;
-    }
-    // 1792, 3328, 4864, 6400 obtained from experiments
-    const std::vector<uint64_t> supportMX1X2Trans = {1792, 3328, 4864, 6400};
-    bool isSupportMX1X2Trans =
-        std::find(supportMX1X2Trans.begin(), supportMX1X2Trans.end(), mDim) != supportMX1X2Trans.end();
-    // 3072 is DinN threshold obtained from experiments
-    bool isNAboveThreshold = nDim >= 3072;
-    // 2560, 1152, 2048 is DimM/DimK obtained from experiments. Beyond this range, V3 shows more regression cases.
-    bool isNoTransSence = !transposeX1 && !transposeX2 && mDim >= 2560 && kDim >= 2048 && isNAboveThreshold;
-    bool isX1TransSence = !transposeX1 && transposeX2 && mDim >= 2560 && kDim >= 2560 && isNAboveThreshold;
-    bool isX2TransSence = transposeX1 && !transposeX2 && mDim >= 1152 && kDim >= 2048 && isNAboveThreshold;
-    bool isX1X2TransSence = transposeX1 && transposeX2 && isSupportMX1X2Trans && kDim >= 2048 && isNAboveThreshold;
-    if(isNoTransSence || isX1TransSence || isX2TransSence || isX1X2TransSence) {
-        return true;
-    }
-    return false;
-}
-
-inline static bool IsMKNAlign512BFp32(
-    const int64_t mDim, const int64_t kDim, const int64_t nDim, const bool transposeX1,
-    const bool transposeX2)
-{   
-    // 128 means 512Byte / 4Byte, 
-    constexpr int64_t alig512BFp32 = 128L;
-    if(mDim % alig512BFp32 != 0 || kDim % alig512BFp32 != 0 || nDim % alig512BFp32 != 0) {
-        return false;
-    }
-    // 2048 is DinK threshold obtained from experiments
-    bool isKAboveThreshold = kDim >= 2048;
-    // when m or n align 640, lots of V3 case regression
-    bool mLimit = mDim % 640 != 0;
-    bool nLimit = nDim % 640 != 0;
-    // 2560, 5760, 3840 is DimM/DimN obtained from experiments. Beyond this range, V3 shows more regression cases.
-    bool isNoTransSence = !transposeX1 && !transposeX2 && mDim >= 2560 && isKAboveThreshold && 
-                        nDim>= 5760 && mLimit && nLimit;
-    bool isX1TransSence = !transposeX1 && transposeX2 && mDim >= 2560 && isKAboveThreshold && 
-                        nDim>= 5760 && mLimit && nLimit;
-    bool isX2TransSence = transposeX1 && !transposeX2 && mDim >= 2560 && isKAboveThreshold && 
-                        nDim>= 3840 && mLimit && nLimit;
-    // when n equal 6272 or 7552, lots of V3 case regression
-    bool isX1X2TransSence = transposeX1 && transposeX2 && mDim >= 3072 && isKAboveThreshold && 
-                        nDim>= 3072 && mLimit && nLimit && nDim != 6272 && nDim != 7552;
-    if(isNoTransSence || isX1TransSence || isX2TransSence || isX1X2TransSence) {
-        return true;
-    }
-    return false;
-}
-
-inline static bool CheckSupportSplitCoreFullLoad(const int64_t mDim, const int64_t kDim, const int64_t nDim)
-{
-    auto isMFullLoadShape = [](int64_t dim) -> bool {
-        // baseM为128，m方向分12核时，计算m方向的尾块数量
-        int64_t mFullLoadShape = dim / 128 % 12;
-        // 尾块数量为0时，特殊处理
-        if (mFullLoadShape == 0) {
-            // baseM为128，m方向分12核时，判断m维向上取整后的尾块数量是否为1
-            return (CeilDiv(dim, static_cast<int64_t>(128)) % 12) == 1;
-        }
-        // 尾块数量为6时，特殊处理
-        if (mFullLoadShape == 6) {
-            // baseM为128，m方向分12核时，判断m维向上取整后的尾块数量是否为7
-            return (CeilDiv(dim, static_cast<int64_t>(128)) % 12) != 7;
-        }
-        // m的范围限制在30848-98048，并且尾块数量限制在1-6
-        return dim >= 30848 && dim <= 98048  && mFullLoadShape >= 1 && mFullLoadShape <= 6;
-    };
-    // n的维度为512
-    bool isNFullLoadShape = nDim == 512;
-    // k的维度为512
-    bool isKFullLoadShape = kDim == 512;
-    if (!isMFullLoadShape(mDim) || !isNFullLoadShape || !isKFullLoadShape) {
-        OP_LOGD("MNK does not support split-core fullload");
-        return false;
-    }
-    return true;
-}
-
-static bool CheckHitV3Shape(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool transposeX1,
-    const bool transposeX2)
-{
-    op::Shape shapeX1 = x1->GetViewShape();
-    op::Shape shapeX2 = x2->GetViewShape();
-    int64_t innerADim = shapeX1[shapeX1.GetDimNum() - 1];
-    int64_t innerBDim = shapeX2[shapeX2.GetDimNum() - 1];
-    int64_t outerADim = shapeX1[shapeX1.GetDimNum() - 2]; // 2: dim index
-    int64_t outerBDim = shapeX2[shapeX2.GetDimNum() - 2]; // 2: dim index
-    int64_t mDim = transposeX1 ? innerADim : outerADim;
-    int64_t kDim = transposeX1 ? outerADim : innerADim;
-    int64_t nDim = transposeX2 ? outerBDim : innerBDim;
-    int dtypeASize = ge::GetSizeByDataType(x1->GetDataType());
-    int dtypeBSize = ge::GetSizeByDataType(x2->GetDataType());
-    uint64_t sizeA = mDim * kDim * dtypeASize;
-    uint64_t sizeB = nDim * kDim * dtypeBSize;
-    uint64_t sizeC = mDim * nDim * dtypeASize;
-    int64_t x1DtypeFlag = (x1->GetDataType() == DataType::DT_FLOAT) ? FP32_FLAG : FP16_BF16_FLAG;
-
-    bool hasBias = bias != nullptr;
-    std::initializer_list<int64_t> checkCase = {
-        mDim,
-        kDim,
-        nDim,
-        static_cast<int64_t>(transposeX1),
-        static_cast<int64_t>(transposeX2),
-        static_cast<int64_t>(hasBias),
-        x1DtypeFlag};
-    OP_LOGI(
-        "Checking V3 Case: m = %ld, k = %ld, n = %ld, trans1 = %ld, trans2 = %ld, bias = %ld, dtype-flag = %ld", mDim,
-        kDim, nDim, static_cast<int64_t>(transposeX1), static_cast<int64_t>(transposeX2), static_cast<int64_t>(hasBias),
-        x1DtypeFlag);
-
-    std::function<bool(const std::initializer_list<std::initializer_list<int64_t>>)> caseCheckFun =
-        [checkCase](const std::initializer_list<std::initializer_list<int64_t>>& list) -> bool {
-        return std::any_of(list.begin(), list.end(), [checkCase](std::initializer_list<int64_t> oneCase) {
-            return checkCase.size() == oneCase.size() && std::equal(oneCase.begin(), oneCase.end(), checkCase.begin());
-        });
-    };
-    // 部分shape满足以下条件切换matmulV3：B3\B4 && FP16 && 满足shape白名单
-    if (mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ && x1DtypeFlag != FP32_FLAG) {
-        bool hitB3Shape =
-            ((GetCurrentPlatformInfo().GetSocLongVersion() == SOC_B3) &&
-             caseCheckFun(matmul_ascendc_list::ASCEND_C_NDNZ_WHITE_LIST_B3));
-        bool hitB4Shape =
-            ((GetCurrentPlatformInfo().GetSocLongVersion() == SOC_B4) &&
-             caseCheckFun(matmul_ascendc_list::ASCEND_C_NDNZ_WHITE_LIST_B4));
-        if (x1->GetDataType() == DataType::DT_FLOAT16 && (hitB3Shape || hitB4Shape)) {
-            OP_LOGI("Hit mat_mul_v3 NDNZ case channel.");
-            return true;
-        }
-
-        if (!CheckKForNZ(kDim)) {
-            OP_LOGI("Not hit requirement of K for mat_mul_v3 NDNZ.");
-            return false;
-        }
-
-        if ((x1DtypeFlag == FP16_BF16_FLAG) && IsMiddleSizedShape(mDim, kDim, nDim)) {
-            OP_LOGI("Hit mat_mul_v3 middle-sized shape channel.");
-            return true;
-        }
-
-        OP_LOGD("check Hit mat_mul_v3 NDNZ l2 channel.sizeA:%lu, sizeB:%lu, sizeC:%lu",
-            sizeA, sizeB, sizeC);
-        if ((CheckSize(mDim, nDim) || CheckNetShape(mDim, nDim, kDim, x2->GetDataType() == DataType::DT_FLOAT))
-            && CheckCacheL2(sizeA, sizeB, sizeC)) {
-            OP_LOGI("Hit mat_mul_v3 NDNZ l2 channel.");
-            return true;
-        }
-
-        if ((x1DtypeFlag == FP16_BF16_FLAG) && IsMKNAlign512BFp16Bf16(mDim, kDim, nDim, transposeX1, transposeX2)) {
-            OP_LOGI("Hit mat_mul_v3 MKN align 512B Fp16Bf16 shape channel.");
-            return true;
-        }
-
-        OP_LOGI("Not hit mat_mul_v3 NDNZ case channel.");
-        return false;
-    }
-    if (mmOpInfo.support_info.mat2_format != ge::FORMAT_ND) {
-        return false;
-    }
-
-    if (caseCheckFun(matmul_ascendc_list::ASCEND_C_BLACK_LIST)) {
-        return false;
-    }
-    bool hitWhiteList = false;
-    if (GetCurrentPlatformInfo().GetSocLongVersion() == SOC_B3 ||
-        GetCurrentPlatformInfo().GetSocLongVersion() == SOC_C3) {
-        hitWhiteList = caseCheckFun(matmul_ascendc_list::ASCEND_C_WHITE_LIST_B3);
-    } else if (
-        GetCurrentPlatformInfo().GetSocLongVersion() == SOC_B4 ||
-        GetCurrentPlatformInfo().GetSocLongVersion() == SOC_C4) {
-        hitWhiteList = caseCheckFun(matmul_ascendc_list::ASCEND_C_WHITE_LIST_B4);
-    } else {
-        hitWhiteList = caseCheckFun(matmul_ascendc_list::ASCEND_C_WHITE_LIST);
-    }
-    if (hitWhiteList) {
-        OP_LOGI("Hit mat_mul_v3 case channel.");
-        return true;
-    }
-
-    if ((x1DtypeFlag == FP16_BF16_FLAG) && IsMiddleSizedShape(mDim, kDim, nDim)) {
-        OP_LOGI("Hit mat_mul_v3 middle-sized shape channel.");
-        return true;
-    }
-
-    if (!hasBias && CheckN1ToV3Case(kDim, nDim, transposeX2)) {
-        OP_LOGI("Hit mat_mul_v3 nDim is 1 shape channel.");
-        return true;
-    }
-
-    if (CheckMFrom1To256(mDim, kDim, nDim, transposeX1, transposeX2) && (x1DtypeFlag == FP32_FLAG)) {
-        OP_LOGI("Hit mat_mul_v3 mDim from 1 to 256 channel.");
-        return true;
-    }
-
-    if (CheckSmallMNSupportMultiSplitK(mDim, kDim, nDim, transposeX1, transposeX2)) {
-        if (x1DtypeFlag == FP32_FLAG) {
-            OP_LOGI("Hit mat_mul_v3 small m&n deterministic multicoresplitk channel.");
-            return true;
-        }
-    }
-
-    if (CheckSmallMNSupportMultiSplitKFp16Bf16(mDim, kDim, nDim, transposeX1, transposeX2)) {
-        if (x1DtypeFlag == FP16_BF16_FLAG) {
-            OP_LOGI("Hit mat_mul_v3 small m&n deterministic multicoresplitk channel for fp16 and bf16.");
-            return true;
-        }
-    }
-
-    if (CheckSupportMultiSplitK(mDim, kDim, nDim, transposeX1, transposeX2)) {
-        if ((x1->GetDataType() != DataType::DT_FLOAT16 && x1->GetDataType() != DataType::DT_BF16 &&
-             x1->GetDataType() != DataType::DT_FLOAT) ||
-            (x2->GetDataType() != DataType::DT_FLOAT16 && x2->GetDataType() != DataType::DT_BF16 &&
-             x2->GetDataType() != DataType::DT_FLOAT)) {
-            OP_LOGI("MatMulV3 deterministic multicoresplitk only hit fp16&bf16&fp32");
-            return false;
-        }
-        OP_LOGI("Hit mat_mul_v3 deterministic multicoresplitk channel.");
-        return true;
-    }
-
-    if (CheckFixpipeBoundCase(mDim, kDim, nDim, x1, transposeX1, transposeX2)) {
-        OP_LOGI("Hit mat_mul_v3 fixpipe scence.");
-        return true;
-    }
-
-    if (!IsSupportedInnerDim(shapeX1, dtypeASize, shapeX2, dtypeBSize)) {
-        return false;
-    }
-
-    OP_LOGD(
-        "check Hit mat_mul_v3 splitK channel.supportSplitK:%ld, kDim:%ld", static_cast<int64_t>(mmOpInfo.supporSplitK),
-        kDim);
-    if ((x1->GetDataType() == DataType::DT_FLOAT16 || x1->GetDataType() == DataType::DT_BF16) &&
-        (x2->GetDataType() == DataType::DT_FLOAT16 || x2->GetDataType() == DataType::DT_BF16) && !hasBias) {
-        bool splitK = mmOpInfo.supporSplitK && kDim >= SINGLE_CORE_SPLIT_K;
-        if (splitK || CheckSmallKSupportSingleSplitKFp16Bf16(mDim, kDim, nDim)) {
-            OP_LOGI("Hit mat_mul_v3 singleCoreSplitK channel.");
-            return true;
-        }
-    }
-
-    OP_LOGD("check Hit mat_mul_v3 l2 channel.sizeA:%lu, sizeB:%lu, sizeC:%lu", sizeA, sizeB, sizeC);
-    if ((CheckSize(mDim, nDim) || CheckNetShape(mDim, nDim, kDim, x2->GetDataType() == DataType::DT_FLOAT)) &&
-        CheckCacheL2(sizeA, sizeB, sizeC)) {
-        OP_LOGI("Hit mat_mul_v3 l2 channel.");
-        return true;
-    }
-    if ((CheckSupportVnchwconv(outerADim, innerADim, dtypeASize) ||
-         CheckSupportVnchwconv(outerBDim, innerBDim, dtypeBSize)) &&
-        innerADim != 1 && innerBDim != 1) { // avoid innerdim = 1 goes in mmv3
-        OP_LOGI("Hit mat_mul_v3 unalign optimization process when innersize of each matrix below 512B.");
-        return true;
-    }
-
-    if ((x1DtypeFlag == FP16_BF16_FLAG) && IsMKNAlign512BFp16Bf16(mDim, kDim, nDim, transposeX1, transposeX2)) {
-        OP_LOGI("Hit mat_mul_v3 MKN align 512B Fp16Bf16 shape channel.");
-        return true;
-    }
-
-    if ((x1DtypeFlag == FP32_FLAG) && IsMKNAlign512BFp32(mDim, kDim, nDim, transposeX1, transposeX2)) {
-        OP_LOGI("Hit mat_mul_v3 MKN align 512B Fp32 shape channel.");
-        return true;
-    }
-
-if ((x1->GetDataType() == DataType::DT_FLOAT16 || x1->GetDataType() == DataType::DT_BF16) &&
-        (x2->GetDataType() == DataType::DT_FLOAT16 || x2->GetDataType() == DataType::DT_BF16) && 
-        x1->GetStorageFormat() == ge::FORMAT_ND && x2->GetStorageFormat() == ge::FORMAT_ND &&
-        !transposeX1 && transposeX2 && CheckSupportSplitCoreFullLoad(mDim, kDim, nDim)) {
-        OP_LOGI("Hit mat_mul_v3 SplitCoreFullLoad channel.");
-        return true;
-    }
-    
-    OP_LOGI("Current MatMul operator still does not support MatMulV3 in current soc version, remains MatMulV2.");
-    return false;
+static inline bool IsSplitKThenForbiddenNd2Nz(const uint64_t mDim, const uint64_t kDim, const uint64_t nDim,
+                                              const bool transposeX1, const bool transposeX2) {
+  constexpr uint64_t align128 = 128;
+  constexpr uint64_t numTwo = 2;
+  constexpr uint64_t smallMNsplitKThres = 15000;
+  bool kIsEnoughMultiCore = kDim >= smallMNsplitKThres;
+  bool mnIsNotEnoughCore = (std::ceil(mDim / align128) * std::ceil(nDim / align128) <
+                            static_cast<int64_t>(GetCurrentPlatformInfo().GetCubeCoreNum() / numTwo));
+  // M/N轴在内轴的场景切m/n不影响MTE2搬运效率，M/N可以切小保证多核能开启，属于cube_bound场景
+  return kIsEnoughMultiCore && mnIsNotEnoughCore && !(!transposeX1 && transposeX2);
 }
 
 static bool CheckAscendCScenario(
@@ -876,7 +355,8 @@ static bool CheckAscendCScenario(
         return false;
     }
     bool alwaysUseV3 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
-    return (alwaysUseV3 || CheckHitV3Shape(x1, x2, bias, mmOpInfo, transposeX1, transposeX2));
+    return (alwaysUseV3 || l0op::MmCheckHitV3Shape(x1, x2, bias, transposeX1, transposeX2,
+                                                   mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
 }
 
 static bool CheckAscendCScenario2(
@@ -1666,7 +1146,7 @@ bool IsNdToNzOnTheFly(const aclTensor *self, const aclTensor *mat2) {
     return true;
   }
 
-  if (IsSmallMNMultiSplitK(mAxis, kAxis, nAxis, isTransposeSelf, isTransposeMat2)) {
+  if (IsSplitKThenForbiddenNd2Nz(mAxis, kAxis, nAxis, isTransposeSelf, isTransposeMat2)) {
     OP_LOGD("Hit small mn multi split k.");
     return true;
   }
@@ -1675,18 +1155,6 @@ bool IsNdToNzOnTheFly(const aclTensor *self, const aclTensor *mat2) {
           (selfInnerAxis < kInnerAxisMinLimit && ((selfInnerAxis & 0xF) == 0))) &&
           ((mat2InnerAxis >= kInnerAxisMinLimit && mat2InnerAxis <= kInnerAxisMaxLimit) ||
           (mat2InnerAxis < kInnerAxisMinLimit && ((mat2InnerAxis & 0xF) == 0)));
-}
-
-bool IsSmallMNMultiSplitK(const uint64_t mDim, const uint64_t kDim, const uint64_t nDim,
-                          const bool transposeX1, const bool transposeX2) {
-  constexpr uint64_t align128 = 128;
-  constexpr uint64_t numTwo = 2;
-  constexpr uint64_t smallMNsplitKThres = 15000;
-  bool kIsEnoughMultiCore = kDim >= smallMNsplitKThres;
-  bool mnIsNotEnoughCore = (std::ceil(mDim / align128) * std::ceil(nDim / align128) <
-                            static_cast<int64_t>(GetCurrentPlatformInfo().GetCubeCoreNum() / numTwo));
-  // M/N轴在内轴的场景切m/n不影响MTE2搬运效率，M/N可以切小保证多核能开启，属于cube_bound场景
-  return kIsEnoughMultiCore && mnIsNotEnoughCore && !(!transposeX1 && transposeX2);
 }
 
 bool IsTransposeLastTwoDims(const aclTensor *tensor) {
@@ -1923,18 +1391,6 @@ uint64_t TransDequantScaleToM1(const float deqScale) {
   dequantScale.scaleFloat = deqScale;
   uint64_t fixpipeDeqScale = static_cast<uint64_t>(dequantScale.scaleInt) & kDeqScaleMul;
   return fixpipeDeqScale;
-}
-
-uint32_t GetL2Size(const std::string& socLongVersion) {
-  constexpr int32_t l2Size2 = 192;
-  constexpr int32_t l2Size4 = 96;
-  return (socLongVersion == SOC_B4 || socLongVersion == SOC_C4) ? l2Size4 : l2Size2;
-}
-
-uint64_t GetL1Size([[maybe_unused]] const std::string& socLongVersion) {
-  constexpr int64_t l1Size = 512;
-  //支持芯片固定512K,后续开放别的芯片修改此处
-  return l1Size;
 }
 
 op::FVector<int64_t> GetShape(const aclTensor *tensor) {

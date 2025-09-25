@@ -53,6 +53,8 @@
 #include "level0/lp_norm_reduce_v2.h"
 #include "level0/lp_norm_update_v2.h"
 #include "level0/rsqrt.h"
+#include "level0/matmul_v2tov3.h"
+#include "level0/batch_matmul_v2tov3.h"
 namespace l0op {
 const aclTensor* TensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
 {
@@ -426,6 +428,21 @@ const aclTensor* SyncBNTrainingUpdate(
 const aclTensor* Rsqrt(const aclTensor* self, aclOpExecutor* /*executor*/)
 {
     return self;
+}
+
+__attribute__((weak)) bool MmCheckHitV3Shape(const aclTensor* /*x1*/, const aclTensor* /*x2*/,
+                                             const aclTensor* /*bias*/, const bool /*transposeX1*/,
+                                             const bool /*transposeX2*/, op::Format /*mat2_format*/,
+                                             bool /*supportSplitK*/)
+{
+    return false;
+}
+
+__attribute__((weak)) bool BmmCheckHitV3Shape(const aclTensor* /*x1*/, const aclTensor* /*x2*/,
+                                              const aclTensor* /*bias*/, const bool /*adjX1*/, const bool /*adjX2*/,
+                                              op::Format /*self_format*/, op::Format /*mat2_format*/)
+{
+    return false;
 }
 
 } // namespace l0op

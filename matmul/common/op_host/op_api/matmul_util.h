@@ -50,19 +50,6 @@ struct OpShapeInfo {
   int64_t dtypeBSize = 2; //float16 dtype 2
 };
 
-struct BmmNd2nzInfo {
-  int64_t mDim = 1;
-  int64_t kDim = 1;
-  int64_t nDim = 1;
-  int64_t dtypeASize = 2; // float16 dtype 2
-  int64_t dtypeBSize = 2; //float16 dtype 2
-  int64_t dtypeCSize = 2; //float16 dtype 2
-  bool transX1 = false;
-  bool transX2 = false;
-  bool nd2nzA = false;
-  bool nd2nzB = false;
-};
-
 struct MmOpInfo {
   // mm api input info
   OpBaseInfo ori_info;
@@ -92,9 +79,6 @@ bool CheckBatchDimBroadcast(size_t batch1DimNum, size_t batch2DimNum, const op::
 bool IsFormatSupportNd(const aclTensor* self, const aclTensor* mat2);
 
 bool IsNdToNzOnTheFly(const aclTensor* self, const aclTensor* mat2);
-
-bool IsSmallMNMultiSplitK(const uint64_t mDim, const uint64_t kDim, const uint64_t nDim,
-                          const bool transposeX1, const bool transposeX2);
 
 bool IsTransposeLastTwoDims(const aclTensor* tensor);
 
@@ -154,10 +138,6 @@ aclnnStatus IfNEqual1Mat2ToNK(const aclTensor *&mat2Input, const aclTensor *&mat
                               const op::Format mat2InputFormat, bool &transX2Flag, aclOpExecutor *executor);
 
 uint64_t TransDequantScaleToM1(const float deqScale);
-
-uint32_t GetL2Size(const std::string& socLongVersion);
-
-uint64_t GetL1Size(const std::string& socLongVersion);
 
 const aclTensor *ContiguousBias(const aclTensor *self, const aclTensor *bias, aclOpExecutor *executor);
 
