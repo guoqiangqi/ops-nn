@@ -35,7 +35,7 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
 - aclnnBaddbmm和aclnnInplaceBaddbmm实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
   - aclnnBaddbmm：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceBaddbmm：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnBaddbmmGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBaddbmm”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnBaddbmmGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBaddbmm”接口执行计算。
 
   * `aclnnStatus aclnnBaddbmmGetWorkspaceSize(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta, const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)`
   * `aclnnStatus aclnnBaddbmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -45,18 +45,18 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
 ## aclnnBaddbmmGetWorkspaceSize
 
 - **参数说明：**
-  - self(aclTensor*, 计算输入): Device侧的aclTensor, 数据类型需要与batch1@batch2后的二维数据满足数据类型推导规则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)）。 shape需要与batch1@batch2满足[broadcast关系](common/broadcast关系.md)。（注意：只能是self通过broadcast变成和batch1@batch2一样的shape，不可以batch1@batch2通过broadcast变成和self的shape一样。举例：self：[2, 3, 5]，batch1@batch2：[1, 1, 1]，会报错。）支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor传入，[数据格式](common/数据格式.md)支持ND。
+  - self(aclTensor*, 计算输入): Device侧的aclTensor, 数据类型需要与batch1@batch2后的二维数据满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。 shape需要与batch1@batch2满足[broadcast关系](../../../docs/context/broadcast关系.md)。（注意：只能是self通过broadcast变成和batch1@batch2一样的shape，不可以batch1@batch2通过broadcast变成和self的shape一样。举例：self：[2, 3, 5]，batch1@batch2：[1, 1, 1]，会报错。）支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor传入，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
-  - batch1(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch2满足bmm输入约束关系。支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor传入，[数据格式](common/数据格式.md)支持ND。
+  - batch1(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch2满足bmm输入约束关系。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor传入，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
-  - batch2(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch1满足bmm输入约束关系。支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor传入，[数据格式](common/数据格式.md)支持ND。
+  - batch2(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch1满足bmm输入约束关系。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor传入，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
-  - beta(aclScalar*,计算输入): 公式中的输入`β`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL,且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)）。
-  - alpha(aclScalar*,计算输入):公式中的输入`α`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL，且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)）。
-  - out(aclTensor \*, 计算输出): Device侧的aclTensor，数据类型与self、batch1@batch2推导后的数据类型满足数据类型推导原则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)），[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，format需要与self、batch1@batch2保持一致。out的shape需要与batch1@batch2的结果shape保持一致。
+  - beta(aclScalar*,计算输入): 公式中的输入`β`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL,且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。
+  - alpha(aclScalar*,计算输入):公式中的输入`α`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL，且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。
+  - out(aclTensor \*, 计算输出): Device侧的aclTensor，数据类型与self、batch1@batch2推导后的数据类型满足数据类型推导原则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)），[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，format需要与self、batch1@batch2保持一致。out的shape需要与batch1@batch2的结果shape保持一致。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
   - cubeMathType（INT8，计算输入）：用于指定Cube单元的计算逻辑，Host侧的整型。数据类型支持INT8。注意：如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：
@@ -73,7 +73,7 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -97,23 +97,23 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## aclnnInplaceBaddbmmGetWorkspaceSize
 
 - **参数说明：**
-  * selfRef(aclTensor*, 计算输入/输出): Device侧的aclTensor, 数据类型需要与batch1@batch2后的二维数据满足数据类型推导规则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)）。shape需要与batch1@batch2一致，支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor传入，[数据格式](common/数据格式.md)支持ND。
+  * selfRef(aclTensor*, 计算输入/输出): Device侧的aclTensor, 数据类型需要与batch1@batch2后的二维数据满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。shape需要与batch1@batch2一致，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor传入，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
-  * batch1(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch1满足bmm输入约束关系。支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor传入，[数据格式](common/数据格式.md)支持ND。
+  * batch1(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch1满足bmm输入约束关系。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor传入，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
-  * batch2(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch2满足bmm输入约束关系。支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor传入，[数据格式](common/数据格式.md)支持ND。
+  * batch2(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与self、batch2的数据类型需满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)），shape需要与batch2满足bmm输入约束关系。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor传入，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
-  - beta(aclScalar*,计算输入): 公式中的输入`β`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL,且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)）。
-  - alpha(aclScalar*,计算输入):公式中的输入`α`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL，且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)）。
-  - out(aclTensor \*, 计算输出): Device侧的aclTensor，数据类型与self、batch1@batch2推导后的数据类型满足数据类型推导原则（参见[互推导关系](common/互推导关系.md)和[约束说明](#约束说明)），[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，format需要与self、batch1@batch2保持一致。out的shape需要与batch1@batch2的结果shape保持一致。
+  - beta(aclScalar*,计算输入): 公式中的输入`β`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL,且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。
+  - alpha(aclScalar*,计算输入):公式中的输入`α`，Host侧的aclScalar。数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL，且数据类型需要可转换成self与batch1@batch2推导后的数据类型（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。
+  - out(aclTensor \*, 计算输出): Device侧的aclTensor，数据类型与self、batch1@batch2推导后的数据类型满足数据类型推导原则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)），[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，format需要与self、batch1@batch2保持一致。out的shape需要与batch1@batch2的结果shape保持一致。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32.
   - cubeMathType（INT8，计算输入）：用于指定Cube单元的计算逻辑，Host侧的整型。数据类型支持INT8。注意：如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：
@@ -130,7 +130,7 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ```
 第一段接口完成入参校验，出现以下场景时报错：
@@ -154,14 +154,14 @@ self必须要支持和batch1@batch2的结果做broadcast。（broadcast，广播
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：不支持batch1和batch2两输入其中一个输入为BFLOAT16, 另一个输入为FLOAT16的数据类型推导。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>
