@@ -1,3 +1,12 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 #include <array>
 #include <vector>
 #include <iostream>
@@ -5,8 +14,8 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_gelu_mul.h"
-#include "../data_utils.h"
+#include "gelu_mul_tiling_def.h"
+#include "data_utils.h"
 
 #include <cstdint>
 
@@ -29,7 +38,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
+        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
     system("chmod -R 755 ./gelu_mul_data/");
     system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float32'");
     size_t M = 2;
@@ -75,7 +84,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
+        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
     system("chmod -R 755 ./gelu_mul_data/");
     system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float16'");
     size_t M = 2;
@@ -121,7 +130,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
+        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
     system("chmod -R 755 ./gelu_mul_data/");
     system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'bfloat16_t'");
     size_t M = 2;

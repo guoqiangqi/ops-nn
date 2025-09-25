@@ -14,7 +14,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_fatrelu_mul.h"
+#include "fatrelu_mul_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>
@@ -40,7 +40,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/fatrelu_mul/fatrelu_mul_data ./");
+        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
     system("chmod -R 755 ./fatrelu_mul_data/");
     system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float32'");
     size_t M = 2;
@@ -90,7 +90,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float16_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/fatrelu_mul/fatrelu_mul_data ./");
+        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
     system("chmod -R 755 ./fatrelu_mul_data/");
     system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float16'");
     size_t M = 2;
@@ -140,7 +140,7 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_bfloat16_2)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/fatrelu_mul/fatrelu_mul_data ./");
+        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
     system("chmod -R 755 ./fatrelu_mul_data/");
     system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'bfloat16_t'");
     size_t M = 2;

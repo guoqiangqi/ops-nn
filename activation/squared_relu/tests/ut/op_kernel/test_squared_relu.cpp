@@ -1,3 +1,12 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 #include <array>
 #include <vector>
 #include <iostream>
@@ -5,8 +14,8 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_squared_relu.h"
-#include "../data_utils.h"
+#include "squared_relu_tiling_def.h"
+#include "data_utils.h"
 
 #include <cstdint>
 
@@ -31,7 +40,7 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/squared_relu/squared_relu_data ./");
+        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
     system("chmod -R 755 ./squared_relu_data/");
     system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
     size_t M = 2;
@@ -75,7 +84,7 @@ TEST_F(squared_relu_test, test_squared_relu_float16_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/squared_relu/squared_relu_data ./");
+        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
     system("chmod -R 755 ./squared_relu_data/");
     system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
     size_t M = 2;
@@ -119,7 +128,7 @@ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/squared_relu/squared_relu_data ./");
+        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
     system("chmod -R 755 ./squared_relu_data/");
     system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
     size_t M = 2;
