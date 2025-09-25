@@ -7,21 +7,22 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+#include <unistd.h>
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-
-using namespace std;
-
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "../../../../../built-in/tests/ut/fast_op_test/data_utils.h"
-#include "string.h"
 #include <iostream>
 #include <string>
+#include "data_utils.h"
+#include "dynamic_rnn_tiling_def.h"
+#include "string.h"
 #endif
-
 #include <cstdint>
+#include "kernel_tiling/kernel_tiling.h"
+using namespace std;
 
 extern "C" __global__ __aicore__ void dynamic_rnn(
     GM_ADDR inputX, GM_ADDR weight, GM_ADDR bias, GM_ADDR seqLength,
@@ -53,7 +54,7 @@ TEST_F(dynamic_r_n_n_test, test_case_1) {
 
     string path = get_current_dir_name();
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/dynamic_rnn/rnn_data ./");
+    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
     system("chmod -R 755 ./rnn_data/");
     system("cd ./rnn_data/ && rm -rf ./*bin");
     system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
@@ -246,7 +247,7 @@ TEST_F(dynamic_r_n_n_test, test_case_2) {
 
     string path = get_current_dir_name();
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/dynamic_rnn/rnn_data ./");
+    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
     system("chmod -R 755 ./rnn_data/");
     system("cd ./rnn_data/ && rm -rf ./*bin");
     system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
@@ -442,7 +443,7 @@ TEST_F(dynamic_r_n_n_test, test_case_3) {
 
     string path = get_current_dir_name();
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/dynamic_rnn/rnn_data ./");
+    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
     system("chmod -R 755 ./rnn_data/");
     system("cd ./rnn_data/ && rm -rf ./*bin");
     system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
@@ -635,7 +636,7 @@ TEST_F(dynamic_r_n_n_test, test_case_4) {
 
     string path = get_current_dir_name();
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/dynamic_rnn/rnn_data ./");
+    system("cp -r ../../../../rnn/dynamic_rnn/tests/ut/op_kernel/rnn_data ./");
     system("chmod -R 755 ./rnn_data/");
     system("cd ./rnn_data/ && rm -rf ./*bin");
     system("cd ./rnn_data/ && python3 gen_data.py 1 16 512 512");
