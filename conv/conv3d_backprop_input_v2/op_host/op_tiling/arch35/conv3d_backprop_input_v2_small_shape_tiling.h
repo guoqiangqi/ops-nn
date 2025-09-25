@@ -15,12 +15,11 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_SMALL_SHAPE_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_SMALL_SHAPE_TILING_H
 
-#include "conv3d_backprop_input_v2_inner_product_tiling.h"
-#include "conv3d_backprop_input_v2_common.h"
-
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "tiling_base/tiling_templates_registry.h"
+#include "conv3d_backprop_input_v2_inner_product_tiling.h"
+#include "conv3d_backprop_input_v2_common.h"
 
 namespace Ops {
 namespace NN {

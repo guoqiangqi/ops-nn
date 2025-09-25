@@ -13,21 +13,18 @@
  * \brief
  */
 
-#include "conv/conv3d_backprop_input_v2/op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch32/conv3d_backprop_input_v2_base_tiling.h"
-
 #include <register/op_impl_registry.h>
 #include <log/log.h>
 #include "tiling_base/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
-#include "conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_tiling_key.h"
+#include "../../op_kernel/conv3d_transpose_v2_tiling_key.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch32/conv3d_backprop_input_v2_base_tiling.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
-
-REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2Tiling, 0);
 
 static ge::graphStatus Conv3DTransposeV2TilingFunc(gert::TilingContext *context)
 {

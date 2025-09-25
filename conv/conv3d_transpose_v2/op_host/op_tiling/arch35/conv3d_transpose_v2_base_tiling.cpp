@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file conv3d_transpose_v2_tiling.cpp
+ * \file conv3d_transpose_v2_base_tiling.cpp
  * \brief
  */
-#include "conv3d_transpose_v2_tiling_arch35.h"
 
 #include <log/log.h>
 #include "tiling_base/tiling_templates_registry.h"
+#include "conv3d_transpose_v2_base_tiling.h"
 
 namespace Ops {
 namespace NN {

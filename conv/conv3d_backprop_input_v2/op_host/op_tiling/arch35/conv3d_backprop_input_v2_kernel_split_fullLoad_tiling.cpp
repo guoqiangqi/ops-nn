@@ -13,8 +13,6 @@
  * \brief
  */
 
-#include "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
-
 #include <map>
 #include <numeric>
 #include <log/log.h>
@@ -23,6 +21,7 @@
 #include <graph/utils/type_utils.h>
 #include "tiling_base/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 
 namespace Ops {
 namespace NN {
@@ -31,9 +30,7 @@ namespace Conv {
 bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_95 &&
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_55) {
+        platform_ascendc::SocVersion::ASCEND910_95) {
         return false;
     }
 

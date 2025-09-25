@@ -242,7 +242,7 @@ const string COMPILE_INFO_STR_910_95 = R"({"_pattern": "Conv3d_backprop_input_v2
                           })";
 
 Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
-    {"conv3d_dx_x1_17",
+    {"conv3d_dx_1",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -274,7 +274,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1003,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 1 512 512 512 512 32 32 32 32 5 32 32 5 32 32 1 1 1 1 1 1 1 1 0 0 0 0 "
      "0 0 0 0 0 0 0 1 1 1 1 512 176 1 256 64 176 1 1 4 4 1 1 0 256 0 0 0 "},
-    {"conv3d_dx_x1_19",
+    {"conv3d_dx_2",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -306,7 +306,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1001,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 1 512 512 512 512 32 32 32 32 5 32 32 7 32 32 3 3 3 1 1 1 1 1 0 0 1 1 "
      "1 1 2 1 1 1 1 1 1 1 1 512 64 1 1024 16 64 1 1 45 45 3 1 0 1024 0 0 0 "},
-    {"conv3d_dx_x1_23_bf16",
+    {"conv3d_dx_3_bf16",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -338,7 +338,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1001,
      "1 1 1 1 1 1 3 0 2 2 2 1 1 1 16 4 1 0 0 0 1 41 1 41 1 1 3 1 3 1 2 1 1 32 1 1 26 26 1 1 1 23 16 0 0 8 9 12 13 0 17 "
      "16 13 12 1 1 1 1 1 16 1 32 416 16 1 1 26 26 1 1 0 32 0 0 0 "},
-    {"magvit_bs8_net_ID_5_m_factor",
+    {"conv3d_dx_4",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -370,7 +370,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1001,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 8 128 128 128 128 8 8 8 8 20 64 64 22 66 66 3 3 3 1 1 1 1 1 0 0 0 0 0 "
      "0 2 2 2 2 2 1 1 1 1 128 128 1 512 32 128 1 1 18 18 3 1 0 512 0 0 0 "},
-    {"conv3d_dx_x1_11_basic_block_fullload_bl1",
+    {"conv3d_dx_5_basic_block_fullload_bl1",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -402,7 +402,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1003,
      "1 1 1 1 1 1 32 0 2 2 1 2 1 1 16 4 1 0 0 0 1 128 256 128 256 16 8 16 8 9 128 128 9 128 128 1 1 1 1 1 1 1 1 0 0 0 "
      "0 0 0 0 0 0 0 0 1 1 1 1 256 128 9 512 32 128 1 1 4 8 1 1 0 512 0 0 0 "},
-    {"conv3d_dx_opensora_01_kernel_split",
+    {"conv3d_dx_6_kernel_split",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -434,7 +434,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      21012,
      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 16 4 1 0 0 0 1 3 256 3 256 16 1 16 1 10 130 130 16 256 256 4 4 4 1 1 2 2 2 3 3 3 3 "
      "3 3 0 0 0 0 0 1 1 1 1 256 16 1 512 32 16 1 1 16 16 4 1 0 512 0 0 0 "},
-    {"conv3d_dx_lora_id22_ndhwc",
+    {"conv3d_dx_7_ndhwc",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -466,7 +466,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1002,
      "1 1 1 1 1 1 30 0 2 2 2 2 2 1 16 4 1 0 0 0 1 640 1280 640 1280 80 40 80 40 1 32 32 1 32 32 1 3 3 1 1 1 1 1 0 0 1 "
      "1 1 1 0 1 1 1 1 1 1 1 1 1280 64 1 352 32 64 1 1 36 36 1 1 0 352 0 0 0 "},
-    {"conv3d_dx_magvit_id11_small_m",
+    {"conv3d_dx_8_small_m",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -498,7 +498,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      21002,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 16 512 512 512 512 32 32 32 32 20 16 16 20 16 16 3 3 3 1 1 1 1 1 1 1 1 "
      "1 1 1 1 1 1 1 1 1 1 1 1 512 256 1 256 48 256 1 1 48 3 3 1 0 256 0 0 0 "},
-    {"conv3d_dx_small_mn",
+    {"conv3d_dx_9_small_mn",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -530,7 +530,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      21002,
      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 16 4 1 0 0 0 16 128 512 128 512 32 8 32 8 20 8 16 20 8 16 3 3 1 1 1 1 1 1 1 1 1 1 0 "
      "0 1 1 1 0 0 1 1 1 1 512 128 1 128 96 128 1 1 8 8 3 1 0 128 0 0 0 "},
-    {"magvit_bs8_net_ID_2_m_factor",
+    {"conv3d_dx_10",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -562,7 +562,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1001,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 8 64 64 64 64 4 4 4 4 20 64 64 22 66 66 3 3 3 1 1 1 1 1 0 0 0 0 0 0 2 "
      "2 2 2 2 1 1 1 1 64 64 1 992 16 64 1 1 18 18 3 1 0 990 0 0 0 "},
-    {"video_gpt_f16_h256_id3_cin_less_16",
+    {"conv3d_dx_11_f16_h256_id3_cin_less_16",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -594,7 +594,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1003,
      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 16 4 1 0 0 0 1 4 256 4 256 16 1 16 1 4 60 60 4 60 60 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 "
      "0 0 0 0 1 1 1 1 256 16 1 464 32 16 1 1 4 4 1 1 0 464 0 0 0 "},
-    {"conv3d_dx_sdxl_19_small_shape",
+    {"conv3d_dx_12_small_shape",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -626,7 +626,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1003,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 1 2560 1280 2560 1280 80 160 80 160 1 32 32 1 32 32 1 1 1 1 1 1 1 1 0 "
      "0 0 0 0 0 0 0 0 0 0 1 1 1 1 1280 160 1 256 64 160 1 1 4 4 1 1 0 256 0 0 0 "},
-    {"conv3d_dx_sdxl_20_small_shape",
+    {"conv3d_dx_13_small_shape",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -658,7 +658,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1001,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 1 2560 1280 2560 1280 80 160 80 160 1 32 32 1 32 32 1 3 3 1 1 1 1 1 0 "
      "0 1 1 1 1 0 1 1 1 1 1 1 1 1 1280 80 1 512 32 80 1 1 27 27 1 1 0 512 0 0 0 "},
-    {"conv3d_dx_sdxl_21_small_shape",
+    {"conv3d_dx_14_small_shape",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -690,7 +690,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1003,
      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 16 4 1 0 0 0 1 640 1280 640 1280 80 40 80 40 1 32 32 1 32 32 1 1 1 1 1 1 1 1 0 0 0 "
      "0 0 0 0 0 0 0 0 1 1 1 1 1280 160 1 128 96 160 1 1 6 3 1 1 0 128 0 0 0 "},
-    {"conv3d_dx_sdxl_22_small_shape",
+    {"conv3d_dx_15_small_shape",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -722,7 +722,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1001,
      "1 1 1 1 1 1 30 0 2 2 2 2 2 1 16 4 1 0 0 0 1 640 1280 640 1280 80 40 80 40 1 32 32 1 32 32 1 3 3 1 1 1 1 1 0 0 1 "
      "1 1 1 0 1 1 1 1 1 1 1 1 1280 64 1 352 32 64 1 1 36 36 1 1 0 352 0 0 0 "},
-    {"conv3d_dx_magvit_bs16_net_ID_1",
+    {"conv3d_dx_16",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -754,7 +754,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      11000,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 16 64 3 64 3 1 4 1 4 20 128 128 22 130 130 3 3 3 1 1 1 1 1 0 0 0 0 0 0 "
      "2 2 2 2 2 1 1 1 1 4 64 1 1024 16 64 1 1 3 3 3 1 0 1024 0 0 0 "},
-    {"3ddx_sdxl_lora_1",
+    {"conv3d_dx_17",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -786,7 +786,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      11000,
      "1 1 1 1 1 1 32 0 2 2 2 2 1 1 16 4 1 0 0 0 1 320 4 320 4 1 20 1 20 1 128 128 1 128 128 1 3 3 1 1 1 1 1 0 0 1 1 1 "
      "1 0 1 1 1 1 1 1 1 1 4 320 1 96 48 320 1 1 1 1 1 1 0 512 0 0 0 "},
-    {"3ddx_c04_random",
+    {"conv3d_dx_18_c04_random",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -818,7 +818,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      11000,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 2 205 1 205 1 1 13 1 13 1 31 194 1 31 194 1 15 15 1 1 1 1 1 0 0 7 7 7 "
      "7 0 7 7 7 7 1 1 1 1 1 64 1 752 16 64 1 1 57 57 1 1 0 752 0 0 0 "},
-    {"sora_ID_07",
+    {"conv3d_dx_19",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -850,7 +850,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1012,
      "1 1 1 1 1 1 32 0 2 2 2 1 1 1 16 4 1 0 0 0 1 4 1152 4 1152 72 1 72 1 120 8 8 120 16 16 1 2 2 1 1 1 2 2 0 0 0 0 0 "
      "0 0 1 1 1 1 1 1 1 1 1152 16 1 64 256 16 1 1 5 5 1 1 0 64 0 1 0 "},
-    {"videogot_f16_h256_ID_6_weight_ncdhw",
+    {"conv3d_dx_20_f16_h256_weight_ncdhw",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -882,7 +882,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      21012,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 1 256 256 256 256 16 16 16 16 4 60 60 10 122 122 4 4 4 1 1 2 2 2 0 0 0 "
      "0 0 0 3 3 3 3 3 1 1 1 1 256 128 1 496 32 128 1 1 12 12 4 1 0 488 0 0 1 "},
-    {"videogot_f16_h256_ID_6_weight_ndhwc",
+    {"conv3d_dx_21_f16_h256_weight_ndhwc",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -914,7 +914,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      1012,
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 1 256 256 256 256 16 16 16 16 4 60 60 10 122 122 4 4 4 1 1 2 2 2 0 0 0 "
      "0 0 0 3 3 3 3 3 1 1 1 1 256 128 1 496 32 128 1 1 12 12 4 1 0 488 0 0 1 "},
-    {"soc_version_invalid",
+    {"conv3d_dx_22_soc_version_invalid",
      "Ascend910_",
      "Ascend910_",
      COMPILE_INFO_STR_910_95,
@@ -946,7 +946,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      0,
      ""},
     // 基本块精度看护用例
-    {"3ddx_densenet121_hifloat32_bs32_003",
+    {"conv3d_dx_23_hifloat32_bs32",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -979,7 +979,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 1 1 1 1 32 0 2 2 1 2 1 1 8 3 1 0 0 0 32 96 128 96 128 16 12 16 6 1 56 56 1 56 56 1 1 1 1 1 1 1 1 0 0 0 0 0 0 "
      "0 0 0 0 0 1 1 1 1 128 96 1 672 8 96 1 1 8 16 1 1 0 3136 0 0 0 "},
     // 8bit待优化用例
-    {"3ddxv2_hifloat8_limit_fuzz_ID_0435",
+    {"conv3d_dx_24_hifloat8",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1012,7 +1012,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "4 1 8 1 1 1 32 0 2 2 1 1 1 1 32 5 1 0 0 0 4 479 20 479 20 1 15 1 30 1 146 118 1 147 118 1 4 3 1 1 1 1 1 0 0 1 1 "
      "1 1 0 2 2 1 1 1 1 1 1 20 479 1 256 96 256 1 1 4 4 1 1 0 2242 0 0 0 "},
     // 32bit待优化用例
-    {"3ddx_densenet121_hifloat32_bs32_050",
+    {"conv3d_dx_25_hifloat32_bs32",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1045,7 +1045,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 1 1 1 1 32 0 2 2 2 2 2 1 8 3 1 0 0 0 32 128 32 128 32 4 16 4 8 1 7 7 1 7 7 1 3 3 1 1 1 1 1 0 0 1 1 1 1 0 1 1 "
      "1 1 1 1 1 1 32 128 1 64 48 128 1 1 3 3 1 1 0 49 0 0 0 "},
     // depthwise group bf16用例
-    {"conv3d_dx_depthwise_group_bf16",
+    {"conv3d_dx_26_depthwise_group_bf16",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1078,7 +1078,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 32 1 1 1 32 0 2 2 1 1 1 1 16 4 16 0 0 0 1 128 128 16 16 8 8 1 1 9 128 128 9 128 128 1 1 1 8 128 1 1 1 0 0 0 "
      "0 0 0 0 0 0 0 0 1 1 1 8 16 16 9 256 16 16 1 1 1 1 1 1 0 512 0 0 0 "},
     // general group bf16用例
-    {"conv3d_dx_general_group_bf16",
+    {"conv3d_dx_27_general_group_bf16",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1111,7 +1111,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 32 1 1 1 32 0 2 2 1 1 1 1 16 4 8 0 0 0 1 128 128 16 16 8 8 1 1 9 128 128 9 128 128 1 1 1 8 64 1 1 1 0 0 0 0 "
      "0 0 0 0 0 0 0 1 1 1 8 16 16 9 256 16 16 1 1 1 1 1 1 0 512 0 0 0 "},
     // depthwise group fp32用例
-    {"conv3d_dx_depthwise_group_fp32",
+    {"conv3d_dx_28_depthwise_group_fp32",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1144,7 +1144,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 32 1 1 1 32 0 2 2 1 1 1 1 8 3 16 0 0 0 1 128 128 16 16 16 16 2 1 9 128 128 9 128 128 1 1 1 8 128 1 1 1 0 0 0 "
      "0 0 0 0 0 0 0 0 1 1 1 8 16 16 9 256 16 16 1 1 1 1 1 1 0 512 0 0 0 "},
     // general group fp32用例
-    {"conv3d_dx_general_group_fp32",
+    {"conv3d_dx_29_general_group_fp32",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1177,7 +1177,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 32 1 1 1 32 0 2 2 1 1 1 1 8 3 8 0 0 0 1 128 128 16 16 16 16 2 1 9 128 128 9 128 128 1 1 1 8 64 1 1 1 0 0 0 0 "
      "0 0 0 0 0 0 0 1 1 1 8 16 16 9 256 16 16 1 1 1 1 1 1 0 512 0 0 0 "},
     // A:NCDHW,B:NCDHW;dtype:bf16/fp16
-    {"conv3d_dx_NCDHW_NCDHW_bf16_fuzz_ID_0001",
+    {"conv3d_dx_30_NCDHW_NCDHW_bf16",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1210,7 +1210,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 1 1 1 1 32 0 2 2 2 1 1 1 16 4 1 0 0 0 8 47 7 47 7 1 3 1 3 1 39 11 3 80 24 3 4 4 1 1 2 2 2 0 0 0 0 0 0 2 3 3 "
      "3 3 1 1 1 1 7 48 1 256 64 48 1 1 1 1 3 1 0 252 0 1 1 "},
     // A:NCDHW,B:NCDHW;dtype:hf32/fp32
-    {"conv3d_dx_NCDHW_NCDHW_fp32_fuzz_ID_0001",
+    {"conv3d_dx_31_NCDHW_NCDHW_fp32",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1243,7 +1243,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 1 1 1 1 32 0 2 2 2 1 1 1 8 3 1 0 0 0 8 47 7 47 7 1 6 1 3 1 39 11 3 80 24 3 4 4 1 1 2 2 2 0 0 0 0 0 0 2 3 3 3 "
      "3 1 1 1 1 7 48 1 256 32 48 1 1 1 1 3 1 0 252 0 1 1 "},
     // A:NCDHW,B:DHWCN;dtype:bf16/fp16
-    {"conv3d_dx_NCDHW_DHWCN_bf16_fuzz_ID_0001",
+    {"conv3d_dx_32_NCDHW_DHWCN_bf16",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1276,7 +1276,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 1 1 1 1 32 0 2 2 1 2 2 1 16 4 1 0 0 0 8 47 7 47 7 1 3 1 3 1 39 11 3 80 24 3 4 4 1 1 2 2 2 0 0 0 0 0 0 2 3 3 "
      "3 3 1 1 1 1 7 48 1 960 16 48 1 1 16 16 3 1 0 960 0 0 0 "},
     // kernel拆分stride大于2用例
-    {"3ddx_kernel_16_stride_2",
+    {"conv3d_dx_33_kernel_16_stride_2",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1309,7 +1309,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      "1 1 1 1 1 1 32 0 2 2 1 2 1 1 16 4 1 0 0 0 1 192 64 192 64 4 12 4 12 2 55 55 2 124 124 1 16 16 1 1 1 2 2 0 0 0 0 "
      "0 0 0 15 15 15 15 1 1 1 1 64 96 1 496 32 96 1 1 64 64 1 1 0 496 0 0 0 "},
     // kernel拆分stride大于2 ncdhw用例
-    {"3ddx_kernel_16_stride_2_ncdhw",
+    {"conv3d_dx_34_kernel_16_stride_2_ncdhw",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,
@@ -1341,7 +1341,7 @@ Conv3DBpInputV2TilingTestParam cases_params_910_95[] = {
      21022,
      "1 1 1 1 1 1 32 0 2 2 1 2 1 1 16 4 1 0 0 0 1 192 64 192 64 4 12 4 12 2 55 55 2 124 124 1 16 16 1 1 1 2 2 0 0 0 0 "
      "0 0 0 15 15 15 15 1 1 1 1 64 96 1 496 32 96 1 1 64 64 1 1 0 496 0 0 0 "},
-    {"3ddx_kernel_16_stride_2_ncdhw_1",
+    {"conv3d_dx_35_kernel_16_stride_2_ncdhw",
      "Ascend910_95",
      "Ascend910_95",
      COMPILE_INFO_STR_910_95,

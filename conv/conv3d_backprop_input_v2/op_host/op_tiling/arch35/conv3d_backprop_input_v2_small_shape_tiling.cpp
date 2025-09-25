@@ -12,7 +12,6 @@
  * \file conv3d_backprop_input_v2_small_shape_tiling.cpp
  * \brief
  */
-#include "conv3d_backprop_input_v2_small_shape_tiling.h"
 
 #include <map>
 #include <numeric>
@@ -22,6 +21,7 @@
 #include <register/op_impl_registry.h>
 #include "tiling_base/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv3d_backprop_input_v2_small_shape_tiling.h"
 
 namespace Ops {
 namespace NN {
@@ -30,9 +30,7 @@ namespace Conv {
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_95 &&
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_55) {
+        platform_ascendc::SocVersion::ASCEND910_95) {
         return false;
     }
 
@@ -98,11 +96,9 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     // 内积模板不切K，stepM和stepN固定为1
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
     coreParams.singleCoreM = l0Params.baseM;
-
     uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
-
     // 分核不均时，总耗时等效于最慢的核乘以核数
     uint64_t minTotalCnt = batchDepth * Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(l0Params.baseM)) *
                            Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
@@ -110,7 +106,6 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t minL1LoadSize = dtypeByte_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout +
                                            static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
                                                runInfo_.stride_w * runInfo_.dedy_cout);
-
     // 基本块小于64进入MTE1和scalar bound的区间，暂不从这个区间寻找负载均衡收益
     uint32_t maxBaseM =
         tilingRunInfo_.nValue <= static_cast<uint64_t>(tilingRunInfo_.n0) ? BASIC_BLOCK_SIZE_512 : MAX_BASE_MN;
@@ -120,7 +115,6 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
     uint64_t minNCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(maxBaseN));
     uint64_t maxNCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
-
     for (uint64_t i = minMCnt; i <= maxMCnt; ++i) {
         for (uint64_t j = minNCnt; j <= maxNCnt; ++j) {
             uint64_t tmpBaseM =
@@ -131,7 +125,6 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
                 tmpSingleCoreM = alignedWiAl1;
                 tmpBaseM = Ops::Base::CeilAlign(alignedWiAl1, static_cast<uint64_t>(tilingRunInfo_.m0));
             }
-
             uint64_t tmpBaseN = Ops::Base::CeilAlign(
                 Ops::Base::CeilDiv(tilingRunInfo_.nValue, j), static_cast<uint64_t>(tilingRunInfo_.n0));
             if (tmpBaseM * tmpBaseN * ge::GetSizeByDataType(ge::DT_FLOAT) > L0C_SIZE) {
@@ -143,7 +136,6 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
             if (tmpMaxTotalCnt > maxTotalCnt) {
                 continue;
             }
-
             // 1.少计算一轮为更好策略
             // 1.同样计算轮次的，载入量更均衡的为更好策略
             uint64_t tmpL1LoadSize = dtypeByte_ * (tmpBaseN * kernelHW * runInfo_.dedy_cout +

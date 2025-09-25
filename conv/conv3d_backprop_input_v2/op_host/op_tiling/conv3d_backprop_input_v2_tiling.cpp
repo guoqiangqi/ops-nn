@@ -28,8 +28,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2Tiling, 1);
-
 static ge::graphStatus Conv3DBackpropInputV2TilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "Conv3DBackpropInputV2", "context is null");

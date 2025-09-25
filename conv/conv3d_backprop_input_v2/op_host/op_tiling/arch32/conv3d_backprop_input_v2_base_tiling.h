@@ -136,16 +136,6 @@ protected:
     optiling::Conv3dBackpropV2TBETilingData tbeTiling_ = {};
 };
 
-class Conv3DTransposeV2Tiling : public Conv3DBackpropInputV2Tiling {
-public:
-    explicit Conv3DTransposeV2Tiling(gert::TilingContext* context) : Conv3DBackpropInputV2Tiling(context)
-    {
-        Reset();
-        opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
-    }
-    ~Conv3DTransposeV2Tiling() override = default;
-};
-
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

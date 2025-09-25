@@ -99,18 +99,6 @@ const string COMPILE_INFO_STR_910B = R"({
                           "cube_core_cnt": 24, "vector_core_cnt": 48, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
-const string COMPILE_INFO_STR_910_55 = R"({
-        "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
-                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
-                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
-                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
-                          "Intrinsic_fix_pipe_pre_conv_cast": true,
-                          "Intrinsic_data_move_l12bt": true,
-                          "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
-                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 24,
-                          "cube_core_cnt": 24, "vector_core_cnt": 24, "core_type_list": "CubeCore,VectorCore"}
-                          })";
-
 class Conv3DTransposeV2TilingRunTime3 : public testing::TestWithParam<Conv3DTransposeV2TilingTestParam> {
 protected:
     static void SetUpTestCase()
@@ -175,14 +163,9 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
 
     if (param.soc_version.compare("Ascend910_95") == 0) {
         compileInfoPtr = COMPILE_INFO_STR_910_95;
-    } else if (param.soc_version.compare("Ascend910_55") == 0) {
-        compileInfoPtr = COMPILE_INFO_STR_910_55;
     }
     GetPlatFormInfos(compileInfoPtr.c_str(), soc_infos, aicore_spec, intrinsics);
     aicore_spec["cube_freq"] = "1800";
-    if (param.soc_version.compare("Ascend910_55") == 0) {
-        aicore_spec["cube_freq"] = "1500";
-    }
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -275,7 +258,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
 }
 
 Conv3DTransposeV2TilingTestParam cases_params_910_95_case[] = {
-    {"Conv3d_transpose_test_tiling_910D",
+    {"conv3d_transpose_1",
      "Ascend910_95",
      "Ascend910_95",
      {1, 2, 1, 4, 4},
@@ -306,7 +289,7 @@ Conv3DTransposeV2TilingTestParam cases_params_910_95_case[] = {
      11000,
      "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 "
      "1 1 2 16 1 32 16 16 1 1 1 1 5 1 0 30 0 0 0 "},
-    {"Conv3d_transpose_test_tiling_depthwise_group_910D",
+    {"conv3d_transpose_2_depthwise_group",
      "Ascend910_95",
      "Ascend910_95",
      {1, 16, 1, 4, 4},
@@ -337,7 +320,7 @@ Conv3DTransposeV2TilingTestParam cases_params_910_95_case[] = {
      102,
      "1 1 2 1 1 5 10 0 2 2 1 1 2 1 16 4 16 0 0 0 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 "
      "1 1 1 1 1 1 16 16 1 16 64 16 1 1 1 1 5 1 0 15 0 0 0 "},
-    {"Conv3d_transpose_test_tiling_general_group_910D",
+    {"conv3d_transpose_3_general_group",
      "Ascend910_95",
      "Ascend910_95",
      {1, 64, 1, 4, 4},
@@ -368,7 +351,7 @@ Conv3DTransposeV2TilingTestParam cases_params_910_95_case[] = {
      102,
      "1 1 2 1 1 1 2 0 2 2 1 2 2 1 16 4 4 0 0 0 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 1 "
      "1 1 1 1 4 16 16 5 16 64 16 1 1 1 1 5 1 0 15 0 0 0 "},
-    {"Conv3d_transpose_test_tiling_general_group1_ncdhw_dhwcn_910D",
+    {"conv3d_transpose_4_general_group1_ncdhw_dhwcn",
      "Ascend910_95",
      "Ascend910_95",
      {1, 2, 1, 4, 4},
@@ -399,7 +382,7 @@ Conv3DTransposeV2TilingTestParam cases_params_910_95_case[] = {
      1002,
      "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 "
      "1 1 2 16 1 32 64 16 1 1 1 1 5 1 0 30 0 0 0 "},
-    {"Conv3d_transpose_test_tiling_general_group1_ndhwc_dhwcn_910D",
+    {"conv3d_transpose_5_general_group1_ndhwc_dhwcn",
      "Ascend910_95",
      "Ascend910_95",
      {1, 1, 4, 4, 2},

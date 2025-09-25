@@ -12,7 +12,6 @@
  * \file conv3d_backprop_input_v2_fullLoad_tiling.cpp
  * \brief
  */
-#include "conv3d_backprop_input_v2_fullLoad_tiling.h"
 
 #include <map>
 #include <numeric>
@@ -23,6 +22,7 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv3d_backprop_input_v2_fullLoad_tiling.h"
 
 namespace Ops {
 namespace NN {
@@ -31,9 +31,7 @@ namespace Conv {
 bool Conv3DDXV2FullLoadTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_95 &&
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_55) {
+        platform_ascendc::SocVersion::ASCEND910_95) {
         return false;
     }
 

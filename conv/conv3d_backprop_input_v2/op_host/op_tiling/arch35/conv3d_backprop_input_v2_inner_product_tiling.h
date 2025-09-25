@@ -15,16 +15,18 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_INNER_PRODUCT_TILING_H
 
-#include "conv3d_backprop_input_v2_tiling_arch35.h"
-#include "conv3d_backprop_input_v2_common.h"
-
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "tiling_base/tiling_base.h"
+#include "conv3d_backprop_input_v2_base_tiling.h"
+#include "conv3d_backprop_input_v2_common.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
+
+constexpr uint32_t NUM_THREE = 3;
+constexpr uint32_t NUM_FIVE = 5;
 
 class Conv3DDXV2InnerProductTiling : public Conv3DBackpropInputV2TilingArch35 {
 public:
@@ -58,7 +60,7 @@ protected:
     void SetSingleCoreInfoCore(
         CoreTilingParams& coreParams, L0TilingParams& l0Params, uint64_t hwI, uint32_t kernelDHW, uint64_t kSCnt);
 
-    virtual void InitBaseMNK(L0TilingParams& tilingParams);
+    virtual void InitBaseMNK(L0TilingParams& l0Params);
     virtual void InitStepMN(L1TilingParams& l1Params);
     virtual void SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     virtual void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params);

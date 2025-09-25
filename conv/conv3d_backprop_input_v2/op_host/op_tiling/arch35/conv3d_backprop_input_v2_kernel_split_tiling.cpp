@@ -12,7 +12,6 @@
  * \file conv3d_backprop_input_v2_kernel_split_tiling.cpp
  * \brief
  */
-#include "conv3d_backprop_input_v2_kernel_split_tiling.h"
 
 #include <map>
 #include <numeric>
@@ -23,6 +22,7 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "tiling_base/tiling_key.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv3d_backprop_input_v2_kernel_split_tiling.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -67,9 +67,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_95 &&
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_55) {
+        platform_ascendc::SocVersion::ASCEND910_95) {
         return false;
     }
 
@@ -89,8 +87,9 @@ uint64_t Conv3DDXV2KernelSplitTiling::GetTilingKey() const
 int32_t Conv3DDXV2KernelSplitTiling::CalFmapHForKernelSplit(const int32_t& mL1Size, bool isKernelSplitOnlyH) const
 {
     int32_t hiCal;
-    int32_t splitW = isKernelSplitOnlyH ? kernelSplitPara_.curWi :
-                                          Ops::Base::CeilDiv(static_cast<int32_t>(kernelSplitPara_.curWi), runInfo_.stride_w);
+    int32_t splitW = isKernelSplitOnlyH ?
+                         kernelSplitPara_.curWi :
+                         Ops::Base::CeilDiv(static_cast<int32_t>(kernelSplitPara_.curWi), runInfo_.stride_w);
     if (mL1Size % splitW == 0) {
         hiCal = Ops::Base::CeilDiv(mL1Size, splitW);
     } else if (mL1Size > splitW) {
@@ -304,7 +303,8 @@ void Conv3DDXV2KernelSplitTiling::UpdateWorkSpaceSize(L0TilingParams& l0Params)
 }
 
 void Conv3DDXV2KernelSplitTiling::SetTilingCondition(
-    [[maybe_unused]] const CoreTilingParams& coreParams, const L1TilingParams& l1Params, [[maybe_unused]] const L0TilingParams& l0Params)
+    [[maybe_unused]] const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
+    [[maybe_unused]] const L0TilingParams& l0Params)
 {
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
     b1DbFlag_ = l1Params.bl1Pbuffer == DB_ON;
@@ -645,14 +645,16 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
             (kernelDHW == 1 && l0Params.baseN > BASIC_BLOCK_SIZE_256) ||
             (kernelDHW > 1 && l0Params.baseN > BASIC_BLOCK_SIZE_128)) {
-            l0Params.baseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue / nCnt, static_cast<uint64_t>(tilingRunInfo_.n0));
+            l0Params.baseN =
+                Ops::Base::CeilAlign(tilingRunInfo_.nValue / nCnt, static_cast<uint64_t>(tilingRunInfo_.n0));
         }
         coreParams.singleCoreCin = l0Params.baseN;
 
         coreParams.singleCoreM = l0Params.baseM;
         uint32_t splitWi = Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         if (totalCnt <= static_cast<uint64_t>(coreNum_)) {
-            coreParams.singleCoreM = Ops::Base::CeilAlign(kernelSplitPara_.splitHiWi / mCnt, static_cast<uint64_t>(splitWi));
+            coreParams.singleCoreM =
+                Ops::Base::CeilAlign(kernelSplitPara_.splitHiWi / mCnt, static_cast<uint64_t>(splitWi));
         } else {
             coreParams.singleCoreM = std::max(coreParams.singleCoreM / splitWi, ONE_U64) * splitWi;
         }

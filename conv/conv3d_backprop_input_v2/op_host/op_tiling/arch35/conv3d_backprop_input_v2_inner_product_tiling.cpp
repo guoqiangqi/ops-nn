@@ -13,8 +13,6 @@
  * \brief
  */
 
-#include "conv3d_backprop_input_v2_inner_product_tiling.h"
-
 #include <map>
 #include <numeric>
 #include <log/log.h>
@@ -25,6 +23,7 @@
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv3d_backprop_input_v2_inner_product_tiling.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -122,9 +121,7 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
 bool Conv3DDXV2InnerProductTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_95 &&
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_55) {
+        platform_ascendc::SocVersion::ASCEND910_95) {
         return false;
     }
 
@@ -168,8 +165,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTrans16bitPlus(
     uint64_t vecLoopTime = Ops::Base::CeilDiv(cntCoutCin1, static_cast<uint64_t>(coreNum_) * TWO);
     bool isVecLoopTimeSatisfy = vecLoopTime <= 1U; // 此时前置transpose的开销基本被scalar掩盖
     if (!isVecLoopTimeSatisfy && !(Ops::Base::CeilDiv(filterCubeLoadRepeats, cubeTotalCnt) > 1) &&
-        !(l0Params.baseM * 5 <=
-          l0Params.baseN)) { // 5: 经验值，此时LoadToB1是主要矛盾。该经验值来自于实测，精确值需要后续做理论建模。
+        !(l0Params.baseM * NUM_FIVE <=
+          l0Params
+              .baseN)) { // NUM_FIVE = 5: 经验值，此时LoadToB1是主要矛盾。该经验值来自于实测，精确值需要后续做理论建模
         return false;
     }
     return true;
@@ -218,9 +216,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
                            (runInfo_.kernel_d > 1 && runInfo_.dedx_d > 1);
     // 正常数据类型，baseM>=512时MMAD基本能掩盖MTE2
     bool isMmadCoverMte2 = l0Params.baseM >= BASIC_BLOCK_SIZE_512;
-    if (static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_BF16) && runInfo_.kernel_h <= 3 &&
-        runInfo_.kernel_w <= 3) { // 3: loadToB1的效率与kernel大小有关
-        // 16bit的loadToB1不需要transpose，MTE2带宽压力相对较小，实测baseM>=384时MMAD基本能掩盖MTE2。
+    if (static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_BF16) && runInfo_.kernel_h <= NUM_THREE &&
+        runInfo_.kernel_w <= NUM_THREE) { // NUM_THREE = 3: loadToB1的效率与kernel大小有关
+        // 16bit的loadToB1不需要transpose，MTE2带宽压力相对较小，实测baseM>=384时MMAD基本能掩盖MTE2
         isMmadCoverMte2 = l0Params.baseM >= (BASIC_BLOCK_SIZE_256 + BASIC_BLOCK_SIZE_128);
     }
     if (static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_FLOAT) && !runInfo_.hf32_flag) {
@@ -583,8 +581,8 @@ void Conv3DDXV2InnerProductTiling::AlignCout1(uint32_t& cout1A, uint32_t& cout1B
     }
 }
 
-void Conv3DDXV2InnerProductTiling::EqualL1MatchStepMNKCore(L1TilingParams& l1Params, const L0TilingParams &l0Params, uint64_t curHiWiSize,
-    bool isNeedShrinkStepKa)
+void Conv3DDXV2InnerProductTiling::EqualL1MatchStepMNKCore(
+    L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize, bool isNeedShrinkStepKa)
 {
     uint64_t baseNHkWkC0Size = tilingRunInfo_.lenHkWkC0 * l0Params.baseN * dtypeByte_;
     uint64_t l1BSize = L1_SIZE / TWO / l1Params.bl1Pbuffer;
@@ -663,13 +661,15 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     }
 }
 
-void Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams &l0Params)
+void Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(
+    L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     uint32_t stepKb = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(l0Params.baseK));
     uint32_t stepKa = stepKb;
     while (stepKa > ONE_U32) {
-        L1TilingParams params = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer,
-            l1Params.stepM, l1Params.stepN, stepKa, stepKb, l1Params.iterateOrder};
+        L1TilingParams params = {
+            l1Params.al1Pbuffer,  l1Params.bl1Pbuffer, l1Params.stepM, l1Params.stepN, stepKa, stepKb,
+            l1Params.iterateOrder};
         if (IsL1ParamsValid(params, l0Params) && stepKb % stepKa == 0U) {
             break;
         }

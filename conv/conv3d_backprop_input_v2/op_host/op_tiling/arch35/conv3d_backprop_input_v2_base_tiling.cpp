@@ -9,11 +9,9 @@
  */
 
 /*!
- * \file conv3d_backprop_input_v2_tiling.cc
+ * \file conv3d_backprop_input_v2_base_tiling.cpp
  * \brief
  */
-
-#include "conv3d_backprop_input_v2_tiling_arch35.h"
 
 #include <map>
 #include <numeric>
@@ -27,6 +25,7 @@
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
+#include "conv3d_backprop_input_v2_base_tiling.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -142,9 +141,7 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetShapeAttrsInfo()
 bool Conv3DBackpropInputV2TilingArch35::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_95 &&
-        context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-            platform_ascendc::SocVersion::ASCEND910_55) {
+        platform_ascendc::SocVersion::ASCEND910_95) {
         return false;
     }
     return true;
@@ -152,7 +149,7 @@ bool Conv3DBackpropInputV2TilingArch35::IsCapable()
 
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
 {
-    auto compileInfoPtr = reinterpret_cast<const Conv3DBackpropV2CompileInfo*>(context_->GetCompileInfo());
+    auto compileInfoPtr = static_cast<const Conv3DBackpropV2CompileInfo*>(context_->GetCompileInfo());
     OP_TILING_CHECK(
         compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compile_info is null"),
         return false);
@@ -523,12 +520,10 @@ void Conv3DBackpropInputV2TilingArch35::UpdateBaseStep(
         L1_SIZE,
         static_cast<uint64_t>(dtypeByte_ * tilingParams.baseN * runInfo_.kernel_h * runInfo_.kernel_w * blockSize_) *
             BUFFER_NUM_DB);
-
     if (cout1A1 >= tilingParams.singleCoreCout1) {
         cout1A1 = tilingParams.singleCoreCout1;
         tilingParams.al1Pbuffer = 1;
     }
-
     if (cout1B1 >= tilingParams.singleCoreCout1) {
         if (runInfo_.kernel_d == 1 || (runInfo_.kernel_d > 1 && cout1B1 >= tilingParams.singleCoreCout1 * DB_ON)) {
             tilingParams.bl1Pbuffer = 1;
@@ -551,7 +546,6 @@ void Conv3DBackpropInputV2TilingArch35::UpdateBaseStep(
             cout1A1--;
         }
     }
-
     stepKa = std::max(
         static_cast<uint64_t>(1),
         Ops::Base::CeilDiv(
@@ -575,14 +569,12 @@ bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& t
         OP_LOGD(opName_, "Check L0 size fail.");
         return false;
     }
-
     uint32_t stepParaCheck = (tilingParams.stepKa > tilingParams.stepKb) ? (tilingParams.stepKa % tilingParams.stepKb) :
                                                                            (tilingParams.stepKb % tilingParams.stepKa);
     if (stepParaCheck != 0U) {
         OP_LOGD(opName_, "Check stepK fail.");
         return false;
     }
-
     uint64_t biasNonFullLoadSize = tilingParams.baseN * dtypeByteL0c_;
     uint64_t biasFullLoadSize = tilingParams.singleCoreCin * dtypeByteL0c_;
     while (tilingParams.stepKa > 0 && tilingParams.stepKb > 0) {
@@ -601,7 +593,6 @@ bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& t
         if (l1UsedSize <= L1_SIZE) {
             break;
         }
-
         if (tilingParams.stepKa > tilingParams.stepKb) {
             tilingParams.stepKa -= tilingParams.stepKb;
         } else if (tilingParams.stepKb > tilingParams.stepKa) {
@@ -627,12 +618,10 @@ bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& t
             }
         }
     }
-
     if (tilingParams.stepKa * tilingParams.stepKb == 0) {
         OP_LOGD(opName_, "stepK is 0.");
         return false;
     }
-
     OP_LOGD(opName_, "Use basic-block tiling.");
     return true;
 }
@@ -684,7 +673,6 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
     uint32_t baseN = tbeTiling_.n_l0 * BLOCK_CUBE;
     uint32_t tmpBaseKMax = std::max(runInfo_.kernel_h * blockSize_, runInfo_.kernel_w * blockSize_);
     uint32_t tmpBaseKMin = std::min(runInfo_.kernel_h * blockSize_, runInfo_.kernel_w * blockSize_);
-
     if (CheckL0Size(baseM, baseN, runInfo_.kernel_h * runInfo_.kernel_w * blockSize_, dtypeByte_)) {
         baseK = runInfo_.kernel_h * runInfo_.kernel_w * blockSize_;
     } else if (dtypeByte_ == FP32_DATA_SIZE) {
@@ -696,13 +684,12 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
     } else {
         baseK = blockSize_;
     }
-
     tilingParams.baseM = baseM;
     tilingParams.baseK = baseK;
     tilingParams.baseN = baseN;
     tilingParams.baseD = 1U;
-    tilingParams.baseBatch = 1;
-    tilingParams.baseGroup = 1;
+    tilingParams.baseBatch = 1U;
+    tilingParams.baseGroup = 1U;
     tilingParams.al1Pbuffer = static_cast<uint32_t>(tbeTiling_.db_al1);
     tilingParams.bl1Pbuffer = static_cast<uint32_t>(tbeTiling_.db_bl1);
     tbeTiling_.k_al1 = (tbeTiling_.k_al1 > static_cast<int32_t>(tilingParams.singleCoreCout1)) ?
@@ -717,7 +704,6 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
     tilingParams.stepKb = Ops::Base::CeilDiv(
         static_cast<uint64_t>(tbeTiling_.k_bl1) * runInfo_.kernel_h * runInfo_.kernel_w,
         static_cast<uint64_t>(baseK / blockSize_));
-
     tilingParams.stepM = 1;
     tilingParams.stepN = 1;
     tilingParams.stepBatch = 1;

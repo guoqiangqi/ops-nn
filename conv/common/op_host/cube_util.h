@@ -144,20 +144,6 @@ constexpr size_t kHDimNCHWStridesIdx = 0;
 constexpr size_t kWDimNCHWStridesIdx = 1;
 
 /*
- * @brief: check whether the output shape is unknown rank shape
- * @param [out] output_shape: the output shape ptr
- * @return bool
- */
-inline bool IsUnknownShape(const gert::Shape* check_shape) {
-  for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
-    if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/*
  * @brief: check whether the output shape is unknown rank
  * @param [out] output_shape: the output shape ptr
  * @return ge::graphStatus

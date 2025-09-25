@@ -15,13 +15,12 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_FULLLOAD_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_FULLLOAD_TILING_H
 
-#include "conv3d_backprop_input_v2_tiling_arch35.h"
-#include "conv3d_backprop_input_v2_inner_product_tiling.h"
-#include "conv3d_backprop_input_v2_common.h"
-
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "tiling_base/tiling_base.h"
+#include "conv3d_backprop_input_v2_base_tiling.h"
+#include "conv3d_backprop_input_v2_inner_product_tiling.h"
+#include "conv3d_backprop_input_v2_common.h"
 
 namespace Ops {
 namespace NN {
@@ -40,7 +39,7 @@ protected:
     // 4、计算高阶API的TilingData
     ge::graphStatus DoLibApiTiling() override;
 
-    void InitBaseMNK(L0TilingParams& tilingParams) override;
+    void InitBaseMNK(L0TilingParams& l0Params) override;
     void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
     void SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params) override;
 };
