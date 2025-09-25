@@ -49,5 +49,5 @@ REG_OP(Assert)
       DT_UINT64, DT_BOOL, DT_DOUBLE, DT_STRING}))
   .ATTR(summarize, Int, 3)
   .OP_END_FACTORY_REG(Assert)
-
+}
 #endif
