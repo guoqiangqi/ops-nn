@@ -21,7 +21,7 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
-#include "../../../op_kernel/conv3d_transpose_v2_tiling_key.h"
+#include "conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_tiling_key.h"
 
 namespace Ops {
 namespace NN {

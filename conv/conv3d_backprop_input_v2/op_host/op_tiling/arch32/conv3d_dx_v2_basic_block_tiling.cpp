@@ -29,7 +29,7 @@
 #include "conv/common/op_host/op_tiling/tbe_tiling_api.h"
 #include "error_util.h"
 #include "tiling_base/tiling_key.h"
-#include "../../../op_kernel/conv3d_backprop_input_v2_tiling_key.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_tiling_key.h"
 
 namespace {
 constexpr int32_t BYTE_BLOCK = 32;

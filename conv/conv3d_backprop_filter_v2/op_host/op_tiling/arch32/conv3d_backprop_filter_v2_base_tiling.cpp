@@ -27,7 +27,7 @@
 #include "conv/common/op_host/op_tiling/math_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "error_util.h"
-#include "../../../op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
+#include "conv/conv3d_backprop_filter_v2/op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
 
 namespace {
 const size_t X_INDEX = 0;

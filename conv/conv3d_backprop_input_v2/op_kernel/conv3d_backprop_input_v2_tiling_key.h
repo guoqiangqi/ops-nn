@@ -17,8 +17,8 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define TPL_BASEK_LT_HKWK 0 // Hk*Wk > kRepeat;
-#define TPL_BASEK_GE_HKWK 1 // Hk*Wk <= kRepeat;
+#define TPL_BASEK_LT_HKWK 0 // BaseK / blockSize < Hk*Wk;
+#define TPL_BASEK_GE_HKWK 1 // BaseK / blockSize >= Hk*Wk;
 #define TPL_HKWK_EQ_ONE 2 // Hk*Wk = 1;
 
 // 模板参数
