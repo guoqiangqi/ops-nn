@@ -306,7 +306,7 @@ bool ConvolutionBackwardChecker::InterceptConvFor8bit()
       IsConv8bit(outputTensor_.gradWeight->GetDataType())) {
     OP_LOGE(
         ACLNN_ERR_PARAM_INVALID,
-        "The dtype of DT_HIFLOAT8 is not supported now, "
+        "The dtype of DT_HIFLOAT8 or DT_FLOAT8_E4M3FN is not supported now, "
         "currently gradOutput is %s, input is %s, weight is %s, gradInput is %s, "
         "gradWeight is %s. ",
         op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
