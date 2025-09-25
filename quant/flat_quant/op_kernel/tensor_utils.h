@@ -77,53 +77,20 @@ public:
     aifunc void wait()
     {
         if (wait_cnt % NUM_TWO == 0) {
-            wait_flag(p1, p2, id1);
+            sync.WaitFlag(id1);
         } else {
-            wait_flag(p1, p2, id2);
+            sync.WaitFlag(id2);
         }
         wait_cnt++;
     }
     aifunc void set()
     {
         if (set_cnt % NUM_TWO == 0) {
-            set_flag(p1, p2, id1);
+            sync.SetFlag(id1);
         } else {
-            set_flag(p1, p2, id2);
+            sync.SetFlag(id2);
         }
         set_cnt++;
-    }
-
-    aifunc void wait(int &idx)
-    {
-        if (idx % NUM_TWO == 0) {
-            wait_flag(p1, p2, id1);
-        } else {
-            wait_flag(p1, p2, id2);
-        }
-    }
-    aifunc void set(int &idx)
-    {
-        if (idx % NUM_TWO == 0) {
-            set_flag(p1, p2, id1);
-        } else {
-            set_flag(p1, p2, id2);
-        }
-    }
-    aifunc void wait(int &&idx)
-    {
-        if (idx % NUM_TWO == 0) {
-            wait_flag(p1, p2, id1);
-        } else {
-            wait_flag(p1, p2, id2);
-        }
-    }
-    aifunc void set(int &&idx)
-    {
-        if (idx % NUM_TWO == 0) {
-            set_flag(p1, p2, id1);
-        } else {
-            set_flag(p1, p2, id2);
-        }
     }
 
     aifunc void setall()
@@ -131,24 +98,15 @@ public:
         set();
         set();
     }
-    aifunc void setall_force()
-    {
-        set(0);
-        set(1);
-    }
     aifunc void release()
     {
         for (int i = wait_cnt; i < set_cnt; ++i) {
             wait();
         }
     }
-    aifunc void release_force()
-    {
-        wait(0);
-        wait(1);
-    }
 
 private:
+    TQueSync<p1, p2> sync;
     event_t id1 = (event_t)0;
     event_t id2 = (event_t)1;
     int wait_cnt = 0;

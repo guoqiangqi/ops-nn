@@ -448,22 +448,10 @@ private:
         dstTensor为待累加当前reduce结果的tensor: col
         */
         LocalTensor<float> TempReduceResult = tmpBuf0.Get<float>();
-        AscendCUtils::SetMaskCount<float>();
-        SetVectorMask<float, MaskMode::COUNTER>(0, colLineElements);
         for (int64_t i = 0; i < col; i++) {
-            vcadd(
-                nullptr, (__ubuf__ float*)srcTensor[i * colLineElements].GetPhyAddr(), 1, 1, 1, BLOCK_NUM_PER_REP,
-                true);
-            PipeBarrier<PIPE_V>();
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
-            (*(__ubuf__ int32_t*)((__ubuf__ float*)TempReduceResult[i].GetPhyAddr())) = get_acc_val();
+            ReduceSum(TempReduceResult[i], srcTensor[i * colLineElements], srcTensor[i * colLineElements], colLineElements);
         }
-        AscendCUtils::SetMaskNorm<float>();
-        event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventSV);
-        WaitFlag<HardEvent::S_V>(eventSV);
+        PipeBarrier<PIPE_V>();
         Add(dstTensor, dstTensor, TempReduceResult, col);
         PipeBarrier<PIPE_V>();
     }

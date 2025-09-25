@@ -545,20 +545,10 @@ private:
         const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
         const LayerNormGradV3TilingDataSingleRead* tilingData)
     {
-        AscendCUtils::SetMaskCount<float>();
-        SetVectorMask<float, MaskMode::COUNTER>(0, tilingData->colAlignV);
         for (int64_t i = 0; i < curRowsNum; i++) {
-            vcadd(nullptr, (__ubuf__ float*)src[i * tilingData->colAlignV].GetPhyAddr(), 1, 1, 1, CONSTANT_EIGHT, true);
-            PipeBarrier<PIPE_V>();
-            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventVS);
-            WaitFlag<HardEvent::V_S>(eventVS);
-            (*(__ubuf__ int32_t*)((__ubuf__ float*)dst[i].GetPhyAddr())) = get_acc_val();
+            ReduceSum(dst[i], src[i * tilingData->colAlignV], src[i * tilingData->colAlignV], tilingData->colAlignV);
         }
-        AscendCUtils::SetMaskNorm<float>();
-        event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventSV);
-        WaitFlag<HardEvent::S_V>(eventSV);
+        PipeBarrier<PIPE_V>();
         Muls(dst, dst, coff, curRowsNum);
         PipeBarrier<PIPE_V>();
     }

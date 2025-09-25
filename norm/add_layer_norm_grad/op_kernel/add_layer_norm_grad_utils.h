@@ -149,42 +149,6 @@ __aicore__ inline void SafeDataCopy(
     }
 }
 
-/*
- * only support count <= 255 * 64 = 16320
- */
-__aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32_t count)
-{
-    int32_t elementNumPerRep = ONE_REPEAT_BYTE_SIZE / sizeof(float);
-    int32_t repeatTimes = count / elementNumPerRep;
-    int32_t tailCount = count % elementNumPerRep;
-    int32_t bodyCount = repeatTimes * elementNumPerRep;
-#ifdef __CCE_KT_TEST__
-    assert(count <= MAX_REPEAT_TIMES * elementNumPerRep);
-#endif
-    float value = 0.0;
-    if (g_coreType == AIV) {
-        if (likely(repeatTimes > 0)) {
-            AscendCUtils::SetMask<float>(elementNumPerRep);
-            vcadd(nullptr, (__ubuf__ float*)src_local.GetPhyAddr(), repeatTimes, 1, 1, 8, true);
-            event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(event_v_s);
-            WaitFlag<HardEvent::V_S>(event_v_s);
-            uint64_t acc_val = GetAccVal();
-            value = *reinterpret_cast<float*>(&acc_val);
-        }
-        if (unlikely(tailCount != 0)) {
-            AscendCUtils::SetMask<float>(tailCount);
-            vcadd(nullptr, (__ubuf__ float*)src_local[bodyCount].GetPhyAddr(), 1, 1, 1, 8, true);
-            event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(event_v_s);
-            WaitFlag<HardEvent::V_S>(event_v_s);
-            uint64_t acc_val = GetAccVal();
-            value += *reinterpret_cast<float*>(&acc_val);
-        }
-    }
-    return value;
-}
-
 template <typename T>
 __aicore__ inline uint64_t* DuplicateWithMask(uint32_t maskCount, uint32_t maskCalcCount, uint64_t* mask)
 {
@@ -218,16 +182,12 @@ __aicore__ inline uint64_t* DuplicateWithMask(uint32_t maskCount, uint32_t maskC
 
 __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int32_t count)
 {
-#if __CCE_AICORE__ == 220
-    return ReduceSumFP32(src_local, count);
-#else
     ReduceSum(src_local, src_local, src_local, count);
     event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(event_v_s);
     WaitFlag<HardEvent::V_S>(event_v_s);
     float rstd_value = src_local.GetValue(0);
     return rstd_value;
-#endif
 }
 
 template <typename T>

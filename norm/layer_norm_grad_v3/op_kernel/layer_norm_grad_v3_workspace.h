@@ -247,16 +247,11 @@ public:
 
     __aicore__ inline float ReducePhase0(const LocalTensor<float>& src, int64_t reduceNum)
     {
-        AscendCUtils::SetMaskCount<float>();
-        SetVectorMask<float, MaskMode::COUNTER>(0, reduceNum);
-        vcadd(nullptr, (__ubuf__ float*)src.GetPhyAddr(), 1, 1, 1, 8, true);
+        ReduceSum(buffer3, src, buffer3, reduceNum);
         event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventVS);
         WaitFlag<HardEvent::V_S>(eventVS);
-        uint64_t acc_val = GetAccVal();
-        AscendCUtils::SetMaskNorm<float>();
-
-        float value = *reinterpret_cast<float*>(&acc_val);
+        float value = buffer3.GetValue(0);
         return value;
     }
 
