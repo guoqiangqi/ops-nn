@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -15,7 +15,7 @@ OPP_COMMON="${curpath}""/opp_common.sh"
 common_func_path="${curpath}/common_func.inc"
 . "${OPP_COMMON}"
 . "${common_func_path}"
-# init arch 
+# init arch
 architecture=$(uname -m)
 architectureDir="${architecture}-linux"
 
@@ -56,7 +56,7 @@ create_ops_nn_opp_link() {
     fi
     if [ -f ${ops_path}/${link_from_file} ] || [ -d ${ops_path}/${link_from_file} ]; then
         createrelativelysoftlink "${ops_path}""/""${link_from_file}" "${opp_path}""/""${link_to_file}"
-        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for "${opp_path}""/""${link_to_file}"." 
+        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for "${opp_path}""/""${link_to_file}"."
     fi
 }
 
@@ -142,7 +142,7 @@ if [ -n "$ops_nn_version_dir" ]; then
     opp_host_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
     ops_host_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
     create_ops_nn_opp_link ${opp_host_path} "libophost_nn.so" ${ops_host_path} "libophost_nn.so"
-    
+
     opp_graph_inc_path=${opp_dst_dir}/built-in/op_graph/inc
     ops_graph_inc_path=${ops_nn_dst_dir}/built-in/op_graph/inc
     create_ops_nn_opp_link ${opp_graph_inc_path} "nn_ops.h" ${ops_graph_inc_path} "nn_ops.h"

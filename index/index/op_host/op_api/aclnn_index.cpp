@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -134,7 +134,7 @@ static bool CheckFormat(const aclTensor *self,
       return false;
     }
   }
-  
+
   return true;
 }
 
@@ -187,7 +187,7 @@ bool check_index_aicore(const aclTensor *self, const FVector<const aclTensor*, 8
       return false;
     }
   }
-  
+
   // indices must have same shape
   for (size_t idx = 1; idx < indices.size(); idx++) {
     if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
@@ -207,14 +207,14 @@ bool check_index_aicore(const aclTensor *self, const FVector<const aclTensor*, 8
   } else if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
     return false;
   }
-  
+
   // indices must be continuous
   for (size_t idx = 1; idx < masks.size(); idx++) {
     if (masks[idx] - masks[idx - 1] < 0) {
       return false;
     }
   }
-  
+
   // full_axis only supports data_size < 50W
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
   if ((socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
@@ -232,7 +232,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
                                        uint64_t *workspaceSize,
                                        aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
-  
+
   L2_DFX_PHASE_1(aclnnIndex, DFX_IN(self, indices), DFX_OUT(out));
   // 固定写法，创建OpExecutor，参数检查
   auto uniqueExecutor = CREATE_EXECUTOR();
@@ -282,7 +282,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
       masks.emplace_back(1);
     }
   }
-  
+
   // construct output shape after transpose
   op::ShapeVector transposedOutputShape;
   for (size_t i = 0; i < allDefinedIndices[0]->GetViewShape().GetDimNum(); i++) {
@@ -294,7 +294,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
   for (size_t i = masksNum; i < self->GetViewShape().GetDimNum(); i++) {
     transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
   }
-  
+
   if (needTranspose == 1) {
     ToShape(transposedOutputShape, outputShape);
     permMasksNum = indicesNum;

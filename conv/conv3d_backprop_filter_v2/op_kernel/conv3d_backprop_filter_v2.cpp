@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -28,7 +28,7 @@ using namespace AscendC;
 
 #if __CCE_AICORE__ == 310
 extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2(
-    GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) 
+    GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
 #if defined(__DAV_C310__)
     conv3d_backprop_filter_v2_310(x, filter_size, out_backprop, y, workSpace, tiling);
@@ -38,7 +38,7 @@ extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2(
 #else
 template <uint32_t conv3DDWTemplateId>
 __global__ __aicore__ void conv3d_backprop_filter_v2(
-    GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) 
+    GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
     if (workSpace == nullptr) {
         return;
@@ -81,17 +81,17 @@ __global__ __aicore__ void conv3d_backprop_filter_v2(
             // 基本块Tiling模板, M和K绑核
             Conv3dDwBasicBlockSplitMK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
             op.Init(x, out_backprop, y, user1, &tilingData);
-            op.Process(); 
+            op.Process();
         } else if (conv3DDWTemplateId == TPL_SPLIT_K_N) {
             // 基本块Tiling模板, N和K绑核
             Conv3dDwBasicBlockSplitKN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
             op.Init(x, out_backprop, y, user1, &tilingData);
-            op.Process(); 
+            op.Process();
         } else if (conv3DDWTemplateId == TPL_SPLIT_M_N) {
             // 基本块Tiling模板, M和N绑核
             Conv3dDwBasicBlockSplitMN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
             op.Init(x, out_backprop, y, user1, &tilingData);
-            op.Process(); 
+            op.Process();
         }
     }
 }

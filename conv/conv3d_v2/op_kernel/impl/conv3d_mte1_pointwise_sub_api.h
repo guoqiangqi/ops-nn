@@ -1,11 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -84,9 +84,9 @@ private:
     __aicore__ inline void LoadAL0ByLoad2d()
     {
         // currentKAL1需要对齐到k0_, kAL1Tail在InitKDirectionBaseValue中已经对齐过。
-        currentKAL1 = self_->ctx.kAL1Iter == self_->ctx.maxKAL1Iter ? 
+        currentKAL1 = self_->ctx.kAL1Iter == self_->ctx.maxKAL1Iter ?
                     alignKAL1Tail : self_->ctx.conv3dTiling->kAL1;
-        
+
         load2dSrcOffset = self_->ctx.mAL0Iter * self_->ctx.conv3dTiling->mL0 * currentKAL1 +
                             self_->ctx.kAL0Iter * self_->ctx.conv3dTiling->kL0 * BLOCK_L0_N;
 
@@ -98,7 +98,7 @@ private:
         loadData2dParams.dstGap = numML0Block_ - 1;
         ASC_OP_LOGD("[LoadAL0WithPointWise LoadAL0ByLoad2d] load2dSrcOffset: %u currentKAL1: %u currentKL0: %u\n",
                         load2dSrcOffset, currentKAL1, currentKL0);
-        
+
         uint64_t continueOffset = currentKAL1 * BLOCK_L0_N;
         for (uint32_t copy_part = 0; copy_part < numML0Block_; ++copy_part) {
             LoadData<typename Intf::FmapT>(self_->ctx.al0[copy_part * fractalElements],
@@ -106,13 +106,13 @@ private:
                     loadData2dParams);
         }
     }
-    
+
     __aicore__ inline bool IsMTail()
     {
         return self_->ctx.mAL1Iter == self_->ctx.maxMAL1Iter;
     }
 
-    __aicore__ inline void SetLoadData2dTransposeParams(LoadData2dTransposeParams &loadData2dTransposeParams, 
+    __aicore__ inline void SetLoadData2dTransposeParams(LoadData2dTransposeParams &loadData2dTransposeParams,
                                                         const uint64_t &repeatTimes)
     {
         // 从小z大N变成小n大Z
@@ -168,12 +168,12 @@ public:
 
     __aicore__ inline void LoadBL0()
     {
-        currentNBL1 = self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter ? 
+        currentNBL1 = self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter ?
                 alignNBL1Tail : self_->ctx.conv3dTiling->nBL1;
         currentKL0 = self_->ctx.kIter == self_->ctx.maxKL0Iter ? alignKL0Tail
                                                                 : self_->ctx.conv3dTiling->kL0;
 
-        uint64_t load2dSrcOffset = self_->ctx.kBL0Iter * self_->ctx.conv3dTiling->kL0 * currentNBL1 + 
+        uint64_t load2dSrcOffset = self_->ctx.kBL0Iter * self_->ctx.conv3dTiling->kL0 * currentNBL1 +
                           self_->ctx.nBL0Iter * self_->ctx.conv3dTiling->nL0 * k0_;
         ASC_OP_LOGD("[LoadBL0WithPointWise] load2dSrcOffset: %u currentNBL1: %u currentKL0: %u\n",
                         load2dSrcOffset, currentNBL1, currentKL0);

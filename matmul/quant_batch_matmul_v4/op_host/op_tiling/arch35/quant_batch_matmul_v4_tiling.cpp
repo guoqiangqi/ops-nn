@@ -1,14 +1,14 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- 
+
 /*!
  * \file quant_batch_matmul_v4_tiling.cpp
  * \brief
@@ -222,7 +222,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
         inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
         OP_LOGI(inputParams_.opName, "The conversion of x2 from fp32 to fp4 is completed.");
     }
-    
+
     auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
     auto x1ScaleDesc = context_->GetOptionalInputDesc(X1_SCALE_INDEX);
     auto x2ScaleDesc = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
@@ -481,7 +481,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
             n0 *= B4_IN_B32_NUMS;
         }
-        
+
         inputParams_.nSize = n1 * n0;
     }
     OP_TILING_CHECK(inputParams_.mSize < MIN_SHAPE_SIZE,

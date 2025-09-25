@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -35,7 +35,7 @@ namespace {
     constexpr size_t Y_INDEX = 2;
     constexpr size_t FILTER_INDEX = 0;
     constexpr size_t OUTPUT_BP_INDEX = 0;
-    constexpr int32_t SPLIT_WO_THRESHOLD = 512;  
+    constexpr int32_t SPLIT_WO_THRESHOLD = 512;
 }  // namespace
 
 namespace Ops {
@@ -410,7 +410,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::MultiCoreSplitMN()
     if (!checkLargeSpecs() && !trySplitWo()) {
         return true;
     }
-    
+
     //无法满足L1容量，尝试同时进行切kernel和切W
     return !trySplitKernelAndWo();
 }
@@ -666,7 +666,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1Bound(const BasicBlockTilingPar
     return (bL1SizeSplitWo > bL1TailWo) ? (bL1SizeSplitWo) : (bL1TailWo);
 }
 
-int32_t Conv3DDWV2BasicBlockTilingArch35::GetHiCal(const BasicBlockTilingParamsArch35 &blockTiling, int32_t currentSplitWo, 
+int32_t Conv3DDWV2BasicBlockTilingArch35::GetHiCal(const BasicBlockTilingParamsArch35 &blockTiling, int32_t currentSplitWo,
                     bool isSplitKernelHW) {
     if (currentSplitWo == 0) {
         return -1;

@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef OP_API_INC_CONVOLUTION_BACKWARD_CHECKER_H_
 #define OP_API_INC_CONVOLUTION_BACKWARD_CHECKER_H_
@@ -147,19 +141,19 @@ int64_t GetExpectNum_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, c
 int64_t GetExpectNum(const op::Shape &inputShape, const op::Shape &weightShape, const l0op::ConvolutionBackwardParams &params, int64_t dimIdx);
 bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName);
 void GetWeightShapeSize(const op::Format &weightFormat, const op::Shape &weightShape, int64_t &weightDVal, int64_t &weightHVal, int64_t &weightWVal);
-string AclarrayToString(const aclIntArray *array);  
+string AclarrayToString(const aclIntArray *array);
 aclnnStatus CalculateConvolutionBackwardWithEmpty(l0op::ConvolutionBackwardInputTensor &inputTensor,
                                                   ConvolutionBackwardOutput &outputTensor,
                                                   l0op::ConvolutionBackwardParams &params, aclOpExecutor *executor);
 
 namespace Ops {
 namespace NN {
-namespace Conv {                       
+namespace Conv {
 
 class ConvolutionBackwardChecker {
 public:
 ConvolutionBackwardChecker(const l0op::ConvolutionBackwardInputTensor &inputTensor, const ConvolutionBackwardOutput &outputTensor,
-                           const l0op::ConvolutionBackwardParams &params, const op::SocVersion socVersion): 
+                           const l0op::ConvolutionBackwardParams &params, const op::SocVersion socVersion):
                            inputTensor_(inputTensor),
                            outputTensor_(outputTensor),
                            params_(params),

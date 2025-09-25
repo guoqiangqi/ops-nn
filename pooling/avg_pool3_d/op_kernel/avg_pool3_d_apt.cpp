@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -45,7 +45,7 @@ using namespace AvgPool3DSimt;
 #define POOL_3D_TILING_KEY_BIG_CHANNELS_NDHWC_PAD  222221
 #define POOL_3D_TILING_KEY_SMALL_KERNEL_NDHWC_PAD_DIV 211111
 #define POOL_3D_TILING_KEY_BIG_CHANNELS_NDHWC_PAD_DIV 222222
-#define BIG_KERNEL_FORMAT_NCDHW 511110 
+#define BIG_KERNEL_FORMAT_NCDHW 511110
 
 constexpr int32_t NCDHW = 0;
 constexpr int32_t NDHWC = 1;

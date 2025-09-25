@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -29,7 +29,7 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void quant_matmul_reduce_sum(GM_ADDR x, GM_ADDR w, GM_ADDR dims, GM_ADDR bias, 
+extern "C" __global__ __aicore__ void quant_matmul_reduce_sum(GM_ADDR x, GM_ADDR w, GM_ADDR dims, GM_ADDR bias,
                                         GM_ADDR pertokenScale, GM_ADDR scale, GM_ADDR yScale,
                                         GM_ADDR x1Offset, GM_ADDR x2Offset, GM_ADDR yOffset, GM_ADDR x2Table,
                                         GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
@@ -45,7 +45,7 @@ class quant_matmul_reduce_sum_test : public testing::Test {
     }
 };
 
-TEST_F(quant_matmul_reduce_sum_test, general_test_01) 
+TEST_F(quant_matmul_reduce_sum_test, general_test_01)
 {
     size_t b = 8;
     size_t m = 32;

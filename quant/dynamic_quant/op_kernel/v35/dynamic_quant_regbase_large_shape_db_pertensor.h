@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
 */
 /*!
@@ -62,7 +62,7 @@ private:
     __aicore__ inline void CopyInByEle(int64_t offset, uint32_t loopIndex, uint32_t elementNum, uint8_t rightPadding);
     __aicore__ inline void CopyInScaleByEle(int64_t offset, uint32_t elementNum);
     __aicore__ inline void ComputeMaxRowScale(uint32_t elementNum);
-    __aicore__ inline void ComputeMaxColScale(uint32_t elementNum,__local_mem__ float* maxAddr,__local_mem__ float* minAddr,__local_mem__ float* scaleAddr,__local_mem__ float* offsetAddr);                                                                        
+    __aicore__ inline void ComputeMaxColScale(uint32_t elementNum,__local_mem__ float* maxAddr,__local_mem__ float* minAddr,__local_mem__ float* scaleAddr,__local_mem__ float* offsetAddr);
     __aicore__ inline void ComputeMaxRowScaleVF(__local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ float* scaleLocalAddr, __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr, uint32_t elementNum);
     __aicore__ inline void ComputeMaxColScaleVF(__local_mem__ float* scaleLocalAddr,__local_mem__ float* scaleOutLocalAddr,__local_mem__ float* maxLocalAddr,__local_mem__ float* maxOutLocalAddr,__local_mem__ float* minLocalAddr,__local_mem__ float* minOutLocalAddr,uint32_t elementNum);
     __aicore__ inline void ComputeY(uint32_t elementNum,__local_mem__ float* scaleAddr,__local_mem__ float* offsetAddr);
@@ -167,10 +167,10 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     // 如果是大shape，一次只算一行，所以不存在尾行
     if (blockIdx < tilingData_.headCoreNum) {
         loopCnt = rowPerHeadCore;
-    } 
+    }
     if (blockIdx >= tilingData_.headCoreNum && blockIdx < tilingData_.coreNum) {
         loopCnt = rowPerTailCore;
-    } 
+    }
 
     // 尾轴切分，最后剩余的部分
     uint32_t sizeTailLen = (tilingData_.innerLoopTail + FIFTEEN) / SIXTEEN * SIXTEEN;
@@ -204,7 +204,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     {
         scaleGm.SetGlobalBuffer((__gm__ float*)scale,1);
     }
-    
+
     if constexpr (isSymmertrical == false)
     {
         workspaceTmp1.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workSpace),tilingData_.coreNum);
@@ -230,7 +230,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
         pPipe->InitBuffer(MinFromWorkSpaceQueue, DOUBLE_BUFFER_NUM, TWO_FIVE_SIX);
     } else {
         pPipe->InitBuffer(scaleToWorkSpaceQueue, DOUBLE_BUFFER_NUM, TWO_FIVE_SIX);
-        pPipe->InitBuffer(scaleFromWorkSpaceQueue, DOUBLE_BUFFER_NUM, TWO_FIVE_SIX);    
+        pPipe->InitBuffer(scaleFromWorkSpaceQueue, DOUBLE_BUFFER_NUM, TWO_FIVE_SIX);
     }
     pPipe->InitBuffer(inQueue, DOUBLE_BUFFER_NUM, tilingData_.innerLoopEle * sizeof(T));
     pPipe->InitBuffer(outQueue, DOUBLE_BUFFER_NUM, tilingData_.innerLoopEle * sizeof(yCopyDtype));
@@ -278,7 +278,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmertrical>
 __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, isSymmertrical>::ProcessScale()
-{ 
+{
     ProcessScaleRow();
     SyncAll();
     ProcessScaleCol();
@@ -292,7 +292,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
 
     LocalTensor<float> offsetLocal;
     __local_mem__ float* offsetLocalAddr;
-    
+
     if constexpr (isSymmertrical == false)
     {
         offsetLocal = offsetQueue.DeQue<float>();
@@ -302,7 +302,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     for (uint32_t i = 0; i < loopCntHead; i++) {
         for (uint32_t j = 0; j < THIRTY_TWO; j++) {
             ProcessYRow(i, j,scaleOutLocalAddr,offsetLocalAddr);
-        } 
+        }
     }
 
     for (uint32_t i = 0; i < loopCntTail; i++) {
@@ -357,12 +357,12 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     LocalTensor<float> MinToWorkSpaceLocal;
     LocalTensor<float> scaleToWorkSpaceLocal;
 
-    if constexpr (isSymmertrical == false) 
+    if constexpr (isSymmertrical == false)
     {
         MaxToWorkSpaceLocal = MaxToWorkSpaceQueue.AllocTensor<float>();
         AscendC::Duplicate(MaxToWorkSpaceLocal, MIN_FLOAT_VALUE, 64, 1, 1, 8);
         MaxToWorkSpaceQueue.EnQue(MaxToWorkSpaceLocal);
-    
+
         MinToWorkSpaceLocal = MinToWorkSpaceQueue.AllocTensor<float>();
         AscendC::Duplicate(MinToWorkSpaceLocal, MAX_FLOAT_VALUE, 64, 1, 1, 8);
         MinToWorkSpaceQueue.EnQue(MinToWorkSpaceLocal);
@@ -377,7 +377,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     for (uint32_t i = 0; i < loopCntHead; i++) {
         for (uint32_t j = 0; j < THIRTY_TWO; j++) {
             ProcessScaleRowLoop(i, j);
-        } 
+        }
     }
 
     for (uint32_t i = 0; i < loopCntTail; i++) {
@@ -398,20 +398,20 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     __local_mem__ float* scaleOutLocalAddr;
     __local_mem__ float* offsetLocalAddr;
 
-    if constexpr (isSymmertrical == false) 
+    if constexpr (isSymmertrical == false)
     {
         MaxOutLocal = MaxOutQueue.AllocTensor<float>();
         AscendC::Duplicate(MaxOutLocal, MIN_FLOAT_VALUE, 64, 1, 1, 8);
         MaxOutLocalAddr = (__local_mem__ float*)MaxOutLocal.GetPhyAddr();
-      
+
         MinOutLocal = MinOutQueue.AllocTensor<float>();
         AscendC::Duplicate(MinOutLocal, MAX_FLOAT_VALUE, 64, 1, 1, 8);
         MinOutLocalAddr = (__local_mem__ float*)MinOutLocal.GetPhyAddr();
-        
+
         scaleOutLocal = scaleOutQueue.AllocTensor<float>();
         AscendC::Duplicate(scaleOutLocal, (float)0.0, 64, 1, 1, 8);
         scaleOutLocalAddr = (__local_mem__ float*)scaleOutLocal.GetPhyAddr();
-       
+
         offsetLocal = offsetQueue.AllocTensor<float>();
         AscendC::Duplicate(offsetLocal, (float)0.0, 64, 1, 1, 8);
         offsetLocalAddr = (__local_mem__ float*)offsetLocal.GetPhyAddr();
@@ -443,7 +443,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
 {
     offsetBase = i * THIRTY_TWO + j;
     srcOffset = offsetBase * tilingData_.rowLen;
-    
+
     for (uint32_t innerLoopIndex = 0; innerLoopIndex < tilingData_.innerLoopTimes; innerLoopIndex++) {
         CopyInByEle(srcOffset, innerLoopIndex, tilingData_.innerLoopEle, 0);
         ComputeY(tilingData_.innerLoopEle,scaleAddr,offsetAddr);
@@ -481,17 +481,17 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     {
         LocalTensor<float> MaxFromWorkSpaceLocal = MaxFromWorkSpaceQueue.AllocTensor<float>();
         DataCopyPad(MaxFromWorkSpaceLocal, workspaceTmp1[offset], {1, (uint16_t)(elementNum * sizeof(float)), 0, 0}, {false, 0, 0, 0});
-        MaxFromWorkSpaceQueue.EnQue(MaxFromWorkSpaceLocal); 
+        MaxFromWorkSpaceQueue.EnQue(MaxFromWorkSpaceLocal);
 
         LocalTensor<float> MinFromWorkSpaceLocal = MinFromWorkSpaceQueue.AllocTensor<float>();
         DataCopyPad(MinFromWorkSpaceLocal, workspaceTmp2[offset], {1, (uint16_t)(elementNum * sizeof(float)), 0, 0}, {false, 0, 0, 0});
-        MinFromWorkSpaceQueue.EnQue(MinFromWorkSpaceLocal); 
+        MinFromWorkSpaceQueue.EnQue(MinFromWorkSpaceLocal);
     }
     else
     {
         LocalTensor<float> scaleFromWorkSpaceLocal = scaleFromWorkSpaceQueue.AllocTensor<float>();
         DataCopyPad(scaleFromWorkSpaceLocal, workspaceTmp1[offset], {1, (uint16_t)(elementNum * sizeof(float)), 0, 0}, {false, 0, 0, 0});
-        scaleFromWorkSpaceQueue.EnQue(scaleFromWorkSpaceLocal); 
+        scaleFromWorkSpaceQueue.EnQue(scaleFromWorkSpaceLocal);
     }
 }
 
@@ -501,14 +501,14 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     LocalTensor<T> inLocal = inQueue.DeQue<T>();
     __local_mem__ T* inLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
     LocalTensor<T> smoothLocal;
-    __local_mem__ T* smoothLocalAddr;  
+    __local_mem__ T* smoothLocalAddr;
     LocalTensor<float> maxToWorkSpaceLocal;
     __local_mem__ float* maxToWorkSpaceLocalAddr;
     LocalTensor<float> minToWorkSpaceLocal;
     __local_mem__ float* minToWorkSpaceLocalAddr;
     LocalTensor<float> scaleToWorkSpaceLocal;
     __local_mem__ float* scaleToWorkSpaceLocalAddr;
-    
+
     if constexpr (hasSmooth == 1) {
         smoothLocal = smoothQueue.DeQue<T>();
         smoothLocalAddr = (__local_mem__ T*)smoothLocal.GetPhyAddr();
@@ -517,7 +517,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     {
         maxToWorkSpaceLocal = MaxToWorkSpaceQueue.DeQue<float>();
         maxToWorkSpaceLocalAddr = (__local_mem__ float*)maxToWorkSpaceLocal.GetPhyAddr();
-    
+
         minToWorkSpaceLocal = MinToWorkSpaceQueue.DeQue<float>();
         minToWorkSpaceLocalAddr = (__local_mem__ float*)minToWorkSpaceLocal.GetPhyAddr();
     }
@@ -856,7 +856,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
             AscendC::MicroAPI::Div<float,&mode>(vreg1, vreg0, vreg1, mask);
             AscendC::MicroAPI::Muls(vreg1, vreg1, float(-1.0), mask);
             AscendC::MicroAPI::Adds(vreg1, vreg1, maxValue,  mask);
-            
+
             AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(offsetLocalAddr, vreg1, mask);
         }
     }
@@ -920,7 +920,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
                 AscendC::MicroAPI::Cast<half, int16_t, castTraitI16toF16>(vreg7, vreg6, mask);
                 AscendC::MicroAPI::Pack(vreg20, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg7);
                 AscendC::MicroAPI::Cast<int4x2_t, half, castTraitF16toI8>(
-                    (AscendC::MicroAPI::RegTensor<int4x2_t>&)vreg8, 
+                    (AscendC::MicroAPI::RegTensor<int4x2_t>&)vreg8,
                     (AscendC::MicroAPI::RegTensor<half>&)vreg20, mask);
                 addr = outAddr + (i * VL) / 2;
             } else if constexpr (IsSameType<yDtype, hifloat8_t>::value) {
@@ -960,7 +960,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
         DataCopyPad(workspaceTmp1[blockIdx],
                   maxToWorkSpaceLocal,
                   {1, (uint16_t)(size * sizeof(float)), 0, 0});
-        MaxToWorkSpaceQueue.FreeTensor(maxToWorkSpaceLocal); 
+        MaxToWorkSpaceQueue.FreeTensor(maxToWorkSpaceLocal);
         LocalTensor<float> minToWorkSpaceLocal = MinToWorkSpaceQueue.DeQue<float>();
         DataCopyPad(workspaceTmp2[blockIdx],
           minToWorkSpaceLocal,
@@ -969,11 +969,11 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
     }
     else
     {
-        LocalTensor<float> scaleToWorkSpaceLocal = scaleToWorkSpaceQueue.DeQue<float>();   
+        LocalTensor<float> scaleToWorkSpaceLocal = scaleToWorkSpaceQueue.DeQue<float>();
         DataCopyPad(workspaceTmp1[blockIdx],
                   scaleToWorkSpaceLocal,
-                  {1, (uint16_t)(size * sizeof(float)), 0, 0});  
-        scaleToWorkSpaceQueue.FreeTensor(scaleToWorkSpaceLocal); 
+                  {1, (uint16_t)(size * sizeof(float)), 0, 0});
+        scaleToWorkSpaceQueue.FreeTensor(scaleToWorkSpaceLocal);
     }
 }
 

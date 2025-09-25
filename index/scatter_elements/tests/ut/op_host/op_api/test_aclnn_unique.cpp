@@ -1,17 +1,11 @@
 /**
-* Copyright (c) Huawei Technologies Co., Ltd. 2023. All rights reserved.
-*
-* Licensed under the Apache License, Version 2.0 (the "License");
-* you may not use this file except in compliance with the License.
-* You may obtain a copy of the License at
-*
-* http://www.apache.org/licenses/LICENSE-2.0
-*
-* Unless required by applicable law or agreed to in writing, software
-* distributed under the License is distributed on an "AS IS" BASIS,
-* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-* See the License for the specific language governing permissions and
-* limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <vector>
 #include <array>
@@ -113,8 +107,8 @@ protected:
     // 测试数据shape是否一致
     void test_run_shape_not_consistent(vector<int64_t> self_shape, vector<int64_t> output_shape,
                                        vector<int64_t> indices_shape,
-                                       aclDataType test_dtype, bool sorted=false, 
-                                       bool return_inverse=true) 
+                                       aclDataType test_dtype, bool sorted=false,
+                                       bool return_inverse=true)
     {
         const vector<int64_t>& view_dims_self = const_cast <vector<int64_t>&>(self_shape);
         const vector<int64_t>& view_dims_output = const_cast <vector<int64_t>&>(output_shape);
@@ -123,7 +117,7 @@ protected:
         auto self = TensorDesc(view_dims_self, test_dtype, ACL_FORMAT_ND).ValueRange(-10, 10);
         auto output = TensorDesc(view_dims_output, test_dtype, ACL_FORMAT_ND);
         auto indices = TensorDesc(view_dims_indices, ACL_INT64, ACL_FORMAT_ND);
-        
+
         auto ut = OP_API_UT(aclnnUnique, INPUT(self, sorted, return_inverse), OUTPUT(output, indices));
 
         uint64_t workspace_size = 0;
@@ -235,8 +229,8 @@ TEST_F(l2_unique_test, case_016_UNDEFINED)
 
 // 测试self和output输出不一致情况
 TEST_F(l2_unique_test, case_017_DTYPE_UNCONSISTENT)
-{   
-    test_run_dtype_not_consistent(ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, true, 
+{
+    test_run_dtype_not_consistent(ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, true,
                                   ACL_FORMAT_ND, 6, false, true);  // indices 非INT64
 }
 

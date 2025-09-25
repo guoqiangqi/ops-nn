@@ -1,9 +1,9 @@
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
 #!/usr/bin/python3
@@ -14,7 +14,7 @@ import re
 import torch
 import tensorflow as tf
 
-def Advance_step(num_seqs, num_queries, block_size, input_tokens, sampled_token_ids, input_positions, 
+def Advance_step(num_seqs, num_queries, block_size, input_tokens, sampled_token_ids, input_positions,
                 seq_lens, slot_mapping, block_tables):
     for blockIdx in range(40):
         n_pad = num_seqs - num_queries
@@ -33,7 +33,7 @@ def Advance_step(num_seqs, num_queries, block_size, input_tokens, sampled_token_
         cur_query_id = blockIdx * 1 + 0
         if cur_query_id >= num_queries:
             break
-        
+
         input_tokens[cur_query_id] = sampled_token_ids[cur_query_id]
         seq_len = seq_lens[cur_query_id]
         next_seq_len = seq_len + 1;
@@ -88,7 +88,7 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
     seq_lens_out_tensor = torch.tensor(seq_lens_out.astype(np.int64), dtype=torch.int64)
     slot_mapping_out_tensor = torch.tensor(slot_mapping_out.astype(np.int64), dtype=torch.int64)
 
-    Advance_step(16, 8, 8, input_tokens_tensor, sampled_token_ids_tensor, input_positions_tensor, seq_lens_tensor, 
+    Advance_step(16, 8, 8, input_tokens_tensor, sampled_token_ids_tensor, input_positions_tensor, seq_lens_tensor,
                 slot_mapping_tensor, block_tables_tensor)
 
     input_tokens.astype(np_type).tofile(f"input_tokens_input_advance_step.bin")

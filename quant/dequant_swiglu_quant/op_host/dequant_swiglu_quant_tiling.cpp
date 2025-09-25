@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -161,12 +161,12 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckBias() {
       tilingData_.set_biasDtype(BIAS_DTYPE_FP32);
     } else if (biasDtype == ge::DT_INT32) {
       tilingData_.set_biasDtype(BIAS_DTYPE_INT32);
-    }   
+    }
   }
   else {
     tilingData_.set_biasDtype(0);
   }
-  
+
   return ge::GRAPH_SUCCESS;
 }
 
@@ -183,7 +183,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckWeightScale() {
                 OP_LOGE(context_->GetNodeName(), "weight scale shape check failed."),
                 return ge::GRAPH_FAILED);
 
-  return ge::GRAPH_SUCCESS;            
+  return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::CheckActivationScale() {
@@ -219,7 +219,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckActivationScale() {
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::CheckForDequant() {
-  // check weight scale, activation scale and bias 
+  // check weight scale, activation scale and bias
   auto xPtr = context_->GetInputDesc(X_INDEX);
   OP_CHECK_NULL_WITH_CONTEXT(context_, xPtr);
   auto xDtype = xPtr->GetDataType();
@@ -247,7 +247,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckForDequant() {
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::CheckForDynamicQuant() {
-  auto offsetPtr = context_->GetOptionalInputShape(QUANT_OFFSET_INDEX); 
+  auto offsetPtr = context_->GetOptionalInputShape(QUANT_OFFSET_INDEX);
   OP_CHECK_IF(offsetPtr != nullptr,
                 OP_LOGE(context_->GetNodeName(),
                                                 "quantOffSet only support None in dynamic quantization of group mode now, please check."),
@@ -260,11 +260,11 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckForDynamicQuant() {
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::CheckForStaticQuant() {
-  // check quantOffset dtype 
+  // check quantOffset dtype
   auto quantOffsetDescPtr = context_->GetOptionalInputDesc(QUANT_OFFSET_INDEX);
-  OP_CHECK_NULL_WITH_CONTEXT(context_, quantOffsetDescPtr); 
+  OP_CHECK_NULL_WITH_CONTEXT(context_, quantOffsetDescPtr);
   auto quantScaleDescPtr = context_->GetOptionalInputDesc(QUANT_SCALE_INDEX);
-  OP_CHECK_NULL_WITH_CONTEXT(context_, quantScaleDescPtr); 
+  OP_CHECK_NULL_WITH_CONTEXT(context_, quantScaleDescPtr);
   auto quantOffsetDtype = quantOffsetDescPtr->GetDataType();
   auto quantScaleDtype = quantScaleDescPtr->GetDataType();
   OP_CHECK_IF(quantOffsetDtype != quantScaleDtype,
@@ -295,7 +295,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckForStaticQuant() {
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::CheckForQuant() {
-  // check and set quant scale dtype 
+  // check and set quant scale dtype
   OP_CHECK_IF(CheckQuantScaleDtype() != ge::GRAPH_SUCCESS,
             OP_LOGE(context_->GetNodeName(), "Check QuantScale Dtype failed."),
             return ge::GRAPH_FAILED);
@@ -312,13 +312,13 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckForQuant() {
           OP_LOGE(context_->GetNodeName(), "Check For Static Quant failed."),
           return ge::GRAPH_FAILED);
   }
-  
+
   return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::CheckQuantScaleDtype() {
   bool dtypeInValid = false;
-  
+
   auto quantScaleShapePtr = context_->GetOptionalInputShape(QUANT_SCALE_INDEX);
   if (quantScaleShapePtr == nullptr) {
     tilingData_.set_quantScaleDtype(0);
@@ -508,7 +508,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::GetShapeAttrsInfoInner() {
   OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "get attr failed."),
                 return ge::GRAPH_FAILED);
-  
+
   OP_CHECK_IF(CheckForDequant() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "check for dequant failed."),
                 return ge::GRAPH_FAILED);
@@ -516,11 +516,11 @@ ge::graphStatus DequantSwigluQuantDskTiling::GetShapeAttrsInfoInner() {
   OP_CHECK_IF(CheckForQuant() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "check for quant failed."),
                 return ge::GRAPH_FAILED);
-  
+
   OP_CHECK_IF(CheckIllegalParam() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "check illegal param failed."),
                 return ge::GRAPH_FAILED);
-                
+
   return ge::GRAPH_SUCCESS;
 }
 
@@ -553,7 +553,7 @@ void DequantSwigluQuantDskTiling::CountTilingKey() {
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::CountMaxDim(int64_t& ubFactorDimx) {
-  /* 
+  /*
   x used mem: [UbFactorDimx, outDimy_ * 2] dtype: float
   activation_scale used mem: [UbFactorDimx, 8] dtype: float
   weight_scale used mem: [1, outDimy_ * 2] dtype: float
@@ -574,7 +574,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::CountMaxDim(int64_t& ubFactorDimx) 
   */
   int64_t db = 2;
   int64_t maxOutDimy = 0;
-  int64_t biasBufferY = hasBias_ == false ? 0 : static_cast<int64_t>(SWI_FACTOR * sizeof(float)); 
+  int64_t biasBufferY = hasBias_ == false ? 0 : static_cast<int64_t>(SWI_FACTOR * sizeof(float));
   int64_t biasBufferX = hasBias_ == false ? 0 : outDimy_ * SWI_FACTOR * static_cast<int64_t>(sizeof(float));
 
   int64_t SweiGLUBufferY = swigluMode_ == 0 ? 0 : static_cast<int64_t>(sizeof(int8_t) + sizeof(int32_t));
@@ -597,18 +597,18 @@ ge::graphStatus DequantSwigluQuantDskTiling::CountMaxDim(int64_t& ubFactorDimx) 
 
   // compute ubFactorDimx
   quantOffsetSpace = quantMode_ == QUANT_MODE_DYNAMIC ? 0 : outDimy_ * sizeof(float);
-  numerator = static_cast<int64_t>(ubSize_) - UB_RESERVE - outDimy_ * static_cast<int64_t>(sizeof(float)) - BLOCK_SIZE - SWI_FACTOR * outDimy_ * static_cast<int64_t>(sizeof(float)) - biasBufferX - quantOffsetSpace; 
+  numerator = static_cast<int64_t>(ubSize_) - UB_RESERVE - outDimy_ * static_cast<int64_t>(sizeof(float)) - BLOCK_SIZE - SWI_FACTOR * outDimy_ * static_cast<int64_t>(sizeof(float)) - biasBufferX - quantOffsetSpace;
 
   denominator = db * (outDimy_ * SWI_FACTOR + BLOCK_ELEM) * static_cast<int64_t>(sizeof(float)) + outDimy_ * static_cast<int64_t>(sizeof(int8_t)) + static_cast<int64_t>(sizeof(float)) +
                 outDimy_ * SWI_FACTOR * static_cast<int64_t>(sizeof(float)) + SweiGLUBufferX;
   ubFactorDimx  = static_cast<int64_t>(numerator / denominator);
-  ubFactorDimx = std::min(ubFactorDimx, inDimx_); 
+  ubFactorDimx = std::min(ubFactorDimx, inDimx_);
   OP_LOGI(context_->GetNodeName(), "Get ubFactorDimx[%ld]", ubFactorDimx);
 
   // special ub cut for 2048 4096
   if (swigluMode_ == 0 && hasBias_ == false) {
-      ubFactorDimx = 
-      (inDimy_ == PERFORMANCE_H_2048 || inDimy_ == PERFORMANCE_H_4096) ? PERFORMANCE_UB_FACTOR / inDimy_ : ubFactorDimx; 
+      ubFactorDimx =
+      (inDimy_ == PERFORMANCE_H_2048 || inDimy_ == PERFORMANCE_H_4096) ? PERFORMANCE_UB_FACTOR / inDimy_ : ubFactorDimx;
   }
 
   return ge::GRAPH_SUCCESS;

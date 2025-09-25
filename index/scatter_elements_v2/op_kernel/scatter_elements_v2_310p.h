@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -101,7 +101,7 @@ protected:
   LocalTensor<int8_t> updatesLocal;
 
   TPipe* pipe;
-  TBuf<TPosition::VECCALC> varBuf; 
+  TBuf<TPosition::VECCALC> varBuf;
   TBuf<TPosition::VECCALC> indicesBuf;
   TBuf<TPosition::VECCALC> updatesBuf;
 };
@@ -116,7 +116,7 @@ public:
       this->coreStartM = GetBlockIdx() * this->frontCoreData;
       this->coreEndM = this->coreStartM + this->frontCoreData;
     } else {
-      this->coreStartM = this->frontCoreNum * this->frontCoreData + 
+      this->coreStartM = this->frontCoreNum * this->frontCoreData +
                          (GetBlockIdx() - this->frontCoreNum) * this->tailCoreData;
       this->coreEndM = this->coreStartM + this->tailCoreData;
     }
@@ -325,7 +325,7 @@ public:
       this->coreStartM = GetBlockIdx() * this->frontCoreData * VAR_ROWS;
       this->coreMNums = this->frontCoreData * VAR_ROWS;
     } else {
-      this->coreStartM = (this->frontCoreNum * this->frontCoreData + 
+      this->coreStartM = (this->frontCoreNum * this->frontCoreData +
                          (GetBlockIdx() - this->frontCoreNum) * this->tailCoreData) * VAR_ROWS;
       this->coreMNums = this->tailCoreData * VAR_ROWS;
     }
@@ -333,7 +333,7 @@ public:
     this->varGm.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(var));
     this->indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(indices));
     this->updatesGm.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(updates));
-    
+
     this->pipe->InitBuffer(this->varBuf, TENSOR_UB_LENGTH * sizeof(MT));
     this->pipe->InitBuffer(this->indicesBuf, TENSOR_UB_LENGTH * sizeof(U));
     this->pipe->InitBuffer(this->updatesBuf, TENSOR_UB_LENGTH * sizeof(MT));
@@ -498,7 +498,7 @@ public:
 };
 
 template <typename T, typename U>
-__aicore__ void scatter_elements_v2_310p_split_m(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, 
+__aicore__ void scatter_elements_v2_310p_split_m(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                                                  const ScatterElementsV2TilingData* tilingData, TPipe* tPipe) {
     if constexpr (std::is_same<T, half>::value) {
         MultyCoreMOp<T, U, float> op;
@@ -512,7 +512,7 @@ __aicore__ void scatter_elements_v2_310p_split_m(GM_ADDR var, GM_ADDR indices, G
 }
 
 template <typename T, typename U>
-__aicore__ void scatter_elements_v2_310p_multy_m(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, 
+__aicore__ void scatter_elements_v2_310p_multy_m(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                                                  const ScatterElementsV2TilingData* tilingData, TPipe* tPipe) {
     if constexpr (std::is_same<T, half>::value) {
         MultyMOp<T, U, float> op;
@@ -525,4 +525,4 @@ __aicore__ void scatter_elements_v2_310p_multy_m(GM_ADDR var, GM_ADDR indices, G
     }
 }
 }
-#endif 
+#endif

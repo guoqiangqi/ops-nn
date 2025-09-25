@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -194,7 +194,7 @@ bool QuantBatchMatmulV3BasicTiling::IsPertokenBasicSwitchCondition() const
     uint32_t  N_LOWER_1_2 = 1280;
     uint32_t  K_LOWER_1_2 = 1152;
     uint32_t  K_UPPER_1_2 = 1536;
-    uint32_t  BASE_BLOCK_1_2 = 682; 
+    uint32_t  BASE_BLOCK_1_2 = 682;
     int baseM = tilingData_.matmulTiling.get_baseM();
     int baseN = tilingData_.matmulTiling.get_baseN();
     uint32_t baseBlock = 0;
@@ -206,7 +206,7 @@ bool QuantBatchMatmulV3BasicTiling::IsPertokenBasicSwitchCondition() const
     bool pertokenBasicSwitch = (((inputParams_.kSize <= K_LOWER_1_2 && baseBlock >= BASE_BLOCK_1_2) ||
                                  (inputParams_.kSize > K_LOWER_1_2 && inputParams_.kSize <= K_UPPER_1_2 &&
                                   inputParams_.mSize >= M_LOWER_1_2 && inputParams_.nSize >= N_LOWER_1_2))) &&
-                               (inputParams_.aFormat == ge::FORMAT_ND) && (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) && 
+                               (inputParams_.aFormat == ge::FORMAT_ND) && (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) &&
                                inputParams_.isPertoken && (!inputParams_.transA) && (!inputParams_.transB);
     isAicAiv1_2 = pertokenBasicSwitch;
     return pertokenBasicSwitch;
@@ -876,7 +876,7 @@ bool QuantBatchMatmulV3BasicTiling::SetBase(const std::vector<uint64_t> &mBases,
             baseN = nBases[j];
             //k小于2048时，baseN是160,192,320时强制128对齐
             if (inputParams_.kSize <= kAlignedLimit && (baseN == 160 || baseN == 192 || baseN == 320)) {
-                continue; 
+                continue;
             }
             // 为小shape场景更新base组合, 以及int4场景保证低轴64对齐
             ModifyBase(baseM, baseN);
@@ -1428,10 +1428,10 @@ uint64_t QuantBatchMatmulV3BasicTiling::GetTilingKey() const
 {
     if (inputParams_.cDtype == ge::DT_BF16 && IsPertokenBasicSwitchCondition()) {
         return RecursiveSum(
-            inputParams_.transB, inputParams_.transA, true, isBf16Opt_,  
+            inputParams_.transB, inputParams_.transA, true, isBf16Opt_,
             inputParams_.isPertoken, false, isAicAiv1_2);
     }
-    return QuantBatchMatmulV3Tiling::GetTilingKey(true); 
+    return QuantBatchMatmulV3Tiling::GetTilingKey(true);
 }
 
 void QuantBatchMatmulV3BasicTiling::PrintBasicTiling() const

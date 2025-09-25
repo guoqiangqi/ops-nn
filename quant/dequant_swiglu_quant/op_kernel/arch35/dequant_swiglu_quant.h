@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -31,7 +31,7 @@ class DequantSwigluQuantBase {
   static constexpr bool hasGroupIndex_ = IsSameType<TGroup, int64_t>::value;
   // bias标记 bias可支持float，float16，bf16，int32
   static constexpr bool hasBiasIndex_ = IsSameType<TBias, float>::value || IsSameType<TBias, half>::value || IsSameType<TBias, bfloat16_t>::value || IsSameType<TBias, int32_t>::value;
-  // bias数据类型为int32标记 
+  // bias数据类型为int32标记
   static constexpr bool ifBiasIntIndex_ = IsSameType<TBias, int32_t>::value;
   // bias数据类型为float标记
   static constexpr bool ifBiasFloatIndex_ = IsSameType<TBias, float>::value;
@@ -84,7 +84,7 @@ class DequantSwigluQuantBase {
   // output global mem
   GlobalTensor<TYtype> yGm_;
   GlobalTensor<float> scaleGm_;
-  
+
   // bias
   LocalTensor<TBias> biasLocal;
   __local_mem__ TBias* bias1Ptr;
@@ -118,7 +118,7 @@ class DequantSwigluQuantBase {
   uint32_t biasUbAlign_ = 0; // bias的32B对齐标记
   int64_t roundMode_ = 0; // 溢出模式的标识
   float scalarMaxNum_ = 127.0; //根据不同的输出类型，对应的最大值不同，默认127
-  
+
   const DequantSwigluQuantV35BaseTilingData* tl_ = nullptr;
 };
 // 公共函数实现
@@ -139,7 +139,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
 
   // 4B的数据类型对应的32B对齐点
   xUbAlignB32_ = CeilDivision(tl_->UbFactorDimy, BLOCK_ELEM_B32) * BLOCK_ELEM_B32;
-  
+
   // 兼容int8和fp8类型，两种类型都是1B
   yUbAlignB8_ = CeilDivision(tl_->UbFactorDimy, BLOCK_ELEM_B8) * BLOCK_ELEM_B8;
   // fp4数据类型对齐点，伪1B对齐
@@ -174,18 +174,18 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
   if constexpr (hasGroupIndex_) {
     groupIndexGm_.SetGlobalBuffer((__gm__ TGroup*)groupIndex);
   }
-  
+
   // yGm
   yGm_.SetGlobalBuffer((__gm__ TYtype*)y);
   scaleGm_.SetGlobalBuffer((__gm__ float*)scale);
 
   // x + activation_scale
   pipe_->InitBuffer(xActQueue_, DOUBLE_BUFFER,
-                    (tl_->UbFactorDimx * xTypeUbAlignB32_ * 2) * sizeof(TXtype) + 
+                    (tl_->UbFactorDimx * xTypeUbAlignB32_ * 2) * sizeof(TXtype) +
                     (tl_->UbFactorDimx * aScaleUbAlignB32_) * sizeof(float));
   // weight_scale + quant_scale
   pipe_->InitBuffer(inScaleQueue_, 1, (xUbAlignB32_ * 2 + xUbAlignB32_) * sizeof(float));
-  
+
   // y
   pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, tl_->UbFactorDimx * yUbAlignB8_ * sizeof(TYtype));
 
@@ -236,7 +236,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
   int64_t blockDimxFactor = (realDimx_ + tl_->maxCoreNum - 1) / tl_->maxCoreNum;
   // 在上一步计算每个核可以处理的行数据的前提下，计算处理数据，实际需要多少个核
   realCoreDim_ = (realDimx_ + blockDimxFactor - 1) / blockDimxFactor;
-  
+
   // 如果当前核id超过了我实际需要的核数，则说明处理完成了
   if (blockIdx_ < realCoreDim_) {
     DataCopyPadParams padParams{false, 0, 0, 0};
@@ -259,7 +259,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
       // copy_in: weight_scale(G, H) 门控部分
       DataCopyPad(inScaleLocal[xUbAlignB32_], weightScaleGm_[groupIdx * tl_->inDimy + gateOffset], dataCopyWeightScaleParams, padParams);
     }
-    
+
     // copy_in: quant_scale(G, H)
     if constexpr (hasQuantScale_) {
       DataCopyParams dataCopyQuantScaleParams;
@@ -331,7 +331,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
       }
       xActQueue_.EnQue(xActLocal);
       xActLocal = xActQueue_.DeQue<TXtype>();
-      
+
       // int8,fp8
       LocalTensor<TYtype> yLocal = yQueue_.AllocTensor<TYtype>();
       // fp4
@@ -353,7 +353,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
         wScale1Ptr = (__local_mem__ float*)inScaleLocal.GetPhyAddr(0);
         wScale2Ptr = (__local_mem__ float*)inScaleLocal.GetPhyAddr(xUbAlignB32_);
       }
-      
+
       // 增加bias的地址，使用时需要判断biasPtr是否为空指针
       if constexpr (hasBiasIndex_) {
         bias1Ptr = (__local_mem__ TBias*)biasLocal.GetPhyAddr(0);
@@ -371,17 +371,17 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
         AscendC::MicroAPI::RegTensor<half> vreg24, vreg25;
         AscendC::MicroAPI::RegTensor<bfloat16_t> vreg26, vreg27;
         AscendC::MicroAPI::MaskReg mask;
-        
+
         // int32： 256B / 4B = 64次 ，bf16 or float16：256B / 2B = 128次
         constexpr uint16_t sizePerRepeat = AscendC::GetVecLen() / sizeof(float);
         uint32_t width = tl_->UbFactorDimy; // 输出y的-1轴对应的shape大小，也即H
         uint16_t repeatTimes = CeilDivision(tl_->UbFactorDimy, sizePerRepeat); // 向上取整
         const float scalarOne = 1.0;
-        
+
         // 每次可以处理256B的数据，256B / 4B = 64 可以处理多少个float元素，repeatTimes：处理H个float元素需要的循环次数
         for (uint16_t j = 0; j < repeatTimes; j++) {
             mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
-            
+
             // 计算，当x=int32时，weight_scale才参与计算
             if constexpr (ifXIntIndex_) {
               wScale1Addr = wScale1Ptr + j * sizePerRepeat;
@@ -390,14 +390,14 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
               AscendC::MicroAPI::DataCopy(vreg2, wScale1Addr);
               AscendC::MicroAPI::DataCopy(vreg12, wScale2Addr);
             }
-            
+
             // ub的循环次数，也即ub每次可以处理多少行数据
             for (uint16_t i = 0; i < static_cast<uint16_t>(xDimPerLoop); i++) {
-                // x的数据类型变换之后，对齐点变化了，应该用xTypeUb参数 
+                // x的数据类型变换之后，对齐点变化了，应该用xTypeUb参数
                 auto x1Addr = x1Ptr + i * xTypeUbAlignB32_ + j * sizePerRepeat;
                 auto x2Addr = x2Ptr + i * xTypeUbAlignB32_ + j * sizePerRepeat;
                 auto dstAddr = tmpXPtr + i * xTypeUbAlignB32_ + j * sizePerRepeat;
-                
+
                 // vreg0 -> x1, vreg10 -> x2
                 // bf16和float16场景下需要修改，新增搬运模板参数DIST_UNPACK_B16
                 if constexpr (ifXFloat16Index_) {
@@ -412,7 +412,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                   AscendC::MicroAPI::DataCopy(vreg0, x1Addr);
                   AscendC::MicroAPI::DataCopy(vreg10, x2Addr);
                 }
-                
+
                 // 如果bias有值，且x=int32，bias=int32，则先将x+bias
                 if constexpr (hasBiasIndex_) {
                   // 使用bias的地址指针时，做判空处理
@@ -426,7 +426,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                     AscendC::MicroAPI::Add(vreg10, vreg10, vreg17, mask);
                   }
                 }
-                
+
                 // x:int32->float32
                 if constexpr (ifXIntIndex_) {
                   AscendC::MicroAPI::Cast<float, TXtype, CAST_INT32_TO_FP32>(vreg1, vreg0, mask);
@@ -434,7 +434,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                   // x * weight
                   AscendC::MicroAPI::Mul(vreg3, vreg1, vreg2, mask);
                   AscendC::MicroAPI::Mul(vreg13, vreg11, vreg12, mask);
-                } 
+                }
                 // x:float16, bfloat16 -> float32, 不进行x * weight
                 if constexpr (ifXBf16Index_ || ifXFloat16Index_) {
                   AscendC::MicroAPI::Cast<float, TXtype, CAST_BF16_FP16_TO_FP32>(vreg3, vreg0, mask);
@@ -457,7 +457,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                   if constexpr (ifBiasFloatIndex_) {
                     AscendC::MicroAPI::DataCopy(vreg20, bias1Addr);
                     AscendC::MicroAPI::DataCopy(vreg21, bias2Addr);
-                  } 
+                  }
                   if constexpr (ifBiasFloat16Index_) {
                     AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, bias1Addr);
                     AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, bias2Addr);
@@ -474,7 +474,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                   AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
                   AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
                 }
-               
+
                 // Swish
                 AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
                 AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
@@ -494,7 +494,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
       if constexpr (hasBiasIndex_) {
         biasQueue_.FreeTensor(biasLocal);
       }
-      
+
       __local_mem__ float* qScalePtr = (__local_mem__ float*)inScaleLocal.GetPhyAddr(xUbAlignB32_ * 2);
 
       __VEC_SCOPE__
@@ -549,7 +549,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
             for (uint16_t j = 0; j < static_cast<uint16_t>(repeatTimes - 1); j++) {
               auto tmpXAddr = tmpXPtr + i * xTypeUbAlignB32_ + j * sizePerRepeat;
               AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
-              
+
               // x * quant_scale
               if constexpr (hasQuantScale_) {
                 auto qScaleAddr = qScalePtr + j * sizePerRepeat;
@@ -570,7 +570,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
             AscendC::MicroAPI::DataCopy(scaleAddr, vreg5, maskOne);
           }
       } // __VEC_SCOPE__
-      
+
       scaleQueue_.EnQue<float>(scaleLocal);
       scaleLocal = scaleQueue_.DeQue<float>();
 
@@ -586,7 +586,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
       {
         constexpr uint16_t sizePerRepeat = AscendC::GetVecLen() / sizeof(float);
         uint16_t repeatTimes = CeilDivision(tl_->UbFactorDimy, sizePerRepeat);
-        
+
         AscendC::MicroAPI::RegTensor<float> vreg6, vreg7, vreg8;
         AscendC::MicroAPI::RegTensor<int16_t> vreg9;
         AscendC::MicroAPI::RegTensor<half> vreg10;
@@ -598,11 +598,11 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
         AscendC::MicroAPI::RegTensor<fp4x2_e1m2_t> vreg17;
         AscendC::MicroAPI::RegTensor<uint16_t> yRegTensor;
         AscendC::MicroAPI::RegTensor<uint8_t> out;
-        
+
         AscendC::MicroAPI::MaskReg maskFull8;
         AscendC::MicroAPI::MaskReg mask;
         uint32_t fp4Width = 32;
-        
+
         maskFull8 = AscendC::MicroAPI::UpdateMask<uint32_t>(fp4Width);
 
         for (uint16_t i = 0; i < static_cast<uint16_t>(xDimPerLoop); i++) {
@@ -612,14 +612,14 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
           uint32_t width = static_cast<uint32_t>(tl_->UbFactorDimy);
           for(uint16_t j = 0; j < repeatTimes; j++) {
             mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
-            
+
             auto tmpXAddr = tmpXPtr + i * xTypeUbAlignB32_ + j * sizePerRepeat;
             auto yAddr = yPtr + i * yUbAlignB8_ + j * sizePerRepeat;
             auto yFp4Addr = yFp4Ptr + i * yUbAlignB4_ + (j * sizePerRepeat / 2);
 
             AscendC::MicroAPI::DataCopy(vreg7, tmpXAddr);
             AscendC::MicroAPI::Div(vreg8, vreg7, vreg6, mask);
-            
+
             // 根据输出类型进行不同的cast操作
             if constexpr (ifYFloat8e4m3Index_) {
               // float32 -> float8_e4m3

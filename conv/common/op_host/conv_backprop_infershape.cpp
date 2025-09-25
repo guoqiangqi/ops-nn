@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -55,7 +55,7 @@ namespace Conv {
             CUBE_INNER_ERR_REPORT(op_name, "%s dim num %zu invalid", const_tensor_name, const_tensor_dim_num),
             return ge::GRAPH_FAILED);
         y_shape->SetDimNum(dim_num);
-    
+
         auto first_input_shape = context->GetInputShape(const_tensor_idx == IDX_0 ? IDX_1 : IDX_0);
         OP_CHECK_IF(
             first_input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor"), return ge::GRAPH_FAILED);
@@ -65,7 +65,7 @@ namespace Conv {
             }
             return ge::GRAPH_SUCCESS;
         }
-    
+
         auto dtype = const_tensor->GetDataType();
         if (dtype == ge::DT_INT32) {
             auto tensor_data = const_tensor->GetData<int32_t>();
@@ -83,11 +83,11 @@ namespace Conv {
                 ge::TypeUtils::DataTypeToAscendString(dtype).GetString());
             return ge::GRAPH_FAILED;
         }
-    
+
         OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());
         return ge::GRAPH_SUCCESS;
     }
-    
+
     // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
     ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context)
     {
@@ -95,19 +95,19 @@ namespace Conv {
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
-    
+
         const auto runtime_attrs = context->GetAttrs();
         OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
         const auto from_depthwise = runtime_attrs->GetBool(6); // from_depthwise attr idx: 6
         if (from_depthwise == nullptr || !*from_depthwise) {
             return ge::GRAPH_SUCCESS;
         }
-    
+
         OP_LOGD(context->GetNodeName(), "transfer from DepthwiseConv2DBackpropFilter, need to reset y shape");
         auto y_shape = context->GetOutputShape(0);
         OP_CHECK_IF(
             y_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y shape is null"), return ge::GRAPH_FAILED);
-    
+
         const auto y_desc = context->GetOutputDesc(0);
         OP_CHECK_IF(
             y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
@@ -119,7 +119,7 @@ namespace Conv {
             y_shape->SetDim(3, y_shape->GetDim(2) * y_shape->GetDim(3)); // 2: C dim, 3: N dim
             y_shape->SetDim(2, 1);
         }
-    
+
         OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());
         return ge::GRAPH_SUCCESS;
     }
@@ -155,7 +155,7 @@ namespace Conv {
                 return false;
             }
         }
-    
+
         return true;
     }
     // Conv2DTransposeV2 和 Conv3DTransposeV2 共用
@@ -202,7 +202,7 @@ namespace Conv {
         OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"), return ge::GRAPH_FAILED);
         const auto y_format = y_desc->GetOriginFormat();
         int32_t d_index = GetConvBackpropIndex(y_format);
-        OP_CHECK_IF(d_index == -1, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y format is not support"), return ge::GRAPH_FAILED);  
+        OP_CHECK_IF(d_index == -1, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y format is not support"), return ge::GRAPH_FAILED);
         auto dtype = const_tensor->GetDataType();
         if (dtype == ge::DT_INT32) {
             auto tensor_data = const_tensor->GetData<int32_t>();
@@ -233,7 +233,7 @@ namespace Conv {
         return ge::GRAPH_SUCCESS;
     }
 
-    int32_t GetConvBackpropIndex(ge::Format format) 
+    int32_t GetConvBackpropIndex(ge::Format format)
     {
         if (format == ge::FORMAT_NCDHW){
             return IDX_2;

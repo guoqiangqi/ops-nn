@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
 */
 /*!
@@ -68,7 +68,7 @@ private:
     template <bool isFinal = false>
     __aicore__ inline void ComputeMaxScaleVF(__local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr,
                                              __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr,
-                                             uint32_t elementNum);                                                                            
+                                             uint32_t elementNum);
     __aicore__ inline void ComputeY(uint32_t elementNum, __local_mem__ float* scaleLocalAddr,
                                     __local_mem__ float* offsetLocalAddr);
     __aicore__ inline void ComputeYVF(__local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr,
@@ -116,7 +116,7 @@ private:
     int64_t realRowNum = 0;
     int64_t smoothBaseOffset = 0;
 
-    int64_t srcOffset = 0;  
+    int64_t srcOffset = 0;
     float scaleMaxValue = 0.0;
     float offsetMaxValue = 0.0;
 
@@ -167,10 +167,10 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
     // 如果是大shape，一次只算一行，所以不存在尾行
     if (blockIdx < tilingData_.headCoreNum) {
         loopCnt = rowPerHeadCore;
-    } 
+    }
     if (blockIdx >= tilingData_.headCoreNum && blockIdx < tilingData_.coreNum) {
         loopCnt = rowPerTailCore;
-    } 
+    }
 
     // 尾轴切分，最后剩余的部分
     uint32_t sizeTailLen = (tilingData_.innerLoopTail + FIFTEEN) / SIXTEEN * SIXTEEN;
@@ -620,7 +620,7 @@ __aicore__ inline void DynamicQuantLargeShapeMOE<T, yDtype, hasSmooth, isSymmetr
                 AscendC::MicroAPI::Cast<half, int16_t, castTraitI16toF16>(vreg7, vreg6, mask);
                 AscendC::MicroAPI::Pack(vreg20, (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg7);
                 AscendC::MicroAPI::Cast<int4x2_t, half, castTraitF16toI8>(
-                    (AscendC::MicroAPI::RegTensor<int4x2_t>&)vreg8, 
+                    (AscendC::MicroAPI::RegTensor<int4x2_t>&)vreg8,
                     (AscendC::MicroAPI::RegTensor<half>&)vreg20, mask);
                 addr = outAddr + (i * VL) / 2;
             } else if constexpr (IsSameType<yDtype, hifloat8_t>::value) {

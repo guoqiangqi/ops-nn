@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,7 +12,7 @@
  * \file gelu_mul.h
  * \brief gelu_mul head file
  */
- 
+
 #ifndef GELU_MUL_H
 #define GELU_MUL_H
 
@@ -58,7 +58,7 @@ private:
     __aicore__ inline void SmallTailProcess();
     __aicore__ inline void CopyIn(int64_t inputOffset, DataCopyExtParams dataCopyParams);
     __aicore__ inline void Compute(int64_t dataCount);
-    __aicore__ inline void ComputeGeluErf(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes, 
+    __aicore__ inline void ComputeGeluErf(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes,
                                           LocalTensor<float> &xSquared, int64_t calCount);
     __aicore__ inline void ComputeGeluTanh(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes,
                                            int64_t calCount);
@@ -133,7 +133,7 @@ __aicore__ inline void GeluMulND<T>::Process() {
 template <typename T>
 __aicore__ inline void GeluMulND<T>::BigTailProcess() {
     int32_t loopNum = batchSize / needCoreNumber;
-    int32_t loopRemain = batchSize % needCoreNumber; 
+    int32_t loopRemain = batchSize % needCoreNumber;
     if (loopRemain > 0 && blockIdx < loopRemain) {
         loopNum++;
     }
@@ -227,7 +227,7 @@ __aicore__ inline void GeluMulND<T>::Compute(int64_t dataCount) {
 }
 
 template <typename T>
-__aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes, 
+__aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes,
                                         LocalTensor<float> &xSquared, int64_t calCount)
 {
     Maxs(castFp32, castFp32, ERF_MAX, calCount);
@@ -278,7 +278,7 @@ __aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32
 
     Adds(tempRes, tempRes, 1.0f, calCount);
     PipeBarrier<PIPE_V>();
-    
+
     Div(castFp32, castFp32, tempRes, calCount);
     PipeBarrier<PIPE_V>();
 }
@@ -338,7 +338,7 @@ __aicore__ inline void GeluMulND<T>::SmallTailProcess() {
     int32_t loopNum = eachCoreNum / n;
     int32_t loopRemain = eachCoreNum % n;
 
-    
+
     if (loopRemain > 0) {
         loopNum++;
     }
@@ -359,7 +359,7 @@ __aicore__ inline void GeluMulND<T>::SmallTailProcess() {
         if (loopRemain > 0 && i == loopNum - 1) {
             tmpCalNum = loopRemain;
         }
-        
+
         int32_t localOffset = i * n * lastDimSize;
         eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;
         DataCopyExtParams dataCopyParamsIn{tmpCalNum, static_cast<uint32_t>(d * sizeof(T)),

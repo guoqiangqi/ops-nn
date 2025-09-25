@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -39,7 +39,7 @@ float Bf16ToFloat(uint16_t h) {
   uint32_t sign = (h & 0x8000U) ? 0x80000000U : 0x00000000U;  // sign bit
   uint32_t exponent = (h >> 7) & 0x00FFU;                      // exponent bits
   uint32_t mantissa =  h & 0x007FU;                           // mantissa bits
-  
+
   // 指数偏移不变
   // mantissa 左移 23 - 7 ，其余补0
   uint32_t f_bits = sign | (exponent << 23) | (mantissa << (23 - 7));
@@ -82,7 +82,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 template <typename T>
-int CreateAclTensorWithFormat(const std::vector<T>& hostData, const std::vector<int64_t>& shape, 
+int CreateAclTensorWithFormat(const std::vector<T>& hostData, const std::vector<int64_t>& shape,
                               int64_t** storageShape, uint64_t* storageShapeSize, void** deviceAddr,
                               aclDataType dataType, aclTensor** tensor, aclFormat format) {
     auto size = hostData.size() * sizeof(T);
@@ -128,7 +128,7 @@ int main() {
   aclTensor* mat2 = nullptr;
   aclTensor* out = nullptr;
   aclTensor* mat2NZ = nullptr;
-  
+
   std::vector<uint16_t> selfHostData(m * k, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
   std::vector<uint16_t> mat2HostData(k * n, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
   std::vector<uint16_t> outHostData(m * n, 0);

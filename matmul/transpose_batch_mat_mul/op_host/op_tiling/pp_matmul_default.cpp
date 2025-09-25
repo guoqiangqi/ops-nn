@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -101,7 +101,7 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
     mLoop = CeilDiv(opShape.m, opShape.m0);
     nLoop = CeilDiv(opShape.n, opShape.n0);
     coreLoop = opShape.batchSize * mLoop * nLoop;
-    if (!isAscend310P && mLoop == 1UL && mmInfo.transB && static_cast<uint64_t>(coreLoop % coreNum) < 
+    if (!isAscend310P && mLoop == 1UL && mmInfo.transB && static_cast<uint64_t>(coreLoop % coreNum) <
         static_cast<uint64_t>(coreNum / CONST_4) * CONST_3) {
         mBase = RoundUp(opShape.m, CONST_16);
         opShape.m0 = mBase;
@@ -206,7 +206,7 @@ bool PpMatMulDefault::GetMatMulInfo()
         auto oriShape = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(2)->GetData());
         matMulInfo_.m = oriShape[index0];
         matMulInfo_.k = oriShape[index1];
-        matMulInfo_.n = oriShape[index2]; 
+        matMulInfo_.n = oriShape[index2];
     }
     return true;
 }
@@ -241,7 +241,7 @@ bool PpMatMulDefault::GetTilingKey() {
         {platform_ascendc::SocVersion::ASCEND910B, 1}};
 
     std::unordered_map<ge::Format, uint32_t> formatMap = {
-        {ge::Format::FORMAT_ND, 0}, 
+        {ge::Format::FORMAT_ND, 0},
         {ge::Format::FORMAT_FRACTAL_NZ, 1}};
     std::unordered_map<ge::DataType, uint32_t> dtypeMap = {{ge::DT_INT8, 0}, {ge::DT_FLOAT16, 1},
                                                            {ge::DT_BF16, 2}, {ge::DT_FLOAT, 3}};
@@ -292,7 +292,7 @@ bool PpMatMulDefault::GetMatMulTilingData()
 }
 
 void PpMatMulDefault::DoTiling() {
-    std::map<ge::DataType, float> dTypeMap = {{ge::DT_INT8, 1.0}, 
+    std::map<ge::DataType, float> dTypeMap = {{ge::DT_INT8, 1.0},
                                               {ge::DT_FLOAT16, 2.0},
                                               {ge::DT_BF16, 2.0},
                                               {ge::DT_FLOAT, 4.0}};
@@ -353,7 +353,7 @@ ge::graphStatus PpMatMulDefault::PostTiling() {
     tilingData.set_swizzlDirect(ppMatmulDefaultTilingData_.swizzlDirect);
     tilingData.set_splitk(ppMatmulDefaultTilingData_.splitk);
     tilingData.set_enShuffleK(ppMatmulDefaultTilingData_.enShuffleK);
-    
+
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                             context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());

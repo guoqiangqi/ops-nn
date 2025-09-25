@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -50,7 +50,7 @@ static ge::graphStatus IsEinsumMode(gert::TilingContext* context)
     idx++;
     OP_TILING_CHECK((context->GetOptionalInputShape(idx)!= nullptr ||
         context->GetOptionalInputShape(idx + 1)!= nullptr),
-        OP_LOGI(context->GetNodeName(), "Einsum mode not support bias or scale"), 
+        OP_LOGI(context->GetNodeName(), "Einsum mode not support bias or scale"),
         return ge::GRAPH_FAILED);
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputDesc(0));
     auto attrs = context->GetAttrs();
@@ -59,24 +59,24 @@ static ge::graphStatus IsEinsumMode(gert::TilingContext* context)
     auto aPermList_ = attrs->GetAttrPointer<gert::ContinuousVector>(idx);
     const int64_t* perm_x1 = reinterpret_cast<const int64_t*>(aPermList_->GetData());
     OP_TILING_CHECK((PermDecode(perm_x1, aPermList_->GetSize()) != 213L),
-        OP_LOGI(context->GetNodeName(), "Einsum mode only support permA={1,0,2}"), 
+        OP_LOGI(context->GetNodeName(), "Einsum mode only support permA={1,0,2}"),
         return ge::GRAPH_FAILED);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         idx++;
         OP_TILING_CHECK(
             (*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - idx)) != EINSUM_SUPPORT_BATCHSPLIT_FACTOR),
-            OP_LOGI(context->GetNodeName(), "Einsum mode only support batch_split_factor=1"), 
+            OP_LOGI(context->GetNodeName(), "Einsum mode only support batch_split_factor=1"),
             return ge::GRAPH_FAILED);
         idx++;
         OP_TILING_CHECK(
             (*(attrs->GetAttrPointer<bool>(ATTR_NUM - idx)) != EINSUM_SUPPORT_ENABLE_HF32),
-            OP_LOGI(context->GetNodeName(), "Einsum mode only support ENABLE_HF32=false"), 
+            OP_LOGI(context->GetNodeName(), "Einsum mode only support ENABLE_HF32=false"),
             return ge::GRAPH_FAILED);
     }
     const gert::Shape &aShape = context->GetInputShape(0)->GetOriginShape();
     const gert::Shape &bShape = context->GetInputShape(1)->GetOriginShape();
     const size_t aDimNum = aShape.GetDimNum();
-    const size_t bDimNum = bShape.GetDimNum();    
+    const size_t bDimNum = bShape.GetDimNum();
     if ((aDimNum == ALLOW_DIM) && (bDimNum == ALLOW_DIM)) {
         if ((context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) &&
             (context->GetInputDesc(1)->GetDataType() == ge::DT_FLOAT) &&
@@ -89,7 +89,7 @@ static ge::graphStatus IsEinsumMode(gert::TilingContext* context)
 
 static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(context == nullptr, 
+    OP_TILING_CHECK(context == nullptr,
         CUBE_INNER_ERR_REPORT("TbmmEinsum", "context is null"), return ge::GRAPH_FAILED);
     size_t sysWorkspaceSize = static_cast<size_t>(24 * 1024 * 1024);  // 24M same as ppmatmul tiling
     size_t* currentWorkSpace = context->GetWorkspaceSizes(1);

@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -296,7 +296,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         AscendC::MicroAPI::RegTensor<IDX_T> indicesReg;
         AscendC::MicroAPI::RegTensor<IDX_T> indicesShiftOneReg;
 
-        AscendC::MicroAPI::MaskReg maskReg = 
+        AscendC::MicroAPI::MaskReg maskReg =
             AscendC::MicroAPI::CreateMask<IDX_T, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg cmpMask;
         AscendC::MicroAPI::MaskReg maskRegUpdate;
@@ -484,7 +484,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         SetFlag<HardEvent::MTE3_V>(eventMTE3_V);
         WaitFlag<HardEvent::MTE3_V>(eventMTE3_V);
     }
-    
+
     outQueGradWeight_.template EnQue<GRAD_T>(outTensor);
 }
 
@@ -744,7 +744,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     inQueGrad_.FreeTensor(gradTensor);
     this->template CopyOutGradWeight<true, true, true>(indicesTensor, noDupCountTensor, arNum, tiling_.elewiseFactor, 0, 0);
     CopyIndicesToWs();
-    
+
     SyncAll();
     if (tiling_.usedCoreNum > 1 && blockIdx_ == 0) {
         event_t eventMTE3_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
@@ -1071,7 +1071,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         }
 
         MicroAPI::Arange(index, 0);
-        
+
         Muls(index, index, (IDX_T)interval, endMask);
         indexCast = (RegCastType&)index;
 
@@ -1102,7 +1102,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         stride = perVfIndices_ * DOUBLE;
     }
 
-    __VEC_SCOPE__ 
+    __VEC_SCOPE__
     {
         RegTensorType vSrcReg0;
         RegTensorType vSrcReg1;
@@ -1166,7 +1166,7 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         elewiseLoopNums_ = tiling_.elewiseDimLastNormalLoopNum;
         elewiseTail_ = tiling_.elewiseDimLastPerUbProcessNum;
     }
-   
+
     uint32_t gradTotalNumPerUb = totalIndicesNumber * tiling_.elewiseDimLastPerUbProcessNum;
     pipe_.InitBuffer(inQueGrad_, 1, gradTotalNumPerUb * sizeof(float));
     pipe_.InitBuffer(outQueGradWeight_, 1, gradTotalNumPerUb * sizeof(GRAD_T));

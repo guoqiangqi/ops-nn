@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -225,8 +225,8 @@ TEST_F(l2_softshrink_backward_test, ascend910B2_bfloat16_nd) {
   auto selfDesc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND);
   auto outDesc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND);
   auto lambdDesc = ScalarDesc(0.0f);
-  auto ut = OP_API_UT(aclnnSoftshrinkBackward, 
-                      INPUT(gradOutputDesc, selfDesc, lambdDesc), 
+  auto ut = OP_API_UT(aclnnSoftshrinkBackward,
+                      INPUT(gradOutputDesc, selfDesc, lambdDesc),
                       OUTPUT(outDesc));
 
   uint64_t workspaceSize = 0;

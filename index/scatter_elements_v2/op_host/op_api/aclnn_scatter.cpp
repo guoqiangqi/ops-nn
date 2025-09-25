@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -402,7 +402,7 @@ static const aclTensor* DoScatterElements(
     return scatterRes;
 }
 
-static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, size_t boardCastIdx) 
+static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, size_t boardCastIdx)
 {
     int64_t varDimNum = static_cast<int64_t>(selfShape.GetDimNum());
     // scatterElement要求输入3个shape维度相等，scatterUpdate要求update.shape = indicesShape + varShape[1:]
@@ -415,7 +415,7 @@ static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &index
             return false;
         }
     }
-    return true;   
+    return true;
 }
 
 // 只有broadcast场景路由到update
@@ -427,7 +427,7 @@ static bool IsRouteToUpdate(const aclTensor *x, const op::Shape &selfShape, cons
     if (op::IsContiguous(x) || viewStrides[boardCastIdx] != 0) {
         return false;
     }
-    
+
     for (size_t i = viewStrides.size() - 1; i >= 0; i--) {
         if (viewStrides[i] != 0) {
             boardCastIdx = i;

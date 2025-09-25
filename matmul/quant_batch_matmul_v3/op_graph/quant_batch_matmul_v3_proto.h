@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -52,7 +52,7 @@ namespace ge {
             - When the data type is bfloat16, uint64 or int64,
              the shape is 1D (t,), with t equal to 1 or n, where n is the same as that of x2. \n
             - When the data type is float8_e8m0,
-             the shape is 2D, when the shape of x2 is (n, k), scale is (n, z). Suppose scale_k = ceil(k / 32), 
+             the shape is 2D, when the shape of x2 is (n, k), scale is (n, z). Suppose scale_k = ceil(k / 32),
                 - When scale_k is an odd number, z = scale_k + 1, \n
                 - when scale_k is an even number, z = scale_k. \n
              where 32 is group_size_k(refer to group_size), z must be an even number and z can be equal to (ceil(k / 64) * 2), and k is the reduce axis of x2. \n
@@ -163,11 +163,11 @@ namespace ge {
 *\n
 pertensor-perchannel && pertensor-pertensor:
 *\n
-  | x1 type                   | x2 type                   | pertoken type    | scale type       | 
+  | x1 type                   | x2 type                   | pertoken type    | scale type       |
   | ------------------------- | ------------------------- | ---------------- | ---------------- |
-  | int8                      | int8                      | null             | uint64/int64     | 
+  | int8                      | int8                      | null             | uint64/int64     |
   | int8                      | int8                      | null             | float32/bfloat16 |
-  | float8_e4m3fn/float8_e5m2 | float8_e4m3fn/float8_e5m2 | null             | uint64/int64     | 
+  | float8_e4m3fn/float8_e5m2 | float8_e4m3fn/float8_e5m2 | null             | uint64/int64     |
   | float8_e4m3fn/float8_e5m2 | float8_e4m3fn/float8_e5m2 | float32          | float32          |
   | hifloat8                  | hifloat8                  | null             | uint64/int64     |
   | hifloat8                  | hifloat8                  | float32          | float32          |

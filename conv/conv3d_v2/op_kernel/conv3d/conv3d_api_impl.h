@@ -1,11 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -124,7 +124,7 @@ public:
         LoadChannelWiseL1Tools loadBiasL1Ins;
         LoadBiasL0Tools loadBiasBTIns; // for pointwise situation, using l0a and l0b instead of bt.
         CopyOutTools copyOutIns;
-        
+
         // GM Tensor
         GlobalTensor<typename Config::SrcAT> agm;
         GlobalTensor<typename Config::SrcBT> bgm;
@@ -146,10 +146,10 @@ public:
         LocalTensor<typename Config::L0cT> cl0;
 
         //vec queue
-        TQue<QuePosition::VECIN, 1> queueUBin; 
-        TQue<QuePosition::VECOUT, 1> queueUBout; 
-        TQue<QuePosition::VECIN, 1> queueUBbias; 
-        TQue<QuePosition::VECIN, 1> queueUBscale; 
+        TQue<QuePosition::VECIN, 1> queueUBin;
+        TQue<QuePosition::VECOUT, 1> queueUBout;
+        TQue<QuePosition::VECIN, 1> queueUBbias;
+        TQue<QuePosition::VECIN, 1> queueUBscale;
         TBuf<TPosition::VECCALC> fp32BiasBuf;
 
         //vec tensor
@@ -191,7 +191,7 @@ public:
         uint8_t freeAL1TensorFlag = false;
         uint8_t freeBL1TensorFlag = false;
         uint8_t isGroupOptDimTail = false;
-        
+
         uint64_t kAL1Iter = 0;  // AL1上k方向迭代器
         uint64_t kBL1Iter = 0;  // BL1上k方向迭代器
         uint64_t mAL1Iter = 0;

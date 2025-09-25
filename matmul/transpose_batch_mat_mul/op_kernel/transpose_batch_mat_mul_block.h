@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -386,9 +386,9 @@ __aicore__ inline void TransposeBatchMatMulBlock::CalcGMOffset(uint64_t mTileInd
                            batchB2Index * (params_.batchB3 * params_.batchB4) + batchB3Index * params_.batchB4 +
                            batchB4Index;
     CalcBOffset<B_TYPE>(batchBIndex, nCntIndex);
-    
-    offsetScales_ = batchBIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.N) + 
-                    (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) + 
+
+    offsetScales_ = batchBIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.N) +
+                    (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) +
                     params_.nTileAddrOffset;
 
     if (tbmmTilingData_->matmulTiling.matmulTiling.isBias) {

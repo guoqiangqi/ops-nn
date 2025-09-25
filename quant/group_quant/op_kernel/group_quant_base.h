@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -351,7 +351,7 @@ __aicore__ inline void GroupQuantBase<T1, T2, T3, T4, T5>::CheckGrpIdxAllValue()
             for (int64_t i = 1; i < loopTimes; ++i) {
                 grpIdxGmOffset = i * grpIdxBaseNum;
                 loadElems = grpIdxBaseNum;
-                CheckGrpIdxAll(grpIdxGmOffset, loadElems, grpIdxUb, xRowCntUb, 
+                CheckGrpIdxAll(grpIdxGmOffset, loadElems, grpIdxUb, xRowCntUb,
                                grpIdxInt32TmpUb, grpIdxFp32Ub, grpIdxDiffUb, grpIdxWorkLocalUb);
             }
 
@@ -359,7 +359,7 @@ __aicore__ inline void GroupQuantBase<T1, T2, T3, T4, T5>::CheckGrpIdxAllValue()
             if (tailE > 0) {
                 grpIdxGmOffset = dimE_ / grpIdxBaseNum * grpIdxBaseNum;
                 loadElems = tailE;
-                CheckGrpIdxAll(grpIdxGmOffset, loadElems, grpIdxUb, xRowCntUb, 
+                CheckGrpIdxAll(grpIdxGmOffset, loadElems, grpIdxUb, xRowCntUb,
                                grpIdxInt32TmpUb, grpIdxFp32Ub, grpIdxDiffUb, grpIdxWorkLocalUb);
             }
         }
@@ -611,7 +611,7 @@ __aicore__ inline void GroupQuantBase<T1, T2, T3, T4, T5>::VecCompute(uint32_t d
 
     SetDeqScale((half)1.000000e+00f);
     PipeBarrier<PIPE_V>();
-    
+
     // int32->fp16
     Cast(mulLocal.ReinterpretCast<half>(), mulLocal.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, dataCount);
     PipeBarrier<PIPE_V>();

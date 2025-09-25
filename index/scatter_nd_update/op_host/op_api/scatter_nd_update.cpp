@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -48,11 +48,11 @@ inline static const aclTensor* ScatterNdUpdateAiCore(const aclTensor* self, cons
                                                      const aclTensor* updates, bool use_locking,
                                                      aclOpExecutor* executor) {
   L0_DFX(ScatterNdUpdateAiCore, self, indices, updates, use_locking);
-  auto retAicore = 
+  auto retAicore =
     ADD_TO_LAUNCHER_LIST_AICORE(ScatterNdUpdate,
                                 OP_INPUT(self, indices, updates), OP_OUTPUT(self), OP_ATTR(use_locking));
   CHECK_RET(retAicore == ACLNN_SUCCESS, nullptr);
-  return self; 
+  return self;
 }
 
 // AiCPU的执行逻辑
@@ -66,7 +66,7 @@ inline static const aclTensor* ScatterNdUpdateAiCPU(const aclTensor* self, const
   auto ret = ADD_TO_LAUNCHER_LIST_AICPU(ScatterNdUpdate, OP_ATTR_NAMES({"Tindices", "T", "use_locking"}),
                                         OP_INPUT(self, indices, updates), OP_OUTPUT(self),
                                         OP_ATTR(indices->GetDataType(), updates->GetDataType(), use_locking));
-  CHECK_RET(ret == ACLNN_SUCCESS, nullptr);       
+  CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
   return self;
 }
 

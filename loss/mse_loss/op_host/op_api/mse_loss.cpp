@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -73,7 +73,7 @@ const aclTensor* MseLossV1(const aclTensor *self, const aclTensor *target, const
 const aclTensor *MseLoss(const aclTensor *self, const aclTensor *target, const std::string &reduction,
                          aclOpExecutor *executor) {
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || 
+  if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
        socVersion == SocVersion::ASCEND310P) && // MSELossV2算子仅支持910B/910_93和310P芯片
       self->GetViewShape() == target->GetViewShape() && self->GetViewFormat() == target->GetViewFormat() &&
       (self->GetViewFormat() == ge::FORMAT_ND || self->GetViewFormat() == ge::FORMAT_NCL)) {

@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -111,7 +111,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_split_c_float32",
     sizeof(float),
-    10, 
+    10,
     {
       2, 256, 256,
       8, 16, 16,
@@ -127,7 +127,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_split_c_float16",
     sizeof(half),
-    11, 
+    11,
     {
       2, 256, 256,
       8, 16, 16,
@@ -143,7 +143,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_split_c_bfloat16",
     sizeof(bfloat16_t),
-    12, 
+    12,
     {
       2, 256, 256,
       8, 16, 16,
@@ -159,7 +159,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_split_w_float32",
     sizeof(float),
-    20, 
+    20,
     {
       2, 128, 0,
       8, 16, 16,
@@ -175,7 +175,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_split_w_float16",
     sizeof(half),
-    21, 
+    21,
     {
       2, 128, 0,
       8, 16, 16,
@@ -191,7 +191,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_split_w_bfloat16",
     sizeof(bfloat16_t),
-    22, 
+    22,
     {
       2, 128, 0,
       8, 16, 16,
@@ -207,7 +207,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_multi_w_float32",
     sizeof(float),
-    30, 
+    30,
     {
       2, 128, 0,
       8, 16, 16,
@@ -223,7 +223,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_multi_w_float16",
     sizeof(half),
-    31, 
+    31,
     {
       2, 128, 0,
       8, 16, 16,
@@ -239,7 +239,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_multi_w_bfloat16",
     sizeof(bfloat16_t),
-    32, 
+    32,
     {
       2, 128, 0,
       8, 16, 16,
@@ -255,7 +255,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_reduce_d_float32",
     sizeof(float),
-    40, 
+    40,
     {
       2, 128, 0,
       8, 16, 16,
@@ -271,7 +271,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_reduce_d_float16",
     sizeof(half),
-    41, 
+    41,
     {
       2, 128, 0,
       8, 16, 16,
@@ -287,7 +287,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_reduce_d_bfloat16",
     sizeof(bfloat16_t),
-    42, 
+    42,
     {
       2, 128, 0,
       8, 16, 16,
@@ -303,7 +303,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_normal_float32",
     sizeof(float),
-    50, 
+    50,
     {
       2, 128, 0,
       8, 16, 16,
@@ -319,7 +319,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_normal_float16",
     sizeof(half),
-    51, 
+    51,
     {
       2, 128, 0,
       8, 16, 16,
@@ -335,7 +335,7 @@ static AvgPool3DTestParam cases[] = {
   {
     "test_case_normal_bfloat16",
     sizeof(bfloat16_t),
-    52, 
+    52,
     {
       2, 128, 0,
       8, 16, 16,

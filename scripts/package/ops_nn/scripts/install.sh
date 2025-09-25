@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -314,7 +314,7 @@ precleanbeforeinstall() {
             fi
         done
     fi
-   
+
     if [ "${_files_existed}" = "0" ]; then
         if [ "${is_quiet}" = y ]; then
             logandprint "[WARNING]: Directory has file existed or installed ops_nn \
@@ -484,7 +484,7 @@ getfirstnotexistdir() {
     arr=$(echo ${in_tmp_dir} | tr '/' "\n")
     index=0
     id=-1
-    for i in $arr;do 
+    for i in $arr;do
 	id=$((${id:=-1}+1))
 	eval arr_$id=$i
 	index=$(expr $index + 1)
@@ -536,7 +536,7 @@ matchfullpath() {
         absolute_path=${1}
         return
     fi
-    paths="/"* 
+    paths="/"*
     for i in ${paths}; do
         if [ "${1}" = "${i}" ] && [ "${1%/*}" = "" ]; then
             absolute_path="/${1##*/}"
@@ -986,7 +986,7 @@ repairaicpu(){
         if [ "$is_for_all" = "y" ];then
             num_value_param=555
             chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1 
+            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1
         fi
         if [ $(id -u) -ne 0 ];then
             chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
@@ -1195,7 +1195,7 @@ if [ "$(id -u)" = "0" ] ; then
 fi
 
 # pre-check
-if [ "${iter_i}" -eq 0 ] && [ "x${is_precheck}" = "xy" ]; then 
+if [ "${iter_i}" -eq 0 ] && [ "x${is_precheck}" = "xy" ]; then
     interact_pre_check
     exitlog
     exit 0

@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2024. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -33,8 +27,8 @@ constexpr int16_t BYTES_PER_REPEAT = 256;
 constexpr int8_t BYTES_PER_BLOCK = 32;
 
 template <typename T>
-using OneScalarBinaryLevelZeroApiOp = 
-    void (const LocalTensor<T>&, const LocalTensor<T>&, const LocalTensor<T>&, 
+using OneScalarBinaryLevelZeroApiOp =
+    void (const LocalTensor<T>&, const LocalTensor<T>&, const LocalTensor<T>&,
     uint64_t, const uint8_t, const BinaryRepeatParams&);
 
 template <typename T, typename P, OneScalarBinaryLevelZeroApiOp<P> *op, uint8_t paramsCount>
@@ -78,7 +72,7 @@ public:
 
 template <OneScalarBinaryLevelZeroApiOp<float> *op, uint8_t paramsCount>
 class InnerComputer<half, float, op, paramsCount> {
-public: 
+public:
     __aicore__ inline void Compute(
         LocalTensor<half> &dataLocal,
         LocalTensor<half> &outLocal,
@@ -106,7 +100,7 @@ public:
         if (castTimesRemainder > 0) {
             ComputePerCast(
                 dataLocal, outLocal, float32Tensor, oneBlockData,
-                maxCastDataCount, castTimes, castTimesRemainder, elementsPerRepeat);       
+                maxCastDataCount, castTimes, castTimesRemainder, elementsPerRepeat);
         }
     }
 
@@ -116,7 +110,7 @@ private:
 	    LocalTensor<half> &outLocal,
         LocalTensor<float> &float32Tensor,
         LocalTensor<float> &oneBlockData,
-        uint32_t maxCastDataCount, 
+        uint32_t maxCastDataCount,
         uint32_t index,
         int64_t dataCount,
         uint64_t elementsPerRepeat) {
@@ -189,7 +183,7 @@ public:
         if (castTimesRemainder > 0) {
             ComputePerCast(
                 dataLocal, outLocal, float32Tensor, oneBlockData,
-                maxCastDataCount, castTimes, castTimesRemainder, elementsPerRepeat);       
+                maxCastDataCount, castTimes, castTimesRemainder, elementsPerRepeat);
         }
     }
 
@@ -199,7 +193,7 @@ private:
 	    LocalTensor<bfloat16_t> &outLocal,
         LocalTensor<float> &float32Tensor,
         LocalTensor<float> &oneBlockData,
-        uint32_t maxCastDataCount, 
+        uint32_t maxCastDataCount,
         uint32_t index,
         int64_t dataCount,
         uint64_t elementsPerRepeat) {
@@ -290,7 +284,7 @@ private:
         SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         if (isRemainder) {
-            DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0}; 
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
             DataCopyPad(Base::outTensorsGM[index * Base::maxDataCount], retLocal, copyParams);
         } else {
             DataCopy(Base::outTensorsGM[index * Base::maxDataCount], retLocal, dataCount);
@@ -311,7 +305,7 @@ __aicore__ inline void ForeachOneScalarBinaryLevelZeroApi<T, P, op, bufferNum, p
     GM_ADDR workspace, const ForeachCommonTilingData* tilingData) {
     if (
 	#if __CCE_AICORE__ == 220
-	std::is_same_v<T, bfloat16_t> || 
+	std::is_same_v<T, bfloat16_t> ||
 	#endif
 	std::is_same_v<T, half>) {
         Base::inTensorsPtr = x;
@@ -319,9 +313,9 @@ __aicore__ inline void ForeachOneScalarBinaryLevelZeroApi<T, P, op, bufferNum, p
         Base::Base::blockIdx = GetBlockIdx();
         Base::Base::ParseTilingData(tilingData);
         Base::Base::totalTensorUbSize = Base::Base::inputsTensorUbSize * COPY_SPACE_MULTIPLE;
-        Base::Base::maxDataCount = Base::Base::totalTensorUbSize / sizeof(T);        
+        Base::Base::maxDataCount = Base::Base::totalTensorUbSize / sizeof(T);
         Base::Base::maxCastDataCount = Base::Base::inputsTensorUbSize / sizeof(float);
-    
+
         Base::Base::pipe.InitBuffer(Base::dataQueue, bufferNum, Base::Base::totalTensorUbSize);
         if (needCopyOut) {
             Base::Base::pipe.InitBuffer(Base::outQueue, bufferNum, Base::Base::totalTensorUbSize);
@@ -344,11 +338,11 @@ template <typename T, typename P, OneScalarBinaryLevelZeroApiOp<P> *op, int32_t 
 __aicore__ inline void ForeachOneScalarBinaryLevelZeroApi<T, P, op, bufferNum, paramsCount, needCopyOut>::Process() {
     if (
     #if __CCE_AICORE__ == 220
-    std::is_same_v<T, bfloat16_t> || 
+    std::is_same_v<T, bfloat16_t> ||
     #endif
     std::is_same_v<T, half>) {
         LocalTensor<float> float32Tensor;
-        float32Tensor = Base::float32Queue.template DeQue<float>(); 
+        float32Tensor = Base::float32Queue.template DeQue<float>();
 
         BeforeProcess();
         for (uint16_t i = Base::tensorStart; i <= Base::tensorEnd; i++) {

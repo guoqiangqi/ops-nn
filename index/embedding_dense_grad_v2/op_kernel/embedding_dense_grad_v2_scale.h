@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -90,7 +90,7 @@ private:
 
     __aicore__ inline void Compute()
     {
-        // 1. get same indices count 
+        // 1. get same indices count
         // 2. 1 / scale
         // 3. grad * (1 / scale)
         LocalTensor<T> gradInLocal = gradInQue_.DeQue<T>();
@@ -102,7 +102,7 @@ private:
             Muls(gradOutLocal, gradInLocal, reciScale, computeParam_.mask, computeParam_.repeatTime, {1, 1, 8, 8});
         }
         if (computeParam_.computeTailNum > 0) {
-            Muls(gradOutLocal[computeParam_.computeFormerNum], gradInLocal[computeParam_.computeFormerNum], 
+            Muls(gradOutLocal[computeParam_.computeFormerNum], gradInLocal[computeParam_.computeFormerNum],
                     reciScale, computeParam_.computeTailNum, 1, {1, 1, 0, 0});
         }
         gradInQue_.FreeTensor<T>(gradInLocal);
@@ -117,7 +117,7 @@ private:
         DataCopyParams copyParams{1, static_cast<uint16_t>(curEmbeddingDim_ * sizeof(T)), 0, 0};
         DataCopyPad(backPropGm_[gradAddrOffset], gradOutLocal, copyParams);
         gradOutQue_.FreeTensor<T>(gradOutLocal);
-    }   
+    }
 
     __aicore__ inline void InitParams(const EmbeddingDenseGradV2TilingData &tiling)
     {

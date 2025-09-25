@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  *
  * @file test_foreach_copy_infershape.cpp
  *
@@ -52,7 +46,7 @@ TEST_F(ForeachCopy, infer_shape_known_success) {
   gert::StorageShape x_shape_0 = {{2,2}, {}};
   gert::StorageShape x_shape_1 = {{2,2}, {}};
   gert::StorageShape x_shape_2 = {{2,2}, {}};
-  
+
   gert::StorageShape y_shape_0 = {{}, {}};
   gert::StorageShape y_shape_1 = {{}, {}};
   gert::StorageShape y_shape_2 = {{}, {}};
@@ -75,7 +69,7 @@ TEST_F(ForeachCopy, infer_shape_known_success) {
                     .Build();
 
   auto context = holder.GetContext<gert::InferShapeContext>();
-  
+
   ASSERT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
 
   auto output_shape_0 = context->GetOutputShape(0);
@@ -98,7 +92,7 @@ TEST_F(ForeachCopy, infer_dtype_test_1) {
   ge::DataType x_dtype_0 = ge::DT_FLOAT16;
   ge::DataType x_dtype_1 = ge::DT_FLOAT16;
   ge::DataType x_dtype_2 = ge::DT_FLOAT16;
-  
+
   ge::DataType y_dtype_0 = ge::DT_FLOAT16;
   ge::DataType y_dtype_1 = ge::DT_FLOAT16;
   ge::DataType y_dtype_2 = ge::DT_FLOAT16;

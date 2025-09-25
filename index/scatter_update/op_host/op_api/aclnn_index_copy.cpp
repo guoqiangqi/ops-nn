@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -95,7 +95,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
   }
 }
 
-static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, 
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index,
                             const aclTensor* source, const aclTensor* out) {
   auto supportList = GetDtypeSupportList();
   // 检查self的数据类型是否在算子的支持列表内
@@ -133,7 +133,7 @@ static inline bool IsSliceShapeSame(const aclTensor* self, const aclTensor* sour
   return true;
 }
 
-static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* index, 
+static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* index,
                       const aclTensor* source, const aclTensor* out) {
   OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
   OP_CHECK_MAX_DIM(source, MAX_DIM_LEN, return false);
@@ -181,7 +181,7 @@ static inline bool CheckElementNum(const aclTensor* index, const aclTensor* sour
   dim = dim >= 0 ? dim : dim + source->GetViewShape().GetDimNum();
   auto dimSize = source->GetViewShape().GetDim(dim);
   if (index->GetViewShape().GetShapeSize() != dimSize && !source->GetViewShape().IsScalar()) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
             "The element num of index (%ld) should be equal to source size in dimension %ld, actual is %ld",
             index->GetViewShape().GetShapeSize(), dim, dimSize);
     return false;
@@ -190,7 +190,7 @@ static inline bool CheckElementNum(const aclTensor* index, const aclTensor* sour
   return true;
 }
 
-static inline aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const aclTensor* index, 
+static inline aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const aclTensor* index,
                                       const aclTensor* source, const aclTensor* out) {
   // 1. 检查参数是否为空指针
   CHECK_RET(CheckNotNull(self, index, source, out), ACLNN_ERR_PARAM_NULLPTR);
@@ -312,7 +312,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
 }
 
 aclnnStatus aclnnIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclTensor* index,
-                                          const aclTensor* source, aclTensor* outRef, 
+                                          const aclTensor* source, aclTensor* outRef,
                                           uint64_t* workspaceSize, aclOpExecutor** executor) {
   L2_DFX_PHASE_1(aclnnIndexCopy, DFX_IN(selfRef, dim, index, source), DFX_OUT(outRef));
   return ExecIndexCopyGetWorkspaceSize(selfRef, dim, index, source, outRef, workspaceSize, executor);

@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 curpath=$(dirname $(readlink -f "$0"))
@@ -46,10 +46,10 @@ remove_empty_file() {
     if [ -d "$target_dir" ] && [ -z "$(ls -A $target_dir)" ]; then
         dir="$target_dir"
         while [ -n "$dir" ] && [ "$dir" != "/" ]; do
-            if [ -z "$(ls -A "$dir")" ]; then    
+            if [ -z "$(ls -A "$dir")" ]; then
                 rmdir "$dir"
-            else   
-                break   
+            else
+                break
             fi
             dir=$(dirname "$dir")
             if [[ $dir == $install_path/latest ]]; then
@@ -60,7 +60,7 @@ remove_empty_file() {
 }
 
 remove_ops_nn_opp_link() {
-    opp_path="$1" 
+    opp_path="$1"
     chmod u+w "${opp_path}" 2> /dev/null
     if [ -f "${opp_path}" ] || [ -L "${opp_path}" ] || [ -d "${opp_path}" ]; then
         find ${opp_path} -type l -lname "*/ops_nn/*" -delete
@@ -75,7 +75,7 @@ if [ -n "$ops_nn_version_dir" ]; then
     logandprint "[INFO]: Start remove latest ops_nn ."
     opp_original_perms="555"
     arch_original_perms="555"
-    
+
     opp_dst_dir=$install_path/latest/opp
     ops_nn_dst_dir=$install_path/latest/ops_nn
     arch_dst_dir=$install_path/latest/${architectureDir}
@@ -100,7 +100,7 @@ if [ -n "$ops_nn_version_dir" ]; then
 
     opp_ascendc_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl/ascendc
     remove_ops_nn_opp_link ${opp_ascendc_path}
-    
+
     opp_impl_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl
     remove_ops_nn_opp_link ${opp_impl_path}
 
@@ -108,7 +108,7 @@ if [ -n "$ops_nn_version_dir" ]; then
     remove_ops_nn_opp_link ${opp_kernel_path}
 
     opp_config_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b
-    remove_ops_nn_opp_link ${opp_config_path} 
+    remove_ops_nn_opp_link ${opp_config_path}
 
     opp_host_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/x86_64
     remove_ops_nn_opp_link ${opp_host_path} "libophost_nn.so"
@@ -123,7 +123,7 @@ if [ -n "$ops_nn_version_dir" ]; then
     remove_ops_nn_opp_link ${opp_api_inc_path}
     remove_ops_nn_opp_link ${opp_api_level2_inc_path}
 
-    latest_api_lib_path=${arch_dst_dir}/lib64   
+    latest_api_lib_path=${arch_dst_dir}/lib64
     opp_api_lib_path=${opp_dst_dir}/lib64
     remove_ops_nn_opp_link ${latest_api_lib_path}
     remove_ops_nn_opp_link ${opp_api_lib_path}
@@ -134,7 +134,7 @@ if [ -n "$ops_nn_version_dir" ]; then
 
     if [ -d "${arch_dst_dir}" ]; then
         chmod "${arch_original_perms}" "$arch_dst_dir"
-    fi    
+    fi
 
     logandprint "[INFO]: Remove latest ops_nn successfully."
 fi

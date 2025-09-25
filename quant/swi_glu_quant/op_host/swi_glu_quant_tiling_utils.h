@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -53,25 +53,25 @@ const std::string QUANT_MODE_DYNAMIC = "dynamic";
 const std::string QUANT_MODE_DYNAMIC_MSD = "dynamic_msd";
 
 
-template <typename T> 
+template <typename T>
 inline auto AlignUp(T num, T div) -> decltype(num)
 {
     return (div == 0) ? 0 : (num + div - 1) / div * div;
 }
 
-template <typename T> 
+template <typename T>
 inline auto AlignDown(T num, T div) -> decltype(num)
 {
     return (div == 0) ? 0 : num / div * div;
 }
 
-template <typename T> 
+template <typename T>
 inline auto CeilDiv(T num, T div) -> decltype(num)
 {
     return div == 0 ? 0 : (num + div - 1) / div;
 }
 
-template <typename T> 
+template <typename T>
 inline auto Min(T num, T div) -> decltype(num)
 {
     return num < div ? num : div;
@@ -374,7 +374,7 @@ inline QuantMode GetQuantMode(const SwiGluQuantCompileInfo &compileInfo)
         return QuantMode::DYNAMIC;
     } else {
         return compileInfo.isPerTensor ? QuantMode::STATIC_PER_TENSOR : QuantMode::STATIC_PER_CHANNEL;
-    } 
+    }
 }
 
 inline uint32_t CalculateTilingKey(ge::DataType xDtype, const SwiGluQuantCompileInfo &compileInfo)

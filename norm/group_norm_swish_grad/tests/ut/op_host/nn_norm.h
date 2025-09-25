@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -71,9 +71,9 @@ REG_OP(GroupNorm)
 * Three inputs
 * @li x: A ND tensor of type bfloat16, float16, float32. The input feature map will be processed by group normalization.
 * "x" supports 2-8 dimensions (N, C, *), the calculation logic only cares about the first two dimensions (N and C),
-* and the rest can all be combined into one dimension. 
-* The data type and shape of x must meet the following conditions:  
-* - When the data type of x is float32, C/num_groups must be a multiple of 8.  
+* and the rest can all be combined into one dimension.
+* The data type and shape of x must meet the following conditions:
+* - When the data type of x is float32, C/num_groups must be a multiple of 8.
 * - When the data type of x is float16 or bfloat16, C/num_groups must be a multiple of 16.
 * @li gamma: A ND tensor of type bfloat16, float16, float32. Must be 1D. Specifies the scaling factor.
 * The value of "gamma" needs to be consistent with the C-axis value of "x". Has the same dype as "x".
@@ -91,7 +91,7 @@ REG_OP(GroupNorm)
 
 * @par Outputs:
 * Three outputs
-* @li y: A ND tensor of type bfloat16, float16, float32 for the normalized "x". Has the same type, format and shape as "x".  
+* @li y: A ND tensor of type bfloat16, float16, float32 for the normalized "x". Has the same type, format and shape as "x".
 * @li mean: A ND tensor of type bfloat16, float16, float32. Must be 2D (N, num_groups). Specifies the mean of "x".
 * Has the same dype as "x".
 * @li rstd: A ND tensor of type bfloat16, float16, float32. Must be 2D (N, num_groups). Specifies the rstd of "x".
@@ -121,7 +121,7 @@ REG_OP(GroupNormV2)
  * @li dy: A tensor. Group grad. Datatype support float32, float16, bfloat16. Format support ND.
  * "dy" supports 2-8 dimensions (N, C, *), the calculation logic only cares about the first two dimensions (N and C),
  * and the rest can all be combined into one dimension.
- * @li mean: A tensor. Mean of each group. Datatype support float32, float16, bfloat16. Format support ND. 
+ * @li mean: A tensor. Mean of each group. Datatype support float32, float16, bfloat16. Format support ND.
  * Must be 2D (N, num_groups).
  * @li rstd: A tensor. Reciprocal standard deviation of each group. Datatype support float32, float16, bfloat16. Format support ND.
  * Must be 2D (N, num_groups).

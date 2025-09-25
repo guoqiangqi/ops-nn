@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -109,7 +109,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::Init(GM_ADDR g
   this->pipe.InitBuffer(fp32Buf4, bufferSize * sizeof(float));
   targetWeightLocal = targetWeightBuf.Get<float>();
   fp32Buf4Local = fp32Buf4.Get<float>();
-  
+
   if (this->labelSmoothing != 0) {
     this->pipe.InitBuffer(fp32Buf6, bufferSize * sizeof(float));
     uint64_t nNum = this->nLoopTimes == 0 ? this->nLoopTail : this->alignNLoopNum;
@@ -127,7 +127,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::TargetWeightSu
   } else {
     Muls(this->weightMaskLocal, targetWeightLocal, 1.0f, targetNum);
   }
-  
+
   this->WeightReduceSumTailN(targetNum, peerLoopNIdx, this->weightMaskLocal);
 }
 
@@ -323,7 +323,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::LogSoftmaxWeig
       align = this->cOnceNumTailAlign;
     }
     uint64_t offset = this->cOnceNum * i;
-    
+
     LocalTensor<float> weightLocal = this->inQueWeight_.template AllocTensor<float>();
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
@@ -374,7 +374,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::LogSoftmaxWeig
       onceCAlign = this->cOnceNumTailAlign;
     }
     uint64_t offset = this->cOnceNum * j;
-    
+
     DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = onceC * sizeof(float);
@@ -385,7 +385,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::LogSoftmaxWeig
     DataCopyPad(weightLocal, this->weightGm[offset], copyParams, padParams);
     this->inQueWeight_.template EnQue(weightLocal);
     LocalTensor<float> weightUb = this->inQueWeight_.template DeQue<float>();
-  
+
     ComputeLogSmoothLoss(nLoopNum, onceC, onceCAlign, weightUb, tmpLocal);
     this->inQueWeight_.template FreeTensor(weightUb);
 
@@ -447,7 +447,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::ProcessPerCore
     this->ComputeIgnoreMask(nLoopNum, peerLoopNIdx);
   }
   if (this->reduction == REDUCTION_NONE) {
-    if (this->labelSmoothing == 0) {   
+    if (this->labelSmoothing == 0) {
       this->GradReductionNone(nLoopNum, peerLoopNIdx);
       Mul(this->targetCast, targetWeightLocal, this->targetCast, nLoopNum);
     } else {
@@ -491,12 +491,12 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
   } else if constexpr (std::is_same<T1, float>::value) {
     meanSumOutGrad = this->gradLossGm.GetValue(0) * (1 - this->labelSmoothing);
   }
-  
+
   this->PipeS2V();
   uint32_t oneRepeat = platform::GetVRegSize() / sizeof(float);
   uint32_t totalLen = targetNum;
   uint32_t repeatTimes = CeilDivision(totalLen, oneRepeat);
-  
+
   auto ignoreSelectAddr = (__ubuf__ float *)this->ignoreSelect.GetPhyAddr();
   auto targetCastAddr = (__ubuf__ float *)this->targetCast.GetPhyAddr();
   auto targetWeightAddr = (__ubuf__ float *)targetWeightLocal.GetPhyAddr();
@@ -516,7 +516,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
       MicroAPI::Div(regGradLoss, regGradLoss, regFactor, pregUp);
       if (this->ignoreIndex >= 0) {
         MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr, (int32_t)oneRepeat);
-        
+
         MicroAPI::Mul(regGradLoss, regIgnoreSelect, regGradLoss, pregUp);
       }
         MicroAPI::Mul(regGradLoss, regGradLoss, regtargetWeight, pregUp);
@@ -544,7 +544,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
   uint32_t totalLen = targetNum;
   float smFactor = this->smoothFactor;
   uint32_t repeatTimes = CeilDivision(totalLen, oneRepeat);
-  
+
   auto ignoreSelectAddr = (__ubuf__ float *)this->ignoreSelect.GetPhyAddr();
   auto targetCastAddr = (__ubuf__ float *)this->targetCast.GetPhyAddr();
   auto targetWeightAddr = (__ubuf__ float *)targetWeightLocal.GetPhyAddr();
@@ -560,7 +560,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
     for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
       pregUp = MicroAPI::UpdateMask<float>(totalLen);
       MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regtargetWeight, targetWeightAddr, (int32_t)oneRepeat);
-      
+
       MicroAPI::Duplicate(regSmoothGrad, meanSumSmoothGrad, pregUp);
       MicroAPI::Duplicate(regFactor, factor, pregUp);
       MicroAPI::Duplicate(regGradLoss, meanSumOutGrad, pregUp);
@@ -569,7 +569,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T1, T2>::GradReductionM
       MicroAPI::Muls(regSmoothGrad, regSmoothGrad, smFactor, pregUp);
       if (this->ignoreIndex >= 0) {
         MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr, (int32_t)oneRepeat);
-        
+
         MicroAPI::Mul(regGradLoss, regIgnoreSelect, regGradLoss, pregUp);
         MicroAPI::Mul(regSmoothGrad, regIgnoreSelect, regSmoothGrad, pregUp);
       }

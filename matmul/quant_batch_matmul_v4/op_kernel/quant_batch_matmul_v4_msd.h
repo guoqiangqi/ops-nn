@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -161,7 +161,7 @@ private:
 }
 
 __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
-    constexpr int32_t MASK = 128;    
+    constexpr int32_t MASK = 128;
     Duplicate(xLowI16Tensor_, static_cast<int16_t>(0x0F0F),MASK);
     const size_t LEN_BASEK = (kSize_ / 2) /128;
     const half OneEight = static_cast<half>(0.0625);
@@ -266,7 +266,7 @@ private:
     uint32_t vecCount_ = 0;
     TPipe *pipe_;
     const QuantBatchMatmulV4MsdTilingData *tilingData_;
-    const TCubeTiling* matmulTiling_;    
+    const TCubeTiling* matmulTiling_;
     using inputX1Type = MatmulType<TPosition::GM, CubeFormat::ND, int4b_t, false>;
     using inputX2Type = MatmulType<TPosition::GM, CubeFormat::ND, int4b_t, false>;
     using inputBiasType = MatmulType<TPosition::GM, CubeFormat::ND, int32_t, false>;
@@ -282,7 +282,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, wei
     x1Global_.SetGlobalBuffer(reinterpret_cast<__gm__ xType*>(x1));
     x2Global_.SetGlobalBuffer(reinterpret_cast<__gm__ wType*>(x2));
     mmOutGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(workspace));
-    x1ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ scaleType*>(x1_scale));    
+    x1ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ scaleType*>(x1_scale));
     x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(x2_scale));
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(y_offset));
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType*>(y));
@@ -316,7 +316,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, wei
     if ASCEND_IS_AIC {
         return;
     }
-    pipe_->InitBuffer(yOffsetInQueue_, 1, baseN_ * sizeof(scaleType)); 
+    pipe_->InitBuffer(yOffsetInQueue_, 1, baseN_ * sizeof(scaleType));
     pipe_->InitBuffer(x1ScaleInQueue_, 1, CeilDiv(tilingData_->vBaseM * sizeof(scaleType), 32) * 32);
     pipe_->InitBuffer(vecInQueue_, 1, tilingData_->ubCalSize * 2 * sizeof(half));
     pipe_->InitBuffer(vecOutQueue_, 1, tilingData_->ubCalSize * sizeof(yType));
@@ -345,7 +345,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, wei
     while (curBlock < curCount) {
         uint32_t mIdx = curBlock / blockDimN_;
         uint32_t nIdx = curBlock % blockDimN_;
-        workSpaceOffset_ = MM_BASE_BLOCK_OFFSET * (coreIdx_ + (cubeCount % tilingData_->parallNum) * tilingData_->coreNum);        
+        workSpaceOffset_ = MM_BASE_BLOCK_OFFSET * (coreIdx_ + (cubeCount % tilingData_->parallNum) * tilingData_->coreNum);
         MMCompute(mIdx, nIdx, workSpaceOffset_);
 
         if ASCEND_IS_AIV {
@@ -359,7 +359,7 @@ template <typename xType, typename wType, typename scaleType, typename yType, bo
 __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, weightNz >::MMCompute(uint32_t mIdx, uint32_t nIdx, uint64_t workSpaceOffset)
 {
     if ASCEND_IS_AIC {
-        uint64_t x1Offset = mIdx * baseM_ * kSize_;        
+        uint64_t x1Offset = mIdx * baseM_ * kSize_;
         uint64_t x2Offset = nIdx * baseN_;
         uint32_t curSingleN = baseN_;
         if (nIdx == blockDimN_ - 1) {
@@ -387,7 +387,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, wei
             mmObj_.Iterate();
             mmObj_.GetTensorC(mmOutGlobal_[workSpaceOffset], loopK == 0 ? 0 : 1, true);
         }
-        CrossCoreSetFlag<2, PIPE_FIX>(SYNC_AIC_TO_AIV);  
+        CrossCoreSetFlag<2, PIPE_FIX>(SYNC_AIC_TO_AIV);
     }
     cubeCount++;
 }
@@ -396,15 +396,15 @@ template <typename xType, typename wType, typename scaleType, typename yType, bo
 __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, weightNz >::VectorCompute(uint32_t mIdx, uint32_t nIdx, uint64_t workSpaceOffset)
 {
     uint32_t curCubeSingleN = baseN_;
-    if (nIdx == blockDimN_ - 1) { 
-        curCubeSingleN = nSize_ - nIdx * baseN_; 
+    if (nIdx == blockDimN_ - 1) {
+        curCubeSingleN = nSize_ - nIdx * baseN_;
     }
     uint32_t curCubeSingleM = baseM_ / 2; // 2: 2 lines int4 to 1 line int8
     uint64_t outOffset = mIdx * curCubeSingleM * tilingData_->nSize + nIdx * baseN_;
     if (mIdx == blockDimM_ - 1) {
-        curCubeSingleM =  mSize_ - mIdx * curCubeSingleM; 
+        curCubeSingleM =  mSize_ - mIdx * curCubeSingleM;
     }
-    uint32_t vecBaseM = tilingData_->ubCalSize / baseN_;  
+    uint32_t vecBaseM = tilingData_->ubCalSize / baseN_;
     vecBaseM = vecBaseM < curCubeSingleM ? vecBaseM : curCubeSingleM;
     uint32_t curVecBaseN = baseN_;
     uint64_t yOffset =  nIdx * baseN_;
@@ -435,7 +435,7 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, wei
         }
         yOffsetInQueue_.FreeTensor(yOffsetInUb_);
     }
-    CrossCoreSetFlag<2, PIPE_MTE2>(SYNC_AIV_TO_AIC); 
+    CrossCoreSetFlag<2, PIPE_MTE2>(SYNC_AIV_TO_AIC);
 }
 
 template <typename xType, typename wType, typename scaleType, typename yType, bool weightNz >

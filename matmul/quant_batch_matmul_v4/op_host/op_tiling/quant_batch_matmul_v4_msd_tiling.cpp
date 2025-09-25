@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -88,7 +88,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]", inputParams_.groupSize),
                     return false);
 
-    // check transposeX1    
+    // check transposeX1
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_IDX);
     OP_TILING_CHECK(transposeX1 == nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX1 false can not be nullptr."),
@@ -267,7 +267,7 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTiling()
         }
     }
     matmul_tiling::PlatformInfo platformInfo;
-    InitPlatformInfo(&compileInfo_, platformInfo);    
+    InitPlatformInfo(&compileInfo_, platformInfo);
     matmul_tiling::MultiCoreMatmulTiling mm(platformInfo);
     mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, false);
     mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_INT4, false);
@@ -419,7 +419,7 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
                                                     "groupSize is %lu", inputParams_.kSize, inputParams_.groupSize),
                     return false);
     OP_TILING_CHECK(inputParams_.groupSize != 256 ,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "groupSize should be 256, but now groupSize = %lu", 
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "groupSize should be 256, but now groupSize = %lu",
                                                     inputParams_.groupSize),
                     return false);
     return true;
@@ -443,7 +443,7 @@ void QuantBatchMatmulV4MsdTiling::Reset()
     inputParams_.x2ScaleDtype = ge::DT_UINT64;
     inputParams_.yOffsetDtype = ge::DT_FLOAT;
     inputParams_.antiQuantType = QuantBatchMatmulV4QuantType::MX;
-    inputParams_.opName = nullptr; 
+    inputParams_.opName = nullptr;
 }
 
 ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
@@ -453,7 +453,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::GetPlatformInfo()
         OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
         compileInfo_ = *compileInfoPtr;
     }
-    
+
     aicoreParams_.blockDim = 0;
     aicoreParams_.ubSize = compileInfo_.ubSize;
     aicoreParams_.l1Size = compileInfo_.l1Size;

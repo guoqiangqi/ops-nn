@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -50,7 +50,7 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64};
-    
+
 static inline bool CheckNotNull(const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize,
                                 const aclTensor* outRef) {
   OP_CHECK_NULL(self, return false);
@@ -155,7 +155,7 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
                                              const aclIntArray* outputSize, aclTensor* outRef,
                                              uint64_t* workspaceSize, aclOpExecutor** executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
-  
+
   L2_DFX_PHASE_1(aclnnMaxUnpool2d, DFX_IN(self, indices, outputSize), DFX_OUT(outRef));
 
   // 固定写法，创建OpExecutor
@@ -166,7 +166,7 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
   // 固定写法，参数检查
   auto ret = CheckParams(self, indices, outputSize, outRef);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
-  
+
   if (self->IsEmpty()) {
     *workspaceSize = 0;
     uniqueExecutor.ReleaseTo(executor);
@@ -180,7 +180,7 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
   int64_t dimC = self->GetViewShape().GetDim(DIM_ZERO);
   int64_t dimH = self->GetViewShape().GetDim(DIM_ONE);
   int64_t dimW = self->GetViewShape().GetDim(DIM_TWO);
-  
+
   if (selfDimNum == NCHW_DIM_NUM) {
     dimN = self->GetViewShape().GetDim(DIM_ZERO);
     dimC = self->GetViewShape().GetDim(DIM_ONE);
@@ -196,7 +196,7 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
 
   auto outRefContiguous = l0op::Contiguous(outRef, uniqueExecutor.get());
   CHECK_RET(outRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  
+
   const aclIntArray* inputNewShapeArray = CalcMaxUnpool2dInputNewShape(dimN, dimC, dimH, dimW, uniqueExecutor.get());
   CHECK_RET(inputNewShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

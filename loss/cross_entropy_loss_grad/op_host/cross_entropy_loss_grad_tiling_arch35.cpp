@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -163,7 +163,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::GetPlatform() {
     blockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(tilingContext));
     OP_CHECK_IF((blockSize <= 0), OP_LOGE(tilingContext, "block size is invalid."),
         return ge::GRAPH_FAILED);
-  
+
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbSize);
     OP_LOGD(tilingContext, "Get total ub size:%lu", totalUbSize);
     OP_CHECK_IF((totalUbSize <= 0),
@@ -274,7 +274,7 @@ void CrossEntropyLossGradRegbaseTiling::CELossGradCoreSplitInfo() {
     colLoop = alignColLoopNum == 0 ? 0 : Ops::Base::FloorDiv(colVal, alignColLoopNum);
     colLoopNumTail = GetMod(static_cast<int64_t>(colVal), static_cast<int64_t>(alignColLoopNum));
     alignNCNum = alignColLoopNum;
-    if (weightTensor != nullptr && labelSmooth > 0) {  
+    if (weightTensor != nullptr && labelSmooth > 0) {
       // 二分
       kTimes = FindNearestPower2(colLoop);
       int64_t kNums = CalLog2(kTimes);
@@ -285,7 +285,7 @@ void CrossEntropyLossGradRegbaseTiling::CELossGradCoreSplitInfo() {
       cOnceNumTailAlign = Ops::Base::CeilAlign(cOnceNumTail, BLOCK_B32);
       cacheStart = kNums * static_cast<int64_t>(vectorLength / sizeof(float));
     }
-    
+
     ceLossGradTilingKey.schId = static_cast<uint32_t>(CROSS_ENTROPY_LOSS_GRAD_MODE_0);
 }
 
@@ -314,7 +314,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::SetTilingData() {
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = usrSize + SYS_WORKSPACE_SIZE;
-    
+
     PrintInfo();
     return ge::GRAPH_SUCCESS;
 }
@@ -441,7 +441,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::CheckDtype() {
       OP_LOGE(tilingContext, "input log_prob dtype only support float32, float16, bfloat16.");
       return ge::GRAPH_FAILED;
     }
-    
+
     auto gradLossDesc = tilingContext->GetInputDesc(INPUT_GRAD_LOSS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradLossDesc);
     auto gradLossDataType = gradLossDesc->GetDataType();
@@ -476,7 +476,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::RunTiling() {
         OP_LOGE("CrossEntropyLossGrad", "Tiling Context is nullptr");
     }
     OP_LOGD(tilingContext, "CrossEntropyLossGradRegbaseTiling RunTiling enter.");
-    
+
     OP_CHECK_IF(GetPlatform() != ge::GRAPH_SUCCESS,
                     OP_LOGE(tilingContext, "GetPlatform failed."),
                     return ge::GRAPH_FAILED);
@@ -498,13 +498,13 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::RunTiling() {
       OP_CHECK_IF(DoEmptyTensorTiling() != ge::GRAPH_SUCCESS,
                       OP_LOGE(tilingContext, "DoEmptyTensorTiling failed."),
                       return ge::GRAPH_FAILED);
-      return ge::GRAPH_SUCCESS; 
+      return ge::GRAPH_SUCCESS;
     }
-    
+
     // 核间切分
     InitSplitInfo();
     OP_LOGD("CrossEntropyLossGradRegbaseTiling InitSplitInfo finished");
-    
+
     // 核内切分
     if (!CELossGradInnerCoreFullLoad()){
         CELossGradCoreSplitInfo();

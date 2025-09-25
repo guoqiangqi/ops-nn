@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -104,7 +104,7 @@ bool IsInQbmmPerchannelWhiteListDSV3(optiling::QuantBatchMatmulInfo &inputParams
     return is910B2or910C && (!isNotMatch) && (WHITE_LIST_PERCHANNEL.find(shape) != WHITE_LIST_PERCHANNEL.end());
 }
 
-// DSV3 QBMM pertoken whitelist. 
+// DSV3 QBMM pertoken whitelist.
 const std::set<std::tuple<uint64_t, uint64_t, uint64_t>> WHITE_LIST_PERTOKEN_DSV3{
     {128, 7168, 4096}, {192, 7168, 4096}, {256, 7168, 4096}, {384, 7168, 4096},
     {288, 7168, 2048}, {432, 7168, 2048}, {576, 7168, 2048}, {288, 4096, 7168},
@@ -1517,7 +1517,7 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     if(!TilingPrepareForOpCache(context)){
         return ge::GRAPH_FAILED;
     }
-    
+
     return ge::GRAPH_SUCCESS;
 }
 

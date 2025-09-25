@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -145,7 +145,7 @@ static void CalcBaseMN(uint64_t &baseM, uint64_t &baseN, const matmul_v3::Matmul
         for (uint64_t candidate = bestBaseM; candidate >= minBaseM; candidate >>= uint64_t(1)) {
             if (m % candidate == uint64_t(0)) { break; }
             if (ops::CeilAlign(m, candidate) < ops::CeilAlign(m, bestBaseM)) {
-                bestBaseM = candidate; 
+                bestBaseM = candidate;
             }
         }
         return bestBaseM;
@@ -159,8 +159,8 @@ static void CalcBaseMN(uint64_t &baseM, uint64_t &baseN, const matmul_v3::Matmul
         uint64_t bestBaseN = std::max(std::min(NextPower2(n), maxBaseN), 16UL); // 同时最小设为16
         for (uint64_t candidate = bestBaseN; candidate >= minBaseN; candidate >>= uint64_t(1)) {
             if (n % candidate == uint64_t(0)) { break; }
-            if (ops::CeilAlign(n, candidate) < ops::CeilAlign(n, bestBaseN)) { 
-                bestBaseN = candidate; 
+            if (ops::CeilAlign(n, candidate) < ops::CeilAlign(n, bestBaseN)) {
+                bestBaseN = candidate;
             }
         }
         return std::min(LastPower2(32768UL / baseM), bestBaseN);    //L0C大小限制baseM * baseN <= 32768;
@@ -280,7 +280,7 @@ void TransposeBatchMatMulBaseTiling::DoCommonTiling()
         tilingKey_ = batchSplitFactor_ > 1 ? 10000000000000000011UL : 10000000000000000001UL;
     } else if(transA_ == 123UL) { //123 指的是 {0,1,2} 转置
         tilingKey_ = batchSplitFactor_ > 1 ? 10000000000000000010UL : 10000000000000000000UL;
-    } 
+    }
 }
 
 bool TransposeBatchMatMulBaseTiling::CheckBMMTilingDataIsVaild() const {
@@ -383,7 +383,7 @@ static ge::graphStatus OpSpecificCheck(const optiling::matmul_v3::MatmulV3Args &
     if (args.hasBias) {
         dtype.push_back(args.biasType);
     }
-    
+
     auto isValidDtype = [&args](const std::vector<ge::DataType> &dtypeList) -> ge::graphStatus {
         const std::vector<std::vector<ge::DataType> > dtypeSuportList = {
             // x1,              x2,             y,              bias
@@ -502,7 +502,7 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
     // 通过transA 传递perm， 将 perm 转成整数， 为避免零出现perm每位加一， 例 {1,0,2}  加一-> {2,1,3} -> 213
     const int64_t* perm_x1 = reinterpret_cast<const int64_t*>(aPermList_->GetData());
     transA_ = 0UL;
-    for (uint32_t i = 0; i < aPermList_->GetSize(); i++) { 
+    for (uint32_t i = 0; i < aPermList_->GetSize(); i++) {
         transA_ = transA_ * 10 + perm_x1[i] + 1;   // 乘10 移位
     }
     const int64_t* perm_x2 = reinterpret_cast<const int64_t*>(bPermList_->GetData());
@@ -529,7 +529,7 @@ ge::graphStatus TransposeBatchMatMulBaseTiling::GetShape()
         return ge::GRAPH_FAILED;
     }
 
-    OP_TILING_CHECK(!(support_k_n && support_batch_m), CUBE_INNER_ERR_REPORT(args_.opName, 
+    OP_TILING_CHECK(!(support_k_n && support_batch_m), CUBE_INNER_ERR_REPORT(args_.opName,
                     "only support shape inner axis < 65536, input shape b, m, n, k = %ld, %ld, %ld, %ld.",
                     input_batch, args_.mValue, input_n, input_k ), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

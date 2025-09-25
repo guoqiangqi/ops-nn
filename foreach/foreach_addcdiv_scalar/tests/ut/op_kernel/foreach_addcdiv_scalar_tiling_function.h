@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -30,7 +24,7 @@
 
 namespace optiling {
 constexpr uint32_t BYTE_BLOCK = 32;
-constexpr uint32_t BYTE_BLOCK_FOR_BF16 = 64; 
+constexpr uint32_t BYTE_BLOCK_FOR_BF16 = 64;
 constexpr uint32_t BYTE_REPEAT = 256;
 constexpr uint64_t TILING_KEY_HALF = 1;
 constexpr uint64_t TILING_KEY_FLOAT = 2;
@@ -205,7 +199,7 @@ uint64_t ForeachCommonTiling::GetTilingN() {
 
 void ForeachCommonTiling::Init(const std::vector<std::vector<uint64_t>>& shapeInfos, uint16_t dType, uint8_t theCode) {
     opCode = theCode;
-    
+
     dataType = dType;
     dataTypeSize = GetDataTypeSize();
     elementsPerBlock = BYTE_BLOCK / dataTypeSize;
@@ -376,7 +370,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == SOLO_LOG_OP_CODE) {
@@ -387,7 +381,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == BINARY_LIST_OP_CODE) {
@@ -398,7 +392,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_LIST_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_POINTWISE_OP_CODE) {
@@ -408,7 +402,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_POINTWISE_DIVIDER; // double buffer
-            inputsTensorUbSize = (dataType == 4 || dataType == 2) ? 
+            inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -439,7 +433,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_COS_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == SOLO_LOG2_OP_CODE) {  // foreach_log2
@@ -450,7 +444,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2 - extraBuf;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == SOLO_NEG_OP_CODE) {  // need extra buffer of one block: 32 bytes  foreach_neg/reciprocal
@@ -459,7 +453,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2 - BYTE_PER_BLOCK;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_POW_TENSOR_OP_CODE) { // foreach_pow_list
@@ -470,7 +464,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
             } else{
                 canUseUbSize = totalSize / (BINARY_LIST_UB_DIVIDER + POW_TENSOR_TENSOR_CALC_PROC[GetTilingKeyVal()-1]);
             }
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -487,7 +481,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_SCALAR_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_POINTWISE_LIST_OP_CODE) {
@@ -497,7 +491,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_POINTWISE_LIST_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_SIGMOID_OP_CODE) {
@@ -507,7 +501,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_SCALAR_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_ERF_OP_CODE) {
@@ -516,13 +510,13 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
             if (dataType == 4) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
-            // erf ascend C need 3 times for float or 8 times for half inputData size reserved for every buffer 
+            // erf ascend C need 3 times for float or 8 times for half inputData size reserved for every buffer
             uint32_t canUseUbSize = totalSize / FOREACH_ERF_FLOAT_DIVIDER / FOREACH_ERF_BUFFER_DIVIDER;
             if (dataTypeSize == BYTE_LEN_2) {
                 canUseUbSize = totalSize / FOREACH_ERF_HALF_DIVIDER / FOREACH_ERF_BUFFER_DIVIDER;
             }
             // 32 bytes align
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -545,7 +539,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_COS_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_SINH_OP_CODE) {
@@ -561,7 +555,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_COS_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_TAN_OP_CODE) {
@@ -577,7 +571,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_COS_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -599,7 +593,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 canUseUbSize = totalSize / FOREACH_ERFC_HALF_DIVIDER / FOREACH_ERF_BUFFER_DIVIDER;
             }
             // 32 bytes align
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_TANH_OP_CODE) {
@@ -613,7 +607,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / (calcPro + FOREACH_TANH_DIVIDER);
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
        	} else if (opCode == FOREACH_ATAN_OP_CODE) {
@@ -629,7 +623,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_COS_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -646,7 +640,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_LERP_SCALAR_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == 4 || dataType == 2) ? 
+            inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_LERP_LIST_OP_CODE) {
@@ -656,7 +650,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_LERP_LIST_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == 4 || dataType == 2) ? 
+            inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if ((opCode == FOREACH_POW_SCALAR_OP_CODE) || (opCode == FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE)) {
@@ -667,7 +661,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / FOREACH_POW_SCALAR_DIVIDER; // double buffer
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -690,7 +684,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
             }
             uint32_t canUseUbSize = static_cast<uint32_t>(totalSize / FOREACH_SIN_DIVIDER); // 4
             inputsTensorUbSize = static_cast<uint32_t>(canUseUbSize / BYTE_BLOCK * BYTE_BLOCK);
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_ABS_OP_CODE) {
@@ -701,7 +695,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BYTE_LEN_4;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_MUL_SCALAR_OP_CODE) {
@@ -712,7 +706,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -730,7 +724,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_MAXIMUM_LIST_OP_CODE) {
@@ -741,7 +735,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_LIST_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_ADD_LIST_OP_CODE) {
@@ -752,7 +746,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_LIST_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
@@ -769,7 +763,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
             if (dataType == 4 || dataType == 2) {
                 predictSGUbSize = predictSGUbSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
-            inputsTensorUbSize = (dataType == 4 || dataType == 2) ? 
+            inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
                 predictSGUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 predictSGUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_SUB_SCALAR_OP_CODE) {
@@ -780,7 +774,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 4; // one block bytes is 32
-            inputsTensorUbSize = (dataType == 4 || dataType == 2) ? 
+            inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_DIV_SCALAR_OP_CODE) {
@@ -791,13 +785,13 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 4; // one block bytes is 32
-            inputsTensorUbSize = (dataType == 4 || dataType == 2) ? 
+            inputsTensorUbSize = (dataType == 4 || dataType == 2) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }  else if (opCode == FOREACH_COPY_OP_CODE) {
             // The remaining UB size is split in one buffer enabled, and rounded down 32 bytes.
             uint32_t totalSize = uint32_t(ubSizePlatForm - sizeof(ForeachCommonTilingData));
-            uint32_t canUseUbSize = totalSize; 
+            uint32_t canUseUbSize = totalSize;
             inputsTensorUbSize = canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }
     }
@@ -813,7 +807,7 @@ void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 4; // one block bytes is 32
-            inputsTensorUbSize = (dataType == 4) ? 
+            inputsTensorUbSize = (dataType == 4) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         }

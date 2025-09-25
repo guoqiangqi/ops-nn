@@ -1,13 +1,13 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -96,7 +96,7 @@ int main() {
   std::vector<int64_t> ckvCacheShape = {181,1,1,512};
   std::vector<int64_t> kRopeShape = {181,1,1,64};
   std::vector<int64_t> cKvShape = {181,1,1,512};
-  
+
   std::vector<int16_t> kvHostData(181*1*1*576,0);
   std::vector<int16_t> gammaHostData(512,0);
   std::vector<int16_t> cosHostData(181*1*1*64,0);
@@ -106,7 +106,7 @@ int main() {
   std::vector<int16_t> ckvCacheHostData(181*1*1*512,0);
   std::vector<int16_t> kRopeHostData(181*1*1*64,0);
   std::vector<int16_t> cKvHostData(181*1*1*512,0);
-  
+
   void* kvDeviceAddr = nullptr;
   void* gammaDeviceAddr = nullptr;
   void* cosDeviceAddr = nullptr;
@@ -116,7 +116,7 @@ int main() {
   void* ckvCacheDeviceAddr = nullptr;
   void* kRopeDeviceAddr = nullptr;
   void* cKvDeviceAddr = nullptr;
- 
+
   aclTensor* kv = nullptr;
   aclTensor* gamma = nullptr;
   aclTensor* cos = nullptr;
@@ -126,7 +126,7 @@ int main() {
   aclTensor* ckvCache = nullptr;
   aclTensor* kRope = nullptr;
   aclTensor* cKv = nullptr;
- 
+
 
   double epsilon = 1e-5;
   char cacheMode[] = "Norm";
@@ -156,7 +156,7 @@ int main() {
   aclOpExecutor* executor;
 
   // 调用aclnnKvRmsNormRopeCache第一段接口
-  ret = aclnnKvRmsNormRopeCacheGetWorkspaceSize(kv,gamma,cos,sin,index, 
+  ret = aclnnKvRmsNormRopeCacheGetWorkspaceSize(kv,gamma,cos,sin,index,
                                                 kpeCache,ckvCache,nullptr,nullptr,nullptr,nullptr,epsilon,cacheMode,isOutputKv,kRope,cKv,&workspaceSize,&executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnKvRmsNormRopeCacheGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

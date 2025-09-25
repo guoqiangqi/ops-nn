@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -62,7 +62,7 @@ public:
         weightStride1 = numPoints * weightStride0;
         weightStride2 = numLevels * weightStride1;
         weightStride3 = numHeads * weightStride2;
-        
+
         valueStride0 = embedDims;
         valueStride1 = numHeads * valueStride0;
         valueStride2 = numKeys * valueStride1;
@@ -166,7 +166,7 @@ public:
         mid3Local = mid3Ub.Get<DTYPE_VALUE>();
         mid4Local = mid4Ub.Get<DTYPE_VALUE>();
     }
-    
+
     __aicore__ inline void ClearOutput()
     {
         switch (curBlockIdx) {
@@ -204,7 +204,7 @@ public:
 
         DataCopyPad(shapesLocal, valueSpatialShapesGm, {1, (uint32_t)(TWO * numLevels * sizeof(int32_t)), 0, 0, 0}, padParamsInt);
         DataCopyPad(offsetLocal, valueLevelStartIndexGm, {1, (uint32_t)(numLevels * sizeof(int32_t)), 0, 0, 0}, padParamsInt);
-        
+
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
@@ -235,9 +235,9 @@ private:
                                        uint64_t hPtrOffset, uint64_t wPtrOffset, DTYPE_VALUE w)
     {
         DataCopyPad(zerosLocal[vId * embedDims + queryOffsetv + 4 * baseOffsetUb],
-                    valueGm[offsetValue + hPtrOffset + wPtrOffset], 
+                    valueGm[offsetValue + hPtrOffset + wPtrOffset],
                     copyInParams, padParamsFloat);
-                    
+
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
 
         Muls(mid[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w, embedDims);
@@ -300,16 +300,16 @@ private:
                                                DTYPE_VALUE attentionWeight)
     {
         DataCopyPad(zerosLocal[v1Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset], 
+                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset],
                     copyInParams, padParamsFloat);
         DataCopyPad(zerosLocal[v2Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + wStride], 
+                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + wStride],
                     copyInParams, padParamsFloat);
         DataCopyPad(zerosLocal[v3Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride], 
+                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride],
                     copyInParams, padParamsFloat);
         DataCopyPad(zerosLocal[v4Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride + wStride], 
+                    valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride + wStride],
                     copyInParams, padParamsFloat);
 
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -322,7 +322,7 @@ private:
         Muls(mid3Local[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w3, embedDims);
         Muls(mid4Local[queryOffset], zerosLocal[queryOffset + topGradValueId * baseOffsetUb], w4, embedDims);
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-        
+
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         Muls(wv1Local, zerosLocal[v1Id * embedDims + queryOffsetv + FOUR * baseOffsetUb], w1, embedDims);
         Muls(wv2Local, zerosLocal[v2Id * embedDims + queryOffsetv + FOUR * baseOffsetUb], w2, embedDims);
@@ -434,7 +434,7 @@ private:
     __aicore__ inline void Compute(uint64_t taskIdx)
     {
         ScalarUpdate(taskIdx);
-        
+
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         Duplicate(zerosLocal, (DTYPE_VALUE)0, eightBuffer * numQueriesAlign * embedDims);
         DataCopyPad(locWLocal, locationGm[offsetLocation + nqloop * maxUbNum],  copyParams, padParamsFloat);
@@ -452,7 +452,7 @@ private:
             DataCopyPad(topGradLocal[query * embedDims], gradOutputGm[offsetGrad + query * gradOutStride1], copyInParams, padParamsFloat);
         }
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-        
+
         Adds(imLocal, imLocal, CONV_CONSTANT, TWO * thisCycleNumAlign);
         Cast(lowLocal, imLocal, RoundMode::CAST_FLOOR, TWO * thisCycleNumAlign);
         Cast(lowFloatLocal, lowLocal, RoundMode::CAST_NONE, TWO * thisCycleNumAlign);
@@ -462,7 +462,7 @@ private:
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         GridSampleCompute();
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-    
+
         Mul(zerosLocal[gradWWeightId * baseOffsetUb], zerosLocal[topGradValueId * baseOffsetUb],
             zerosLocal[gradWWeightId * baseOffsetUb], thisCycleNum * embedDims);
         Mul(zerosLocal[gradHWeightId * baseOffsetUb], zerosLocal[topGradValueId * baseOffsetUb],
@@ -471,7 +471,7 @@ private:
             (DTYPE_VALUE)w, thisCycleNum * embedDims);
         Muls(zerosLocal[gradHWeightId * baseOffsetUb], zerosLocal[gradHWeightId * baseOffsetUb],
             (DTYPE_VALUE)h, thisCycleNum * embedDims);
-        
+
         WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
 
         Sum(weightSumLocal, zerosLocal[gradWeightId * baseOffsetUb], sumParams);
@@ -549,6 +549,6 @@ private:
     DataCopyPadExtParams<DTYPE_VALUE> padParamsFloat {false, 0, 0, 0};
     event_t eventIdVToMte2, eventIdVToMte3, eventIdMte2ToV, eventIdMte3ToV,
             eventIdVToMteWeight, eventIdVToMte3X, eventIdVToMte3Y, eventIdMte3ToS;
-    
+
     TBuf<TPosition::VECCALC> wv1Ub, wv2Ub, wv3Ub, wv4Ub, mid1Ub, mid2Ub, mid3Ub, mid4Ub;
 };

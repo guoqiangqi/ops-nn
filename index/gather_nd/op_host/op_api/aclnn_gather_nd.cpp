@@ -1,17 +1,13 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- * 
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #include "aclnn_gather_nd.h"
 #include "gather_nd.h"
 #include "aclnn_kernels/cast.h"
@@ -126,7 +122,7 @@ static inline bool CheckOutShape(const aclTensor *self, const aclTensor *indices
   for (int64_t i = indicesLastElement; i < rankSelf; ++i) {
     outShape.AppendDim(self->GetViewShape().GetDim(i));
   }
-  
+
   // 判断out的shape与推导出的输出shape是否相等
   OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(out, outShape, return false);
 
@@ -139,7 +135,7 @@ static inline bool CheckShape(const aclTensor *self, const aclTensor *indices, c
   OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
   OP_CHECK_MIN_DIM(indices, MIN_DIM_LEN, return false);
   OP_CHECK_MAX_DIM(indices, MAX_DIM_LEN, return false);
-  
+
   int64_t rankSelf = static_cast<int64_t>(self->GetViewShape().GetDimNum());
   int64_t rankIndices = static_cast<int64_t>(indices->GetViewShape().GetDimNum());
   int64_t indicesLastDim = static_cast<int64_t>(indices->GetViewShape().GetDim(rankIndices - 1));

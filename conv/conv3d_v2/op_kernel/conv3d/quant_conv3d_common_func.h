@@ -1,11 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -73,7 +73,7 @@ struct VecCompute {
         CrossCoreWaitFlag(self->ctx.C2VEvent + self->ctx.workspaceDbFlag);
         DequantCompute(self, mSize, nSize, ws_startoffset, output);
         CrossCoreSetFlag<0x2, PIPE_MTE2>(self->ctx.V2CEvent + self->ctx.workspaceDbFlag);
-        
+
         return false;
     }
 
@@ -154,13 +154,13 @@ struct VecCompute {
                 self->ctx.ubbias = self->ctx.fp32BiasBuf.template Get<typename Intf::FP32T>();
                 Cast(self->ctx.ubbias, biasLocal, RoundMode::CAST_NONE, num);
                 self->ctx.queueUBbias.FreeTensor(biasLocal);
-                
+
             } else {
                 self->ctx.ubbias = biasLocal;
             }
             self->ctx.ubscale = self->ctx.queueUBscale.template DeQue<typename Intf::FP32T>();
         }
-        
+
         if (self->ctx.conv3dTiling->scaleAndBiasLoadType == static_cast<int8_t>(LoadChannelType::LOAD_TOTAL_LC0)) {
             LocalTensor<typename Intf::BiasT> bias = self->ctx.queueUBbias.template AllocTensor<typename Intf::BiasT>();
             CopyInChannel<typename Intf::BiasT>(self, bias, self->ctx.biasgm[self->ctx.channelOffset], 0, num);
@@ -171,11 +171,11 @@ struct VecCompute {
                 self->ctx.ubbias = self->ctx.fp32BiasBuf.template Get<typename Intf::FP32T>();
                 Cast(self->ctx.ubbias, biasLocal, RoundMode::CAST_NONE, num);
                 self->ctx.queueUBbias.FreeTensor(biasLocal);
-                
+
             } else {
                 self->ctx.ubbias = biasLocal;
             }
-            
+
             LocalTensor<typename Intf::FP32T> scale = self->ctx.queueUBscale.template AllocTensor<typename Intf::FP32T>();
             CopyInChannel<typename Intf::FP32T>(self, scale, self->ctx.scalegm[self->ctx.channelOffset], 0, num);
             self->ctx.queueUBscale.EnQue(scale);
@@ -183,7 +183,7 @@ struct VecCompute {
         }
     }
 
-    static __aicore__ inline void  FreeScaleAndBias(Intf *self) 
+    static __aicore__ inline void  FreeScaleAndBias(Intf *self)
     {
         if constexpr (!(IsSameType<typename Intf::BiasT, bfloat16_t>::value || IsSameType<typename Intf::BiasT, half>::value)) {
             self->ctx.queueUBbias.FreeTensor(self->ctx.ubbias);
@@ -192,8 +192,8 @@ struct VecCompute {
     }
 
     template <typename DataTypeT>
-    static __aicore__ inline void CopyInChannel(Intf *self, const LocalTensor<DataTypeT>& dst, const GlobalTensor<DataTypeT> &src, uint16_t nIter, uint16_t num) 
-    {    
+    static __aicore__ inline void CopyInChannel(Intf *self, const LocalTensor<DataTypeT>& dst, const GlobalTensor<DataTypeT> &src, uint16_t nIter, uint16_t num)
+    {
         DataCopyParams copyinParams;
         copyinParams.blockCount = 1;
         copyinParams.blockLen =  num * sizeof(DataTypeT) / 32;
@@ -201,8 +201,8 @@ struct VecCompute {
         DataCopy(dst, src[Offset], copyinParams);
     }
 
-    static __aicore__ inline void MulScaleAddBias(uint16_t m, uint16_t n, const LocalTensor<typename Intf::FP32T>& src, 
-                                                 const LocalTensor<typename Intf::FP32T>& bias, const LocalTensor<typename Intf::FP32T>& scale) 
+    static __aicore__ inline void MulScaleAddBias(uint16_t m, uint16_t n, const LocalTensor<typename Intf::FP32T>& src,
+                                                 const LocalTensor<typename Intf::FP32T>& bias, const LocalTensor<typename Intf::FP32T>& scale)
     {
         uint64_t mask = BLOCK_L0_N;
         BinaryRepeatParams repeatParams;
@@ -225,7 +225,7 @@ struct VecCompute {
             uint64_t offset = m * niter * BLOCK_L0_N + 255 * (maxMiter - 1) * BLOCK_L0_N;
             Mul(src[offset], src[offset], scale[niter * BLOCK_L0_N], mask, m - (maxMiter - 1) * 255, repeatParams);
         }
-        
+
         PipeBarrier<PIPE_V>();
 
         for(uint16_t niter = 0; niter < maxNiter; niter++) {
@@ -273,7 +273,7 @@ struct VecCompute {
         self->ctx.queueUBin.FreeTensor(localUBin);
         self->ctx.queueUBout.EnQue(self->ctx.ubout);
         LocalTensor<typename Intf::OutputT> copyubout = self->ctx.queueUBout.template DeQue<typename Intf::OutputT>();
-        
+
         self->ctx.copyOutIns.CopyUBOut(output, mIter, nIter, m, n, copyubout);
         self->ctx.queueUBout.FreeTensor(copyubout);
     }

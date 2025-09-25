@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn_convolution_backward.h"
@@ -870,7 +870,7 @@ static const aclTensor *ViewWithShapeAndReformatND(const aclTensor *tensor, cons
 
 namespace {
 static bool Check2DTransTo1x1DwFlag(ConvolutionBackwardInputTensor &inputTensor, ConvolutionBackwardParams &params)
-{ 
+{
   bool c04WhiteFlag = IsC04WhiteListCase(inputTensor, params);
   if(!c04WhiteFlag)
   {
@@ -1078,7 +1078,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
     const aclTensor *gradWeightFZ = nullptr;
     bool useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
     auto inputDtype = inputTensor.input->GetDataType();
-    
+
     if (useHf32) {
       gradWeightFZ =
           l0op::Conv2DBackpropFilterHf32(inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride,
@@ -1154,7 +1154,7 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
   DataType promoteType =  CalcPromoteType(inputTensor);
-  
+
   CHECK_RET(InputPreProcess(inputTensor.gradOutput, "gradOutput", params, promoteType, executor) == ACLNN_SUCCESS,
             ACLNN_ERR_INNER_NULLPTR);
 
@@ -1450,7 +1450,7 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   };
   if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 &&
       (is8bit(inputTensor.input) || is8bit(inputTensor.weight) || is8bit(inputTensor.gradOutput))) {
-    return Conv3DBp2MmMode::CONV3D_BP_NO_MM; 
+    return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
   }
 
   const auto &inputShape = inputTensor.input->GetViewShape();
@@ -1481,7 +1481,7 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor &inputT
   if (isFmEqKernel) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL;
   }
-  // kernel=1*1或2*2走拆分性能略好于matmul 
+  // kernel=1*1或2*2走拆分性能略好于matmul
   bool notKernelSplit = (*params.stride)[1] != (*params.stride)[2] || (*params.stride)[1] > 2;
   if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && isStrideEqKernel && notKernelSplit) {
     return Conv3DBp2MmMode::CONV3D_BP_MM_STRIDE_EQ_KERNEL;
@@ -2235,7 +2235,7 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor &inputTensor
     FVector<int64_t> newStrides = {1, (*params.stride)[0], (*params.stride)[1]};
     FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
     FVector<int64_t> newPad {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
-    if (params.padding->Size() == 4) { // padding为4维, [up, down, left, right] 
+    if (params.padding->Size() == 4) { // padding为4维, [up, down, left, right]
       newPad = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
     }
     params.stride = executor->AllocIntArray(newStrides.data(), newStrides.size());

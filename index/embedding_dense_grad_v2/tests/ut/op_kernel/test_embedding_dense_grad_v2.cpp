@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
@@ -23,7 +23,7 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void embedding_dense_grad_v2(GM_ADDR grad, GM_ADDR sortIndices, 
+extern "C" __global__ __aicore__ void embedding_dense_grad_v2(GM_ADDR grad, GM_ADDR sortIndices,
     GM_ADDR posIdx, GM_ADDR backProps, GM_ADDR workSpace, GM_ADDR tiling);
 
 class embedding_dense_grad_v2_test : public testing::Test {
@@ -37,7 +37,7 @@ class embedding_dense_grad_v2_test : public testing::Test {
     }
 };
 
-TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_false) 
+TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_false)
 {
     size_t gradSize = 1024 * 4096 * sizeof(float);
     size_t sortIndiceSize = 1024 * sizeof(int32_t);
@@ -78,7 +78,7 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_false)
     free(path_);
 }
 
-TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_true) 
+TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_true)
 {
     size_t gradSize = 1024 * 4096 * sizeof(float);
     size_t sortIndiceSize = 1024 * sizeof(int32_t);
@@ -119,7 +119,7 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_true)
     free(path_);
 }
 
-TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_false) 
+TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_false)
 {
     size_t gradSize = 1024 * 4096 * sizeof(float);
     size_t sortIndiceSize = 1024 * sizeof(int32_t);
@@ -161,7 +161,7 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_false)
     free(path_);
 }
 
-TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_true) 
+TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_true)
 {
     size_t gradSize = 1024 * 4096 * sizeof(float);
     size_t sortIndiceSize = 1024 * sizeof(int32_t);
@@ -203,7 +203,7 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_true)
     free(path_);
 }
 
-TEST_F(embedding_dense_grad_v2_test, test_case_1024_256_100_false_false) 
+TEST_F(embedding_dense_grad_v2_test, test_case_1024_256_100_false_false)
 {
     size_t gradSize = 1024 * 256 * sizeof(float);
     size_t sortIndiceSize = 1024 * sizeof(int32_t);
@@ -245,7 +245,7 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_256_100_false_false)
     free(path_);
 }
 
-TEST_F(embedding_dense_grad_v2_test, test_case_1024_256_100_true_false) 
+TEST_F(embedding_dense_grad_v2_test, test_case_1024_256_100_true_false)
 {
     size_t gradSize = 1024 * 256 * sizeof(float);
     size_t sortIndiceSize = 1024 * sizeof(int32_t);

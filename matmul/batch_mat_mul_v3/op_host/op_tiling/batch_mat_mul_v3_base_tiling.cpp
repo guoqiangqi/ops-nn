@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -548,7 +548,7 @@ void BatchMatmulV3BaseTiling::DoMultiBatchTilingImpl()
 }
 
 bool BatchMatmulV3BaseTiling::DoMultiBatchOutTiling()
-{   
+{
     uint64_t singleCoreN = static_cast<uint64_t>(bmmTilingData_.matmulTiling.matmulTiling.get_singleCoreN());
     uint64_t singleCoreM = static_cast<uint64_t>(bmmTilingData_.matmulTiling.matmulTiling.get_singleCoreM());
     uint64_t baseN = static_cast<uint64_t>(bmmTilingData_.matmulTiling.matmulTiling.get_baseN());
@@ -636,7 +636,7 @@ void BatchMatmulV3BaseTiling::DoMultiBatchTiling()
 }
 
 bool BatchMatmulV3BaseTiling::IsMultiBatchAL1FullLoad()
-{   
+{
     // 白名单:((1500,1,128),(1500,512,128)) || !(!args_.isATrans && args_.isBTrans)
     bool isEqualBatch = batchInfo_.batchA0 == batchInfo_.batchB0 && batchInfo_.batchA1 == batchInfo_.batchB1 &&
     batchInfo_.batchA2 == batchInfo_.batchB2 && batchInfo_.batchA3 == batchInfo_.batchB3;
@@ -644,7 +644,7 @@ bool BatchMatmulV3BaseTiling::IsMultiBatchAL1FullLoad()
     constexpr uint64_t M_VALUE = 1;
     constexpr uint64_t K_VALUE_128 = 128;
     constexpr uint64_t N_VALUE_512 = 512;
-    if (isEqualBatch && !args_.hasBias && 
+    if (isEqualBatch && !args_.hasBias &&
         (aBatchDimAll_ == BATCH_DIM_ALL && args_.mValue == M_VALUE && args_.kValue == K_VALUE_128 && args_.nValue == N_VALUE_512 && !args_.isATrans && args_.isBTrans && args_.aType == ge::DT_FLOAT)) {
             return true;
     }
@@ -672,7 +672,7 @@ void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTilingImpl()
     uint64_t shapeK = ops::CeilAlign(static_cast<uint64_t>(bmmTilingData_.matmulTiling.matmulTiling.get_Ka()),
                                      BLOCK_CUBE);
     // BL1 batch=1
-    uint64_t depthB1 = (shapeN * shapeK * bmmTilingData_.multiBatchInfo.get_bBatch() / (baseN * baseK) / 4) * 4;                                
+    uint64_t depthB1 = (shapeN * shapeK * bmmTilingData_.multiBatchInfo.get_bBatch() / (baseN * baseK) / 4) * 4;
     depthB1 = std::max(NUM_TWO, depthB1);
     uint64_t stepKb = depthB1 / NUM_TWO;
 
@@ -685,7 +685,7 @@ void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTilingImpl()
 }
 
 void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTiling()
-{   
+{
     bool isEqualBatch = batchInfo_.batchA0 == batchInfo_.batchB0 && batchInfo_.batchA1 == batchInfo_.batchB1 &&
         batchInfo_.batchA2 == batchInfo_.batchB2 && batchInfo_.batchA3 == batchInfo_.batchB3;  //广播
     if (!isEqualBatch || args_.hasBias) {  // 暂时不支持bias

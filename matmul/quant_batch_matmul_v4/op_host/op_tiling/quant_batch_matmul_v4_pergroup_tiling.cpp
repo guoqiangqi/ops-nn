@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -43,7 +43,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::CalcDequantTiling(uint32_t bas
     // X1Scale * X2Scale @ (X1@X2 - X1@X2Offset)
     // X1Scale BaseM / 2 -> load
     // X2Scale BaseN -> load
-    // X2Offset BaseN -> load 
+    // X2Offset BaseN -> load
     // ub中累加 BaseM * BaseN
     // 计算X1[baseM, groupsizeK] @ X2Offset[baseN]
     // X1@int4 ubCalcM * 256 -> load
@@ -92,7 +92,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::DoOpTiling()
 {
     isUbQuant_ = true;
     InitCompileInfo();
-    SetTransAttr(trans_); 
+    SetTransAttr(trans_);
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
     OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");\
 
@@ -320,7 +320,7 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputsShape(
             inputParams_.opName, "Input x1Scale's shape should be [%zu, %zu], but actual shape is [%zu, %zu]", nkgroup,
             n, x2OffsetOuter, x2OffsetInner),
         return false);
-    
+
     return true;
 }
 
@@ -346,7 +346,7 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeInputs()
     auto x1ScaleShape = GetOptionShape(X1_SCALE_IDX);
     auto x2ScaleShape = GetOptionShape(X2_SCALE_IDX);
     auto x2OffsetShape = GetOptionShape(X2_OFFSET_IDX);
-    
+
     auto biasShapePtr = GetBiasShape(BIAS_IDX);
     inputParams_.hasBias = (biasShapePtr != nullptr);
     OP_TILING_CHECK(

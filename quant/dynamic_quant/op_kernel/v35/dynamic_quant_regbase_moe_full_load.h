@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
 */
 /*!
@@ -173,16 +173,16 @@ private:
 
         SmoothCopyIn(smoothOffset);
     }
-    
+
     __aicore__ inline void Compute(int32_t multiRow, int32_t offsetRow, uint32_t& smoothIndex) {
         uint32_t index = 0;
         uint32_t smoothOffset = 0;
         int32_t realRowNum = 0;
         int32_t groupValue = groupIndexGm.GetValue(smoothIndex);
-        
+
         LocalTensor<xDtype> smoothLocal = smoothQueue.template DeQue<xDtype>();
         LocalTensor<xDtype> xLocal = inQueue.template DeQue<xDtype>();
-        
+
         LocalTensor<yCopyDtype> yLocal = outQueue.template AllocTensor<yCopyDtype>();
         LocalTensor<float> scaleLocal = scaleQueue.template AllocTensor<float>();
         LocalTensor<float> offsetLocal;
@@ -273,7 +273,7 @@ private:
             AscendC::MicroAPI::RegTensor<float> vreg4; // cast成float之后的smooth_scales
             AscendC::MicroAPI::RegTensor<float> vreg6; // x的绝对值absvalue
             AscendC::MicroAPI::RegTensor<float> vreg7; // x的abs与-inf比较的结果，可以认为是x的absvalue的一些最大值
-            
+
             AscendC::MicroAPI::RegTensor<float> vreg8; // reduceMax
             AscendC::MicroAPI::RegTensor<float> vreg9; // scale————isSymmetric可复用
             AscendC::MicroAPI::RegTensor<float> vreg10; // Duplicate之后的scale，为了和input一起得到y————isSymmetric可复用
@@ -283,7 +283,7 @@ private:
             AscendC::MicroAPI::RegTensor<half> vreg18; // cast成最终y之前的half类型
             AscendC::MicroAPI::RegTensor<yCopyDtype> vreg19; // 最终y
             AscendC::MicroAPI::RegTensor<float> vregPosInf;
-            
+
             // isSymmetric == false
             AscendC::MicroAPI::RegTensor<float> vregMinX;
             AscendC::MicroAPI::RegTensor<float> vregReduceMaxX;
@@ -363,7 +363,7 @@ private:
                 AscendC::MicroAPI::DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, vreg9, ureg0, 1);
                 AscendC::MicroAPI::Div<float,&mode>(vregMaxDivScale, vregFinalMax, vreg9, preg5);
                 AscendC::MicroAPI::Muls(vregNegMaxDivScale, vregMaxDivScale, NEGATIVE_ONE, preg5);
-                AscendC::MicroAPI::Adds(vregOffset, vregNegMaxDivScale, offsetValue, preg5); // 
+                AscendC::MicroAPI::Adds(vregOffset, vregNegMaxDivScale, offsetValue, preg5); //
                 AscendC::MicroAPI::Duplicate(vregDupOffset, vregOffset, preg1);
                 AscendC::MicroAPI::DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(offsetAddr, vregOffset, ureg1, 1);
             }

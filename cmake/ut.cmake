@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -261,13 +261,13 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     file(GLOB jsonFiles "${PROJECT_SOURCE_DIR}/*/${opName}/op_host/config/*/${opName}_binary.json")
     list(LENGTH jsonFiles numFiles)
     if(numFiles EQUAL 0)
-        string(REPLACE "_" ";" opTypeTemp "${opName}")	
-        foreach(word IN LISTS opTypeTemp)	
-            string(SUBSTRING "${word}" 0 1 firstLetter)	
-            string(SUBSTRING "${word}" 1 -1 restOfWord)	
-            string(TOUPPER "${firstLetter}" firstLetter)	
-            string(TOLOWER "${restOfWord}" restOfWord)	
-            set(opType "${opType}${firstLetter}${restOfWord}")	
+        string(REPLACE "_" ";" opTypeTemp "${opName}")
+        foreach(word IN LISTS opTypeTemp)
+            string(SUBSTRING "${word}" 0 1 firstLetter)
+            string(SUBSTRING "${word}" 1 -1 restOfWord)
+            string(TOUPPER "${firstLetter}" firstLetter)
+            string(TOLOWER "${restOfWord}" restOfWord)
+            set(opType "${opType}${firstLetter}${restOfWord}")
         endforeach()
     endif()
     if(NOT numFiles EQUAL 0)

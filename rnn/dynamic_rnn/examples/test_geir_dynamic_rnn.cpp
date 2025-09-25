@@ -1,11 +1,11 @@
 
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -99,7 +99,7 @@ const int HIDDEN_SIZE = 16; // Hidden size
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                        \
     TensorDesc outputName##outputIndex##_desc =                                              \
         TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype);                          \
-    dynamic_rnn_op.update_output_desc_##outputName(outputName##outputIndex##_desc);             
+    dynamic_rnn_op.update_output_desc_##outputName(outputName##outputIndex##_desc);
 
 #define LOG_PRINT(message, ...)     \
   do {                              \
@@ -197,7 +197,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vect
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto dynamic_rnn_op = op::DynamicRNN("test_geir_dynamic_rnn");
-    
+
     // shape定义
     std::vector<int64_t> x_shape = {T, B, INPUT_SIZE};
     std::vector<int64_t> w_shape = {INPUT_SIZE + HIDDEN_SIZE, HIDDEN_SIZE * 4};
@@ -211,7 +211,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vect
     ADD_INPUT(2, w, inDtype, w_shape);
     ADD_INPUT(3, b, inDtype, b_shape);
 
-    
+
     // 添加输出（顺序严格匹配 proto.h）
     ADD_OUTPUT(1, y, inDtype, output_shape);
     ADD_OUTPUT(2, output_h, inDtype, output_shape);

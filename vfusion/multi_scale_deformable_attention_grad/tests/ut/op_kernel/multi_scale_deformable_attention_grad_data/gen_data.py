@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import os
@@ -18,7 +18,7 @@ def write_file(inputs, outputs):
     for input_name in inputs:
         inputs[input_name].tofile(os.path.join(input_name+".bin"))
     for output_name in outputs:
-        outputs[output_name].tofile(os.path.join(output_name+".bin")) 
+        outputs[output_name].tofile(os.path.join(output_name+".bin"))
 
 
 def cal_grad_value(num_point, channels, v1_ub, offset1, offset2, base_ptr, value, value_ptr_offset, grad_h_weight_ub,
@@ -77,7 +77,7 @@ def ms_scale_deform_att_grad(value, spatial_shapes, level_start_index, sampling_
                     lh = h_im - h_low
                     lw = w_im - w_low
                     hh = 1 - lh
-                    hw = 1 - lw 
+                    hw = 1 - lw
                     w_stride = num_heads * channels
                     h_stride = w * w_stride
                     h_low_ptr_offset = h_low * h_stride
@@ -88,7 +88,7 @@ def ms_scale_deform_att_grad(value, spatial_shapes, level_start_index, sampling_
                     w1 = hh * hw
                     w2 = hh * lw
                     w3 = lh * hw
-                    w4 = lh * lw 
+                    w4 = lh * lw
                     grad_h_weight_ub = np.zeros((num_point, channels))
                     grad_w_weight_ub = np.zeros((num_point, channels))
                     top_grad_value_ub = np.zeros((num_point, channels))
@@ -135,7 +135,7 @@ if __name__ == "__main__":
     num_levels = int(sys.argv[4])
     num_points = int(sys.argv[5])
     num_queries = int(sys.argv[6])
-    
+
     cpu_shapes = torch.tensor([6, 4] * num_levels).reshape(num_levels, 2).int()
     cpu_shapes_numpy = cpu_shapes.numpy()
     num_keys = sum((H * W).item() for H, W in cpu_shapes)
@@ -155,7 +155,7 @@ if __name__ == "__main__":
     grad_atten_weight = np.zeros_like(cpu_attention_weights_numpy)
     output1, output2, output3 = ms_scale_deform_att_grad(cpu_value_numpy, cpu_shapes_numpy, cpu_offset_nunmpy, cpu_sampling_locations_numpy,
         cpu_attention_weights_numpy, grad_output, grad_value, grad_sample_loc, grad_atten_weight)
-    
+
     inputs_npu = {"value":cpu_value_numpy ,"value_spatial_shapes": cpu_shapes_numpy, "level_start_index":cpu_offset_nunmpy, "sample_loc": cpu_sampling_locations_numpy,
                   "attention_weight":cpu_attention_weights_numpy, "grad_output": grad_output}
     outputs_npu = {"grad_value":output1, "grad_sample_loc":output2, "grad_attn_weight":output3}

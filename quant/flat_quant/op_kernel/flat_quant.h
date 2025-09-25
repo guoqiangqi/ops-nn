@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -140,7 +140,7 @@ public:
         WaitFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
         // nd2zz
         for (int j = 0; j < shape.Mceil / NUM_ONE_SIX; ++j) {
-            Copy(p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX], p1Tensor[j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX, 
+            Copy(p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX], p1Tensor[j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX,
                  {1, 1, 1, static_cast<uint16_t>(shape.Mceil / NUM_ONE_SIX)});
         }
         SetFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
@@ -161,7 +161,7 @@ public:
         WaitFlag<HardEvent::MTE2_V>((event_t)NUM_FIVE);
         // nd2zz
         for (int j = 0; j < shape.Nceil / NUM_ONE_SIX; ++j) {
-            Copy(p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX], p1Tensor[j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX, 
+            Copy(p1nzTensor[j * NUM_ONE_SIX * NUM_ONE_SIX], p1Tensor[j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX,
                  {1, 1, 1, static_cast<uint16_t>(shape.Nceil / NUM_ONE_SIX)});
         }
         SetFlag<HardEvent::V_MTE3>((event_t)NUM_FIVE);
@@ -243,7 +243,7 @@ public:
         if (shape.N == shape.Nceil) {
             DataCopy(GetXTensor(k), xGM[k * shape.M * shape.N], shape.M * shape.N);
         } else {
-            DataCopyExtParams copyParams{static_cast<uint16_t>(shape.M), static_cast<uint32_t>(shape.N * sizeof(T)), 0, 0, 0}; 
+            DataCopyExtParams copyParams{static_cast<uint16_t>(shape.M), static_cast<uint32_t>(shape.N * sizeof(T)), 0, 0, 0};
             DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(shape.Nceil - shape.N), 0};
             DataCopyPad(GetXTensor(k), xGM[k * shape.M * shape.N], copyParams, padParams);
         }
@@ -254,8 +254,8 @@ public:
         // x should be ZN (mnmn)
         for (int i = 0; i < shape.Mceil / NUM_ONE_SIX; ++i) {
             for (int j = 0; j < shape.Nceil / NUM_ONE_SIX; ++j) {
-                Copy(GetXNZTensor(k)[(i * (shape.Nceil / NUM_ONE_SIX) + j) * NUM_ONE_SIX * NUM_ONE_SIX], 
-                     GetXTensor(k)[i * NUM_ONE_SIX * shape.Nceil + j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX, 
+                Copy(GetXNZTensor(k)[(i * (shape.Nceil / NUM_ONE_SIX) + j) * NUM_ONE_SIX * NUM_ONE_SIX],
+                     GetXTensor(k)[i * NUM_ONE_SIX * shape.Nceil + j * NUM_ONE_SIX], NUM_ONE_SIX, NUM_ONE_SIX,
                      {1, 1, 1, static_cast<uint16_t>(shape.Nceil / NUM_ONE_SIX)});
             }
         }

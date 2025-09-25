@@ -1,11 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -39,7 +39,7 @@ __aicore__ inline void InitKDirectionBaseValue(
     } else {
         self->ctx.singleCoreKL0 = self->ctx.conv3dTiling->kL0;
     }
-    
+
     uint64_t alignCinKhKwKd =
         AlignB(self->ctx.singleCoreCin, GetInputkInOneC0Block<Intf>()) * self->ctx.kernelHxkernelWxkernelD;
     self->ctx.maxKAL1Iter = CeilDIV(alignCinKhKwKd, currentKAL1) - 1;
@@ -62,7 +62,7 @@ __aicore__ inline void InitKDirectionBaseValue(
     } else {
         self->ctx.kL0Tail = alignCinKhKwKd % self->ctx.singleCoreKL0;
     }
-    
+
     self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.singleCoreKL0 : self->ctx.kL0Tail;
     self->ctx.multiKAL1 = CeilDIV(currentKAL1, self->ctx.singleCoreKL0);
     self->ctx.kAL1fullload = alignCinKhKwKd == currentKAL1;
@@ -139,14 +139,14 @@ struct Init {
     static __aicore__ inline bool call(Intf *self, const void *__restrict tiling)
     {
         InitParams(self, tiling);
-        if ASCEND_IS_AIC { 
+        if ASCEND_IS_AIC {
             if constexpr (Intf::formatType == conv::ConvFormat::NCDHW) {
                 InitBufferPointWise(self);
             } else {
                 InitBuffer(self);
             }
         }
-        if ASCEND_IS_AIV { 
+        if ASCEND_IS_AIV {
             if constexpr (Intf::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
                 InitVecBuffer(self);
             }
@@ -172,7 +172,7 @@ struct Init {
                                     !self->ctx.kBL1fullload && !L0ASet2dFlag && !kAL1TailCase;
 
         self->ctx.totalBlockCount = self->ctx.conv3dTiling->nUB / BLOCK_L0_N;
-        self->ctx.totalBlockLen = self->ctx.conv3dTiling->mUB * BLOCK_L0_N * sizeof(typename Intf::L0cT) / 32;                            
+        self->ctx.totalBlockLen = self->ctx.conv3dTiling->mUB * BLOCK_L0_N * sizeof(typename Intf::L0cT) / 32;
         return false;
     }
 
@@ -276,7 +276,7 @@ struct Init {
         self->ctx.pipe.InitBuffer(self->ctx.queueBiasL1, 1, AlignB(biasl1Spacesize, C0_SIZE));
     }
 
-    static __aicore__ inline void InitHf32Mode(Intf *self) 
+    static __aicore__ inline void InitHf32Mode(Intf *self)
     {
         SetHF32Mode(self->ctx.conv3dTiling->hf32Enable);
         SetHF32TransMode(false);
@@ -288,7 +288,7 @@ struct Init {
         uint64_t ubinSpacesize = self->ctx.conv3dTiling->mUB * self->ctx.conv3dTiling->nUB;
         self->ctx.pipe.InitBuffer(self->ctx.queueUBin, 1, ubinSpacesize * self->ctx.sizeOfL0c);
         self->ctx.pipe.InitBuffer(self->ctx.queueUBout, 1, ubinSpacesize * self->ctx.sizeOfDst);
-        
+
         uint64_t channelSize = 0;
         if (self->ctx.conv3dTiling->scaleAndBiasLoadType == static_cast<int8_t>(LoadChannelType::NORMAL)) {
             channelSize = self->ctx.conv3dTiling->nUB;

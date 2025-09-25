@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -66,7 +66,7 @@ private:
     __aicore__ inline void MTE2ForNHWC(int32_t nIdx, int16_t cIdx, int32_t calCElems, int32_t channelAlign,
                                        int32_t loopOffset, int16_t loopElems, LocalTensor<int32_t> coorUb,
                                        LocalTensor<float> xLocal, int64_t valueOffset);
-    __aicore__ inline void ValueGMCopy(int16_t cIdx, int32_t calCElems, int64_t doubleChannelAlign, int16_t i, 
+    __aicore__ inline void ValueGMCopy(int16_t cIdx, int32_t calCElems, int64_t doubleChannelAlign, int16_t i,
                                        int64_t base, int64_t offset, LocalTensor<float> xLocal, LocalTensor<int32_t> coorUb,
                                        DataCopyParams params);
     __aicore__ inline void MTE2ForLargeC(int16_t cIdx, int32_t calCElems, int64_t doubleChannelAlign, int64_t xLocation,
@@ -87,9 +87,9 @@ private:
                                           int32_t loopOffset, int16_t loopElems, int64_t outBaseOffset,
                                           int64_t weightBaseOffset, LocalTensor<float> outValueUbSum,
                                           LocalTensor<float> output, LocalTensor<float> gridOutput);
-    __aicore__ inline void outTransCal(int16_t loopElems, LocalTensor<float> outTransTensor, LocalTensor<float> tmpOut, 
+    __aicore__ inline void outTransCal(int16_t loopElems, LocalTensor<float> outTransTensor, LocalTensor<float> tmpOut,
                                        int32_t sumOutputLen, int32_t outRepeatLen, int32_t tailNum, int32_t copyNum, bool tailByteAlign);
-    __aicore__ inline void outTransCopyOut(bool isDataCopy, int32_t copyDstStride, int32_t copySrcStride, int64_t outputGmBaseOffset, 
+    __aicore__ inline void outTransCopyOut(bool isDataCopy, int32_t copyDstStride, int32_t copySrcStride, int64_t outputGmBaseOffset,
                                            int16_t loopElems, LocalTensor<float> outTransTensor, int32_t outRepeatLen, int32_t tailNum,
                                            int32_t outRepeatLenAlign, int32_t copyNum);
 
@@ -317,7 +317,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::InitGM(GM_ADDR val
 
     pipe.InitBuffer(locationQue_, locationLen * B32_BYTE_SIZE);                                 // 4KB
     pipe.InitBuffer(attentionWeightsQue_, (attentionWeightsLen / embedDims_) * B32_BYTE_SIZE);  // 2KB
-    pipe.InitBuffer(outputQue_, outputLen * B32_BYTE_SIZE);      
+    pipe.InitBuffer(outputQue_, outputLen * B32_BYTE_SIZE);
 }
 
 template <typename T>
@@ -556,7 +556,7 @@ template <typename T>
 __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::ValueGMCopy(int16_t cIdx, int32_t calCElems,
                                                                           int64_t doubleChannelAlign, int16_t i,
                                                                           int64_t base, int64_t offset,
-                                                                          LocalTensor<float> xLocal, LocalTensor<int32_t> coorUb, 
+                                                                          LocalTensor<float> xLocal, LocalTensor<int32_t> coorUb,
                                                                           DataCopyParams params)
 {
     event_t eventSToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
@@ -1189,7 +1189,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::OutputGenerate(
     WaitFlag<HardEvent::V_S>(eventIdVToS);
 
     LocalTensor<float> outTransTensor = outValueBuf2_.Get<float>();
-    
+
     int32_t sumOutputLen = attentionWeightsLen / numPoints_;
     int32_t outRepeatLen = sumOutputLen / perLoopChannel_;
     int32_t outRepeatLenAlign = Ceil(outRepeatLen, 8) * 8;
@@ -1198,7 +1198,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::OutputGenerate(
     bool tailByteAlign = tailNum % 8 == 0 ? true : false;
 
     outTransCal(loopElems, outTransTensor, tmpOut, sumOutputLen, outRepeatLen, tailNum, copyNum, tailByteAlign);
-    
+
     bool isDataCopy = numQueries_ % outRepeatLen == 0;
     int32_t copyDstStride = 0;
     int32_t copySrcStride = 0;
@@ -1210,13 +1210,13 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::OutputGenerate(
         copyDstStride = (numQueries_ - tailNum) / 8;
     }
 
-    outTransCopyOut(isDataCopy, copyDstStride, copySrcStride, outputGmBaseOffset, loopElems, 
+    outTransCopyOut(isDataCopy, copyDstStride, copySrcStride, outputGmBaseOffset, loopElems,
         outTransTensor, outRepeatLen, tailNum, outRepeatLenAlign, copyNum);
 }
 
 template <typename T>
 __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::outTransCal(
-    int16_t loopElems, LocalTensor<float> outTransTensor, LocalTensor<float> tmpOut, 
+    int16_t loopElems, LocalTensor<float> outTransTensor, LocalTensor<float> tmpOut,
     int32_t sumOutputLen, int32_t outRepeatLen, int32_t tailNum, int32_t copyNum, bool tailByteAlign)
 {
     if (loopElems == 128) {
@@ -1248,7 +1248,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::outTransCal(
 
 template <typename T>
 __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::outTransCopyOut(
-    bool isDataCopy, int32_t copyDstStride, int32_t copySrcStride, int64_t outputGmBaseOffset, 
+    bool isDataCopy, int32_t copyDstStride, int32_t copySrcStride, int64_t outputGmBaseOffset,
     int16_t loopElems, LocalTensor<float> outTransTensor, int32_t outRepeatLen, int32_t tailNum,
     int32_t outRepeatLenAlign, int32_t copyNum)
 {

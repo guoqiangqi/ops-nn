@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -345,7 +345,7 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitVars() {
   }
   this->vectorCoreM = this->Ceil(this->tiling->batch, blockN);
   this->vectorCoreNum = this->Ceil(this->tiling->batch, this->vectorCoreM);
-  this->vectorTailM = this->tiling->batch % this->vectorCoreM ? this->tiling->batch % this->vectorCoreM : this->vectorCoreM; 
+  this->vectorTailM = this->tiling->batch % this->vectorCoreM ? this->tiling->batch % this->vectorCoreM : this->vectorCoreM;
 
   this->vectorSplitN = this->Ceil(this->tiling->hiddenSize, calcMaxSize);
   if (this->vectorSplitN == 1) {
@@ -424,7 +424,7 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitBuffersV2(GM_ADDR inputX, GM_
                                    this->tiling->inputSize * LSTM_GATE_SIZE * this->tiling->hiddenSize);
   this->inputGm.weightHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(weightHidden),
                                    this->tiling->hiddenSize * LSTM_GATE_SIZE * this->tiling->hiddenSize);
-                                  
+
   if (this->tiling->isBias == 1) {
     this->inputGm.biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bias), LSTM_GATE_SIZE * this->tiling->hiddenSize);
   }

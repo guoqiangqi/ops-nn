@@ -1,11 +1,11 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 import numpy as np
@@ -67,7 +67,7 @@ def gen_tiling(N, C, HXW, G, dtype_str):
         mode2_ub_capacity_ele = floor((UB_size - RESERVE_SAPCE) // (dtype_bytes * 3), ele_per_block)
         mode2_ub_iteration_num = ceil(HXW, mode2_ub_capacity_ele) // mode2_ub_capacity_ele
         mode2_ub_tail_num = mode2_ub_capacity_ele if (HXW - mode2_ub_iteration_num * mode2_ub_capacity_ele == 0) else (HXW - (mode2_ub_iteration_num - 1) * mode2_ub_capacity_ele)
-    
+
 
     # 创建字典
     variables_dict = {
@@ -104,7 +104,7 @@ def ceil(a, b):
 
 def floor(a, b):
     return a // b * b
-    
+
 def main():
     params_list = gen_tiling(int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])  # python gen_tiling.py case0  sys.argv[1]="case0"
     base_params = np.array(params_list, dtype=np.uint32)

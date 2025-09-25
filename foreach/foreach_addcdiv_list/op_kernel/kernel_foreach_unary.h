@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2024. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -90,7 +84,7 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
                 Base::pipe.InitBuffer(outQueue, bufferNum, Base::inputsTensorUbSize);
             }
         }
-    #else 
+    #else
         Base::pipe.InitBuffer(dataQueue, bufferNum, Base::inputsTensorUbSize);
         if (needCopyOut) {
             Base::pipe.InitBuffer(outQueue, bufferNum, Base::inputsTensorUbSize);
@@ -104,7 +98,7 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     LocalTensor<float> float32Tensor;
     #if __CCE_AICORE__ == 220
         if (std::is_same_v<T, bfloat16_t>) {
-            float32Tensor = float32Queue.DeQue<float>(); 
+            float32Tensor = float32Queue.DeQue<float>();
         }
     #endif
 
@@ -149,7 +143,7 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     if (copyTimesRemainder > 0) {
         copyTimes++;
     }
- 
+
     for (uint32_t i = 0; i < copyTimes; i++) {
         bool isRemainder = false;
         if (i == copyTimes - 1 && copyTimesRemainder > 0) {
@@ -169,7 +163,7 @@ template <typename T, typename Predicate, int32_t bufferNum, uint8_t paramsCount
 __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, needCopyOut>::CopyIn(uint32_t index, int64_t dataCount, bool isRemainder) {
     LocalTensor<T> dataLocal = dataQueue.template AllocTensor<T>();
     if (isRemainder) {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0}; 
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
         DataCopyPad(dataLocal, inTensorsGM[index * Base::maxDataCount], copyParams, padParams);
     } else {
@@ -184,7 +178,7 @@ __aicore__ inline bool KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     if (!pred.CopyOut(index, dataCount, isRemainder)) {
         LocalTensor<T> outLocal = outQueue.template DeQue<T>();
 	    if (isRemainder) {
-	        DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0}; 
+	        DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
 	        DataCopyPad(outTensorsGM[index * Base::maxDataCount], outLocal, copyParams);
 	    } else {
 	        DataCopy(outTensorsGM[index * Base::maxDataCount], outLocal, dataCount);

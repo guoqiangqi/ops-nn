@@ -1,11 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -678,7 +678,7 @@ struct Iterate {
         // in each iterate k, cal current m,n value
         uint64_t n = CalcL0CurrentN(self);
         uint64_t m = CalcL0CurrentM(self);
-        if ASCEND_IS_AIC { 
+        if ASCEND_IS_AIC {
             self->ctx.cl0 = self->ctx.queueCL0.template AllocTensor<typename Intf::L0cT>();
         }
 
@@ -687,17 +687,17 @@ struct Iterate {
         if constexpr (Intf::formatType == conv::ConvFormat::NCDHW) {
             self->ctx.madIns.SetMN(AlignB(n, BLOCK_L0_M), AlignB(m, BLOCK_L0_N));
             self->ctx.copyOutIns.SetMN(n, m);
-            if ASCEND_IS_AIC { 
+            if ASCEND_IS_AIC {
                 InitBiasWithPointWise(self, m, n);
             }
         } else {
             self->ctx.madIns.SetMN(AlignB(m, BLOCK_L0_M), AlignB(n, BLOCK_L0_N));
             self->ctx.copyOutIns.SetMN(m, AlignB(n, self->ctx.cout0));
-            if ASCEND_IS_AIC { 
+            if ASCEND_IS_AIC {
                 InitBiasWithNormal(self, m, n);
             }
         }
-        if ASCEND_IS_AIC { 
+        if ASCEND_IS_AIC {
             if (self->ctx.preloadABL1DbFlag) {
                 ReduceKPreloadDbAll(self);
             } else if (self->ctx.preloadAL1DbFlag) {
@@ -800,7 +800,7 @@ struct IterateAll {
     }
 
     static __aicore__ void inline IterateAllBase(
-        Intf *self, const GlobalTensor<typename Intf::OutputT> &output, bool enPartialSum = false) 
+        Intf *self, const GlobalTensor<typename Intf::OutputT> &output, bool enPartialSum = false)
     {
         if ASCEND_IS_AIC {
             if (self->ctx.biasFullLoadFlag && self->ctx.enableBias) {
@@ -810,7 +810,7 @@ struct IterateAll {
                 self->ctx.biasL1 = self->ctx.queueBiasL1.template DeQue<typename Intf::BiasT>();
             }
         }
-        
+
         while (Iterate<Intf, ImplType>::call(self, enPartialSum)) {
             if ASCEND_IS_AIC {
                 GetTensorC<Intf, ImplType>::call(self, output);
@@ -820,9 +820,9 @@ struct IterateAll {
                     }
                 }
             }
-            
+
             if constexpr (Intf::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-                if ASCEND_IS_AIV {  
+                if ASCEND_IS_AIV {
                     VecCompute<Intf, ImplType>::call(self, output);
                 }
             }

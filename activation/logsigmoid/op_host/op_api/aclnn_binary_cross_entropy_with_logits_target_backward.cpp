@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -198,7 +198,7 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
   op::Shape broadcastShape;
   OP_CHECK_BROADCAST_AND_INFER_SHAPE(gradOutput, self, broadcastShape, return false);
   CHECK_RET(selfShape == broadcastShape, false);
-  
+
   if (weightOptional) {
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(weightOptional, self, broadcastShape, return false);
     CHECK_RET(selfShape == broadcastShape, false);
@@ -332,7 +332,7 @@ static aclnnStatus BinaryCrossEntropyWithLogitsTargetBackwardStub(
 
   auto gradTargetCasted = l0op::Cast(tempGradTarget, gradTarget->GetDataType(), executor);
   CHECK_RET(gradTargetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  
+
   // 如果出参是非连续Tensor，需要把计算完的连续Tensor转非连续
   auto viewCopyResult = l0op::ViewCopy(gradTargetCasted, gradTarget, executor);
   CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);

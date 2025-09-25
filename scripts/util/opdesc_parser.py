@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+# This program is free software, you can redistribute it and/or modify.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This file is a part of the CANN Open Software.
 # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -44,16 +44,16 @@ SOC_TO_SHORT_SOC_MAP = {
     "bs9sx1aa": "bs9sx1a"
 }
 CONFLICT_KEYWORDS = {
-    "and", "as", "assert", "break", "class", "continue", "def", "del", "elif", "else", 
-    "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", 
-    "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "False", 
-    "None", "True", "nonlocal", "arg", "__inputs__", "__outputs__", "options", "bisheng", 
-    "bisheng_path", "tikcpp_path", "impl_mode", "custom_compile_options", 
-    "custom_all_compile_options", "soc_version", "soc_short", "custom_compile_options_soc", 
-    "custom_all_compile_options_soc", "origin_func_name", "ascendc_src_dir_ex", 
-    "ascendc_src_dir", "ascendc_src_file", "src", "op_type", "code_channel", "op_info", 
-    "compile_op", "get_code_channel", "result", "__attrs__", "isinstance", "attr", 
-    "get_current_build_config", "_build_args", "get_dtype_fmt_options", "shutil", "os", 
+    "and", "as", "assert", "break", "class", "continue", "def", "del", "elif", "else",
+    "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda",
+    "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "False",
+    "None", "True", "nonlocal", "arg", "__inputs__", "__outputs__", "options", "bisheng",
+    "bisheng_path", "tikcpp_path", "impl_mode", "custom_compile_options",
+    "custom_all_compile_options", "soc_version", "soc_short", "custom_compile_options_soc",
+    "custom_all_compile_options_soc", "origin_func_name", "ascendc_src_dir_ex",
+    "ascendc_src_dir", "ascendc_src_file", "src", "op_type", "code_channel", "op_info",
+    "compile_op", "get_code_channel", "result", "__attrs__", "isinstance", "attr",
+    "get_current_build_config", "_build_args", "get_dtype_fmt_options", "shutil", "os",
     "get_kernel_source"
 }
 

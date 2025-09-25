@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -62,7 +62,7 @@ public:
         weightStride1 = numPoints * weightStride0;
         weightStride2 = numLevels * weightStride1;
         weightStride3 = numHeads * weightStride2;
-        
+
         valueStride0 = embedDims;
         valueStride1 = numKeys * valueStride0;
         valueStride2 = numHeads * valueStride1;
@@ -100,7 +100,7 @@ public:
         pipe->InitBuffer(offsetUb, numLevelsAlign * sizeof(DTYPE_VALUE_SPATIAL_SHAPES));
         pipe->InitBuffer(zerosUb, fourBuffer * numQueriesAlign * embedDims * sizeof(DTYPE_VALUE));
         pipe->InitBuffer(attentionWeightsUb, numQueriesAlign * sizeof(DTYPE_VALUE));
-   
+
         pipe->InitBuffer(locWUb, numQueriesAlign * sizeof(DTYPE_VALUE));
         pipe->InitBuffer(locHUb, numQueriesAlign * sizeof(DTYPE_VALUE));
         pipe->InitBuffer(imUb, twoBuffer * numQueriesAlign * sizeof(DTYPE_VALUE));
@@ -140,7 +140,7 @@ public:
 
         outputLocal = outputUb.Get<DTYPE_VALUE>();
     }
-    
+
     __aicore__ inline void ClearOutput()
     {
         InitOutput<DTYPE_VALUE>(outputGm, batchSize * numQueries * numHeads * embedDims, 0);
@@ -163,7 +163,7 @@ public:
 
         DataCopyPad(shapesLocal, valueSpatialShapesGm, {1, (uint32_t)(TWO * numLevels * sizeof(DTYPE_VALUE_SPATIAL_SHAPES)), 0, 0, 0}, padParamsInt);
         DataCopyPad(offsetLocal, valueLevelStartIndexGm, {1, (uint32_t)(numLevels * sizeof(DTYPE_VALUE_SPATIAL_SHAPES)), 0, 0, 0}, padParamsInt);
-        
+
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         for (uint64_t taskIdx = startOffset; taskIdx < endOffset; taskIdx++) {
@@ -189,28 +189,28 @@ private:
                                                DTYPE_VALUE attentionWeight)
     {
         if (hLow >= 0 && wLow >= 0) {
-            DataCopyPad(zerosLocal[v1Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset], 
+            DataCopyPad(zerosLocal[v1Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset],
                         copyInParamsV3, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             Muls(wv1Local, zerosLocal[v1Id * embedDims + queryOffsetv], w1, embedDims);
         }
         if (hLow >= 0 && wLow < w - 1) {
-            DataCopyPad(zerosLocal[v2Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + wStride], 
+            DataCopyPad(zerosLocal[v2Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + wStride],
             copyInParamsV3, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             Muls(wv2Local, zerosLocal[v2Id * embedDims + queryOffsetv], w2, embedDims);
         }
         if (hLow < h - 1 && wLow >= 0) {
-            DataCopyPad(zerosLocal[v3Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + hStride + wLowPtrOffset], 
+            DataCopyPad(zerosLocal[v3Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + hStride + wLowPtrOffset],
             copyInParamsV3, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             Muls(wv3Local, zerosLocal[v3Id * embedDims + queryOffsetv], w3, embedDims);
         }
         if (hLow < h - 1 && wLow < w - 1) {
-            DataCopyPad(zerosLocal[v4Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + hStride + wLowPtrOffset + wStride], 
+            DataCopyPad(zerosLocal[v4Id * embedDims + queryOffsetv], valueGm[offsetValue + hLowPtrOffset + hStride + wLowPtrOffset + wStride],
             copyInParamsV3, padParamsFloat);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -232,7 +232,7 @@ private:
                                                DTYPE_VALUE w1, DTYPE_VALUE w2, DTYPE_VALUE w3, DTYPE_VALUE w4,
                                                DTYPE_VALUE attentionWeight)
     {
-        DataCopyPad(zerosLocal[queryOffsetv], valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset], 
+        DataCopyPad(zerosLocal[queryOffsetv], valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset],
             copyInParamsV1, padParamsFloat);
 
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -273,7 +273,7 @@ private:
                 w1 = w4 + 1 - distH - distW;
                 w2 = distW - w4;
                 w3 = distH - w4;
-                    
+
                 if (hLow >= 0 && wLow >= 0 && hLow < h - 1 && wLow < w - 1) {
                     ComputeGradTogether(distH, distW, w1, w2, w3, w4, attenWeight);
                 } else {
@@ -319,7 +319,7 @@ private:
     __aicore__ inline void Compute(uint64_t taskIdx)
     {
         ScalarUpdate(taskIdx);
-        
+
         Duplicate(zerosLocal, (DTYPE_VALUE)0, fourBuffer * numQueriesAlign * embedDims);
         DataCopyPad(locWLocal, locationGm[offsetLocation + nqloop * maxUbNum],  copyInParamsV2, padParamsFloat);
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -334,9 +334,9 @@ private:
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         DataCopyPad(attentionWeightLocal, attentionWeightsGm[offsetWeight + nqloop * maxUbNum], copyInParamsV2, padParamsFloat);
 
-        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV); 
-        Adds(imLocal, imLocal, CONV_CONSTANT, TWO * thisCycleNumAlign); 
-        Cast(lowLocal, imLocal, RoundMode::CAST_FLOOR, TWO * thisCycleNumAlign); 
+        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+        Adds(imLocal, imLocal, CONV_CONSTANT, TWO * thisCycleNumAlign);
+        Cast(lowLocal, imLocal, RoundMode::CAST_FLOOR, TWO * thisCycleNumAlign);
         Cast(lowFloatLocal, lowLocal, RoundMode::CAST_NONE, TWO * thisCycleNumAlign);
         Sub(distLowLocal, imLocal, lowFloatLocal, TWO * thisCycleNumAlign);
         Mul(w4Local, distLowLocal[thisCycleNumAlign], distLowLocal, thisCycleNumAlign);
@@ -376,7 +376,7 @@ private:
     uint64_t offsetValue, offsetWeight, offsetLocation, wStride, hStride;
     uint64_t hLowPtrOffset, wLowPtrOffset;
     int64_t h, w, hLow, wLow;
-    
+
     DTYPE_VALUE hIm, wIm;
     DTYPE_VALUE w1 = 0, w2 = 0, w3 = 0, w4 = 0;
     DTYPE_VALUE CONV_CONSTANT = -0.5;

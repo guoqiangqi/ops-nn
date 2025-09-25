@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -31,7 +31,7 @@ class DequantSwigluQuantNlast {
   static constexpr bool hasGroupIndex_ = IsSameType<TGroup, int64_t>::value;
   // bias标记 bias可支持float，float16，bf16，int32
   static constexpr bool hasBiasIndex_ = IsSameType<TBias, float>::value || IsSameType<TBias, half>::value || IsSameType<TBias, bfloat16_t>::value || IsSameType<TBias, int32_t>::value;
-  // bias数据类型为int32标记 
+  // bias数据类型为int32标记
   static constexpr bool ifBiasIntIndex_ = IsSameType<TBias, int32_t>::value;
   // bias数据类型为float标记
   static constexpr bool ifBiasFloatIndex_ = IsSameType<TBias, float>::value;
@@ -110,7 +110,7 @@ class DequantSwigluQuantNlast {
   int64_t biasAlign_ = 0; // bias的32B对齐标记
   int64_t roundMode_ = 0; // 溢出模式的标识
   float scalarMaxNum_ = 127.0; //根据不同的输出类型，对应的最大值不同，默认127
-  
+
   const DequantSwigluQuantV35NlastTilingData* tl_ = nullptr;
 };
 // 公共函数实现
@@ -127,7 +127,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
 
   // 4B的数据类型对应的32B对齐点
   xLastAlignB32_ = CeilDivision(tl_->inDim2, BLOCK_ELEM_B32) * BLOCK_ELEM_B32;
-  
+
   // 兼容int8和fp8类型，两种类型都是1B
   yLastAlign_ = CeilDivision(tl_->inDim2, BLOCK_ELEM_B8) * BLOCK_ELEM_B8;
   yLastAlignB4_ = CeilDivision(tl_->inDim2 / FP4_WEIGHT, BLOCK_ELEM_B8) * BLOCK_ELEM_B8;
@@ -164,7 +164,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
   int64_t singleUbFormer = tl_->ubFormer0 * tl_->ubFormer1;
   // x + activation_scale
   pipe_->InitBuffer(xActQueue_, DOUBLE_BUFFER,
-                    (singleUbFormer * xLastAlign_ * SWI_FACTOR) * sizeof(TXtype) + 
+                    (singleUbFormer * xLastAlign_ * SWI_FACTOR) * sizeof(TXtype) +
                     (singleUbFormer * aScaleAlignB32_ * SWI_FACTOR) * sizeof(float));
   // weight_scale + quant_scale
   pipe_->InitBuffer(inScaleQueue_, 1, (xLastAlignB32_ + xLastAlignB32_) * sizeof(float));
@@ -313,7 +313,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
   __local_mem__ TXtype* x1Ptr = (__local_mem__ TXtype*)xActLocal.GetPhyAddr(0);
   __local_mem__ TXtype* x2Ptr = (__local_mem__ TXtype*)xActLocal.GetPhyAddr(xLastAlign_ * curNlastSize);
   __local_mem__ float* aScale1Ptr = (__local_mem__ float*)xActLocalFp32.GetPhyAddr(actLocalOffset);
-  __local_mem__ float* aScale2Ptr = 
+  __local_mem__ float* aScale2Ptr =
       (__local_mem__ float*)xActLocalFp32.GetPhyAddr(actLocalOffset + curNlastSize * aScaleAlignB32_);
   __local_mem__ float* wScalePtr = (__local_mem__ float*)inScaleLocal.GetPhyAddr(0);
   __local_mem__ float* qScalePtr = (__local_mem__ float*)inScaleLocal.GetPhyAddr(xLastAlignB32_);
@@ -338,7 +338,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
     uint32_t width = tl_->inDim2; // 输出y的-1轴对应的shape大小，也即H
     uint16_t repeatTimes = CeilDivision(tl_->inDim2, sizePerRepeat); // 向上取整
     const float scalarOne = 1.0;
-    
+
     // 每次可以处理256B的数据，256B / 4B = 64 可以处理多少个float元素，repeatTimes：处理H个float元素需要的循环次数
     for (uint16_t j = 0; j < repeatTimes; j++) {
         mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
@@ -347,7 +347,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
         AscendC::MicroAPI::DataCopy(vreg2, wScaleAddr);
         // ub的循环次数，也即ub每次可以处理多少行数据
         for (uint16_t i = 0; i < static_cast<uint16_t>(curNlastSize); i++) {
-            // x的数据类型变换之后，对齐点变化了，应该用xTypeUb参数 
+            // x的数据类型变换之后，对齐点变化了，应该用xTypeUb参数
             auto x1Addr = x1Ptr + i * xLastAlign_ + j * sizePerRepeat;
             auto x2Addr = x2Ptr + i * xLastAlign_ + j * sizePerRepeat;
             auto dstAddr = tmpXPtr + i * xLastAlign_ + j * sizePerRepeat;
@@ -399,7 +399,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
               if constexpr (ifBiasFloatIndex_) {
                 AscendC::MicroAPI::DataCopy(vreg20, biasAddr);
                 AscendC::MicroAPI::DataCopy(vreg21, biasAddr);
-              } 
+              }
               if constexpr (ifBiasFloat16Index_) {
                 AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg24, biasAddr);
                 AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg25, biasAddr);
@@ -485,7 +485,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
         for (uint16_t j = 0; j < static_cast<uint16_t>(repeatTimes - 1); j++) {
           auto tmpXAddr = tmpXPtr + i * xLastAlign_ + j * sizePerRepeat;
           AscendC::MicroAPI::DataCopy(vreg0, tmpXAddr);
-          
+
           // x * quant_scale
           if constexpr (hasQuantScale_) {
             auto qScaleAddr = qScalePtr + j * sizePerRepeat;
@@ -506,7 +506,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
         AscendC::MicroAPI::DataCopy(scaleAddr, vreg5, maskOne);
       }
   } // __VEC_SCOPE__
-  
+
   scaleQueue_.EnQue<float>(scaleLocal);
   scaleLocal = scaleQueue_.DeQue<float>();
 
@@ -531,7 +531,7 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
     constexpr uint16_t sizePerRepeat = AscendC::GetVecLen() / sizeof(float);
     uint16_t repeatTimes = CeilDivision(tl_->inDim2, sizePerRepeat);
     uint32_t fp4ElemNum = static_cast<uint32_t>(sizePerRepeat) / FP4_WEIGHT;
-    
+
     AscendC::MicroAPI::RegTensor<float> vreg6, vreg7, vreg8;
     AscendC::MicroAPI::RegTensor<int16_t> vreg9;
     AscendC::MicroAPI::RegTensor<half> vreg10;
@@ -552,14 +552,14 @@ __aicore__ inline void DequantSwigluQuantNlast<TActScale, TQuantScale, TGroup, T
       uint32_t width = static_cast<uint32_t>(tl_->inDim2);
       for(uint16_t j = 0; j < repeatTimes; j++) {
         mask = AscendC::MicroAPI::UpdateMask<uint32_t>(width);
-        
+
         auto tmpXAddr = tmpXPtr + i * xLastAlign_ + j * sizePerRepeat;
         auto yAddr = yPtr + i * yLastAlign_ + j * sizePerRepeat;
         auto yFp4Addr = yFp4Ptr + i * yLastAlignB4_ + j * sizePerRepeat / FP4_WEIGHT;
 
         AscendC::MicroAPI::DataCopy(vreg7, tmpXAddr);
         AscendC::MicroAPI::Div(vreg8, vreg7, vreg6, mask);
-        
+
         // 根据输出类型进行不同的cast操作
         if constexpr (ifYFloat8e4m3Index_) {
           // float32 -> float8_e4m3

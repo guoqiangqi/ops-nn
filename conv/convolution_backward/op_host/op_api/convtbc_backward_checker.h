@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef OP_API_INC_CONVTBC_BACKWARD_CHECKER_H_
 #define OP_API_INC_CONVTBC_BACKWARD_CHECKER_H_
@@ -61,7 +55,7 @@ struct ConvTbcBackwardParams {
 class ConvTbcBackwardChecker {
 public:
 ConvTbcBackwardChecker(const ConvTbcBackwardInput &inputTensor, const ConvTbcBackwardOutput &outputTensor,
-                       const ConvTbcBackwardParams &params, const op::SocVersion socVersion): 
+                       const ConvTbcBackwardParams &params, const op::SocVersion socVersion):
                        inputTensor_(inputTensor),
                        outputTensor_(outputTensor),
                        params_(params),
@@ -69,9 +63,9 @@ ConvTbcBackwardChecker(const ConvTbcBackwardInput &inputTensor, const ConvTbcBac
 public:
 /**
  * @brief [self, input, weight, gradInput, gradWeight, gradBias] nullptr 约束
- * 
+ *
  * 详细约束说明
- * 
+ *
  * ```
  * 1. [self, input, weight, gradInput, gradWeight, gradBias] 均不能等于 nullptr
  * ```
@@ -79,9 +73,9 @@ public:
 inline bool CheckTbcNotNull();
 /**
  * @brief [self, input, weight, gradInput, gradWeight, gradBias] 的 Dtype约束
- * 
+ *
  * 详细约束说明
- * 
+ *
  * ```
  * 1. ?
  * ```
@@ -89,7 +83,7 @@ inline bool CheckTbcNotNull();
 bool CheckTbcDtypeValid(const aclTensor *inputTensor) const;
 /**
  * @brief [bias] 的 Dtype 约束
- * 
+ *
  * 详细约束说明：
  * ```
  * 1. [bias] in [DT_FLOAT, DT_FLOAT16, DT_BF16]
@@ -97,10 +91,10 @@ bool CheckTbcDtypeValid(const aclTensor *inputTensor) const;
  */
 bool CheckDtypeValidBf16Allowed(const aclTensor *inputTensor) const;
 /**
- * @brief [self, input, weight, gradInput, gradWeight] Format约束 
- * 
+ * @brief [self, input, weight, gradInput, gradWeight] Format约束
+ *
  * 详细约束说明
- * 
+ *
  * ```
  * 1. [self, input, weight, gradInput, gradWeight] in [FORMAT_ND, FORMAT_NCL]
  * ```
@@ -108,9 +102,9 @@ bool CheckDtypeValidBf16Allowed(const aclTensor *inputTensor) const;
 bool CheckTbcFormat(const aclTensor *inputTensor, const string &tensorName) const;
 /**
  * @brief [bias, gradBias] Format约束
- * 
+ *
  * 详细约束说明
- * 
+ *
  * ```
  * 1. [bias, gradBias] in [FORMAT_ND]
  * ```
@@ -118,22 +112,22 @@ bool CheckTbcFormat(const aclTensor *inputTensor, const string &tensorName) cons
 bool CheckTbcBiasFormat(const aclTensor *inputTensor, const string &tensorName) const;
 /**
  * @brief 输入输出shape约束
- * 
+ *
  * 详细约束说明
  * ```
- * 约束1: 输入tensor的维度规则：[self, input, weight, bias] == [3, 3, 3, 1] 
- * 约束2: 输出tensor的维度规则: [gradInput, gradWeight, gradBias] == [3, 3, 1] 
- * 约束3: input[2] == weight[1] 
- * 约束4: bias[0] == weight[2] 
- * 约束5: pad >= 0 
- * 约束6: 
- * t = input[0] + 2*pad + 1 - weight[0] 
- * b = input[1] 
- * c0 = weight[2] 
- * t >= 0 && self[0] == t && self[1] == b && self[2] == c0 
- * 约束7: 
- * input.shape == gradInput.shape && 
- * weight.shape == gradWeight.shape && 
+ * 约束1: 输入tensor的维度规则：[self, input, weight, bias] == [3, 3, 3, 1]
+ * 约束2: 输出tensor的维度规则: [gradInput, gradWeight, gradBias] == [3, 3, 1]
+ * 约束3: input[2] == weight[1]
+ * 约束4: bias[0] == weight[2]
+ * 约束5: pad >= 0
+ * 约束6:
+ * t = input[0] + 2*pad + 1 - weight[0]
+ * b = input[1]
+ * c0 = weight[2]
+ * t >= 0 && self[0] == t && self[1] == b && self[2] == c0
+ * 约束7:
+ * input.shape == gradInput.shape &&
+ * weight.shape == gradWeight.shape &&
  * bias.shape == gradBias.shape
  * ```
  */

@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -134,7 +134,7 @@ static void TestInputFunc(struct QuantMatmulReduceSumTilingTestData testCase, ui
 TEST_F(QuantMatmulReduceSumTilingTest, obj_cases_01)
 {
   ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("QuantMatmulReduceSum"), nullptr);
-  
+
   struct QuantMatmulReduceSumTilingTestData testCase = {
       {{8, 2048, 1024}, {8, 2048, 1024}},
       {{8, 1024, 7168}, {8, 1024, 7168}},
@@ -147,14 +147,14 @@ TEST_F(QuantMatmulReduceSumTilingTest, obj_cases_01)
       ge::DT_BF16,
       ge::DT_BF16,
   };
-  
+
   TestInputFunc(testCase, 0);
 }
 
 TEST_F(QuantMatmulReduceSumTilingTest, obj_cases_02)
 {
   ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("QuantMatmulReduceSum"), nullptr);
-  
+
   struct QuantMatmulReduceSumTilingTestData testCase = {
       {{8, 2048, 2048}, {8, 2048, 2048}},
       {{8, 2048, 7168}, {8, 2048, 7168}},
@@ -167,6 +167,6 @@ TEST_F(QuantMatmulReduceSumTilingTest, obj_cases_02)
       ge::DT_BF16,
       ge::DT_BF16,
   };
-  
+
   TestInputFunc(testCase, 1);
 }

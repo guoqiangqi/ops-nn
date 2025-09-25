@@ -1,10 +1,10 @@
 /**
- * Copyright(c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
- * This File is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License");
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn_index_add.h"
@@ -89,7 +89,7 @@ static bool CheckNotNull(const aclTensor * self, const aclTensor * index, const 
 
 static bool CheckDtypeValid(const op::DataType selfDtype, const op::DataType indexDtype,
                             const op::DataType sourceDtype, const op::DataType outDtype) {
-  // 获取芯片支持的数据类型                      
+  // 获取芯片支持的数据类型
   bool isAscend910BSocVersion = (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
                                    GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E);
   const std::initializer_list<op::DataType> dtypeSupportList =
@@ -145,9 +145,9 @@ static bool CheckShape(const aclTensor *self, const aclTensor *index, const aclT
       ))  {
       OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim should be in [-self.dims(), self.dims), but dim is %ld.", dim);
       return false;
-    }    
+    }
   }
-  
+
   if (self->GetViewShape().GetDimNum() != 0 && self->GetViewShape().GetDimNum() != source->GetViewShape().GetDimNum()) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of self must be equal to dimNum of source.");
     return false;
@@ -230,7 +230,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
     const aclTensor *source, const aclScalar *alpha, aclTensor *out, uint64_t *workspaceSize,
     aclOpExecutor **executor) {
   OP_CHECK_COMM_INPUT(workspaceSize, executor);
-  
+
   // 固定写法，参数检查
   L2_DFX_PHASE_1(aclnnIndexAdd, DFX_IN(self, dim, index, source, alpha), DFX_OUT(out));
   // 固定写法，创建OpExecutor

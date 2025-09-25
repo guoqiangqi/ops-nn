@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -66,7 +66,7 @@ static const std::initializer_list<DataType> INDEX_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static bool CheckNotNull(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex, 
+static bool CheckNotNull(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                          const aclTensor *location, const aclTensor *attnWeight, const aclTensor *output,
                          uint64_t *workspaceSize, aclOpExecutor **executor) {
     OP_CHECK_NULL(value, return false);
@@ -84,7 +84,7 @@ static bool CheckNotNull(const aclTensor *value, const aclTensor *spatialShape, 
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex, 
+static bool CheckDtypeValid(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                             const aclTensor *location, const aclTensor *attnWeight, const aclTensor *output) {
     // 检查value的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(value, VALUE_DTYPE_SUPPORT_LIST, return false);
@@ -117,7 +117,7 @@ static bool CheckDtypeValid(const aclTensor *value, const aclTensor *spatialShap
     return true;
 }
 
-static bool CheckShape(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex, 
+static bool CheckShape(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                             const aclTensor *location, const aclTensor *attnWeight) {
   OP_CHECK_WRONG_DIMENSION(value, VALUE_DIM_LIMIT, return false);
   OP_CHECK_WRONG_DIMENSION(spatialShape, SPATIAL_SHAPES_DIM_LIMIT, return false);
@@ -166,7 +166,7 @@ static bool CheckShape(const aclTensor *value, const aclTensor *spatialShape, co
   return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex, 
+static aclnnStatus CheckParams(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                                const aclTensor *location, const aclTensor *attnWeight, aclTensor *output,
                                uint64_t *workspaceSize, aclOpExecutor **executor) {
     // 1. 检查参数是否为空指针
@@ -176,7 +176,7 @@ static aclnnStatus CheckParams(const aclTensor *value, const aclTensor *spatialS
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(value, spatialShape, levelStartIndex, location, attnWeight,
                               output), ACLNN_ERR_PARAM_INVALID);
-    
+
     // 3. 检查输入的shape
     CHECK_RET(CheckShape(value, spatialShape, levelStartIndex, location, attnWeight), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;

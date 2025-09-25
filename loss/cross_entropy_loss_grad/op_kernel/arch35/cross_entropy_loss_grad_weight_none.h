@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -58,7 +58,7 @@ template <typename T1, typename T2>
 __aicore__ inline void CrossEntropyLossGradWeightNone<T1, T2>::SmoothLabel(uint64_t nLoopIdx, uint64_t calcLen, LocalTensor<T1>& logProbLocal) {
   this->PipeV2S();
   float smoothGradScalar = this->smoothLocal.GetValue(nLoopIdx);
-  
+
   this->PipeS2V();
   float smoothGradreduceSum = smoothGradScalar * this->colVal;
   uint32_t oneRepeat = platform::GetVRegSize() / sizeof(float);
@@ -149,7 +149,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNone<T1, T2>::ProcessPerCore(ui
     this->ComputeIgnoreMask(nLoopNum, peerLoopNIdx);
   }
   if (this->reduction == REDUCTION_NONE) {
-    if (this->labelSmoothing == 0) {   
+    if (this->labelSmoothing == 0) {
       this->GradReductionNone(nLoopNum, peerLoopNIdx);
     } else {
       this->GradReductionNoneSmooth(nLoopNum, peerLoopNIdx);
@@ -165,14 +165,14 @@ __aicore__ inline void CrossEntropyLossGradWeightNone<T1, T2>::ProcessPerCore(ui
       reduceFactor = this->blockBuf2Local.GetValue(0);
       this->PipeS2V();
     }
-    if (this->labelSmoothing == 0) {   
+    if (this->labelSmoothing == 0) {
       this->GradReductionMeanSum(reduceFactor, nLoopNum);
     } else {
       this->GradReductionMeanSumSmooth(reduceFactor, nLoopNum);
     }
   }
   else {
-    if (this->labelSmoothing == 0) {   
+    if (this->labelSmoothing == 0) {
       this->GradReductionMeanSum(1.0f, nLoopNum);
     } else {
       this->GradReductionMeanSumSmooth(1.0f, nLoopNum);

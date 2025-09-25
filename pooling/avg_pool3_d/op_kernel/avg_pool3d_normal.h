@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -15,7 +15,7 @@
 
  #ifndef AVG_POOL3D_NORMAL_H_
  #define AVG_POOL3D_NORMAL_H_
- 
+
  #include "kernel_operator.h"
  #include "kernel_tiling/kernel_tiling.h"
  #include "avg_pool3d_common.h"
@@ -113,7 +113,7 @@ private:
     float mulsFactor = 0;
     bool isSamePoolSize = false;
 };
- 
+
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::InitTiling(const AvgPool3DTilingData* tiling) {
     useCoreNum = tiling->useCoreNum;
@@ -155,7 +155,7 @@ __aicore__ inline void AvgPool3dNormal<T>::InitTiling(const AvgPool3DTilingData*
     isSamePoolSize = divisorOverride ||
                      ((countIncludePad || (padW ==0 && padH == 0 && padD == 0)) && !tiling->ceilMode);
 }
- 
+
 
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::Init(
@@ -184,7 +184,7 @@ __aicore__ inline void AvgPool3dNormal<T>::Init(
     pipe->InitBuffer(inputTransBuffer, 64 * 1024);  // VL_NUM*diFactor*hiFactor*wiFactorAlign*sizeof(float)
     pipe->InitBuffer(mulWBuffer, 64 * 1024);        // VL_NUM*diFactor*hiFactor*wiFactor16Align*sizeof(float)
 }
- 
+
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::OutTranspose(
     LocalTensor<float> xLocalTrans, LocalTensor<float> xLocal, int32_t rowNum, int32_t colNum) {
@@ -269,8 +269,8 @@ __aicore__ inline void AvgPool3dNormal<T>::TransInput(
 }
 
 /*
-* 功能：<fp32>类型out和<int32>类型index的转置，把[D, H, W, VL]转为[VL, D, H, W] 
-* 同时会cast out为<T>类型  
+* 功能：<fp32>类型out和<int32>类型index的转置，把[D, H, W, VL]转为[VL, D, H, W]
+* 同时会cast out为<T>类型
 */
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::TransOut(int64_t curDoFactor, int64_t curHoFactor, int64_t curWoFactor) {
@@ -302,7 +302,7 @@ __aicore__ inline void AvgPool3dNormal<T>::TransOut(int64_t curDoFactor, int64_t
     }
     yQue.EnQue(yLocal);
 }
- 
+
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::CopyOut(
     int64_t curNcFactor, int64_t curDoFactor, int64_t curHoFactor, int64_t curWoFactor, int64_t yGmOffset) {
@@ -326,7 +326,7 @@ __aicore__ inline void AvgPool3dNormal<T>::CopyOut(
 
     yQue.FreeTensor(yLocal);
 }
-  
+
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::AvgPoolW(
     const uint8_t diFactor, const uint8_t hiFactor, const uint8_t wiFactor, int64_t curWoFactor) {
@@ -367,7 +367,7 @@ __aicore__ inline void AvgPool3dNormal<T>::AvgPoolW(
         }
     }
 }
- 
+
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::AvgPoolH(
     const uint8_t diFactor, const uint8_t hiFactor, int64_t curWoFactor, int64_t curHoFactor) {
@@ -408,7 +408,7 @@ __aicore__ inline void AvgPool3dNormal<T>::AvgPoolH(
         }
     }
 }
- 
+
 template <typename T>
 __aicore__ inline void AvgPool3dNormal<T>::AvgPoolD(
     const uint8_t diFactor, const uint8_t hiFactor, int64_t curWoFactor, int64_t curHoFactor) {

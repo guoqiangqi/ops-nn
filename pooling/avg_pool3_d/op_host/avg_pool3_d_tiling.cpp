@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -35,7 +35,7 @@ using optiling::PoolTilingRegistry;
 namespace {
 constexpr int32_t SHAPE_SIZE_6D = 6;
 constexpr size_t X_INDEX = 0;
-constexpr size_t Y_INDEX = 0;                                  
+constexpr size_t Y_INDEX = 0;
 constexpr size_t KSIZE_INDEX = 0;
 constexpr size_t STRIDES_INDEX = 1;
 constexpr size_t PADS_INDEX = 2;
@@ -234,7 +234,7 @@ static void ComputeCoreTilingStrategy(TilingParams& params, int32_t& usedCoreNum
 }
 
 static bool IsCapbale(TilingParams& params)
-{ 
+{
     // 按照搬运对齐的大小全载UB 和 params.kW<=16, 判断是否走当前模板
     auto kernelWMaxAlign =
         (params.kW + static_cast<unsigned long>(7)) / static_cast<unsigned long>(8) * static_cast<unsigned long>(8);
@@ -292,7 +292,7 @@ static void SetNormalTilingParams(TilingParams& params)
 }
 
 static void Tilling4NCDHWNormal(TilingParams& params)
-{ 
+{
     SetNormalTilingParams(params);
 }
 
@@ -318,9 +318,9 @@ static void ComputeUBTilingStrategy(TilingParams& params, int32_t& mode) {
             mode = MODE_NORMAL;
             return;
         }
-    } 
+    }
     uint64_t alignC = (params.inC + alignNum - 1UL) / alignNum * alignNum;
-    
+
     uint64_t doubleC = 2UL * alignC;
     if (doubleC > tileLen) {
         mode = MODE_SPLIT_C;
@@ -336,7 +336,7 @@ static void ComputeUBTilingStrategy(TilingParams& params, int32_t& mode) {
         params.atomicAddNum = (alignCSingle - 1UL) / params.inC;
     }
 
-    uint64_t tileInput = 
+    uint64_t tileInput =
         (static_cast<uint64_t>(params.ubSize) / alignC - static_cast<uint64_t>(dataTypeSize) - sizeof(float)) /
         sizeof(float);
     if (tileInput < params.kW) {
@@ -551,7 +551,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
         yShape.GetDimNum() != Y_DIMS,
         OP_LOGE(nodeName, "Check y shape failed, the dims of y not equal 5."),
         return ge::GRAPH_FAILED);
-    
+
     auto attrPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrPtr);
 
@@ -578,7 +578,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
         OP_LOGE(nodeName, "Check pad failed, the size of pad not equal 6, 3 or 1."),
         return ge::GRAPH_FAILED);
     auto pads = static_cast<const int64_t*>(padsPtr->GetData());
-    
+
     const bool* ceilMode = attrPtr->GetAttrPointer<bool>(CEIL_MODE_INDEX);
     const bool* countIncludePad = attrPtr->GetAttrPointer<bool>(COUNT_INCLUDE_PAD_INDEX);
     const int64_t* divisorOverride = attrPtr->GetAttrPointer<int64_t>(DIVISOR_OVERRIDE_INDEX);
@@ -643,12 +643,12 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
         params.pH = pads[DIM2];
         params.pW = pads[DIM4];
     }
-    params.isonlyT = (params.kH == static_cast<unsigned long>(1)) && (params.kW == static_cast<unsigned long>(1)) && 
+    params.isonlyT = (params.kH == static_cast<unsigned long>(1)) && (params.kW == static_cast<unsigned long>(1)) &&
                      (params.dH == static_cast<unsigned long>(1)) && (params.dW == static_cast<unsigned long>(1));
     params.countIncludePad = countIncludePad == nullptr ? 0 : static_cast<uint64_t>(*countIncludePad);
     params.divisorOverride = divisorOverride == nullptr ? 0 : static_cast<int64_t>(*divisorOverride);
     params.ceilMode = ceilMode == nullptr ? 0 : static_cast<uint64_t>(*ceilMode);
-    
+
     params.indexBufLen = static_cast<uint64_t>(INDEX_BUF_SIZE) / static_cast<uint64_t>(INDEX_BUF_NUM) / sizeof(int64_t);
     params.coreNum = compileInfo->core_num;
     params.ubSize = compileInfo->ub_size - RESERVED_UB_SIZE - INDEX_BUF_SIZE;
@@ -680,7 +680,7 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
     compileInfo->is_ascend_c = true;
     compileInfo->is_regbase = IsRegbaseSocVersion(context);
     OP_LOGD(nodeName, "TilingPrepare4AvgPool3D Vector end.");
-    
+
     return ge::GRAPH_SUCCESS;
 }
 

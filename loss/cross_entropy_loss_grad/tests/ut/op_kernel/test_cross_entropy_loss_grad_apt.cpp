@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -107,7 +107,7 @@ TEST_F(cross_entropy_loss_grad_regbase_test, test_case_weight_not_none_sum) {
   };
   ICPU_RUN_KF(cross_entropy_loss_grad_func, tilingInfo.blockNum, grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss,
               x_grad, workspace, tilingInfo.tilingData.get());
-            
+
   WriteFile(curPath + "/cross_entropy_loss_grad_data/x_grad.bin", x_grad, xGradByteSize);
   AscendC::GmFree(grad_loss);
   AscendC::GmFree(log_prob);

@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -130,7 +130,7 @@ protected:
   float meanSumSmoothGrad;
   float smoothFactor;
   float labelSmFactor;
-  
+
   uint64_t nLoopTimes;
   uint64_t nLoopTail;
   // 二分
@@ -140,7 +140,7 @@ protected:
   uint64_t kTimesTail;
   uint64_t cOnceNumTailAlign;
   uint64_t cacheStart;
-  
+
   constexpr static MicroAPI::CastTrait castTrait0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
     MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::UNKNOWN};  // bf16/fp16 --float
@@ -182,7 +182,7 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::InitData(const CrossEnt
   cacheStart = tiling.cacheStart;
 
   alignNLoopNum = platform::GetVRegSize() / sizeof(float);
-  
+
   smoothFactor = static_cast<float>(labelSmoothing) / static_cast<float>(colVal);
   labelSmFactor = static_cast<float>(1.0) - this->labelSmoothing;
 }
@@ -449,9 +449,9 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::WeightReduceSumTailN(ui
 template <typename T1, typename T2>
 __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::ComputeLogPre(LocalTensor<T1> &logProbLocal,
                                                                        LocalTensor<float> &fp32Buf4Local,
-                                                                       uint64_t nLoopIdx, uint64_t peerLoopN, 
+                                                                       uint64_t nLoopIdx, uint64_t peerLoopN,
                                                                        uint64_t cLoopIdx, uint64_t calcLen) {
-    uint64_t cloopOffset = cLoopIdx * this->alignColLoopNum; 
+    uint64_t cloopOffset = cLoopIdx * this->alignColLoopNum;
     uint64_t targetValue = this->targetGm.GetValue(this->targetOffset + nLoopIdx + peerLoopN);
     assert((0 <= targetValue && targetValue < this->colVal), "target data %lu out of range[%d %d)!\n", targetValue, 0,
            this->colVal);
@@ -495,7 +495,7 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionNone(uint6
   uint32_t totalLen = targetNum;
   uint32_t oneRepeat = platform::GetVRegSize() / sizeof(float);
   uint32_t repeatTimes = CeilDivision(totalLen, oneRepeat);
-  
+
   auto gradLossAddr = (__ubuf__ T1 *)gradLossLocal.GetPhyAddr();
   auto ignoreSelectAddr = (__ubuf__ float *)ignoreSelect.GetPhyAddr();
   auto targetCastAddr = (__ubuf__ float *)targetCast.GetPhyAddr();
@@ -507,7 +507,7 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionNone(uint6
     for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
       pregUp = MicroAPI::UpdateMask<float>(totalLen);
       LoadRegTensor(regGradLoss, gradLossAddr, pregUp, (int32_t)oneRepeat);
-      
+
       MicroAPI::Muls(regGradLoss, regGradLoss, 1 - this->labelSmoothing, pregUp);
       if (this->ignoreIndex >= 0) {
         MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr, (int32_t)oneRepeat);
@@ -527,7 +527,7 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionNoneSmooth
   uint32_t oneRepeat = platform::GetVRegSize() / sizeof(float);
   uint32_t totalLen = targetNum;
   uint32_t repeatTimes = CeilDivision(totalLen, oneRepeat);
-  
+
   auto smoothAddr = (__ubuf__ float *)smoothLocal.GetPhyAddr();
   auto gradLossAddr = (__ubuf__ T1 *)gradLossLocal.GetPhyAddr();
   auto ignoreSelectAddr = (__ubuf__ float *)ignoreSelect.GetPhyAddr();
@@ -541,14 +541,14 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionNoneSmooth
     for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
       pregUp = MicroAPI::UpdateMask<float>(totalLen);
       LoadRegTensor(regGradLoss, gradLossAddr, pregUp, (int32_t)oneRepeat);
-      
+
       MicroAPI::Muls(regSmoothGrad, regGradLoss, this->smoothFactor, pregUp);
       MicroAPI::Muls(regGradLoss, regGradLoss, 1 - this->labelSmoothing, pregUp);
       if (this->ignoreIndex >= 0) {
         MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr, (int32_t)oneRepeat);
-        
+
         MicroAPI::Mul(regSmoothGrad, regSmoothGrad, regIgnoreSelect, pregUp);
-        
+
         MicroAPI::Mul(regGradLoss, regGradLoss, regIgnoreSelect, pregUp);
       }
       MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regGradLoss, (int32_t)oneRepeat, pregUp);
@@ -577,12 +577,12 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionMeanSum(fl
   } else if constexpr (std::is_same<T1, float>::value) {
     meanSumOutGrad = this->gradLossGm.GetValue(0) * (1 - labelSmoothing);
   }
-  
+
   this->PipeS2V();
   uint32_t oneRepeat = platform::GetVRegSize() / sizeof(float);
   uint32_t totalLen = targetNum;
   uint32_t repeatTimes = CeilDivision(totalLen, oneRepeat);
-  
+
   auto ignoreSelectAddr = (__ubuf__ float *)ignoreSelect.GetPhyAddr();
   auto targetCastAddr = (__ubuf__ float *)targetCast.GetPhyAddr();
   __VEC_SCOPE__
@@ -619,13 +619,13 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionMeanSumSmo
     meanSumOutGrad = this->gradLossGm.GetValue(0) * (1 - labelSmoothing);
     meanSumSmoothGrad = this->gradLossGm.GetValue(0);
   }
-  
+
   this->PipeS2V();
   uint32_t oneRepeat = platform::GetVRegSize() / sizeof(float);
   uint32_t totalLen = targetNum;
   float smFactor = this->smoothFactor;
   uint32_t repeatTimes = CeilDivision(totalLen, oneRepeat);
-  
+
   auto ignoreSelectAddr = (__ubuf__ float *)ignoreSelect.GetPhyAddr();
   auto targetCastAddr = (__ubuf__ float *)targetCast.GetPhyAddr();
   auto smoothAddr = (__ubuf__ float *)smoothLocal.GetPhyAddr();
@@ -634,9 +634,9 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionMeanSumSmo
     MicroAPI::MaskReg pregUp;
     MicroAPI::RegTensor<float> regIgnoreSelect;
     MicroAPI::RegTensor<float> regSmoothGrad;
-    MicroAPI::RegTensor<float> regFactor; 
-    MicroAPI::RegTensor<float> regMeanSumSmoothGrad; 
-    MicroAPI::RegTensor<float> regMeanSumOutGrad; 
+    MicroAPI::RegTensor<float> regFactor;
+    MicroAPI::RegTensor<float> regMeanSumSmoothGrad;
+    MicroAPI::RegTensor<float> regMeanSumOutGrad;
     for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
       pregUp = MicroAPI::UpdateMask<float>(totalLen);
       MicroAPI::Duplicate(regFactor, factor, pregUp);
@@ -644,14 +644,14 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::GradReductionMeanSumSmo
       MicroAPI::Duplicate(regMeanSumSmoothGrad, meanSumSmoothGrad, pregUp);
       MicroAPI::Div(regMeanSumOutGrad, regMeanSumOutGrad, regFactor, pregUp);
       MicroAPI::Div(regMeanSumSmoothGrad, regMeanSumSmoothGrad, regFactor, pregUp);
-      
+
       MicroAPI::Muls(regMeanSumSmoothGrad, regMeanSumSmoothGrad, smFactor, pregUp);
       if (this->ignoreIndex >= 0) {
         MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regIgnoreSelect, ignoreSelectAddr, (int32_t)oneRepeat);
         MicroAPI::Mul(regMeanSumOutGrad, regIgnoreSelect, regMeanSumOutGrad, pregUp);
         MicroAPI::Mul(regMeanSumSmoothGrad, regIgnoreSelect, regMeanSumSmoothGrad, pregUp);
       }
-      
+
       MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(targetCastAddr, regMeanSumOutGrad, (int32_t)oneRepeat, pregUp);
       MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(smoothAddr, regMeanSumSmoothGrad, (int32_t)oneRepeat, pregUp);
     }

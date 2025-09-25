@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -74,7 +74,7 @@ struct ApplyAdamWV2DAG {
   using OpMDivDenom = Bind<Vec::Div<U>, OpMOut, OpDenomAddEps>;
   using OpVarMoment = Bind<Vec::Mul<U>, OpLrBeta1Power, OpMDivDenom>;
   using OpVarOut = Bind<Vec::Add<U>, OpVarT, OpVarMoment>;
-  
+
   using OpVarOutCast = Bind<Vec::Cast<T1, U, CAST_RINT_MODE>, OpVarOut>;
   using OpMOutCast = Bind<Vec::Cast<T1, U, CAST_RINT_MODE>, OpMOut>;
   using OpVOutCast = Bind<Vec::Cast<T1, U, CAST_RINT_MODE>, OpVOut>;
@@ -128,13 +128,13 @@ struct ApplyAdamWV2AmsGradDAG {
     using OpLrDecay = Bind<Vec::Muls<U>, OpLr, Placeholder::Var<U, INDEX_3>>;
     using Op1SubLrDecay = Bind<Vec::Subs<U>, OpOneU, OpLrDecay>;
     using OpVarT = Bind<Vec::Mul<U>, OpVarCast, Op1SubLrDecay>;
-  
+
     using OpBeta1PowerSub1 = Bind<Vec::Subs<U>, OpBeta1Power, OpOneU>;
     using OpLrBeta1Power = Bind<Vec::Divs<U>, Placeholder::Var<U, INDEX_0>, OpBeta1PowerSub1>;
     using OpMDivDenom = Bind<Vec::Div<U>, OpMOut, OpDenomAddEps>;
     using OpVarMoment = Bind<Vec::Mul<U>, OpLrBeta1Power, OpMDivDenom>;
     using OpVarOut = Bind<Vec::Add<U>, OpVarT, OpVarMoment>;
-    
+
     using OpVarOutCast = Bind<Vec::Cast<T1, U, CAST_RINT_MODE>, OpVarOut>;
     using OpMOutCast = Bind<Vec::Cast<T1, U, CAST_RINT_MODE>, OpMOut>;
     using OpVOutCast = Bind<Vec::Cast<T1, U, CAST_RINT_MODE>, OpVOut>;
@@ -143,7 +143,7 @@ struct ApplyAdamWV2AmsGradDAG {
     using OpCopyMOut = Bind<Vec::CopyOut<T1>, Placeholder::Out1<T1>, OpMOutCast>;
     using OpCopyVOut = Bind<Vec::CopyOut<T1>, Placeholder::Out2<T1>, OpVOutCast>;
     using OpCopyMaxGradNormOut = Bind<Vec::CopyOut<T2>, Placeholder::Out3<T2>, OpAmsGradCast>;
-  
+
     using Outputs = Elems<OpCopyVarOut, OpCopyMOut, OpCopyVOut, OpCopyMaxGradNormOut>;
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;

@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -52,8 +52,8 @@ protected:
   LocalTensor<float> targetWeightLocal;
   LocalTensor<float> weightLocal;
   constexpr static MicroAPI::DivSpecificMode divMode = {
-    MicroAPI::MaskMergeMode::ZEROING, 
-    false, 
+    MicroAPI::MaskMergeMode::ZEROING,
+    false,
     DivAlgo::PRECISION_1ULP_FTZ_FALSE
   };
 
@@ -62,14 +62,14 @@ protected:
     MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::UNKNOWN
   };
-  
+
   constexpr static MicroAPI::CastTrait castTrait0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
     MicroAPI::MaskMergeMode::ZEROING,
     RoundMode::UNKNOWN};
 
   constexpr static MicroAPI::CastTrait castTrait1 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
     MicroAPI::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT}; 
+    RoundMode::CAST_RINT};
   int64_t peerLoopNum = 0;
 };
 
@@ -120,7 +120,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
     MicroAPI::RegTensor<float> regOutAdd;
     MicroAPI::MaskReg preg = MicroAPI::UpdateMask<float>(tailNum);
     MicroAPI::MaskReg preg1 = MicroAPI::UpdateMask<float>(tailNumAlign);
-    
+
     for(uint16_t ni = 0; ni < nNum; ni++) {
       MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(regSmoothGrad, smoothAddr + ni);
       for(uint16_t loop = 0; loop < repeatTimes1; loop++) {
@@ -362,7 +362,7 @@ template <typename T1, typename T2, uint64_t reductionKey, uint64_t isWeight, ui
 __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS, isIgnore>::ComputerEachBatch(uint64_t peerLoopN, uint64_t nLoopNum) {
   uint32_t cacleCLen = this->colVal;
   uint16_t nNum = nLoopNum;
-  LocalTensor<T1> logProbLocal = this->inQueLogProb_.template AllocTensor<T1>(); 
+  LocalTensor<T1> logProbLocal = this->inQueLogProb_.template AllocTensor<T1>();
   DataCopyExtParams copyParams{nNum, static_cast<uint32_t>(cacleCLen * sizeof(T1)), 0, 0, 0};
   DataCopyPadExtParams<T1> padParams{false, 0, 0, 0};
   DataCopyPad(logProbLocal, this->logProbGm[peerLoopN * cacleCLen], copyParams, padParams);
@@ -370,7 +370,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
   logProbLocal = this->inQueLogProb_.template DeQue<T1>();
   ComputeLogSoftmax(logProbLocal, nLoopNum);
 
-  LocalTensor<T2> targetLocal = this->inQueTarget_.template AllocTensor<T2>(); 
+  LocalTensor<T2> targetLocal = this->inQueTarget_.template AllocTensor<T2>();
   DataCopyExtParams copyParams1{1, static_cast<uint32_t>(nLoopNum * sizeof(T2)), 0, 0, 0};
   DataCopyPadExtParams<T2> padParams1{false, 0, 0, 0};
   DataCopyPad(targetLocal, this->targetGm[this->targetOffset + peerLoopN], copyParams1, padParams1);
@@ -552,7 +552,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
       this->PipeS2V();
     }
   }
-  if constexpr(labelS == 0)  {   
+  if constexpr(labelS == 0)  {
     GradReduction(reduceFactor, nLoopNum, peerLoopNIdx);
   } else {
     GradReductionSmooth(reduceFactor, nLoopNum, peerLoopNIdx);
@@ -582,11 +582,11 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
   float gradLossValue = 0.0f;
   LocalTensor<T1> gradLossLocal;
   GetGradLoss(gradLossValue, gradLossLocal, targetNum, peerLoopNIdx);
-  
+
   uint32_t totalCLen = targetNum;
   uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
   uint32_t repeatTimes = CeilDivision(totalCLen, vfLen);
-  
+
   float labelSm = this->labelSmFactor;
   auto gradLossAddr = (__ubuf__ T1 *)gradLossLocal.GetPhyAddr();
   auto ignoreSelectAddr = (__ubuf__ float *)this->ignoreSelect.GetPhyAddr();
@@ -643,7 +643,7 @@ __aicore__ inline void CELossGradFullLoad<T1, T2, reductionKey, isWeight, labelS
   float smFactor = this->smoothFactor;
   float labelSm = this->labelSmFactor;
   uint32_t repeatTimes = CeilDivision(totalCLen, vfLen);
-  
+
   __local_mem__ float *targetWeightAddr;
   if constexpr(isWeight == 1) {
     targetWeightAddr = (__ubuf__ float *)targetWeightLocal.GetPhyAddr();

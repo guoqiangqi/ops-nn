@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -57,7 +57,7 @@ static const std::initializer_list<DataType> INDEX_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static bool CheckNotNull(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex, 
+static bool CheckNotNull(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                          const aclTensor *location, const aclTensor *attnWeight, const aclTensor *gradOutput,
                          const aclTensor *gradValue, const aclTensor *gradLocation, const aclTensor *gradAttnWeight) {
     OP_CHECK_NULL(value, return false);
@@ -72,7 +72,7 @@ static bool CheckNotNull(const aclTensor *value, const aclTensor *spatialShape, 
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex, 
+static bool CheckDtypeValid(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                             const aclTensor *location, const aclTensor *attnWeight, const aclTensor *gradOutput,
                             const aclTensor *gradValue, const aclTensor *gradLocation, const aclTensor *gradAttnWeight) {
     // 检查value的数据类型是否在支持列表内
@@ -105,7 +105,7 @@ static bool CheckDtypeValid(const aclTensor *value, const aclTensor *spatialShap
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex, 
+static aclnnStatus CheckParams(const aclTensor *value, const aclTensor *spatialShape, const aclTensor *levelStartIndex,
                                const aclTensor *location, const aclTensor *attnWeight, const aclTensor *gradOutput,
                                const aclTensor *gradValue, const aclTensor *gradLocation, const aclTensor *gradAttnWeight) {
     // 1. 检查参数是否为空指针

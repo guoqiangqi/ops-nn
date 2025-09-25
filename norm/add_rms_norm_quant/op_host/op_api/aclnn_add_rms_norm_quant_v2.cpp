@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn/aclnn_base.h"
@@ -313,7 +313,7 @@ static inline bool CheckShapeGammaX(const aclTensor* x1, const aclTensor* gamma)
             totalGammaNum = totalGammaNum * gammaShape.GetDim(i);
         }
     }
-        
+
     if(IsSocVersion310P()) {
         if (totalGammaNum < SIZE_MIN_LIMIT_310P) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The gamma tensor's size %ld is smaller than %ld.", totalGammaNum, SIZE_MIN_LIMIT_310P);
@@ -480,7 +480,7 @@ aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor, 
     auto addRmsNormQuantRes = l0op::AddRmsNormQuant(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1, inputTensor.scales2Optional,
                                                     inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional,inputTensor.betaOptional,
                                                     paramStruct.axis, paramStruct.epsilon, paramStruct.divMode, executor);
-    
+
     y2KernelOut = std::get<AddRmsNormQuantV2ACLNN::IDX_1>(addRmsNormQuantRes);
     y1KernelOut = std::get<AddRmsNormQuantV2ACLNN::IDX_0>(addRmsNormQuantRes);
     xKernelOut = std::get<AddRmsNormQuantV2ACLNN::IDX_2>(addRmsNormQuantRes);
@@ -514,7 +514,7 @@ static const aclTensor* GetTensorContiguous(const aclTensor* inTensor, aclOpExec
 }
 
 static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
-{   
+{
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND910_95_DTYPE_SUPPORT_LIST_X_SCALE, return false);
@@ -559,7 +559,7 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 }
 
 static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, int64_t& mode)
-{   
+{
     if(inputTensor.betaOptional != nullptr && outputTensor.xOut != nullptr && outputTensor.resOut == nullptr) {
         mode = 1;
     } else if(outputTensor.xOut == nullptr && outputTensor.resOut != nullptr && inputTensor.betaOptional == nullptr) {
@@ -597,7 +597,7 @@ aclnnStatus SelfPreDealData(
 
 aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor,
                 ParamStruct& paramStruct, aclOpExecutor* executor)
-{   
+{
     int64_t mode = 0;   // 0为postRmsNormQuant，1为preRmsNormQuant
     SelfPreDealData(inputTensor, outputTensor, mode, executor);
     aclTensor* y1ComputeOut = nullptr;
@@ -674,7 +674,7 @@ void SpecialTransform(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* 
 
 aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
-    const aclTensor* scales1, const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, 
+    const aclTensor* scales1, const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
     const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional,
     int64_t axis, double epsilon, bool divMode,
     aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
@@ -682,7 +682,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
 {
     OP_LOGD("Enter aclnnAddRmsNormQuantV2GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNormQuantV2,
-                   DFX_IN(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, 
+                   DFX_IN(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
                           betaOptional, axis, epsilon, divMode),
                    DFX_OUT(y1Out, y2Out, xOut, rmsNormOut));
 

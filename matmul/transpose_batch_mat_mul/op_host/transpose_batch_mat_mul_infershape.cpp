@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -121,7 +121,7 @@ static ge::graphStatus CheckPermForTransposeBatchMatMul(const TypedContinuousVec
   const auto perm_y_attr = perm_y.GetData();
   auto check_perm_y = *perm_y_attr == 1 && *(perm_y_attr + 1) == 0 && *(perm_y_attr + 2) == 2;
   CHECK(
-      !check_perm_y, CUBE_INNER_ERR_REPORT("TBMM", "[InferShape] perm_y should {1, 0, 2}"), 
+      !check_perm_y, CUBE_INNER_ERR_REPORT("TBMM", "[InferShape] perm_y should {1, 0, 2}"),
       return ge::GRAPH_FAILED);
   return ge::GRAPH_SUCCESS;
 }
@@ -129,7 +129,7 @@ static ge::graphStatus CheckPermForTransposeBatchMatMul(const TypedContinuousVec
 static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext *context)
 {
   CHECK(
-      context == nullptr, CUBE_INNER_ERR_REPORT("TransposeBatchMatMul", "context is null"), 
+      context == nullptr, CUBE_INNER_ERR_REPORT("TransposeBatchMatMul", "context is null"),
       return ge::GRAPH_FAILED);
 
   auto shape_x1 = context->GetInputShape(0);
@@ -203,7 +203,7 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext *cont
          "the dtype of input is only supported FLOAT16 when the scale takes effect."), return ge::GRAPH_FAILED);
     CHECK(dtype_x2 != ge::DT_FLOAT16, CUBE_INNER_ERR_REPORT(name_op,
          "the dtype of input is only supported FLOAT16 when the scale takes effect."), return ge::GRAPH_FAILED);
-  }       
+  }
   ge::graphStatus ret = SetShapeY(*shape_y, shape_x1_transposed, shape_x2_transposed,
                                   *perm_y, *batch_split_factor, shape_scale != nullptr);
   OP_LOGD(name_op, "y_shape: %s", Ops::Base::ToString(*shape_y).c_str());
