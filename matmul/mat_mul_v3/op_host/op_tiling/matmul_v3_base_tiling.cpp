@@ -13,6 +13,7 @@
  * \brief
  */
 #include "matmul_v3_base_tiling.h"
+#include "../../op_kernel/mat_mul_v3_tiling_key.h"
 
 #include "matmul_v3_l2_cache.h"
 #include "util/math_util.h"
@@ -27,7 +28,6 @@
 #include "platform/platform_infos_def.h"
 
 using namespace optiling::matmul_v3;
-using Ops::NN::Optiling::GET_TILINGKEY;
 using Ops::NN::MathUtil;
 namespace tuningtiling {
 REGISTER_TUNING_TILING_CLASS(MatMulV3, MatMulV3TunnerTiling);
@@ -606,9 +606,11 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
     uint64_t baseKCheck = BASIC_BLOCK_SIZE_128 / aDtypeSize_;
     constexpr uint64_t aicNumCheck = 24;
     bool baseMNKFlag = runInfo_.baseM * runInfo_.baseN == baseMNCheck && runInfo_.baseK == baseKCheck;
-    tilingKey_ = GET_TILINGKEY(GetMixNd2nzType(), tilingEnable_.tilingEnableSplitCore,
-                                tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti);
-    bool tilingKeyCheckFlag = tilingKey_ == 10000000000000000001UL || tilingKey_ == 10000000000000000000UL;
+    MixNd2NzType mixNd2nzType = GetMixNd2nzType();
+    bool tilingKeyCheckFlag = tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BASE &&
+                              tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
+                              tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE &&
+                              (mixNd2nzType == MixNd2NzType::NO_ND2NZ || mixNd2nzType == MixNd2NzType::V_HEAD_ND2NZ);
     bool aicNumCheckFlag = compileInfo_.aicNum == aicNumCheck;
     uint64_t mCore = ops::CeilDiv(args_.mValue, runInfo_.baseM);
     uint64_t nCore = ops::CeilDiv(args_.nValue, runInfo_.baseN);
@@ -651,8 +653,6 @@ void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
     constexpr uint64_t MNCheck = 768;
     constexpr uint64_t mataCheck = 16384;
     constexpr uint64_t aicNumCheck = 24;
-    tilingKey_ = GET_TILINGKEY(GetMixNd2nzType(), tilingEnable_.tilingEnableSplitCore,
-                                tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti); // tilingKey reverse:  01->10
     bool baseMNKFlag = runInfo_.baseM * runInfo_.baseN == baseMNCheck && runInfo_.baseK == baseKCheck;
     bool alignFlag = args_.mValue % alignCheck == 0 && args_.nValue % alignCheck == 0 && args_.kValue % alignCheck == 0 &&
                     args_.mValue >= MNCheck && args_.nValue >= MNCheck && !IsPowerOfTwo(args_.kValue);
@@ -668,28 +668,43 @@ void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
     bool dtypeFlag = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
                     (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                     (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
-    if (tilingKey_ == 10000000000000000001UL && baseMNKFlag && notMataFlag && dtypeFlag &&
-        (alignFlag || middleMShapeFlag || middleKShapeFlag || BigMShapeFlag) && globalMNFlag && aicNumCheckFlag){
+    uint64_t disableMixNd2nz = static_cast<uint64_t>(GetMixNd2nzType());
+    tilingKey_ = GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(tilingEnable_.tilingEnableFullLoad),
+        static_cast<uint64_t>(tilingEnable_.tilingEnableSplitCore),
+        static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz);
+    if (tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BASE &&
+        tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
+        tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE && GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ &&
+        baseMNKFlag && notMataFlag && dtypeFlag &&
+        (alignFlag || middleMShapeFlag || middleKShapeFlag || BigMShapeFlag) && globalMNFlag && aicNumCheckFlag) {
         OP_LOGI(args_.opName, "Fit optimization condition, tilingKey_: %lu", tilingKey_);
-        OP_LOGI(args_.opName, "Fit optimization condition, M N K: %lu %lu %lu", args_.mValue, args_.nValue, args_.kValue);
-        OP_LOGI(args_.opName, "Fit optimization condition, baseM baseN baseK: %lu %lu %lu", runInfo_.baseM, runInfo_.baseN, runInfo_.baseK);
+        OP_LOGI(
+            args_.opName, "Fit optimization condition, M N K: %lu %lu %lu", args_.mValue, args_.nValue, args_.kValue);
+        OP_LOGI(
+            args_.opName, "Fit optimization condition, baseM baseN baseK: %lu %lu %lu", runInfo_.baseM, runInfo_.baseN,
+            runInfo_.baseK);
         constexpr uint64_t oriStepKValue = 8;
         constexpr uint64_t optStepKValue = 4;
-        if(runInfo_.stepKa == oriStepKValue) {
+        if (runInfo_.stepKa == oriStepKValue) {
             runInfo_.depthA1 = runInfo_.depthA1 / runInfo_.stepKa * optStepKValue;
             runInfo_.stepKa = optStepKValue;
         }
-        if(runInfo_.stepKb == oriStepKValue) {
+        if (runInfo_.stepKb == oriStepKValue) {
             runInfo_.depthB1 = runInfo_.depthB1 / runInfo_.stepKb * optStepKValue;
             runInfo_.stepKb = optStepKValue;
         }
-        OP_LOGI(args_.opName, "stepKa: %lu, stepKb: %lu, depthA1: %lu, depthB1: %lu", 
-        runInfo_.stepKa, runInfo_.stepKb, runInfo_.depthA1, runInfo_.depthB1);
-    }
-    else {
+        OP_LOGI(
+            args_.opName, "stepKa: %lu, stepKb: %lu, depthA1: %lu, depthB1: %lu", runInfo_.stepKa, runInfo_.stepKb,
+            runInfo_.depthA1, runInfo_.depthB1);
+    } else {
         OP_LOGI(args_.opName, "Doesn't fit optimization condition, tilingKey_: %lu", tilingKey_);
-        OP_LOGI(args_.opName, "Doesn't fit optimization condition, M N K: %lu %lu %lu", args_.mValue, args_.nValue, args_.kValue);
-        OP_LOGI(args_.opName, "Doesn't fit optimization condition, baseM baseN baseK: %lu %lu %lu", runInfo_.baseM, runInfo_.baseN, runInfo_.baseK);
+        OP_LOGI(
+            args_.opName, "Doesn't fit optimization condition, M N K: %lu %lu %lu", args_.mValue, args_.nValue,
+            args_.kValue);
+        OP_LOGI(
+            args_.opName, "Doesn't fit optimization condition, baseM baseN baseK: %lu %lu %lu", runInfo_.baseM,
+            runInfo_.baseN, runInfo_.baseK);
         OP_LOGI(args_.opName, "Doesn't fit optimization condition, aicNum: %lu", compileInfo_.aicNum);
     }
 }
@@ -2662,9 +2677,11 @@ void MatmulV3BaseTiling::DoTilingKey()
 {
     // 1: disable mix nd2nz 0: enable mix nd2nz
     uint64_t disableMixNd2nz = static_cast<uint64_t>(GetMixNd2nzType());
-    tilingKey_ = GET_TILINGKEY(disableMixNd2nz, tilingEnable_.tilingEnableSplitCore,
-                               tilingEnable_.tilingEnableFullLoad, 0, tilingEnable_.tilingEnableFixOpti); // tilingKey reverse:  01->10
-    OP_LOGI(args_.opName, "DoTilingKey: %lu", tilingKey_);
+    tilingKey_ = GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(tilingEnable_.tilingEnableFullLoad),
+        static_cast<uint64_t>(tilingEnable_.tilingEnableSplitCore),
+        static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz);
+    OP_LOGI(args_.opName, "Tiling Key is 0x%x", tilingKey_);
 }
 
 ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
