@@ -20,7 +20,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "debug" "noexec" "opkernel" "jit" "pkg"
   "disable_asan" "make_clean_all" "make_clean"
-  "ophost" "opapi" "run_example" "example_name"
+  "ophost" "opapi" "run_example" "example_name" "genop=" "genop_aicpu="
 )
 
 in_array() {
@@ -219,6 +219,24 @@ usage() {
         echo "    bash build.sh --run_example mat_mul_v3 eager cust --vendor_name=custom"
         return
         ;;
+      genop)
+        echo "Gen Op Directory Options:"
+        echo $dotted_line
+        echo "    --genop=op_class/op_name      Create the initial directory for op_name undef op_class"
+        echo $dotted_line
+        echo "Examples:"
+        echo "    bash build.sh --genop=example/add"
+        return
+        ;;
+      genop_aicpu)
+        echo "Gen Op Directory Options:"
+        echo $dotted_line
+        echo "    --genop_aicpu=op_class/op_name      Create the initial directory for op_name undef op_class"
+        echo $dotted_line
+        echo "Examples:"
+        echo "    bash build.sh --genop_aicpu=example/add"
+        return
+        ;;
     esac
   fi
   echo "build script for ops-nn repository"
@@ -256,6 +274,8 @@ usage() {
   echo "    --pkg build run pkg"
   echo "    --jit build run pkg without kernel bin"
   echo "    --run_example Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
+  echo "    --genop Create the initial directory for op, like: --genop=op_class/op_name"
+  echo "    --genop_aicpu Create the initial directory for AI CPU op, like: --genop_aicpu=op_class/op_name"
   echo "to be continued ..."
 }
 
@@ -438,6 +458,7 @@ checkopts() {
   ENABLE_BINARY=FALSE
   ENABLE_CUSTOM=FALSE
   ENABLE_PACKAGE=FALSE
+  ENABLE_JIT=FALSE
   ENABLE_TEST=FALSE
   AICPU_ONLY=FALSE
   OP_API_UT=FALSE
@@ -451,6 +472,11 @@ checkopts() {
   ENABLE_RUN_EXAMPLE=FALSE
   BUILD_LIBS=()
   UT_TARGES=()
+
+  ENABLE_GENOP=FALSE
+  ENABLE_GENOP_AICPU=FALSE
+  GENOP_TYPE=""
+  GENOP_NAME=""
 
   if [ $# -eq 0 ]; then
     usage "$SHOW_HELP"
@@ -488,6 +514,7 @@ checkopts() {
           --ophost) SHOW_HELP="ophost" ;;
           --opapi) SHOW_HELP="opapi" ;;
           --run_example) SHOW_HELP="run_example" ;;
+          --genop) SHOW_HELP="genop" ;;
         esac
       done
 
@@ -495,6 +522,28 @@ checkopts() {
       exit 0
     fi
   done
+
+  process_genop() {
+    local opt_name=$1
+    local genop_value=$2
+
+    if [[ "$opt_name" == "genop" ]]; then
+      ENABLE_GENOP=TRUE
+    elif [[ "$opt_name" == "genop_aicpu" ]]; then
+      ENABLE_GENOP_AICPU=TRUE
+    else
+      usage "genop"
+      exit 1
+    fi
+
+    if [[ "$genop_value" != *"/"* ]] || [[ "$genop_value" == *"/"*"/"* ]]; then
+      usage "$opt_name"
+      exit 1
+    fi
+
+    GENOP_TYPE=$(echo "$genop_value" | cut -d'/' -f1)
+    GENOP_NAME=$(echo "$genop_value" | cut -d'/' -f2)
+  }
 
   # Process the options
   while getopts $SUPPORTED_SHORT_OPTS opt; do
@@ -520,6 +569,12 @@ checkopts() {
           COMPILED_OPS=${OPTARG#*=}
           ENABLE_CUSTOM=TRUE
           ;;
+        genop=*)
+          process_genop "genop" "${OPTARG#*=}"
+          ;;
+        genop_aicpu=*)
+          process_genop "genop_aicpu" "${OPTARG#*=}"
+          ;;
         soc=*)
           COMPUTE_UNIT=${OPTARG#*=}
           ;;
@@ -539,7 +594,7 @@ checkopts() {
           ENABLE_BINARY=TRUE
           ;;
         jit)
-          ENABLE_BINARY=FALSE
+          ENABLE_JIT=TRUE
           ;;
         disable_asan) ENABLE_ASAN=FALSE ;;
         run_example) ENABLE_RUN_EXAMPLE=TRUE
@@ -582,6 +637,10 @@ checkopts() {
   if [[ "$ENABLE_TEST" == "TRUE" && "$OP_HOST" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then
     OP_HOST=TRUE
     OP_API=TRUE
+  fi
+  if [[ "$ENABLE_JIT" == "TRUE" ]]; then
+    ENABLE_PACKAGE=TRUE
+    ENABLE_BINARY=FALSE
   fi
   check_param
   set_create_libs
@@ -656,10 +715,6 @@ assemble_cmake_args() {
     fi
     if [[ -z $COMPUTE_UNIT_SHORT ]]; then
       print_error "The soc [${COMPUTE_UNIT}] is not support."
-      usage
-      exit 1
-    elif [[ "$ENABLE_BINARY" == "FALSE" ]]; then
-      print_error "The soc [${COMPUTE_UNIT}] need to be used with --pkg or --opkernel."
       usage
       exit 1
     fi
@@ -898,11 +953,106 @@ build_example() {
   fi
 }
 
+gen_op() {
+  if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
+    echo "Error: op_class or op_name is not set."
+    usage "genop"
+  fi 
+
+  echo $dotted_line
+  echo "Start to create the initial directory for ${GENOP_NAME} under ${GENOP_TYPE}"
+
+  if [ ! -d "${GENOP_TYPE}" ]; then
+    mkdir -p "${GENOP_TYPE}"
+    cp example/CMakeLists.txt "${GENOP_TYPE}/CMakeLists.txt"
+    sed -i '/add_category_subdirectory()/a add_subdirectory('"${GENOP_TYPE}"')' CMakeLists.txt
+  fi
+
+  BASE_DIR=${GENOP_TYPE}/${GENOP_NAME}
+  mkdir -p "${BASE_DIR}"
+
+  cp -r example/add_example/* "${BASE_DIR}/"
+
+  rm -rf "${BASE_DIR}/examples"
+  rm -rf "${BASE_DIR}/op_host/config"
+
+  for file in $(find "${BASE_DIR}" -name "*.h" -o -name "*.cpp"); do
+    head -n 14 "$file" > "${file}.tmp"
+    cat "${file}.tmp" > "$file"
+    rm "${file}.tmp"
+  done
+
+  for file in $(find "${BASE_DIR}" -type f); do
+    sed -i "s/add_example/${GENOP_NAME}/g" "$file"
+  done
+
+  for file in $(find "${BASE_DIR}" -name "add_example*"); do
+    new_file=$(echo "$file" | sed "s/add_example/${GENOP_NAME}/g")
+    mv "$file" "$new_file"
+  done
+
+  echo "Create the initial directory for ${GENOP_NAME} under ${GENOP_TYPE} success"
+}
+
+gen_aicpu_op() {
+  if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
+    echo "Error: op_class or op_name is not set."
+    usage "genop"
+  fi
+
+  echo $dotted_line
+  echo "Start to create the AI CPU initial directory for ${GENOP_NAME} under ${GENOP_TYPE}"
+
+  if [ ! -d "${GENOP_TYPE}" ]; then
+    mkdir -p "${GENOP_TYPE}"
+    cp example/CMakeLists.txt "${GENOP_TYPE}/CMakeLists.txt"
+    sed -i '/add_category_subdirectory()/a add_subdirectory('"${GENOP_TYPE}"')' CMakeLists.txt
+  fi
+
+  BASE_DIR=${GENOP_TYPE}/${GENOP_NAME}
+  mkdir -p "${BASE_DIR}"
+
+  cp -r example/add_example_aicpu/* "${BASE_DIR}/"
+
+  rm -rf "${BASE_DIR}/examples"
+  rm -rf "${BASE_DIR}/op_host/config"
+
+  for file in $(find "${BASE_DIR}" -name "*.h" -o -name "*.cpp"); do
+    head -n 14 "$file" >"${file}.tmp"
+    cat "${file}.tmp" >"$file"
+    rm "${file}.tmp"
+  done
+
+  for file in $(find "${BASE_DIR}" -type f); do
+    sed -i "s/add_example_aicpu/${GENOP_NAME}/g" "$file"
+  done
+
+  for file in $(find "${BASE_DIR}" -name "add_example_aicpu*"); do
+    new_file=$(echo "$file" | sed "s/add_example_aicpu/${GENOP_NAME}_aicpu/g")
+    mv "$file" "$new_file"
+  done
+
+  for file in $(find "${BASE_DIR}" -name "add_example*"); do
+    new_file=$(echo "$file" | sed "s/add_example/${GENOP_NAME}/g")
+    mv "$file" "$new_file"
+  done
+
+  echo "Create the AI CPU initial directory for ${GENOP_NAME} under ${GENOP_TYPE} success"
+}
+
 main() {
   checkopts "$@"
   if [ "$THREAD_NUM" -gt "$CORE_NUMS" ]; then
     echo "compile thread num:$THREAD_NUM over core num:$CORE_NUMS, adjust to core num"
     THREAD_NUM=$CORE_NUMS
+  fi
+  if [[ "$ENABLE_GENOP" == "TRUE" ]]; then
+    gen_op
+    exit $?
+  fi
+  if [[ "$ENABLE_GENOP_AICPU" == "TRUE" ]]; then
+    gen_aicpu_op
+    exit $?
   fi
   assemble_cmake_args
   echo "CMAKE_ARGS: ${CMAKE_ARGS}"
@@ -921,6 +1071,7 @@ main() {
     build_ut
     exit $?
   fi
+  
   if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
     build_example
     exit $?

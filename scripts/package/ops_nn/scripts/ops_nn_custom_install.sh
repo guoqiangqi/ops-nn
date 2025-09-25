@@ -66,7 +66,7 @@ create_ops_nn_opp_link_list() {
     if [ ! -d "${opp_path}" ]; then
         mkdir -p "${opp_path}"
     fi
-    if [ ! -f "${ops_path}" && ! -d "${ops_path}" ]; then
+    if [ ! -f "${ops_path}" ] && [ ! -d "${ops_path}" ]; then
         return
     fi
     for file in $(find "$ops_path" -maxdepth 1 | grep -v "$ops_path$"); do
