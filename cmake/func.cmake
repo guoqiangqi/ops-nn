@@ -406,5 +406,5 @@ function(get_op_type_from_binary_json BINARY_JSON OP_TYPE)
   string(REGEX MATCH "\".+\"" op_type ${op_type})
   string(REGEX REPLACE "\"" "" op_type ${op_type})
 
-  set(OP_TYPE ${op_type} PARENT_SCOPE)
+  set(${OP_TYPE} ${op_type} PARENT_SCOPE)
 endfunction()

@@ -70,7 +70,7 @@ TEST_F(transpose_batch_mat_mul_test, transpose_batch_mat_mul_test_1) {
     memset(bGM, 0, shape_b);
     memset(output, 0, shape_output);
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/transpose_batch_mat_mul/transpose_batch_mat_mul_data ./");
+    system("cp -r ../../../../matmul/transpose_batch_mat_mul/tests/ut/op_kernel/transpose_batch_mat_mul_data ./");
     system("chmod -R 755 ./transpose_batch_mat_mul_data/");
     system("cd ./transpose_batch_mat_mul_data/ && rm -rf ./*bin");
     system("cd ./transpose_batch_mat_mul_data/ && python3 gen_data.py 2 32 12 128");
@@ -177,7 +177,7 @@ TEST_F(transpose_batch_mat_mul_test, transpose_batch_mat_mul_test_2) {
     memset(bGM, 0, shape_b);
     memset(output, 0, shape_output);
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/transpose_batch_mat_mul/transpose_batch_mat_mul_data ./");
+    system("cp -r ../../../../matmul/transpose_batch_mat_mul/tests/ut/op_kernel/transpose_batch_mat_mul_data ./");
     system("chmod -R 755 ./transpose_batch_mat_mul_data/");
     system("cd ./transpose_batch_mat_mul_data/ && rm -rf ./*bin");
     system("cd ./transpose_batch_mat_mul_data/ && python3 gen_data.py 2 32 12 128");

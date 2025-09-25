@@ -119,7 +119,7 @@ def load_lib_v2(hight_priority_path:str = None):
 
 def get_default_tiling_struct(opname: str):
     default_tiling_struct = ""
-    old_path = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../matmul/")
+    old_path = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../../../../build/tbe/ascendc/")
     old_path = os.path.join(old_path, opname)
     new_base_path = (os.path.dirname(os.path.abspath(__file__)) + "/../ops/")
     pattern = f"*/{opname}"
