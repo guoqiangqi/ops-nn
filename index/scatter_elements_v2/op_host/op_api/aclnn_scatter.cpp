@@ -24,6 +24,7 @@
 #include "level0/sort.h"
 #include "level0/arange.h"
 #include "level0/tensor_move.h"
+#include "level0/scatter_update.h"
 #include "../../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
 #include "../../../linear_index/op_host//op_api//linear_index.h"
 #include "aclnn_kernels/cast.h"
@@ -36,6 +37,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "opdev/tensor_view_utils.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -400,6 +402,46 @@ static const aclTensor* DoScatterElements(
     return scatterRes;
 }
 
+static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, size_t boardCastIdx) 
+{
+    int64_t varDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    // scatterElement要求输入3个shape维度相等，scatterUpdate要求update.shape = indicesShape + varShape[1:]
+    if ((static_cast<int64_t>(boardCastIdx) != 0) || (static_cast<int32_t>(updatesShape.GetDim(0)) != static_cast<int32_t>(indexShape.GetDim(0)))) {
+        return false;
+    }
+
+    for (int64_t i = 1; i < varDimNum; i++) {
+        if (static_cast<int32_t>(updatesShape.GetDim(i)) != static_cast<int32_t>(selfShape.GetDim(i))) {
+            return false;
+        }
+    }
+    return true;   
+}
+
+// 只有broadcast场景路由到update
+static bool IsRouteToUpdate(const aclTensor *x, const op::Shape &selfShape, const op::Shape &updatesShape, size_t &boardCastIdx)
+{
+    // update和elements shape约束限制了除第一维之外的viewStride维度都为0才brc
+    auto viewShape = x->GetViewShape();
+    auto viewStrides = x->GetViewStrides();
+    if (op::IsContiguous(x) || viewStrides[boardCastIdx] != 0) {
+        return false;
+    }
+    
+    for (size_t i = viewStrides.size() - 1; i >= 0; i--) {
+        if (viewStrides[i] != 0) {
+            boardCastIdx = i;
+            break;
+        }
+    }
+
+    if (!IsMeetUpdateShape(selfShape, viewShape, updatesShape, boardCastIdx) || viewStrides[0] != 1) {
+        return false;
+    }
+
+    return true;
+}
+
 static aclnnStatus ExecScatterBase(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
     aclOpExecutor* executor)
@@ -466,6 +508,32 @@ static aclnnStatus ExecScatterBase(
         auto scatterRes =
             DoScatterAddWithSorted(selfContiguous, index, srcContiguous, out, reduction, dimFinal, executor);
         CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!");
+        return ACLNN_SUCCESS;
+    }
+
+    bool idxNeedBoardCast = false;
+    size_t boardCastIdx = strides.size() - 1;
+    idxNeedBoardCast = IsRouteToUpdate(index, selfContiguous->GetViewShape(), srcContiguous->GetViewShape(), boardCastIdx);
+    if (idxNeedBoardCast && aicoreSupport && socVersion == SocVersion::ASCEND910_95 && dim == 0 && reduction == REDUCTION_NONE) {
+        op::Shape newViewShape;
+        newViewShape.SetDimNum(boardCastIdx + 1);
+        newViewShape[0] = indexShape[0];
+        auto indexTmp = executor->CreateView(index, newViewShape, index->GetViewOffset());
+        indexTmp->SetDataType(index->GetDataType());
+
+        const aclTensor *scatterRes = l0op::ScatterUpdate(selfContiguous, indexTmp, srcContiguous, executor, false);
+        CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
+        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "squeeze output failed!");
+
+        // 转换scatter数据类型和out保持一致
+        scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
+        CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast output failed!");
+
+        auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
+        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+
         return ACLNN_SUCCESS;
     }
 
