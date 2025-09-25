@@ -814,7 +814,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus CheckTensorDimensions(ConvEngine& engine)
+    aclnnStatus CheckTensorDimensions(const ConvEngine& engine) const
     {
         size_t inputDim = engine.meta.input.shape.size();
         const string inputDimStr = "inputDim";
@@ -1720,7 +1720,7 @@ public:
         }
         // check pad
         if (CheckPadDepthwise2d(
-                engine.meta.input, engine.meta.weight, engine.meta.stride, engine.meta.dilation, engine.meta.padding,
+                engine.meta.input, engine.meta.weight, engine.meta.dilation, engine.meta.padding,
                 engine.params.transposed) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "pad check failed");
             return ACLNN_ERR_PARAM_INVALID;
@@ -1805,8 +1805,8 @@ private:
     }
 
     static aclnnStatus CheckPadDepthwise2d(
-        TensorMeta& input, TensorMeta& weight, FVector<int64_t>& stride, FVector<int64_t>& dilation,
-        FVector<int64_t>& padding, bool transposed)
+        const TensorMeta& input, const TensorMeta& weight, const FVector<int64_t>& dilation,
+        const FVector<int64_t>& padding, bool transposed)
     {
         FVector<int64_t> inputShape, weightShape;
         bool inputChannleLast, weightChannleLast;
@@ -2486,8 +2486,8 @@ static bool isNotDMA(
     int64_t weightW = (int64_t)weight->GetViewShape().GetDim(3);
     int64_t outputSize = (int64_t)output->GetViewShape().GetDimNum();
     int64_t outputW = (int64_t)output->GetViewShape().GetDim(2);
-    if (outputSize == 4) {
-      outputW = (int64_t)output->GetViewShape().GetDim(3);
+    if (outputSize == CONV_2D_DIM_SIZE) { 
+      outputW = static_cast<int64_t>(output->GetViewShape().GetDim(3)); // NCH(W) -> 012(3)
     }
 
     // CUBE_FP16的M, K

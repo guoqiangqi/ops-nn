@@ -368,10 +368,10 @@ static const aclTensor* L0FuncWarper(std::map<std::string, L0FUNCTION> l0Functio
 
     L0FUNCTION fn = l0Functions.at(functionType);
     if (IsSocSupportND()) {
-        result = ((QUANT_CONV_V2_FUNCTION)fn)(input, weight, scale, bias, outputDtype, stride, padding, dilation,
+        result = (reinterpret_cast<QUANT_CONV_V2_FUNCTION>(fn))(input, weight, scale, bias, outputDtype, stride, padding, dilation,
                                               groups, offsetx, roundMode, executor);
     } else {
-        result = ((QUANT_CONV_FUNCTION)fn)(input, weight, bias, scale, offset, stride, padding, dilation,
+        result = (reinterpret_cast<QUANT_CONV_FUNCTION>(fn))(input, weight, bias, scale, offset, stride, padding, dilation,
                                            groups, executor);
     }
 
@@ -523,7 +523,7 @@ class NullPtrChecker : public QuantConvolutionChecker {
 public:
     NullPtrChecker() = default;
     ~NullPtrChecker() override = default;
-    aclnnStatus Check(QuantConvEngine &engine)
+    aclnnStatus Check(QuantConvEngine &engine) override
     {
         if (!IsSocSupportND()) {
             CHECK_NULLPTR(engine.params.bias, ACLNN_ERR_PARAM_NULLPTR);
@@ -543,7 +543,7 @@ class FormatsChecker : public QuantConvolutionChecker {
 public:
     FormatsChecker() = default;
     ~FormatsChecker() override = default;
-    aclnnStatus Check(QuantConvEngine &engine)
+    aclnnStatus Check(QuantConvEngine &engine) override
     {
         auto biasFormat = engine.meta.bias.format;
         auto scaleFormat = engine.meta.scale.format;
@@ -595,7 +595,7 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus Check(QuantConvEngine &engine)
+    aclnnStatus Check(QuantConvEngine &engine) override
     {
         auto ret = CheckScaleDtypeBySoc(engine);
         if (ret != ACLNN_SUCCESS) {
@@ -654,7 +654,7 @@ class ValuesChecker : public QuantConvolutionChecker {
 public:
     ValuesChecker() = default;
     ~ValuesChecker() override = default;
-    aclnnStatus Check(QuantConvEngine &engine)
+    aclnnStatus Check(QuantConvEngine &engine) override
     {
         if (CheckShapeValue(engine) != ACLNN_SUCCESS) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input shape check failed");
@@ -898,7 +898,7 @@ class TemporaryLimitChecker : public QuantConvolutionChecker {
 public:
     TemporaryLimitChecker() = default;
     ~TemporaryLimitChecker() override = default;
-    aclnnStatus Check([[maybe_unused]] QuantConvEngine &engine)
+    aclnnStatus Check([[maybe_unused]] QuantConvEngine &engine) override
     {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         switch (socVersion) {
