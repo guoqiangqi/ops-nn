@@ -161,7 +161,7 @@ static bool isSupportIdxSort(const aclTensor *selfRef, const FVector<const aclTe
 }
 
 static bool IsAiCPUSupportCheckIndices910_95(const aclTensor *selfRef, const FVector<const aclTensor*, 8> &indices,
-                                const aclTensor *value, const FVector<int64_t, 8> masks) {
+                                const aclTensor *value) {
   /**
    * Using AICPU when allDefinedIndices size is more than two or the type of selfRef tensor is double.
    * Otherwise AICORE, indices tensors are at the discontinuous axis position, implemented by AICPU.
@@ -195,8 +195,8 @@ static bool IsAiCPUSupportCheckIndices910_95(const aclTensor *selfRef, const FVe
   return false;
 }
 
-static bool IsAiCPUSupportCheckIndices(const aclTensor* selfRef, const FVector<const aclTensor*, 8>& indices,
-                                       const aclTensor* value, const FVector<int64_t, 8> masks)
+static bool IsAiCPUSupportCheckIndices(const FVector<const aclTensor*, 8>& indices,
+                                       const aclTensor* value)
 {
     /**
      * Using AICPU when allDefinedIndices size is more than two or the type of selfRef tensor is double.
@@ -240,7 +240,7 @@ static bool IsAiCPUSupport(const aclTensor *selfRef, const FVector<const aclTens
                             socVersion == SocVersion::ASCEND310B);
   bool is910BSocVersion = (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93);
   bool is310BSocVersion = (socVersion == SocVersion::ASCEND310B);
-  if (IsAiCPUSupportCheckIndices(selfRef, indices, value, masks)) {
+  if (IsAiCPUSupportCheckIndices(indices, value)) {
     return true;
   }
   // 索引为非连续时走aicpu
@@ -355,8 +355,7 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList *ind
   return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values,
-                               const bool accumulate, const bool unsafe) {
+static aclnnStatus CheckParams(const aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values) {
   // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
   // 1. 检查参数是否为空指针
   CHECK_RET(CheckNotNull(selfRef, indices, values), ACLNN_ERR_PARAM_NULLPTR);
@@ -409,7 +408,7 @@ static const aclTensor* AicoreCompute(const aclTensor *selfCast, const FVector<c
   const aclTensor* valueBroadcast = valuesCast;
   bool needBroadcast = false;
   auto selfShape = selfCast->GetViewShape();
-  int64_t selfDimNum = (int64_t)(selfShape.GetDimNum());
+  int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
   auto valueShape = valuesCast->GetViewShape();
   int64_t indicesDimNum= allDefinedIndices[0]->GetViewShape().GetDimNum();
   int64_t valueDimNum = selfDimNum - indicesNum + indicesDimNum;
@@ -481,7 +480,7 @@ void ConstructStrideAndValueWithPerm(const FVector<int64_t> &permute, FVector<in
   }
 }
 
-bool CheckIsDisContinueIdx(const aclTensorList* indices, FVector<int64_t> &valueSize, int64_t &headNullNum, 
+bool CheckIsDisContinueIdx(const aclTensorList* indices, int64_t &headNullNum, 
                            FVector<const aclTensor*> &definedIndices, aclOpExecutor *executor)
 {
   bool res = false;
@@ -543,7 +542,7 @@ static const aclTensor *valuesToBroadcast(int64_t indicesSize, const aclTensor *
   }
   bool needBroadcast = false;
   auto selfShape = selfCast->GetViewShape();
-  int64_t selfDimNum = (int64_t)(selfShape.GetDimNum());
+  int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
   const aclTensor* valueBroadcast = valuesCast;
   auto valueShape = valueBroadcast->GetViewShape();
   int64_t indicesDimNum= definedIndices[0]->GetViewShape().GetDimNum();
@@ -577,7 +576,7 @@ static void ViewDataType(const aclTensor *input, const op::DataType dtype)
     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "view data type error!!");
     return;
   }
-  auto tmpTensor = const_cast<aclTensor *>(input);
+  auto tmpTensor = const_cast<aclTensor*>(input);
   tmpTensor->SetDataType(dtype);
   input = tmpTensor;
 }
@@ -625,10 +624,9 @@ static std::pair<const aclTensor*, const aclTensor*> ProcessIndices(const aclTen
     return std::make_pair(sortIndice, posIdx);
 }
 
-static const aclTensor* valuesToBroadcast910_95(int64_t indicesSize, const aclTensor* selfCast,
-                                                const aclTensorList* indices, FVector<const aclTensor*> definedIndices,
+static const aclTensor* valuesToBroadcast910_95(const aclTensor* selfCast,
+                                                FVector<const aclTensor*> definedIndices,
                                                 const aclTensor* valuesCast, const FVector<int64_t, 8> masks,
-                                                int64_t masksNum, FVector<int64_t, DIMLIMIT>& mask_final,
                                                 bool iscontiguousIdx, aclOpExecutor* executor)
 {
     auto indicesShape = definedIndices[0]->GetViewShape();
@@ -637,13 +635,12 @@ static const aclTensor* valuesToBroadcast910_95(int64_t indicesSize, const aclTe
     const aclTensor* valueBroadcast = valuesCast;
     bool needBroadcast = false;
     int64_t indicesNum = definedIndices.size();
-    int64_t selfDimNum = (int64_t)(selfShape.GetDimNum());
-    int64_t indicesDimNum = (int64_t)(indicesShape.GetDimNum());
+    int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    int64_t indicesDimNum = static_cast<int64_t>(indicesShape.GetDimNum());
     int64_t valueDimNum = selfDimNum - indicesNum + indicesDimNum;
     std::vector<int64_t> tensorShape(valueDimNum);
     if (iscontiguousIdx) {
         if (masks[0] == 0) {  // some case like: indices mask=[0110]
-            auto indicesIndex = 0;
             auto selfIndex = 0;
             auto updateIndex = 0;
             while (updateIndex < valueDimNum && selfIndex < selfDimNum &&
@@ -736,8 +733,8 @@ static std::pair<const aclTensor*, const aclTensor*> ProcessIndices910_95(const 
     return std::make_pair(sortIdxOut, posIdx);
 }
 
-bool CheckIfContiguous(const aclTensorList* indices, FVector<int64_t>& valueSize,
-                       FVector<const aclTensor*>& definedIndices, FVector<const aclTensor*>& allIndices, aclOpExecutor* executor)
+bool CheckIfContiguous(const aclTensorList* indices, FVector<const aclTensor*>& definedIndices,
+                       FVector<const aclTensor*>& allIndices, aclOpExecutor* executor)
 {  // [], idx, idx, [], idx   false
   // [], idx = true
   // [], idx, [] = true
@@ -770,8 +767,7 @@ bool CheckIfContiguous(const aclTensorList* indices, FVector<int64_t>& valueSize
     }
 }
 
-static const aclTensor* AicpuProcess(aclTensor* selfRef, const aclTensor* selfCast, const aclTensor* valuesCast,
-                                     const aclTensorList* indices,
+static const aclTensor* AicpuProcess(const aclTensor* selfRef, const aclTensor* selfCast, const aclTensor* valuesCast,
                                      const FVector<const aclTensor*, 8>& allDefinedIndices, const bool accumulate,
                                      const FVector<int64_t, 8> masks, int64_t masksNum, aclOpExecutor* executor)
 {
@@ -796,7 +792,6 @@ static const aclTensor* AicpuProcess(aclTensor* selfRef, const aclTensor* selfCa
         indicesvector.emplace_back(indicesShape.GetDim(i));
     }
     auto indicesArray = executor->AllocIntArray(indicesvector.data(), dimNum);
-    auto indicesShapeTensor = executor->ConvertToTensor(indicesArray, op::ToOpDataType(ACL_INT64));
     // 调用IndexPut算子kernel
     const aclTensor* indexPutOpOut;
     if (needHighPrecision) {
@@ -836,19 +831,17 @@ static bool IndicesBroadcast(FVector<const aclTensor*, DIMLIMIT>& allIndices, ac
     return true;
 }
 
-static const aclTensor* IndexPutV2Process(aclTensor* selfRef, const aclTensor* selfCast, const aclTensor* valuesCast,
-                                          const aclTensorList* indices,
-                                          const FVector<const aclTensor*, 8>& allDefinedIndices, const bool accumulate,
+static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTensor* valuesCast,
+                                          const aclTensorList* indices, const bool accumulate,
                                           const FVector<int64_t, 8> masks, int64_t masksNum, aclOpExecutor* executor)
 {
-    int64_t indicesSize = static_cast<int64_t>(indices->Size());
     int64_t selfSize = selfCast->GetViewShape().GetDimNum();
     FVector<int64_t, DIMLIMIT> stride(selfSize, 1);
     FVector<int64_t, DIMLIMIT> valueSize(selfSize, 0);
     FVector<const aclTensor*, DIMLIMIT> definedIndices;
     FVector<const aclTensor*, DIMLIMIT> allIndices;
     ConstructStrideAndValue(selfCast, valueSize, stride);
-    bool iscontiguousIdx = CheckIfContiguous(indices, valueSize, definedIndices, allIndices, executor);
+    bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
     auto maskArray = executor->AllocIntArray(masks.data(), masksNum);
     auto maskTensor = executor->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
 
@@ -858,9 +851,8 @@ static const aclTensor* IndexPutV2Process(aclTensor* selfRef, const aclTensor* s
     auto allIndicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size()); 
 
     // Value Broadcast
-    FVector<int64_t, DIMLIMIT> mask_final;
-    auto valueBroadcast = valuesToBroadcast910_95(indicesSize, selfCast, indices, definedIndices, valuesCast, masks,
-                                                  masksNum, mask_final, iscontiguousIdx, executor);
+    auto valueBroadcast = valuesToBroadcast910_95(selfCast, definedIndices, valuesCast, masks,
+                                                  iscontiguousIdx, executor);
     CHECK_RET(valueBroadcast != nullptr, nullptr);
 
     // IndexPutV2
@@ -872,9 +864,8 @@ static const aclTensor* IndexPutV2Process(aclTensor* selfRef, const aclTensor* s
     return indexPutOpOut;
 }
 
-static const aclTensor* DeterministicProcess(aclTensor* selfRef, const aclTensor* selfCast, const aclTensor* valuesCast,
+static const aclTensor* DeterministicProcess(const aclTensor* selfCast, const aclTensor* valuesCast,
                                              const aclTensorList* indices,
-                                             const FVector<const aclTensor*, 8>& allDefinedIndices,
                                              const bool accumulate, const FVector<int64_t, 8> masks, int64_t masksNum,
                                              aclOpExecutor* executor)
 {
@@ -885,17 +876,15 @@ static const aclTensor* DeterministicProcess(aclTensor* selfRef, const aclTensor
     // if indices is discontiguous:
     //     2. if x_shape is [shape0, shape1, shape2, shape3], indices shape is [idx0, idx1], when mask is 0101,
     //        value_shape should be [idx0, idx1, shape0, shape3], which is [indices_idx, remain_x_idx]
-    int64_t indicesSize = static_cast<int64_t>(indices->Size());
     int64_t selfSize = selfCast->GetViewShape().GetDimNum();
     FVector<int64_t, DIMLIMIT> stride(selfSize, 1);
     FVector<int64_t, DIMLIMIT> valueSize(selfSize, 0);
     FVector<const aclTensor*, DIMLIMIT> definedIndices;
     FVector<const aclTensor*, DIMLIMIT> allIndices;
     ConstructStrideAndValue(selfCast, valueSize, stride);
-    bool iscontiguousIdx = CheckIfContiguous(indices, valueSize, definedIndices, allIndices, executor);
+    bool iscontiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
     auto strideTensor = executor->ConvertToTensor(stride.data(), stride.size(), DataType::DT_INT32);
     auto valueSizeTensor = executor->ConvertToTensor(valueSize.data(), valueSize.size(), DataType::DT_INT32);
-    auto indicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
 
     // Indices Broadcast
     auto ret = IndicesBroadcast(allIndices, executor);   // scalar tensor will be broadcast
@@ -916,14 +905,12 @@ static const aclTensor* DeterministicProcess(aclTensor* selfRef, const aclTensor
     CHECK_RET(posIdx != nullptr, nullptr);
 
     // Value Broadcast
-    FVector<int64_t, DIMLIMIT> mask_final;
-    auto valueBroadcast = valuesToBroadcast910_95(indicesSize, selfCast, indices, definedIndices, valuesCast, masks,
-                                                  masksNum, mask_final, iscontiguousIdx, executor);
+    auto valueBroadcast = valuesToBroadcast910_95(selfCast, definedIndices, valuesCast, masks,
+                                                  iscontiguousIdx, executor);
     CHECK_RET(valueBroadcast != nullptr, nullptr);
 
     // IndexPutWithSort
     const aclTensor* indexPutOpOut;
-    int32_t sliceSize = 0;
     aclTensor* out = const_cast<aclTensor*>(selfCast);
     const aclIntArray* maskArray = executor->AllocIntArray(masks.data(), masksNum);
     indexPutOpOut =
@@ -938,8 +925,7 @@ static const aclTensor* IndexPutProcess910_95(aclTensor* selfRef, const aclTenso
                                               const bool accumulate, FVector<int64_t, 8> masks, int64_t masksNum,
                                               aclOpExecutor* executor)
 {
-    bool isSupportAiCpu = IsAiCPUSupportCheckIndices910_95(selfCast, allDefinedIndices, valuesCast,
-                                                           masks);  // indices [] will go to aicpu
+    bool isSupportAiCpu = IsAiCPUSupportCheckIndices910_95(selfCast, allDefinedIndices, valuesCast); // indices [] will go to aicpu
     int64_t deterministicValue = 0;
     rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != RT_ERROR_NONE) {
@@ -947,7 +933,7 @@ static const aclTensor* IndexPutProcess910_95(aclTensor* selfRef, const aclTenso
     }
     if (isSupportAiCpu) {
         OP_LOGD("Enter Aicpu Process");
-        return AicpuProcess(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate, masks, masksNum,
+        return AicpuProcess(selfRef, selfCast, valuesCast, allDefinedIndices, accumulate, masks, masksNum,
                             executor);
     } else {
         while (masks.size() < selfRef->GetViewShape().GetDimNum()) {
@@ -958,11 +944,11 @@ static const aclTensor* IndexPutProcess910_95(aclTensor* selfRef, const aclTenso
         }
         if (deterministicValue == 0 && !(accumulate && selfRef->GetDataType() == op::DataType::DT_BOOL)) {
             OP_LOGD("Enter IndexPutV2 Process");
-            return IndexPutV2Process(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate, masks,
+            return IndexPutV2Process(selfCast, valuesCast, indices, accumulate, masks,
                                      selfRef->GetViewShape().GetDimNum(), executor);
         } else {
             OP_LOGD("Enter Deterministic Process");
-            return DeterministicProcess(selfRef, selfCast, valuesCast, indices, allDefinedIndices, accumulate, masks,
+            return DeterministicProcess(selfCast, valuesCast, indices, accumulate, masks,
                                         selfRef->GetViewShape().GetDimNum(), executor);
         }
     }
@@ -980,7 +966,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
   // 固定写法，参数检查
-  auto ret = CheckParams(selfRef, indices, values, accumulate, unsafe);
+  auto ret = CheckParams(selfRef, indices, values);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
   // IndexPut算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
   if (selfRef->IsEmpty() || values->IsEmpty()) {
@@ -1012,7 +998,6 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   FVector<const aclTensor*, DIMLIMIT> definedIndices;
   ConstructStrideAndValue(selfCast, valueSize, stride);
   int64_t headNullNum = 0;
-  bool isDiscontinueIdx = CheckIsDisContinueIdx(indices, valueSize, headNullNum, definedIndices, uniqueExecutor.get());
   bool needTranspose = headNullNum;
   const aclTensor* indexPutOpOut;
   FVector<int64_t, DIMLIMIT> masks;
@@ -1084,8 +1069,6 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     return ACLNN_SUCCESS;
   }
   bool isSupportAiCpu = IsAiCPUSupport(selfRef, allDefinedIndices, values, accumulate, masks);
-  bool IsSupportIdxSort = isSupportIdxSort(selfRef, allDefinedIndices, values);
-  bool isValidShape = IsValidShape4LinearIndexV2(valueSize);
   // 非连续场景暂时走aicpu或IndexPutV2
   if (true) {
     if (accumulate && (selfRef->GetDataType() == op::DataType::DT_FLOAT16 ||
@@ -1106,7 +1089,6 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
       indicesvector.emplace_back(indicesShape.GetDim(i));
     }
     auto indicesArray = uniqueExecutor.get()->AllocIntArray(indicesvector.data(), dimNum);
-    auto indicesShapeTensor = uniqueExecutor.get()->ConvertToTensor(indicesArray, op::ToOpDataType(ACL_INT64));
     // 调用IndexPut算子kernel
     if (isSupportAiCpu) {
       aclTensor* out = const_cast<aclTensor*>(selfCast);
@@ -1151,7 +1133,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     if (needTranspose) {
         selfCast = l0op::Transpose(selfCast, perm, uniqueExecutor.get());
         CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        int64_t selfDimNum = (int64_t)(selfCast->GetViewShape().GetDimNum());
+        int64_t selfDimNum = static_cast<int64_t>(selfCast->GetViewShape().GetDimNum());
         int64_t indicesDimNum= allDefinedIndices[0]->GetViewShape().GetDimNum();
         int64_t valueDimNum = selfDimNum - indicesNum + indicesDimNum;
         auto valueperm = GetPerm(masksNum, indicesNum, valueDimNum, uniqueExecutor.get());

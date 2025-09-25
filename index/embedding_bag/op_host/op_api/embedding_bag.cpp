@@ -96,7 +96,8 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
     }
     if (outputTensor == nullptr || offset2bag == nullptr || bagSize == nullptr || maxIndices == nullptr) {
         return std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*>(
-            (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr, (aclTensor*)nullptr);
+            static_cast<aclTensor*>(nullptr), static_cast<aclTensor*>(nullptr),
+            static_cast<aclTensor*>(nullptr), static_cast<aclTensor*>(nullptr));
     }
 
     L0_DFX(

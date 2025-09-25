@@ -201,7 +201,6 @@ static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights)
         return (gradRow <= INT32_MAX_LIMIT) && (numWeights <= INT32_MAX_LIMIT);
     }
 
-    auto gradDtypeSize = op::TypeSize(grad->GetDataType());
     return (gradRow <= INT32_MAX_LIMIT) &&
            ((gradRow > embeddingDim && gradRow > GRAD_ROW_LIMIT) ||
             (numWeights > embeddingDim * MULTIPLES && embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
