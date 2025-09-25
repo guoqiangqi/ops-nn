@@ -97,4 +97,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_gather](./examples/test_aclnn_gather.cpp) | 通过[aclnnGather](./docs/aclnnGather.md)接口方式调用GatherElementsV2算子。 |
+| aclnn调用 | [test_aclnn_gather_elements_v2](./examples/test_aclnn_gather_elements_v2.cpp) | 通过[aclnnGather](./docs/aclnnGather.md)接口方式调用GatherElementsV2算子。 |
