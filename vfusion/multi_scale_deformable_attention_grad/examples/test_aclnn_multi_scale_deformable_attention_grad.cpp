@@ -8,155 +8,195 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <array>
+#include <iostream>
 #include <vector>
-#include "gtest/gtest.h"
-#include "level2/aclnn_multi_scale_deformable_attention_grad.h"
-#include "op_api_ut_common/tensor_desc.h"
-#include "op_api_ut_common/scalar_desc.h"
-#include "op_api_ut_common/op_api_ut.h"
-#include "opdev/platform.h"
+#include "acl/acl.h"
+#include "aclnnop/aclnn_multi_scale_deformable_attention_grad.h"
 
-class l2_multi_scale_deformable_attention_grad_test : public testing::Test {
-protected:
-  static void SetUpTestCase() {
-    std::cout << "l2_multi_scale_deformable_attention_grad_test SetUp" << std::endl;
+#define CHECK_RET(cond, return_expr) \
+    do {                               \
+        if (!(cond)) {                   \
+        return_expr;                   \
+        }                                \
+    } while (0)
+
+#define LOG_PRINT(message, ...)     \
+    do {                              \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
+
+int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+    int64_t shapeSize = 1;
+    for (auto i : shape) {
+        shapeSize *= i;
   }
-
-  static void TearDownTestCase() {
-    std::cout << "l2_multi_scale_deformable_attention_grad_test TearDown" << std::endl;
-  }
-};
-
-// 正常场景_float32
-TEST_F(l2_multi_scale_deformable_attention_grad_test, multi_scale_deformable_attention_grad_float32) {
-  auto valueDesc = TensorDesc({2, 2, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto shapeDesc = TensorDesc({4, 2}, ACL_INT32, ACL_FORMAT_ND);
-  auto levelStartIndexDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
-  auto locationDesc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto attnWeightDesc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto gradOutputDesc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-  auto result1Desc = TensorDesc({2, 2, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-  auto result2Desc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-  auto result3Desc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-  auto ut = OP_API_UT(aclnnMultiScaleDeformableAttentionGrad,
-                      INPUT(valueDesc, shapeDesc, levelStartIndexDesc, locationDesc, attnWeightDesc, gradOutputDesc),
-                      OUTPUT(result1Desc, result2Desc, result3Desc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  // EXPECT_EQ(aclRet, ACL_SUCCESS);
+    return shapeSize;
 }
 
-// 正常场景_bfloat16
-TEST_F(l2_multi_scale_deformable_attention_grad_test, multi_scale_deformable_attention_grad_bfloat16) {
-  auto valueDesc = TensorDesc({2, 2, 3, 4}, ACL_BF16, ACL_FORMAT_ND);
-  auto shapeDesc = TensorDesc({4, 2}, ACL_INT32, ACL_FORMAT_ND);
-  auto levelStartIndexDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
-  auto locationDesc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_BF16, ACL_FORMAT_ND);
-  auto attnWeightDesc = TensorDesc({3, 2, 4, 4, 5}, ACL_BF16, ACL_FORMAT_ND);
-  auto gradOutputDesc = TensorDesc({3, 2, 4, 3}, ACL_BF16, ACL_FORMAT_ND);
-  auto result1Desc = TensorDesc({3, 2, 4, 3}, ACL_BF16, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-  auto result2Desc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_BF16, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-  auto result3Desc = TensorDesc({3, 2, 4, 4, 5}, ACL_BF16, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-  auto ut = OP_API_UT(aclnnMultiScaleDeformableAttentionGrad,
-                      INPUT(valueDesc, shapeDesc, levelStartIndexDesc, locationDesc, attnWeightDesc, gradOutputDesc),
-                      OUTPUT(result1Desc, result2Desc, result3Desc));
-
-  uint64_t workspaceSize = 0;
-  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  // EXPECT_EQ(aclRet, ACL_SUCCESS);
+int Init(int32_t deviceId, aclrtStream* stream) {
+    // 固定写法，AscendCL初始化
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    return 0;
 }
 
-// dtype不支持_1
-TEST_F(l2_multi_scale_deformable_attention_grad_test, multi_scale_deformable_attention_grad_float64) {
-  if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910B) {
-    auto valueDesc = TensorDesc({2, 2, 3, 4}, ACL_DOUBLE, ACL_FORMAT_ND);
-    auto shapeDesc = TensorDesc({4, 2}, ACL_INT32, ACL_FORMAT_ND);
-    auto levelStartIndexDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
-    auto locationDesc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto attnWeightDesc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto gradOutputDesc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto result1Desc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result2Desc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result3Desc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+template <typename T>
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor) {
+    auto size = GetShapeSize(shape) * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-    auto ut = OP_API_UT(aclnnMultiScaleDeformableAttentionGrad,
-                        INPUT(valueDesc, shapeDesc, levelStartIndexDesc, locationDesc, attnWeightDesc, gradOutputDesc),
-                        OUTPUT(result1Desc, result2Desc, result3Desc));
+    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
+    // 计算连续tensor的strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+       strides[i] = shape[i + 1] * strides[i + 1];
+    }
+
+    // 调用aclCreateTensor接口创建aclTensor
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
+    return 0;
+}
+
+int main() {
+    // 1.(固定写法)device/stream初始化, 参考acl对外接口列表
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    // check根据自己的需要处理
+    CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    // 2.构造输入与输出，需要根据API的接口自定义构造
+
+    std::vector<int64_t> valueShape = {1, 1, 1, 8};
+    std::vector<int64_t> spatialShapeShape = {1, 2};
+    std::vector<int64_t> levelStartIndexShape = {1};
+    std::vector<int64_t> locationShape = {1, 32, 1, 1, 1, 2};
+    std::vector<int64_t> attnWeightShape = {1, 32, 1, 1, 1};
+    std::vector<int64_t> gradOutputShape = {1, 32, 1, 8};
+    std::vector<int64_t> gradValueShape = {1, 1, 1, 8};
+    std::vector<int64_t> gradLocationShape = {1, 32, 1, 1, 1, 2};
+    std::vector<int64_t> gradAttnWeightShape = {1, 32, 1, 1, 1};
+    void* valueDeviceAddr = nullptr;
+    void* spatialShapeDeviceAddr = nullptr;
+    void* levelStartIndexDeviceAddr = nullptr;
+    void* locationDeviceAddr = nullptr;
+    void* attnWeightDeviceAddr = nullptr;
+    void* gradOutputDeviceAddr = nullptr;
+    void* gradValueDeviceAddr = nullptr;
+    void* gradLocationDeviceAddr = nullptr;
+    void* gradAttnWeightDeviceAddr = nullptr;
+    aclTensor* value = nullptr;
+    aclTensor* spatialShape = nullptr;
+    aclTensor* levelStartIndex = nullptr;
+    aclTensor* location = nullptr;
+    aclTensor* attnWeight = nullptr;
+    aclTensor* gradOutput = nullptr;
+    aclTensor* gradValue = nullptr;
+    aclTensor* gradLocation = nullptr;
+    aclTensor* gradAttnWeight = nullptr;
+    std::vector<float> valueHostData = {1, 1, 1, 1, 1, 1, 1, 1};
+    std::vector<float> spatialShapeHostData = {1, 1};
+    std::vector<float> levelStartIndexHostData = {0};
+    std::vector<float> gradValueHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+    std::vector<float> gradLocationHostData(GetShapeSize(gradLocationShape), 0);
+    std::vector<float> gradAttnWeightHostData(GetShapeSize(gradAttnWeightShape), 0);
+    std::vector<float> locationHostData(GetShapeSize(locationShape), 0);
+    std::vector<float> attnWeightHostData(GetShapeSize(attnWeightShape), 1);
+    std::vector<float> gradOutputHostData(GetShapeSize(gradOutputShape), 1);
+
+    // value aclTensor
+    ret = CreateAclTensor(valueHostData, valueShape, &valueDeviceAddr, aclDataType::ACL_FLOAT, &value);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建spatialShape aclTensor
+    ret = CreateAclTensor(spatialShapeHostData, spatialShapeShape, &spatialShapeDeviceAddr, aclDataType::ACL_INT32, &spatialShape);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建levelStartIndex aclTensor
+    ret = CreateAclTensor(levelStartIndexHostData, levelStartIndexShape, &levelStartIndexDeviceAddr, aclDataType::ACL_INT32, &levelStartIndex);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建location aclTensor
+    ret = CreateAclTensor(locationHostData, locationShape, &locationDeviceAddr, aclDataType::ACL_FLOAT, &location);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建attnWeight aclTensor
+    ret = CreateAclTensor(attnWeightHostData, attnWeightShape, &attnWeightDeviceAddr, aclDataType::ACL_FLOAT, &attnWeight);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // gradOutput aclTensor
+    ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建gradValue aclTensor
+    ret = CreateAclTensor(gradValueHostData, gradValueShape, &gradValueDeviceAddr, aclDataType::ACL_FLOAT, &gradValue);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建gradLocation aclTensor
+    ret = CreateAclTensor(gradLocationHostData, gradLocationShape, &gradLocationDeviceAddr, aclDataType::ACL_FLOAT, &gradLocation);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 创建gradAttnWeight aclTensor
+    ret = CreateAclTensor(gradAttnWeightHostData, gradAttnWeightShape, &gradAttnWeightDeviceAddr, aclDataType::ACL_FLOAT, &gradAttnWeight);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 3.调用CANN算子库API，需要修改为具体的API
     uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  }
-}
+    aclOpExecutor* executor;
+    // 调用aclnnMultiScaleDeformableAttentionGrad第一段接口
+    ret = aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize(value, spatialShape, levelStartIndex, location, attnWeight, gradOutput, gradValue, gradLocation, gradAttnWeight, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    // 根据第一段接口计算出的workspaceSize申请device内存
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    }
+    // 调用aclnnMultiScaleDeformableAttentionGrad第二段接口
+    ret = aclnnMultiScaleDeformableAttentionGrad(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMultiScaleDeformableAttentionGrad failed. ERROR: %d\n", ret); return ret);
+    // 4.(固定写法)同步等待任务执行结束
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    auto size = GetShapeSize(gradValueShape);
+    std::vector<float> resultData(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), gradValueDeviceAddr, size * sizeof(float),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    }
 
-// dtype不支持_2
-TEST_F(l2_multi_scale_deformable_attention_grad_test, multi_scale_deformable_attention_grad_int64) {
-  if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910B) {
-    auto valueDesc = TensorDesc({2, 2, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto shapeDesc = TensorDesc({4, 2}, ACL_INT64, ACL_FORMAT_ND);
-    auto levelStartIndexDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
-    auto locationDesc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto attnWeightDesc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto gradOutputDesc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto result1Desc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result2Desc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result3Desc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    // 6.释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    aclDestroyTensor(value);
+    aclDestroyTensor(spatialShape);
+    aclDestroyTensor(levelStartIndex);
+    aclDestroyTensor(location);
+    aclDestroyTensor(attnWeight);
+    aclDestroyTensor(gradOutput);
+    aclDestroyTensor(gradValue);
+    aclDestroyTensor(gradLocation);
+    aclDestroyTensor(gradAttnWeight);
 
-    auto ut = OP_API_UT(aclnnMultiScaleDeformableAttentionGrad,
-                        INPUT(valueDesc, shapeDesc, levelStartIndexDesc, locationDesc, attnWeightDesc, gradOutputDesc),
-                        OUTPUT(result1Desc, result2Desc, result3Desc));
-
-    uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-  }
-}
-
-
-// CheckNotNull_1
-TEST_F(l2_multi_scale_deformable_attention_grad_test, multi_scale_deformable_attention_grad_nullptr_1) {
-  if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910B) {
-    auto shapeDesc = TensorDesc({4, 2}, ACL_INT32, ACL_FORMAT_ND);
-    auto levelStartIndexDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND);
-    auto locationDesc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto attnWeightDesc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto gradOutputDesc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto result1Desc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result2Desc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result3Desc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-    auto ut = OP_API_UT(aclnnMultiScaleDeformableAttentionGrad,
-                        INPUT(nullptr, shapeDesc, levelStartIndexDesc, locationDesc, attnWeightDesc, gradOutputDesc),
-                        OUTPUT(result1Desc, result2Desc, result3Desc));
-
-    uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
-  }
-}
-
-// CheckNotNull_2
-TEST_F(l2_multi_scale_deformable_attention_grad_test, multi_scale_deformable_attention_grad_nullptr_2) {
-  if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910B) {
-    auto valueDesc = TensorDesc({2, 2, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto shapeDesc = TensorDesc({4, 2}, ACL_INT32, ACL_FORMAT_ND);
-    auto locationDesc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto attnWeightDesc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto gradOutputDesc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto result1Desc = TensorDesc({3, 2, 4, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result2Desc = TensorDesc({3, 2, 4, 4, 5, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto result3Desc = TensorDesc({3, 2, 4, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-
-    auto ut = OP_API_UT(aclnnMultiScaleDeformableAttentionGrad,
-                        INPUT(valueDesc, shapeDesc, nullptr, locationDesc, attnWeightDesc, gradOutputDesc),
-                        OUTPUT(result1Desc, result2Desc, result3Desc));
-
-    uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
-  }
+    // 7.释放device资源，需要根据具体API的接口定义修改
+    aclrtFree(valueDeviceAddr);
+    aclrtFree(spatialShapeDeviceAddr);
+    aclrtFree(levelStartIndexDeviceAddr);
+    aclrtFree(locationDeviceAddr);
+    aclrtFree(attnWeightDeviceAddr);
+    aclrtFree(gradOutputDeviceAddr);
+    aclrtFree(gradValueDeviceAddr);
+    aclrtFree(gradLocationDeviceAddr);
+    aclrtFree(gradAttnWeightDeviceAddr);
+    if (workspaceSize > 0) {
+        aclrtFree(workspaceAddr);
+    }
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+    return 0;
 }
