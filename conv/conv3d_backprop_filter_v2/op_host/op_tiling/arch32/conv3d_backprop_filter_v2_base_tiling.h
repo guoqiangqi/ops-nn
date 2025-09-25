@@ -22,12 +22,12 @@
 #include "conv/common/op_host/op_tiling/tbe_tiling_api.h"
 #include "../../../op_kernel/arch32/conv3d_backprop_filter_v2_tiling_data.h"
 
-using namespace AscendC;
-using namespace Ops::NN::Optiling;
-
 namespace Ops {
 namespace NN {
 namespace Conv {
+using namespace AscendC;
+using namespace Ops::NN::Optiling;
+
 struct TilingValueDw
 {
     uint64_t batchDim;

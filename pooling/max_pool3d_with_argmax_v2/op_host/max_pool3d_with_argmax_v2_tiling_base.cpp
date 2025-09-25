@@ -89,7 +89,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetShapeAttrsInfo()
     auto indicesX = context_->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
-
     if (indicesShape != outShape) {
         OP_LOGE(
             context_->GetNodeName(), "MaxPool3DWithArgmaxV2: indices shape and values shape are different");

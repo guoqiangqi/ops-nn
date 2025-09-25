@@ -21,11 +21,11 @@
 #include "tiling_base/tiling_base.h"
 #include "conv/common/op_host/op_tiling/math_util.h"
 
-using namespace AscendC;
-
 namespace Ops {
 namespace NN {
 namespace Conv {
+using namespace AscendC;
+
 struct BasicBlockTilingParams
 {
     uint32_t usedCoreNum = 0;
