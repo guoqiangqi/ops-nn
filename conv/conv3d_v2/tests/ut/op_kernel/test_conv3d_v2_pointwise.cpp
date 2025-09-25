@@ -1,10 +1,10 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -21,8 +21,15 @@
 #include <functional>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "conv3dv2_test_def_tiling.h"
-#include "../../../../../built-in/tests/ut/fast_op_test/data_utils.h"
+#include "conv3d_v2_tiling_def.h"
+#include "data_utils.h"
+
+#ifndef CONV_KERNEL
+#include "../../../op_kernel/conv3d_v2.cpp"
+#define CONV_KERNEL
+#endif
+
+namespace {
 
 constexpr uint8_t DIM3_NUM = 3;
 constexpr uint8_t KERNEL_DIM_IDX = 2;
@@ -206,11 +213,13 @@ void CallSimpleKernel(
     tilingDataFromBin->conv3dApiTiling.cinOpt = inputShapeNew[1];
     tilingDataFromBin->conv3dApiTiling.coutOpt = outputShapeNew[1];
 
-    ICPU_SET_TILING_KEY(0);
-    auto conv3dv2_kernel = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset, GM_ADDR offset_w, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling) {
+    auto Conv3dv2Kernel = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset, GM_ADDR offset_w,
+                              GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
         ::conv3dv2<0, 0, 0, 0>(x, filter, bias, scale, offset, offset_w, y, workspace, tiling);
     };
+    ICPU_RUN_KF(
+        Conv3dv2Kernel, blockDim, input, weight, nullptr, nullptr, nullptr, nullptr, output, workspace,
+        (uint8_t*)(tilingDataFromBin));
 
     AscendC::GmFree(input);
     AscendC::GmFree(weight);
@@ -246,3 +255,5 @@ TEST_F(KernelConv3DV2PointWise_test, test_conv3dv2_b_can_div_dout_cant_div_c1_ca
 
     CallSimpleKernel(inputShape, weightShape, dimConfig);
 }
+
+} // namespace

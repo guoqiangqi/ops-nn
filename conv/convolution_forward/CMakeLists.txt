@@ -9,10 +9,10 @@
 # ----------------------------------------------------------------------------
 
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
-if(UT_TEST_ALL OR OP_API_UT)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/tests/ut/op_api_test/CMakeLists.txt)
+if(NOT ENABLE_TEST AND NOT BENCHMARK)
+    list(REMOVE_ITEM CURRENT_DIRS tests)
 endif()
-list(REMOVE_ITEM CURRENT_DIRS tests)
+
 foreach(SUB_DIR ${CURRENT_DIRS})
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
         add_subdirectory(${SUB_DIR})
