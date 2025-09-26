@@ -22,31 +22,30 @@
     bash build.sh
     # 3.安装编译包，${install_path}需与toolkit包指定路径一致
     ./cann-opbase_${cann_version}_linux-${arch}.run --full --install-path=${install_path}/ascend-toolkit
-    # 4.安装完成后根据终端输出提示export相应环境变量
-    export ASCEND_OPS_BASE_PATH=${install_path}/ascend-toolkit/latest/ops_base
     ```
 
 ## 安装依赖
 
-   开源项目的源码编译用到的依赖如下，请确保已安装并且满足版本要求。
+开源项目的源码编译用到的依赖如下，请确保已安装并且满足版本要求。
 
-   - Python >= 3.7.0
-   - gcc >= 7.3.0
-   - cmake >= 3.16.0
-   - pigz（可选，安装后可提升打包速度，建议版本 >= 2.4）
-   - dos2unix
-   - Gawk
-   - googletest（仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
+- python >= 3.7.0
+- gcc >= 7.3.0
+- cmake >= 3.16.0
+- pigz（可选，安装后可提升打包速度，建议版本 >= 2.4）
+- dos2unix
+- Gawk
+- googletest（仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
 
-   上述依赖包，可以通过执行本代码仓根目录下的install\_deps.sh文件完成安装，具体命令如下：
-   ```bash
-   bash install_deps.sh
-   ```
+上述依赖包可通过项目根目录下install\_deps.sh安装，命令如下：
+```bash
+bash install_deps.sh
+```
 
-   - 项目使用的python依赖包，具体参见项目根目录中requirements.txt，安装命令如下：
-     ```bash
-     pip3 install -r requirements.txt
-     ```
+项目使用的python依赖包，可通过根目录下requirements.txt安装，命令如下：
+```bash
+pip3 install -r requirements.txt
+```
+
 ## 下载源码
 通过`git`命令下载待修改项目的源码：
 ```bash
@@ -60,6 +59,7 @@ git clone https://gitcode.com/cann/${ops_project}.git
 根据实际场景，选择合适的命令。
 
 ```bash
+# 每次重新进入环境都需要对环境变量进行配置
 # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 # 指定路径安装
@@ -78,13 +78,18 @@ source ${install_path}/ascend-toolkit/set_env.sh
     bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
     ```
     - --soc：Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
+    
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
+    
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子（参见[算子列表](./op_list.md)）。格式形如"mat_mul_v3,gemm,..."，多算子之间用英文逗号","分隔。
-
+  
+    说明：若\$\{vendor\_name\}和\$\{op\_list\}都不传入编译的是built-in包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
+    
     若提示如下信息，说明编译成功。
     ```bash
     Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
     ```
+
     编译成功后，run包存放于项目根目录的build_out目录下。
 
 2. **安装自定义算子包。**
@@ -92,4 +97,4 @@ source ${install_path}/ascend-toolkit/set_env.sh
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
 
-    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}表示CANN包安装路径，一般为\$\{install\_path\}/ascend-toolkit/latest，可通过环境变量配置。
+    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/ascend-toolkit/latest。注意自定义算子包不支持卸载。

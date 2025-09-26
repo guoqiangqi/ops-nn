@@ -4,19 +4,19 @@
 build.sh是本项目的构建脚本，默认在项目根目录下，作用是将源代码自动编译、链接和配置，最终生成可执行文件、库文件或其它可供安装或直接运行的目标文件。具体来说，脚本中通过配置不同参数实现多种功能，包含构建多种目标库（如：libophost_nn.so）、编译算子包、执行单元测试等。
 
 
-## 使用方法
+## 使用方法 
 1. **配置环境变量**
-
+   
    参考[环境准备](./quick_op_invocation.md#环境准备)完成环境变量配置。
    ```bash
    # 默认路径安装，以root用户为例
-   source /usr/local/Ascend/ascend-toolkit/set_env.sh
+   source /usr/local/Ascend/set_env.sh
    ```
 2. **构建命令格式**
 
    以编译算子包命令为例，样式如下，其中`--vendor_name`与`--ops`在该场景为可选项。
    ```bash
-   bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op1,op2,...}]
+   bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
    ```
    全量参数含义参见[参数说明](#参数说明)，请按实际情况选择合适的参数。
 
@@ -49,7 +49,6 @@ bash build.sh --help
 | --vendor_name    | 可选     | 指定自定义算子包的名称，默认值为custom。                                                     |
 | --pkg            | 可选     | 生成安装包，不可与-u（UT模式）或--ophost、--opapi同时使用。                           |
 | --jit            | 可选     | 不编译算子的二进制文件。                                                                |
-| --run_example    | 可选     | 编译指定算子及模式的样例并执行编译后的可执行文
-件，使用--run_example --help 查看使用方法。                                                   |
+| --run_example    | 可选     | 编译指定算子及模式的样例并执行编译后的可执行文件，使用--run_example --help 查看使用方法。 |
 | --genop          | 可选     | 创建AI Core自定义算子初始目录。                                                   |
-| --genop_aicpu          | 可选     | 创建AI CPU自定义算子初始目录。                                              |
+| --genop_aicpu    | 可选     | 创建AI CPU自定义算子初始目录。                                              |

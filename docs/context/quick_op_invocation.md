@@ -14,9 +14,10 @@
    - cmake >= 3.16.0
    - pigz（可选，安装后可提升打包速度，建议版本 >= 2.4）
    - dos2unix
+   - Gawk
    - googletest（仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
 
-   上述依赖包，可以通过执行本代码仓根目录下的install\_deps.sh文件完成安装，具体命令如下：
+   上述依赖包可通过项目根目录下install\_deps.sh安装，命令如下：
    ```bash
    bash install_deps.sh
    ```
@@ -39,7 +40,7 @@
     ```
     - \$\{cann\_version\}：表示CANN包版本号。
     - \$\{arch\}：表示CPU架构，如aarch64、x86_64。
-    - \$\{install\_path\}：表示指定安装路径，默认安装在/usr/local/Ascend目录下。
+    - \$\{install\_path\}：表示指定安装路径，默认安装在`/usr/local/Ascend`目录。
 
 2. **安装社区版CANN legacy包（可选）**
 
@@ -57,7 +58,7 @@
     ./cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}/ascend-toolkit
     ```
     - \$\{soc\_version\}：表示NPU型号。
-    - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在/usr/local/Ascend目录下。
+    - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
 
 3. **配置环境变量**
 
@@ -76,13 +77,11 @@
     # 下载项目源码，以master分支为例
     git clone https://gitcode.com/cann/ops-nn-dev.git
     # 安装根目录requirements.txt依赖
+    cd ops-nn-dev
     pip3 install -r requirements.txt
     ```
 
 ## 编译执行
-
-> 说明：若基于商发版（8.3.RC1及之前版本）CANN包对算子源码修改，请使用“自定义算子包”方式编译和安装。
->
 
 若基于社区版CANN包对算子源码修改，可使用[自定义算子包](#自定义算子包)和[ops-nn包](#ops-nn包)方式编译执行。
 
@@ -103,7 +102,9 @@
     - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子（参见[算子列表](./op_list.md)）。格式形如"mat_mul_v3,gemm,..."，多算子之间用英文逗号","分隔。
-
+  
+    说明：若\$\{vendor\_name\}和\$\{op\_list\}都不传入编译的是built-in包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
+    
     若提示如下信息，说明编译成功。
     ```bash
     Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
@@ -115,8 +116,8 @@
     ```bash
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
-
-    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest，可通过环境变量配置。
+    
+    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest。注意自定义算子包不支持卸载。
 
 ### ops-nn包
 
@@ -144,7 +145,7 @@
     ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=${install_path}/ascend-toolkit
     ```
 
-    \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在/usr/local/Ascend路径下。
+    \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
 
 ## 本地验证
 
@@ -157,14 +158,14 @@
     - 完成ops-nn包安装后，可执行项目中已有算子的调用样例。编译执行命令如下：
 
         ```bash
-        bash build.sh --run_example ${op} ${mode} [${pkg_mode} --example_name=${example_name} --vendor_name=${vendor_name}]
+        bash build.sh --run_example ${op} ${mode} [${pkg_mode}] [--example_name=${example_name}] [--vendor_name=${vendor_name}]
         # 以mat_mul_v3算子执行test_aclnn_addmm_aclnninplace_addmm.cpp为例
         # bash build.sh --run_example mat_mul_v3 eager --example_name=addmm_aclnninplace_addmm
         ```
-        - \$\{op\}：表示待执行样例的算子名。
-        - \$\{example_name\}：可选参数，表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
+        - \$\{op\}：表示待执行算子（参见[算子列表](./op_list.md)），算子名为小写下划线形式，如mat_mul_v3。
         - \$\{mode\}：表示执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
-        - \$\{pkg_mode\}：可选参数，表示包模式，目前仅支持cust，表示自定义算子包。不加表示使用ops-nn包
+        - \$\{pkg_mode\}：可选参数，表示包模式，目前仅支持cust，表示自定义算子包，不加表示使用ops-nn包。
+        - \$\{example_name\}：可选参数，表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
         - \$\{vendor_name\}：可选参数，表示自定义算子包编译时的vendor_name，默认为custom。
 
         执行完成后会打印运行结果。
