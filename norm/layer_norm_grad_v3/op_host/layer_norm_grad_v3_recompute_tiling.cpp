@@ -130,9 +130,9 @@ ge::graphStatus LayerNormGradV3RecomputeTiling::GetWorkspaceSize()
 
 ge::graphStatus LayerNormGradV3RecomputeTiling::PostTiling()
 {
-    int64_t blockDim_ = td_.get_gammaBetaBlockDim() > td_.get_backwardBlockDim() ? td_.get_gammaBetaBlockDim() :
+    int64_t blockDim = td_.get_gammaBetaBlockDim() > td_.get_backwardBlockDim() ? td_.get_gammaBetaBlockDim() :
                                                                                    td_.get_backwardBlockDim();
-    context_->SetBlockDim(blockDim_);
+    context_->SetBlockDim(blockDim);
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
 

@@ -273,7 +273,7 @@ struct LayerNormGradV3CompileInfo {
 
 class LayerNormGradV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit LayerNormGradV3TilingBase(gert::TilingContext *context_) : Ops::NN::Optiling::TilingBaseClass(context_) {}
+    explicit LayerNormGradV3TilingBase(gert::TilingContext *context) : Ops::NN::Optiling::TilingBaseClass(context) {}
     ~LayerNormGradV3TilingBase() override = default;
     ParamsLayerNormGradV3 commonParams;
 
@@ -290,7 +290,7 @@ protected:
 
 class LayerNormGradV3WorkspaceTiling : public LayerNormGradV3TilingBase {
 public:
-    explicit LayerNormGradV3WorkspaceTiling(gert::TilingContext *context_) : LayerNormGradV3TilingBase(context_) {}
+    explicit LayerNormGradV3WorkspaceTiling(gert::TilingContext *context) : LayerNormGradV3TilingBase(context) {}
     ~LayerNormGradV3WorkspaceTiling() override = default;
     LayerNormGradV3TilingDataWorkspace td_;
 
@@ -304,7 +304,7 @@ protected:
 
 class LayerNormGradV3SingleReadTiling : public LayerNormGradV3TilingBase {
 public:
-    explicit LayerNormGradV3SingleReadTiling(gert::TilingContext *context_) : LayerNormGradV3TilingBase(context_) {}
+    explicit LayerNormGradV3SingleReadTiling(gert::TilingContext *context) : LayerNormGradV3TilingBase(context) {}
     ~LayerNormGradV3SingleReadTiling() override = default;
     LayerNormGradV3TilingDataSingleRead td_;
 
@@ -326,7 +326,7 @@ private:
 
 class LayerNormGradV3TransposeTiling : public LayerNormGradV3TilingBase {
 public:
-    explicit LayerNormGradV3TransposeTiling(gert::TilingContext *context_) : LayerNormGradV3TilingBase(context_) {}
+    explicit LayerNormGradV3TransposeTiling(gert::TilingContext *context) : LayerNormGradV3TilingBase(context) {}
     ~LayerNormGradV3TransposeTiling() override = default;
     LayerNormGradV3TilingDataTranspose td_;
 
@@ -344,7 +344,7 @@ private:
 
 class LayerNormGradV3CommonTiling : public LayerNormGradV3TilingBase {
 public:
-    explicit LayerNormGradV3CommonTiling(gert::TilingContext *context_) : LayerNormGradV3TilingBase(context_) {}
+    explicit LayerNormGradV3CommonTiling(gert::TilingContext *context) : LayerNormGradV3TilingBase(context) {}
     ~LayerNormGradV3CommonTiling() override = default;
     LayerNormGradV3TilingDataCommon td_;
 
@@ -368,7 +368,7 @@ private:
 
 class LayerNormGradV3RecomputeTiling : public LayerNormGradV3TilingBase {
 public:
-    explicit LayerNormGradV3RecomputeTiling(gert::TilingContext *context_) : LayerNormGradV3TilingBase(context_) {}
+    explicit LayerNormGradV3RecomputeTiling(gert::TilingContext *context) : LayerNormGradV3TilingBase(context) {}
     ~LayerNormGradV3RecomputeTiling() override = default;
     LayerNormGradV3TilingDataRecompute td_;
 
@@ -386,7 +386,7 @@ private:
 
 class LayerNormGradV3GroupedReduceBigMTiling : public LayerNormGradV3TilingBase {
 public:
-    explicit LayerNormGradV3GroupedReduceBigMTiling(gert::TilingContext *context_) : LayerNormGradV3TilingBase(context_) {}
+    explicit LayerNormGradV3GroupedReduceBigMTiling(gert::TilingContext *context) : LayerNormGradV3TilingBase(context) {}
     ~LayerNormGradV3GroupedReduceBigMTiling() override = default;
     LayerNormGradV3TilingDataGroupedReduceBigM td_;
 
@@ -404,7 +404,7 @@ private:
 
 class LayerNormGradV3GroupedReduceBigNTiling : public LayerNormGradV3TilingBase {
 public:
-    explicit LayerNormGradV3GroupedReduceBigNTiling(gert::TilingContext *context_) : LayerNormGradV3TilingBase(context_) {}
+    explicit LayerNormGradV3GroupedReduceBigNTiling(gert::TilingContext *context) : LayerNormGradV3TilingBase(context) {}
     ~LayerNormGradV3GroupedReduceBigNTiling() override = default;
     LayerNormGradV3TilingDataGroupedReduceBigN td_;
 

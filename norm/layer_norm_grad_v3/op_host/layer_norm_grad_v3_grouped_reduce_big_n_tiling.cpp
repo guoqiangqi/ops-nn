@@ -90,8 +90,8 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GetWorkspaceSize()
 ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::PostTiling()
 {
     constexpr static int64_t MAX_CORE_NUM = 64;
-    int64_t blockDim_ = commonParams.coreNum > MAX_CORE_NUM ? MAX_CORE_NUM : commonParams.coreNum;
-    context_->SetBlockDim(blockDim_);
+    int64_t blockDim = commonParams.coreNum > MAX_CORE_NUM ? MAX_CORE_NUM : commonParams.coreNum;
+    context_->SetBlockDim(blockDim);
     context_->SetScheduleMode(1); // Set to batch mode, all cores start simultaneously
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
