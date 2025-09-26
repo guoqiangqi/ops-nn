@@ -66,6 +66,8 @@ const aclTensor *IndexFillD(const aclTensor *self, const aclTensor *assist1, con
   auto out = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
   if (IsAiCoreSupport(self)) {
     return IndexFillDAiCore(self, assist1, assist2, dim, out, executor);
+  } else {
+    return nullptr;
   }
 }
 

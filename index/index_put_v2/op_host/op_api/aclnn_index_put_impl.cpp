@@ -773,8 +773,8 @@ static const aclTensor* AicpuProcess(const aclTensor* selfRef, const aclTensor* 
 {
     bool needHighPrecision = accumulate && (selfCast->GetDataType() == op::DataType::DT_FLOAT16 ||
                                             selfRef->GetDataType() == op::DataType::DT_BF16);
-    const aclTensor* selfFp32;
-    const aclTensor* valuesFp32;
+    const aclTensor* selfFp32 = nullptr;
+    const aclTensor* valuesFp32 = nullptr;
     if (needHighPrecision) {
         OP_LOGD("Begin IndexPutV2 cast fp16 or bf16 to fp32");
         selfFp32 = l0op::Cast(selfCast, op::DataType::DT_FLOAT, executor);
