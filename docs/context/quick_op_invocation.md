@@ -176,7 +176,7 @@
 
     ```bash
   # 安装根目录下test相关requirements.txt依赖
-  pip3 install -r tests/requirements.txt
+  pip3 install -r requirements.txt
   # 方式1: 编译并执行指定算子和对应功能的UT测试用例（选其一）
   bash build.sh -u --[opapi|ophost|opkernel] --ops=mat_mul_v3
   # 方式2: 编译并执行所有的UT测试用例
