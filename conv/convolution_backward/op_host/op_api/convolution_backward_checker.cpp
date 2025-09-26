@@ -319,7 +319,7 @@ bool ConvolutionBackwardChecker::InterceptConvFor8bit()
   return true;
 }
 
-bool ConvolutionBackwardChecker::IsConv8bit(const DataType& dType) {
+bool ConvolutionBackwardChecker::IsConv8bit(const DataType& dType) const {
   return dType == DataType::DT_HIFLOAT8 || dType == DataType::DT_FLOAT8_E4M3FN;
 }
 

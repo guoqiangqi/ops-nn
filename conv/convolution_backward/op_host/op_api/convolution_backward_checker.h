@@ -171,7 +171,7 @@ bool CheckDtypeValidFor8bit(const op::DataType& dType);
 
 bool InterceptConvFor8bit();
 
-bool IsConv8bit(const op::DataType& dType);
+bool IsConv8bit(const op::DataType& dType) const;
 
 bool CheckDtypeValidForBpFilter8bit(const op::DataType& dType);
 
