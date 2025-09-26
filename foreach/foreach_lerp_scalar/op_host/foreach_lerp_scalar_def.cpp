@@ -21,7 +21,7 @@ FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF1
 std::vector<ge::DataType> scalar_dtype_list(tensor_dtype_list.size(), ge::DT_FLOAT);
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x1)
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x2)
-FOREACH_OPDEF_PARAM_SCALAR(Input, weight, scalar_dtype_list)
+FOREACH_OPDEF_PARAM_SCALAR(Input, weight)
 FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
 
 OpAICoreConfig regbaseCfg;
