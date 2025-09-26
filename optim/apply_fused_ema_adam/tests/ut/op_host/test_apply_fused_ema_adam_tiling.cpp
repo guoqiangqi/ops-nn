@@ -119,14 +119,14 @@ TEST_F(ApplyFusedEmaAdamTiling, test_tiling_float32_mode_0_bias_0)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"lr", ge::AnyValue::CreateFrom(1e-3f)},
-                           {"ema_decay", ge::AnyValue::CreateFrom(0.9999f)},
-                           {"beta1", ge::AnyValue::CreateFrom(0.9f)},
-                           {"beta2", ge::AnyValue::CreateFrom(0.999f)},
-                           {"eps", ge::AnyValue::CreateFrom(1e-8f)},
-                           {"mode", ge::AnyValue::CreateFrom<int64_t>(0)},
-                           {"bias_correction", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"weight_decay", ge::AnyValue::CreateFrom(0.0001f)}})
+                          {{"lr", Ops::NN::AnyValue::CreateFrom(1e-3f)},
+                           {"ema_decay", Ops::NN::AnyValue::CreateFrom(0.9999f)},
+                           {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                           {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
+                           {"eps", Ops::NN::AnyValue::CreateFrom(1e-8f)},
+                           {"mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"bias_correction", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"weight_decay", Ops::NN::AnyValue::CreateFrom(0.0001f)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -225,14 +225,14 @@ TEST_F(ApplyFusedEmaAdamTiling, test_tiling_float16_mode_1_bias_0)
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"lr", ge::AnyValue::CreateFrom(1e-3f)},
-                           {"ema_decay", ge::AnyValue::CreateFrom(0.9999f)},
-                           {"beta1", ge::AnyValue::CreateFrom(0.9f)},
-                           {"beta2", ge::AnyValue::CreateFrom(0.999f)},
-                           {"eps", ge::AnyValue::CreateFrom(1e-8f)},
-                           {"mode", ge::AnyValue::CreateFrom<int64_t>(1)},
-                           {"bias_correction", ge::AnyValue::CreateFrom<bool>(false)},
-                           {"weight_decay", ge::AnyValue::CreateFrom(0.0001f)}})
+                          {{"lr", Ops::NN::AnyValue::CreateFrom(1e-3f)},
+                           {"ema_decay", Ops::NN::AnyValue::CreateFrom(0.9999f)},
+                           {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                           {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
+                           {"eps", Ops::NN::AnyValue::CreateFrom(1e-8f)},
+                           {"mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                           {"bias_correction", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"weight_decay", Ops::NN::AnyValue::CreateFrom(0.0001f)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -331,14 +331,14 @@ TEST_F(ApplyFusedEmaAdamTiling, test_tiling_bfloat16_mode_0_bias_1)
                       .NodeOutputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"lr", ge::AnyValue::CreateFrom(1e-3f)},
-                           {"ema_decay", ge::AnyValue::CreateFrom(0.9999f)},
-                           {"beta1", ge::AnyValue::CreateFrom(0.9f)},
-                           {"beta2", ge::AnyValue::CreateFrom(0.999f)},
-                           {"eps", ge::AnyValue::CreateFrom(1e-8f)},
-                           {"mode", ge::AnyValue::CreateFrom<int64_t>(0)},
-                           {"bias_correction", ge::AnyValue::CreateFrom<bool>(true)},
-                           {"weight_decay", ge::AnyValue::CreateFrom(0.0001f)}})
+                          {{"lr", Ops::NN::AnyValue::CreateFrom(1e-3f)},
+                           {"ema_decay", Ops::NN::AnyValue::CreateFrom(0.9999f)},
+                           {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                           {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
+                           {"eps", Ops::NN::AnyValue::CreateFrom(1e-8f)},
+                           {"mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"bias_correction", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"weight_decay", Ops::NN::AnyValue::CreateFrom(0.0001f)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

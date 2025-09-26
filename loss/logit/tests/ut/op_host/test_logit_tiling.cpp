@@ -117,7 +117,7 @@ TEST_F(LogitTilingData, LogitTilingData_01)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"eps", ge::AnyValue::CreateFrom<float>(-1.0)}})
+                      .NodeAttrs({{"eps", Ops::NN::AnyValue::CreateFrom<float>(-1.0)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

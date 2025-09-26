@@ -10,11 +10,8 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include "kernel_run_context_facker.h"
-#include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
-#include "base/registry/op_impl_space_registry_v2.h"
-#include "ut_op_util.h"
+#include "infershape_test_util.h" // NOLINT
+#include "ut_op_common.h"
 
 class MseLossGradV2 : public testing::Test
 {
@@ -29,6 +26,16 @@ protected:
         std::cout << "MseLossGradV2 Proto Test TearDown" << std::endl;
     }
 };
+
+std::vector<int64_t> ToVectorForMseLossGradV2(const gert::Shape& shape) {
+  size_t shape_size = shape.GetDimNum();
+  std::vector<int64_t> shape_vec(shape_size, 0);
+
+  for (size_t i = 0; i < shape_size; i++) {
+    shape_vec[i] = shape.GetDim(i);
+  }
+  return shape_vec;
+}
 
 TEST_F(MseLossGradV2, MseLossGradV2_infershape_none_fp16_case_0)
 {
@@ -76,7 +83,7 @@ TEST_F(MseLossGradV2, MseLossGradV2_infershape_none_fp16_case_1)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<std::string>("mean")}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")}})
                       .Build();
 
     gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
@@ -86,7 +93,7 @@ TEST_F(MseLossGradV2, MseLossGradV2_infershape_none_fp16_case_1)
 
     std::vector<int64_t> expectedyGradShape = {32, 64};
     auto yGradShape = context->GetOutputShape(0);
-    EXPECT_EQ(ut_util::ToVector(*yGradShape), expectedyGradShape);
+    EXPECT_EQ(ToVectorForMseLossGradV2(*yGradShape), expectedyGradShape);
 }
 
 TEST_F(MseLossGradV2, MseLossGradV2_infershape_none_bf16_case_0)
@@ -135,7 +142,7 @@ TEST_F(MseLossGradV2, MseLossGradV2_infershape_none_bp16_case_1)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<std::string>("mean")}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")}})
                       .Build();
 
     gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
@@ -145,5 +152,5 @@ TEST_F(MseLossGradV2, MseLossGradV2_infershape_none_bp16_case_1)
 
     std::vector<int64_t> expectedyGradShape = {32, 64};
     auto yGradShape = context->GetOutputShape(0);
-    EXPECT_EQ(ut_util::ToVector(*yGradShape), expectedyGradShape);
+    EXPECT_EQ(ToVectorForMseLossGradV2(*yGradShape), expectedyGradShape);
 }

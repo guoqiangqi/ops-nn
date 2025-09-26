@@ -18,11 +18,10 @@
  */
 #include <iostream>
 #include <gtest/gtest.h>
-#include "op_proto_test_util.h"
-#include "graph/utils/op_desc_utils.h"
-#include "image_ops.h"
-#include "experiment_ops.h"
-#include "common/utils/ut_op_common.h"
+#include "infershape_test_util.h" // NOLINT
+#include "ut_op_common.h"
+#include "../../../op_graph/chamfer_distance_grad_proto.h"
+
 class ChamferDistanceGradTest : public testing::Test {
 protected:
     static void SetUpTestCase()

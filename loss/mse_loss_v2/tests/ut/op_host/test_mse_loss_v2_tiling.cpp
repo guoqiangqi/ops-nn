@@ -112,7 +112,7 @@ TEST_F(MSELossV2Tiling, test_tiling_mean_bf16_33)
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<std::string>("mean")}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

@@ -16,7 +16,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "test_mse_loss_v2.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 
 #include <cstdint>
 
@@ -39,7 +39,7 @@ protected:
 
 TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
 {
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/mse_loss_v2/gen_data ./");
+    system("cp -r ../../../../loss/mse_loss_v2/tests/ut/op_kernel/gen_data ./");
     system("chmod -R 755 ./gen_data/");
     system("cd ./gen_data/ && python3 gen_data.py '[30, 1024]' '[-100, 100]' 'float16' 'mean' ");
 
@@ -47,7 +47,7 @@ TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
     size_t targetByteSize = 30 * 1024 * sizeof(half);
     // output
     size_t outputByteSize = sizeof(half);
-    size_t tilingDataSize = sizeof(MSELossV2TilingData);
+    size_t tilingDataSize = sizeof(MSELossV2TilingDataTest);
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* target = (uint8_t*)AscendC::GmAlloc(targetByteSize);
@@ -64,7 +64,7 @@ TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
     auto read_file_1 = ReadFile(path + "/gen_data/input_target.bin", targetByteSize, target, targetByteSize);
     cout << read_file_0 << " read_file_0 SetUp\n" << endl;
     cout << read_file_1 << " read_file_1 SetUp\n" << endl;
-    MSELossV2TilingData* tilingDatafromBin = reinterpret_cast<MSELossV2TilingData*>(tiling);
+    MSELossV2TilingDataTest* tilingDatafromBin = reinterpret_cast<MSELossV2TilingDataTest*>(tiling);
 
     tilingDatafromBin->coreNum = 8;
     tilingDatafromBin->tailElems = 0;

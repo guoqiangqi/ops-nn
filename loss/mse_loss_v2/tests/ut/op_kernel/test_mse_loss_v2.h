@@ -22,7 +22,7 @@
 
 #define __aicore__
 
-struct MSELossV2TilingData {
+struct MSELossV2TilingDataTest {
     uint64_t coreNum = 0;
     uint64_t tailElems = 0;
     uint64_t bufferNum = 0;
@@ -35,12 +35,12 @@ struct MSELossV2TilingData {
     uint64_t tailTileLengthForLastCore = 0;
 };
 
-inline void InitMSELossV2TilingData(uint8_t* tiling, MSELossV2TilingData* const_data)
+inline void InitMSELossV2TilingData(uint8_t* tiling, MSELossV2TilingDataTest* const_data)
 {
-    memcpy(const_data, tiling, sizeof(MSELossV2TilingData));
+    memcpy(const_data, tiling, sizeof(MSELossV2TilingDataTest));
 }
 
 #define GET_TILING_DATA(tilingData, tilingPointer) \
-    MSELossV2TilingData tilingData;                \
+    MSELossV2TilingDataTest tilingData;                \
     InitMSELossV2TilingData(tilingPointer, &tilingData)
 #endif

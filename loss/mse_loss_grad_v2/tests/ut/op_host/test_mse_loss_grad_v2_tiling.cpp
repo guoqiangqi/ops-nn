@@ -11,12 +11,16 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
-#include "kernel_run_context_facker.h"
 #include "../../../op_host/mse_loss_grad_v2_tiling.h"
-#include "register/op_impl_registry_base.h"
+#include "log/log.h"
+#include "ut_op_common.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
+#include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
 
 using namespace std;
 using namespace ge;
@@ -103,7 +107,7 @@ TEST_F(MseLossGradV2Tiling, test_tiling_mean_fp16_001)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<std::string>("mean")}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -190,7 +194,7 @@ TEST_F(MseLossGradV2Tiling, test_tiling_mean_bp16_001)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<std::string>("mean")}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

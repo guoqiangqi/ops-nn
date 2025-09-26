@@ -10,12 +10,8 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
-#include "kernel_run_context_facker.h"
-#include "log/log.h"
+#include "infershape_test_util.h" // NOLINT
+#include "ut_op_common.h"
 #include "../../../op_graph/apply_adam_w_v2_proto.h"
 
 class ApplyAdamWV2 : public testing::Test {
@@ -44,11 +40,11 @@ TEST_F(ApplyAdamWV2, ApplyAdamWV2_infershape_case_0)
     gert::StorageShape max_grad_normShape = {{256}, {256}};
 
     auto holder = gert::InferShapeContextFaker()
-        .NodeIoNum(6, 0)
+        .NodeIoNum(6, 4)
         .IrInstanceNum({1, 1, 1, 1, 1, 1})
         .InputShapes({&varShape, &mShape, &vShape, &gradShape,
                         &stepShape, &max_grad_normShape})
-        .OutputShapes({})
+        .OutputShapes({&varShape, &mShape, &vShape, &max_grad_normShape})
         .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

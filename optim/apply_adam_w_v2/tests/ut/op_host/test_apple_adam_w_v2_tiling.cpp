@@ -114,13 +114,18 @@ TEST_F(ApplyAdamWV2Tiling, ApplyAdamWV2_tiling_float) {
   auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
   ASSERT_NE(param, nullptr);
   auto holder = gert::TilingContextFaker()
-                    .NodeIoNum(6, 0)
+                    .SetOpType("ApplyAdamWV2")
+                    .NodeIoNum(6, 4)
                     .IrInstanceNum({1, 1, 1, 1, 1, 1})
                     .InputShapes({&varShape,
                                   &mShape,
                                   &vShape,
                                   &gradShape,
                                   &stepShape,
+                                  &maxGradNorShape})
+                    .InputShapes({&varShape,
+                                  &mShape,
+                                  &vShape,
                                   &maxGradNorShape})
                     .CompileInfo(&compile_info)
                     .PlatformInfo(reinterpret_cast<char *>(&platform_info))
@@ -130,13 +135,13 @@ TEST_F(ApplyAdamWV2Tiling, ApplyAdamWV2_tiling_float) {
                     .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"lr", ge::AnyValue::CreateFrom(0.001f)},
-                                {"beta1", ge::AnyValue::CreateFrom(0.01f)},
-                                {"beta2", ge::AnyValue::CreateFrom(0.09f)},
-                                {"weightDecay", ge::AnyValue::CreateFrom(0.0001f)},
-                                {"eps", ge::AnyValue::CreateFrom(0.000001f)},
-                                {"amsgrad", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"maximize", ge::AnyValue::CreateFrom<bool>(true)}})
+                    .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                {"beta1", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                {"beta2", Ops::NN::AnyValue::CreateFrom(0.09f)},
+                                {"weightDecay", Ops::NN::AnyValue::CreateFrom(0.0001f)},
+                                {"eps", Ops::NN::AnyValue::CreateFrom(0.000001f)},
+                                {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -214,13 +219,18 @@ TEST_F(ApplyAdamWV2Tiling, ApplyAdamWV2_tiling_diff_dtype) {
   auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
   ASSERT_NE(param, nullptr);
   auto holder = gert::TilingContextFaker()
-                    .NodeIoNum(6, 0)
+                    .SetOpType("ApplyAdamWV2")
+                    .NodeIoNum(6, 4)
                     .IrInstanceNum({1, 1, 1, 1, 1, 1})
                     .InputShapes({&varShape,
                                   &mShape,
                                   &vShape,
                                   &gradShape,
                                   &stepShape,
+                                  &maxGradNorShape})
+                    .InputShapes({&varShape,
+                                  &mShape,
+                                  &vShape,
                                   &maxGradNorShape})
                     .CompileInfo(&compile_info)
                     .PlatformInfo(reinterpret_cast<char *>(&platform_info))
@@ -230,13 +240,13 @@ TEST_F(ApplyAdamWV2Tiling, ApplyAdamWV2_tiling_diff_dtype) {
                     .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"lr", ge::AnyValue::CreateFrom(0.001f)},
-                                {"beta1", ge::AnyValue::CreateFrom(0.01f)},
-                                {"beta2", ge::AnyValue::CreateFrom(0.09f)},
-                                {"weightDecay", ge::AnyValue::CreateFrom(0.0001f)},
-                                {"eps", ge::AnyValue::CreateFrom(0.000001f)},
-                                {"amsgrad", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"maximize", ge::AnyValue::CreateFrom<bool>(true)}})
+                    .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                {"beta1", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                {"beta2", Ops::NN::AnyValue::CreateFrom(0.09f)},
+                                {"weightDecay", Ops::NN::AnyValue::CreateFrom(0.0001f)},
+                                {"eps", Ops::NN::AnyValue::CreateFrom(0.000001f)},
+                                {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -314,13 +324,18 @@ TEST_F(ApplyAdamWV2Tiling, ApplyAdamWV2_tiling_float_can_avg_div) {
   auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
   ASSERT_NE(param, nullptr);
   auto holder = gert::TilingContextFaker()
-                    .NodeIoNum(6, 0)
+                    .SetOpType("ApplyAdamWV2")
+                    .NodeIoNum(6, 4)
                     .IrInstanceNum({1, 1, 1, 1, 1, 1})
                     .InputShapes({&varShape,
                                   &mShape,
                                   &vShape,
                                   &gradShape,
                                   &stepShape,
+                                  &maxGradNorShape})
+                    .InputShapes({&varShape,
+                                  &mShape,
+                                  &vShape,
                                   &maxGradNorShape})
                     .CompileInfo(&compile_info)
                     .PlatformInfo(reinterpret_cast<char *>(&platform_info))
@@ -330,13 +345,13 @@ TEST_F(ApplyAdamWV2Tiling, ApplyAdamWV2_tiling_float_can_avg_div) {
                     .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"lr", ge::AnyValue::CreateFrom(0.001f)},
-                                {"beta1", ge::AnyValue::CreateFrom(0.01f)},
-                                {"beta2", ge::AnyValue::CreateFrom(0.09f)},
-                                {"weightDecay", ge::AnyValue::CreateFrom(0.0001f)},
-                                {"eps", ge::AnyValue::CreateFrom(0.000001f)},
-                                {"amsgrad", ge::AnyValue::CreateFrom<bool>(true)},
-                                {"maximize", ge::AnyValue::CreateFrom<bool>(true)}})
+                    .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                {"beta1", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                {"beta2", Ops::NN::AnyValue::CreateFrom(0.09f)},
+                                {"weightDecay", Ops::NN::AnyValue::CreateFrom(0.0001f)},
+                                {"eps", Ops::NN::AnyValue::CreateFrom(0.000001f)},
+                                {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();

@@ -10,14 +10,10 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
-#include "kernel_run_context_facker.h"
-#include "log/log.h"
+#include "infershape_test_util.h" // NOLINT
+#include "ut_op_common.h"
 
-std::vector<int64_t> ToVector(const gert::Shape& shape) {
+std::vector<int64_t> ToVectorForMseLossV2(const gert::Shape& shape) {
   size_t shape_size = shape.GetDimNum();
   std::vector<int64_t> shape_vec(shape_size, 0);
 
@@ -57,7 +53,7 @@ TEST_F(MSELossV2, MSELossV2_infershape_case_0)
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>("none")}})
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<string>("none")}})
                       .Build();
 
     gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
@@ -67,7 +63,7 @@ TEST_F(MSELossV2, MSELossV2_infershape_case_0)
 
     std::vector<int64_t> expectedxGradShape = {30, 1024};
     auto xGradShape = context->GetOutputShape(0);
-    EXPECT_EQ(ToVector(*xGradShape), expectedxGradShape);
+    EXPECT_EQ(ToVectorForMseLossV2(*xGradShape), expectedxGradShape);
 }
 
 TEST_F(MSELossV2, MSELossV2_infershape_bf16_case_0)

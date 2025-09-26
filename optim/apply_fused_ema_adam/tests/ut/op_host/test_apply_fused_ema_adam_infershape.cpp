@@ -10,14 +10,8 @@
 
 #include <iostream>
 #include <gtest/gtest.h>
-#include <gtest/gtest.h> // NOLINT
-#include <iostream>
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "register/op_impl_registry.h"
-#include "register/op_impl_registry_base.h"
-#include "kernel_run_context_facker.h"
-#include "log/log.h"
+#include "infershape_test_util.h" // NOLINT
+#include "ut_op_common.h"
 #include "../../../op_graph/apply_fused_ema_adam_proto.h"
 
 std::vector<int64_t> ToVectorForFused(const gert::Shape& shape) {
@@ -70,14 +64,14 @@ TEST_F(ApplyFusedEmaAdam, apply_fused_ema_dam_infershape_case0)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"lr", ge::AnyValue::CreateFrom(1e-3f)},
-                           {"ema_decay", ge::AnyValue::CreateFrom(0.9999f)},
-                           {"beta1", ge::AnyValue::CreateFrom(0.9f)},
-                           {"beta2", ge::AnyValue::CreateFrom(0.999f)},
-                           {"eps", ge::AnyValue::CreateFrom(1e-8f)},
-                           {"mode", ge::AnyValue::CreateFrom<int64_t>(0)},
-                           {"bias_correction", ge::AnyValue::CreateFrom<int64_t>(0)},
-                           {"weight_decay", ge::AnyValue::CreateFrom(0.0001f)}})
+                          {{"lr", Ops::NN::AnyValue::CreateFrom(1e-3f)},
+                           {"ema_decay", Ops::NN::AnyValue::CreateFrom(0.9999f)},
+                           {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                           {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
+                           {"eps", Ops::NN::AnyValue::CreateFrom(1e-8f)},
+                           {"mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"bias_correction", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"weight_decay", Ops::NN::AnyValue::CreateFrom(0.0001f)}})
                       .Build();
 
     gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();

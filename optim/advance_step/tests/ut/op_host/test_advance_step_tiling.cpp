@@ -17,8 +17,13 @@
 #include "ut_op_common.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
-#include "ut_op_util.h"
 #include "test_cube_util.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "kernel_run_context_facker.h"
+#include "array_ops.h"
+#include "tests/ut/common/ut_op_util.h"
+#include "tests/ut/common/any_value.h"
 
 using namespace ut_util;
 using namespace std;
@@ -107,9 +112,11 @@ TEST_F(AdvanceStepTiling, test_000_AdvanceStepTiling_2)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -121,9 +128,9 @@ TEST_F(AdvanceStepTiling, test_000_AdvanceStepTiling_2)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -199,9 +206,11 @@ TEST_F(AdvanceStepTiling, test_003_AdvanceStepTiling_error_spec_num)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -213,9 +222,9 @@ TEST_F(AdvanceStepTiling, test_003_AdvanceStepTiling_error_spec_num)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -288,9 +297,11 @@ TEST_F(AdvanceStepTiling, test_004_AdvanceStepTiling_error_num_seqs)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -302,9 +313,9 @@ TEST_F(AdvanceStepTiling, test_004_AdvanceStepTiling_error_num_seqs)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -377,9 +388,11 @@ TEST_F(AdvanceStepTiling, test_005_AdvanceStepTiling_error_input_token_shape)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -391,9 +404,9 @@ TEST_F(AdvanceStepTiling, test_005_AdvanceStepTiling_error_input_token_shape)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -466,9 +479,11 @@ TEST_F(AdvanceStepTiling, test_006_AdvanceStepTiling_error_sampled_token_ids_sha
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -480,9 +495,9 @@ TEST_F(AdvanceStepTiling, test_006_AdvanceStepTiling_error_sampled_token_ids_sha
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -555,9 +570,11 @@ TEST_F(AdvanceStepTiling, test_007_AdvanceStepTiling_input_postions_shape)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -569,9 +586,9 @@ TEST_F(AdvanceStepTiling, test_007_AdvanceStepTiling_input_postions_shape)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -644,9 +661,11 @@ TEST_F(AdvanceStepTiling, test_008_AdvanceStepTiling_block_tables_shape)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &input_token_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -658,9 +677,9 @@ TEST_F(AdvanceStepTiling, test_008_AdvanceStepTiling_block_tables_shape)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -733,9 +752,11 @@ TEST_F(AdvanceStepTiling, test_008_AdvanceStepTiling_spec_token_shape)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &input_token_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -747,9 +768,9 @@ TEST_F(AdvanceStepTiling, test_008_AdvanceStepTiling_spec_token_shape)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -822,9 +843,11 @@ TEST_F(AdvanceStepTiling, test_09_AdvanceStepTiling_error_accepted_num_shape)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -836,9 +859,9 @@ TEST_F(AdvanceStepTiling, test_09_AdvanceStepTiling_error_accepted_num_shape)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -911,9 +934,11 @@ TEST_F(AdvanceStepTiling, test_010_AdvanceStepTiling_error_input_tokens_dtype)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -925,9 +950,9 @@ TEST_F(AdvanceStepTiling, test_010_AdvanceStepTiling_error_input_tokens_dtype)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1000,9 +1025,11 @@ TEST_F(AdvanceStepTiling, test_011_AdvanceStepTiling_error_slot_mapping_dtype)
     ASSERT_NE(param, nullptr);
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(8, 0)
+                      .SetOpType("AdvanceStep")
+                      .NodeIoNum(8, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input_token_shape, &sampled_token_ids_shape, &input_token_shape, &input_token_shape, &input_token_shape, &block_table_shape, &spec_token_shape, &accepted_num_shape})
+                      .OutputShapes({&input_token_shape,&input_token_shape, &input_token_shape, &input_token_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1014,9 +1041,9 @@ TEST_F(AdvanceStepTiling, test_011_AdvanceStepTiling_error_slot_mapping_dtype)
                       .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"num_seqs", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"num_queries", ge::AnyValue::CreateFrom<int64_t>(numSeqs)},
-                           {"block_size", ge::AnyValue::CreateFrom<int64_t>(blockSize)}})
+                          {{"num_seqs", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"num_queries", Ops::NN::AnyValue::CreateFrom<int64_t>(numSeqs)},
+                           {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(blockSize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
