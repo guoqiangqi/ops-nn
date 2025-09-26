@@ -1,4 +1,4 @@
-# aclnnGroupNormSwish
+# GroupNormSwish
 
 ## 产品支持情况
 

@@ -1,4 +1,4 @@
-# aclnnGeluQuant
+# GeluQuant
 
 ## 支持的产品型号
 - <term>昇腾910_95 AI处理器</term>

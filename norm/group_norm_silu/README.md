@@ -1,4 +1,4 @@
-# clnnGroupNormSiluV2
+# GroupNormSiluV2
 
 ## 产品支持情况
 

@@ -1,4 +1,4 @@
-# aclnnScaledMaskedSoftmaxBackward
+# ScaledMaskedSoftmaxBackward
 
 ## 支持的产品型号
 
