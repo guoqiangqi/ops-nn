@@ -818,7 +818,8 @@ build_pkg() {
   fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
   cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
-  echo "--------------- build pkg end ---------------"
+
+  print_success "Build package success!"
 }
 
 parse_op_dependencies() {
