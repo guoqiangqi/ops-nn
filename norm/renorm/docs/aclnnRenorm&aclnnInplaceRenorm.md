@@ -59,7 +59,7 @@
   - aclnnRenorm：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceRenorm：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnRenormGetWorkspaceSize”或者“aclnnInplaceRenormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnRenorm”或者“aclnnInplaceRenorm”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnRenormGetWorkspaceSize”或者“aclnnInplaceRenormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnRenorm”或者“aclnnInplaceRenorm”接口执行计算。
 
   * `aclnnStatus aclnnRenormGetWorkspaceSize(const aclTensor* self, const aclScalar* p, int64_t dim, const aclScalar* maxNorm, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
   * `aclnnStatus aclnnRenorm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -70,7 +70,7 @@
 
 - **参数说明：**
 
-  * self（aclTensor\*，计算输入）：公式中的$input$，Device侧的aclTensor，shape支持2-8维。支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor，[数据格式](common/数据格式.md)支持ND。
+  * self（aclTensor\*，计算输入）：公式中的$input$，Device侧的aclTensor，shape支持2-8维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
@@ -80,7 +80,7 @@
 
   * maxNorm（aclScalar\*，计算输入）：表示最大允许的归一化值，公式中的$maxNorm$，Host侧的aclScalar，数据类型支持FLOAT，要求大于等于0，如果运算时对应维度的p范数（由p值确定）大于maxNorm，则将该维度的值关于p范数归一化并乘上maxNorm；如果运算时对应维度的p范数（由p值确定）小于maxNorm，则该维度张量保持不变输出。
 
-  * out（aclTensor\*，计算输出）：公式中的output，Device侧的aclTensor，且数据类型需要与self保持一致，shape需要与self一致。支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor，[数据格式](common/数据格式.md)支持ND。
+  * out（aclTensor\*，计算输出）：公式中的output，Device侧的aclTensor，且数据类型需要与self保持一致，shape需要与self一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
@@ -127,7 +127,7 @@
 
 - **参数说明：**
 
-  * selfRef（aclTensor\*，计算输入|计算输出）：Device侧的aclTensor，shape支持2-8维。支持[非连续的Tensor](common/非连续的Tensor.md)，支持空Tensor，[数据格式](common/数据格式.md)支持ND。
+  * selfRef（aclTensor\*，计算输入|计算输出）：Device侧的aclTensor，shape支持2-8维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持空Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
   * p（aclScalar\*，计算输入）：表示范数，公式中的输入$p$，Host侧的aclScalar，数据类型支持FLOAT，范围大于等于0。

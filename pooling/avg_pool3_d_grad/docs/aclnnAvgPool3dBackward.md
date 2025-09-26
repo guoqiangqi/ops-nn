@@ -23,7 +23,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAvgPool3dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool3dBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAvgPool3dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool3dBackward”接口执行计算。
 
 - `aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, bool ceilMode, bool countIncludePad, int64_t divisorOverride, aclTensor* output, uint64_t* workspaceSize, aclOpExecutor** executor)`
 
@@ -32,15 +32,15 @@ $$
 ## aclnnAvgPool3dBackwardGetWorkspaceSize
 
 - **参数说明**：
-  - gradOutput(aclTensor*, 计算输入)：输入梯度，npu device侧的aclTensor，支持4维（C, D, H, W）或者5维(N, C, D, H, W), N代表batch size，C代表通道数，D、H和W分别代表深度、高度和宽度, 支持[非连续的Tensor](common/非连续的Tensor.md),[数据格式](common/数据格式.md)支持ND。数据类型支持BFLOAT16、FLOAT16、FLOAT32, 且需要与self一致。
-  - self(aclTensor*, 计算输入)：输入数据，npu device侧的aclTensor，支持4维（C, D, H, W）或者5维(N, C, D, H, W), 支持[非连续的Tensor](common/非连续的Tensor.md),[数据格式](common/数据格式.md)支持ND。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且需要与gradOutput一致。
+  - gradOutput(aclTensor*, 计算输入)：输入梯度，npu device侧的aclTensor，支持4维（C, D, H, W）或者5维(N, C, D, H, W), N代表batch size，C代表通道数，D、H和W分别代表深度、高度和宽度, 支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md),[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型支持BFLOAT16、FLOAT16、FLOAT32, 且需要与self一致。
+  - self(aclTensor*, 计算输入)：输入数据，npu device侧的aclTensor，支持4维（C, D, H, W）或者5维(N, C, D, H, W), 支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md),[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且需要与gradOutput一致。
   - kernelSize（aclIntArray*,计算输入）: Host侧的aclIntArray，表示池化窗口大小，INT32或者INT64类型数组，长度为1(KD = KH = KW)或3(KD, KH, KW)。数值必须大于0。
   - stride（aclIntArray*,计算输入）: Host侧的aclIntArray，表示池化操作的步长，INT32或者INT64类型数组，长度为0(数值与kernelSize数值保持一致)或者1(SD = SH = SW)或者3(SD, SH, SW)。数值必须大于0。
   - padding（aclIntArray*,计算输入）: Host侧的aclIntArray，表示在输入的D、H、W方向上padding补0的层数，INT32或者INT64类型数组，长度为1(PD = PH = PW)或3(PD, PH, PW)。数值在[0, kernelSize/2]的范围内。
   - ceilMode（bool，计算输入）: 表示正向平均池化过程中推导的输出的shape是否向上取整（True表示向上取整）。数据类型支持BOOL。
   - countIncludePad（bool，计算输入）: 计算正向平均池化时是否包括padding填充的0（True表示包括填充的0）。数据类型支持BOOL。
   - divisorOverride（int64_t，计算输入）: 表示取平均的除数。如果指定，它将用作平均计算中的除数，当值为0时，该属性不生效，数据类型支持INT64。
-  - output（aclTensor *，计算输出）: Device侧的aclTensor。支持[非连续的Tensor](common/非连续的Tensor.md)。支持4维（C, D, H, W）或者5维(N, C, D, H, W), 支持[数据格式](common/数据格式.md)为ND。数据类型、[数据格式](common/数据格式.md)需要与gradOutput一致, 数据类型支持BFLOAT16、FLOAT16、FLOAT。
+  - output（aclTensor *，计算输出）: Device侧的aclTensor。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。支持4维（C, D, H, W）或者5维(N, C, D, H, W), 支持[数据格式](../../../docs/context/数据格式.md)为ND。数据类型、[数据格式](../../../docs/context/数据格式.md)需要与gradOutput一致, 数据类型支持BFLOAT16、FLOAT16、FLOAT。
   - workspaceSize（uint64_t \*，出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
 

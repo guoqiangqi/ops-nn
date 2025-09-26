@@ -32,7 +32,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAvgPool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool2d”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAvgPool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool2d”接口执行计算。
 
 - `aclnnStatus aclnnAvgPool2dGetWorkspaceSize(const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* strides, const aclIntArray* paddings, const bool ceilMode, const bool countIncludePad, const int64_t divisorOverride, const int8_t cubeMathType, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnAvgPool2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -41,7 +41,7 @@ $$
 
 - **参数说明**：
 
-  - self（aclTensor*，计算输入）：表示待转换的张量，公式中的$input$，Device侧的tensor，不支持空tensor场景。支持[非连续的Tensor](common/非连续的Tensor.md)，支持[数据格式](common/数据格式.md)为NCHW和NCL。
+  - self（aclTensor*，计算输入）：表示待转换的张量，公式中的$input$，Device侧的tensor，不支持空tensor场景。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，支持[数据格式](../../../docs/context/数据格式.md)为NCHW和NCL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
   - kernelSize（aclIntArray*，计算输入）：表示池化窗口大小，公式中的$k$，Host侧的aclIntArray，长度为1($kH=kW$)或2($kH, kW$)。数据类型支持INT32和INT64。数值必须大于0。
@@ -68,7 +68,7 @@ $$
       * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
       * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
 
-  - out（aclTensor\*，计算输出）：输出的tensor，公式中的$out$。支持[非连续的Tensor](common/非连续的Tensor.md)。支持[数据格式](common/数据格式.md)为NCHW和NCL。数据类型、[数据格式](common/数据格式.md)需要与self一致。
+  - out（aclTensor\*，计算输出）：输出的tensor，公式中的$out$。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。支持[数据格式](../../../docs/context/数据格式.md)为NCHW和NCL。数据类型、[数据格式](../../../docs/context/数据格式.md)需要与self一致。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
   - workSpaceSize（uint64_t\*，出参）：返回需要在Device侧申请的workspace大小。

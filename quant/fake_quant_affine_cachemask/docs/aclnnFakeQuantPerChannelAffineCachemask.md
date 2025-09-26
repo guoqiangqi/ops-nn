@@ -24,7 +24,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnFakeQuantPerChannelAffineCachemask”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnFakeQuantPerChannelAffineCachemask”接口执行计算。
 
 - `aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(const aclTensor* self, const aclTensor* scale, const aclTensor* zeroPoint, int64_t axis, int64_t quantMin, int64_t quantMax, aclTensor* out, aclTensor* mask, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnFakeQuantPerChannelAffineCachemask(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -33,14 +33,14 @@
 
 - **参数说明：**
   
-  - self(aclTensor\*, 计算输入)：公式中的`self`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  - scale(aclTensor\*, 计算输入)：公式中的`scale`，Device侧的aclTensor，表示输入伪量化的缩放系数。数据类型支持FLOAT16、FLOAT32，shape只支持1维。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  - zeroPoint(aclTensor\*, 计算输入)：公式中的`zero_point`，Device侧的aclTensor，表示输入伪量化的零基准参数。数据类型支持INT32，shape只支持1维。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  - self(aclTensor\*, 计算输入)：公式中的`self`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - scale(aclTensor\*, 计算输入)：公式中的`scale`，Device侧的aclTensor，表示输入伪量化的缩放系数。数据类型支持FLOAT16、FLOAT32，shape只支持1维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - zeroPoint(aclTensor\*, 计算输入)：公式中的`zero_point`，Device侧的aclTensor，表示输入伪量化的零基准参数。数据类型支持INT32，shape只支持1维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
   - axis(int64_t, 计算输入)：Host侧的整型，表示计算维度。
   - quantMin(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最小值。
   - quantMax(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最大值。
-  - out(aclTensor\*, 计算输出)：公式中的`out`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32，维度和计算输入`self`一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  - mask(aclTensor\*, 计算输出)：公式中的`mask`，Device侧的aclTensor，数据类型支持BOOL，维度和计算输入`self`一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  - out(aclTensor\*, 计算输出)：公式中的`out`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32，维度和计算输入`self`一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - mask(aclTensor\*, 计算输出)：公式中的`mask`，Device侧的aclTensor，数据类型支持BOOL，维度和计算输入`self`一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
   - workspaceSize(uint64_t\*, 出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor\*\*, 出参)：返回op执行器，包含了算子计算流程。
 - **返回值：**

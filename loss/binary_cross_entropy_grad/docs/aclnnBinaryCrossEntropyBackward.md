@@ -44,7 +44,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnBinaryCrossEntropyBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnBinaryCrossEntropyBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyBackward”接口执行计算。
 
   * `aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *target, const aclTensor *weightOptional, int64_t reduction, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
   * `aclnnStatus aclnnBinaryCrossEntropyBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
@@ -52,20 +52,20 @@
 ## aclnnBinaryCrossEntropyBackwardGetWorkspaceSize
 
 - **参数说明：**
-  * gradOutput(aclTensor*, 计算输入): 网络反向传播前一步的梯度值，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  * gradOutput(aclTensor*, 计算输入): 网络反向传播前一步的梯度值，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
-  * self(aclTensor *, 计算输入): 网络正向前一层的计算结果，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型, 支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  * self(aclTensor *, 计算输入): 网络正向前一层的计算结果，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型, 支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * target(aclTensor *, 计算输入): 样本的标签值，取值范围为0~1之间，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  * target(aclTensor *, 计算输入): 样本的标签值，取值范围为0~1之间，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
-  * weightOptional(aclTensor *, 计算输入): 结果的权重，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND当weightOptional为空时，需要以self的shape创建一个全1的Tensor。
+  * weightOptional(aclTensor *, 计算输入): 结果的权重，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND当weightOptional为空时，需要以self的shape创建一个全1的Tensor。
     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
   * reduction(int64_t, 计算输入): 表示对二元交叉熵反向求梯度计算结果做的reduce操作，仅支持0,1,2三个值，0表示不做任何操作；1表示对结果取平均值；2表示对结果求和。
-  * out(aclTensor \*, 计算输出): 存储梯度计算结果，Device侧的aclTensor，shape与self相同。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，且[数据格式](common/数据格式.md)需要与self一致。
+  * out(aclTensor \*, 计算输出): 存储梯度计算结果，Device侧的aclTensor，shape与self相同。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，且[数据格式](../../../docs/context/数据格式.md)需要与self一致。
     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
   * workspaceSize(uint64_t \*, 出参): 返回需要在Device侧申请的workspace大小。

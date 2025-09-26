@@ -36,7 +36,7 @@
     $$
 
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnQuantMatmulV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV3”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnQuantMatmulV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV3”接口执行计算。
 
 - `aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale, const aclTensor* offset, const aclTensor* bias, bool transposeX1, bool transposeX2, const aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 
@@ -46,10 +46,10 @@
 
 - **参数说明：**
 
-  - x1（aclTensor*，计算输入）：公式中的输入x1，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND。支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](common/非连续的Tensor.md)不支持。shape支持2~6维，在transposeX1为false情况下各个维度表示：（batch，m，k），在transposeX1为true情况下各个维度表示：（batch，k，m），batch可不存在。
+  - x1（aclTensor*，计算输入）：公式中的输入x1，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND。支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/context/非连续的Tensor.md)不支持。shape支持2~6维，在transposeX1为false情况下各个维度表示：（batch，m，k），在transposeX1为true情况下各个维度表示：（batch，k，m），batch可不存在。
     - <term>Atlas 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持INT8。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8、INT32、INT4。当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持transposeX1为false情况。其中当x1数据类型为INT4时，维度表示：（batch，m，k），要求k为偶数，当x1数据类型为INT32时，每个INT32数据存放8个INT4数据，对应维度表示：（batch，m，k // 8），要求k为8的倍数。
-  - x2（aclTensor*，计算输入）：公式中的输入x2，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND格式和昇腾亲和数据排布格式。ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](common/非连续的Tensor.md)不支持。
+  - x2（aclTensor*，计算输入）：公式中的输入x2，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND格式和昇腾亲和数据排布格式。ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/context/非连续的Tensor.md)不支持。
     - ND格式下，shape支持2~6维，在transposeX2为false情况下各个维度表示：（batch，k，n），在transposeX2为true情况下各个维度表示：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。
     - 昇腾亲和数据排布格式下，shape支持4~8维。在transposeX2为true情况下各个维度表示：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
     可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到昇腾亲和数据排布格式的转换。
@@ -60,15 +60,15 @@
       - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](./aclnnConvertWeightToINT4Pack.md)。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持INT8。
 
-  - scale（aclTensor*，计算输入）：表示量化参数，公式中的输入scale，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND。shape是1维（t，），t = 1或n，其中n与x2的n一致。
+  - scale（aclTensor*，计算输入）：表示量化参数，公式中的输入scale，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND。shape是1维（t，），t = 1或n，其中n与x2的n一致。
 
     - <term>Atlas 推理系列产品</term>：数据类型支持UINT64、INT64。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持UINT64、INT64、FLOAT32、BFLOAT16。
     - 当原始输入类型不满足[约束说明](#约束说明)中类型组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。
 
-  - offset（aclTensor*，计算输入）：公式中的输入offset，device侧的aclTensor。数据类型支持FLOAT32，[数据格式](common/数据格式.md)支持ND，shape是1维（t，），t = 1或n，其中n与x2的n一致。当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。
+  - offset（aclTensor*，计算输入）：公式中的输入offset，device侧的aclTensor。数据类型支持FLOAT32，[数据格式](../../../docs/context/数据格式.md)支持ND，shape是1维（t，），t = 1或n，其中n与x2的n一致。当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。
 
-  - bias（aclTensor*，计算输入）：公式中的输入bias，device侧的aclTensor。可选参数，[数据格式](common/数据格式.md)支持ND。shape支持1维（n，）或3维（batch，1，n），n与x2的n一致。当out的shape为2、4、5、6维时，bias的shape只支持1维（n，）。
+  - bias（aclTensor*，计算输入）：公式中的输入bias，device侧的aclTensor。可选参数，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持1维（n，）或3维（batch，1，n），n与x2的n一致。当out的shape为2、4、5、6维时，bias的shape只支持1维（n，）。
     - <term>Atlas 推理系列产品</term>：数据类型支持INT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32、BFLOAT16、FLOAT32。当x1和x2为int32、int4时，bias的shape只支持1维（n，）。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、BFLOAT16、FLOAT32。
@@ -80,7 +80,7 @@
     - ND格式下，在transposeX2为false情况下各个维度表示：（batch，k，n），在transposeX2为true情况下各个维度表示：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。
     - 昇腾亲和数据排布格式下，在transposeX2为true情况下各个维度表示：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
 
-  - out（aclTensor*，计算输出）：公式中的输出out，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND。支持[非连续的Tensor](common/非连续的Tensor.md)，shape支持2~6维，（batch，m，n），batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。
+  - out（aclTensor*，计算输出）：公式中的输出out，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，shape支持2~6维，（batch，m，n），batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、INT8。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、INT8、BFLOAT16。

@@ -29,7 +29,7 @@
 
 ## 函数原型
 
-  每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnMaxUnpool3dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxUnpool3dBackward”接口执行计算。
+  每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnMaxUnpool3dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxUnpool3dBackward”接口执行计算。
 
   - `aclnnStatus aclnnMaxUnpool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize, const aclIntArray* stride, const aclIntArray* padding, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
   - `aclnnStatus aclnnMaxUnpool3dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`

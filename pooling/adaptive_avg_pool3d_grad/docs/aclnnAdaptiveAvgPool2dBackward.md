@@ -17,22 +17,22 @@
 算子功能：[aclnnAdaptiveAvgPool2d](aclnnAdaptiveAvgPool2d.md) 的反向计算。
 
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveAvgPool2dBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveAvgPool2dBackward”接口执行计算。
 
 - `aclnnStatus aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnAdaptiveAvgPool2dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
 
 ## aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize
 - **参数说明：**
-  - gradOutput(aclTensor\*, 计算输入)：当前节点的梯度。Device侧的aclTensor，且数据类型与self一致，shape满足单向广播self的shape(仅支持HW维度，NC维度需要保持一致)。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持NCHW、NCL，且[数据格式](common/数据格式.md)需要与self一致。NCL输入时按照(C, Hin, Win)处理。
+  - gradOutput(aclTensor\*, 计算输入)：当前节点的梯度。Device侧的aclTensor，且数据类型与self一致，shape满足单向广播self的shape(仅支持HW维度，NC维度需要保持一致)。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL，且[数据格式](../../../docs/context/数据格式.md)需要与self一致。NCL输入时按照(C, Hin, Win)处理。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 
-  - self(aclTensor *, 计算输入)：输入张量，叶子节点。Device侧的aclTensor。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hin, Win)处理。
+  - self(aclTensor *, 计算输入)：输入张量，叶子节点。Device侧的aclTensor。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hin, Win)处理。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 
-  - out (aclTensor\*, 计算输出)：输出张量，对应了输入叶子节点的梯度。Device侧的aclTensor，shape与self一致，[数据格式](common/数据格式.md)支持NCHW、NCL，且[数据格式](common/数据格式.md)与self一致。NCL输入时按照(C, Hin, Win)处理。
+  - out (aclTensor\*, 计算输出)：输出张量，对应了输入叶子节点的梯度。Device侧的aclTensor，shape与self一致，[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL，且[数据格式](../../../docs/context/数据格式.md)与self一致。NCL输入时按照(C, Hin, Win)处理。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 

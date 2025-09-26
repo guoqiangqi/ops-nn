@@ -30,10 +30,10 @@
 
 - **参数说明**
 
-  - self（aclTensor\*, 计算输入）：表示输入张量，公式中的self，Device侧的aclTensor，shape支持0-8维度，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](common/非连续的Tensor.md)。
+  - self（aclTensor\*, 计算输入）：表示输入张量，公式中的self，Device侧的aclTensor，shape支持0-8维度，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL。
-  - indices（aclTensorList\*, 计算输入）：表示索引，公式中的indices，Device侧的aclTensorList，shape支持1-8维度，数据类型支持INT32、INT64、BOOL，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](common/非连续的Tensor.md)。
+  - indices（aclTensorList\*, 计算输入）：表示索引，公式中的indices，Device侧的aclTensorList，shape支持1-8维度，数据类型支持INT32、INT64、BOOL，[数据格式](./common/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
   - out（aclTensor\*, 计算输出）：表示输出张量，公式中的out，Device侧的aclTensor，shape支持1-8维度，数据类型需要与self保持一致，[数据格式](./common/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL。

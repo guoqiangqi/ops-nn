@@ -60,7 +60,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnKvRmsNormRopeCacheGetWorkspaceSize”接口获得入参并根据流程计算所需workspace大小，再调用“aclnnKvRmsNormRopeCache”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnKvRmsNormRopeCacheGetWorkspaceSize”接口获得入参并根据流程计算所需workspace大小，再调用“aclnnKvRmsNormRopeCache”接口执行计算。
 
 * `aclnnStatus aclnnKvRmsNormRopeCacheGetWorkspaceSize(const aclTensor* kv, const aclTensor* gamma, const aclTensor* cos, const aclTensor* sin, const aclTensor* index, aclTensor* kCacheRef, aclTensor* ckvCacheRef, const aclTensor* kRopeScaleOptional, const aclTensor* ckvScaleOptional, const aclTensor* kRopeOffsetOptional, const aclTensor* cKvOffsetOptional, double epsilon, char* cacheModeOptional, bool isOutputKv, aclTensor* kRopeOut, aclTensor* cKvOut,uint64_t workspaceSize, aclOpExecutor* executor)`
 * `aclnnStatus aclnnKvRmsNormRopeCache(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -68,22 +68,22 @@
 ## aclnnKvRmsNormRopeCacheGetWorkspaceSize
 
 - **参数说明：**
-  * kv(aclTensor\*，计算输入)：必选参数，公式中用于切分出rms_norm计算所需数据Dv和rope计算所需数据Dk的输入数据。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape仅支持4维[Bkv,N,Skv,D]。[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT6、BFLOAT16。
-  * gamma(aclTensor\*，计算输入)：必选参数，公式中用于rms_norm计算的输入数据。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape为1维[Dv,]。[数据格式](common/数据格式.md)支持ND。数据类型与输入kv一致。
-  * cos(aclTensor\*，计算输入)：必选参数，公式中用于rope计算的输入数据，对输入张量Dk进行余弦变换，Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape为4维[Bkv,1,Skv,Dk]或[Bkv,1,1,Dk]，[数据格式](common/数据格式.md)支持ND。数据类型与输入kv一致。
-  * sin(aclTensor\*，计算输入)：必选参数，公式中用于rope计算的输入数据，对输入张量Dk进行正弦变换。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape为4维[Bkv,1,Skv,Dk]或[Bkv,1,1,Dk]，与cos的shape保持一致。[数据格式](common/数据格式.md)支持ND。数据类型与输入kv一致。
-  * index(aclTensor\*，计算输入)：必选参数，用于指定写入cache的具体索引位置，当index的value数值为-1时，代表跳过更新。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。当cacheModeOptional为Norm时，shape为2维[Bkv,Skv]；当cacheModeOptional为PA_BNSD、PA_NZ时，shape为1维[Bkv * Skv]；当cacheModeOptional为PA_BLK_BSND、PA_BLK_NZ时，shape为1维[Bkv\*ceil_div(Skv,BlockSize)]。[数据格式](common/数据格式.md)支持ND。数据类型支持INT64。 
-  * kCacheRef(aclTensor\*，计算输入/输出)：必选参数，提前申请的cache，输入输出同地址复用。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。当cacheModeOptional为PA场景（cacheModeOptional为PA、PA_BNSD、PA_NZ、PA_BLK_BNSD、PA_BLK_NZ）时，shape为4维[BlockNum,BlockSize,N,Dk]；当cacheModeOptional为Norm场景时，shape为4维[Bcache,N,Scache,Dk]。[数据格式](common/数据格式.md)支持ND。数据类型与输入kv一致或者INT8。
-  * ckvCacheRef(aclTensor\*，计算输入/输出)：必选参数，提前申请的cache，输入输出同地址复用。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。当cacheModeOptional为PA场景（cacheModeOptional为PA、PA_BNSD、PA_NZ、PA_BLK_BNSD、PA_BLK_NZ）时，shape为4维[BlockNum,BlockSize,N,Dv]；当cacheModeOptional为Norm场景时，shape为4维[Bcache,N,Scache,Dv]。[数据格式](common/数据格式.md)支持ND。数据类型与输入kv一致或者INT8。
-  * kRopeScaleOptional(aclTensor\*，计算输入)：可选参数，当kCacheRef数据类型为INT8时需要此输入参数。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape为2维[N,Dk]；或者shape为1维[Dk,]；或者shape为1维[1,]。[数据格式](common/数据格式.md)支持ND。数据类型支持FLOAT32。
-  * ckvScaleOptional(aclTensor\*，计算输入)：可选参数，当ckvCacheRef数据类型为INT8时需要此输入参数。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape为2维[N,Dv]；或者shape为1维[Dv,]；或者shape为1维[1,]。[数据格式](common/数据格式.md)支持ND。数据类型支持FLOAT32。
-  * kRopeOffsetOptional(aclTensor\*，计算输入)：可选参数。当kCacheRef数据类型为INT8且对应的kRopeScaleOptional输入存在并量化场景为非对称量化时，需要此参数输入。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape为2维[N,Dk]；或者shape为1维[Dk,]；或者shape为1维[1,]。[数据格式](common/数据格式.md)支持ND。数据类型支持FLOAT32。
-  * cKvOffsetOptional(aclTensor\*，计算输入)：可选参数，当ckvCacheRef数据类型为INT8且对应的ckvScaleOptional输入存在并量化场景为非对称量化时，需要此参数输入。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)。shape为2维[N,Dv]；或者shape为1维[Dv,]；或者shape为1维[1,]。[数据格式](common/数据格式.md)支持ND。数据类型支持FLOAT32。
+  * kv(aclTensor\*，计算输入)：必选参数，公式中用于切分出rms_norm计算所需数据Dv和rope计算所需数据Dk的输入数据。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape仅支持4维[Bkv,N,Skv,D]。[数据格式](../../../docs/context/数据格式.md)支持ND，数据类型支持FLOAT6、BFLOAT16。
+  * gamma(aclTensor\*，计算输入)：必选参数，公式中用于rms_norm计算的输入数据。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape为1维[Dv,]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型与输入kv一致。
+  * cos(aclTensor\*，计算输入)：必选参数，公式中用于rope计算的输入数据，对输入张量Dk进行余弦变换，Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape为4维[Bkv,1,Skv,Dk]或[Bkv,1,1,Dk]，[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型与输入kv一致。
+  * sin(aclTensor\*，计算输入)：必选参数，公式中用于rope计算的输入数据，对输入张量Dk进行正弦变换。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape为4维[Bkv,1,Skv,Dk]或[Bkv,1,1,Dk]，与cos的shape保持一致。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型与输入kv一致。
+  * index(aclTensor\*，计算输入)：必选参数，用于指定写入cache的具体索引位置，当index的value数值为-1时，代表跳过更新。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。当cacheModeOptional为Norm时，shape为2维[Bkv,Skv]；当cacheModeOptional为PA_BNSD、PA_NZ时，shape为1维[Bkv * Skv]；当cacheModeOptional为PA_BLK_BSND、PA_BLK_NZ时，shape为1维[Bkv\*ceil_div(Skv,BlockSize)]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型支持INT64。 
+  * kCacheRef(aclTensor\*，计算输入/输出)：必选参数，提前申请的cache，输入输出同地址复用。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。当cacheModeOptional为PA场景（cacheModeOptional为PA、PA_BNSD、PA_NZ、PA_BLK_BNSD、PA_BLK_NZ）时，shape为4维[BlockNum,BlockSize,N,Dk]；当cacheModeOptional为Norm场景时，shape为4维[Bcache,N,Scache,Dk]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型与输入kv一致或者INT8。
+  * ckvCacheRef(aclTensor\*，计算输入/输出)：必选参数，提前申请的cache，输入输出同地址复用。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。当cacheModeOptional为PA场景（cacheModeOptional为PA、PA_BNSD、PA_NZ、PA_BLK_BNSD、PA_BLK_NZ）时，shape为4维[BlockNum,BlockSize,N,Dv]；当cacheModeOptional为Norm场景时，shape为4维[Bcache,N,Scache,Dv]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型与输入kv一致或者INT8。
+  * kRopeScaleOptional(aclTensor\*，计算输入)：可选参数，当kCacheRef数据类型为INT8时需要此输入参数。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape为2维[N,Dk]；或者shape为1维[Dk,]；或者shape为1维[1,]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型支持FLOAT32。
+  * ckvScaleOptional(aclTensor\*，计算输入)：可选参数，当ckvCacheRef数据类型为INT8时需要此输入参数。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape为2维[N,Dv]；或者shape为1维[Dv,]；或者shape为1维[1,]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型支持FLOAT32。
+  * kRopeOffsetOptional(aclTensor\*，计算输入)：可选参数。当kCacheRef数据类型为INT8且对应的kRopeScaleOptional输入存在并量化场景为非对称量化时，需要此参数输入。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape为2维[N,Dk]；或者shape为1维[Dk,]；或者shape为1维[1,]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型支持FLOAT32。
+  * cKvOffsetOptional(aclTensor\*，计算输入)：可选参数，当ckvCacheRef数据类型为INT8且对应的ckvScaleOptional输入存在并量化场景为非对称量化时，需要此参数输入。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape为2维[N,Dv]；或者shape为1维[Dv,]；或者shape为1维[1,]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型支持FLOAT32。
   * epsilon(double，输入)：必选参数，rms_norm计算防止除0。float类型浮点数。建议设为1e-5。
   * cacheModeOptional(char\*，输入)：必选参数，cache格式的选择标记。char\*类型。类型有Norm、PA、PA_BNSD、PA_NZ、PA_BLK_BNSD、PA_BLK_NZ，建议设为Norm。
   * isOutputKv(bool，输入)：必选参数，kRopeOut和cKvOut输出控制标记。bool类型。当isOutputKv为true时，表示需输出kRopeOut和cKvOut。建议设为false。
-  * kRopeOut(aclTensor\*，计算输出)：由isOutputKv控制，当isOutputKv为true时，需输出。shape为4维[Bkv,N,Skv,Dk]。[数据格式](common/数据格式.md)支持ND。数据类型与输入kv一致。
-  * cKvOut(aclTensor\*，计算输出)：由isOutputKv控制，当isOutputKv为true时，需输出。shape为4维[Bkv,N,Skv,Dv]。[数据格式](common/数据格式.md)支持ND。数据类型与输入kv一致。
+  * kRopeOut(aclTensor\*，计算输出)：由isOutputKv控制，当isOutputKv为true时，需输出。shape为4维[Bkv,N,Skv,Dk]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型与输入kv一致。
+  * cKvOut(aclTensor\*，计算输出)：由isOutputKv控制，当isOutputKv为true时，需输出。shape为4维[Bkv,N,Skv,Dv]。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型与输入kv一致。
   * workspaceSize(uint64_t\*，出参)：返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor\*\*，出参)：返回op执行器，包含了算子计算流程。
 
