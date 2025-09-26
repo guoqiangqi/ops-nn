@@ -2,7 +2,15 @@
 
 ## 支持的产品型号
 
-- <term>昇腾910_95 AI处理器</term>。
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品 </term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
+| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
   - 算子功能：算子repeatInterleave的反向, 将yGrad tensor的axis维度按repeats进行ReduceSum。
@@ -26,8 +34,7 @@
 
 - **参数说明：**
 
-  - yGrad(aclTensor*, 计算输入)：Device侧的aclTensor，功能说明中待被ReduceSum的输入tensor。支持空tensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。[数据格式](../../../docs/context/数据格式.md)支持ND，shape支持0-8维。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、BFLOAT16、FLOAT类型。
+  - yGrad(aclTensor*, 计算输入)：Device侧的aclTensor，功能说明中待被ReduceSum的输入tensor。数据类型支持FLOAT16、BFLOAT16、FLOAT类型。不支持空tensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。[数据格式](../../../docs/context/数据格式.md)支持ND，shape支持1-8维。
 
   - repeats(aclTensor*, 计算输入)：Device侧的aclTensor，重复的次数。数据类型支持INT32、INT64。repeats只能为0D / 1D Tensor。如果repeats为1D Tensor且size为1，那么repeats支持广播。如果repeats为1D Tensor且size大于1，那么repeats的元素之和等于yGrad的axis维数。不支持空tensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。[数据格式](../../../docs/context/数据格式.md)支持ND。
 
@@ -50,7 +57,7 @@
   返回161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的yGrad、repeats或out是空指针。
   返回161002 (ACLNN_ERR_PARAM_INVALID): 1. yGrad、repeats的数据类型不在支持范围内。
                                         2. yGrad、out的数据类型不一样。
-  返回561002 (ACLNN_ERR_INNER_TILING_ERROR): 1. yGrad的维度数超过8。
+  返回561002 (ACLNN_ERR_INNER_TILING_ERROR): 1. yGrad的维度数不在1到8之内。
   ```
 
 ## aclnnRepeatInterleaveGrad
