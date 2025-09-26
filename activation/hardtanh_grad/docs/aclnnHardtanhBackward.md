@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：激活函数[aclnnHardtanh](../../hardtanh/docs/aclnnHardtanh&aclnnInplaceHardtanh.md)的反向。
+- 算子功能：激活函数aclnnHardtanh的反向。
 - 计算公式：
 
   $$

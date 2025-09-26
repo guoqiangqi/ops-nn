@@ -246,7 +246,7 @@ aclnnStatus aclnnInplaceRelu(
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、INT8、INT32、INT64、BFLOAT16、UINT8</td>
       <td>ND</td>
-      <td>-</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>

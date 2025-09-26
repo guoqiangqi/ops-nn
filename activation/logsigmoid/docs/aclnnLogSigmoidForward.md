@@ -75,7 +75,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <td><ul><li>支持空Tensor。</li><li>self与out的shape一致。</li><li>self与out的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -85,7 +85,7 @@ aclnnStatus aclnnLogSigmoidForward(
       <td><ul><li>self与out的shape一致。</li><li>self与out的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
       <tr>

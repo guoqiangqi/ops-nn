@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：[aclnnLogSigmoid](../../logSigmoid/docs/aclnnLogSigmoid.md)的反向传播，根据上一层传播的梯度与LogSigmoid正向输入计算其梯度输入。
+- 算子功能：[aclnnLogSigmoid](../../logsigmoid/docs/aclnnLogSigmoid.md)的反向传播，根据上一层传播的梯度与LogSigmoid正向输入计算其梯度输入。
 
 - 计算公式：
 
@@ -82,7 +82,7 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td><ul><li>支持空Tensor。</li><li>graOutput、self、buffer与gradInput的shape一致。</li><li>graOutput、self、buffer与gradInput的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
       <td>self</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td><ul><li>支持空Tensor。</li><li>graOutput、self、buffer与gradInput的shape一致。</li><li>graOutput、self、buffer与gradInput的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
        <td>buffer</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td><ul><li>支持空Tensor。</li><li>graOutput、self、buffer与gradInput的shape一致。</li><li>graOutput、self、buffer与gradInput的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -110,7 +110,7 @@ aclnnStatus aclnnLogSigmoidBackward(
       <td><ul><li>支持空Tensor。</li><li>graOutput、self、buffer与gradInput的shape一致。</li><li>graOutput、self、buffer与gradInput的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
       <tr>
