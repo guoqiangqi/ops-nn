@@ -12,47 +12,59 @@
 |	activation	|	[celu_v2](../../activation/celu_v2/README.md)	|	[	CeluV2](../../activation/celu_v2/op_graph/celu_v2_proto.h)	|	AI Core	|		|
 |	activation	|	[elu](../../activation/elu/README.md)	|	[	Elu](../../activation/elu/op_graph/elu_proto.h)	|	AI Core	|		|
 |	activation	|	[elu_grad_v2](../../activation/elu_grad_v2/README.md)	|	[	EluGradV2](../../activation/elu_grad_v2/op_graph/elu_grad_v2_proto.h)	|	AI Core	|		|
-|	activation	|	[fast_gelu](../../activation/fast_gelu/README.md)	|	[	FastGelu](../../activation/fast_gelu/op_graph/fast_gelu_proto.h)	|	AI Core	|		|
-|	activation	|	[fast_gelu_grad](../../activation/fast_gelu_grad/README.md)	|	[	FastGeluGrad](../../activation/fast_gelu_grad/op_graph/fast_gelu_grad_proto.h)	|	AI Core	|		|
+|	activation	|	[erfinv](../../activation/erfinv/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[fast_gelu](../../activation/fast_gelu/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[fast_gelu_grad](../../activation/fast_gelu_grad/README.md)	|	-	|	AI Core	|		|
 |	activation	|	[fatrelu_mul](../../activation/fatrelu_mul/README.md)	|	[	FatreluMul](../../activation/fatrelu_mul/op_graph/fatrelu_mul_proto.h)	|	AI Core	|		|
-|	activation	|	[gelu_grad](../../activation/gelu_grad/README.md)	|	[	GeluGrad](../../activation/gelu_grad/op_graph/gelu_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[gelu_grad_v2](../../activation/gelu_grad_v2/README.md)	|	[	GeluGradV2](../../activation/gelu_grad_v2/op_graph/gelu_grad_v2_proto.h)	|	AI Core	|		|
-|	activation	|	[gelu_mul](../../activation/gelu_mul/README.md)	|	[	GeluMul](../../activation/gelu_mul/op_graph/gelu_mul_proto.h)	|	AI Core	|		|
-|	activation	|	[gelu_quant](../../activation/gelu_quant/README.md)	|	[	GeluQuant](../../activation/gelu_quant/op_graph/gelu_quant_proto.h)	|	AI Core	|		|
-|	activation	|	[gelu_v2](../../activation/gelu_v2/README.md)	|	[	GeluV2](../../activation/gelu_v2/op_graph/gelu_v2_proto.h)	|	AI Core	|		|
 |	activation	|	[ge_glu_grad_v2](../../activation/ge_glu_grad_v2/README.md)	|	[	GeGluGradV2](../../activation/ge_glu_grad_v2/op_graph/ge_glu_grad_v2_proto.h)	|	AI Core	|		|
 |	activation	|	[ge_glu_v2](../../activation/ge_glu_v2/README.md)	|	[	GeGluV2](../../activation/ge_glu_v2/op_graph/ge_glu_v2_proto.h)	|	AI Core	|		|
-|	activation	|	[hardtanh_grad](../../activation/hardtanh_grad/README.md)	|	[	HardtanhGrad](../../activation/hardtanh_grad/op_graph/hardtanh_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[hard_shrink](../../activation/hard_shrink/README.md)	|	[	HardShrink](../../activation/hard_shrink/op_graph/hard_shrink_proto.h)	|	AI Core	|		|
-|	activation	|	[hard_shrink_grad](../../activation/hard_shrink_grad/README.md)	|	[	HardShrinkGrad](../../activation/hard_shrink_grad/op_graph/hard_shrink_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[hard_sigmoid](../../activation/hard_sigmoid/README.md)	|	[	HardSigmoid](../../activation/hard_sigmoid/op_graph/hard_sigmoid_proto.h)	|	AI Core	|		|
-|	activation	|	[hard_sigmoid_grad](../../activation/hard_sigmoid_grad/README.md)	|	[	HardSigmoidGrad](../../activation/hard_sigmoid_grad/op_graph/hard_sigmoid_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[hard_swish](../../activation/hard_swish/README.md)	|	[	HardSwish](../../activation/hard_swish/op_graph/hard_swish_proto.h)	|	AI Core	|		|
-|	activation	|	[hard_swish_grad](../../activation/hard_swish_grad/README.md)	|	[	HardSwishGrad](../../activation/hard_swish_grad/op_graph/hard_swish_grad_proto.h)	|	AI Core	|		|
+|	activation	|	[gelu](../../activation/gelu/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[gelu_grad](../../activation/gelu_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[gelu_grad_v2](../../activation/gelu_grad_v2/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[gelu_mul](../../activation/gelu_mul/README.md)	|	[	GeluMul](../../activation/gelu_mul/op_graph/gelu_mul_proto.h)	|	AI Core	|		|
+|	activation	|	[gelu_quant](../../activation/gelu_quant/README.md)	|	[	GeluQuant](../../activation/gelu_quant/op_graph/gelu_quant_proto.h)	|	AI Core	|		|
+|	activation	|	[gelu_v2](../../activation/gelu_v2/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[hard_shrink](../../activation/hard_shrink/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[hard_shrink_grad](../../activation/hard_shrink_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[hard_sigmoid](../../activation/hard_sigmoid/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[hard_sigmoid_grad](../../activation/hard_sigmoid_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[hard_swish](../../activation/hard_swish/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[hard_swish_grad](../../activation/hard_swish_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[hardtanh_grad](../../activation/hardtanh_grad/README.md)	|		|	AI Core	|		|
 |	activation	|	[heaviside](../../activation/heaviside/README.md)	|	[	Heaviside](../../activation/heaviside/op_graph/heaviside_proto.h)	|	AI Core	|		|
-|	activation	|	[logsigmoid](../../activation/logsigmoid/README.md)	|	[	Logsigmoid](../../activation/logsigmoid/op_graph/logsigmoid_proto.h)	|	AI Core	|		|
-|	activation	|	[logsigmoid_grad](../../activation/logsigmoid_grad/README.md)	|	[	LogsigmoidGrad](../../activation/logsigmoid_grad/op_graph/logsigmoid_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[logsoftmax_grad](../../activation/logsoftmax_grad/README.md)	|	[	LogsoftmaxGrad](../../activation/logsoftmax_grad/op_graph/logsoftmax_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[logsoftmax_v2](../../activation/logsoftmax_v2/README.md)	|	[	LogsoftmaxV2](../../activation/logsoftmax_v2/op_graph/logsoftmax_v2_proto.h)	|	AI Core	|		|
-|	activation	|	[mish_grad](../../activation/mish_grad/README.md)	|	[	MishGrad](../../activation/mish_grad/op_graph/mish_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[prelu](../../activation/prelu/README.md)	|	[	Prelu](../../activation/prelu/op_graph/prelu_proto.h)	|	AI Core	|		|
-|	activation	|	[relu](../../activation/relu/README.md)	|	[	Relu](../../activation/relu/op_graph/relu_proto.h)	|	AI Core	|		|
-|	activation	|	[selu](../../activation/selu/README.md)	|	[	Selu](../../activation/selu/op_graph/selu_proto.h)	|	AI Core	|		|
-|	activation	|	[selu_grad](../../activation/selu_grad/README.md)	|	[	SeluGrad](../../activation/selu_grad/op_graph/selu_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[shrink](../../activation/shrink/README.md)	|	[	Shrink](../../activation/shrink/op_graph/shrink_proto.h)	|	AI Core	|		|
-|	activation	|	[sigmoid_grad](../../activation/sigmoid_grad/README.md)	|	[	SigmoidGrad](../../activation/sigmoid_grad/op_graph/sigmoid_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[silu_grad](../../activation/silu_grad/README.md)	|	[	SiluGrad](../../activation/silu_grad/op_graph/silu_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[softmax_grad](../../activation/softmax_grad/README.md)	|	[	SoftmaxGrad](../../activation/softmax_grad/op_graph/softmax_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[softmax_v2](../../activation/softmax_v2/README.md)	|	[	SoftmaxV2](../../activation/softmax_v2/op_graph/softmax_v2_proto.h)	|	AI Core	|		|
-|	activation	|	[softplus_v2](../../activation/softplus_v2/README.md)	|	[	SoftplusV2](../../activation/softplus_v2/op_graph/softplus_v2_proto.h)	|	AI Core	|		|
-|	activation	|	[softplus_v2_grad](../../activation/softplus_v2_grad/README.md)	|	[	SoftplusV2Grad](../../activation/softplus_v2_grad/op_graph/softplus_v2_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[softshrink](../../activation/softshrink/README.md)	|	[	Softshrink](../../activation/softshrink/op_graph/softshrink_proto.h)	|	AI Core	|		|
-|	activation	|	[softshrink_grad](../../activation/softshrink_grad/README.md)	|	[	SoftshrinkGrad](../../activation/softshrink_grad/op_graph/softshrink_grad_proto.h)	|	AI Core	|		|
+|	activation	|	[leaky_relu](../../activation/leaky_relu/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[leaky_relu_grad](../../activation/leaky_relu_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[logsigmoid](../../activation/logsigmoid/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[logsigmoid_grad](../../activation/logsigmoid_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[logsoftmax_grad](../../activation/logsoftmax_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[logsoftmax_v2](../../activation/logsoftmax_v2/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[mish](../../activation/mish/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[mish_grad](../../activation/mish_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[prelu](../../activation/prelu/README.md)	|	-	|	AI Core	|		|
+|	activation	|	prelu_grad_reduce	|	-	|	AI Core	|		|
+|	activation	|	[prelu_grad_update](../../activation/prelu_grad_update/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[relu](../../activation/relu/README.md)	|	-	|	AI Core	|		|
+|	activation	|	relu_grad	|	-	|	AI Core	|		|
+|	activation	|	[selu](../../activation/selu/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[selu_grad](../../activation/selu_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[shrink](../../activation/shrink/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[sigmoid](../../activation/sigmoid/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[sigmoid_grad](../../activation/sigmoid_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[silu_grad](../../activation/silu_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[softmax_grad](../../activation/softmax_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[softmax_v2](../../activation/softmax_v2/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[softplus_v2](../../activation/softplus_v2/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[softplus_v2_grad](../../activation/softplus_v2_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[softshrink](../../activation/softshrink/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[softshrink_grad](../../activation/softshrink_grad/README.md)	|	-	|	AI Core	|		|
 |	activation	|	[squared_relu](../../activation/squared_relu/README.md)	|	[	SquaredRelu](../../activation/squared_relu/op_graph/squared_relu_proto.h)	|	AI Core	|		|
-|	activation	|	[swish](../../activation/swish/README.md)	|	[	Swish](../../activation/swish/op_graph/swish_proto.h)	|	AI Core	|		|
-|	activation	|	[swish_grad](../../activation/swish_grad/README.md)	|	[	SwishGrad](../../activation/swish_grad/op_graph/swish_grad_proto.h)	|	AI Core	|		|
-|	activation	|	[swi_glu](../../activation/swi_glu/README.md)	|	[	SwiGlu](../../activation/swi_glu/op_graph/swi_glu_proto.h)	|	AI Core	|		|
-|	activation	|	[swi_glu_grad](../../activation/swi_glu_grad/README.md)	|	[	SwiGluGrad](../../activation/swi_glu_grad/op_graph/swi_glu_grad_proto.h)	|	AI Core	|		|
+|	activation	|	[swi_glu](../../activation/swi_glu/README.md)	|	[	SwiGlu](../../activation/squared_relu/op_graph/swi_glu_proto.h)	|	AI Core	|		|
+|	activation	|	[swi_glu_grad](../../activation/swi_glu_grad/README.md)	|	[	SwiGluGrad](../../activation/squared_relu/op_graph/swi_glu_grad_proto.h)	|	AI Core	|		|
+|	activation	|	[swi_glu_quant](../../activation/swi_glu_quant/README.md)	|	[	SwiGluQuant](../../activation/squared_relu/op_graph/swi_glu_quant_proto.h)	|	AI Core	|		|
+|	activation	|	[swish](../../activation/swish/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[swish_grad](../../activation/swish_grad/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[threshold](../../activation/threshold/README.md)	|	-	|	AI Core	|		|
+|	activation	|	[threshold_grad_v2_d](../../activation/threshold_grad_v2_d/README.md)	|	-	|	AI Core	|		|
 | conv   | [conv3d_v2](../../conv/conv3d_v2/README.md)  | [Conv3DV2](../../conv/conv3d_v2/op_graph/conv3d_v2_proto.h)   | AI Core  | 三维卷积算子  |
 | conv   | [conv3d_backprop_filter_v2](../../conv/conv3d_backprop_filter_v2/README.md) | [Conv3DBackpropFilterV2](../../conv/conv3d_backprop_filter_v2/op_graph/conv3d_backprop_filter_v2_proto.h) | AI Core | 计算三维卷积核权重张量$w$的梯度 |
 | conv   | [conv3d_backprop_input_v2](../../conv/conv3d_backprop_input_v2/README.md) | [Conv3DBackpropInputV2](../../conv/conv3d_backprop_input_v2/op_graph/conv3d_backprop_input_v2_proto.h) | AI Core | 计算三维卷积正向的输入张量$x$对损失函数$L$的梯度 |
