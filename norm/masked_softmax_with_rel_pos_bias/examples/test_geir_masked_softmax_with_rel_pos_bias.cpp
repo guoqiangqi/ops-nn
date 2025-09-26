@@ -32,12 +32,10 @@
 
 #include "experiment_ops.h"
 #include "nn_other.h"
-#include "../../graph_plugin/masked_softmax_with_rel_pos_bias_proto.h"
+#include "../graph_plugin/masked_softmax_with_rel_pos_bias_proto.h"
 
-namespace {
-constexpr int64_t FAILED = -1;
-constexpr int64_t SUCCESS = 0;
-} // namespace
+#define FAILED -1
+#define SUCCESS 0  
 using namespace ge;
 using std::map;
 using std::string;
