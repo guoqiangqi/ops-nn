@@ -103,6 +103,7 @@ function(gen_aclnn_with_opdef)
   # 将头文件安装到packages/vendors/vendor_name/op_api/include
   if(ENABLE_PACKAGE)
     install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
+    install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_OP_INC_INSTALL_DIR} OPTIONAL)
     foreach(aclnn_header_path ${opbuild_out_headers})
       string(REGEX REPLACE "^.*/" "" filename "${aclnn_header_path}")
       list(APPEND aclnn_header_file "${filename}")
