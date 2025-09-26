@@ -130,7 +130,7 @@ struct DequantSwigluQuantCompileInfo {
 class DequantSwigluQuantDskTiling : public TilingBaseClass
 {
   public:
-  explicit DequantSwigluQuantDskTiling(gert::TilingContext* context_) : TilingBaseClass(context_)
+  explicit DequantSwigluQuantDskTiling(gert::TilingContext* tilingContext) : TilingBaseClass(tilingContext)
   {
   }
   ~DequantSwigluQuantDskTiling() override
@@ -239,7 +239,7 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize)
 
 class DequantSwigluQuantV35DskTiling : public TilingBaseClass {
   public:
-    explicit DequantSwigluQuantV35DskTiling(gert::TilingContext* context_) : TilingBaseClass(context_) {
+    explicit DequantSwigluQuantV35DskTiling(gert::TilingContext* tilingContext) : TilingBaseClass(tilingContext) {
     }
     ~DequantSwigluQuantV35DskTiling() override {
     }
@@ -290,7 +290,7 @@ class DequantSwigluQuantV35DskTiling : public TilingBaseClass {
 
 class DequantSwigluQuantV35NlastTiling : public TilingBaseClass {
   public:
-    explicit DequantSwigluQuantV35NlastTiling(gert::TilingContext* context_) : TilingBaseClass(context_) {
+    explicit DequantSwigluQuantV35NlastTiling(gert::TilingContext* tilingContext) : TilingBaseClass(tilingContext) {
     }
     ~DequantSwigluQuantV35NlastTiling() override {
     }

@@ -101,7 +101,7 @@ void SetByDtype(ge::DataType dataType, uint32_t& dtypeKey, uint32_t& dataPerBloc
 int32_t FindPowerTwo(int32_t n)
 {
     // Set all the bits after the first 1 in the binary of n to 1,
-    // then add 1 and shift one bit to the right to find max power of 2 no more than n (32 bit)
+    // then add 1 and shift one bit to the right to find max power of 2 no more than n (32 bit).
     n |= n >> 1; // Set the first digit of n's binary to 1
     n |= n >> MOV_2; // Set the first two bits of n's binary to 1
     n |= n >> MOV_4;

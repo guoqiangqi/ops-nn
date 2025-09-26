@@ -362,10 +362,10 @@ ge::graphStatus DequantBiasTiling::PostTiling() {
 void DequantBiasTiling::TilingSplitCore() {
   tilingKey_ = 10000UL;
 
-  uint32_t M = dequantBiasTilingData.get_M();
-  uint32_t perCoreRow = Ops::Base::CeilDiv(M, aivNum);                       // 单核处理最大行
-  uint32_t needCoreNum = Ops::Base::CeilDiv(M, perCoreRow);                  // 实际使用核数
-  uint32_t set_tailCoreRow = M - (needCoreNum - 1) * perCoreRow;  // 尾核处理行
+  uint32_t M_ = dequantBiasTilingData.get_M();
+  uint32_t perCoreRow = Ops::Base::CeilDiv(M_, aivNum);                       // 单核处理最大行
+  uint32_t needCoreNum = Ops::Base::CeilDiv(M_, perCoreRow);                  // 实际使用核数
+  uint32_t set_tailCoreRow = M_ - (needCoreNum - 1) * perCoreRow;  // 尾核处理行
 
   dequantBiasTilingData.set_needCoreNum(needCoreNum);
   dequantBiasTilingData.set_perCoreRow(perCoreRow);

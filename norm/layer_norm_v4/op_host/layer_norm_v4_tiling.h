@@ -241,7 +241,7 @@ struct LayerNormV4CompileInfo {
 
 class LayerNormV4TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit LayerNormV4TilingBase(gert::TilingContext* context_) : TilingBaseClass(context_)
+    explicit LayerNormV4TilingBase(gert::TilingContext* tilingContext) : TilingBaseClass(tilingContext)
     {}
     ~LayerNormV4TilingBase() override = default;
     ParamsLayerNomrV4 commonParams;
@@ -259,7 +259,7 @@ protected:
 
 class LayerNormV4SingleReadTiling : public LayerNormV4TilingBase {
 public:
-    explicit LayerNormV4SingleReadTiling(gert::TilingContext* context_) : LayerNormV4TilingBase(context_)
+    explicit LayerNormV4SingleReadTiling(gert::TilingContext* tilingContext) : LayerNormV4TilingBase(tilingContext)
     {}
     ~LayerNormV4SingleReadTiling() override = default;
     LayerNormV4TilingDataSingleRead td_;
@@ -273,7 +273,7 @@ protected:
 
 class LayerNormV4TransposeTiling : public LayerNormV4TilingBase {
 public:
-    explicit LayerNormV4TransposeTiling(gert::TilingContext* context_) : LayerNormV4TilingBase(context_)
+    explicit LayerNormV4TransposeTiling(gert::TilingContext* tilingContext) : LayerNormV4TilingBase(tilingContext)
     {}
     ~LayerNormV4TransposeTiling() override = default;
     LayerNormV4TilingDataTranspose td_;
@@ -307,7 +307,7 @@ private:
 
 class LayerNormV4RegBaseTwoPassTiling : public LayerNormV4TilingBase {
 public:
-    explicit LayerNormV4RegBaseTwoPassTiling(gert::TilingContext* context_) : LayerNormV4TilingBase(context_)
+    explicit LayerNormV4RegBaseTwoPassTiling(gert::TilingContext* tilingContext) : LayerNormV4TilingBase(tilingContext)
     {}
     ~LayerNormV4RegBaseTwoPassTiling() override = default;
     LayerNormV4TilingDataRegBaseTwoPass td_;
@@ -328,7 +328,7 @@ protected:
 
 class LayerNormV4WelfordTiling : public LayerNormV4TilingBase {
 public:
-    explicit LayerNormV4WelfordTiling(gert::TilingContext* context_) : LayerNormV4TilingBase(context_)
+    explicit LayerNormV4WelfordTiling(gert::TilingContext* tilingContext) : LayerNormV4TilingBase(tilingContext)
     {}
     ~LayerNormV4WelfordTiling() override = default;
     LayerNormV4TilingDataWelford td_;
@@ -346,8 +346,8 @@ protected:
 
 class LayerNormV4RegBaseTwoPassPerfTiling : public LayerNormV4TilingBase {
 public:
-    explicit LayerNormV4RegBaseTwoPassPerfTiling(gert::TilingContext* context_) : LayerNormV4TilingBase(context_)
-    {}
+    explicit LayerNormV4RegBaseTwoPassPerfTiling(gert::TilingContext* tilingContext) :
+        LayerNormV4TilingBase(tilingContext) {}
     ~LayerNormV4RegBaseTwoPassPerfTiling() override = default;
     LayerNormV4TilingDataRegBaseTwoPassPerf td_;
 

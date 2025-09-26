@@ -161,7 +161,7 @@ struct AddRmsNormQuantRegbaseTilingParams {
 
 class AddRmsNormQuantRegbaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddRmsNormQuantRegbaseTiling(gert::TilingContext* context_) : Ops::NN::Optiling::TilingBaseClass(context_)
+    explicit AddRmsNormQuantRegbaseTiling(gert::TilingContext* tilingContext) : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
     ~AddRmsNormQuantRegbaseTiling() override
     {}

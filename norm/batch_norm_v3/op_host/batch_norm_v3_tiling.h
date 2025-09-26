@@ -340,7 +340,7 @@ private:
 
 class BatchNormV3FullReduceTiling : public BatchNormV3TilingBase {
 public:
-    explicit BatchNormV3FullReduceTiling(gert::TilingContext* context_) : BatchNormV3TilingBase(context_)
+    explicit BatchNormV3FullReduceTiling(gert::TilingContext* tilingContext) : BatchNormV3TilingBase(tilingContext)
     {}
     ~BatchNormV3FullReduceTiling() override = default;
     BatchNormV3FullReduceTilingData td_;

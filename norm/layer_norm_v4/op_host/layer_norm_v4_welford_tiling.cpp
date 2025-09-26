@@ -133,8 +133,8 @@ ge::graphStatus LayerNormV4WelfordTiling::DoLibApiTiling()
 
 ge::graphStatus LayerNormV4WelfordTiling::PostTiling()
 {
-    int64_t blockDim_ = td_.get_blockDim();
-    context_->SetBlockDim(blockDim_);
+    int64_t blockDim = td_.get_blockDim();
+    context_->SetBlockDim(blockDim);
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);

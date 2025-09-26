@@ -240,35 +240,35 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
 }
 
 template <bool EN_QUANT>
-static ge::graphStatus RmsNormTiling(gert::TilingContext* context)
+static ge::graphStatus RmsNormTilingFunc(gert::TilingContext* context)
 {
     std::string opName = context->GetNodeName();
     auto ret = NormCommonTiling<EN_QUANT>(context, PrePostType::Norm);
-    OP_CHECK_IF((ret == ge::GRAPH_FAILED), OP_LOGD(opName, "RmsNormTiling running error!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ret == ge::GRAPH_FAILED), OP_LOGD(opName, "RmsNormTilingFunc running error!"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
 template <bool EN_QUANT>
-static ge::graphStatus PreRmsNormTiling(gert::TilingContext* context)
+static ge::graphStatus PreRmsNormTilingFunc(gert::TilingContext* context)
 {
     std::string opName = context->GetNodeName();
     auto ret = NormCommonTiling<EN_QUANT>(context, PrePostType::PreNorm);
-    OP_CHECK_IF((ret == ge::GRAPH_FAILED), OP_LOGD(opName, "PreRmsNormTiling running error!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ret == ge::GRAPH_FAILED), OP_LOGD(opName, "PreRmsNormTilingFunc running error!"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 template <bool EN_QUANT>
-static ge::graphStatus PostRmsNormTiling(gert::TilingContext* context)
+static ge::graphStatus PostRmsNormTilingFunc(gert::TilingContext* context)
 {
     std::string opName = context->GetNodeName();
     auto ret = NormCommonTiling<EN_QUANT>(context, PrePostType::PostNorm);
     OP_CHECK_IF(
-        (ret == ge::GRAPH_FAILED), OP_LOGD(opName, "PostRmsNormTiling running error!"), return ge::GRAPH_FAILED);
+        (ret == ge::GRAPH_FAILED), OP_LOGD(opName, "PostRmsNormTilingFunc running error!"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(RmsNormQuant)
-    .Tiling(RmsNormTiling<true>) // 需要传入RmsNormTiling<true>
+    .Tiling(RmsNormTilingFunc<true>) // 需要传入RmsNormTilingFunc<true>
     .TilingParse<NormCommonCompileInfo>(PrepareForRmsNormCommonTiling);
 } // namespace optiling

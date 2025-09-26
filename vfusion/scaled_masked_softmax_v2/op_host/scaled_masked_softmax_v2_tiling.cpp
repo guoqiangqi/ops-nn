@@ -51,7 +51,7 @@ namespace optiling {
 class ScaledMaskedSoftmaxV2Tiling
 {
 public:
-    explicit ScaledMaskedSoftmaxV2Tiling(gert::TilingContext* context) : context(context) {};
+    explicit ScaledMaskedSoftmaxV2Tiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
     ge::graphStatus Init();
     ge::graphStatus DoTiling();
     void TilingDataPrint();
