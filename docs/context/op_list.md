@@ -54,7 +54,7 @@
 |	activation	|	[swish_grad](../../activation/swish_grad/README.md)	|	[	SwishGrad](../../activation/swish_grad/op_graph/swish_grad_proto.h)	|	AI Core	|		|
 |	activation	|	[swi_glu](../../activation/swi_glu/README.md)	|	[	SwiGlu](../../activation/swi_glu/op_graph/swi_glu_proto.h)	|	AI Core	|		|
 |	activation	|	[swi_glu_grad](../../activation/swi_glu_grad/README.md)	|	[	SwiGluGrad](../../activation/swi_glu_grad/op_graph/swi_glu_grad_proto.h)	|	AI Core	|		|
-| conv   | [conv3d_v2](../../conv/conv3d_v2/README.md)  | [Conv3DV2](../../conv/conv3d_v2/op_graph/conv3d_v2_proto.h)   | AI Core  | 简单说明各个算子的描述  |
+| conv   | [conv3d_v2](../../conv/conv3d_v2/README.md)  | [Conv3DV2](../../conv/conv3d_v2/op_graph/conv3d_v2_proto.h)   | AI Core  | 三维卷积算子  |
 | conv   | [conv3d_backprop_filter_v2](../../conv/conv3d_backprop_filter_v2/README.md) | [Conv3DBackpropFilterV2](../../conv/conv3d_backprop_filter_v2/op_graph/conv3d_backprop_filter_v2_proto.h) | AI Core | 计算三维卷积核权重张量$w$的梯度 |
 | conv   | [conv3d_backprop_input_v2](../../conv/conv3d_backprop_input_v2/README.md) | [Conv3DBackpropInputV2](../../conv/conv3d_backprop_input_v2/op_graph/conv3d_backprop_input_v2_proto.h) | AI Core | 计算三维卷积正向的输入张量$x$对损失函数$L$的梯度 |
 | conv   | [conv3d_transpose_v2](../../conv/conv3d_transpose_v2/README.md)|  [Conv3DTransposeV2](../../conv/conv3d_transpose_v2/op_graph/conv3d_transpose_v2_proto.h) | AI Core | 计算三维卷积的转置（反卷积）相对于输入的梯度|
@@ -123,8 +123,8 @@
 | loss   |      |     |           |            |
 | matmul   | [batch_mat_mul_v3](../../matmul/batch_mat_mul_v3/README.md)  | [BatchMatMulV3](../../matmul/batch_mat_mul_v3/op_graph/batch_mat_mul_v3_proto.h)  | AI Core  | 带batch的矩阵乘算子           |
 | matmul   | [fused_mat_mul](../../matmul/fused_mat_mul/README.md)  | [FusedMatMul](../../matmul/fused_mat_mul/op_graph/fused_mat_mul_proto.h)  | AI Core  |            |
-| matmul   | [gemm_v2](../../matmul/gemm_v2/README.md)  | [GemmV2](../../matmul/gemm_v2/op_graph/gemm_v2_proto.h)  | AI Core  | 带累加的矩阵乘算子           | 
-| matmul   | [gemm_v3](../../matmul/gemm_v3/README.md)  | [GemmV3](../../matmul/gemm_v3/op_graph/gemm_v3_proto.h)  | AI Core  | 带累加的矩阵乘算子           | 
+| matmul   | [gemm_v2](../../matmul/gemm_v2/README.md)  | [GemmV2](../../matmul/gemm_v2/op_graph/gemm_v2_proto.h)  | AI Core  | 带累加的矩阵乘算子           |
+| matmul   | [gemm_v3](../../matmul/gemm_v3/README.md)  | [GemmV3](../../matmul/gemm_v3/op_graph/gemm_v3_proto.h)  | AI Core  | 带累加的矩阵乘算子           |
 | matmul   | [mat_mul_v3](../../matmul/mat_mul_v3/README.md)  | [MatMulV3](../../matmul/mat_mul_v3/op_graph/gemm_v3_proto.h)  | AI Core  | 通用矩阵乘算子          |
 | matmul   | [quant_batch_matmul_v3](../../matmul/quant_batch_matmul_v3/README.md)  | [QuantBatchMatmulV3](../../matmul/quant_batch_matmul_v3/op_graph/quant_batch_matmul_v3_proto.h)  | AI Core  | 全量化矩阵乘算子           |
 | matmul   | [quant_batch_matmul_v4](../../matmul/quant_batch_matmul_v4/README.md)  | [QuantBatchMatmulV4](../../matmul/quant_batch_matmul_v4/op_graph/quant_batch_matmul_v4_proto.h)  | AI Core  | 全量化矩阵乘算子           |
@@ -183,5 +183,3 @@
 |	quant	|	[swi_glu_quant](../../quant/swi_glu_quant/README.md)	|		AI Core	|		|
 |	quant	|	[trans_quant_param_v2](../../quant/trans_quant_param_v2/README.md)	|		AI Core	|		|
 | rnn   |      |     |           |            |
-
-
