@@ -610,9 +610,9 @@ static void SetUbTiling4WelfordGeneralized(
     uint64_t curUbSize = gammaRealSize + betaRealSize + count * hwNumAlign * xDtypeSize * BUFFER_NUM * DOUBLE_BUFFER;
     while (curUbSize > ubRemain && count >= 1) {
         count--;
-        uint64_t gammaRealSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_GAMMA, count);
-        uint64_t betaRealSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_BETA, count);
-        curUbSize = gammaRealSize + betaRealSize + count * hwNumAlign * xDtypeSize * BUFFER_NUM * DOUBLE_BUFFER;
+        uint64_t tmpGammaRealSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_GAMMA, count);
+        uint64_t tmpBetaRealSize = GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_BETA, count);
+        curUbSize = tmpGammaRealSize + tmpBetaRealSize + count * hwNumAlign * xDtypeSize * BUFFER_NUM * DOUBLE_BUFFER;
     }
     if (count >= 1) {
         loopNum = CeilDiv(tilingData.get_shapeD(), count);

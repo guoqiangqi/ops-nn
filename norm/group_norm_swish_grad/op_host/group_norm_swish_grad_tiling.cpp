@@ -238,7 +238,7 @@ ge::graphStatus GroupNormSwishGradTiling::ComputeAllocUBStage2(uint64_t coreBatc
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormSwishGradTiling::CalStage2TilingInfo(ge::DataType dtypeStr, uint64_t isDeterministicKey)
+ge::graphStatus GroupNormSwishGradTiling::CalStage2TilingInfo(ge::DataType dtypeStrLocal, uint64_t isDeterministicKey)
 {
     size_t* currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
     uint64_t ubSizePlatForm;
@@ -254,7 +254,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage2TilingInfo(ge::DataType dtype
     if (isDeterministicKey == 1) {
         tilingParams->workSpaceSize = DivCeil(tilingParams->n, SPLIT_COUNT) * tilingParams->c;
         usrWorkspaceSize = WORKSPACE_COPIES * tilingParams->workSpaceSize * FLOAT_DTYPE_BYTES;
-        if (dtypeStr == ge::DT_FLOAT) {
+        if (dtypeStrLocal == ge::DT_FLOAT) {
             // task ReduceSum
             tilingParams->castEleNum =
                 Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed / SPLIT_COUNT), STEP_SIZE);
@@ -287,7 +287,7 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage2TilingInfo(ge::DataType dtype
                 return ge::GRAPH_FAILED);
         }
     } else {
-        if (dtypeStr == ge::DT_FLOAT) {
+        if (dtypeStrLocal == ge::DT_FLOAT) {
             // no stage2 task
             usrWorkspaceSize = 0;
         } else {
@@ -359,9 +359,9 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage1TilingInfo(uint64_t reserveSp
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormSwishGradTiling::SetTilingKeyMode(ge::DataType dtypeStr, uint64_t isDeterministicKey) const
+ge::graphStatus GroupNormSwishGradTiling::SetTilingKeyMode(ge::DataType dtypeStrLocal, uint64_t isDeterministicKey) const
 {
-    switch (dtypeStr) {
+    switch (dtypeStrLocal) {
         case ge::DT_BF16:
             tilingContext->SetTilingKey(BF16_MODE + isDeterministicKey * TEN);
             return ge::GRAPH_SUCCESS;
@@ -377,9 +377,9 @@ ge::graphStatus GroupNormSwishGradTiling::SetTilingKeyMode(ge::DataType dtypeStr
     }
 }
 
-uint64_t GroupNormSwishGradTiling::GetDataTypeSize(ge::DataType dtypeStr) const
+uint64_t GroupNormSwishGradTiling::GetDataTypeSize(ge::DataType dtypeStrLocal) const
 {
-    switch (dtypeStr) {
+    switch (dtypeStrLocal) {
         case ge::DT_FLOAT:
             return FLOAT_DTYPE_BYTES;
         case ge::DT_BF16:
@@ -392,9 +392,9 @@ uint64_t GroupNormSwishGradTiling::GetDataTypeSize(ge::DataType dtypeStr) const
     }
 }
 
-uint64_t GroupNormSwishGradTiling::GetElePerBlock(uint64_t dtypeBytes) const
+uint64_t GroupNormSwishGradTiling::GetElePerBlock(uint64_t dtypeBytesLocal) const
 {
-    switch (dtypeBytes) {
+    switch (dtypeBytesLocal) {
         case FLOAT_DTYPE_BYTES:
             return BLOCK_BYTES / FLOAT_DTYPE_BYTES;
         case FLOAT16_DTYPE_BYTES + FLOAT_DTYPE_BYTES:

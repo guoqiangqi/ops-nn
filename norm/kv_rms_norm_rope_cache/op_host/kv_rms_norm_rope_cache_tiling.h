@@ -182,7 +182,7 @@ static constexpr int64_t FULL_LOAD_BASE_TILING_KEY = 10000;
 
 class KvRmsNormRopeCacheTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit KvRmsNormRopeCacheTilingBase(gert::TilingContext* context_) : TilingBaseClass(context_)
+    explicit KvRmsNormRopeCacheTilingBase(gert::TilingContext* tillingContext) : TilingBaseClass(tillingContext)
     {}
     ~KvRmsNormRopeCacheTilingBase() override
     {}
@@ -259,7 +259,7 @@ protected:
 
 class KvRmsNormRopeCacheTilingDs : virtual public KvRmsNormRopeCacheTilingBase {
 public:
-    explicit KvRmsNormRopeCacheTilingDs(gert::TilingContext* context_) : KvRmsNormRopeCacheTilingBase(context_)
+    explicit KvRmsNormRopeCacheTilingDs(gert::TilingContext* tillingContext) : KvRmsNormRopeCacheTilingBase(tillingContext)
     {}
     ~KvRmsNormRopeCacheTilingDs() override
     {}
@@ -279,8 +279,8 @@ private:
 
 class KvRmsNormRopeCacheRegbaseFullLoadTiling : virtual public KvRmsNormRopeCacheTilingBase {
 public:
-    explicit KvRmsNormRopeCacheRegbaseFullLoadTiling(gert::TilingContext* context_)
-        : KvRmsNormRopeCacheTilingBase(context_)
+    explicit KvRmsNormRopeCacheRegbaseFullLoadTiling(gert::TilingContext* tillingContext)
+        : KvRmsNormRopeCacheTilingBase(tillingContext)
     {}
     ~KvRmsNormRopeCacheRegbaseFullLoadTiling() override
     {}
