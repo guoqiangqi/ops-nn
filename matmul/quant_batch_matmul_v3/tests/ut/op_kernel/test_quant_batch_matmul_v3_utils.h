@@ -98,8 +98,8 @@ public:
     static vector<QuantBatchMatmulV3TestParam> GetParams(const string &socVersion, const string &testSuite)
     {
         std::vector<QuantBatchMatmulV3TestParam> params;
-        std::string rootPath(GetExeDirPath() + "../../../../../../../");
-        std::string casePath(rootPath + "ops/matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3.csv");
+        std::string rootPath(GetExeDirPath() + "../../../../");
+        std::string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_kernel/test_quant_batch_matmul_v3.csv");
         std::ifstream csvData(casePath, std::ios::in);
         if (!csvData.is_open()) {
             std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;

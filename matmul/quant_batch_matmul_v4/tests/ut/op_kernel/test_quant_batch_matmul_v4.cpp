@@ -19,6 +19,7 @@
 #include "data_utils.h"
 #include "string.h"
 #include "tikicpulib.h"
+#include "quant_batch_matmul_v4_tiling_def.h"
 #endif
 
 #include <cstdint>
@@ -165,7 +166,7 @@ TEST_F(TestQuantBatchMatmulV4, matmul_x2_inc_6)
     tilingData->matmulTiling = mmTilingData;
 
     system(
-        "cp -r ../../../../../../../ops/matmul/quant_batch_matmul_v4/tests/ut/op_kernel/quant_batch_matmul_v4_data ./");
+        "cp -r ../../../../matmul/quant_batch_matmul_v4/tests/ut/op_kernel/quant_batch_matmul_v4_data ./");
     system("chmod -R 755 ./quant_batch_matmul_v4_data/");
     system("cd ./quant_batch_matmul_v4_data/ && rm -rf ./*bin");
     system("cd ./quant_batch_matmul_v4_data/ && python3 gen_data.py 608 1024 704 32 3");
@@ -326,7 +327,7 @@ TEST_F(TestQuantBatchMatmulV4, mx_random_0001)
     tilingData->matmulTiling = mmTilingData;
 
     system(
-        "cp -r ../../../../../../../ops/matmul/quant_batch_matmul_v4/tests/ut/op_kernel/quant_batch_matmul_v4_data ./");
+        "cp -r ../../../../matmul/quant_batch_matmul_v4/tests/ut/op_kernel/quant_batch_matmul_v4_data ./");
     system("chmod -R 755 ./quant_batch_matmul_v4_data/");
     system("cd ./quant_batch_matmul_v4_data/ && rm -rf ./*bin");
     system("cd ./quant_batch_matmul_v4_data/ && python3 gen_data.py 608 1024 704 32 4");

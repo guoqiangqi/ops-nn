@@ -21,20 +21,5 @@ TEST_P(QMMV3_SUITE_NAME_test, generalTest)
     QuantBatchMatmulV3TestUtils::TestOneParamCase(param);
 }
 
-#if defined(__CCE_AICORE__)
-#if __CCE_AICORE__ == 200
-INSTANTIATE_TEST_CASE_P(QUANTMM310P, QMMV3_SUITE_NAME_test,
-                        testing::ValuesIn(QuantBatchMatmulV3TestUtils::GetParams("Ascend310P3", "QMMV3_SUITE_NAME")));
-#elif __CCE_AICORE__ == 220
 INSTANTIATE_TEST_CASE_P(QUANTMM910B, QMMV3_SUITE_NAME_test,
-                        testing::ValuesIn(QuantBatchMatmulV3TestUtils::GetParams("Ascend910B2", "QMMV3_SUITE_NAME")));
-#elif __CCE_AICORE__ == 310
-#if defined(__UT_DAV_AS_NEW_SOC__)
-INSTANTIATE_TEST_CASE_P(QUANTMM910_55, QMMV3_SUITE_NAME_test,
-                        testing::ValuesIn(QuantBatchMatmulV3TestUtils::GetParams("Ascend910_55", "QMMV3_SUITE_NAME")));
-#else
-INSTANTIATE_TEST_CASE_P(QUANTMM910D, QMMV3_SUITE_NAME_test,
-                        testing::ValuesIn(QuantBatchMatmulV3TestUtils::GetParams("Ascend910D1", "QMMV3_SUITE_NAME")));
-#endif
-#endif
-#endif
+                        testing::ValuesIn(QuantBatchMatmulV3TestUtils::GetParams("Ascend910B2", "quant_batch_matmul_v3_bf16")));

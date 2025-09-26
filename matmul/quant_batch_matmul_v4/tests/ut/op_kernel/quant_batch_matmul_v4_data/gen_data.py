@@ -23,7 +23,7 @@ def quant_batch_matmul_v4(m, k, n, group):
 def quant_batch_matmul_v4_mx(m, k, n, group):
     np.random.random([m, k]).astype(np.int8).tofile("x1.bin")
     np.random.uniform(-1, 1, [n, k // 2]).astype(np.int8).tofile("x2.bin")
-    np.random.random([1, n]).astype(np.float16).tofile("bias.bin")
+    np.random.random([1, n // 2]).astype(np.uint8).tofile("bias.bin")
     np.random.random([m, k // group]).astype(np.float16).tofile("x1_scale.bin")
     np.random.random([n, k // group]).astype(np.float16).tofile("x2_scale.bin")
 
