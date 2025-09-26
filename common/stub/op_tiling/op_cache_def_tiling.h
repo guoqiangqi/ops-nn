@@ -254,6 +254,49 @@ enum class QbmmType : uint32_t
     BasicLimit =4
 };
 
+struct WeightQuantBatchMatmulCacheTilingParas {
+    uint64_t mSize = 0;
+    uint64_t kSize = 0;
+    uint64_t nSize = 0;
+    bool hasBias = false;
+    bool transA = false;
+    bool transB = false;
+    bool nz = false;
+    uint64_t aicNum = 0;
+    
+    bool operator<(const WeightQuantBatchMatmulCacheTilingParas& right) const
+    {
+        return memcmp(this, &right, sizeof(WeightQuantBatchMatmulCacheTilingParas)) < 0;
+    }
+};
+
+struct WeightQuantBatchMatmulCacheTilingData {
+    int32_t nDim_ = 0;
+    int32_t mDim_ = 0;
+    int32_t m_ = 0;
+    int32_t n_ = 0;
+    int32_t ka_ = 0;
+    int32_t kb_ = 0;
+    int32_t singleCoreM_ = 0;
+    int32_t singleCoreN_ = 0;
+    int32_t singleCoreK_ = 0;
+    int32_t baseM_ = 0;
+    int32_t baseN_ = 0;
+    int32_t baseK_ = 0;
+    int32_t depthA1_ = 0;
+    int32_t depthB1_ = 0;
+    int32_t stepM_ = 0;
+    int32_t stepN_ = 0;
+    int32_t stepKa_ = 0;
+    int32_t stepKb_ = 0;
+    int32_t transLength_ = 0;
+    int32_t iterateOrder_ = 0;
+    int32_t shareL1Size_ = 0;
+    int32_t shareL0CSize_ = 0;
+    int32_t dbL0A_ = 0;
+    int32_t dbL0B_ = 0;
+    int32_t dbL0C_ = 0;
+};
 } // namespace optiling
 
 #endif

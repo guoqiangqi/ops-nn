@@ -453,4 +453,13 @@ bool CheckSupportConditionQbmm(QbmmType /*type*/, QuantBatchMatmulRunParas& /*in
 {
     return true;
 }
+
+struct WeightQuantBatchMatmulCacheTilingParas;
+struct WeightQuantBatchMatmulCacheTilingData;
+bool GenWqbmmTiling(
+    const std::string& /*op_type*/, const WeightQuantBatchMatmulCacheTilingParas& /*compile_params*/,
+    WeightQuantBatchMatmulCacheTilingData& /*cacheTiling*/)
+{
+  return true;
 }
+} // namespace optiling
