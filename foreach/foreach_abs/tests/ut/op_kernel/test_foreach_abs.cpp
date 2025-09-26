@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "foreach_abs_tiling_function.cpp"
+#include "foreach_abs_tiling_function.h"
 #include "tensor_list_operate.h"
 
 extern "C" __global__ __aicore__ void foreach_abs(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);

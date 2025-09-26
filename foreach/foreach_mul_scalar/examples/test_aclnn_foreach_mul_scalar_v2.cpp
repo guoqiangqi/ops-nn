@@ -165,7 +165,7 @@ int main() {
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }
- git  aclrtDestroyStream(stream);
+  aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
   return 0;

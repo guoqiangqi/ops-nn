@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_func.cpp"
+#include "foreach_copy_tiling_function.h"
 #include "tensor_list_operate.h"
 
 extern "C" __global__ __aicore__ void foreach_copy(GM_ADDR inputs, GM_ADDR outputs,
@@ -41,7 +41,7 @@ TEST_F(foreach_copy_test, test_case_float_1) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -74,7 +74,7 @@ TEST_F(foreach_copy_test, test_case_float16_2) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -107,7 +107,7 @@ TEST_F(foreach_copy_test, test_case_bfloat16_3) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -140,7 +140,7 @@ TEST_F(foreach_copy_test, test_case_int8_4) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int8_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -173,7 +173,7 @@ TEST_F(foreach_copy_test, test_case_uint8_5) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{64, 32}, {8, 64}, {16, 64}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{64, 32}, {8, 64}, {16, 64}}' 'uint8_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -206,7 +206,7 @@ TEST_F(foreach_copy_test, test_case_int16_6) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -239,7 +239,7 @@ TEST_F(foreach_copy_test, test_case_uint16_7) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'uint16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -272,7 +272,7 @@ TEST_F(foreach_copy_test, test_case_int32_8) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -305,7 +305,7 @@ TEST_F(foreach_copy_test, test_case_uint32_9) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'uint32_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -338,7 +338,7 @@ TEST_F(foreach_copy_test, test_case_int64_10) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int64_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -371,7 +371,7 @@ TEST_F(foreach_copy_test, test_case_float64_11) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float64'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -404,7 +404,7 @@ TEST_F(foreach_copy_test, test_case_bool_12) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
+        "../../../../foreach/foreach_copy/tests/ut/op_kernel/copy_data ./");
     system("chmod -R 755 ./copy_data/");
     system("cd ./copy_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bool'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_func.cpp"
+#include "foreach_atan_tiling_function.h"
 #include "tensor_list_operate.h"
 
 extern "C" __global__ __aicore__ void foreach_atan(GM_ADDR inputs_1,
@@ -40,7 +40,7 @@ TEST_F(foreach_atan_test, test_case_float_1) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_atan/tests/ut/op_kernel/atan_data ./");
+        "../../../../foreach/foreach_atan/tests/ut/op_kernel/atan_data ./");
     system("chmod -R 755 ./atan_data/");
     system("cd ./atan_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -73,7 +73,7 @@ TEST_F(foreach_atan_test, test_case_float16_2) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_atan/tests/ut/op_kernel/atan_data ./");
+        "../../../../foreach/foreach_atan/tests/ut/op_kernel/atan_data ./");
     system("chmod -R 755 ./atan_data/");
     system("cd ./atan_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -106,7 +106,7 @@ TEST_F(foreach_atan_test, test_case_bfloat16_3) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_atan/tests/ut/op_kernel/atan_data ./");
+        "../../../../foreach/foreach_atan/tests/ut/op_kernel/atan_data ./");
     system("chmod -R 755 ./atan_data/");
     system("cd ./atan_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
