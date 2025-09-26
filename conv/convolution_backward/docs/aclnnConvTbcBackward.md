@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
+| <term>昇腾910_95 AI处理器</term>                             |    ×     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -245,9 +245,6 @@ aclnnStatus aclnnConvTbcBackward(
       - 不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
       - 不支持HIFLOAT8、FLOAT8_E4M3FN。
-  - <term>昇腾910_95 AI处理器</term>：
-      - 不支持空Tensor。
-      - 只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。
   - 公式一：$(H_{\text{out}},N,C_{\text{out}})$
   - 公式二：$(H_{\text{in}},N,C_{\text{in}})$
   - 公式三：$(K,C_{\text{in}},C_{\text{out}})$
@@ -260,12 +257,12 @@ aclnnStatus aclnnConvTbcBackward(
           - <term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。
       - 枚举值为1
           - <term>Atlas 训练系列产品</term>：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。
-          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
+          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
       - 枚举值为2
-          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是BFLOAT16时不支持该选项。
+          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是BFLOAT16时不支持该选项。
       - 枚举值为3
           - <term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。
-          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
+          - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
 
 
 - **返回值：**
