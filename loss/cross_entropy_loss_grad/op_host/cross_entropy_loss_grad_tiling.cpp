@@ -158,7 +158,7 @@ static void InitSplitInfo(gert::TilingContext* context) {
   context->SetBlockDim(blockDim);
 }
 
-static ge::graphStatus CELossGradCoreSplitInfo(gert::TilingContext* context, CrossEntropyLossGradTilingData& ceLossGradTiling,
+static ge::graphStatus CELossGradCoreSplitInfo(gert::TilingContext* context,
                                                uint64_t dtypeSize, uint64_t reductionKey) {
   uint64_t colVal = ceLossGradTiling.get_colVal();
   uint64_t frontRowNum = ceLossGradTiling.get_frontRowNum();
@@ -337,7 +337,7 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
   InitSplitInfo(context);
   OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling InitSplitInfo finished");
   // 核内切分
-  CELossGradCoreSplitInfo(context, ceLossGradTiling, dtypeSize, reductionKey);
+  CELossGradCoreSplitInfo(context, dtypeSize, reductionKey);
   OP_LOGD(nodeName, "CrossEntropyLossGrad Tiling CELossGradCoreSplitInfo finished");
 
   ceLossGradTiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());

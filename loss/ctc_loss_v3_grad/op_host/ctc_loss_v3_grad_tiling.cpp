@@ -67,7 +67,7 @@ const std::string OP_NAME = "CTCLossV3Grad";
 class CTCLossV3GradTiling
 {
 public:
-    explicit CTCLossV3GradTiling(gert::TilingContext* context) : context(context) {};
+    explicit CTCLossV3GradTiling(gert::TilingContext* ctx) : context(ctx) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     bool CheckShapeInfo();
@@ -290,12 +290,12 @@ ge::graphStatus CTCLossV3GradTiling::Init()
     sliceLength = Ops::Base::CeilAlign(sliceLength, NUM_PER_REPEAT);
     probSliceNum = sliceLength == 0 ? 0 : (symbolSet - 1 + sliceLength) / sliceLength;
     sliceLengthTail = symbolSet - (probSliceNum - 1) * sliceLength;
-    size_t sysWorkspaceSize = compileInfo->sysWorkspaceSize;
+    size_t sysWorkspaceSizeNeed = compileInfo->sysWorkspaceSize;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = batchSize > LARGE_BATCH ?
-                              (sysWorkspaceSize + alphaLength * FLOAT_DSIZE * WORKSPACE_ALPHA_NUM * batchSize +
+                              (sysWorkspaceSizeNeed + alphaLength * FLOAT_DSIZE * WORKSPACE_ALPHA_NUM * batchSize +
                                FLOAT_DSIZE * batchSize * TARGETS_GM_NUM) :
-                              (sysWorkspaceSize + alphaLength * FLOAT_DSIZE * WORKSPACE_ALPHA_NUM * batchSize);
+                              (sysWorkspaceSizeNeed + alphaLength * FLOAT_DSIZE * WORKSPACE_ALPHA_NUM * batchSize);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
