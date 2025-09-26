@@ -193,6 +193,67 @@ public:
     uint64_t deq_scale_var = 0x3F800000;
     uint32_t l2_cache_flag = 0;
 };
+
+struct QuantBatchMatmulRunParas {
+    bool initFlag = false;  // 避免重复解析flag
+    bool transA = false;
+    bool transB = false;
+    bool hasBias = false;
+    uint64_t mSize = 0UL;
+    uint64_t mSizePerNpu = 0UL;
+    uint64_t kSize = 0UL;
+    uint64_t nSize = 0UL;
+    uint64_t batchA = 0UL;
+    uint64_t batchA1 = 0UL;
+    uint64_t batchA2 = 0UL;
+    uint64_t batchA3 = 0UL;
+    uint64_t batchA4 = 0UL;
+    uint64_t batchB = 0UL;
+    uint64_t batchB1 = 0UL;
+    uint64_t batchB2 = 0UL;
+    uint64_t batchB3 = 0UL;
+    uint64_t batchB4 = 0UL;
+    uint64_t batchC = 0UL;
+    uint64_t batchC1 = 0UL;
+    uint64_t batchC2 = 0UL;
+    uint64_t batchC3 = 0UL;
+    uint64_t batchC4 = 0UL;
+    uint64_t batchBias = 0UL;
+    ge::DataType aDtype = ge::DT_INT8;
+    ge::DataType bDtype = ge::DT_INT8;
+    ge::DataType cDtype = ge::DT_FLOAT16;
+    ge::DataType biasDtype = ge::DT_INT32;
+    ge::DataType scaleDtype = ge::DT_UINT64;
+    ge::DataType perTokenScaleDtype = ge::DT_FLOAT;
+    bool isPerTensor = false;
+    bool isPerChannel = false;
+    bool isPertoken = false;
+    bool isDoubleScale = false;
+    bool isMxPerGroup = false;
+    bool isPerBlock = false;
+    bool isPerBlockPerToken = false;
+    int64_t outDtype = 0L;
+    uint32_t libApiWorkSpaceSize = 0U;
+    uint64_t bf16ExtreWorkSpaceSize = 0UL;
+    uint64_t groupSize = 0UL;
+    uint64_t groupSizeM = 0UL;
+    uint64_t groupSizeK = 0UL;
+    uint64_t groupSizeN = 0UL;
+    const char *opName = nullptr;
+    ge::Format aFormat = ge::FORMAT_ND;
+    ge::Format bFormat = ge::FORMAT_ND;
+    ge::Format cFormat = ge::FORMAT_ND;
+};
+
+enum class QbmmType : uint32_t
+{
+    Perchannel = 0,   
+    Pertoken = 1,
+    KN = 2,
+    Basic = 3,
+    BasicLimit =4
+};
+
 } // namespace optiling
 
 #endif

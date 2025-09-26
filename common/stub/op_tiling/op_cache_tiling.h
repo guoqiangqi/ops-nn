@@ -29,6 +29,9 @@ bool TilingPrepareForOpCache(gert::TilingParseContext* context);
 bool GenTiling(
     const std::string& op_type, const BatchmatmulCompileParas& compile_params, BatchmatmulRunParas& run_params,
     CacheTilingData& tiling, gert::TilingContext* context);
+
+bool CheckSupportConditionQbmm(QbmmType type, QuantBatchMatmulRunParas& inputParams, uint64_t aicNum, bool supportL0c2Out) __attribute__((weak));
+
 } // namespace optiling
 
 #endif

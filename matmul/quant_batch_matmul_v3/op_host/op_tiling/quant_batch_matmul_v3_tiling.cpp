@@ -82,38 +82,6 @@ static T CalcTailSize(T num1, T num2)
     }
 }
 
-// 对{K,N}满足以下组合可走增量优化模板，后续应撤销白名单
-const std::vector<std::pair<uint64_t, uint64_t>> WHITE_LIST_X2_KN {
-    {11264, 6912}, {11264, 1664}, {1408, 11264}, {6912, 11264},
-    {8192, 2560}, {2048, 8192}, {5504, 8192}, {8192, 11008}
-};
-
-// DSV3 QBMM perchannel 白名单
-const std::set<std::tuple<uint64_t, uint64_t, uint64_t>> WHITE_LIST_PERCHANNEL{
-    {32,  7168, 4096}, {64,  7168, 4096}, {96,  7168, 4096}, {128, 7168, 4096},
-    {8,  7168, 16384}, {12, 7168, 16384}, {16, 7168, 16384}
-};
-
-bool IsInQbmmPerchannelWhiteListDSV3(optiling::QuantBatchMatmulInfo &inputParams, uint64_t aicNum, bool supportL0c2Out)
-{
-    bool is910B2or910C = supportL0c2Out && (aicNum == 24U);
-    bool isNotMatch = inputParams.transA || inputParams.transB || inputParams.hasBias || inputParams.isPertoken
-        || (inputParams.aFormat != ge::FORMAT_ND) || (inputParams.bFormat != ge::FORMAT_FRACTAL_NZ)
-        || (inputParams.cDtype != ge::DT_BF16) || (inputParams.batchC != 1);
-    std::tuple<uint64_t, uint64_t, uint64_t> shape{inputParams.mSize, inputParams.nSize, inputParams.kSize};
-    return is910B2or910C && (!isNotMatch) && (WHITE_LIST_PERCHANNEL.find(shape) != WHITE_LIST_PERCHANNEL.end());
-}
-
-// DSV3 QBMM pertoken whitelist.
-const std::set<std::tuple<uint64_t, uint64_t, uint64_t>> WHITE_LIST_PERTOKEN_DSV3{
-    {128, 7168, 4096}, {192, 7168, 4096}, {256, 7168, 4096}, {384, 7168, 4096},
-    {288, 7168, 2048}, {432, 7168, 2048}, {576, 7168, 2048}, {288, 4096, 7168},
-    {432, 4096, 7168}, {768, 2304, 7168}, {576, 7168, 1024}, {1152, 7168, 1024},
-    {576, 2048, 7168}, {864, 2048, 7168}, {320, 5120, 1280}, {320, 1280, 5120},
-    {320, 1536, 5120}, {384, 5120, 1280}, {384, 1280, 5120}, {384, 1536, 5120},
-    {288, 5120, 1280}, {288, 1280, 5120}, {288, 1536, 5120}, {288, 7680, 2048},
-    {432, 7680, 2048}, {576, 7680, 2048}, {540, 7680, 2048}};
-
 std::string DType2Str(const ge::DataType dataType)
 {
     std::string serialString = ge::TypeUtils::DataTypeToSerialString(dataType);
@@ -594,14 +562,28 @@ but atcual %zu dimension of %s is %ld.",
     return true;
 }
 
+void QuantBatchMatmulV3Tiling::SetQuantBatchMatmulRunParas(QuantBatchMatmulRunParas& runParams, const optiling::QuantBatchMatmulInfo& inputParams) {
+    runParams.mSize = inputParams.mSize;
+    runParams.kSize = inputParams.kSize;
+    runParams.nSize = inputParams.nSize;
+    runParams.transA = inputParams.transA;
+    runParams.transB = inputParams.transB;
+    runParams.hasBias = inputParams.hasBias;
+    runParams.isPertoken = inputParams.isPertoken;
+    runParams.aFormat = inputParams.aFormat;
+    runParams.bFormat = inputParams.bFormat;
+    runParams.aDtype = inputParams.aDtype;
+    runParams.bDtype = inputParams.bDtype;
+    runParams.cDtype = inputParams.cDtype;
+    runParams.batchC = inputParams.batchC;
+}
+
 void QuantBatchMatmulV3Tiling::ProcessMSmall()
 {
-    // mix增量优化模板：只优化量化MM的白名单增量用例，不支持batch。后续泛化功能性能。
-    std::pair<uint64_t, uint64_t> dimPair{inputParams_.kSize, inputParams_.nSize};
-    auto it = std::find(WHITE_LIST_X2_KN.begin(), WHITE_LIST_X2_KN.end(), dimPair);
-    bool isInWhiteList = it != WHITE_LIST_X2_KN.end();
-    bool isAllMix = isInWhiteList && isUbQuant_ && inputParams_.batchC == 1;
-
+    QuantBatchMatmulRunParas runParams_;
+    SetQuantBatchMatmulRunParas(runParams_, inputParams_);
+    bool isAllMix = CheckSupportConditionQbmm(QbmmType::KN, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out) && 
+                    isUbQuant_ && inputParams_.batchC == 1;
     uint64_t baseM = static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE;
     uint64_t baseN = static_cast<uint64_t>(tbeTiling_.n_l0) * BLOCK_CUBE;
     uint64_t needWorkspace =
@@ -611,26 +593,14 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
     bool isPertoken = (needWorkspace < WORKSPACE_LIMIT) && inputParams_.isPertoken;
     bool isDecode = inputParams_.mSize <= baseM;
     isBf16Opt_ = isDecode && (isAllMix || isPertoken);
-    isBf16Opt_ = isBf16Opt_ || IsInQbmmPerchannelWhiteListDSV3(inputParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out);
-    isBf16Opt_ = isBf16Opt_ || (IsInQbmmPertokenWhiteListDSV3(inputParams_, aicoreParams_.aicNum) && isPertoken);
+    isBf16Opt_ = isBf16Opt_ || CheckSupportConditionQbmm(QbmmType::Perchannel, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out);
+    isBf16Opt_ = isBf16Opt_ || (CheckSupportConditionQbmm(QbmmType::Pertoken, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out) && isPertoken);
     isBf16Opt_ = isBf16Opt_ && !isTilingOut_;   // isTilingOut_表示MC2场景，不走opt模板
     if (isBf16Opt_ && inputParams_.isPertoken) {
         // cv并行，每次base块
         tbeTiling_.m_al1 = 1;
         tbeTiling_.n_bl1 = 1;
     }
-}
-
-bool QuantBatchMatmulV3Tiling::IsInQbmmPertokenWhiteListDSV3(const optiling::QuantBatchMatmulInfo& inputParams,
-                                                             uint64_t aicNum) const
-{
-    constexpr uint64_t validCoreNum = 24;
-    bool is910B2or910C = compileInfo_.supportL0c2Out && (aicNum == validCoreNum);
-    bool isNotMatch = inputParams.transA || inputParams.transB || inputParams.hasBias
-        || !inputParams.isPertoken || (inputParams.aFormat != ge::FORMAT_ND)
-        || (inputParams.bFormat != ge::FORMAT_FRACTAL_NZ) || (inputParams.batchC != 1);
-    std::tuple<uint64_t, uint64_t, uint64_t> shape {inputParams.mSize, inputParams.nSize, inputParams.kSize};
-    return is910B2or910C && (!isNotMatch) && (WHITE_LIST_PERTOKEN_DSV3.find(shape) != WHITE_LIST_PERTOKEN_DSV3.end());
 }
 
 void QuantBatchMatmulV3Tiling::UpdateSmallMTbeTiling()
@@ -642,7 +612,9 @@ void QuantBatchMatmulV3Tiling::UpdateSmallMTbeTiling()
                       inputParams_.aFormat != ge::FORMAT_ND || inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ ||
                       inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8 ||
                       inputParams_.cDtype != ge::DT_BF16 || inputParams_.batchC != 1 || !inputParams_.isPertoken;
-    if (!is910B2or910C || (isNotMatch && !IsInQbmmPerchannelWhiteListDSV3(inputParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out))) {
+    QuantBatchMatmulRunParas runParams_;
+    SetQuantBatchMatmulRunParas(runParams_, inputParams_);
+    if (!is910B2or910C || (isNotMatch && !CheckSupportConditionQbmm(QbmmType::Perchannel, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out))) {
         return;
     }
 

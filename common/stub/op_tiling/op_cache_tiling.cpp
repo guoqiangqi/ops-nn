@@ -32,4 +32,9 @@ bool GenTiling(
     return true;
 }
 
+bool CheckSupportConditionQbmm(QbmmType /*type*/, QuantBatchMatmulRunParas& /*inputParams*/, uint64_t /*aicNum*/, bool /*supportL0c2Out*/)
+{
+    return true;
+}
+
 } // namespace optiling

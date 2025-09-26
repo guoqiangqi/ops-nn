@@ -21,6 +21,7 @@
 #include "gnode.h"
 #include "any_value.h"
 #include "op_impl_registry.h"
+#include "../../../common/stub/op_tiling/op_cache_def_tiling.h"
 
 static const std::map<std::string, Ops::NN::AnyValue::ValueType> kAttrTypesMap = {
   {"VT_INT", Ops::NN::AnyValue::ValueType::VT_INT},
@@ -445,4 +446,11 @@ ge::graphStatus InferShapeTest(ge::Operator& op) {
 ge::graphStatus InferDataTypeTest(ge::Operator& op) {
   Runtime2TestParam param;
   return InferDataTypeTest(op, param);
+}
+
+namespace optiling {
+bool CheckSupportConditionQbmm(QbmmType /*type*/, QuantBatchMatmulRunParas& /*inputParams*/, uint64_t /*aicNum*/, bool /*supportL0c2Out*/)
+{
+    return true;
+}
 }
