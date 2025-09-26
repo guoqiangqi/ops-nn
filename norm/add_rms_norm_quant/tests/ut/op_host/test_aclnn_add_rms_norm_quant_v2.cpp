@@ -72,7 +72,7 @@ TEST_F(l2_add_rms_norm_quant_v2_test, ascend910_9589_case_dyn_001)
         INPUT(
             tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, tensor_desc_s2, (aclTensor*)nullptr,
             (aclTensor*)nullptr, tensor_desc_beta, axis, eps, divMode),
-        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
+        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x, (aclTensor*)nullptr));
 
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
@@ -129,7 +129,7 @@ TEST_F(l2_add_rms_norm_quant_v2_test, ascend910_9589_case_stc_001)
         INPUT(
             tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, tensor_desc_s2, tensor_desc_z1,
             tensor_desc_z2, tensor_desc_beta, axis, eps, divMode),
-        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
+        OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x, (aclTensor*)nullptr));
 
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
