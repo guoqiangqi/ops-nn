@@ -19,7 +19,7 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 ├── control                            # control类算子
 ├── conv                               # conv类算子
 ├── docs                               # 项目文档介绍
-├── example                            # 使用通用算子开发和调用示例
+├── examples                           # 端到端算子开发和调用示例
 ├── foreach                            # foreach类算子
 ├── index                              # index类算子
 │   ├── embedding_bag                  # embedding_bag算子所有交付件，如Tiling、Kernel等
@@ -31,9 +31,9 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 │   │   ├── op_kernel                  # 算子Kernel目录
 │   │   ├── CMakeLists.txt             # 算子编译配置文件
 │   │   └── README.md                  # 算子说明文档
-│   ├── ...    
+│   ├── ...
 │   └── CMakeLists.txt                 # 算子编译配置文件
-├── ...    
+├── ...
 ├── rnn                                # rnn类算子
 ├── scripts                            # 脚本目录，包含自定义算子、Kernel构建相关配置文件
 ├── tests                              # 测试工程目录

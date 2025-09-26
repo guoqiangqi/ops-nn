@@ -11,7 +11,7 @@
 * **printf**
 
   该接口支持打印Scalar类型数据，如整数、字符、布尔型等，详细介绍请参见[《Ascend C API》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“算子调测API > printf”。
-  
+
   ```c++
   blockLength_ = tilingData->totalLength / AscendC::GetBlockNum();
   tileNum_ = tilingData->tileNum;
@@ -22,7 +22,7 @@
 * **DumpTensor**
 
   该接口支持Dump指定Tensor的内容，同时支持打印自定义附加信息，比如当前行号等，详细介绍请参见[《Ascend C API》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“算子调测API > DumpTensor”。
-  
+
   ```c++
   AscendC::LocalTensor<T> zLocal = outputQueueZ.DeQue<T>();
   // 打印zLocal Tensor信息
@@ -77,7 +77,7 @@
 
 1. 前提条件。
 
-   完成算子开发和编译后，假设采用aclnn接口方式调用，生成的算子可执行文件（test_aclnn_add_example）所在目录为本项目`example/add_example/examples/build/bin/`。
+   完成算子开发和编译后，假设采用aclnn接口方式调用，生成的算子可执行文件（test_aclnn_add_example）所在目录为本项目`examples/add_example/examples/build/bin/`。
 
 2. 采集性能数据。
 
@@ -86,12 +86,12 @@
    ```bash
    msprof op ./test_aclnn_add_example
    ```
-   采集结果在本项目`example/add_example/examples/build/bin/OPPROF_*`目录，采集完成后打印如下信息：
-   
+   采集结果在本项目`examples/add_example/examples/build/bin/OPPROF_*`目录，采集完成后打印如下信息：
+
     ``` text
     Op Name: AddExample_a1532827238e1555db7b997c7bce2928_high_performance_1
-    Op Type: vector             
-    Task Duration(us): 97.861954 
+    Op Type: vector
+    Task Duration(us): 97.861954
     Block Dim: 8
     Mix Block Dim:
     Device Id: 0

@@ -30,7 +30,7 @@ graph LR
 
 5. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
 
-6. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。  
+6. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。
 
 ##  前提条件
 **1. 环境部署**
@@ -175,7 +175,7 @@ graph LR
 
    注册AI CPU算子的Kernel实现，用于框架获取算子Kernel的Compute函数。
 
-根据上述步骤，在\$\{op\_name\}\_aicpu.h中定义Kernel头文件，包含算子类声明、结构定义等，示例如下，`AddExample`算子完整代码请参考`example/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.h](../../example/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.h)。
+根据上述步骤，在\$\{op\_name\}\_aicpu.h中定义Kernel头文件，包含算子类声明、结构定义等，示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.h](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.h)。
 
 ```CPP
 // 1、算子类声明
@@ -192,7 +192,7 @@ class AddExampleCpuKernel : public CpuKernel {
 };
 }  // namespace aicpu
 ```
-编写Kernel入口文件\$\{op\_name\}\_aicpu.cpp ，包含主函数和调度逻辑，示例如下，`AddExample`算子完整代码请参考`example/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.cpp](../../example/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.cpp)。
+编写Kernel入口文件\$\{op\_name\}\_aicpu.cpp ，包含主函数和调度逻辑，示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.cpp](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.cpp)。
 
 ```C++
 // 2、Compute函数实现
@@ -309,7 +309,7 @@ IMPL_OP_INFERSHAPE(AddExample).
     InferDataType(InferDataTypeAddExample);
 ```
 
-完整代码请参考`example/add_example_aicpu/op_host`下[add_example_infershape.cpp](../../example/add_example_aicpu/op_host/add_example_infershape.cpp)。
+完整代码请参考`examples/add_example_aicpu/op_host`下[add_example_infershape.cpp](../../examples/add_example_aicpu/op_host/add_example_infershape.cpp)。
 
 ### 算子原型配置
 
@@ -325,7 +325,7 @@ REG_OP(AddExample)
     .OP_END_FACTORY_REG(AddExample)
   ```
 
-完整代码请参考`example/add_example_aicpu/op_graph`下[add_example_proto.h](../../example/add_example_aicpu/op_graph/add_example_proto.h)。
+完整代码请参考`examples/add_example_aicpu/op_graph`下[add_example_proto.h](../../examples/add_example_aicpu/op_graph/add_example_proto.h)。
 
 
 ## 编译部署
@@ -338,7 +338,7 @@ REG_OP(AddExample)
 
 2. **编译自定义算子包。**
 
-   以`AddExample`算子为例，假设开发交付件在`example`目录，完整代码参见[add_example_aicpu](../../example/add_example_aicpu)目录。
+   以`AddExample`算子为例，假设开发交付件在`example`目录，完整代码参见[add_example_aicpu](../../examples/add_example_aicpu)目录。
 
    进入项目根目录，执行如下编译命令（命令介绍参见[build参数说明](./build.md)）：
 
@@ -353,8 +353,9 @@ REG_OP(AddExample)
    Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
     ```
 
-   若未指定`${vendor_name}`默认使用`custom`作为包名。编译成功后，生成的自定义算子\*\.run包存放于build_out目录。
-   约束：当前自定义算子包的vendor_name和ops都是可选输入，如果都不选，编译出的是built-in包；若需要编译所有算子的自定义算子包，需要参数vendor_name。
+   若未指定\$\{vendor\_name\}默认使用custom作为包名。编译成功后，生成的自定义算子\*\.run包存放于build_out目录。
+
+   说明：当前自定义算子包\$\{vendor\_name\}和\$\{op\_list\}均为可选，若都不传入编译的是built-in包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
 
    注意，构建过程文件在`build`目录，关键文件如下：
 
@@ -368,7 +369,7 @@ REG_OP(AddExample)
     ```bash
    ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
-   自定义算子包安装在`${ASCEND_HOME_PATH}/latest/opp/vendor`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。自定义算子包不支持卸载指令。
+   自定义算子包安装在`${ASCEND_HOME_PATH}/latest/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。自定义算子包不支持卸载。
 
    自定义算子包的目录结构示例如下：
     ```

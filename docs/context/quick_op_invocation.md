@@ -55,7 +55,7 @@
     # 确保安装包具有可执行权限
     chmod +x cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run
     # 安装命令
-    ./cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}/ascend-toolkit
+    ./cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}
     ```
     - \$\{soc\_version\}：表示NPU型号。
     - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
@@ -66,9 +66,9 @@
 
     ```bash
    # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
-   source /usr/local/Ascend/ascend-toolkit/set_env.sh
+   source /usr/local/Ascend/set_env.sh
    # 指定路径安装
-   source ${install_path}/ascend-toolkit/set_env.sh
+   source ${install_path}/set_env.sh
     ```
 
 4. **下载源码**
@@ -96,15 +96,15 @@
 
     ```bash
     bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
-    # 以mat_mul_v3算子编译为例
+    # 以MatMulV3算子编译为例
     # bash build.sh --pkg --soc=ascend910b --vendor_name=custom --ops=mat_mul_v3
     ```
     - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子（参见[算子列表](./op_list.md)）。格式形如"mat_mul_v3,gemm,..."，多算子之间用英文逗号","分隔。
-  
+
     说明：若\$\{vendor\_name\}和\$\{op\_list\}都不传入编译的是built-in包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
-    
+
     若提示如下信息，说明编译成功。
     ```bash
     Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
@@ -116,7 +116,7 @@
     ```bash
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
-    
+
     自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest。注意自定义算子包不支持卸载。
 
 ### ops-nn包
@@ -142,7 +142,7 @@
 2. **安装ops-nn包**
 
     ```bash
-    ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=${install_path}/ascend-toolkit
+    ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=${install_path}
     ```
 
     \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
@@ -159,16 +159,21 @@
 
         ```bash
         bash build.sh --run_example ${op} ${mode} [${pkg_mode}] [--example_name=${example_name}] [--vendor_name=${vendor_name}]
-        # 以mat_mul_v3算子执行test_aclnn_addmm_aclnninplace_addmm.cpp为例
-        # bash build.sh --run_example mat_mul_v3 eager --example_name=addmm_aclnninplace_addmm
+        # 以ForeachNorm算子执行test_aclnn_foreach_norm.cpp为例
+        # bash build.sh --run_example foreach_norm eager --example_name=foreach_norm
         ```
-        - \$\{op\}：表示待执行算子（参见[算子列表](./op_list.md)），算子名为小写下划线形式，如mat_mul_v3。
+        - \$\{op\}：表示待执行算子（参见[算子列表](./op_list.md)），算子名为小写下划线形式，如foreach_norm。
         - \$\{mode\}：表示执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
         - \$\{pkg_mode\}：可选参数，表示包模式，目前仅支持cust，表示自定义算子包，不加表示使用ops-nn包。
         - \$\{example_name\}：可选参数，表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
         - \$\{vendor_name\}：可选参数，表示自定义算子包编译时的vendor_name，默认为custom。
 
-        执行完成后会打印运行结果。
+        执行算子样例后会打印执行结果，以ForeachNorm算子为例，结果如下：
+
+        ```
+        out1 result[0] is: 9.539392
+        out2 result[0] is: 13.928389
+        ```
 
 - **执行算子UT**
 

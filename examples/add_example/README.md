@@ -166,7 +166,7 @@ code/ops-nn-dev#  export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:{install}/Ascend/last/
 4、编译自定义算子包
 
 ```bash
-code/ops-nn-dev#  bash build.sh --vendor_name=customize  --soc=ascend910b --ops=add_example --package 
+code/ops-nn-dev#  bash build.sh --vendor_name=customize  --soc=ascend910b --ops=add_example --package
 ```
 
 5、安装自定义算子包
@@ -178,7 +178,7 @@ code/ops-nn-dev/build_out#  ./custom_ops_nn_ubuntu_x86_64.run
 
 #### 运行样例验证
 
-单算子调用样例参考 `ops-nn-dev/example/add_example/examples/eager_mode/test_aclnn_add_example.cpp`
+单算子调用样例参考 `ops-nn-dev/examples/add_example/examples/eager_mode/test_aclnn_add_example.cpp`
 
 执行该目录下的`run.sh` ，最终打印如下即可证明该算子执行成功。
 

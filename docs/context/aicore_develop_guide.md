@@ -16,7 +16,7 @@ graph LR
 
 1. [前提条件](#前提条件)：
 
-   ① 环境部署：开发算子前，请确保基础环境已安装，例如依赖的驱动、固件、CANN软件包等。 
+   ① 环境部署：开发算子前，请确保基础环境已安装，例如依赖的驱动、固件、CANN软件包等。
 
    ② 算子设计：分析实际业务诉求，合理设计算子规格，包括算子输入、输出、属性的数据类型、shape等。
 
@@ -28,9 +28,9 @@ graph LR
 
 5. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需完成二进制发布。如需入图，请参考[附录](#附录)。
 
-6. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。 
+6. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
 
-7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。  
+7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。
 
 
 ##  前提条件
@@ -154,10 +154,10 @@ Tiling流程如下图所示：
 
 ```mermaid
 graph LR
-    A([通过Tiling入参获取算子规格/环境信息]) --> B([合法性校验]) 
-    B --> C([Tiling策略设计]) 
-    C --> D([Tiling算法实现]) 
-    D --> E([设置Tiling输出]) 
+    A([通过Tiling入参获取算子规格/环境信息]) --> B([合法性校验])
+    B --> C([Tiling策略设计])
+    C --> D([Tiling算法实现])
+    D --> E([设置Tiling输出])
 ```
 
 ### 代码实现
@@ -252,14 +252,14 @@ Tiling策略需要与Kernel实现紧密配合，Tiling负责指导Kernel的内�
 
 ```mermaid
 graph TD
-    A([Host Tiling]) --> B([设置Kernel使用核数]) 
-    A --> C([设置TilingData]) 
-    A --> D([设置WorkspaceSize]) 
-    A --> E([设置TilingKey])     
-    B --> F([Device Kernel <br> 算子执行入口函数]) 
+    A([Host Tiling]) --> B([设置Kernel使用核数])
+    A --> C([设置TilingData])
+    A --> D([设置WorkspaceSize])
+    A --> E([设置TilingKey])
+    B --> F([Device Kernel <br> 算子执行入口函数])
     C --> F
     D -.->|可选| F
-    E -.->|可选| F   
+    E -.->|可选| F
     style D stroke-dasharray:5 5
     style E stroke-dasharray:5 5
 ```
@@ -284,7 +284,7 @@ graph TD
 
   对于复杂算子，Kernel可能需要根据不同Tiling策略选择不同的执行路径。请根据实际需求设置TilingKey，标识不同的分支策略。
 
-先在\$\{op\_name\}\_tiling\_data.h中定义TilingData结构体，存储Tiling策略数据（如块大小），示例如下，`AddExample`算子完整代码请参考`example/add_example/op_kernel`下[add_example_tiling_data.h](../../example/add_example/op_kernel/add_example_tiling_data.h)。
+先在\$\{op\_name\}\_tiling\_data.h中定义TilingData结构体，存储Tiling策略数据（如块大小），示例如下，`AddExample`算子完整代码请参考`examples/add_example/op_kernel`下[add_example_tiling_data.h](../../examples/add_example/op_kernel/add_example_tiling_data.h)。
 
 ```CPP
 // 定义TilingData结构体
@@ -293,7 +293,7 @@ struct AddExampleTilingData {
      int64_t  tileNum;        // 每个核内部数据切块数量
 };
 ```
-再在\$\{op\_name\}\_tiling.cpp实现关键操作代码，代码如下，`AddExample`算子完整代码请参考`example/add_example/op_host`目录下[add_example_tiling.cpp](../../example/add_example/op_host/add_example_tiling.cpp)。
+再在\$\{op\_name\}\_tiling.cpp实现关键操作代码，代码如下，`AddExample`算子完整代码请参考`examples/add_example/op_host`目录下[add_example_tiling.cpp](../../examples/add_example/op_host/add_example_tiling.cpp)。
 
 ```CPP
 // 设置Kernel使用核数
@@ -326,7 +326,7 @@ if (dataType == ge::DT_FLOAT) {
     return ge::GRAPH_FAILED;
 }
 ```
-注意，TilingKey可通过模板化编程实现，示例代码如下，完整代码请参考`example/add_example/op_kernel`下[add_example_tiling_key.h](../../example/add_example/op_kernel/add_example_tiling_key.h)。
+注意，TilingKey可通过模板化编程实现，示例代码如下，完整代码请参考`examples/add_example/op_kernel`下[add_example_tiling_key.h](../../examples/add_example/op_kernel/add_example_tiling_key.h)。
 
 ```C++
 #define ELEMENTWISE_TPL_SCH_MODE_0 0
@@ -395,7 +395,7 @@ graph LR
 
 ### 代码实现
 
-根据上述步骤编写Kernel入口文件\$\{op\_name\}.cpp ，包含主函数和调度逻辑，示例如下，`AddExample`算子完整代码请参考`example/add_example/op_kernel`下[add_example.cpp](../../example/add_example/op_kernel/add_example.cpp)。
+根据上述步骤编写Kernel入口文件\$\{op\_name\}.cpp ，包含主函数和调度逻辑，示例如下，`AddExample`算子完整代码请参考`examples/add_example/op_kernel`下[add_example.cpp](../../examples/add_example/op_kernel/add_example.cpp)。
 
 ```CPP
 // 1、核函数定义
@@ -419,7 +419,7 @@ __global__ __aicore__ void add_example(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR 
     ....
 }
 ```
-在\$\{op\_name\}.h中定义Kernel头文件，包含函数声明、结构定义、逻辑实现等，示例如下，`AddExample`算子完整代码请参考`example/add_example/op_kernel`下[add_example.h](../../example/add_example/op_kernel/add_example.h)。
+在\$\{op\_name\}.h中定义Kernel头文件，包含函数声明、结构定义、逻辑实现等，示例如下，`AddExample`算子完整代码请参考`examples/add_example/op_kernel`下[add_example.h](../../examples/add_example/op_kernel/add_example.h)。
 
 ```C++
 // 2、定义Kernel类
@@ -428,7 +428,7 @@ class AddExample
 {
 public:
     // 默认构造函数，__aicore__表示该函数在AI Core上运行
-    __aicore__ inline AddExample(){};     
+    __aicore__ inline AddExample(){};
     // 初始化函数，用于设置输入输出地址和Tiling切分信息计算
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, const AddExampleTilingData* tilingData);
     // 主处理函数，执行数据拷贝和计算
@@ -514,9 +514,9 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
 
 以`AddExample`算子为例：
 
-1. 在`example/add_example/op_host`目录新建`config/${soc_version}`文件夹，用于存放配置文件。
+1. 在`examples/add_example/op_host`目录新建`config/${soc_version}`文件夹，用于存放配置文件。
 
-2. 在`${soc_version}`目录新建json文件，命名为`${op_name}_binary.json`，用于描述算子相关信息，包括算子输入、输出、shape、dataType、format等信息，完整定义请参考[add_example_binary.json](../../example/add_example/op_host/config/ascend910b/add_example_binary.json)。
+2. 在`${soc_version}`目录新建json文件，命名为`${op_name}_binary.json`，用于描述算子相关信息，包括算子输入、输出、shape、dataType、format等信息，完整定义请参考[add_example_binary.json](../../examples/add_example/op_host/config/ascend910b/add_example_binary.json)。
 
 3. 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下：
 
@@ -534,7 +534,7 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
 
 2. **编译自定义算子包。**
 
-    以`AddExample`算子为例，假设开发交付件在`example`目录，完整代码参见[add_example](../../example/add_example)目录。
+    以`AddExample`算子为例，假设开发交付件在`example`目录，完整代码参见[add_example](../../examples/add_example)目录。
 
     进入项目根目录，执行如下编译命令（命令介绍参见[build参数说明](./build.md)）：
 
@@ -549,7 +549,9 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
     Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
     ```
 
-    若未指定`${vendor_name}`默认使用`custom`作为包名。编译成功后，生成的自定义算子\*\.run包存放于build_out目录。
+    若未指定\$\{vendor\_name\}默认使用custom作为包名。编译成功后，生成的自定义算子\*\.run包存放于build\_out目录。
+
+    说明：当前自定义算子包\$\{vendor\_name\}和\$\{op\_list\}均为可选，若都不传入编译的是built-in包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
 
     注意，构建过程文件在`build`目录，关键文件如下：
 
@@ -560,12 +562,12 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
 3. **安装自定义算子包。**
 
     执行以下命令进行安装：
-    
+
     ```bash
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
-    自定义算子包安装在`${ASCEND_HOME_PATH}/latest/opp/vendor`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。自定义算子包不支持卸载指令。
-    
+    自定义算子包安装在`${ASCEND_HOME_PATH}/latest/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。自定义算子包不支持卸载。
+
     自定义算子包的目录结构示例如下：
     ```
     ├── cann-ops-nn-${vendor_name}-linux.${arch}.run           # 包名
@@ -592,7 +594,7 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
     │           │   └── dynamic
     │           │       └── add_example.py
     │           ├── kernel
-    │           │   ├── ${soc_version}                     
+    │           │   ├── ${soc_version}
     │           │   │   └── add_example                         # 算子二进制文件
     │           │   │       ├── AddExample_11132827238e1555db7b997c7bce2928_high_performance.json
     │           │   │       ├── AddExample_11132827238e1555db7b997c7bce2928_high_performance.o
@@ -694,7 +696,7 @@ IMPL_OP_INFERSHAPE(AddExample).
     InferDataType(InferDataTypeAddExample);
 ```
 
-完整代码请参考`example/add_example/op_host`目录下[add_example_infershape.cpp](../../example/add_example/op_host/add_example_infershape.cpp)。   
+完整代码请参考`examples/add_example/op_host`目录下[add_example_infershape.cpp](../../examples/add_example/op_host/add_example_infershape.cpp)。
 
 ### 算子原型配置
 图模式调用需要将算子原型注册到[Graph Engine](https://www.hiascend.com/cann/graph-engine)（简称GE）中，以便GE能够识别该类型算子的输入、输出及属性信息。注册通过`REG_OP`接口完成，开发者需要定义算子的输入、输出张量类型及数量等基本信息。
@@ -709,4 +711,4 @@ REG_OP(AddExample)
     .OP_END_FACTORY_REG(AddExample)
 ```
 
-完整代码请参考`example/add_example/op_graph`目录下[add_example_proto.h](../../example/add_example/op_graph/add_example_proto.h)。
+完整代码请参考`examples/add_example/op_graph`目录下[add_example_proto.h](../../examples/add_example/op_graph/add_example_proto.h)。

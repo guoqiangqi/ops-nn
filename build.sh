@@ -957,7 +957,7 @@ gen_op() {
     print_error "op_class or op_name is not set."
     usage "genop"
     exit 1
-  fi 
+  fi
 
   echo $dotted_line
   echo "Start to create the initial directory for ${GENOP_NAME} under ${GENOP_TYPE}"
@@ -971,7 +971,7 @@ gen_op() {
   BASE_DIR=${GENOP_TYPE}/${GENOP_NAME}
   mkdir -p "${BASE_DIR}"
 
-  cp -r example/add_example/* "${BASE_DIR}/"
+  cp -r examples/add_example/* "${BASE_DIR}/"
 
   rm -rf "${BASE_DIR}/examples"
   rm -rf "${BASE_DIR}/op_host/config"
@@ -1000,7 +1000,7 @@ if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
     print_error "op_class or op_name is not set."
     usage "genop"
     exit 1
-  fi 
+  fi
 
   echo $dotted_line
   echo "Start to create the AI CPU initial directory for ${GENOP_NAME} under ${GENOP_TYPE}"
@@ -1014,7 +1014,7 @@ if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
   BASE_DIR=${GENOP_TYPE}/${GENOP_NAME}
   mkdir -p "${BASE_DIR}"
 
-  cp -r example/add_example_aicpu/* "${BASE_DIR}/"
+  cp -r examples/add_example_aicpu/* "${BASE_DIR}/"
 
   rm -rf "${BASE_DIR}/examples"
   rm -rf "${BASE_DIR}/op_host/config"
@@ -1034,7 +1034,7 @@ if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
     new_file=$(echo "$file" | sed "s/add_example_aicpu/${GENOP_NAME}_aicpu/g")
     mv "$file" "$new_file"
   done
-  
+
   for file in $(find ./ -name "add_example*"); do
     new_file=$(echo "$file" | sed "s/add_example/${GENOP_NAME}/g")
     mv "$file" "$new_file"
