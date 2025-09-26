@@ -34,6 +34,11 @@ InferShapeContextFaker& InferShapeContextFaker::NodeIoNum(size_t inputNum, size_
     return *this;
 }
 
+InferShapeContextFaker& InferShapeContextFaker::IrInputNum(size_t inputNum)
+{
+    return *this;
+}
+
 InferShapeContextFaker& InferShapeContextFaker::IrInstanceNum(
     const std::vector<uint32_t>& inputInstanceNum, const std::vector<uint32_t>& outputInstanceNum)
 {

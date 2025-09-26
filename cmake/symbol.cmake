@@ -91,11 +91,11 @@ function(gen_opapi_symbol)
     return()
   endif()
   # opapi shared
-  add_library(
-    ${OPAPI_NAME} SHARED
-    $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
+  add_library(	
+    ${OPAPI_NAME} SHARED	
+    $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>	
     $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
-    )
+  )
 
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
     add_dependencies(${OPAPI_NAME} opapi)
