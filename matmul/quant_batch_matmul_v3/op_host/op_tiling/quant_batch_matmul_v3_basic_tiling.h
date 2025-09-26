@@ -49,10 +49,10 @@ enum class BasicTilingMode : uint32_t{
 
 class QuantBatchMatmulV3BasicTiling : public QuantBatchMatmulV3Tiling {
 public:
-    explicit QuantBatchMatmulV3BasicTiling(gert::TilingContext *context)
-     : QuantBatchMatmulV3Tiling(context), context(context) { }
-    QuantBatchMatmulV3BasicTiling(gert::TilingContext *context, QuantBatchMatmulV3TilingData *out)
-     : QuantBatchMatmulV3Tiling(context, out), context(context)
+    explicit QuantBatchMatmulV3BasicTiling(gert::TilingContext *contextIn)
+     : QuantBatchMatmulV3Tiling(contextIn), context(contextIn) { }
+    QuantBatchMatmulV3BasicTiling(gert::TilingContext *contextIn, QuantBatchMatmulV3TilingData *out)
+     : QuantBatchMatmulV3Tiling(contextIn, out), context(contextIn)
     {
     }
     ~QuantBatchMatmulV3BasicTiling() override = default;

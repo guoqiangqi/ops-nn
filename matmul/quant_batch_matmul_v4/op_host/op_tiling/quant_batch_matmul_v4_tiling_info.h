@@ -16,6 +16,7 @@
 #define QUANT_BATCH_MATMUL_V4_TILING_INFO_H
 
 #include <cstddef>
+#include <cstdint>
 
 namespace optiling {
 

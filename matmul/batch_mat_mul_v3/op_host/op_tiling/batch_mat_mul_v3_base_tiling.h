@@ -122,7 +122,7 @@ protected:
     bool GetBiasWithBatchInfo();
     void MergeBatchAndMAxis();
     bool CheckBMMTilingDataIsVaild() const;
-    void DoTilingKey();
+    void DoTilingKeyCustom();
     void DoUnAlignCommonTiling();
     void DoMultiBatchTiling();
     bool DoMultiBatchOutTiling();

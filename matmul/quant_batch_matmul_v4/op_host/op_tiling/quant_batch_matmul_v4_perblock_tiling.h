@@ -63,11 +63,11 @@ REGISTER_TILING_DATA_CLASS(QuantBatchMatmulV4_200410, QuantBatchMatmulV4Perblock
 class QuantBatchMatmulV4PerblockTiling : public QuantBatchMatmulV3BasicTiling
 {
 public:
-    explicit QuantBatchMatmulV4PerblockTiling(gert::TilingContext* context)
-        : QuantBatchMatmulV3BasicTiling(context), context(context)
+    explicit QuantBatchMatmulV4PerblockTiling(gert::TilingContext* contextIn)
+        : QuantBatchMatmulV3BasicTiling(contextIn), context(contextIn)
     {}
-    QuantBatchMatmulV4PerblockTiling(gert::TilingContext* context, QuantBatchMatmulV3TilingData* out)
-        : QuantBatchMatmulV3BasicTiling(context, out), context(context)
+    QuantBatchMatmulV4PerblockTiling(gert::TilingContext* contextIn, QuantBatchMatmulV3TilingData* out)
+        : QuantBatchMatmulV3BasicTiling(contextIn, out), context(contextIn)
     {}
     ~QuantBatchMatmulV4PerblockTiling() override = default;
 

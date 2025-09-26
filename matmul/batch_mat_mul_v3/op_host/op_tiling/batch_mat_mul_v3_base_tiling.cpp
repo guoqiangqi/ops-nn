@@ -322,7 +322,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     uint64_t innerSizeB = args_.isBTrans ? args_.kValue : args_.nValue;
     if (innerSizeA > ND2NZ_ON_THE_FLY_LIMIT || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT) {
         DoUnAlignCommonTiling();
-        DoTilingKey();
+        DoTilingKeyCustom();
         return ret;
     }
 
@@ -337,7 +337,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
             DoMultiBatchL1FullLoadTiling();
         }
     }
-    DoTilingKey();
+    DoTilingKeyCustom();
     return ret;
 }
 
@@ -1023,7 +1023,7 @@ uint64_t BatchMatmulV3BaseTiling::GetTilingKey() const
     return tilingKey_;
 }
 
-void BatchMatmulV3BaseTiling::DoTilingKey()
+void BatchMatmulV3BaseTiling::DoTilingKeyCustom()
 {
     tilingKey_ = GET_TPL_TILING_KEY(
         static_cast<uint64_t>(tilingEnable_.tilingEnableMultiBatchL1FullLoad),
