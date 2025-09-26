@@ -166,20 +166,20 @@ class LstmBaseTiling {
         return true;
     };
 
-    virtual ge::graphStatus GetOpInfo(const gert::TilingContext* context, DynamicRnnTiling& rnnParams) {
+    virtual ge::graphStatus GetOpInfo(const gert::TilingContext* context, DynamicRnnTiling& dynamicRnnParams) {
         return ge::GRAPH_SUCCESS;
     };
-    virtual ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicRnnTiling& rnnParams) {
+    virtual ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicRnnTiling& dynamicRnnParams) {
         return ge::GRAPH_SUCCESS;
     };
 
-    ge::graphStatus GetMMTilingData(gert::TilingContext* context, DynamicRNNTilingData& tilingData,
-                                                DynamicRnnTiling& rnnParams);
-    ge::graphStatus GetMMTilingDataSplit(const gert::TilingContext* context, DynamicRNNTilingData& tilingData,
-                                                     DynamicRnnTiling& rnnParams, matmul_tiling::DataType dataType);
-    ge::graphStatus CalcTilingKey(DynamicRnnTiling& rnnParams);
-    ge::graphStatus SetTilingData(gert::TilingContext* context, DynamicRNNTilingData& tilingData,
-                                        DynamicRnnTiling& rnnParams);
+    ge::graphStatus GetMMTilingData(gert::TilingContext* context, DynamicRNNTilingData& dynamicTilingData,
+                                    DynamicRnnTiling& dynamicRnnParams);
+    ge::graphStatus GetMMTilingDataSplit(const gert::TilingContext* context, DynamicRNNTilingData& dynamicTilingData,
+                                         DynamicRnnTiling& dynamicRnnParams, matmul_tiling::DataType dataType);
+    ge::graphStatus CalcTilingKey(DynamicRnnTiling& CalcTilingKey);
+    ge::graphStatus SetTilingData(gert::TilingContext* context, DynamicRNNTilingData& dynamicTilingData,
+                                        DynamicRnnTiling& dynamicRnnParams);
 
  private:
   DynamicRNNTilingData tilingData;

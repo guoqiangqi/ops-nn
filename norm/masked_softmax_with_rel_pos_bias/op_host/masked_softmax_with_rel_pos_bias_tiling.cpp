@@ -1340,8 +1340,8 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBWNS1Tiling::DoOpTiling() {
   if (stackNum > 0) {
     auto loopTailSize = singleCoreSize - singleCoreSize / stackNum;
     if (loopTailSize > 0) {
-      auto softMaxShape = ge::Shape({loopTailSize, s2AlignedSize});
-      AscendC::SoftMaxFlashV2TilingFunc(softMaxShape, sizeof(float), sizeof(float), localWorkSpaceSize,
+      auto softMaxTailShape = ge::Shape({loopTailSize, s2AlignedSize});
+      AscendC::SoftMaxFlashV2TilingFunc(softMaxTailShape, sizeof(float), sizeof(float), localWorkSpaceSize,
                                         tilingData.tailSoftmaxTilingData, false, false);
     }
   }

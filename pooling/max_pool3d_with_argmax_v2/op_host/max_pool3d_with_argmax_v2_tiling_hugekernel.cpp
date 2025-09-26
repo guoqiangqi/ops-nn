@@ -88,7 +88,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2HugeKernelTiling::GetWorkspaceSize()
 }
 
 uint64_t MaxPool3DWithArgmaxV2HugeKernelTiling::CalcBufferSizes(
-    const array<uint64_t, DHW_DIMS> part, UBBufferSize& bufSizes)
+    const array<uint64_t, DHW_DIMS> part, UBBufferSize& ubBufSizes)
 {
     if (part[D_DIM] == 0 || part[H_DIM] == 0 || part[W_DIM] == 0) {
         return ge::GRAPH_FAILED;
@@ -104,28 +104,28 @@ uint64_t MaxPool3DWithArgmaxV2HugeKernelTiling::CalcBufferSizes(
     uint64_t transDataSize = partRoundDhwInp < NCHW_CONV_ADDR_LIST_SIZE ?
                                  (MIN_TRANSPOSE_ROWS + BLOCK_LEN_FP32) * BLOCK_LEN_FP32 :
                                  RoundUpBlock(partRoundDhwInp, blockLengthS) * BLOCK_LEN_FP32;
-    bufSizes.sizeUb1 = partRoundDhwInp < NCHW_CONV_ADDR_LIST_SIZE ?
+    ubBufSizes.sizeUb1 = partRoundDhwInp < NCHW_CONV_ADDR_LIST_SIZE ?
                               (MIN_TRANSPOSE_ROWS + BLOCK_LEN_FP32) * BLOCK_LEN_FP32 :
                               RoundUpBlock(partRoundDhwInp, MIN_TRANSPOSE_ROWS) * BLOCK_LEN_FP32;
-    bufSizes.valSize = static_cast<uint64_t>(MIN_TRANSPOSE_ROWS * BLOCK_LEN_FP32);
+    ubBufSizes.valSize = static_cast<uint64_t>(MIN_TRANSPOSE_ROWS * BLOCK_LEN_FP32);
 
     if (inputData.stride >= inputData.kernelSize) {
-        bufSizes.sizeUb2 = transDataSize;
+        ubBufSizes.sizeUb2 = transDataSize;
     } else {
-        bufSizes.sizeUb1 = bufSizes.sizeUb1;
-        bufSizes.sizeUb2 = transDataSize;
+        ubBufSizes.sizeUb1 = ubBufSizes.sizeUb1;
+        ubBufSizes.sizeUb2 = transDataSize;
     }
-    bufSizes.sizeUb2 = kernelDHW <= static_cast<uint64_t>(BLOCK_LEN_FP32) ?
-                              bufSizes.sizeUb2 + static_cast<uint64_t>(BLOCK_LEN_FP32 * BLOCK_LEN_FP32) :
-                              bufSizes.sizeUb2;
+    ubBufSizes.sizeUb2 = kernelDHW <= static_cast<uint64_t>(BLOCK_LEN_FP32) ?
+                              ubBufSizes.sizeUb2 + static_cast<uint64_t>(BLOCK_LEN_FP32 * BLOCK_LEN_FP32) :
+                              ubBufSizes.sizeUb2;
 
-    return (bufSizes.sizeUb2 + bufSizes.valSize + bufSizes.valSize + bufSizes.sizeUb1 +
+    return (ubBufSizes.sizeUb2 + ubBufSizes.valSize + ubBufSizes.valSize + ubBufSizes.sizeUb1 +
             RoundUpBlock(kernelDHW, BLOCK_LEN_FP32) * BLOCK_LEN_FP32) *
            sizeof(float);
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2HugeKernelTiling::LargeKernelCalcParts(
-    array<uint64_t, DHW_DIMS>& inParts, uint64_t inPartsSize, UBBufferSize& bufSizes, uint64_t dim)
+    array<uint64_t, DHW_DIMS>& inParts, uint64_t inPartsSize, UBBufferSize& ubBufSizes, uint64_t dim)
 {
     if (dim != D_DIM && dim != H_DIM && dim != W_DIM) {
         return ge::GRAPH_FAILED;
@@ -137,7 +137,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2HugeKernelTiling::LargeKernelCalcParts(
     while (left < right - 1UL) {
         inParts[dim] = (left + right) / BINARY_SEARCH_COEFF;
 
-        summaryMemory = CalcBufferSizes(inParts, bufSizes);
+        summaryMemory = CalcBufferSizes(inParts, ubBufSizes);
         if (summaryMemory <= ubSizeNew) {
             left = inParts[dim];
         } else {
@@ -146,13 +146,13 @@ ge::graphStatus MaxPool3DWithArgmaxV2HugeKernelTiling::LargeKernelCalcParts(
 
         if ((left == right - 1UL) && (left != 0UL) && (summaryMemory > ubSizeNew)) {
             inParts[dim] -= 1;
-            summaryMemory = CalcBufferSizes(inParts, bufSizes);
+            summaryMemory = CalcBufferSizes(inParts, ubBufSizes);
         }
     }
 
     if (left == 0UL) {
         inParts[dim] = 1;
-        summaryMemory = CalcBufferSizes(inParts, bufSizes);
+        summaryMemory = CalcBufferSizes(inParts, ubBufSizes);
     }
 
     if (summaryMemory > ubSizeNew) {

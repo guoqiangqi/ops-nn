@@ -41,8 +41,8 @@ class DynamicRNNTiling : public LstmBaseTiling {
     bool CheckAttrOps(gert::TilingContext* context) override;
     bool CheckAttrTiling(gert::TilingContext* context) override;
 
-    ge::graphStatus GetOpInfo(const gert::TilingContext* context, DynamicRnnTiling& rnnParams) override;
-    ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicRnnTiling& rnnParams) override;
+    ge::graphStatus GetOpInfo(const gert::TilingContext* context, DynamicRnnTiling& dynamicRnnParams) override;
+    ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicRnnTiling& dynamicRnnParams) override;
 };
 
 }  // namespace optiling

@@ -419,7 +419,7 @@ struct MaxPoolGradWithArgmaxTilingParams {
 
 class MaxPool3DGradWithArgmaxTilingBase : public TilingBaseClass {
 public:
-    explicit MaxPool3DGradWithArgmaxTilingBase(gert::TilingContext* context_) : TilingBaseClass(context_)
+    explicit MaxPool3DGradWithArgmaxTilingBase(gert::TilingContext* context) : TilingBaseClass(context)
     {}
     ~MaxPool3DGradWithArgmaxTilingBase() override
     {}
@@ -455,8 +455,8 @@ protected:
 
 class MaxPool3DGradWithArgmaxNormalTiling : public MaxPool3DGradWithArgmaxTilingBase {
 public:
-    explicit MaxPool3DGradWithArgmaxNormalTiling(gert::TilingContext* context_)
-        : MaxPool3DGradWithArgmaxTilingBase(context_)
+    explicit MaxPool3DGradWithArgmaxNormalTiling(gert::TilingContext* context)
+        : MaxPool3DGradWithArgmaxTilingBase(context)
     {}
     ~MaxPool3DGradWithArgmaxNormalTiling() override
     {}
@@ -482,8 +482,8 @@ private:
 
 class MaxPool3DGradWithArgmaxCutKTiling : public MaxPool3DGradWithArgmaxTilingBase {
 public:
-    explicit MaxPool3DGradWithArgmaxCutKTiling(gert::TilingContext* context_)
-        : MaxPool3DGradWithArgmaxTilingBase(context_)
+    explicit MaxPool3DGradWithArgmaxCutKTiling(gert::TilingContext* context)
+        : MaxPool3DGradWithArgmaxTilingBase(context)
     {}
     ~MaxPool3DGradWithArgmaxCutKTiling() override
     {}
@@ -509,8 +509,8 @@ private:
 
 class MaxPool3DGradWithArgmaxScatterTiling : public MaxPool3DGradWithArgmaxTilingBase {
 public:
-    explicit MaxPool3DGradWithArgmaxScatterTiling(gert::TilingContext* context_)
-        : MaxPool3DGradWithArgmaxTilingBase(context_)
+    explicit MaxPool3DGradWithArgmaxScatterTiling(gert::TilingContext* context)
+        : MaxPool3DGradWithArgmaxTilingBase(context)
     {}
     ~MaxPool3DGradWithArgmaxScatterTiling() override
     {}
@@ -543,9 +543,9 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     uint64_t CalcBufferSizes(
         const std::array<uint64_t, DHW_DIMS> part, const std::array<uint64_t, DHW_DIMS> partOut,
-        const uint64_t partHwInp, UBBufferSize& bufSizes, uint64_t dim);
+        const uint64_t partHwInp, UBBufferSize& ubBufSizes, uint64_t dim);
     ge::graphStatus FindSplitParts(
-        std::array<uint64_t, DHW_DIMS>& inParts, std::array<uint64_t, DHW_DIMS>& outParts, UBBufferSize& bufSizes,
+        std::array<uint64_t, DHW_DIMS>& inParts, std::array<uint64_t, DHW_DIMS>& outParts, UBBufferSize& ubBufSizes,
         uint64_t dim);
     uint64_t RoundUpBlock(const uint64_t& src, const uint64_t& blockLen);
     uint64_t RoundDownBlock(const uint64_t& src, const uint64_t& blockLen);

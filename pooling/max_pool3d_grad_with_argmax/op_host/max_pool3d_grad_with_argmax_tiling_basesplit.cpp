@@ -163,7 +163,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::InputPadCalc(const std::
 
 uint64_t MaxPool3DGradWithArgmaxBaseSplitTiling::CalcBufferSizes(
     const std::array<uint64_t, DHW_DIMS> part, const std::array<uint64_t, DHW_DIMS> partOut, const uint64_t partHwInp,
-    UBBufferSize& bufSizes, uint64_t dim)
+    UBBufferSize& ubBufSizes, uint64_t dim)
 {
     bool zeroKernel =
         inputData.kernelSize[D_DIM] == 0 || inputData.kernelSize[H_DIM] == 0 || inputData.kernelSize[W_DIM] == 0;
@@ -190,14 +190,14 @@ uint64_t MaxPool3DGradWithArgmaxBaseSplitTiling::CalcBufferSizes(
         RoundUpBlock(blockLength * kernelDHW * dhwGradOutputSize / BITS_UINT8, BLOCK_LEN_UINT8) +
         (inputData.pad[D_DIM] * partHwInp + inputData.pad[H_DIM] * partOut[W_DIM] + inputData.pad[W_DIM]) * blockLength;
 
-    bufSizes.sizeUb1 = transDataSize;
-    bufSizes.sizeUb2 = transAlignBufferSize;
-    bufSizes.valSize = generalOffsetsSize + blockAlKernelDHW + masksBufferSize + transAlignBufferSize;
+    ubBufSizes.sizeUb1 = transDataSize;
+    ubBufSizes.sizeUb2 = transAlignBufferSize;
+    ubBufSizes.valSize = generalOffsetsSize + blockAlKernelDHW + masksBufferSize + transAlignBufferSize;
 
-    uint64_t memoryQueInVals = bufSizes.sizeUb1 * sizeof(float);
-    uint64_t memoryQueInInds = (QUE_NUM - 1) * bufSizes.sizeUb1 * sizeof(float);
-    uint64_t memoryQueOutVals = bufSizes.sizeUb2 * sizeof(float);
-    uint64_t memoryTmpBuf = bufSizes.valSize * sizeof(float);
+    uint64_t memoryQueInVals = ubBufSizes.sizeUb1 * sizeof(float);
+    uint64_t memoryQueInInds = (QUE_NUM - 1) * ubBufSizes.sizeUb1 * sizeof(float);
+    uint64_t memoryQueOutVals = ubBufSizes.sizeUb2 * sizeof(float);
+    uint64_t memoryTmpBuf = ubBufSizes.valSize * sizeof(float);
 
     return memoryQueInVals + memoryQueInInds + memoryQueOutVals + memoryTmpBuf;
 }
@@ -219,7 +219,7 @@ uint64_t MaxPool3DGradWithArgmaxBaseSplitTiling::RoundDownBlock(const uint64_t& 
 }
 
 ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::FindSplitParts(
-    std::array<uint64_t, DHW_DIMS>& inParts, std::array<uint64_t, DHW_DIMS>& outParts, UBBufferSize& bufSizes,
+    std::array<uint64_t, DHW_DIMS>& inParts, std::array<uint64_t, DHW_DIMS>& outParts, UBBufferSize& ubBufSizes,
     uint64_t dim)
 {
     bool wrongSplit = dim != D_DIM && dim != H_DIM && dim != W_DIM;
@@ -246,7 +246,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::FindSplitParts(
             partHwOut = RoundUpBlock(outParts[W_DIM], blockLengthS) * outParts[H_DIM];
         }
 
-        summaryMemory = CalcBufferSizes(inParts, outParts, partHwOut, bufSizes, dim);
+        summaryMemory = CalcBufferSizes(inParts, outParts, partHwOut, ubBufSizes, dim);
         if (summaryMemory <= ubSizeNew) {
             left = inParts[dim];
         } else {
@@ -262,7 +262,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::FindSplitParts(
             } else if (dim == W_DIM) {
                 partHwOut = RoundUpBlock(outParts[W_DIM], blockLengthS) * outParts[H_DIM];
             }
-            summaryMemory = CalcBufferSizes(inParts, outParts, partHwOut, bufSizes, dim);
+            summaryMemory = CalcBufferSizes(inParts, outParts, partHwOut, ubBufSizes, dim);
         }
     }
 
@@ -275,7 +275,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxBaseSplitTiling::FindSplitParts(
             partHwOut = RoundUpBlock(outParts[W_DIM], blockLengthS) * outParts[H_DIM];
         }
 
-        summaryMemory = CalcBufferSizes(inParts, outParts, partHwOut, bufSizes, dim);
+        summaryMemory = CalcBufferSizes(inParts, outParts, partHwOut, ubBufSizes, dim);
     }
     if (summaryMemory > ubSizeNew) {
         inParts[dim] = 0;

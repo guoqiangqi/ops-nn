@@ -202,7 +202,7 @@ bool DynamicRNNV2Tiling::CheckAttrTiling(gert::TilingContext* context) {
   return true;
 }
 
-ge::graphStatus DynamicRNNV2Tiling::GetOpInfo(const gert::TilingContext* context, DynamicRnnTiling& rnnParams) {
+ge::graphStatus DynamicRNNV2Tiling::GetOpInfo(const gert::TilingContext* context, DynamicRnnTiling& dynamicRnnParams) {
   OP_CHECK_IF(context->GetComputeNodeInputNum() < DEFAULT_PARAS_INPUT_SIZE,
                   OP_LOGE(context->GetNodeName(), "DynamicrnnV2 input shape error."),
                   return ge::GRAPH_FAILED);
@@ -223,9 +223,9 @@ ge::graphStatus DynamicRNNV2Tiling::GetOpInfo(const gert::TilingContext* context
   auto inithShape = context->GetOptionalInputShape(5);
   auto initcShape = context->GetOptionalInputShape(6);
 
-  biasShape != nullptr ? rnnParams.isBias = 1 : rnnParams.isBias = 0;
-  seqShape != nullptr ? rnnParams.isSeqLength = 1 : rnnParams.isSeqLength = 0;
-  (inithShape != nullptr && initcShape != nullptr) ? rnnParams.isInithc = 1 : rnnParams.isInithc = 0;
+  biasShape != nullptr ? dynamicRnnParams.isBias = 1 : dynamicRnnParams.isBias = 0;
+  seqShape != nullptr ? dynamicRnnParams.isSeqLength = 1 : dynamicRnnParams.isSeqLength = 0;
+  (inithShape != nullptr && initcShape != nullptr) ? dynamicRnnParams.isInithc = 1 : dynamicRnnParams.isInithc = 0;
 
   int32_t dim = 2;
   OP_CHECK_IF(xShape.GetDimNum() != 3,
@@ -234,15 +234,15 @@ ge::graphStatus DynamicRNNV2Tiling::GetOpInfo(const gert::TilingContext* context
   OP_CHECK_IF(weightHiddenShape.GetDimNum() != 2,
                 OP_LOGE(context->GetNodeName(),
                 "DynamicrnnV2 get weight_hidden shape dim is not 2, please check."), return false);
-  rnnParams.timeStep = static_cast<int64_t>(xShape.GetDim(0));
-  rnnParams.batch = static_cast<int64_t>(xShape.GetDim(1));
-  rnnParams.inputSize = static_cast<int64_t>(xShape.GetDim(dim));
-  rnnParams.hiddenSize = static_cast<int64_t>(weightHiddenShape.GetDim(0));
+  dynamicRnnParams.timeStep = static_cast<int64_t>(xShape.GetDim(0));
+  dynamicRnnParams.batch = static_cast<int64_t>(xShape.GetDim(1));
+  dynamicRnnParams.inputSize = static_cast<int64_t>(xShape.GetDim(dim));
+  dynamicRnnParams.hiddenSize = static_cast<int64_t>(weightHiddenShape.GetDim(0));
 
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicRNNV2Tiling::GetAttr(const gert::TilingContext* context, DynamicRnnTiling& rnnParams) {
+ge::graphStatus DynamicRNNV2Tiling::GetAttr(const gert::TilingContext* context, DynamicRnnTiling& dynamicRnnParams) {
   // get attr
   auto attrs = context->GetAttrs();
   OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -251,28 +251,28 @@ ge::graphStatus DynamicRNNV2Tiling::GetAttr(const gert::TilingContext* context, 
   const char* gateOrder = attrs->GetAttrPointer<char>(11);
   OPS_CHECK_NULL_WITH_CONTEXT(context, gateOrder);
   if (strcmp(gateOrder, "ijfo") == 0) {
-    rnnParams.gateOrder = static_cast<int64_t>(GateOrder::IJFO);
+    dynamicRnnParams.gateOrder = static_cast<int64_t>(GateOrder::IJFO);
   } else {
-    rnnParams.gateOrder = static_cast<int64_t>(GateOrder::IFJO);
+    dynamicRnnParams.gateOrder = static_cast<int64_t>(GateOrder::IFJO);
   }
 
   // set direction
-  rnnParams.direction = 0;
+  dynamicRnnParams.direction = 0;
 
   // get cell_clip
   const float* cellClip = attrs->GetAttrPointer<float>(5);
   OPS_CHECK_NULL_WITH_CONTEXT(context, cellClip);
-  rnnParams.cellClip = *cellClip;
+  dynamicRnnParams.cellClip = *cellClip;
 
   // get forget_bias
   const float* forgetBias = attrs->GetAttrPointer<float>(10);
   OPS_CHECK_NULL_WITH_CONTEXT(context, forgetBias);
-  rnnParams.forgetBias = *forgetBias;
+  dynamicRnnParams.forgetBias = *forgetBias;
 
   // get is_training
   const bool* isTraining = attrs->GetAttrPointer<bool>(14);
   OPS_CHECK_NULL_WITH_CONTEXT(context, isTraining);
-  rnnParams.isTraining = *isTraining;
+  dynamicRnnParams.isTraining = *isTraining;
 
   return ge::GRAPH_SUCCESS;
 }

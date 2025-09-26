@@ -48,7 +48,7 @@ constexpr size_t DIM4 = 4;
 class AdaptiveAvgPool3dGradTiling
 {
 public:
-    explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* context) : context(context) {};
+    explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void PrintTilingData();

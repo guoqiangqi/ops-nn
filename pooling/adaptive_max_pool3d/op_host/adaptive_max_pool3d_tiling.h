@@ -134,7 +134,7 @@ struct AdaptiveMaxPool3dCompileInfo {
 class AdaptiveMaxPool3dTilingBase : public TilingBaseClass
 {
 public:
-    explicit AdaptiveMaxPool3dTilingBase(gert::TilingContext* context_) : TilingBaseClass(context_)
+    explicit AdaptiveMaxPool3dTilingBase(gert::TilingContext* context) : TilingBaseClass(context)
     {}
     ~AdaptiveMaxPool3dTilingBase() override
     {}
@@ -155,7 +155,7 @@ protected:
 class AdaptiveMaxPool3dSmallPoolTiling : public AdaptiveMaxPool3dTilingBase
 {
 public:
-    explicit AdaptiveMaxPool3dSmallPoolTiling(gert::TilingContext* context_) : AdaptiveMaxPool3dTilingBase(context_)
+    explicit AdaptiveMaxPool3dSmallPoolTiling(gert::TilingContext* context) : AdaptiveMaxPool3dTilingBase(context)
     {}
     ~AdaptiveMaxPool3dSmallPoolTiling() override
     {}
@@ -175,7 +175,7 @@ private:
 class AdaptiveMaxPool3dBigPoolTiling : public AdaptiveMaxPool3dTilingBase
 {
 public:
-    explicit AdaptiveMaxPool3dBigPoolTiling(gert::TilingContext* context_) : AdaptiveMaxPool3dTilingBase(context_)
+    explicit AdaptiveMaxPool3dBigPoolTiling(gert::TilingContext* context) : AdaptiveMaxPool3dTilingBase(context)
     {}
     ~AdaptiveMaxPool3dBigPoolTiling() override
     {}

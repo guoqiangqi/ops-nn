@@ -224,6 +224,7 @@ static inline aclnnStatus checkRetReFormat(bool cond, aclnnStatus status, const 
         SetFormat(acltensor, format);
         return status;
     }
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
@@ -266,7 +267,7 @@ static aclnnStatus DoFusionAdaptiveAvgPool2DBackward(
         CHECK_RET(selfContiguousReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 将DHW维度转置到前面
         std::vector<int64_t> valuePerm(reshapeSizes);
-        for (int64_t i = 0; i < reshapeSizes; i++) {
+        for (int64_t i = 0; i < static_cast<int64_t>(reshapeSizes); i++) {
             valuePerm[i] = (i + reshapeSizes - POOL_DIMNUM) % reshapeSizes;
         }
         auto perm = executor->AllocIntArray(valuePerm.data(), reshapeSizes);

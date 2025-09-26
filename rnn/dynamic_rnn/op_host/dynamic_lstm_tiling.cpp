@@ -128,8 +128,8 @@ bool LstmBaseTiling::CheckAttr(gert::TilingContext* context) {
   return ret;
 }
 
-ge::graphStatus LstmBaseTiling::GetMMTilingData(gert::TilingContext* context, DynamicRNNTilingData& tilingData,
-                                          DynamicRnnTiling& rnnParams) {
+ge::graphStatus LstmBaseTiling::GetMMTilingData(gert::TilingContext* context, DynamicRNNTilingData& dynamicTilingData,
+                                          DynamicRnnTiling& dynamicRnnParams) {
   int32_t ubSeq = 10;
   int32_t ubNoSeq = 8;
   vector<int64_t> dims = {MIN_BASE_SHAPE};
@@ -141,28 +141,29 @@ ge::graphStatus LstmBaseTiling::GetMMTilingData(gert::TilingContext* context, Dy
   GetTanhMaxMinTmpSize(ge::Shape(dims), CONST_TWO, false, tanhMaxSize, tanhMinSize);
   uint32_t apiUbSize = sigmoidMinSize > tanhMinSize ? sigmoidMinSize : tanhMinSize;
   uint32_t multiple = (apiUbSize + MIN_BASE_BUFFER - 1) / MIN_BASE_BUFFER;
-  if (rnnParams.isSeqLength == 1) {
-    rnnParams.maxUbSize = rnnParams.ubSize / (ubSeq + multiple);
+  if (dynamicRnnParams.isSeqLength == 1) {
+    dynamicRnnParams.maxUbSize = dynamicRnnParams.ubSize / (ubSeq + multiple);
   } else {
-    rnnParams.maxUbSize = rnnParams.ubSize / (ubNoSeq + multiple);
+    dynamicRnnParams.maxUbSize = dynamicRnnParams.ubSize / (ubNoSeq + multiple);
   }
   auto dataType = context->GetInputDesc(0)->GetDataType();
 
-  rnnParams.dataType = dataType;
-  rnnParams.isUseMerged = false;
-  rnnParams.isFullLoad = false;
+  dynamicRnnParams.dataType = dataType;
+  dynamicRnnParams.isUseMerged = false;
+  dynamicRnnParams.isFullLoad = false;
 
-  auto ret = GetMMTilingDataSplit(context, tilingData, rnnParams, static_cast<matmul_tiling::DataType>(dataType));
+  auto ret = GetMMTilingDataSplit(context, dynamicTilingData, dynamicRnnParams,
+                                  static_cast<matmul_tiling::DataType>(dataType));
 
   return ret;
 }
 
-ge::graphStatus LstmBaseTiling::GetMMTilingDataSplit(const gert::TilingContext* context, DynamicRNNTilingData& tilingData,
-                                                 DynamicRnnTiling& rnnParams, matmul_tiling::DataType dataType) {
+ge::graphStatus LstmBaseTiling::GetMMTilingDataSplit(const gert::TilingContext* context,
+  DynamicRNNTilingData& dynamicTilingData, DynamicRnnTiling& dynamicRnnParams, matmul_tiling::DataType dataType) {
   int32_t hiddenBlock = 4;
   int64_t aivDouble = 2;
   matmul_tiling::MultiCoreMatmulTiling rnnMatmul1;
-  rnnParams.usedCoreNum = context->GetPlatformInfo()->GetCoreNum() * aivDouble;
+  dynamicRnnParams.usedCoreNum = context->GetPlatformInfo()->GetCoreNum() * aivDouble;
   auto ret = rnnMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetAType fail."),
                   return ge::GRAPH_FAILED);
@@ -174,29 +175,29 @@ ge::graphStatus LstmBaseTiling::GetMMTilingDataSplit(const gert::TilingContext* 
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetCType fail."),
                   return ge::GRAPH_FAILED);
 
-  if (rnnParams.isBias) {
+  if (dynamicRnnParams.isBias) {
     rnnMatmul1.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
     ret = rnnMatmul1.SetBias(true);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetBias fail."),
                     return ge::GRAPH_FAILED);
   }
 
-  ret = rnnMatmul1.SetDim(rnnParams.sysAivCoreNum);
+  ret = rnnMatmul1.SetDim(dynamicRnnParams.sysAivCoreNum);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetDim fail."),
                   return ge::GRAPH_FAILED);
-  ret = rnnMatmul1.SetOrgShape(rnnParams.timeStep * rnnParams.batch, rnnParams.hiddenSize * hiddenBlock,
-                               rnnParams.inputSize);
+  ret = rnnMatmul1.SetOrgShape(dynamicRnnParams.timeStep * dynamicRnnParams.batch,
+                               dynamicRnnParams.hiddenSize * hiddenBlock, dynamicRnnParams.inputSize);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetOrgShape fail."),
                   return ge::GRAPH_FAILED);
-  ret = rnnMatmul1.SetShape(rnnParams.timeStep * rnnParams.batch, rnnParams.hiddenSize * hiddenBlock,
-                            rnnParams.inputSize);
+  ret = rnnMatmul1.SetShape(dynamicRnnParams.timeStep * dynamicRnnParams.batch,
+                            dynamicRnnParams.hiddenSize * hiddenBlock, dynamicRnnParams.inputSize);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 Set single shape fail."),
                   return ge::GRAPH_FAILED);
   ret = rnnMatmul1.SetBufferSpace(-1, -1, -1);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetBufferSpace fail."),
                   return ge::GRAPH_FAILED);
 
-  ret = rnnMatmul1.GetTiling(tilingData.inputMMParam);
+  ret = rnnMatmul1.GetTiling(dynamicTilingData.inputMMParam);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 GetTiling fail."),
                   return ge::GRAPH_FAILED);
 
@@ -211,76 +212,78 @@ ge::graphStatus LstmBaseTiling::GetMMTilingDataSplit(const gert::TilingContext* 
                             matmul_tiling::DataType::DT_FLOAT);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetCType fail."),
                   return ge::GRAPH_FAILED);
-  ret = rnnMatmul2.SetDim(rnnParams.sysAivCoreNum);
+  ret = rnnMatmul2.SetDim(dynamicRnnParams.sysAivCoreNum);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetDim fail."),
                   return ge::GRAPH_FAILED);
-  ret = rnnMatmul2.SetOrgShape(rnnParams.batch, rnnParams.hiddenSize * hiddenBlock, rnnParams.hiddenSize);
+  ret = rnnMatmul2.SetOrgShape(dynamicRnnParams.batch, dynamicRnnParams.hiddenSize * hiddenBlock,
+                               dynamicRnnParams.hiddenSize);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetOrgShape fail."),
                   return ge::GRAPH_FAILED);
-  ret = rnnMatmul2.SetShape(rnnParams.batch, rnnParams.hiddenSize * hiddenBlock, rnnParams.hiddenSize);
+  ret = rnnMatmul2.SetShape(dynamicRnnParams.batch, dynamicRnnParams.hiddenSize * hiddenBlock,
+                            dynamicRnnParams.hiddenSize);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 Set single shape fail."),
                   return ge::GRAPH_FAILED);
   ret = rnnMatmul2.SetBufferSpace(-1, -1, -1);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetBufferSpace fail."),
                   return ge::GRAPH_FAILED);
 
-  ret = rnnMatmul2.GetTiling(tilingData.hiddenMMParam);
+  ret = rnnMatmul2.GetTiling(dynamicTilingData.hiddenMMParam);
   OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 GetTiling fail."),
                   return ge::GRAPH_FAILED);
 
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LstmBaseTiling::CalcTilingKey(DynamicRnnTiling& rnnParams) {
+ge::graphStatus LstmBaseTiling::CalcTilingKey(DynamicRnnTiling& dynamicRnnParams) {
   // 判断是否需要切分L0c输出，分次搬入UB
   int64_t tilingKey = 0;
 
-  if (rnnParams.dataType == 1) {
+  if (dynamicRnnParams.dataType == 1) {
     tilingKey = static_cast<int64_t>(RNNTilingKey::MM_FP16_SPLIT);
-  } else if (rnnParams.dataType == 0) {
+  } else if (dynamicRnnParams.dataType == 0) {
     tilingKey = static_cast<int64_t>(RNNTilingKey::MM_FP32_SPLIT);
   }
 
-  rnnParams.tilingKey = tilingKey;
+  dynamicRnnParams.tilingKey = tilingKey;
 
   return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LstmBaseTiling::SetTilingData(gert::TilingContext* context, DynamicRNNTilingData& tilingData,
-                                        DynamicRnnTiling& rnnParams) {
+ge::graphStatus LstmBaseTiling::SetTilingData(gert::TilingContext* context, DynamicRNNTilingData& dynamicTilingData,
+                                        DynamicRnnTiling& dynamicRnnParams) {
   // 无效数据附初值
-  rnnParams.isHF32 = 0;
-  rnnParams.isCached = 0;
-  rnnParams.cacheLength = 0;
+  dynamicRnnParams.isHF32 = 0;
+  dynamicRnnParams.isCached = 0;
+  dynamicRnnParams.cacheLength = 0;
 
-  tilingData.set_tilingKey(rnnParams.tilingKey);
-  tilingData.set_usedCoreNum(rnnParams.usedCoreNum);
-  tilingData.set_timeStep(rnnParams.timeStep);
-  tilingData.set_batch(rnnParams.batch);
-  tilingData.set_inputSize(rnnParams.inputSize);
-  tilingData.set_hiddenSize(rnnParams.hiddenSize);
-  tilingData.set_isBias(rnnParams.isBias);
-  tilingData.set_isInithc(rnnParams.isInithc);
-  tilingData.set_isSeqLength(rnnParams.isSeqLength);
-  tilingData.set_isHF32(rnnParams.isHF32);
+  dynamicTilingData.set_tilingKey(dynamicRnnParams.tilingKey);
+  dynamicTilingData.set_usedCoreNum(dynamicRnnParams.usedCoreNum);
+  dynamicTilingData.set_timeStep(dynamicRnnParams.timeStep);
+  dynamicTilingData.set_batch(dynamicRnnParams.batch);
+  dynamicTilingData.set_inputSize(dynamicRnnParams.inputSize);
+  dynamicTilingData.set_hiddenSize(dynamicRnnParams.hiddenSize);
+  dynamicTilingData.set_isBias(dynamicRnnParams.isBias);
+  dynamicTilingData.set_isInithc(dynamicRnnParams.isInithc);
+  dynamicTilingData.set_isSeqLength(dynamicRnnParams.isSeqLength);
+  dynamicTilingData.set_isHF32(dynamicRnnParams.isHF32);
 
-  tilingData.set_isCached(rnnParams.isCached);
-  tilingData.set_cacheLength(rnnParams.cacheLength);
+  dynamicTilingData.set_isCached(dynamicRnnParams.isCached);
+  dynamicTilingData.set_cacheLength(dynamicRnnParams.cacheLength);
 
-  tilingData.set_gateOrder(rnnParams.gateOrder);
-  tilingData.set_direction(rnnParams.direction);
-  tilingData.set_isTraining(rnnParams.isTraining);
-  tilingData.set_cellClip(rnnParams.cellClip);
-  tilingData.set_forgetBias(rnnParams.forgetBias);
+  dynamicTilingData.set_gateOrder(dynamicRnnParams.gateOrder);
+  dynamicTilingData.set_direction(dynamicRnnParams.direction);
+  dynamicTilingData.set_isTraining(dynamicRnnParams.isTraining);
+  dynamicTilingData.set_cellClip(dynamicRnnParams.cellClip);
+  dynamicTilingData.set_forgetBias(dynamicRnnParams.forgetBias);
 
   gert::TilingData* rnnRawTilingData = context->GetRawTilingData();
   OP_LOGE_IF(rnnRawTilingData == nullptr, ge::GRAPH_FAILED, context->GetNodeType(), "GetRawTilingData failed.");
-  OP_TILING_CHECK(tilingData.GetDataSize() > rnnRawTilingData->GetCapacity(),
+  OP_TILING_CHECK(dynamicTilingData.GetDataSize() > rnnRawTilingData->GetCapacity(),
                   VECTOR_INNER_ERR_REPORT_TILIING(context, "actual tiling data size %zu > context tiling data size %zu",
-                                                  tilingData.GetDataSize(), rnnRawTilingData->GetCapacity()),
+                                                  dynamicTilingData.GetDataSize(), rnnRawTilingData->GetCapacity()),
                   return ge::GRAPH_FAILED);
-  tilingData.SaveToBuffer(rnnRawTilingData->GetData(), rnnRawTilingData->GetCapacity());
-  rnnRawTilingData->SetDataSize(tilingData.GetDataSize());
+  dynamicTilingData.SaveToBuffer(rnnRawTilingData->GetData(), rnnRawTilingData->GetCapacity());
+  rnnRawTilingData->SetDataSize(dynamicTilingData.GetDataSize());
 
   return ge::GRAPH_SUCCESS;
 }

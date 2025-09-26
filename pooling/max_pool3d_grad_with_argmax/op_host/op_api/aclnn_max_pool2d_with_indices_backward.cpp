@@ -294,6 +294,8 @@ static bool CheckGradInputAndIndicesShapeIsMask(
             }
         }
     }
+
+    return true;
 }
 
 static bool CheckGradInputAndIndicesShape(

@@ -100,7 +100,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseSplitTiling::InputPadCalc(const array<i
 
 uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
     const array<uint64_t, DHW_DIMS> part, const array<uint64_t, DHW_DIMS> partOut, const uint64_t partHwInp,
-    UBBufferSize& bufSizes)
+    UBBufferSize& ubBufSizes)
 {
     if (inputData.kernelSize[D_DIM] == 0 || inputData.kernelSize[H_DIM] == 0 || inputData.kernelSize[W_DIM] == 0) {
         return ge::GRAPH_FAILED;
@@ -113,20 +113,20 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
     uint64_t transDataSize = partRoundDhwInp < NCHW_CONV_ADDR_LIST_SIZE ?
                                  (MIN_TRANSPOSE_ROWS + blockLength) * blockLength :
                                  RoundUpBlock(partRoundDhwInp, blockLengthS) * blockLength;
-    bufSizes.sizeUb1 = partRoundDhwInp < NCHW_CONV_ADDR_LIST_SIZE ?
+    ubBufSizes.sizeUb1 = partRoundDhwInp < NCHW_CONV_ADDR_LIST_SIZE ?
                               (MIN_TRANSPOSE_ROWS + blockLength) * blockLength :
                               RoundUpBlock(partRoundDhwInp, MIN_TRANSPOSE_ROWS) * blockLength;
-    bufSizes.valSize =
+    ubBufSizes.valSize =
         RoundUpBlock(partOut[D_DIM] * partOut[H_DIM] * partOut[W_DIM], MIN_TRANSPOSE_ROWS) * blockLength;
 
     if (inputData.stride[D_DIM] >= inputData.kernelSize[D_DIM] &&
         inputData.stride[H_DIM] >= inputData.kernelSize[H_DIM] &&
         inputData.stride[W_DIM] >= inputData.kernelSize[W_DIM]) {
-        bufSizes.sizeUb2 = transDataSize;
+        ubBufSizes.sizeUb2 = transDataSize;
         // if kD=kH=kW=1 2 masks will require more space than original input due to alignment
         if (inputData.kernelSize[D_DIM] == 1 && inputData.kernelSize[H_DIM] == 1 && inputData.kernelSize[W_DIM] == 1) {
-            bufSizes.sizeUb1 = std::max(
-                bufSizes.sizeUb1, MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
+            ubBufSizes.sizeUb1 = std::max(
+                ubBufSizes.sizeUb1, MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
                                       partOut[D_DIM] * partOut[H_DIM] * partOut[W_DIM] / static_cast<uint32_t>(sizeof(float)));
         }
     } else {
@@ -134,20 +134,20 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
             transDataSize = kernelDHW * partOut[W_DIM] * blockLength > transDataSize ?
                                 kernelDHW * partOut[W_DIM] * blockLength :
                                 transDataSize;
-            bufSizes.sizeUb2 =
+            ubBufSizes.sizeUb2 =
                 transDataSize + std::max(
                                     (kernelDHW - halfKernelDHW) * blockLength * partOut[W_DIM],
                                     MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
                                         partOut[W_DIM] / static_cast<uint32_t>(sizeof(float)));
         } else {
-            bufSizes.sizeUb1 =
-                (kernelDHW + MAX_DIV - 1) / MAX_DIV * partOut[W_DIM] * blockLength > bufSizes.sizeUb1 ?
+            ubBufSizes.sizeUb1 =
+                (kernelDHW + MAX_DIV - 1) / MAX_DIV * partOut[W_DIM] * blockLength > ubBufSizes.sizeUb1 ?
                     (kernelDHW + MAX_DIV - 1) / MAX_DIV * partOut[W_DIM] * blockLength :
-                    bufSizes.sizeUb1;
-            bufSizes.sizeUb1 = std::max(
-                bufSizes.sizeUb1, MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
+                    ubBufSizes.sizeUb1;
+            ubBufSizes.sizeUb1 = std::max(
+                ubBufSizes.sizeUb1, MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
                                       partOut[W_DIM] / static_cast<uint32_t>(sizeof(float)));
-            bufSizes.sizeUb2 = kernelDHW * partOut[W_DIM] * blockLength > transDataSize ?
+            ubBufSizes.sizeUb2 = kernelDHW * partOut[W_DIM] * blockLength > transDataSize ?
                                       kernelDHW * partOut[W_DIM] * blockLength :
                                       transDataSize;
             transDataSize = kernelDHW * partOut[W_DIM] * blockLength > transDataSize ?
@@ -155,13 +155,13 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
                                 transDataSize;
         }
     }
-    bufSizes.sizeUb2 =
-        kernelDHW <= blockLength ? bufSizes.sizeUb2 + blockLength * blockLength : bufSizes.sizeUb2;
+    ubBufSizes.sizeUb2 =
+        kernelDHW <= blockLength ? ubBufSizes.sizeUb2 + blockLength * blockLength : ubBufSizes.sizeUb2;
 
     // extend buffer if output > input
-    bufSizes.sizeUb2 = std::max(bufSizes.sizeUb2, bufSizes.valSize);
+    ubBufSizes.sizeUb2 = std::max(ubBufSizes.sizeUb2, ubBufSizes.valSize);
 
-    return (bufSizes.sizeUb2 + bufSizes.valSize + bufSizes.valSize + bufSizes.sizeUb1 +
+    return (ubBufSizes.sizeUb2 + ubBufSizes.valSize + ubBufSizes.valSize + ubBufSizes.sizeUb1 +
             RoundUpBlock(kernelDHW, blockLength) * blockLength +
             DHW_DIMS * RoundUpBlock(partOut[D_DIM] * partOut[H_DIM] * partOut[W_DIM], blockLength)) *
            sizeof(float);
@@ -184,7 +184,7 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::RoundDownBlock(const uint64_t& sr
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseSplitTiling::FindSplitParts(
-    array<uint64_t, DHW_DIMS>& inParts, array<uint64_t, DHW_DIMS>& outParts, UBBufferSize& bufSizes, uint64_t dim)
+    array<uint64_t, DHW_DIMS>& inParts, array<uint64_t, DHW_DIMS>& outParts, UBBufferSize& ubBufSizes, uint64_t dim)
 {
     if (dim != D_DIM && dim != H_DIM && dim != W_DIM) {
         return ge::GRAPH_FAILED;
@@ -205,7 +205,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseSplitTiling::FindSplitParts(
             partHwInp = RoundUpBlock(inParts[W_DIM], blockLengthS) * inParts[H_DIM];
         }
 
-        summaryMemory = CalcBufferSizes(inParts, outParts, partHwInp, bufSizes);
+        summaryMemory = CalcBufferSizes(inParts, outParts, partHwInp, ubBufSizes);
         if (summaryMemory <= ubSizeNew) {
             left = outParts[dim];
         } else {
@@ -222,7 +222,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseSplitTiling::FindSplitParts(
                 partHwInp = RoundUpBlock(inParts[W_DIM], blockLengthS) * inParts[H_DIM];
             }
 
-            summaryMemory = CalcBufferSizes(inParts, outParts, partHwInp, bufSizes);
+            summaryMemory = CalcBufferSizes(inParts, outParts, partHwInp, ubBufSizes);
         }
     }
 
@@ -235,7 +235,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseSplitTiling::FindSplitParts(
             partHwInp = RoundUpBlock(inParts[W_DIM], blockLengthS) * inParts[H_DIM];
         }
 
-        summaryMemory = CalcBufferSizes(inParts, outParts, partHwInp, bufSizes);
+        summaryMemory = CalcBufferSizes(inParts, outParts, partHwInp, ubBufSizes);
     }
     if (summaryMemory > ubSizeNew) {
         inParts[dim] = 0;

@@ -187,12 +187,12 @@ private:
     uint64_t hoTailData = 0;
     uint64_t woTailData = 0;
     // block 核内
-    uint64_t baseDo = 0;
-    uint64_t baseHo = 0;
-    uint64_t baseWo = 0;
-    uint64_t baseDi = 0;
-    uint64_t baseHi = 0;
-    uint64_t baseWi = 0;
+    uint64_t baseDo_ = 0;
+    uint64_t baseHo_ = 0;
+    uint64_t baseWo_ = 0;
+    uint64_t baseDi_ = 0;
+    uint64_t baseHi_ = 0;
+    uint64_t baseWi_ = 0;
     uint64_t isScatter = 0;
     uint64_t ubSize = 0;
 };
@@ -494,12 +494,12 @@ void AvgPool3dGradTiling::BasicBlockUb(const uint64_t ubSizePlatform, const ge::
 {
     auto ubSizeLeft = static_cast<uint64_t>(ubSizePlatform) - static_cast<uint64_t>(SCALR_UB_SIZE);
     ubSize = ubSizeLeft;
-    baseDo = static_cast<uint64_t>(1);
-    baseHo = static_cast<uint64_t>(1);
-    baseWo = static_cast<uint64_t>(1);
-    baseDi = static_cast<uint64_t>(1); // inDHW_.d
-    baseHi = static_cast<uint64_t>(1); // inDHW_.h
-    baseWi = static_cast<uint64_t>(1); // inDHW_.w
+    baseDo_ = static_cast<uint64_t>(1);
+    baseHo_ = static_cast<uint64_t>(1);
+    baseWo_ = static_cast<uint64_t>(1);
+    baseDi_ = static_cast<uint64_t>(1); // inDHW_.d
+    baseHi_ = static_cast<uint64_t>(1); // inDHW_.h
+    baseWi_ = static_cast<uint64_t>(1); // inDHW_.w
 
     /*  scalar  baseWi < kDHW_.w */
     if (BasicBlockComputerUbSize(1, 1, 1, 1, 1, std::min(kDHW_.w, inDHW_.w), dtype) > ubSizeLeft) {
@@ -511,11 +511,11 @@ void AvgPool3dGradTiling::BasicBlockUb(const uint64_t ubSizePlatform, const ge::
     // calc basewo
     for (uint64_t i = singleCoreWo; i >= 0UL; i--) {
         if (BasicBlockComputerUbSize(
-                baseDo, baseHo, i, baseDi, baseHi,
+                baseDo_, baseHo_, i, baseDi_, baseHi_,
                 std::min(static_cast<uint64_t>((i - 1) * dDHW_.w + kDHW_.w), static_cast<uint64_t>(inDHW_.w)),
                 dtype) <= ubSizeLeft) {
-            baseWo = i;
-            baseWi = std::min(
+            baseWo_ = i;
+            baseWi_ = std::min(
                 (i - 1UL) * static_cast<uint64_t>(dDHW_.w) + static_cast<uint64_t>(kDHW_.w),
                 static_cast<uint64_t>(inDHW_.w));
             break;
@@ -702,12 +702,12 @@ ge::graphStatus AvgPool3dGradTiling::SetKernelTiling()
     tilingData_.blockParam.set_doTailData(doTailData);
     tilingData_.blockParam.set_hoTailData(hoTailData);
     tilingData_.blockParam.set_woTailData(woTailData);
-    tilingData_.blockParam.set_baseDo(baseDo);
-    tilingData_.blockParam.set_baseHo(baseHo);
-    tilingData_.blockParam.set_baseWo(baseWo);
-    tilingData_.blockParam.set_baseDi(baseDo);
-    tilingData_.blockParam.set_baseHi(baseHi);
-    tilingData_.blockParam.set_baseWi(baseWi);
+    tilingData_.blockParam.set_baseDo(baseDo_);
+    tilingData_.blockParam.set_baseHo(baseHo_);
+    tilingData_.blockParam.set_baseWo(baseWo_);
+    tilingData_.blockParam.set_baseDi(baseDo_);
+    tilingData_.blockParam.set_baseHi(baseHi_);
+    tilingData_.blockParam.set_baseWi(baseWi_);
     tilingData_.blockParam.set_ubSize(ubSize);
     tilingData_.blockParam.set_isScatter(isScatter);
     tilingData_.SaveToBuffer(
@@ -781,12 +781,12 @@ void AvgPool3dGradTiling::TilingDataPrint() const
     OP_LOGD(tilingContext_->GetNodeName(), "doTail:                      %lu", doTailData);
     OP_LOGD(tilingContext_->GetNodeName(), "hoTail:                      %lu", hoTailData);
     OP_LOGD(tilingContext_->GetNodeName(), "woTail:                      %lu", woTailData);
-    OP_LOGD(tilingContext_->GetNodeName(), "baseDo:                      %lu", baseDo);
-    OP_LOGD(tilingContext_->GetNodeName(), "baseHo:                      %lu", baseHo);
-    OP_LOGD(tilingContext_->GetNodeName(), "baseWo:                      %lu", baseWo);
-    OP_LOGD(tilingContext_->GetNodeName(), "baseDi:                      %lu", baseDi);
-    OP_LOGD(tilingContext_->GetNodeName(), "baseHi:                      %lu", baseHi);
-    OP_LOGD(tilingContext_->GetNodeName(), "baseWi:                      %lu", baseWi);
+    OP_LOGD(tilingContext_->GetNodeName(), "baseDo:                      %lu", baseDo_);
+    OP_LOGD(tilingContext_->GetNodeName(), "baseHo:                      %lu", baseHo_);
+    OP_LOGD(tilingContext_->GetNodeName(), "baseWo:                      %lu", baseWo_);
+    OP_LOGD(tilingContext_->GetNodeName(), "baseDi:                      %lu", baseDi_);
+    OP_LOGD(tilingContext_->GetNodeName(), "baseHi:                      %lu", baseHi_);
+    OP_LOGD(tilingContext_->GetNodeName(), "baseWi:                      %lu", baseWi_);
     OP_LOGD(tilingContext_->GetNodeName(), "ubSize:                      %lu", ubSize);
     OP_LOGD(tilingContext_->GetNodeName(), "isScatter:                      %lu", isScatter);
 }
