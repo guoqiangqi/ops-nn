@@ -8,4 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-return()
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(apply_adam_w_v2 "ascend910B1" "-DDTYPE_X=float")
+endif()

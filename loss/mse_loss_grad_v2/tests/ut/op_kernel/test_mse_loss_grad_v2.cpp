@@ -15,8 +15,8 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_mse_loss_grad_v2.h"
-#include "../data_utils.h"
+#include "test_mse_loss_grad_v2_tiling_def.h"
+#include "data_utils.h"
 
 #include <cstdint>
 

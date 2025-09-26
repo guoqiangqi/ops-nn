@@ -15,7 +15,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_apply_fused_ema_adam.h"
+#include "test_apply_fused_ema_adam_tiling_def.h"
 #include "data_utils.h"
 
 #include <cstdint>
@@ -43,7 +43,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_fused_ema_adam/apply_fused_ema_adam_data ./");
+        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f32' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -113,7 +113,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_fused_ema_adam/apply_fused_ema_adam_data ./");
+        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f32' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -183,7 +183,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_fused_ema_adam/apply_fused_ema_adam_data ./");
+        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -253,7 +253,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_fused_ema_adam/apply_fused_ema_adam_data ./");
+        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -323,7 +323,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_fused_ema_adam/apply_fused_ema_adam_data ./");
+        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'bf16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -393,7 +393,7 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_1_bias_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_fused_ema_adam/apply_fused_ema_adam_data ./");
+        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'bf16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

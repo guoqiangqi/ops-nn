@@ -13,7 +13,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-struct ChamferDistanceGradTilingData {
+struct ChamferDistanceGradTilingDataTest {
     uint32_t batch_size = 0;     // 1
     uint32_t num = 0;            // 2
     uint32_t ub_size = 0;        // 3
@@ -36,8 +36,8 @@ struct ChamferDistanceGradTilingData {
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
 #define GET_TILING_DATA(tilingData, tilingPointer)                                     \
-    ChamferDistanceGradTilingData tilingData;                                          \
-    INIT_TILING_DATA(ChamferDistanceGradTilingData, tilingDataPointer, tilingPointer); \
+    ChamferDistanceGradTilingDataTest tilingData;                                          \
+    INIT_TILING_DATA(ChamferDistanceGradTilingDataTest, tilingDataPointer, tilingPointer); \
     (tilingData).batch_size = tilingDataPointer->batch_size;                           \
     (tilingData).num = tilingDataPointer->num;                                         \
     (tilingData).ub_size = tilingDataPointer->ub_size;                                 \

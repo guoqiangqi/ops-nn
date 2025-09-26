@@ -16,7 +16,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "test_advance_step.h"
+#include "test_advance_step_tiling_def.h"
 
 using namespace std;
 
@@ -39,7 +39,8 @@ TEST_F(advance_step_test, test_advance_step_int_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/advance_step/advance_step_data ./");
+        "../../../../optim/advance_step/tests/ut/op_kernel/advance_step_data ./");
+        
     system("chmod -R 755 ./advance_step_data/");
     system("cd ./advance_step_data/ && python3 gen_data.py '(16, 1)' '(8, 1)' 'int64'");
     size_t M = 16;

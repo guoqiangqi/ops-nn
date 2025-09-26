@@ -15,8 +15,8 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_logit.h"
-#include "../data_utils.h"
+#include "test_logit_tiling_def.h"
+#include "data_utils.h"
 
 #include <cstdint>
 
@@ -40,7 +40,7 @@ TEST_F(logit_test, test_logit_float_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/logit/logit_data ./ ");
+        "../../../../loss/logit/tests/ut/op_kernel/logit_data ./ ");
     system("chmod -R 755 ./logit_data/");
     system("cd ./logit_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
     size_t M = 2;
@@ -57,7 +57,7 @@ TEST_F(logit_test, test_logit_float_0)
     uint64_t tilingKey = 2;
     uint32_t blockDim = 1;
     size_t workspaceFileSize = 16781184;
-    size_t tilingDataSize = sizeof(LogitTilingData);
+    size_t tilingDataSize = sizeof(LogitTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
@@ -65,7 +65,7 @@ TEST_F(logit_test, test_logit_float_0)
 
     ReadFile(fileName, xFileSize, x, xFileSize);
 
-    LogitTilingData* tilingDatafromBin = reinterpret_cast<LogitTilingData*>(tiling);
+    LogitTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitTilingDataTest*>(tiling);
     tilingDatafromBin->elementNum = 8;
     tilingDatafromBin->eps = -1.0;
 
@@ -85,7 +85,7 @@ TEST_F(logit_test, test_logit_float16_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/logit/logit_data ./");
+        "../../../../loss/logit/tests/ut/op_kernel/logit_data ./");
     system("chmod -R 755 ./logit_data/");
     system("cd ./logit_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
     size_t M = 2;
@@ -102,7 +102,7 @@ TEST_F(logit_test, test_logit_float16_1)
     uint64_t tilingKey = 1;
     uint32_t blockDim = 1;
     size_t workspaceFileSize = 16781184;
-    size_t tilingDataSize = sizeof(LogitTilingData);
+    size_t tilingDataSize = sizeof(LogitTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
@@ -110,7 +110,7 @@ TEST_F(logit_test, test_logit_float16_1)
 
     ReadFile(fileName, xFileSize, x, xFileSize);
 
-    LogitTilingData* tilingDatafromBin = reinterpret_cast<LogitTilingData*>(tiling);
+    LogitTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitTilingDataTest*>(tiling);
     tilingDatafromBin->elementNum = M * N;
     tilingDatafromBin->eps = -1.0;
 
@@ -130,7 +130,7 @@ TEST_F(logit_test, test_logit_bfloat16_2)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/logit/logit_data ./");
+        "../../../../loss/logit/tests/ut/op_kernel/logit_data ./");
     system("chmod -R 755 ./logit_data/");
     system("cd ./logit_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
     size_t M = 2;
@@ -147,7 +147,7 @@ TEST_F(logit_test, test_logit_bfloat16_2)
     uint64_t tilingKey = 3;
     uint32_t blockDim = 1;
     size_t workspaceFileSize = 16781184;
-    size_t tilingDataSize = sizeof(LogitTilingData);
+    size_t tilingDataSize = sizeof(LogitTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
@@ -155,7 +155,7 @@ TEST_F(logit_test, test_logit_bfloat16_2)
 
     ReadFile(fileName, xFileSize, x, xFileSize);
 
-    LogitTilingData* tilingDatafromBin = reinterpret_cast<LogitTilingData*>(tiling);
+    LogitTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitTilingDataTest*>(tiling);
     tilingDatafromBin->elementNum = M * N;
     tilingDatafromBin->eps = -1.0;
 

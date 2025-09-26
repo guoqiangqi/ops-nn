@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "apply_adam_w_v2_tiling.h"
+#include "apply_adam_w_v2_tiling_def.h"
 #include "data_utils.h"
 
 using namespace std;
@@ -55,7 +55,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_true_maximize_true)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float32' 'true' 'true' ");
     system("ls -l apply_adam_w_v2_data");
@@ -132,7 +132,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_false_maximize_false)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float32' 'false' 'false' 'float32' 'int64' ");
     system("ls -l apply_adam_w_v2_data");
@@ -209,7 +209,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_true_maximize_true)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float16' 'true' 'true' ");
     system("ls -l apply_adam_w_v2_data");
@@ -286,7 +286,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_false_maximize_true)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float16' 'false' 'true' 'float16' 'int64' ");
     system("ls -l apply_adam_w_v2_data");
@@ -363,7 +363,7 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_true_maximize_true)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'bfloat16' 'true' 'true' ");
     system("ls -l apply_adam_w_v2_data");
@@ -440,7 +440,7 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_false_maximize_false)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'bfloat16' 'false' 'false' 'bfloat16' 'int64' ");
     system("ls -l apply_adam_w_v2_data");
@@ -517,7 +517,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float32' 'true' 'true' 'float16' ");
     system("ls -l apply_adam_w_v2_data");
@@ -596,7 +596,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float32' 'true' 'true' 'float16' 'int64' ");
     system("ls -l apply_adam_w_v2_data");
@@ -676,7 +676,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float32' 'false' 'false' 'bfloat16' ");
     system("ls -l apply_adam_w_v2_data");
@@ -755,7 +755,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/apply_adam_w_v2/apply_adam_w_v2_data ./");
+        "../../../../optim/apply_adam_w_v2/tests/ut/op_kernel/apply_adam_w_v2_data ./");
     system("chmod -R 755 ./apply_adam_w_v2_data/");
     system("cd ./apply_adam_w_v2_data/ && python3 gen_data.py 'float32' 'false' 'false' 'bfloat16' 'int64' ");
     system("ls -l apply_adam_w_v2_data");

@@ -22,18 +22,18 @@
 
 #define __aicore__
 
-struct LogitTilingData {
+struct LogitTilingDataTest {
     int32_t elementNum = 8;
     float eps = -1.0;
     uint32_t needCoreNum = 1;
 };
 
-inline void ILogitTilingData(uint8_t* tiling, LogitTilingData* const_data)
+inline void ILogitTilingData(uint8_t* tiling, LogitTilingDataTest* const_data)
 {
-    memcpy(const_data, tiling, sizeof(LogitTilingData));
+    memcpy(const_data, tiling, sizeof(LogitTilingDataTest));
 }
 
 #define GET_TILING_DATA(tilingData, tilingPointer) \
-    LogitTilingData tilingData;                    \
+    LogitTilingDataTest tilingData;                    \
     ILogitTilingData(tilingPointer, &tilingData)
 #endif

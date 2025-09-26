@@ -15,8 +15,8 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_logit_grad.h"
-#include "../data_utils.h"
+#include "test_logit_grad_tiling_def.h"
+#include "data_utils.h"
 
 #include <cstdint>
 
@@ -40,7 +40,7 @@ TEST_F(logit_grad_test, test_logit_grad_float_0)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/logit_grad/logit_grad_data ./");
+        "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./");
     system("chmod -R 755 ./logit_grad_data/");
     system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
     size_t M = 2;
@@ -61,7 +61,7 @@ TEST_F(logit_grad_test, test_logit_grad_float_0)
     uint64_t tilingKey = 2;
     uint32_t blockDim = 1;
     size_t workspaceFileSize = 16781184;
-    size_t tilingDataSize = sizeof(LogitGradTilingData);
+    size_t tilingDataSize = sizeof(LogitGradTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
@@ -71,7 +71,7 @@ TEST_F(logit_grad_test, test_logit_grad_float_0)
     ReadFile(xFileName, xFileSize, x, xFileSize);
     ReadFile(dyFileName, dyFileSize, dy, dyFileSize);
 
-    LogitGradTilingData* tilingDatafromBin = reinterpret_cast<LogitGradTilingData*>(tiling);
+    LogitGradTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitGradTilingDataTest*>(tiling);
     tilingDatafromBin->elementNum = 8;
     tilingDatafromBin->eps = -1.0;
 
@@ -92,7 +92,7 @@ TEST_F(logit_grad_test, test_logit_grad_float16_1)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/logit_grad/logit_grad_data ./");
+        "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./");
     system("chmod -R 755 ./logit_grad_data/");
     system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
     size_t M = 2;
@@ -113,7 +113,7 @@ TEST_F(logit_grad_test, test_logit_grad_float16_1)
     uint64_t tilingKey = 1;
     uint32_t blockDim = 1;
     size_t workspaceFileSize = 16781184;
-    size_t tilingDataSize = sizeof(LogitGradTilingData);
+    size_t tilingDataSize = sizeof(LogitGradTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
@@ -123,7 +123,7 @@ TEST_F(logit_grad_test, test_logit_grad_float16_1)
     ReadFile(xFileName, xFileSize, x, xFileSize);
     ReadFile(dyFileName, dyFileSize, dy, dyFileSize);
 
-    LogitGradTilingData* tilingDatafromBin = reinterpret_cast<LogitGradTilingData*>(tiling);
+    LogitGradTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitGradTilingDataTest*>(tiling);
     tilingDatafromBin->elementNum = 8;
     tilingDatafromBin->eps = -1.0;
 
@@ -144,7 +144,7 @@ TEST_F(logit_grad_test, test_logit_grad_bfloat16_2)
 {
     system(
         "cp -rf "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/logit_grad/logit_grad_data ./");
+        "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./");
     system("chmod -R 755 ./logit_grad_data/");
     system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
     size_t M = 2;
@@ -165,7 +165,7 @@ TEST_F(logit_grad_test, test_logit_grad_bfloat16_2)
     uint64_t tilingKey = 3;
     uint32_t blockDim = 1;
     size_t workspaceFileSize = 16781184;
-    size_t tilingDataSize = sizeof(LogitGradTilingData);
+    size_t tilingDataSize = sizeof(LogitGradTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
@@ -175,7 +175,7 @@ TEST_F(logit_grad_test, test_logit_grad_bfloat16_2)
     ReadFile(xFileName, xFileSize, x, xFileSize);
     ReadFile(dyFileName, dyFileSize, dy, dyFileSize);
 
-    LogitGradTilingData* tilingDatafromBin = reinterpret_cast<LogitGradTilingData*>(tiling);
+    LogitGradTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitGradTilingDataTest*>(tiling);
     tilingDatafromBin->elementNum = 8;
     tilingDatafromBin->eps = -1.0;
 

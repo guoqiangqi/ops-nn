@@ -11,11 +11,11 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "test_chamfer_distance_grad_tiling.h"
+#include "test_chamfer_distance_grad_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-#include "../data_utils.h"
+#include "data_utils.h"
 #include "string.h"
 #include <iostream>
 #include <string>
@@ -50,7 +50,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp32)
     size_t grad_size = batch_size * num * sizeof(float);
     size_t idx_size = batch_size * num * sizeof(int32_t);
     size_t grad_xyz_size = batch_size * num * sizeof(float) * 2;
-    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingData);
+    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingDataTest);
 
     uint8_t* xyz1 = (uint8_t*)AscendC::GmAlloc(xyz_size);
     uint8_t* xyz2 = (uint8_t*)AscendC::GmAlloc(xyz_size);
@@ -67,7 +67,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp32)
 
     system(
         "cp -r "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/chamfer_distance_grad/chamfer_distance_grad_data ./");
+        "../../../../loss/chamfer_distance_grad/tests/ut/op_kernel/chamfer_distance_grad_data ./");
     system("chmod -R 755 ./chamfer_distance_grad_data/");
     system("cd ./chamfer_distance_grad_data/ && rm -rf ./*bin");
     system("cd ./chamfer_distance_grad_data/ && python3 gen_data.py 32 10000 float");
@@ -114,7 +114,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp16)
     size_t grad_size = batch_size * num * sizeof(half);
     size_t idx_size = batch_size * num * sizeof(int32_t);
     size_t grad_xyz_size = batch_size * num * sizeof(half) * 2;
-    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingData);
+    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingDataTest);
 
     uint8_t* xyz1 = (uint8_t*)AscendC::GmAlloc(xyz_size);
     uint8_t* xyz2 = (uint8_t*)AscendC::GmAlloc(xyz_size);
@@ -131,7 +131,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp16)
 
     system(
         "cp -r "
-        "../../../../../../../ops/built-in/tests/ut/fast_op_test/chamfer_distance_grad/chamfer_distance_grad_data ./");
+        "../../../../loss/chamfer_distance_grad/tests/ut/op_kernel/chamfer_distance_grad_data ./");
     system("chmod -R 755 ./chamfer_distance_grad_data/");
     system("cd ./chamfer_distance_grad_data/ && rm -rf ./*bin");
     system("cd ./chamfer_distance_grad_data/ && python3 gen_data.py 32 10000 float16");
