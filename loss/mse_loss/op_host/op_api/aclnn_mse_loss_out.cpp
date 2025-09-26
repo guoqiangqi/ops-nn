@@ -138,8 +138,8 @@ aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTens
   auto targetCasted = l0op::Cast(targetContiguous, promoteType, uniqueExecutor.get());
   CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  const aclTensor* selfBroadcast;
-  const aclTensor* targetBroadcast;
+  const aclTensor* selfBroadcast = nullptr;
+  const aclTensor* targetBroadcast = nullptr;
   // 判断输入shape不相等需要调用BroadcastTo
   if (self->GetViewShape() != target->GetViewShape()) {
     op::Shape broadcastShape;
