@@ -58,7 +58,7 @@
 | conv   | [conv3d_backprop_filter_v2](../../conv/conv3d_backprop_filter_v2/README.md) | [Conv3DBackpropFilterV2](../../conv/conv3d_backprop_filter_v2/op_graph/conv3d_backprop_filter_v2_proto.h) | AI Core | 计算三维卷积核权重张量$w$的梯度 |
 | conv   | [conv3d_backprop_input_v2](../../conv/conv3d_backprop_input_v2/README.md) | [Conv3DBackpropInputV2](../../conv/conv3d_backprop_input_v2/op_graph/conv3d_backprop_input_v2_proto.h) | AI Core | 计算三维卷积正向的输入张量$x$对损失函数$L$的梯度 |
 | conv   | [conv3d_transpose_v2](../../conv/conv3d_transpose_v2/README.md)|  [Conv3DTransposeV2](../../conv/conv3d_transpose_v2/op_graph/conv3d_transpose_v2_proto.h) | AI Core | 计算三维卷积的转置（反卷积）相对于输入的梯度|
-|conv     | [convolution_backward](../../conv/convolution_backward/README.md) | [ConvolutionBackward](../../conv/convolution_backward/docs/aclnnConvolutionBackward.md) | 实现卷积的反向传播 |
+|conv     | [convolution_backward](../../conv/convolution_backward/README.md) | [ConvolutionBackward](../../conv/convolution_backward/docs/aclnnConvolutionBackward.md) | AI Core | 实现卷积的反向传播 |
 | control   |      |     |           |            |
 |	foreach	|	[foreach_abs](../../foreach/foreach_abs/README.md)	|	[	ForeachAbs](../../foreach/foreach_abs/op_graph/foreach_abs_proto.h)	|	AI Core	|		|
 |	foreach	|	[foreach_acos](../../foreach/foreach_acos/README.md)	|	[	ForeachAcos](../../foreach/foreach_acos/op_graph/foreach_acos_proto.h)	|	AI Core	|		|
