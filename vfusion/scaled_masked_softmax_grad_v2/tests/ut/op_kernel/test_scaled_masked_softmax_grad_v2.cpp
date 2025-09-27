@@ -14,7 +14,7 @@
 
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "scaled_masked_softmax_grad_v2_tiling.h"
+#include "scaled_masked_softmax_grad_v2_tiling_def.h"
 #include "data_utils.h"
 
 using namespace std;
@@ -62,6 +62,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_2000_and_maskmode0)
     ICPU_SET_TILING_KEY(2000);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 2048 8 16 bfloat16");
@@ -106,6 +107,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_2001_and_maskmode1)
     ICPU_SET_TILING_KEY(2001);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 2048 1 16 half");
@@ -150,6 +152,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_2002_and_maskmode2)
     ICPU_SET_TILING_KEY(2002);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 2048 8 1 float");
@@ -194,6 +197,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_2002_and_not_align)
     ICPU_SET_TILING_KEY(2002);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 2048 8 16 float");
@@ -238,6 +242,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_1000_and_maskmode3)
     ICPU_SET_TILING_KEY(1000);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 512 1 1 bfloat16");
@@ -282,6 +287,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_1001_and_maskmode0)
     ICPU_SET_TILING_KEY(1001);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 512 8 16 half");
@@ -326,6 +332,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_1002_and_maskmode1)
     ICPU_SET_TILING_KEY(1002);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 512 1 16 float");
@@ -370,6 +377,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_1002_and_not_align)
     ICPU_SET_TILING_KEY(1002);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
+    system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 8 16 512 512 8 16 float");
