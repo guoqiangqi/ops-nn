@@ -28,8 +28,6 @@ public:
 
     InferShapeContextFaker& NodeIoNum(size_t inputNum, size_t outputNum);
 
-    InferShapeContextFaker& IrInputNum(size_t inputNum);
-
     InferShapeContextFaker& IrInstanceNum(
         const std::vector<uint32_t>& inputInstanceNum, const std::vector<uint32_t>& outputInstanceNum);
 
