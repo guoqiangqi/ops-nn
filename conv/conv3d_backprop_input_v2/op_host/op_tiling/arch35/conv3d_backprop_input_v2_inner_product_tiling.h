@@ -25,7 +25,7 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-constexpr uint32_t NUM_THREE = 3;
+constexpr int32_t NUM_THREE = 3;
 constexpr uint32_t NUM_FIVE = 5;
 
 class Conv3DDXV2InnerProductTiling : public Conv3DBackpropInputV2TilingArch35 {

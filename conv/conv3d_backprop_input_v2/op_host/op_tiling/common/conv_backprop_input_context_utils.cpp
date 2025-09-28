@@ -258,8 +258,6 @@ bool CheckAttrRangeDilations(const gert::TilingContext *context, const int64_t *
 bool CheckAttrRangeStrides(const gert::TilingContext *context, const int64_t *strides) {
     const auto op_name = context->GetNodeName();
     auto y_ori_format = context->GetOutputDesc(Y_INDEX)->GetOriginFormat();
-    int32_t kStrideHWUpTmp = kDimUp;
-    int32_t kStrideDUpTmp = kDimUp;
     if (y_ori_format == ge::FORMAT_NCDHW) {
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_N_DIM_NCDHW], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
@@ -1184,7 +1182,7 @@ static int64_t GetDfactor(T kd_factor, Conv3dBpInputV2RunInfo &runInfoV2, int32_
 }
 
 static bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context, OtherParams& otherParams) {
-  if (IsArchAfter35) {
+  if (IsArchAfter35(context)) {
     return true;
   }
   int64_t w_value = otherParams.a_shape.w * runInfoV2.stride_w;
