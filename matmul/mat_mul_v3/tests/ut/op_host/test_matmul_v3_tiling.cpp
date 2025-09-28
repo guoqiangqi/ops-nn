@@ -25,7 +25,7 @@ using namespace std;
 using namespace ge;
 
 namespace {
-bool IsDisplayTilingdata(const string& case_name, size_t index, const uint64_t& tiling_key)
+bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
     // 18 22-27 30-32 48-57 表示mm实际用到的tilingdata
     if (index < 18UL || (index >= 22UL && index <= 27UL) || (index >= 30UL && index <= 32UL) || (index >= 48UL && index <= 57UL)) {
@@ -36,15 +36,15 @@ bool IsDisplayTilingdata(const string& case_name, size_t index, const uint64_t& 
         return true;
     }
     // 基础API校验全部的tilingdata
-    string tilingKey = std::to_string(tiling_key);
-    if (!tilingKey.empty() && tilingKey.find("100019") == 0UL) {
+    string tilingKeyToVerified = std::to_string(tilingKey);
+    if (!tilingKeyToVerified.empty() && tilingKeyToVerified.find("100019") == 0UL) {
         return true;
     }
 
     return false;
 }
 
-static string TilingData2Str(const gert::TilingData* tiling_data, const string& case_name, const uint64_t& tiling_key)
+static string TilingData2Str(const gert::TilingData* tiling_data, const string& case_name, uint64_t tilingKey)
 {
     if (tiling_data == nullptr) {
         return "";
@@ -52,7 +52,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data, const string& 
     auto data = tiling_data->GetData();
     string result;
     for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int32_t)) {
-        if (IsDisplayTilingdata(case_name, i / sizeof(int32_t), tiling_key)) {
+        if (IsDisplayTilingdata(case_name, i / sizeof(int32_t), tilingKey)) {
             result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
             result += " ";
         }
@@ -60,7 +60,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data, const string& 
     return result;
 }
 
-static string GenGoldenTilingData(const string& tiling_data, const string& case_name, const uint64_t& tiling_key)
+static string GenGoldenTilingData(const string& tiling_data, const string& case_name, uint64_t tilingKey)
 {
     istringstream iss(tiling_data);
     vector<string> data_list;
@@ -70,7 +70,7 @@ static string GenGoldenTilingData(const string& tiling_data, const string& case_
     }
     string golden_tiling_data;
     for (size_t i = 0; i < data_list.size(); i++) {
-        if (IsDisplayTilingdata(case_name, i, tiling_key)) {
+        if (IsDisplayTilingdata(case_name, i, tilingKey)) {
             golden_tiling_data += data_list[i];
             golden_tiling_data += " ";
         }
@@ -701,7 +701,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, {48, 953}, {3306, 953}, {48, 3306}, {48, 953}, {3306, 953}, {48, 3306}, false, 0, 0, 30, 10001900009000090002UL,
-    "30 48 3306 953 48 112 576 48 112 144 953 1 1 1 1 0 0 16843264"
+    "30 48 3306 953 48 112 576 48 112 144 953 1 1 1 1 0 0 16908800"
   },
   // {
   //   "MatMulV3_910D1_al1_full_load_23", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -719,7 +719,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, {190, 16}, {2130, 16}, {190, 2130}, {190, 16}, {2130, 16}, {190, 2130}, false, 0, 0, 30, 10001900009000090002UL,
-    "30 190 2130 16 96 144 64 96 144 16 16 1 1 1 1 0 0 16843264"
+    "30 190 2130 16 96 144 64 96 144 16 16 1 1 1 1 0 0 16908800"
   },
   {
     "MatMulV3_910D1_abl1_full_load_04", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -800,7 +800,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, {560, 953}, {80, 953}, {560, 80}, {560, 953}, {80, 953}, {560, 80}, false, 0, 0, 24, 10001900009000090002UL,
-    "24 560 80 953 48 48 1344 48 48 336 953 1 1 1 1 0 0 16843264"
+    "24 560 80 953 48 48 1344 48 48 336 953 1 1 1 1 0 0 16908800"
   },
   {
     "MatMulV3_910D1_abl1_full_load_27", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0, "enable_hf32":0},
@@ -809,7 +809,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {32, 640}, {32, 480}, {640, 480}, {32, 640}, {32, 480}, {640, 480}, false, 0, 0, 32, 10001900009000090001UL,
-    "32 640 480 32 80 128 128 80 128 32 32 1 1 1 1 0 0 16843264"
+    "32 640 480 32 80 128 128 80 128 32 32 1 1 1 1 0 0 16908800"
   },
 {
     "MatMulV3_910D1_abl1_full_load_28", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -818,7 +818,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, {512, 1024}, {16, 1024}, {512, 1024}, {512, 1024}, {16, 1024}, {512, 1024}, false, 0, 0, 32, 10001900009000090002UL,
-    "32 512 16 1024 16 16 2048 16 16 512 1024 1 1 1 1 0 0 16843264", ge::DT_FLOAT, ge::DT_FLOAT
+    "32 512 16 1024 16 16 2048 16 16 512 1024 1 1 1 1 0 0 16908800", ge::DT_FLOAT, ge::DT_FLOAT
   },
   {
     "MatMulV3_910D1_abl1_full_load_29", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -827,7 +827,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {300, 560}, {300, 20}, {560, 20}, {300, 560}, {300, 20}, {560, 20}, false, 0, 0, 18, 10001900009000090001UL,
-    "18 560 20 300 32 32 1024 32 32 256 300 1 1 1 1 0 0 16843264", ge::DT_FLOAT, ge::DT_FLOAT
+    "18 560 20 300 32 32 1024 32 32 256 300 1 1 1 1 0 0 16908800", ge::DT_FLOAT, ge::DT_FLOAT
   },
   {
     "MatMulV3_910D1_abl1_full_load_31", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -836,7 +836,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, true, 0, false, {944, 48}, {80, 48}, {944, 80}, {944, 48}, {80, 48}, {944, 80}, false, 0, 0, 30, 10001900009000090002UL,
-    "30 944 80 48 64 48 192 64 48 48 48 1 1 1 1 0 0 16843264 "
+    "30 944 80 48 64 48 192 64 48 48 48 1 1 1 1 0 0 16908800 "
   },
   {
     "MatMulV3_910D1_bl1_full_load_32", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -845,7 +845,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, false, {1024, 1022}, {1024, 25}, {1022, 25}, {1024, 1022}, {1024, 25}, {1022, 25}, false, 0, 0, 32, 10001900009000090001UL,
-    "32 1022 25 1024 32 32 1024 32 32 256 1024 1 1 1 1 0 0 16843264 ", ge::DT_FLOAT, ge::DT_FLOAT
+    "32 1022 25 1024 32 32 1024 32 32 256 1024 1 1 1 1 0 0 16908800 ", ge::DT_FLOAT, ge::DT_FLOAT
   },
   {
     "MatMulV3_910D1_fixpipe_opti_01", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
@@ -872,7 +872,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {160, 2080000}, {2080000, 128}, {160, 128}, {160, 2080000}, {2080000, 128}, {160, 128}, false, 0, 0, 20, 10000900009000090000UL,
-    "20 160 128 2080000 2080000 32 32 2080000 32 32 256 8 8 1 1 0 0 0 0 81920 3072 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 ", ge::DT_FLOAT, ge::DT_FLOAT
+    "20 160 128 2080000 2080000 32 32 2080000 32 32 256 8 8 1 1 0 0 0 0 81920 3072 0 1 1 1 1 4 4 0 0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 ", ge::DT_FLOAT, ge::DT_FLOAT
   },
   {
     "MatMulV3_910D1_asw_load_balance_m", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
@@ -881,7 +881,7 @@ static TilingTestParam ascend910D_cases_params[] = {
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend910_95" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, false, false, 0, false, {1188, 64}, {64, 2524}, {1188, 2524}, {1188, 64}, {64, 2524}, {1188, 2524}, false, 0, 0, 32, 10000900009000090000UL,
-    "32 1188 2524 64 64 256 256 64 256 256 32 8 8 1 1 0 0 0 0 163840 102400 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 5 1 240 0 0 ", ge::DT_FLOAT, ge::DT_FLOAT
+    "32 1188 2524 64 64 208 256 64 208 256 32 8 8 1 1 0 0 0 0 163840 102400 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 ", ge::DT_FLOAT, ge::DT_FLOAT
   },
   // {
   //   "MatMulV3_910D1_asw_load_balance_n", "MatMulV3", R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},

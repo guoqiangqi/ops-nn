@@ -25,20 +25,20 @@ using namespace std;
 using namespace ge;
 
 namespace {
-bool IsDisplayTilingdata(const string& case_name, size_t index, const uint64_t& tiling_key)
+bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
     if (index < 18 || (index >= 22 && index <= 27) || (index >= 30 && index <= 32) || index >= 48) {
         return true;
     }
     // 基础API校验全部的tilingdata
-    string tilingKey = std::to_string(tiling_key);
-    if (!tilingKey.empty() && tilingKey.find("100019") == 0UL) {
+    string tilingKeyToVerified = std::to_string(tilingKey);
+    if (!tilingKeyToVerified.empty() && tilingKeyToVerified.find("100019") == 0UL) {
         return true;
     }
     return false;
 }
 
-static string TilingData2Str(const gert::TilingData* tiling_data, const string& case_name, const uint64_t& tiling_key)
+static string TilingData2Str(const gert::TilingData* tiling_data, const string& case_name, uint64_t tilingKey)
 {
     if (tiling_data == nullptr) {
         return "";
@@ -46,7 +46,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data, const string& 
     auto data = tiling_data->GetData();
     string result;
     for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int32_t)) {
-        if (IsDisplayTilingdata(case_name, i / sizeof(int32_t), tiling_key)) {
+        if (IsDisplayTilingdata(case_name, i / sizeof(int32_t), tilingKey)) {
             result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
             result += " ";
         }
@@ -54,7 +54,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data, const string& 
     return result;
 }
 
-static string GenGoldenTilingData(const string& tiling_data, const string& case_name, const uint64_t& tiling_key)
+static string GenGoldenTilingData(const string& tiling_data, const string& case_name, uint64_t tilingKey)
 {
     istringstream iss(tiling_data);
     vector<string> data_list;
@@ -64,7 +64,7 @@ static string GenGoldenTilingData(const string& tiling_data, const string& case_
     }
     string golden_tiling_data;
     for (size_t i = 0; i < data_list.size(); i++) {
-        if (IsDisplayTilingdata(case_name, i, tiling_key)) {
+        if (IsDisplayTilingdata(case_name, i, tilingKey)) {
             golden_tiling_data += data_list[i];
             golden_tiling_data += " ";
         }

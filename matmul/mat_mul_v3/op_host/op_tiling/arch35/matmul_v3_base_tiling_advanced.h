@@ -61,7 +61,8 @@ protected:
     ge::graphStatus AdjustOpTiling() override
     {
         if (args_.hasBias) {
-            runInfo_.baseN = std::min(BASIC_BLOCK_SIZE_256, runInfo_.baseN); // 有bias时 baseN 小于256
+            // 有bias时 baseN 小于btsize
+            runInfo_.baseN = std::min(std::max(compileInfo_.btSize, BASIC_BLOCK_SIZE_256), runInfo_.baseN);
         }
         return ge::GRAPH_SUCCESS;
     };

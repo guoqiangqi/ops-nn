@@ -418,7 +418,7 @@ void MatMulV3AswFullLoadTiling::DoBL1FullLoad(bool isKFullLoad, uint64_t aBatchD
 
 ge::graphStatus MatMulV3AswFullLoadTiling::DoOpTiling()
 {
-    MatMulV3AswTiling::DoOpTiling();
+    MatMulV3AswTiling::DoNormOpTiling();
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     FullLoadPre();
     bool isKFullLoad = false;
@@ -433,6 +433,9 @@ ge::graphStatus MatMulV3AswFullLoadTiling::DoOpTiling()
         DoBL1FullLoad(isKFullLoad);
     }
     // 将非全载模板但fixpipe优化以及BL1全载的场景均设置高级api
+    if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY && fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
+        return MatMulV3AswTiling::DoOpTiling();
+    }
     return ge::GRAPH_SUCCESS;
 }
 

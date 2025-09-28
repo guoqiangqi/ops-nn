@@ -35,6 +35,10 @@ void ResetBaseDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args
     runInfo.singleCoreK = args.kValue;
     runInfo.singleCoreM = runInfo.baseM;
     runInfo.singleCoreN = runInfo.baseN;
+    runInfo.mBaseTailSplitCnt = INIT_SPLIT_CNT;
+    runInfo.nBaseTailSplitCnt = INIT_SPLIT_CNT;
+    runInfo.tailInfo.mTailMain = INIT_SPLIT_VALUE;
+    runInfo.tailInfo.nTailMain = INIT_SPLIT_VALUE;
 }
 
 void ResetBase91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args, MatMulV3RunInfo &runInfo)
