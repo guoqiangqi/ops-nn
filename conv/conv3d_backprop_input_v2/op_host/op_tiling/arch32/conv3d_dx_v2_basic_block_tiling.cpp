@@ -55,6 +55,13 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+            platform_ascendc::SocVersion::ASCEND910_95 ||
+        context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->shortSocVersion ==
+            platform_ascendc::SocVersion::ASCEND910_55) {
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }

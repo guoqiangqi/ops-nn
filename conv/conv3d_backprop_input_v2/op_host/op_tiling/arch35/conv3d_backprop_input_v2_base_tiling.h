@@ -35,6 +35,8 @@ constexpr uint64_t L1_SIZE = 512 * 1024;
 constexpr uint64_t UB_SIZE = 248 * 1024;
 constexpr int64_t WORKSIZE = static_cast<int64_t>(16 * 1024 * 1024);
 
+const int32_t PAD_DIM_LOW = 0;
+const int32_t PAD_DIM_UP = 255;
 constexpr uint32_t DB_ON = 2;
 constexpr uint32_t DB_OFF = 1;
 constexpr int32_t BLOCK_CUBE = 16;
@@ -66,6 +68,7 @@ BEGIN_TILING_DATA_DEF(TConv3DInputV2TilingAdvance)
     TILING_DATA_FIELD_DEF(uint8_t, hf32Flag);
     TILING_DATA_FIELD_DEF(uint8_t, initOutputFlag);
     TILING_DATA_FIELD_DEF(uint8_t, isBiasFullLoad);
+    TILING_DATA_FIELD_DEF(uint8_t, enableVecTrans);
     TILING_DATA_FIELD_DEF(uint32_t, batch);
     TILING_DATA_FIELD_DEF(uint32_t, cin);
     TILING_DATA_FIELD_DEF(uint32_t, cout);
@@ -320,7 +323,7 @@ protected:
     void PrintTilingData();
     void PrintTbeTiling();
     int32_t GetDimFactor(const int64_t& value, const std::vector<int32_t>& factorLits) const;
-    int32_t CalFmapH(const int32_t& mL1Size) const;
+    int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
     void GetSubFactors(const std::vector<int32_t>& src, int32_t factor, int32_t base, std::vector<int32_t>& dst);
     bool GetCoreDimForMN(
         int32_t curCoreNum, TilingCoreDimDx& coreDim, const std::vector<int32_t>& coreFactors, int32_t remainFactor);
@@ -352,7 +355,7 @@ protected:
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     platform_ascendc::SocVersion shortSocVersion_;
     int32_t coreNum_ = 1;
-    int32_t isBiasFullLoad = 0;
+    int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
 
     int32_t blockSize_ = 16;

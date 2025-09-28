@@ -79,6 +79,7 @@ struct TilingRunInfo {
     uint32_t n0 = 16;
     uint32_t k0 = 16;
     bool enableVecTransFlag = false;
+    uint8_t tilingHkWkMode = 0;
 };
 
 } // namespace Conv

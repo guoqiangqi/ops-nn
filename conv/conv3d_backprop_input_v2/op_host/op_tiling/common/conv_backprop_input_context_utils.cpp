@@ -82,6 +82,7 @@ constexpr size_t kPaddingConv3dBpInputIdx = 5;
 constexpr size_t kPaddingConv3dTransposeIdx = 7;
 
 constexpr int32_t kBlockSize = 16;
+const int32_t BYTE_BLOCK = 32;
 constexpr int32_t kBit8BlockReduce = 32;
 constexpr int32_t kFP32BlockReduce = 8;
 const std::map<int32_t, int32_t> kDtypeBlockReduceMap = {
@@ -196,6 +197,7 @@ bool ValidateConvBackpropContext(const gert::TilingContext *context) {
 bool CheckAttrRangeDilations(const gert::TilingContext *context, const int64_t *dilations) {
     const auto op_name = context->GetNodeName();
     auto y_ori_format = context->GetOutputDesc(Y_INDEX)->GetOriginFormat();
+    int32_t kDilationUpTmp = IsArchAfter35(context) ? kDimUp : kDilationUp;
     if (y_ori_format == ge::FORMAT_NCDHW) {
       OP_CHECK_IF(
         !CheckRangeInt64(dilations[K_N_DIM_NCDHW], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
@@ -208,19 +210,19 @@ bool CheckAttrRangeDilations(const gert::TilingContext *context, const int64_t *
                 dilations[K_C_DIM_NCDHW], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(dilations[K_D_DIM_NCDHW], kDilationLow, kDilationUp),
+        !CheckRangeInt64(dilations[K_D_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         OP_LOGE(op_name, "dilation_d value [%ld] is invalid, support range [%d, %d]",
-                dilations[K_D_DIM_NCDHW], kDilationLow, kDilationUp),
+                dilations[K_D_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(dilations[K_H_DIM_NCDHW], kDilationLow, kDilationUp),
+        !CheckRangeInt64(dilations[K_H_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         OP_LOGE(op_name, "dilation_h value [%ld] is invalid, support range [%d, %d]",
-                dilations[K_H_DIM_NCDHW], kDilationLow, kDilationUp),
+                dilations[K_H_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(dilations[K_W_DIM_NCDHW], kDilationLow, kDilationUp),
+        !CheckRangeInt64(dilations[K_W_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         OP_LOGE(op_name, "dilation_w value [%ld] is invalid, support range [%d, %d]",
-                dilations[K_W_DIM_NCDHW], kDilationLow, kDilationUp),
+                dilations[K_W_DIM_NCDHW], kDilationLow, kDilationUpTmp),
         return false);
     } else {
       OP_CHECK_IF(
@@ -234,19 +236,19 @@ bool CheckAttrRangeDilations(const gert::TilingContext *context, const int64_t *
                 dilations[K_C_DIM_NDHWC], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(dilations[K_D_DIM_NDHWC], kDilationLow, kDilationUp),
+        !CheckRangeInt64(dilations[K_D_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         OP_LOGE(op_name, "dilation_d value [%ld] is invalid, support range [%d, %d]",
-                dilations[K_D_DIM_NDHWC], kDilationLow, kDilationUp),
+                dilations[K_D_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(dilations[K_H_DIM_NDHWC], kDilationLow, kDilationUp),
+        !CheckRangeInt64(dilations[K_H_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         OP_LOGE(op_name, "dilation_h value [%ld] is invalid, support range [%d, %d]",
-                dilations[K_H_DIM_NDHWC], kDilationLow, kDilationUp),
+                dilations[K_H_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(dilations[K_W_DIM_NDHWC], kDilationLow, kDilationUp),
+        !CheckRangeInt64(dilations[K_W_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         OP_LOGE(op_name, "dilation_w value [%ld] is invalid, support range [%d, %d]",
-                dilations[K_W_DIM_NDHWC], kDilationLow, kDilationUp),
+                dilations[K_W_DIM_NDHWC], kDilationLow, kDilationUpTmp),
         return false);
     }
 
@@ -258,10 +260,6 @@ bool CheckAttrRangeStrides(const gert::TilingContext *context, const int64_t *st
     auto y_ori_format = context->GetOutputDesc(Y_INDEX)->GetOriginFormat();
     int32_t kStrideHWUpTmp = kDimUp;
     int32_t kStrideDUpTmp = kDimUp;
-    if (IsArchAfter35(context)) {
-      kStrideHWUpTmp = kStrideHWUp;
-      kStrideDUpTmp = kStrideDUp;
-    }
     if (y_ori_format == ge::FORMAT_NCDHW) {
       OP_CHECK_IF(
         !CheckRangeInt64(strides[K_N_DIM_NCDHW], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
@@ -274,19 +272,19 @@ bool CheckAttrRangeStrides(const gert::TilingContext *context, const int64_t *st
                 strides[K_C_DIM_NCDHW], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(strides[K_D_DIM_NCDHW], kDimLow, kStrideDUpTmp),
+        !CheckRangeInt64(strides[K_D_DIM_NCDHW], kDimLow, kDimUp),
         OP_LOGE(op_name, "stride_d value [%ld] is invalid, support range [%d, %d]",
-                strides[K_D_DIM_NCDHW], kDimLow, kStrideDUpTmp),
+                strides[K_D_DIM_NCDHW], kDimLow, kDimUp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(strides[K_H_DIM_NCDHW], kDimLow, kStrideHWUpTmp),
+        !CheckRangeInt64(strides[K_H_DIM_NCDHW], kDimLow, kDimUp),
         OP_LOGE(op_name, "stride_h value [%ld] is invalid, support range [%d, %d]",
-                strides[K_H_DIM_NCDHW], kDimLow, kStrideHWUpTmp),
+                strides[K_H_DIM_NCDHW], kDimLow, kDimUp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(strides[K_W_DIM_NCDHW], kDimLow, kStrideHWUpTmp),
+        !CheckRangeInt64(strides[K_W_DIM_NCDHW], kDimLow, kDimUp),
         OP_LOGE(op_name, "stride_w value [%ld] is invalid, support range [%d, %d]",
-                strides[K_W_DIM_NCDHW], kDimLow, kStrideHWUpTmp),
+                strides[K_W_DIM_NCDHW], kDimLow, kDimUp),
         return false);
     } else {
       OP_CHECK_IF(
@@ -300,19 +298,19 @@ bool CheckAttrRangeStrides(const gert::TilingContext *context, const int64_t *st
                 strides[K_C_DIM_NDHWC], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(strides[K_D_DIM_NDHWC], kDimLow, kStrideDUpTmp),
+        !CheckRangeInt64(strides[K_D_DIM_NDHWC], kDimLow, kDimUp),
         OP_LOGE(op_name, "stride_d value [%ld] is invalid, support range [%d, %d]",
-                strides[K_D_DIM_NDHWC], kDimLow, kStrideDUpTmp),
+                strides[K_D_DIM_NDHWC], kDimLow, kDimUp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(strides[K_H_DIM_NDHWC], kDimLow, kStrideHWUpTmp),
+        !CheckRangeInt64(strides[K_H_DIM_NDHWC], kDimLow, kDimUp),
         OP_LOGE(op_name, "stride_h value [%ld] is invalid, support range [%d, %d]",
-                strides[K_H_DIM_NDHWC], kDimLow, kStrideHWUpTmp),
+                strides[K_H_DIM_NDHWC], kDimLow, kDimUp),
         return false);
       OP_CHECK_IF(
-        !CheckRangeInt64(strides[K_W_DIM_NDHWC], kDimLow, kStrideHWUpTmp),
+        !CheckRangeInt64(strides[K_W_DIM_NDHWC], kDimLow, kDimUp),
         OP_LOGE(op_name, "stride_w value [%ld] is invalid, support range [%d, %d]",
-                strides[K_W_DIM_NDHWC], kDimLow, kStrideHWUpTmp),
+                strides[K_W_DIM_NDHWC], kDimLow, kDimUp),
         return false);
     }
 
@@ -591,14 +589,20 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext *context, size_t filt
   // NOTE only support shape of filter is (g'*dk*ci1_g'*hk*wk, co1', co0, ci0)
   otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
   if (!IsArchAfter35(context)) {
+    otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
     if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
       otherParams.co1g *= 2; // 2: BLOCK_NUM / FP32_C0
     }
+    otherParams.filter_co0 = filter_shape->GetStorageShape().GetDim(kCo0FRACTALZ3DIdx);
+    otherParams.filter_ci0 = filter_shape->GetStorageShape().GetDim(kCin0FRACTALZ3DIdx);
+  } else {
+    otherParams.filter_co0 = BYTE_BLOCK / runInfoV2.b_dtype_bytes;
+    otherParams.co1g = Ops::Base::CeilDiv(
+      otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups,
+      otherParams.c_shape.c0);
+    otherParams.filter_ci0 = kBlockSize;
   }
-
   otherParams.co1g_reduce = otherParams.co1g;
-  otherParams.filter_co0 = filter_shape->GetStorageShape().GetDim(kCo0FRACTALZ3DIdx);
-  otherParams.filter_ci0 = filter_shape->GetStorageShape().GetDim(kCin0FRACTALZ3DIdx);
 
   auto out_backprop_ori_format = out_backprop_desc->GetOriginFormat();
   auto filter_ori_format = filter_desc->GetOriginFormat();
@@ -1003,20 +1007,21 @@ static bool CalModifyBackpropPadHW(gert::TilingContext *context, Conv3dBpInputV2
 
   otherParams.pad_left_before = CalBackpropPadBefore(filterShape.w, runInfoV2.dilation_w, runInfoV2.pad_l);
   otherParams.pad_up_before = CalBackpropPadBefore(filterShape.h, runInfoV2.dilation_h, runInfoV2.pad_u);
+  int32_t kPadUpTmp = IsArchAfter35(context) ? kDimUp : kPadUp;
 
-  OP_CHECK_IF(!CheckRange(otherParams.pad_left_before, 0, kPadUp),
+  OP_CHECK_IF(!CheckRange(otherParams.pad_left_before, 0, kPadUpTmp),
               OP_LOGE(context, "backprop_pad_left=((kw - 1) * dilation_w - pad_left)=[%d] is invalid, it should be in [%d, %d]",
-                      otherParams.pad_left_before, 0 , kPadUp),
+                      otherParams.pad_left_before, 0 , kPadUpTmp),
               return false);
-  OP_CHECK_IF(!CheckRange(otherParams.pad_up_before, 0, kPadUp),
+  OP_CHECK_IF(!CheckRange(otherParams.pad_up_before, 0, kPadUpTmp),
               OP_LOGE(context, "backprop_pad_up=((kh - 1) * dilation_h - pad_up)=[%d] is invalid, it should be in [%d, %d]",
-                      otherParams.pad_up_before, 0 , kPadUp),
+                      otherParams.pad_up_before, 0 , kPadUpTmp),
               return false);
   if (IsArchAfter35(context)) {
     otherParams.pad_head_before = CalBackpropPadBefore(filterShape.d, runInfoV2.dilation_d, runInfoV2.pad_h);
-    OP_CHECK_IF(!CheckRange(otherParams.pad_head_before, 0, kPadUp),
+    OP_CHECK_IF(!CheckRange(otherParams.pad_head_before, 0, kPadUpTmp),
                 OP_LOGE(context, "backprop_pad_head=((kd - 1) * dilation_d - pad_head)=[%d] is invalid, it should be in [%d, %d]",
-                        otherParams.pad_head_before, 0 , kPadUp),
+                        otherParams.pad_head_before, 0 , kPadUpTmp),
                 return false);
   }
 
@@ -1026,14 +1031,14 @@ static bool CalModifyBackpropPadHW(gert::TilingContext *context, Conv3dBpInputV2
   int64_t pad_right_after = CalBackpropPadAfter(dedxShape.w, dedyShape.w, runInfoV2.stride_w, runInfoV2.pad_l);
   int64_t pad_down_after = CalBackpropPadAfter(dedxShape.h, dedyShape.h, runInfoV2.stride_h, runInfoV2.pad_u);
 
-  OP_CHECK_IF(IsOverflowInt32(pad_right_after) || !CheckRange(static_cast<int32_t>(pad_right_after), -kPadUp, kPadUp),
+  OP_CHECK_IF(IsOverflowInt32(pad_right_after) || !CheckRange(static_cast<int32_t>(pad_right_after), -kPadUpTmp, kPadUpTmp),
               OP_LOGE(context, "backprop_right_pad = (inputW - outputW * strideW + padLeft)=%ld is invalid, it should be in[%d, %d]",
-                      pad_right_after, -kPadUp, kPadUp),
+                      pad_right_after, -kPadUpTmp, kPadUpTmp),
               return false);
 
-  OP_CHECK_IF(IsOverflowInt32(pad_down_after) || !CheckRange(static_cast<int32_t>(pad_down_after), -kPadUp, kPadUp),
+  OP_CHECK_IF(IsOverflowInt32(pad_down_after) || !CheckRange(static_cast<int32_t>(pad_down_after), -kPadUpTmp, kPadUpTmp),
               OP_LOGE(context, "backprop_down_pad = (inputH - outputH * strideH + padUp)=%ld is invalid, it should be in[%d, %d]",
-                      pad_down_after, -kPadUp, kPadUp),
+                      pad_down_after, -kPadUpTmp, kPadUpTmp),
               return false);
 
   int64_t shape_down_modify = (pad_down_after - abs(pad_down_after)) / kNumTwo;
@@ -1077,38 +1082,38 @@ bool CheckPadParamsWithLog(const Conv3dBpInputV2RunInfo &runInfoV2, const gert::
   OP_CHECK_IF(!CheckRange(runInfoV2.pad_t, 0, kPadUpTmp),
               OP_LOGE(op_name, "pad_t value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_t, 0, kPadUpTmp),
               return false);
-  OP_CHECK_IF(!CheckRange(runInfoV2.pad_u, 0, kPadUp),
-              OP_LOGE(op_name, "pad_u value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_u, 0, kPadUp),
+  OP_CHECK_IF(!CheckRange(runInfoV2.pad_u, 0, kPadUpTmp),
+              OP_LOGE(op_name, "pad_u value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_u, 0, kPadUpTmp),
               return false);
-  OP_CHECK_IF(!CheckRange(runInfoV2.pad_d, 0, kPadUp),
-              OP_LOGE(op_name, "pad_d value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_d, 0, kPadUp),
+  OP_CHECK_IF(!CheckRange(runInfoV2.pad_d, 0, kPadUpTmp),
+              OP_LOGE(op_name, "pad_d value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_d, 0, kPadUpTmp),
               return false);
-  OP_CHECK_IF(!CheckRange(runInfoV2.pad_l, 0, kPadUp),
-              OP_LOGE(op_name, "pad_l value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_l, 0, kPadUp),
+  OP_CHECK_IF(!CheckRange(runInfoV2.pad_l, 0, kPadUpTmp),
+              OP_LOGE(op_name, "pad_l value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_l, 0, kPadUpTmp),
               return false);
-  OP_CHECK_IF(!CheckRange(runInfoV2.pad_r, 0, kPadUp),
-              OP_LOGE(op_name, "pad_r value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_r, 0, kPadUp),
+  OP_CHECK_IF(!CheckRange(runInfoV2.pad_r, 0, kPadUpTmp),
+              OP_LOGE(op_name, "pad_r value [%d] is invalid, support range [%d, %d]", runInfoV2.pad_r, 0, kPadUpTmp),
               return false);
   return true;
 }
 
 bool CheckParamsWithLog(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context, OtherParams& otherParams) {
   const auto op_name = context->GetNodeName();
-  OP_CHECK_IF(!CheckRange(runInfoV2.dilation_h, kDilationLow, kDilationUp),
-              OP_LOGE(op_name, "dilation_h value [%d] is invalid, support range [%d, %d]", runInfoV2.dilation_h, kDilationLow, kDilationUp),
-              return false);
-  OP_CHECK_IF(!CheckRange(runInfoV2.dilation_w, kDilationLow, kDilationUp),
-              OP_LOGE(op_name, "dilation_w value [%d] is invalid, support range [%d, %d]", runInfoV2.dilation_w, kDilationLow, kDilationUp),
-              return false);
-  OP_CHECK_IF(!CheckRange(runInfoV2.dilation_d, kDilationLow, kDilationUp),
-              OP_LOGE(op_name, "dilation_d value [%d] is invalid, support range [%d, %d]", runInfoV2.dilation_d, kDilationLow, kDilationUp),
-              return false);
   int32_t kStrideHWUpTmp = kDimUp;
   int32_t kStrideDUpTmp = kDimUp;
+  int32_t kDilationUpTmp = kDilationUp;
   if (IsArchAfter35(context)) {
-    kStrideHWUpTmp = kStrideHWUp;
-    kStrideDUpTmp = kStrideDUp;
+    kDilationUpTmp = kDimUp;
   }
+  OP_CHECK_IF(!CheckRange(runInfoV2.dilation_h, kDilationLow, kDilationUpTmp),
+              OP_LOGE(op_name, "dilation_h value [%d] is invalid, support range [%d, %d]", runInfoV2.dilation_h, kDilationLow, kDilationUpTmp),
+              return false);
+  OP_CHECK_IF(!CheckRange(runInfoV2.dilation_w, kDilationLow, kDilationUpTmp),
+              OP_LOGE(op_name, "dilation_w value [%d] is invalid, support range [%d, %d]", runInfoV2.dilation_w, kDilationLow, kDilationUpTmp),
+              return false);
+  OP_CHECK_IF(!CheckRange(runInfoV2.dilation_d, kDilationLow, kDilationUpTmp),
+              OP_LOGE(op_name, "dilation_d value [%d] is invalid, support range [%d, %d]", runInfoV2.dilation_d, kDilationLow, kDilationUpTmp),
+              return false);
   OP_CHECK_IF(!CheckRange(runInfoV2.stride_h, kDimLow, kStrideHWUpTmp),
               OP_LOGE(op_name, "stride_h value [%d] is invalid, support range [%d, %d]", runInfoV2.stride_h, kDimLow, kStrideHWUpTmp),
               return false);
@@ -1179,6 +1184,9 @@ static int64_t GetDfactor(T kd_factor, Conv3dBpInputV2RunInfo &runInfoV2, int32_
 }
 
 static bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context, OtherParams& otherParams) {
+  if (IsArchAfter35) {
+    return true;
+  }
   int64_t w_value = otherParams.a_shape.w * runInfoV2.stride_w;
   int64_t h_value_max =
       (otherParams.filter_h_dilation - 1) + kBlockSize / otherParams.c_shape.w + 2;
@@ -1379,17 +1387,19 @@ bool GetImplMode(Conv3dBpInputV2RunInfo &runInfoV2, const char* opName,
 bool CheckShapeValidWithLog(const gert::TilingContext *context, const OtherParams& otherParams, const Conv3dBpInputV2RunInfo &runInfoV2) {
   const auto op_name = context->GetNodeName();
   int32_t kGroupUpTmp = kDimUp;
+  int32_t kFilterDimHWUpTmp = kFilterDimHWUp;
   if (IsArchAfter35(context)) {
     kGroupUpTmp = kGroupUp;
+    kFilterDimHWUpTmp = kDimUp;
   }
   OP_CHECK_IF(!CheckRange(runInfoV2.groups, kDimLow, kGroupUpTmp),
               OP_LOGE(op_name, "group value [%d] is invalid, support range [%d, %d]", runInfoV2.groups, kDimLow, kGroupUpTmp),
               return false);
-  OP_CHECK_IF(!CheckRange(otherParams.b_shape.h, kDimLow, kFilterDimHWUp),
-              OP_LOGE(op_name, "the H dim of filter [%ld] is invalid, support range [%d, %d]", otherParams.b_shape.h, kDimLow, kFilterDimHWUp),
+  OP_CHECK_IF(!CheckRange(otherParams.b_shape.h, kDimLow, kFilterDimHWUpTmp),
+              OP_LOGE(op_name, "the H dim of filter [%ld] is invalid, support range [%d, %d]", otherParams.b_shape.h, kDimLow, kFilterDimHWUpTmp),
               return false);
-  OP_CHECK_IF(!CheckRange(otherParams.b_shape.w, kDimLow, kFilterDimHWUp),
-              OP_LOGE(op_name, "the W dim of filter [%ld] is invalid, support range [%d, %d]", otherParams.b_shape.w, kDimLow, kFilterDimHWUp),
+  OP_CHECK_IF(!CheckRange(otherParams.b_shape.w, kDimLow, kFilterDimHWUpTmp),
+              OP_LOGE(op_name, "the W dim of filter [%ld] is invalid, support range [%d, %d]", otherParams.b_shape.w, kDimLow, kFilterDimHWUpTmp),
               return false);
   OP_CHECK_IF(!CheckRange(otherParams.b_shape.d, kDimLow, kDimBatchUp),
               OP_LOGE(op_name, "the D dim of filter [%ld] is invalid, support range [%d, %d]", otherParams.b_shape.d, kDimLow, kDimBatchUp),
@@ -1471,10 +1481,18 @@ bool CheckParams(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context
     return false;
   }
 
+  int32_t kFilterDimHWUpTmp = kFilterDimHWUp;
+  int32_t kPadUpTmp = kPadUp;
+  int32_t kDilationUpTmp = kDilationUp;
+  if (IsArchAfter35(context)) {
+    kFilterDimHWUpTmp = kDimUp;
+    kPadUpTmp = kDimUp;
+    kDilationUpTmp = kDimUp;
+  }
   uint32_t shift = 0;
   uint64_t invalid = (static_cast<uint64_t>(!CheckRange(runInfoV2.groups, kDimLow, kDimUp)) << shift++);
-  invalid = invalid + (static_cast<uint64_t>(!CheckRange(otherParams.b_shape.h, kDimLow, kFilterDimHWUp)) << shift++);
-  invalid = invalid + (static_cast<uint64_t>(!CheckRange(otherParams.b_shape.w, kDimLow, kFilterDimHWUp)) << shift++);
+  invalid = invalid + (static_cast<uint64_t>(!CheckRange(otherParams.b_shape.h, kDimLow, kFilterDimHWUpTmp)) << shift++);
+  invalid = invalid + (static_cast<uint64_t>(!CheckRange(otherParams.b_shape.w, kDimLow, kFilterDimHWUpTmp)) << shift++);
   invalid = invalid + (static_cast<uint64_t>(!CheckRange(otherParams.b_shape.d, kDimLow, kDimBatchUp)) << shift++);
   invalid = invalid + (static_cast<uint64_t>(!CheckRange(otherParams.a_shape.batch, kDimLow, kDimBatchUp)) << shift++);
   invalid = invalid + (static_cast<uint64_t>(!CheckLowerBound(otherParams.a_shape.c1, kDimLow)) << shift++);
@@ -1485,9 +1503,9 @@ bool CheckParams(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context
   invalid = invalid + (static_cast<uint64_t>(!CheckLowerBound(otherParams.c_shape.c1, kDimLow)) << shift++);
   invalid = invalid + (static_cast<uint64_t>(!CheckLowerBound(otherParams.c_shape.c, kDimLow)) << shift++);
   invalid = invalid + (static_cast<uint64_t>(!CheckLowerBound(otherParams.c_shape.d, kDimLow)) << shift++);
-  invalid = invalid + (static_cast<uint64_t>((!CheckRange(runInfoV2.dilation_h, kDilationLow, kDilationUp) ||
-                        !CheckRange(runInfoV2.dilation_w, kDilationLow, kDilationUp) ||
-                        !CheckRange(runInfoV2.dilation_d, kDilationLow, kDilationUp)))
+  invalid = invalid + (static_cast<uint64_t>((!CheckRange(runInfoV2.dilation_h, kDilationLow, kDilationUpTmp) ||
+                        !CheckRange(runInfoV2.dilation_w, kDilationLow, kDilationUpTmp) ||
+                        !CheckRange(runInfoV2.dilation_d, kDilationLow, kDilationUpTmp)))
                        << shift++);
   invalid = invalid +
             (static_cast<uint64_t>(!CheckRange(otherParams.a_shape.h * runInfoV2.stride_h, kDimLow, kDimUp))
@@ -1536,8 +1554,8 @@ bool CheckParams(Conv3dBpInputV2RunInfo &runInfoV2, gert::TilingContext *context
   invalid = invalid + (static_cast<uint64_t>((filter_size > kDataSizeMax)) << shift++);
   invalid = invalid + (static_cast<uint64_t>(!CheckL1SizeLimit(runInfoV2, context, otherParams)) << shift++);
   invalid = invalid +
-            (static_cast<uint64_t>(otherParams.pad_up_before > kPadUp || otherParams.pad_left_before > kPadUp ||
-                                  otherParams.pad_down_after > kPadUp || otherParams.pad_right_after > kPadUp)
+            (static_cast<uint64_t>(otherParams.pad_up_before > kPadUpTmp || otherParams.pad_left_before > kPadUpTmp ||
+                                  otherParams.pad_down_after > kPadUpTmp || otherParams.pad_right_after > kPadUpTmp)
              << shift++);
   if (invalid != 0) {
     vector<string> error_info = {"groups must be equal 1",

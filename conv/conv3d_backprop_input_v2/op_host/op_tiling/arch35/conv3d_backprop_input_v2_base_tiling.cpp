@@ -44,8 +44,6 @@ constexpr float CORE_USED_THRESHOLD = 0.6;
 constexpr float CORE_USED_D_THRESHOLD = 0.95;
 constexpr uint64_t MAX_UINT16 = 65535;
 const int32_t DIM_LOW = 1;
-const int32_t PAD_DIM_LOW = 0;
-const int32_t PAD_DIM_UP = 255;
 const int32_t STRIDES_DIM_HW_UP = 63;
 const int32_t STRIDES_DIM_DEPTH_UP = 255;
 const int32_t GROUPS_LOW = 1;
@@ -131,6 +129,11 @@ bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
 
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetShapeAttrsInfo()
 {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
+        platform_ascendc::SocVersion::ASCEND910_95) {
+        return ge::GRAPH_SUCCESS;
+    }
+
     OP_TILING_CHECK(
         !GetShapeFormatInfo(), CUBE_INNER_ERR_REPORT(opName_, "fail to shape format info"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
@@ -492,7 +495,7 @@ void Conv3DBackpropInputV2TilingArch35::UpdateBaseBlock(
     }
 }
 
-int32_t Conv3DBackpropInputV2TilingArch35::CalFmapH(const int32_t& mL1Size) const
+int32_t Conv3DBackpropInputV2TilingArch35::CalFmapH(const int32_t& mL1Size, bool isL1SplitHk) const
 {
     int32_t hiCal;
     if (mL1Size % runInfo_.dedx_w == 0 || runInfo_.dedx_w % mL1Size == 0) {
@@ -502,7 +505,8 @@ int32_t Conv3DBackpropInputV2TilingArch35::CalFmapH(const int32_t& mL1Size) cons
     } else {
         hiCal = FMAP_H_NUM;
     }
-    int32_t khDilation = (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
+    // L1不加载完整地HK时，此时只加载hk=1地数据，因此无需dilation膨胀
+    int32_t khDilation = isL1SplitHk ? 1 : (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
     int32_t hoCal = (hiCal - 1) + khDilation;
     int64_t hoExpand = static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1;
     return static_cast<int32_t>(std::min(static_cast<int64_t>(hoCal), hoExpand));
@@ -585,8 +589,8 @@ bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& t
                               static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByte_ * tilingParams.stepKb *
                                   tilingParams.baseN * tilingParams.baseK;
         if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
-            isBiasFullLoad = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= L1_SIZE);
-            if (isBiasFullLoad || (biasNonFullLoadSize + l1UsedSize) <= L1_SIZE) {
+            isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= L1_SIZE);
+            if (isBiasFullLoad_ || (biasNonFullLoadSize + l1UsedSize) <= L1_SIZE) {
                 break;
             }
         }
@@ -716,7 +720,7 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
                                   tilingParams.stepKa * tilingParams.baseK / (runInfo_.kernel_h * runInfo_.kernel_w) +
                               static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByte_ * tilingParams.stepKb *
                                   tilingParams.baseN * tilingParams.baseK;
-        isBiasFullLoad = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= L1_SIZE);
+        isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= L1_SIZE);
     }
 }
 
@@ -836,6 +840,8 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
     dxt.set_bl1Pbuffer(tilingParams.bl1Pbuffer);
 
     dxt.set_iterateOrder(tilingParams.iterateOrder);
+    // 仅支持基本块，默认为0
+    dxt.set_enableVecTrans(0);
     tilingData_.conv3DDxKSTiling.set_kSCoutFullLoad(0);
     tilingData_.conv3DDxKSTiling.set_kSUseWorkSpace(0);
 
@@ -933,7 +939,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(TConv3DInputV2TilingAdv
     dxt.set_dilationD(runInfo_.dilation_d);
     dxt.set_hf32Flag(runInfo_.hf32_flag);
     dxt.set_initOutputFlag(runInfo_.initOutputFlag);
-    dxt.set_isBiasFullLoad(isBiasFullLoad);
+    dxt.set_isBiasFullLoad(isBiasFullLoad_);
     dxt.set_singleIterateDk(singleIterateDk_);
 }
 
@@ -1003,6 +1009,7 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " stepM: " << tiling.get_stepM() << " stepN: " << tiling.get_stepN() << " stepKa: " << tiling.get_stepKa()
        << " stepKb: " << tiling.get_stepKb() << " singleIterateDk: " << tiling.get_singleIterateDk()
        << " singleCoreBatch: " << tiling.get_singleCoreBatch() << " singleCoreM: " << tiling.get_singleCoreM()
+       << " enableVecTrans: " << static_cast<uint32_t>(tiling.get_enableVecTrans())
        << " kSCoutFullLoad: " << ksTiling.get_kSCoutFullLoad() << " kSUseWorkSpace: " << ksTiling.get_kSUseWorkSpace();
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
 }

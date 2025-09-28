@@ -37,6 +37,11 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
+        platform_ascendc::SocVersion::ASCEND910_95) {
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -80,8 +85,7 @@ bool Conv3DDXV2KernelSplitTiling::IsCapable()
 
 uint64_t Conv3DDXV2KernelSplitTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = RecursiveSum(loadB2Condition_, kernelSplitMode_, 0, true, loadB1Condition_);
-    return tilingKey;
+    return RecursiveSum(loadB2Condition_, kernelSplitMode_, 0, true, 0);
 }
 
 int32_t Conv3DDXV2KernelSplitTiling::CalFmapHForKernelSplit(const int32_t& mL1Size, bool isKernelSplitOnlyH) const
@@ -308,9 +312,6 @@ void Conv3DDXV2KernelSplitTiling::SetTilingCondition(
 {
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
     b1DbFlag_ = l1Params.bl1Pbuffer == DB_ON;
-    if (tilingRunInfo_.enableVecTransFlag) {
-        loadB1Condition_ = 2; // 2 : kernel拆分ncdhw转ndhwc
-    }
     loadB2Condition_ = B2_REVERSE_ONLY; // kernel拆分默认走只逆序不转置
 }
 

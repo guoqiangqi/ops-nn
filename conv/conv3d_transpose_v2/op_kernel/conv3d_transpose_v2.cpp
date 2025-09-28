@@ -14,7 +14,7 @@
  */
 #if __CCE_AICORE__ == 310
 #if defined(__DAV_C310__)
-#include "conv3d_transpose_v2_310.h"
+#include "conv3d_transpose_v2_arch35.h"
 #endif
 #else
 #include "../conv3d_backprop_input_v2/arch32/conv3d_backprop_input_v2.h"
@@ -31,7 +31,7 @@ extern "C" __global__ __aicore__ void conv3d_transpose_v2(
     GM_ADDR offset_w, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
 #if defined(__DAV_C310__)
-    conv3d_transpose_v2_310(input_size, x, filter, bias, offset_w, y, workSpace, tiling);
+    conv3d_transpose_v2_arch35(input_size, x, filter, bias, offset_w, y, workSpace, tiling);
     return;
 #endif
 }

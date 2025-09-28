@@ -36,7 +36,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     }
 
     // 暂不支持group卷积以及fp16/bfp16以外类型
-    if (runInfo_.groups != 1) {
+    if (runInfo_.groups != 1 || tilingRunInfo_.tilingHkWkMode != 0) {
         return false;
     }
     // 8bit时只在filter_format=NDHWC放开基本块tiling，否则理论建模对8bit容易失效。
