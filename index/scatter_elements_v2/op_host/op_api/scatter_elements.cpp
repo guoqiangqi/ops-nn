@@ -285,7 +285,7 @@ bool UseScatterElements(
         OP_LOGD("ScatterElements only support Aicore for ASCEND910 and Ascend910_95"), return false);
 
     if (socVersion == SocVersion::ASCEND910_95) {
-        if (AICORE_91095_DTYPE_SUPPORT_LIST.count(reduction) > 0 ||
+        if (AICORE_91095_DTYPE_SUPPORT_LIST.count(reduction) == 0 ||
             !CheckType(data->GetDataType(), AICORE_91095_DTYPE_SUPPORT_LIST.at(reduction))) {
             return false;
         }
