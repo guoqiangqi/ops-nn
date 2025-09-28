@@ -201,7 +201,7 @@ aclnnStatus aclnnPreluBackward(
       <td>weight的元素个数为1时，gradWeight的shape与weight不相同。</td>
     </tr>
     <tr>
-      <td>gradOutput和self的shape不满足条件(支持broadcast同时broadcastshape等于self, 即单向broadcast)。</td>
+      <td>gradOutput和self的shape不满足条件（支持broadcast同时broadcastshape等于self, 即单向broadcast）。</td>
     </tr>
   </tbody></table>
 

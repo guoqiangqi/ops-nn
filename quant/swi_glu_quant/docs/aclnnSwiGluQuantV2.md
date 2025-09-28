@@ -120,7 +120,7 @@ aclnnStatus aclnnSwiGluQuantV2(
       <td>x</td>
       <td>输入</td>
       <td>输入待处理的数据，公式中的x。</td>
-      <td><ul><li>x的最后一维需要为2的倍数，且x的维数必须大于1维。</li><li>当前仅支持输入x的最后一维长度不超过8192。</li><li>当dstType传入值为29(表示yOut输出为INT4量化)时，x的最后一维需要为4的倍数。</li></ul></td>
+      <td><ul><li>x的最后一维需要为2的倍数，且x的维数必须大于1维。</li><li>当前仅支持输入x的最后一维长度不超过8192。</li><li>当dstType传入值为29（表示yOut输出为INT4量化）时，x的最后一维需要为4的倍数。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>-</td>
