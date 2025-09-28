@@ -14,14 +14,11 @@
  */
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 #include "arch35/batch_mat_mul_v3_asw_kernel_advanced.h"
-#include "arch35/batch_mat_mul_v3_iterbatch_kernel_advanced.h"
-
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 #include "arch35/batch_mat_mul_v3_asw_al1_full_load_kernel_advanced.h"
 #include "arch35/batch_mat_mul_v3_asw_bl1_full_load_kernel_advanced.h"
+#include "arch35/batch_mat_mul_v3_iterbatch_kernel_advanced.h"
 #include "arch35/batch_mat_mul_v3_iterbatch_basicapi_act.h"
 #include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_act.h"
-#endif
 
 using namespace AscendC;
 using namespace matmul;
@@ -160,57 +157,7 @@ extern "C" __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM,
          BatchMatMulV3BasicTilingData);
     REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR < 10001900009000090000UL", BatchMatMulV3TilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-
-    if (TILING_KEY_IS(10000900009000090000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000190000UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000190001UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000190002UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000190003UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390000UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390001UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390002UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390003UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    } else if (TILING_KEY_IS(10001900009000190000UL)) {
+    if (TILING_KEY_IS(10001900009000190000UL)) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
         BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
             layout::RowMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
@@ -266,6 +213,54 @@ extern "C" __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM,
         MatmulV3Advanced::MatMulActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor,
             B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
+    } else if (TILING_KEY_IS(10000900009000090000UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000090001UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000090002UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000090003UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490000UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490001UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490002UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490003UL)) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000190000UL)) {
+        BMMV3_IMPL_CLASS_TRANS(false, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
+    } else if (TILING_KEY_IS(10000900009000190001UL)) {
+        BMMV3_IMPL_CLASS_TRANS(true, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
+    } else if (TILING_KEY_IS(10000900009000190002UL)) {
+        BMMV3_IMPL_CLASS_TRANS(false, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
+    } else if (TILING_KEY_IS(10000900009000190003UL)) {
+        BMMV3_IMPL_CLASS_TRANS(true, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
+    } else if (TILING_KEY_IS(10000900009000390000UL)) {
+        BMMV3_IMPL_CLASS_TRANS(false, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
+    } else if (TILING_KEY_IS(10000900009000390001UL)) {
+        BMMV3_IMPL_CLASS_TRANS(true, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
+    } else if (TILING_KEY_IS(10000900009000390002UL)) {
+        BMMV3_IMPL_CLASS_TRANS(false, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
+    } else if (TILING_KEY_IS(10000900009000390003UL)) {
+        BMMV3_IMPL_CLASS_TRANS(true, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
     } else if (TILING_KEY_IS(10000900009001090000UL)) {
         BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
             BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
@@ -314,6 +309,5 @@ extern "C" __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM,
     } else if (TILING_KEY_IS(10000900009002490003UL)) {
         BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
             BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-#endif
     }
 }

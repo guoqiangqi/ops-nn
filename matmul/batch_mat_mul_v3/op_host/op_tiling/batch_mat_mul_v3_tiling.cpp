@@ -59,16 +59,12 @@ static ge::graphStatus TilingPrepareForBatchMatMulV3(gert::TilingParseContext *c
     platformInfo->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
     std::string val;
     std::string dataMoveL12Bt;
-    std::string mmad;
     platformInfo->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", val);
     platformInfo->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", dataMoveL12Bt);
-    bool res = platformInfo->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
-    bool supportMmadS8S4 = res && mmad.find("s8s4") != std::string::npos;
     compileInfoPtr->supportL0c2out = !val.empty();
     compileInfoPtr->supportL12BtBf16 = (dataMoveL12Bt.find("bf16") != std::string::npos);
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
-    compileInfoPtr->socVersion =
-        supportMmadS8S4 ? platform_ascendc::SocVersion::RESERVED_VERSION : ascendcPlatform.GetSocVersion();
+    compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
     compileInfoPtr->btSize = compileInfoPtr->supportL0c2out ? 1024UL : 0UL; // 1024 is btSize
     compileInfoPtr->btSize = compileInfoPtr->supportL12BtBf16 ? 4096UL : compileInfoPtr->btSize; // 4096 is btSize
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);

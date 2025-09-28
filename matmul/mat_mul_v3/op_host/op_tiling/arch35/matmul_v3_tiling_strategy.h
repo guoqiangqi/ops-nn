@@ -34,7 +34,6 @@ constexpr int32_t BASE = 999;
 const static std::map<platform_ascendc::SocVersion, std::vector<int32_t>> MatMulV3PrioritiesMap = {
     { platform_ascendc::SocVersion::ASCEND910_95,
     { strategy::BASIC_STREAM_K, strategy::STREAM_K, strategy::BASIC_ASWT, strategy::FULL_LOAD_BASE} },
-    { platform_ascendc::SocVersion::RESERVED_VERSION, {strategy::BASE} }, //supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetMatMulV3Priorities(platform_ascendc::SocVersion socVersion)
