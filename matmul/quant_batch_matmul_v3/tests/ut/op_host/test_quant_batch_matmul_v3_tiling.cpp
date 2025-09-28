@@ -753,3 +753,4 @@ TEST_F(TestQuantBatchMatmulV3Tiling, multiThread910_95)
     auto casesParams910_95 = GetParams("Ascend910_95");
     TestMultiThread(casesParams910_95.data(), casesParams910_95.size(), 3);
 }
+

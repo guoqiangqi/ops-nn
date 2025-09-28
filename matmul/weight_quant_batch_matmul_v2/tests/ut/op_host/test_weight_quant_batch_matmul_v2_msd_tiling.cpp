@@ -351,3 +351,4 @@ TEST_F(TestWeightQuantBatchMatmulV2TilingMsd, multi_thread_2448)
     // 用3个线程测试
     TestMultiThread(casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdTestParam), 3);
 }
+
