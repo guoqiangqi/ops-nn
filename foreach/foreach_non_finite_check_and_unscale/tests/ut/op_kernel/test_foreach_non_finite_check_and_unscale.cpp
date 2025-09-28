@@ -47,20 +47,19 @@ TEST_F(foreach_non_finite_check_and_unscale_test, test_case_half_1)
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_non_finite_check_and_unscale/tests/ut/op_kernel/f_n_f_c_a_u_data "
-        "./");
+        "../../../../foreach/foreach_non_finite_check_and_unscale/tests/ut/op_kernel/f_n_f_c_a_u_data ./");
     system("chmod -R 755 ./f_n_f_c_a_u_data/");
     system("cd ./f_n_f_c_a_u_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 2");
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingData);
+    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingDataUT);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     ForeachNonFiniteCheckAndUnscaleTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, sizeof(half));
     uint32_t needBlockNum = tilingFuncObj.RunBigKernelTiling();
-    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingData*>(tiling));
+    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingDataUT*>(tiling));
 
     uint8_t* x1 = CreateTensorList<half>(shapeInfos);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(sizeof(float));
@@ -86,20 +85,19 @@ TEST_F(foreach_non_finite_check_and_unscale_test, test_case_bfloat16_1)
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_non_finite_check_and_unscale/tests/ut/op_kernel/f_n_f_c_a_u_data "
-        "./");
+        "../../../../foreach/foreach_non_finite_check_and_unscale/tests/ut/op_kernel/f_n_f_c_a_u_data ./");
     system("chmod -R 755 ./f_n_f_c_a_u_data/");
     system("cd ./f_n_f_c_a_u_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 3");
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingData);
+    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingDataUT);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     ForeachNonFiniteCheckAndUnscaleTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, sizeof(bfloat16_t));
     uint32_t needBlockNum = tilingFuncObj.RunBigKernelTiling();
-    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingData*>(tiling));
+    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingDataUT*>(tiling));
 
     uint8_t* x1 = CreateTensorList<bfloat16_t>(shapeInfos);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(sizeof(float));

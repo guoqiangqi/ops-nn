@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_func.cpp"
+#include "foreach_pow_scalar_tiling_function.h"
 #include "tensor_list_operate.h"
 
 extern "C" __global__ __aicore__ void foreach_pow_scalar(
@@ -44,7 +44,7 @@ TEST_F(foreach_pow_scalar_test, test_case_float_1)
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
+        "../../../../foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
     system("chmod -R 755 ./pow_scalar_data/");
     system("cd ./pow_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -81,7 +81,7 @@ TEST_F(foreach_pow_scalar_test, test_case_float16_2)
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
+        "../../../../foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
     system("chmod -R 755 ./pow_scalar_data/");
     system("cd ./pow_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -118,7 +118,7 @@ TEST_F(foreach_pow_scalar_test, test_case_int32_3)
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
+        "../../../../foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
     system("chmod -R 755 ./pow_scalar_data/");
     system("cd ./pow_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -155,7 +155,7 @@ TEST_F(foreach_pow_scalar_test, test_case_blofat16_4)
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
+        "../../../../foreach/foreach_pow_scalar/tests/ut/op_kernel/pow_scalar_data ./");
     system("chmod -R 755 ./pow_scalar_data/");
     system("cd ./pow_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

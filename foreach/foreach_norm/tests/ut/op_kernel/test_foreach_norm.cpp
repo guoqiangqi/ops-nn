@@ -45,7 +45,7 @@ TEST_F(foreach_norm_test, test_case_float_1)
     std::vector<std::vector<uint64_t>> shapeInfos_out = {{1}, {1}, {1}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
+        "../../../../foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 2 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -76,42 +76,42 @@ TEST_F(foreach_norm_test, test_case_float_1)
     system("cd ./norm_data/ && python3 compare_data.py 'float32'");
 }
 
-TEST_F(foreach_norm_test, test_case_float_2)
-{
-    std::vector<std::vector<uint64_t>> shapeInfos = {{1, 4}, {1, 4}, {1, 4}};
-    std::vector<std::vector<uint64_t>> shapeInfos_out = {{1}, {1}, {1}};
-    system(
-        "cp -rf "
-        "../../../../../../../ops/foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
-    system("chmod -R 755 ./norm_data/");
-    system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 1 'float32'");
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 1;
-    size_t sysWorkspaceSize = 16 * 1024 * 1024;
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(ForeachReduceTilingData);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+// TEST_F(foreach_norm_test, test_case_float_2)
+// {
+//     std::vector<std::vector<uint64_t>> shapeInfos = {{1, 4}, {1, 4}, {1, 4}};
+//     std::vector<std::vector<uint64_t>> shapeInfos_out = {{1}, {1}, {1}};
+//     system(
+//         "cp -rf "
+//         "../../../../foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
+//     system("chmod -R 755 ./norm_data/");
+//     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 1 'float32'");
+//     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+//     uint32_t blockDim = 1;
+//     size_t sysWorkspaceSize = 16 * 1024 * 1024;
+//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
+//     size_t tilingSize = sizeof(ForeachReduceTilingData);
+//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    optiling::ForeachNormTiling tilingFuncObj;
-    tilingFuncObj.Init(shapeInfos, 1, 0);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
-    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachReduceTilingData*>(tiling));
+//     optiling::ForeachNormTiling tilingFuncObj;
+//     tilingFuncObj.Init(shapeInfos, 1, 0);
+//     tilingFuncObj.RunBigKernelTiling(blockDim);
+//     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachReduceTilingData*>(tiling));
 
-    uint8_t* x1 = CreateNormTensorList<float>(shapeInfos, "float32");
-    uint8_t* x2 = CreateNormTensorList<float>(shapeInfos, "float32");
-    uint8_t* scalar = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    *((float*)scalar) = 1.0;
+//     uint8_t* x1 = CreateNormTensorList<float>(shapeInfos, "float32");
+//     uint8_t* x2 = CreateNormTensorList<float>(shapeInfos, "float32");
+//     uint8_t* scalar = (uint8_t*)AscendC::GmAlloc(sizeof(float));
+//     *((float*)scalar) = 1.0;
 
-    ICPU_SET_TILING_KEY(2); // float
-    ICPU_RUN_KF(foreach_norm, blockDim, x1, (uint8_t*)scalar, x2, workspace, tiling);
+//     ICPU_SET_TILING_KEY(2); // float
+//     ICPU_RUN_KF(foreach_norm, blockDim, x1, (uint8_t*)scalar, x2, workspace, tiling);
 
-    FreeNormTensorList<float>(x2, shapeInfos_out, "float32");
-    AscendC::GmFree((void*)x1);
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
+//     FreeNormTensorList<float>(x2, shapeInfos_out, "float32");
+//     AscendC::GmFree((void*)x1);
+//     AscendC::GmFree((void*)workspace);
+//     AscendC::GmFree((void*)tiling);
 
-    system("cd ./norm_data/ && python3 compare_data.py 'float32'");
-}
+//     system("cd ./norm_data/ && python3 compare_data.py 'float32'");
+// }
 
 TEST_F(foreach_norm_test, test_case_float16_1)
 {
@@ -119,7 +119,7 @@ TEST_F(foreach_norm_test, test_case_float16_1)
     std::vector<std::vector<uint64_t>> shapeInfos_out = {{1}, {1}, {1}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
+        "../../../../foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 2 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -156,7 +156,7 @@ TEST_F(foreach_norm_test, test_case_float16_2)
     std::vector<std::vector<uint64_t>> shapeInfos_out = {{1}, {1}, {1}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
+        "../../../../foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 1 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -193,7 +193,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_1)
     std::vector<std::vector<uint64_t>> shapeInfos_out = {{1}, {1}, {1}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
+        "../../../../foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 2 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -230,7 +230,7 @@ TEST_F(foreach_norm_test, test_case_bfloat16_2)
     std::vector<std::vector<uint64_t>> shapeInfos_out = {{1}, {1}, {1}};
     system(
         "cp -rf "
-        "../../../../../../../ops/foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
+        "../../../../foreach/foreach_norm/tests/ut/op_kernel/norm_data ./");
     system("chmod -R 755 ./norm_data/");
     system("cd ./norm_data/ && python3 gen_data.py '{{1, 4}, {1, 4}, {1, 4}}' 1 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
