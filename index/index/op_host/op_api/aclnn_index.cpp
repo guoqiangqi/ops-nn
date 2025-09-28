@@ -30,6 +30,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include "level0/gather_v2.h"
 
 /* AdvancedIndex operator's flow as:
  *      self          indexed_sizes     indexed_strides     indices_0                 indices_1   ...
@@ -226,6 +227,24 @@ bool check_index_aicore(const aclTensor *self, const FVector<const aclTensor*, 8
   return true;
 }
 
+static op::ShapeVector GetTransposedOutputShape(const FVector<const aclTensor*, 8> &allDefinedIndices,
+                                                const aclTensor *self,
+                                                int64_t masksNum,
+                                                int64_t indicesNum) {
+  // construct output shape after transpose
+  op::ShapeVector transposedOutputShape;
+  for (size_t i = 0; i < allDefinedIndices[0]->GetViewShape().GetDimNum(); i++) {
+    transposedOutputShape.emplace_back(allDefinedIndices[0]->GetViewShape().GetDim(i));
+  }
+  for (int64_t i = 0; i < masksNum - indicesNum; i++) {
+    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+  }
+  for (size_t i = masksNum; i < self->GetViewShape().GetDimNum(); i++) {
+    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+  }
+  return transposedOutputShape;
+}
+
 aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
                                        const aclTensorList *indices,
                                        aclTensor *out,
@@ -255,6 +274,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
   int64_t masksNum = 0;
   int64_t permMasksNum = 0;
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
+  int64_t dim = 0;
   // 封装输入输出Tensor
   for (size_t i = 0; i < indicesSize; i++) {
     if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
@@ -262,6 +282,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
         allDefinedIndices.emplace_back(indexContiguous);
         masks.emplace_back(1);
         indicesNum += 1;
+        dim = static_cast<int64_t>(i);
     } else {
       masks.emplace_back(0);
     }
@@ -283,16 +304,21 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
     }
   }
 
+  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // construct output shape after transpose
   op::ShapeVector transposedOutputShape;
-  for (size_t i = 0; i < allDefinedIndices[0]->GetViewShape().GetDimNum(); i++) {
-    transposedOutputShape.emplace_back(allDefinedIndices[0]->GetViewShape().GetDim(i));
-  }
-  for (size_t i = 0; i < masksNum - indicesNum; i++) {
-    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
-  }
-  for (size_t i = masksNum; i < self->GetViewShape().GetDimNum(); i++) {
-    transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+  if (!is91095) {
+    for (size_t i = 0; i < allDefinedIndices[0]->GetViewShape().GetDimNum(); i++) {
+      transposedOutputShape.emplace_back(allDefinedIndices[0]->GetViewShape().GetDim(i));
+    }
+    for (int64_t i = 0; i < masksNum - indicesNum; i++) {
+      transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+    }
+    for (size_t i = masksNum; i < self->GetViewShape().GetDimNum(); i++) {
+      transposedOutputShape.emplace_back(self->GetViewShape().GetDim(i));
+    }
+  } else {
+    transposedOutputShape = GetTransposedOutputShape(allDefinedIndices, self, masksNum, indicesNum);
   }
 
   if (needTranspose == 1) {
@@ -327,8 +353,12 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
       auto permBack = GetPermBack(masksNum - indicesNum, indicesDimNum, outDimNum, selfDimNum, uniqueExecutor.get());
       opOut = l0op::Transpose(opOut, permBack, uniqueExecutor.get());
     } else {
-      opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
+      if (is91095 && indicesNum == 1) {
+        opOut = l0op::GatherV2(selfContiguous, dim, allDefinedIndices[0], uniqueExecutor.get(), 0, true);
+      } else {
+        opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
                                 uniqueExecutor.get());
+      }
     }
   } else {
     if (selfContiguous->GetViewShape().GetDimNum() == 0) {
