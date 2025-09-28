@@ -20,7 +20,8 @@
 #include "error_util.h"
 namespace optiling {
 const std::initializer_list<platform_ascendc::SocVersion> AdvancedSocVersion = {
-    platform_ascendc::SocVersion::ASCEND910_95};
+    platform_ascendc::SocVersion::ASCEND910_95,
+    platform_ascendc::SocVersion::RESERVED_VERSION};  // supportMmadS8S4平台
 
 template <typename T>
 inline typename std::enable_if<
@@ -31,7 +32,11 @@ IsAdvancedSocVersion(T *context) {
     OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null"),
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
+    std::string mmad;
+    bool res = platformInfo->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
+    bool supportMmadS8S4 = res && mmad.find("s8s4") != std::string::npos;
+    platform_ascendc::SocVersion socVersion =
+        supportMmadS8S4 ? platform_ascendc::SocVersion::RESERVED_VERSION : ascendcPlatform.GetSocVersion();
     return std::find(AdvancedSocVersion.begin(), AdvancedSocVersion.end(), socVersion) != AdvancedSocVersion.end();
 }
 }

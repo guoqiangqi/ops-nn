@@ -15,6 +15,7 @@
 
 #include "mat_mul_v3_common.h"
 #include "arch35/mat_mul_asw_kernel.h"
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 #include "arch35/mat_mul_tiling_data.h"
 #include "arch35/mat_mul_stream_k_kernel.h"
 #include "arch35/mat_mul_full_load.h"
@@ -34,7 +35,7 @@
 
 using namespace Act;
 using namespace Act::Gemm;
-
+#endif
 using namespace AscendC;
 using namespace matmul;
 #ifndef DTYPE_BIAS
@@ -86,7 +87,33 @@ extern "C" __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 10001900009000090000UL", MatMulV3BasicTilingData);
     REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR < 10001900009000090000UL", MatMulV3TilingDataCopy);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    if (TILING_KEY_IS(10001900009000090000UL)) {
+
+    if (TILING_KEY_IS(10000900009000090000UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
+                              MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000090001UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
+                              MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000090002UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
+                              MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000090003UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
+                              MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490000UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
+                              MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490001UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
+                              MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490002UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
+                              MM_CFG_NO_PRELOAD);
+    } else if (TILING_KEY_IS(10000900009000490003UL)) {
+        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
+                              MM_CFG_NO_PRELOAD);
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+    } else if (TILING_KEY_IS(10001900009000090000UL)) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor, layout::RowMajor>(
@@ -174,30 +201,6 @@ extern "C" __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_AD
         MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor,
                                layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10000900009000090000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
     } else if (TILING_KEY_IS(10000900009000290000UL)) {
         KERNEL_TASK_TYPE(10000900009000290000UL, KERNEL_TYPE_MIX_AIC_1_2);
         MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel, MatmulV3Advanced::MatmulStreamKBlock,
@@ -434,5 +437,6 @@ extern "C" __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     } else if (TILING_KEY_IS(10000900009003090003UL)) {
         MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
             MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+#endif
     }
 }
