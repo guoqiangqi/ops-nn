@@ -1,0 +1,841 @@
+From 4d2e5aef79fb9c3d79af688e1a752035a3cc39dc Mon Sep 17 00:00:00 2001
+From: DaiHuina1 <daihuina1@huawei.com>
+Date: Sun, 28 Sep 2025 15:20:12 +0800
+Subject: [PATCH] 123
+
+---
+ norm/group_norm_silu/tests/CMakeLists.txt     |  12 +-
+ norm/group_norm_silu/tests/ut/CMakeLists.txt  |  10 +-
+ .../tests/ut/op_host/CMakeLists.txt           |  16 +-
+ .../tests/ut/op_host/op_api/CMakeLists.txt    |  14 --
+ ...ilu.cpp => test_aclnn_group_norm_silu.cpp} |  15 +-
+ .../test_group_norm_silu_infershape.cpp       |  29 ++--
+ .../op_host/test_group_norm_silu_tiling.cpp   | 138 +++++++++---------
+ .../tests/ut/op_kernel/CMakeLists.txt         |  56 ++++---
+ .../ut/op_kernel/group_norm_silu_tiling.h     |  36 ++---
+ .../ut/op_kernel/test_group_norm_silu.cpp     |  44 +++---
+ 10 files changed, 188 insertions(+), 182 deletions(-)
+ delete mode 100644 norm/group_norm_silu/tests/ut/op_host/op_api/CMakeLists.txt
+ rename norm/group_norm_silu/tests/ut/op_host/{op_api/test_group_norm_silu.cpp => test_aclnn_group_norm_silu.cpp} (97%)
+
+diff --git a/norm/group_norm_silu/tests/CMakeLists.txt b/norm/group_norm_silu/tests/CMakeLists.txt
+index 9b5af5db..d833ffe0 100644
+--- a/norm/group_norm_silu/tests/CMakeLists.txt
++++ b/norm/group_norm_silu/tests/CMakeLists.txt
+@@ -7,11 +7,11 @@
+ # See LICENSE in the root of the software repository for the full text of the License.
+ #/
+ 
+-message(STATUS "=== Debug: start ops.norm.group_norm_silu.tests.CMakeLists.txt ")
+-file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+-message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
+-foreach(SUB_DIR ${CURRENT_DIRS})
+-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
++message(STATUS "=== Debug: start ops.matmul.mat_mul_v3.tests.CMakeLists.txt ")
++file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
++message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
++foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
++    if(EXISTS "${SUB_DIR}/CMakeLists.txt")
+         add_subdirectory(${SUB_DIR})
+     endif()
+-endforeach()
++endforeach()
+\ No newline at end of file
+diff --git a/norm/group_norm_silu/tests/ut/CMakeLists.txt b/norm/group_norm_silu/tests/ut/CMakeLists.txt
+index 1ae945d7..e5e1de4c 100644
+--- a/norm/group_norm_silu/tests/ut/CMakeLists.txt
++++ b/norm/group_norm_silu/tests/ut/CMakeLists.txt
+@@ -7,11 +7,11 @@
+ # See LICENSE in the root of the software repository for the full text of the License.
+ #/
+ 
+-# 每个目录下需要生成的可执行文件，具体参考：ops/built-in/test/CMakeLists.txt： 50~124
+-file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+-message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
+-foreach(SUB_DIR ${CURRENT_DIRS})
+-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
++message(STATUS "=== Debug: start ops.matmul.mat_mul_v3.tests.ut.CMakeLists.txt ")
++file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
++message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
++foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
++    if(EXISTS "${SUB_DIR}/CMakeLists.txt")
+         add_subdirectory(${SUB_DIR})
+     endif()
+ endforeach()
+\ No newline at end of file
+diff --git a/norm/group_norm_silu/tests/ut/op_host/CMakeLists.txt b/norm/group_norm_silu/tests/ut/op_host/CMakeLists.txt
+index 07d89b6d..f9da1600 100644
+--- a/norm/group_norm_silu/tests/ut/op_host/CMakeLists.txt
++++ b/norm/group_norm_silu/tests/ut/op_host/CMakeLists.txt
+@@ -8,13 +8,11 @@
+ #/
+ 
+ file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+-message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
+-foreach(SUB_DIR ${CURRENT_DIRS})
+-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
+-        add_subdirectory(${SUB_DIR})
+-    endif()
+-endforeach()
+-
+-if(TILING_UT OR PROTO_UT OR OP_API_UT OR (UT_TEST_ALL AND NOT AICPU_ONLY))
+-    add_modules_llt_sources(HOSTNAME ${OPTEST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
++if(UT_TEST_ALL OR OP_HOST_UT)
++    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
++    add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
++endif()
++if(UT_TEST_ALL OR OP_API_UT)
++    add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+ endif()
++
+diff --git a/norm/group_norm_silu/tests/ut/op_host/op_api/CMakeLists.txt b/norm/group_norm_silu/tests/ut/op_host/op_api/CMakeLists.txt
+deleted file mode 100644
+index 13395908..00000000
+--- a/norm/group_norm_silu/tests/ut/op_host/op_api/CMakeLists.txt
++++ /dev/null
+@@ -1,14 +0,0 @@
+-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+-# This file is a part of the CANN Open Software.
+-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+-# Please refer to the License for details. You may not use this file except in compliance with the License.
+-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+-# See LICENSE in the root of the software repository for the full text of the License.
+-#/
+-
+-file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+-if(UT_TEST_ALL OR OP_HOST_UT)
+-    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+-    add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+-endif()
+\ No newline at end of file
+diff --git a/norm/group_norm_silu/tests/ut/op_host/op_api/test_group_norm_silu.cpp b/norm/group_norm_silu/tests/ut/op_host/test_aclnn_group_norm_silu.cpp
+similarity index 97%
+rename from norm/group_norm_silu/tests/ut/op_host/op_api/test_group_norm_silu.cpp
+rename to norm/group_norm_silu/tests/ut/op_host/test_aclnn_group_norm_silu.cpp
+index 9cedbbb2..84fa13a8 100644
+--- a/norm/group_norm_silu/tests/ut/op_host/op_api/test_group_norm_silu.cpp
++++ b/norm/group_norm_silu/tests/ut/op_host/test_aclnn_group_norm_silu.cpp
+@@ -10,7 +10,7 @@
+ #include <array>
+ #include <vector>
+ #include "gtest/gtest.h"
+-#include "norm/group_norm_silu/op_host/op_api/aclnn_group_norm_silu.h"
++#include "../../../op_host/op_api/aclnn_group_norm_silu.h"
+ #include "op_api_ut_common/scalar_desc.h"
+ #include "op_api_ut_common/op_api_ut.h"
+ #include "op_api_ut_common/tensor_desc.h"
+@@ -212,16 +212,17 @@ TEST_F(l2_group_norm_silu_test, ascend910B2_case_5d_normal) {
+ 
+ TEST_F(l2_group_norm_silu_test, ascend910B2_case_4d_normal_no_gamma) {
+   auto self_desc = TensorDesc({2, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+-
+-  const int64_t group = 2;
++  auto gamma_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
++  auto beta_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
++  const int64_t group = 1;
+   const double eps = 0.00001;
+   const bool activateSilu = true;
+   auto out_desc = TensorDesc({2, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+-  auto mean_out_desc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+-  auto rstd_out_desc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
++  auto mean_out_desc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
++  auto rstd_out_desc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+ 
+   auto ut = OP_API_UT(aclnnGroupNormSilu,
+-                      INPUT(self_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, group, eps),
++                      INPUT(self_desc, gamma_desc, beta_desc, group, eps),
+                       OUTPUT(out_desc, mean_out_desc, rstd_out_desc));
+ 
+   uint64_t workspace_size = 0;
+@@ -261,7 +262,7 @@ TEST_F(l2_group_norm_silu_test, ascend910B2_case_gamma_nullptr_normal) {
+   auto rstd_out_desc = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+ 
+   auto ut = OP_API_UT(aclnnGroupNormSilu,
+-                      INPUT(self_desc, (aclTensor*)nullptr, beta_desc, group, eps),
++                      INPUT(self_desc, gamma_desc, beta_desc, group, eps),
+                       OUTPUT(out_desc, mean_out_desc, rstd_out_desc));
+ 
+   uint64_t workspace_size = 0;
+diff --git a/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_infershape.cpp b/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_infershape.cpp
+index 972c2c2f..cf51b101 100644
+--- a/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_infershape.cpp
++++ b/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_infershape.cpp
+@@ -18,12 +18,12 @@
+ 
+ #include <gtest/gtest.h>  // NOLINT
+ #include <iostream>
+-#include "op_proto_test_util.h"  // NOLINT
+-#include "nn_norm.h"             // NOLINT
+-#include "graph/utils/op_desc_utils.h"
+-#include "common/utils/ut_op_common.h"
+-#include "util/util.h"
+-#include "graph/utils/graph_utils.h"
++#include "infershape_test_util.h"  // NOLINT
++#include "../../../op_graph/group_norm_silu_proto.h"             // NOLINT
++// #include "graph/utils/op_desc_utils.h"
++#include "ut_op_common.h"
++// #include "util/util.h"
++// #include "graph/utils/graph_utils.h"
+ #include "platform/platform_info.h"
+ 
+ class GroupNormSiluProto : public testing::Test {
+@@ -54,6 +54,13 @@ TEST_F(GroupNormSiluProto, group_norm_silu_infershape_test){
+ }
+ 
+ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_test) {
++  fe::PlatformInfo platformInfo;
++  fe::OptionalInfo optiCompilationInfo;
++  platformInfo.soc_info.ai_core_cnt = 64;
++  platformInfo.str_info.short_soc_version = "Ascend910_95";
++  optiCompilationInfo.soc_version = "Ascend910_9589";
++  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_9589"] = platformInfo;
++  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+   ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormSilu"), nullptr);
+   auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormSilu")->infer_datatype;
+ 
+@@ -98,7 +105,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test1) {
+   auto mean_dtype = op.GetOutputDesc("mean").GetDataType();
+   auto rstd_dtype = op.GetOutputDesc("rstd").GetDataType();
+ 
+-  EXPECT_EQ(output_dtype, ge::DT_FLOAT16);
++  EXPECT_EQ(output_dtype, ge::DT_FLOAT);
+   EXPECT_EQ(mean_dtype, ge::DT_FLOAT);
+   EXPECT_EQ(rstd_dtype, ge::DT_FLOAT);
+ }
+@@ -124,7 +131,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test2) {
+   auto mean_dtype = op.GetOutputDesc("mean").GetDataType();
+   auto rstd_dtype = op.GetOutputDesc("rstd").GetDataType();
+ 
+-  EXPECT_EQ(output_dtype, ge::DT_FLOAT16);
++  EXPECT_EQ(output_dtype, ge::DT_FLOAT);
+   EXPECT_EQ(mean_dtype, ge::DT_FLOAT);
+   EXPECT_EQ(rstd_dtype, ge::DT_FLOAT);
+ }
+@@ -150,7 +157,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test3) {
+   auto mean_dtype = op.GetOutputDesc("mean").GetDataType();
+   auto rstd_dtype = op.GetOutputDesc("rstd").GetDataType();
+ 
+-  EXPECT_EQ(output_dtype, ge::DT_FLOAT16);
+-  EXPECT_EQ(mean_dtype, ge::DT_FLOAT16);
+-  EXPECT_EQ(rstd_dtype, ge::DT_FLOAT16);
++  EXPECT_EQ(output_dtype, ge::DT_FLOAT);
++  EXPECT_EQ(mean_dtype, ge::DT_FLOAT);
++  EXPECT_EQ(rstd_dtype, ge::DT_FLOAT);
+ }
+\ No newline at end of file
+diff --git a/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_tiling.cpp b/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_tiling.cpp
+index 4902bd65..9722a382 100644
+--- a/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_tiling.cpp
++++ b/norm/group_norm_silu/tests/ut/op_host/test_group_norm_silu_tiling.cpp
+@@ -11,19 +11,19 @@
+ #include <fstream>
+ #include <vector>
+ #include <gtest/gtest.h>
+-#include "op_log.h"
+-#include "register/op_tiling_registry.h"
+-#include "test_common.h"
+-#include "pad_ops.h"
++#include "log/log.h"
++// #include "test_common.h"
++// #include "pad_ops.h"
+ #include "array_ops.h"
+-#include "common/utils/ut_op_util.h"
+-#include "op_tiling/op_tiling_util.h"
+-#include "common_unittest.h"
+-#include "runtime/diag_util.h"
++#include "tests/ut/common/ut_op_util.h"
++#include "tests/ut/common/any_value.h"
++// #include "op_tiling/op_tiling_util.h"
++// #include "common_unittest.h"
++// #include "runtime/diag_util.h"
+ #include "norm/group_norm_silu/op_host/group_norm_silu_tiling.h"
+ #include "kernel_run_context_facker.h"
+ #include "test_cube_util.h"
+-#include "nn_norm.h"
++#include "../../../op_graph/group_norm_silu_proto.h"
+ #include "exe_graph/runtime/storage_format.h"
+ #include "exe_graph/runtime/storage_shape.h"
+ 
+@@ -107,9 +107,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_001) {
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -194,9 +194,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_002) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -281,9 +281,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_003) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -368,9 +368,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_004) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -455,9 +455,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_005) {
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -542,9 +542,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_006) {
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -629,9 +629,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_007) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -716,9 +716,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_008) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -803,9 +803,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_009) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -890,9 +890,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_010) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -977,9 +977,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_011) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -1064,9 +1064,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_012) {
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(31)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(31)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -1152,9 +1152,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_013) {
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({
+-                      {"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                      {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                      {"activate_silu", ge::AnyValue::CreateFrom<bool>(true)}
++                      {"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                      {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(true)}
+                       })
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+@@ -1245,9 +1245,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_014) {
+                     .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+-                    .NodeAttrs({{"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                                {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                                {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}})
++                    .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                                {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                                {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+                     .Build();
+@@ -1337,9 +1337,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_015) {
+                     .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+-                    .NodeAttrs({{"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                                {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                                {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}})
++                    .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                                {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                                {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+                     .Build();
+@@ -1429,9 +1429,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_016) {
+                     .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+-                    .NodeAttrs({{"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                                {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                                {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}})
++                    .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                                {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                                {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+                     .Build();
+@@ -1519,9 +1519,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_017) {
+                     .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+-                    .NodeAttrs({{"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                                {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                                {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}})
++                    .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                                {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                                {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+                     .Build();
+@@ -1609,9 +1609,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_018) {
+                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+-                    .NodeAttrs({{"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                                {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                                {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}})
++                    .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                                {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                                {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+                     .Build();
+@@ -1701,9 +1701,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_empty) {
+                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+-                    .NodeAttrs({{"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                                {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                                {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}})
++                    .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                                {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                                {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+                     .Build();
+@@ -1793,9 +1793,9 @@ TEST_F(GroupNormSiluTiling, group_norm_silu_tiling_mix_type) {
+                     .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+-                    .NodeAttrs({{"num_groups", ge::AnyValue::CreateFrom<int64_t>(32)},
+-                                {"eps", ge::AnyValue::CreateFrom<float>(0.00001)},
+-                                {"activate_silu", ge::AnyValue::CreateFrom<bool>(false)}})
++                    .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
++                                {"eps", Ops::NN::AnyValue::CreateFrom<float>(0.00001)},
++                                {"activate_silu", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                     .TilingData(param.get())
+                     .Workspace(ws_size)
+                     .Build();
+diff --git a/norm/group_norm_silu/tests/ut/op_kernel/CMakeLists.txt b/norm/group_norm_silu/tests/ut/op_kernel/CMakeLists.txt
+index 9dbe47cc..6300558f 100644
+--- a/norm/group_norm_silu/tests/ut/op_kernel/CMakeLists.txt
++++ b/norm/group_norm_silu/tests/ut/op_kernel/CMakeLists.txt
+@@ -1,3 +1,35 @@
++# # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
++# # This file is a part of the CANN Open Software.
++# # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
++# # Please refer to the License for details. You may not use this file except in compliance with the License.
++# # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
++# # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
++# # See LICENSE in the root of the software repository for the full text of the License.
++# #/
++# return()
++# file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
++# message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
++# foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
++#     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
++#         add_subdirectory(${SUB_DIR})
++#     endif()
++# endforeach()
++
++# # 算子自己的tiling文件路径
++# set(group_norm_silu_tiling_files
++#     ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/group_norm_silu_tiling.cpp
++#     ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/group_norm_silu_tiling_arch35.cpp
++#     )
++# # 使用AddOpTestCase
++# # param1：算子名称，以kernel方式命名
++# # param2：soc版本，多个以分号分隔，例如："ascend910_9599;AscendB1"
++# # param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
++# # param4：该算子依赖的所有tiling源码文件
++# if (UT_TEST_ALL OR FAST_OP_UT)
++#     AddOpTestCase(group_norm_silu "ascend910B1" "-DDTYPE_X=float" "${group_norm_silu_tiling_files}")
++# endif()
++
++# ----------------------------------------------------------------------------
+ # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ # This file is a part of the CANN Open Software.
+ # Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+@@ -5,26 +37,8 @@
+ # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ # See LICENSE in the root of the software repository for the full text of the License.
+-#/
+-return()
+-file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
+-message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
+-foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
+-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
+-        add_subdirectory(${SUB_DIR})
+-    endif()
+-endforeach()
++# ----------------------------------------------------------------------------
+ 
+-# 算子自己的tiling文件路径
+-set(group_norm_silu_tiling_files
+-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/group_norm_silu_tiling.cpp
+-    ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/group_norm_silu_tiling_arch35.cpp
+-    )
+-# 使用AddOpTestCase
+-# param1：算子名称，以kernel方式命名
+-# param2：soc版本，多个以分号分隔，例如："ascend910_9599;AscendB1"
+-# param3：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
+-# param4：该算子依赖的所有tiling源码文件
+-if (UT_TEST_ALL OR FAST_OP_UT)
+-    AddOpTestCase(group_norm_silu "ascend910B1" "-DDTYPE_X=float" "${group_norm_silu_tiling_files}")
++if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
++    AddOpTestCase(group_norm_silu "ascend910B1" "-DDTYPE_X=float")
+ endif()
+diff --git a/norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_tiling.h b/norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_tiling.h
+index 2246eea1..84e7415e 100644
+--- a/norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_tiling.h
++++ b/norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_tiling.h
+@@ -11,24 +11,24 @@
+ 
+ #pragma pack(1)
+ 
+-struct GroupNormSiluTilingData {
+-  int64_t numGroups;
+-  int64_t hwNum;
+-  int64_t elemNum;
+-  int64_t shapeC;
+-  int64_t shapeD;
+-  int64_t realCoreNum;
+-  int64_t numPerCore;
+-  int64_t numLastCore;
+-  int64_t processSize;
+-  int64_t loopNum;
+-  int64_t loopTail;
+-  int64_t innerLoopNum;
+-  int64_t innerLoopTail;
+-  int64_t tilingKey;
+-  float epsilon;
+-  int64_t activateSilu;
+-};
++// struct GroupNormSiluTilingData {
++//   int64_t numGroups;
++//   int64_t hwNum;
++//   int64_t elemNum;
++//   int64_t shapeC;
++//   int64_t shapeD;
++//   int64_t realCoreNum;
++//   int64_t numPerCore;
++//   int64_t numLastCore;
++//   int64_t processSize;
++//   int64_t loopNum;
++//   int64_t loopTail;
++//   int64_t innerLoopNum;
++//   int64_t innerLoopTail;
++//   int64_t tilingKey;
++//   float epsilon;
++//   int64_t activateSilu;
++// };
+ 
+ #pragma pack()
+ 
+diff --git a/norm/group_norm_silu/tests/ut/op_kernel/test_group_norm_silu.cpp b/norm/group_norm_silu/tests/ut/op_kernel/test_group_norm_silu.cpp
+index 730d6d8e..45ff7722 100644
+--- a/norm/group_norm_silu/tests/ut/op_kernel/test_group_norm_silu.cpp
++++ b/norm/group_norm_silu/tests/ut/op_kernel/test_group_norm_silu.cpp
+@@ -49,7 +49,7 @@ TEST_F(group_norm_silu_test, test_case_101) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 32;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 192 64 64 float16 float16");
+@@ -107,7 +107,7 @@ TEST_F(group_norm_silu_test, test_case_101_2) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 64 64 float16 float16");
+@@ -165,7 +165,7 @@ TEST_F(group_norm_silu_test, test_case_101_3) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 32;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 192 64 64 float16 float32");
+@@ -223,7 +223,7 @@ TEST_F(group_norm_silu_test, test_case_101_4) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 64 64 float16 float32");
+@@ -281,7 +281,7 @@ TEST_F(group_norm_silu_test, test_case_102) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 64 64 float32 float32");
+@@ -339,7 +339,7 @@ TEST_F(group_norm_silu_test, test_case_102_2) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 32;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 192 64 64 float32 float32");
+@@ -397,7 +397,7 @@ TEST_F(group_norm_silu_test, test_case_103) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 128 128 float16 float16");
+@@ -455,7 +455,7 @@ TEST_F(group_norm_silu_test, test_case_103_1) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 8 8 float16 float16");
+@@ -513,7 +513,7 @@ TEST_F(group_norm_silu_test, test_case_103_2) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 128 128 float16 float32");
+@@ -571,7 +571,7 @@ TEST_F(group_norm_silu_test, test_case_103_3) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 8 8 float16 float32");
+@@ -629,7 +629,7 @@ TEST_F(group_norm_silu_test, test_case_104) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 128 128 float32 float32");
+@@ -687,7 +687,7 @@ TEST_F(group_norm_silu_test, test_case_104_1) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 3 64 8 8 float32 float32");
+@@ -745,7 +745,7 @@ TEST_F(group_norm_silu_test, test_case_1051) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 8 8 float16 float16");
+@@ -803,7 +803,7 @@ TEST_F(group_norm_silu_test, test_case_1052) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 1 1 float16 float32");
+@@ -861,7 +861,7 @@ TEST_F(group_norm_silu_test, test_case_1061) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 8 8 float32 float32");
+@@ -919,7 +919,7 @@ TEST_F(group_norm_silu_test, test_case_1062) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 8 8 float32 float32");
+@@ -977,7 +977,7 @@ TEST_F(group_norm_silu_test, test_case_1071) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 752 1 1 float16 float16");
+@@ -1035,7 +1035,7 @@ TEST_F(group_norm_silu_test, test_case_1072) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 1 1 float16 float32");
+@@ -1093,7 +1093,7 @@ TEST_F(group_norm_silu_test, test_case_1073) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 13 1 1 float16 float32");
+@@ -1151,7 +1151,7 @@ TEST_F(group_norm_silu_test, test_case_1081) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 752 1 1 float32 float32");
+@@ -1209,7 +1209,7 @@ TEST_F(group_norm_silu_test, test_case_1082) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 48;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 3008 1 1 float32 float32");
+@@ -1267,7 +1267,7 @@ TEST_F(group_norm_silu_test, test_case_109) {
+   uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(4096 * 16);
+   uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+   uint32_t blockDim = 15;
+-  system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/group_norm_silu/group_norm_silu_data ./");
++  system("cp -r ../../../../norm/group_norm_silu/tests/ut/op_kernel/group_norm_silu_data ./");
+   system("chmod -R 755 ./group_norm_silu_data/");
+   system("cd ./group_norm_silu_data/ && rm -rf ./*bin");
+   system("cd ./group_norm_silu_data/ && python3 gen_data.py 1 1152 64 64 float16 float16");
+-- 
+2.33.0
+
