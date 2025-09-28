@@ -369,23 +369,35 @@ static bool IfMoeUseV2(const int64_t dim, const aclTensor* self, const aclTensor
 }
 
 static const aclTensor* CalGatherV2(
-    const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index,
+    const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index, 
     aclOpExecutor* executor)
 {
     // calculation by GatherV2
     const aclTensor* gatherElementsResult = nullptr;
-    FVector<int64_t> offsetVector(SECOND_DIM, 0);
-    aclIntArray* offsetArray = executor->AllocIntArray(offsetVector.data(), offsetVector.size());
-    CHECK_RET(offsetArray != nullptr, nullptr);
-    FVector<int64_t> sizeVector;
-    auto indexShape = index->GetViewShape();
-    sizeVector.emplace_back(indexShape[0]);
-    aclIntArray* sizeArray = executor->AllocIntArray(sizeVector.data(), sizeVector.size());
-    CHECK_RET(sizeArray != nullptr, nullptr);
-    auto indexSlice = l0op::Slice(index, offsetArray, sizeArray, executor);
-    CHECK_RET(indexSlice != nullptr, nullptr);
-    // 调用l0算子GatherV2进行计算
-    gatherElementsResult = l0op::GatherV2(selfContiguous, dimFinal, indexSlice, executor, 0, true);
+
+    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95) {
+        op::Shape newViewShape;
+        newViewShape.SetDimNum(1);
+        auto indexShape = index->GetViewShape();
+        newViewShape[0] = indexShape[0];
+        auto indexView = executor->CreateView(index, newViewShape, index->GetViewOffset());
+        CHECK_RET(indexView != nullptr, nullptr);
+        gatherElementsResult = l0op::GatherV2(selfContiguous, dimFinal, indexView, executor, 0, true);
+    } else {
+        FVector<int64_t> offsetVector(SECOND_DIM, 0);
+        aclIntArray* offsetArray = executor->AllocIntArray(offsetVector.data(), offsetVector.size());
+        CHECK_RET(offsetArray != nullptr, nullptr);
+        FVector<int64_t> sizeVector;
+        auto indexShape = index->GetViewShape();
+        sizeVector.emplace_back(indexShape[0]);
+        aclIntArray* sizeArray = executor->AllocIntArray(sizeVector.data(), sizeVector.size());
+        CHECK_RET(sizeArray != nullptr, nullptr);
+        auto indexSlice = l0op::Slice(index, offsetArray, sizeArray, executor);
+        CHECK_RET(indexSlice != nullptr, nullptr);
+        // 调用l0算子GatherV2进行计算
+        gatherElementsResult = l0op::GatherV2(selfContiguous, dimFinal, indexSlice, executor, 0, true);
+    }
+
     CHECK_RET(gatherElementsResult != nullptr, nullptr);
     return gatherElementsResult;
 }
