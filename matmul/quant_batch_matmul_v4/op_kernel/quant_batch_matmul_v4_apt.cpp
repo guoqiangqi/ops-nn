@@ -14,36 +14,25 @@
  */
 
 #define K_MAX_SHAPE_DIM 0
+#include "arch35/catlass_convertor.h"
+#include "arch35/quant_batch_matmul_v4_constant.h"
+#include "arch35/quant_batch_matmul_v4_perchannel.h"
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
-#include "lib/matmul_intf.h"
-#include "arch35/quant_batch_matmul_v4_constant.h"
-#include "arch35/quant_batch_matmul_v4_mx.h"
-#include "arch35/quant_batch_matmul_v4_perchannel.h"
+
 using namespace QuantBatchMatmulV4;
 
 // if run with ttk without bias, can't get DTYPE_BIAS macro
 #ifndef DTYPE_BIAS
-    #define DTYPE_BIAS DTYPE_Y
+#define DTYPE_BIAS DTYPE_Y
 #endif
-
-#define INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(templateClass, ...)                                                          \
-    do {                                                                                                             \
-        GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4TilingData, tilingDataIn, tiling);                             \
-        templateClass<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                                      \
-        op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, \
-                &tPipe);                                                                                              \
-        op.Process();                                                                                                \
-    } while (0)
-
-#if defined(ORIG_DTYPE_X2) && defined(DT_FLOAT) && ORIG_DTYPE_X2 == DT_FLOAT
-    #undef DTYPE_X2
-    #define DTYPE_X2 fp4x2_e2m1_t
-#endif
-
-extern "C" __global__ __aicore__ void quant_batch_matmul_v4(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+namespace QuantBatchMatmulV4 {
+namespace Arch35 {
+template <class TemplateClass>
+__aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                  GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+                                                  GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace,
+                                                  GM_ADDR tiling)
 {
     GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
     if (userWS == nullptr) {
@@ -51,30 +40,36 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v4(
     }
     AscendC::TPipe tPipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4TilingData, tilingDataIn, tiling);
+    TemplateClass op;
+    op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn,
+            &tPipe);
+    op.Process();
+}
+}  // namespace Arch35
+}  // namespace QuantBatchMatmulV4
+
+#if defined(ORIG_DTYPE_X2) && defined(DT_FLOAT) && ORIG_DTYPE_X2 == DT_FLOAT
+#undef DTYPE_X2
+#define DTYPE_X2 fp4x2_e2m1_t
+#endif
+
+extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                            GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+                                                            GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table,
+                                                            GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+{
     if (TILING_KEY_IS(310UL)) {
-        using inputXType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, false>;
-        using inputWType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, true>;
-        INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(QuantBatchMatmulV4PerChannelKernel, false, true, false,
-                                        QuantType::PER_GROUP, bfloat16_t, inputXType, inputWType, false);
+        QuantBatchMatmulV4::Arch35::InvokeWeightQuantBmmOpImpl<QuantBatchMatmulV4PerChannelKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, false, true, false, QuantType::PER_GROUP, bfloat16_t, false>>(
+            x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
     } else if (TILING_KEY_IS(10300UL)) {
-        using inputXType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, false>;
-        using inputWType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, false>;
-        INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(QuantBatchMatmulV4PerChannelKernel, false, false, false,
-                                        QuantType::PER_GROUP, bfloat16_t, inputXType, inputWType, true);
+        QuantBatchMatmulV4::Arch35::InvokeWeightQuantBmmOpImpl<QuantBatchMatmulV4PerChannelKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, false, false, false, QuantType::PER_GROUP, bfloat16_t, true>>(
+            x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
     } else if (TILING_KEY_IS(410UL)) {
-        using inputXType =
-            MatmulTypeWithScale<TPosition::TSCM, TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, false, TPosition::GM>;
-        using inputWType =
-            MatmulTypeWithScale<TPosition::TSCM, TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, true, TPosition::GM>;
-        INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(QuantBatchMatmulV4MxKernel, false, true, false, QuantType::MX,
-                                        AscendC::fp8_e8m0_t, inputXType, inputWType, false);
+        QuantBatchMatmulV4::Arch35::Catlass::InvokeActKernel<410UL>(KERNEL_PARAMS);
     } else if (TILING_KEY_IS(10410UL)) {
-        using inputXType =
-            MatmulTypeWithScale<TPosition::TSCM, TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, false, TPosition::GM>;
-        using inputWType =
-            MatmulTypeWithScale<TPosition::TSCM, TPosition::TSCM, CubeFormat::NZ, DTYPE_X1, true, TPosition::GM>;
-        INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(QuantBatchMatmulV4MxKernel, false, true, false, QuantType::MX,
-                                        AscendC::fp8_e8m0_t, inputXType, inputWType, true);
+        QuantBatchMatmulV4::Arch35::Catlass::InvokeActKernel<10410UL>(KERNEL_PARAMS);
     }
 }
-

@@ -24,11 +24,10 @@ namespace QuantBatchMatmulV4
 {
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz = false>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz = false>
 class QuantBatchMatmulV4PerChannelKernel
     : public QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset,
-                                                   antiQuantType, scaleType, inputXType, inputWType, weightNz>
+                                                   antiQuantType, scaleType, weightNz>
 {
 public:
     __aicore__ inline QuantBatchMatmulV4PerChannelKernel(){};
@@ -41,19 +40,23 @@ public:
     __aicore__ inline void IterateMatmul(int64_t kFactorIdx);
     __aicore__ inline void Process();
 
+    using inputXType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, xType, aTrans>;                        
+    using inputWType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, xType, bTrans>; 
     using outputYType = MatmulType<TPosition::GM, CubeFormat::ND, yType>;
     using inputBiasType = MatmulType<TPosition::GM, CubeFormat::ND, biasType>;
     MatmulImpl<inputXType, inputWType, outputYType, inputBiasType, CFG_MDL> mmObj_;
 };
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
-__aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
-    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, inputXType,
-    inputWType, weightNz>::Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale,
-                      GM_ADDR x1_offset, GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace,
-                      const QuantBatchMatmulV4TilingData* tilingData, TPipe* tPipe)
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void
+QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
+                                   scaleType, weightNz>::Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                              GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+                                                              GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y,
+                                                              GM_ADDR workspace,
+                                                              const QuantBatchMatmulV4TilingData *tilingData,
+                                                              TPipe *tPipe)
 {
     this->tiling_ = tilingData;
     this->pipe_ = tPipe;
@@ -167,11 +170,10 @@ __aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, inputXType, inputWType, weightNz>::CopyND2NZ(int aL1Idx)
+                                   scaleType, weightNz>::CopyND2NZ(int aL1Idx)
 {
     AscendC::Nd2NzParams nd2nzParams;
     nd2nzParams.ndNum = 1;
@@ -202,11 +204,10 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, inputXType, inputWType, weightNz>::GetAL1(int64_t kFactorIdx,
+                                   scaleType, weightNz>::GetAL1(int64_t kFactorIdx,
                                                       AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
 {
     if ASCEND_IS_AIC {
@@ -235,11 +236,10 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
  * 计算好 AL1 和 BL1 的搬运时刻和 index 后，调用 compute 进行计算
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, inputXType, inputWType, weightNz>::Process()
+                                   scaleType, weightNz>::Process()
 {
     uint64_t usedCoreNum = this->tiling_->cubeBlockDimM * this->tiling_->cubeBlockDimN;
     if ((this->curBlockIdx_) >= usedCoreNum) {
@@ -268,11 +268,10 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, inputXType, inputWType, weightNz>::GetBL1(int64_t kFactorIdx)
+                                   scaleType, weightNz>::GetBL1(int64_t kFactorIdx)
 {
     this->kBL1Offset_ = kFactorIdx / this->kBl1Factor_ * this->kBL1Size_;
     this->kBL1Len_ = this->Min(this->tiling_->kSize - this->kBL1Offset_, this->kBL1Size_);
@@ -296,11 +295,10 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, inputXType, inputWType, weightNz>::IterateMatmul(int64_t kFactorIdx)
+                                   scaleType, weightNz>::IterateMatmul(int64_t kFactorIdx)
 {
     if ASCEND_IS_AIC {
         // 一次载入gm到L1载入，多次使用，需要有偏移

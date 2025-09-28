@@ -64,8 +64,7 @@ struct MatmulL1GmType : MatmulType<POSITION, FORMAT, TYPE, ISTRANS, LAYOUT, IBSH
 };
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz = false>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz = false>
 class QuantBatchMatmulV4RegBaseCommonKernel
 {
     using VregType = typename TypeGet<xType>::T;
@@ -373,11 +372,10 @@ enum class IterateOrder : uint32_t { ORDER_M = 0, ORDER_N, UNDEF };
  *  功能：在 per-channel、per-group 场景下，获取 vecScaleLen 的值
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline uint64_t
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::GetVecScaleLen(uint64_t vecPingpong)
+                                      scaleType, weightNz>::GetVecScaleLen(uint64_t vecPingpong)
 {
     uint64_t vecScaleLen;
     if constexpr (antiQuantType == QuantType::PER_GROUP || antiQuantType == QuantType::MX) {
@@ -400,11 +398,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
  *  功能：申请各输入的 global buffer，A 矩阵与 B 矩阵在 L1 上的空间，B 矩阵、scale、offset 在 UB 上的空间
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::InitInputs(GM_ADDR x1, GM_ADDR x2,
+                                      scaleType, weightNz>::InitInputs(GM_ADDR x1, GM_ADDR x2,
                                                                                      GM_ADDR x1_scale, GM_ADDR x2_scale,
                                                                                      GM_ADDR x2_offset, GM_ADDR y_scale,
                                                                                      GM_ADDR y_offset, GM_ADDR bias,
@@ -487,11 +484,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::InitL1Params()
+                                      scaleType, weightNz>::InitL1Params()
 {
     kAL1Size_ = tiling_->matmulTiling.stepKa * tiling_->matmulTiling.baseK;
     kBL1Size_ = tiling_->matmulTiling.stepKb * tiling_->matmulTiling.baseK;
@@ -542,11 +538,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::InitTilingData()
+                                      scaleType, weightNz>::InitTilingData()
 {
     InitL1Params();
 
@@ -566,11 +561,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::CopyInTensorWeight(int64_t bubKOffset,
+                                      scaleType, weightNz>::CopyInTensorWeight(int64_t bubKOffset,
                                                                                              int64_t bubNOffset,
                                                                                              int32_t bubKLen,
                                                                                              int32_t bubNLen)
@@ -617,12 +611,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
-__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
-    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, inputXType,
-    inputWType, weightNz>::CopyInScaleOffset(int64_t bubNOffset, int32_t bubNLen, int32_t bubNLoopIdx, int32_t bubKLoopIdx,
-                                   int64_t bubKOffset, int64_t bubKFactor)
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void
+QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
+                                      scaleType, weightNz>::CopyInScaleOffset(int64_t bubNOffset, int32_t bubNLen,
+                                                                              int32_t bubNLoopIdx, int32_t bubKLoopIdx,
+                                                                              int64_t bubKOffset, int64_t bubKFactor)
 {
     if constexpr (antiQuantType == QuantType::PER_TENSOR || antiQuantType == QuantType::MX) {
         return;
@@ -663,11 +657,10 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::ComputeAntiquantParam(int32_t innerExtend,
+                                      scaleType, weightNz>::ComputeAntiquantParam(int32_t innerExtend,
                                                                                                 int32_t bubKOffset,
                                                                                                 int32_t outerExtend)
 {
@@ -700,11 +693,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::AntiQuantComputeKNGroupNz(
+                                      scaleType, weightNz>::AntiQuantComputeKNGroupNz(
                                     int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
 {
     // 处理一块 (kBub, nBub), 数据格式为 (nBub1, kBub1, kBub0, nBub0)
@@ -730,11 +722,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::AntiQuantComputeNKGroup(int32_t bubKOffset,
+                                      scaleType, weightNz>::AntiQuantComputeNKGroup(int32_t bubKOffset,
                                                                                                   int32_t bubNLen,
                                                                                                   int32_t bubKLen)
 {
@@ -761,11 +752,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::CopyVecOut2L1WeightNz(int64_t l1Offset,
+                                      scaleType, weightNz>::CopyVecOut2L1WeightNz(int64_t l1Offset,
                                                                                         LocalTensor<xType> ubLocal,
                                                                                         int32_t bubKLen,
                                                                                         int32_t bubNLen)
@@ -804,11 +794,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::CopyVecOut2L1(int64_t l1Offset,
+                                      scaleType, weightNz>::CopyVecOut2L1(int64_t l1Offset,
                                                                                         LocalTensor<xType> ubLocal,
                                                                                         int32_t bubKLen,
                                                                                         int32_t bubNLen)
@@ -872,11 +861,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::MovWeightAndCompute(int64_t bubKOffset,
+                                      scaleType, weightNz>::MovWeightAndCompute(int64_t bubKOffset,
                                                                                               int64_t bubNOffset,
                                                                                               int32_t bubKLen,
                                                                                               int32_t bubNLen)
@@ -892,11 +880,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::BL1ProcessNK(uint64_t curBL1BufIdx,
+                                      scaleType, weightNz>::BL1ProcessNK(uint64_t curBL1BufIdx,
                                                                                        int64_t nBL1Offset,
                                                                                        int64_t kBL1Offset,
                                                                                        int32_t kL1Len, int32_t nL0Len)
@@ -947,11 +934,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::BL1ProcessNK4Buffer(uint64_t curBL1BufIdx,
+                                      scaleType, weightNz>::BL1ProcessNK4Buffer(uint64_t curBL1BufIdx,
                                                                                               int64_t nBL1Offset,
                                                                                               int64_t kBL1Offset,
                                                                                               int32_t kL1Len,
@@ -992,11 +978,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::BL1ProcessKN(uint64_t curBL1BufIdx,
+                                      scaleType, weightNz>::BL1ProcessKN(uint64_t curBL1BufIdx,
                                                                                        int64_t nBL1Offset,
                                                                                        int64_t kBL1Offset,
                                                                                        int32_t kL1Len, int32_t nL0Len)
@@ -1040,11 +1025,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::BL1Process(uint64_t curBL1BufIdx,
+                                      scaleType, weightNz>::BL1Process(uint64_t curBL1BufIdx,
                                                                                      int64_t nBL1Offset,
                                                                                      int64_t kBL1Offset, int32_t kL1Len,
                                                                                      int32_t nL0Len)
@@ -1061,11 +1045,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::UpdateIdxAndStep()
+                                      scaleType, weightNz>::UpdateIdxAndStep()
 {
     curML0Idx_ = curML1Idx_;
     curNL0Idx_ = curNL1Idx_;
@@ -1079,11 +1062,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
  * 功能：该函数作用为通过每次移动一个 baseM 或 baseN，并更新当前L0和L1的index以及对应当前的使用大小（包含尾块）
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline bool
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::IterMatmulOut()
+                                      scaleType, weightNz>::IterMatmulOut()
 {
     if (unlikely(isFirstIter_)) {
         curML0Idx_ = 0;
@@ -1136,11 +1118,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline int64_t
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::CeilDiv(int64_t x, int64_t y)
+                                      scaleType, weightNz>::CeilDiv(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
     ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
@@ -1152,11 +1133,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline int64_t
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::CeilAlign(int64_t x, int64_t y)
+                                      scaleType, weightNz>::CeilAlign(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
     ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
@@ -1168,11 +1148,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline int64_t
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::FloorAlign(int64_t x, int64_t y)
+                                      scaleType, weightNz>::FloorAlign(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
     ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
@@ -1184,11 +1163,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline int64_t
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::GetVecGn(int32_t bubKOffset, int32_t bubKLen)
+                                      scaleType, weightNz>::GetVecGn(int32_t bubKOffset, int32_t bubKLen)
 {
     if constexpr (antiQuantType == QuantType::PER_GROUP || antiQuantType == QuantType::MX) {
         return CeilDiv(bubKLen, tiling_->groupSize);
@@ -1198,29 +1176,27 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline int32_t
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::Min(int32_t a, int32_t b)
+                                      scaleType, weightNz>::Min(int32_t a, int32_t b)
 {
     return a > b ? b : a;
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline int32_t
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::Max(int32_t a, int32_t b)
+                                      scaleType, weightNz>::Max(int32_t a, int32_t b)
 {
     return a > b ? a : b;
 }
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
-__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-    scaleType, inputXType, inputWType, weightNz>::TwoVectorCoreSplit()
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void
+QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
+                                      scaleType, weightNz>::TwoVectorCoreSplit()
 {
     uint64_t nBubFactor = CeilDiv(nBL1Len_, tiling_->nBubSize);
     uint64_t kBubFactor = CeilDiv(kBL1Len_, tiling_->kBubSize);
@@ -1278,11 +1254,10 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasT
  * 功能：从 UB 上获取一块 BL1 buffer 的数据
  */
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::CopyUb2L1()
+                                      scaleType, weightNz>::CopyUb2L1()
 {
     vecKBL1Len_ = kBL1Len_;
     vecNBL1Len_ = nBL1Len_;
@@ -1309,11 +1284,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::VectorProcess()
+                                      scaleType, weightNz>::VectorProcess()
 {
     WaitForCube();
     BL1Process(curBL1BufIdx_, nBL1Offset_, kBL1Offset_, kBL1Len_, baseUseN_);
@@ -1321,11 +1295,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
-    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, inputXType,
-    inputWType, weightNz>::PostProcess(int32_t kFactorIdx, AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::PostProcess(int32_t kFactorIdx, AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
 {
     if ASCEND_IS_AIC {
         if ((kFactorIdx + 1) % kBl1Factor_ == 0 || (kFactorIdx + 1) == kSingleCoreIterNum_) {
@@ -1361,11 +1334,10 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
-    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, inputXType,
-    inputWType, weightNz>::InitSync(AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::InitSync(AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
 {
     if ASCEND_IS_AIC {
         for (int32_t idx = 0; idx < tiling_->BL1Pingpong; idx++) {
@@ -1390,11 +1362,10 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
-    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, inputXType,
-    inputWType, weightNz>::EndSync(AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::EndSync(AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
 {
     if ASCEND_IS_AIV {
         if (tiling_->BL1Pingpong == QUADRUPLE_BUFFER) {
@@ -1457,11 +1428,10 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::AntiQuantComputeNormal(int32_t bubKOffset,
+                                      scaleType, weightNz>::AntiQuantComputeNormal(int32_t bubKOffset,
                                                                                                  int32_t bubNLen,
                                                                                                  int32_t bubKLen)
 {
@@ -1554,11 +1524,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::AntiQuantComputeNKMxNz(int32_t bubKOffset,
+                                      scaleType, weightNz>::AntiQuantComputeNKMxNz(int32_t bubKOffset,
                                                                                                  int32_t bubNLen,
                                                                                                  int32_t bubKLen)
 {
@@ -1614,11 +1583,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 }
 
 template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, typename inputXType,
-          typename inputWType, bool weightNz>
+          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void
 QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, inputXType, inputWType, weightNz>::AntiQuantCompute(int32_t bubKOffset,
+                                      scaleType, weightNz>::AntiQuantCompute(int32_t bubKOffset,
                                                                                            int32_t bubNLen,
                                                                                            int32_t bubKLen)
 {
