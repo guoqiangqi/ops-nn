@@ -218,7 +218,8 @@ const std::tuple<op::Shape, op::Shape> CtcLossNpuOutputShape(const aclTensor* lo
         inputN = logProbsShape.GetDim(LOG_PROBS_3D_DIM_N);
     }
     int64_t alphaTailSize = 2 * maxLength + 1;
-    int64_t alphaTailSizeAlign = IsregBaseAiCoreSupport(logProbs) ? alphaTailSize : (alphaTailSize + 7) / 8 * 8;
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    int64_t alphaTailSizeAlign = (socVersion == SocVersion::ASCEND910_95) ? alphaTailSize : (alphaTailSize + 7) / 8 * 8;
     op::Shape logAlphaShape = {inputN, inputT, alphaTailSizeAlign};
 
     if (logProbsShape.GetDimNum() == DIM_NUM_THREE) {
