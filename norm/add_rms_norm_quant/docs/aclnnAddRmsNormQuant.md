@@ -225,7 +225,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>xOut</td>
       <td>输出</td>
-      <td>表示x1和x2的和,对应公式中的`x`。</td>
+      <td>表示x1和x2的和，对应公式中的`x`。</td>
       <td><ul><li>支持空tensor。</li><li>shape需要与scales1保持一致，数据类型需要与zeroPoints1Optional保持一致。
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>

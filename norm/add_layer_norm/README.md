@@ -29,6 +29,19 @@
   y = (x-\bar{x}) * rstd * \gamma + \beta
   $$
 
+  其中：
+
+  - ${\bar{x}}$：
+
+    $$
+    \operatorname{\bar{x}}=\frac{1}{D}\sum_{1}^{D}{x_i}
+    $$
+
+    D为x中参加均值计算的数量。
+  - $Var(x)$：
+    $$
+    Var(x) = E(x-{\bar{x}})^2
+    $$
 
 ## 参数说明
 

@@ -172,7 +172,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>gamma</td>
       <td>输入</td>
       <td>表示层归一化中的gamma参数。对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>支持空Tensor。</li>数据维度需要和`x1`/`x2`的最后几维相同。</ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>数据维度需要和`x1`/`x2`的最后几维相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -261,7 +261,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>additionalOutput</td>
       <td>输入</td>
-      <td>表示是否开启x=x1+x2+biasOptional的输出。对应公式中的`？？`。</td>
+      <td>表示是否开启x=x1+x2+biasOptional的输出。</td>
       <td>-</td>
       <td>BOOL</td>
       <td>-</td>
