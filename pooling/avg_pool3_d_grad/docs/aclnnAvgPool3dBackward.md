@@ -55,7 +55,7 @@ $$
                                     2. 传入kernelSize，stride, padding的维度不在支持的范围之内。
                                     3. 传入的kernelSize、stride某个维度值小于等于0, padding某个维度值小于0。
                                     4. 属性padding超过kernelSize对应位置的1/2,例如paddingH=2,kernelSizeH=2,paddingH>kernelSizeH*1/2。
-                                    5. output维度与selfshape不一致。
+                                    5. output的shape与self的shape不一致。
                                     6. 根据平均池化语义计算得到的gradOutput shape与接口传入的gradOutput shape不一致。
   ```
 
