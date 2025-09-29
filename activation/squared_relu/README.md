@@ -30,6 +30,8 @@
   Relu(x_i)=max(0,x_i)
   $$
 
+  其中，x是输入Tensor，y是输出Tensor，i是元素在Tensor中的位置索引。
+  
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 773px"><colgroup>
