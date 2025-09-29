@@ -405,7 +405,7 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(
         CHECK_RET(betaGammaBackpropV2Res[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 调用SqueezeNd将reduce的输出shape前面的1轴删除
         FVector<int64_t> dim(beginAxis);
-        for (size_t index = 0; index < beginAxis; index++) {
+        for (int64_t index = 0; index < beginAxis; index++) {
             dim[index] = index;
         }
         aclIntArray* resArray = uniqueExecutor.get()->AllocIntArray(dim.data(), dim.size());
