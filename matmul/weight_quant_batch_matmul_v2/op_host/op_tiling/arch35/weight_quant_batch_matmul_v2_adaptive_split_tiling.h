@@ -160,6 +160,18 @@ REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_5000030005000002160, WeightQ
 
 REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2ASTilingDataOp, WeightQuantBatchMatmulV2ASTilingData)
 
+// 对应6-9位TilingKey v100上nFirst模板自定义组合方式
+enum class Mte2Configuration
+{
+    MTE2_INNER_SIZE_512_BUF_NUM_2 = 0,
+    MTE2_INNER_SIZE_512_BUF_NUM_4 = 1,
+    MTE2_INNER_SIZE_1024_BUF_NUM_2 = 2,
+    MTE2_INNER_SIZE_256_BUF_NUM_4 = 3,
+    MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT = 4, // w8 w4在非性能场景下复用一组设置
+    MTE2_INNER_SIZE_256_BUF_NUM_2 = 5,
+    MTE2_INNER_SIZE_1024_BUF_NUM_4 = 6,
+};
+
 class WeightQuantBatchMatmulV2TilingAS : public WeightQuantBatchMatmulV2Tiling
 {
 public:

@@ -18,12 +18,11 @@
 namespace optiling {
 
 // 对应0位 平台大类
-enum class SocVersionType : uint8_t
+enum class SocVersionType
 {
     RESERVERD = 0,
     SUPPORT_L0C_TO_OUT = 1,
     SUPPORT_L1_TO_BT_BF16 = 2,
-    SUPPORT_MMAD_S8S4 = 3,
 };
 
 // 对应1位 平台小类
@@ -47,13 +46,12 @@ enum class OptimizationAlgorithmCategory
 };
 
 // 对应5位 算法小类
-enum class OptimizationAlgorithmSubCategory : uint8_t
+enum class OptimizationAlgorithmSubCategory
 {
     VDEFAULT = 0,
     SPLIT_K = 1,
     N_FIRST_TAIL_RESPLIT = 2,
     N_FIRST_BASIC_BLOCK = 3,
-    ASW = 4,
 };
 
 // 对应6-9位 fixp模板自定义组合
