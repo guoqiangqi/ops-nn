@@ -288,7 +288,7 @@ Conv3DTransposeV2TilingTestParam cases_params_910_95_case[] = {
      5,
      11000,
      "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 1 0 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 1 1 5 0 1 0 30 0 0 0 "},
-    {"conv3d_transpose_2_depthwise_group",
+    {"conv3d_transpose_2_group",
      "Ascend910_95",
      "Ascend910_95",
      {1, 16, 1, 4, 4},
