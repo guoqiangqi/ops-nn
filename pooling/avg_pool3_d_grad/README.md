@@ -1,4 +1,4 @@
-# AvgPool3dGrad
+# AvgPool3DGrad
 
 ##  产品支持情况
 
@@ -46,65 +46,72 @@ $$
     </tr></thead>
   <tbody>
     <tr>
-      <td>gradOutput</td>
+      <td>orig_input_shape</td>
       <td>输入</td>
-      <td>表示输入的梯度。数据类型需要与`self`一致。</td>
+      <td>表示正向的输入shape。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>grads</td>
+      <td>输入</td>
+      <td>表示反向输入的梯度。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>self</td>
-      <td>输入</td>
-      <td>表示待进行avgpool3dgrad计算的入参。数据类型需要与`gradOutput`一致。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>kernelSize</td>
-      <td>输入</td>
+      <td>ksize</td>
+      <td>属性</td>
       <td>表示池化窗口大小。数值必须大于0。</td>
       <td>INT32、INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>stride</td>
-      <td>输入</td>
+      <td>strides</td>
+      <td>属性</td>
       <td>表示池化操作的步长。</td>
       <td>INT32、INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>padding</td>
-      <td>输入</td>
-      <td>表示在输入的D、H、W方向上padding补0的层数。</td>
+      <td>pads</td>
+      <td>属性</td>
+      <td>表示在输入的D、H、W方向上pads补0的层数。</td>
       <td>INT32、INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>ceilMode</td>
-      <td>输入</td>
+      <td>ceil_mode</td>
+      <td>可选属性</td>
       <td>表示正向平均池化过程中推导的输出的shape是否向上取整（True表示向上取整）。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>countIncludePad</td>
-      <td>输入</td>
-      <td>计算正向平均池化时是否包括padding填充的0（True表示包括填充的0）。</td>
+      <td>count_include_pad</td>
+      <td>可选属性</td>
+      <td>计算正向平均池化时是否包括pads填充的0（True表示包括填充的0）。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>divisorOverride</td>
-      <td>输入</td>
+      <td>divisor_override</td>
+      <td>可选属性</td>
       <td>表示取平均的除数。如果指定，它将用作平均计算中的除数，当值为0时，该属性不生效。</td>
-      <td>INT64</td>
+      <td>INT</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>data_format</td>
+      <td>可选属性</td>
+      <td>输入数据格式，支持"NDHWC"。</td>
+      <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
       <td>output</td>
       <td>输出</td>
-      <td>待进行avgpool3dgrad计算的出参。数据类型、数据格式需要与`gradOutput`一致。</td>
+      <td>待进行AvgPool3DGrad计算的出参。shape需要与`orig_input_shape`的值一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -119,5 +126,4 @@ $$
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_avgpool3d_backward.cpp](examples/test_aclnn_avgpool3d_backward.cpp) | 通过[aclnnAvgPool3dBackward](docs/aclnnAvgPool3dBackward.md)接口方式调用AvgPool3dGrad算子。 |
-| 图模式 | [test_geir_avg_pool3_d_grad.cpp](examples/test_geir_avg_pool3_d_grad.cpp)  | 通过[算子IR](op_graph/avg_pool3_d_grad_proto.h)构图方式调用AvgPool3dGrad算子。         |
+| aclnn接口  | [test_aclnn_avgpool3d_backward.cpp](examples/test_aclnn_avgpool3d_backward.cpp) | 通过[aclnnAvgPool3dBackward](docs/aclnnAvgPool3dBackward.md)接口方式调用AvgPool3DGrad算子。 |

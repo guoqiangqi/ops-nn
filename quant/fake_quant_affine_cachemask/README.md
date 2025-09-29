@@ -14,15 +14,15 @@
 
 ## 功能说明
 
-- 算子功能：对于输入数据self，使用scale和zero_point对输入self在指定轴axis上进行伪量化处理，并根据quant_min和quant_max对伪量化输出进行值域更新，最终返回结果out及对应位置掩码mask。
+- 算子功能：对于输入数据x，使用scale和zero_point对输入x在指定轴axis上进行伪量化处理，并根据quant_min和quant_max对伪量化输出进行值域更新，最终返回结果y及对应位置掩码mask。
 - 计算公式：根据算子功能先计算临时变量qval，再计算得出out和mask。
 
   $$
-  qval = Round(std::nearby\_int(self / scale) + zero\_point)
+  qval = Round(std::nearby\_int(x / scale) + zero\_point)
   $$
 
   $$
-  out = (Min(quant\_max, Max(quant\_min, qval)) - zero\_point) * scale
+  y = (Min(quant\_max, Max(quant\_min, qval)) - zero\_point) * scale
   $$
 
   $$
@@ -48,9 +48,9 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>self</td>
+      <td>x</td>
       <td>输入</td>
-      <td>公式中的`self`。</td>
+      <td>公式中的`x`。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
@@ -62,44 +62,44 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>zeroPoint</td>
+      <td>zero_point</td>
       <td>输入</td>
-      <td>公式中的`zeroPoint`，表示输入伪量化的零基准参数。shape只支持1维。</td>
+      <td>公式中的`zero_point`，表示输入伪量化的零基准参数。shape只支持1维。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>axis</td>
-      <td>输入</td>
+      <td>属性</td>
       <td>表示计算维度。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>quantMin</td>
-      <td>输入</td>
+      <td>quant_min</td>
+      <td>属性</td>
       <td>表示输入数据伪量化后的最小值。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>quantMax</td>
-      <td>输入</td>
+      <td>quant_max</td>
+      <td>属性</td>
       <td>表示输入数据伪量化后的最大值。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>y</td>
       <td>输出</td>
-      <td>公式中的`out`。维度和计算输入`self`一致。</td>
+      <td>公式中的`y`。维度和计算输入`x`一致。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mask</td>
       <td>输出</td>
-      <td>公式中的`mask`。维度和计算输入`self`一致。</td>
+      <td>公式中的`mask`。维度和计算输入`x`一致。</td>
       <td>BOOL</td>
       <td>ND</td>
     </tr>
