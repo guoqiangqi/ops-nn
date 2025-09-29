@@ -357,7 +357,22 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 DEPENDS ${tilingFile}
                 )
 
-        set(kernelFile ${ASCEND_KERNEL_SRC_DST}/${opName}/${opName}.cpp)
+        # 定义两个可能的文件路径
+        set(cpp_file "${ASCEND_KERNEL_SRC_DST}/${opName}/${opName}.cpp")
+        set(apt_cpp_file "${ASCEND_KERNEL_SRC_DST}/${opName}/${opName}_apt.cpp")
+
+        execute_process(
+            COMMAND sh -c "stat \"${cpp_file}\" >/dev/null 2>&1 && echo 1 || echo 0"
+            OUTPUT_VARIABLE cpp_file_exists
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+
+        # 根据文件存在性设置 kernelFile
+        if(cpp_file_exists STREQUAL "1")
+            set(kernelFile ${cpp_file})
+        else()
+            set(kernelFile ${apt_cpp_file})
+        endif()
         set_source_files_properties(${kernelFile} PROPERTIES GENERATED TRUE)
 
         ## add object: ${opName}_${socVersion}_cases_obj
