@@ -18,7 +18,9 @@
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 #include "arch35/n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
+#endif
 
 #if defined(ORIG_DTYPE_X) && ((defined(DT_BF16) && ORIG_DTYPE_X == DT_BF16)) || \
     ((defined(DT_FLOAT16) && ORIG_DTYPE_X == DT_FLOAT16))
@@ -39,7 +41,7 @@
 using WeightQuantBatchMatmulV2::Arch35::Catlass::InvokeActKernel;
 #endif
 
-#if !defined(__DAV_310R6__)
+#if !defined(__DAV_310R6__) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 #if defined(ORIG_DTYPE_WEIGHT)
 #if (                                                                                                               \
     ORIG_DTYPE_WEIGHT == DT_INT8 || ORIG_DTYPE_WEIGHT == DT_FLOAT8_E5M2 || ORIG_DTYPE_WEIGHT == DT_FLOAT8_E4M3FN || \
@@ -62,13 +64,19 @@ using WeightQuantBatchMatmulV2::Arch35::Catlass::InvokeActKernel;
 #endif
 #endif
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    #include "arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
+#endif
+
 using namespace WeightQuantBatchMatmulV2;
 using namespace WeightQuantBatchMatmulV2::Arch35;
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_0 = {2, 512};
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_1 = {4, 512};
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_2 = {2, 1024};
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_3 = {4, 256};
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_4 = {2, 256};
+#endif
 
 #define INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(templateClass, ...)                                       \
     do {                                                                                                         \
@@ -90,6 +98,15 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_4 = {2, 256};
         op.Process();                                                                                            \
     } while (0)
 
+#define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                      \
+    do {                                                                                                             \
+        GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2ASWTilingData, tilingDataIn, tiling);                    \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                                   \
+        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
+                &tPipe);                                                                                             \
+        op.Process();                                                                                                \
+    } while (0)
+
 extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
     GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
@@ -99,7 +116,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
         return;
     }
     AscendC::TPipe tPipe;
-#if !defined(__DAV_310R6__)
+#if !defined(__DAV_310R6__) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)) 
 #undef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_X
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
@@ -963,7 +980,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
 #endif
 #endif
 #endif
-#else
+#elif defined(__DAV_310R6__)
 #undef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_X
     // 该分支处理bias与A类型一致的情况
@@ -1015,6 +1032,18 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             false, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR, CubeFormat::ND};
         INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(
             WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg, VEC_ANTIQUANT_CONFIG_4);
+    }
+#endif
+#else
+#undef DTYPE_BIAS
+#define DTYPE_BIAS DTYPE_X
+#if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))
+    if (TILING_KEY_IS(3000240000000001100UL)) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(WeightQuantBatchMatmulV2ASWKernel, false, false, QuantType::PER_TENSOR,
+                                            false, QuantType::PER_TENSOR);
+    } else if (TILING_KEY_IS(3000240000000002100UL)) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(WeightQuantBatchMatmulV2ASWKernel, false, false, QuantType::PER_CHANNEL,
+                                            false, QuantType::PER_TENSOR);
     }
 #endif
 #endif
