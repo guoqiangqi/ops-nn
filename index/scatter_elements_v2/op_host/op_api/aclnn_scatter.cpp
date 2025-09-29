@@ -472,11 +472,13 @@ static aclnnStatus ExecScatterBase(
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     bool aicoreSupport = true;
     bool flag910b = false;
+    bool flag910_95 = false;
     auto selfType = selfContiguous->GetDataType();
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
         socVersion == SocVersion::ASCEND910_95) {
         aicoreSupport = CheckType(selfType, AICORE_910B_DTYPE_SUPPORT_LIST);
         flag910b = socVersion != SocVersion::ASCEND910_95;
+        flag910_95 = socVersion == SocVersion::ASCEND910_95;
     } else {
         // 转换BF16数据类型为FP32，因算子暂不支持BF16
         if (selfType == op::DataType::DT_BF16 || srcContiguous->GetDataType() == op::DataType::DT_BF16) {
@@ -568,7 +570,7 @@ static aclnnStatus ExecScatterBase(
         CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "LinearIndex failed!");
     }
 
-    bool isCopy = aicore910b && self->GetData() != out->GetData();
+    bool isCopy = (flag910_95 || aicore910b) && self->GetData() != out->GetData();
     const aclTensor* scatterRes =
         DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimInput, isCopy, reduction, executor);
     CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterElements failed!");

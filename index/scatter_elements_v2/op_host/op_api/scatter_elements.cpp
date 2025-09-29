@@ -245,6 +245,10 @@ bool UseScatterElementsV2(
     const std::string& reduction)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion == SocVersion::ASCEND910_95) {
+        return CheckType(data->GetDataType(), AICORE_91095_DTYPE_SUPPORT_LIST.at(reduction));
+    }
+
     OP_CHECK(socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
              socVersion == SocVersion::ASCEND310P,
         OP_LOGD("ScatterElementsV2 do not support this Soc."), return false);
