@@ -15,9 +15,11 @@ import numpy as np
 import torch
 import tensorflow as tf 
 
+
 def write_file(inputs):
     for input_name in inputs:
         inputs[input_name].tofile("./input_" + input_name + ".bin")
+
 
 def setup_seed(seed):
     torch.manual_seed(seed)
