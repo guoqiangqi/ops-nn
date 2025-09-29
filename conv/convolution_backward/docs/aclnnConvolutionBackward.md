@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -339,18 +339,23 @@ aclnnStatus aclnnConvolutionBackward(
     - 不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
     - gradOutput、weight参数下，不支持空Tensor。
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - 不支持HIFLOAT8、FLOAT8_E4M3FN。 
+    - 不支持HIFLOAT8、FLOAT8_E4M3FN。
+  - <term>昇腾910_95 AI处理器</term>：
+    - 只有在transposed=false时，数据类型才额外支持FLOAT8_E4M3FN(仅计算输入梯度时支持)。   
+    - 对于gradWeight参数：不支持HIFLOAT8、FLOAT8_E4M3FN，当weight为HIFLOAT8时，仅支持FLOAT数据类型。其他场景下，数据类型与weight保持一致。
+    - 对于gradBias参数：不支持HIFLOAT8、FLOAT8_E4M3FN。
+    - 对于outputPadding参数：当transpose=True求权重的梯度时数据类型为HIFLOAT8，要求每个元素值为0。  
   - cubeMathType说明：
     - 枚举值为0
         - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。
     - 枚举值为1
         - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。
-        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
+        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
     - 枚举值为2
-        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是BFLOAT16时不支持该选项。当输入为其他数据类型时不做处理。
+        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是BFLOAT16时不支持该选项。当输入为其他数据类型时不做处理。
     - 枚举值为3
         - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持。
-        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
+        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
 
 - **返回值：**
 
@@ -456,11 +461,13 @@ aclnnStatus aclnnConvolutionBackward(
 
   <table style="undefined;table-layout: fixed; width: 2600px"><colgroup>
     <col style="width:200px">
+    <col style="width:800px">
     <col style="width:900px">
     </colgroup>
    <thead>
     <tr>
      <th><term>约束类型</term></th>
+     <th><term>昇腾910_95 AI处理器</term></th>
      <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
    </tr>
    </thead>
@@ -475,15 +482,27 @@ aclnnStatus aclnnConvolutionBackward(
        <ul><li>weight的N轴必须大于0。</li>
        <li>weight的N轴必须和input的C轴相等。</li>
      </td>
+     <td>  
+       <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2，其中padding在2D的时候可以是4维。</li>
+       <li>transposed=false时，D、H、W维度约束满足公式一（见表格下方说明）。</li>
+       <li>transposed=true时：</li>
+       <ul><li>weight的N轴必须大于0。</li>
+       <li>weight的N轴必须和input的C轴相等。</li>
+     </td>
    </tr>
    <tr>
      <th scope="row">gradOutput约束</th>
+     <td>-</td>
      <td>
      <ul><li>1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1, 当input为空Tensor时，支持N、C、D、H、W维度为0。</li>
      </td>
    </tr>
    <tr>
      <th scope="row">input约束</th>
+     <td>
+       <ul><li>transposed=true：支持N维度为0的空Tensor。当N维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
+       <li>transposed=false：支持N、C维度为0的空Tensor（C维度为0时要求weight的C维度也为0）。当N或C维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
+     </td>
      <td>
      <ul><li>1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1。</li>
         <ul><li>transposed=true：支持N维度为0的空Tensor。当N维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
@@ -493,6 +512,10 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">weight约束</th>
      <td>
+     <ul><li>transposed=true：H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
+     <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），H、W的大小应该在[1,511]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li>
+     </td>
+     <td>
      <ul><li>2d和3d transposed=false场景，H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。1d transposed=false场景，L的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。</li>
        <ul><li>transposed=true: 当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
        <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li>
@@ -501,17 +524,26 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">stride约束</th>
      <td>
+     <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，strideD应该在[1,1000000]的范围内，strideH、strideW应该在[1,63]的范围内。</li>
+     </td>
+     <td>
      <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。</li>
      </td>
    </tr>
    <tr>
      <th scope="row">padding约束</th>
      <td>
+     <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。1d、2d和3d transposed=true场景，paddingD应该在[0,1000000]的范围内，paddingH、paddingW应该在[0,255]的范围内。</li>
+     </td>
+     <td>
      <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。</li>
      </td>
    </tr>
    <tr>
      <th scope="row">dilation约束</th>
+     <td>
+     <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。1d、2d和3d transposed=true场景，dilationD应该在[1,1000000]的范围内，dilationH、dilationW应该在[1,255]的范围内。</li>
+     </td>
      <td>
      <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。</li>
      </td>

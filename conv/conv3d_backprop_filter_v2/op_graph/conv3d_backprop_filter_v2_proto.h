@@ -32,7 +32,7 @@ namespace ge {
  * The axes sequence that can be entered are as follows:
  * [out_channels, in_channels, filter_depth, filter_height, filter_width]
  * or [out_channels, filter_depth, filter_height, filter_width, in_channels].
- * height (H) and width (W) dimensions must be in [1, 511]. \n
+ * height (H) and width (W) dimensions must be in [1,INT32_MAX-1]. \n
  * @li out_backprop: A 5D tensor. Must have the same type and format as x.
  * The format of the out_backprop tensor must be one of the followings:
  * [batch, out_depth, out_height, out_width, out_channels] or
@@ -59,7 +59,7 @@ namespace ge {
  * [batch, dilation_depth, dilation_height, dilation_width, channels] or
  * [batch, channels, dilation_depth, dilation_height, dilation_width].
  * The batch(N) and channels dimensions must be 1.
- * The width (W), height (H) and depth(D) dimensions must be in [1, 255]. \n
+ * The width (W), height (H) and depth(D) dimensions must be in [1,INT32_MAX-1]. \n
  * @li groups: An optional integer within the effective range of [1, 65535]. Default to 1.
  * Number of blocked connections from in_channels to out_channels.
  * Currently in_channels and out_channels must be divisible by groups
