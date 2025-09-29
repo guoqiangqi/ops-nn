@@ -14,18 +14,24 @@
  */
 
 #define K_MAX_SHAPE_DIM 0
-#include "arch35/catlass_convertor.h"
-#include "arch35/quant_batch_matmul_v4_constant.h"
-#include "arch35/quant_batch_matmul_v4_perchannel.h"
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
-
-using namespace QuantBatchMatmulV4;
-
 // if run with ttk without bias, can't get DTYPE_BIAS macro
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_Y
 #endif
+// "kernel_operator.h" should before defined(DT_FLOAT)
+#if defined(ORIG_DTYPE_X2) && defined(DT_FLOAT) && ORIG_DTYPE_X2 == DT_FLOAT
+#undef DTYPE_X2
+#define DTYPE_X2 fp4x2_e2m1_t
+#endif
+// define DTYPE_X2 should before catlass
+#include "arch35/catlass_convertor.h"
+#include "arch35/quant_batch_matmul_v4_constant.h"
+#include "arch35/quant_batch_matmul_v4_perchannel.h"
+
+using namespace QuantBatchMatmulV4;
+
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 template <class TemplateClass>
@@ -48,11 +54,6 @@ __aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADD
 }
 }  // namespace Arch35
 }  // namespace QuantBatchMatmulV4
-
-#if defined(ORIG_DTYPE_X2) && defined(DT_FLOAT) && ORIG_DTYPE_X2 == DT_FLOAT
-#undef DTYPE_X2
-#define DTYPE_X2 fp4x2_e2m1_t
-#endif
 
 extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
                                                             GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
