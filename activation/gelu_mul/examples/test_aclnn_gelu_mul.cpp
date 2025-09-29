@@ -97,7 +97,7 @@ int main() {
   ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  char* approximate = "tanh";
+  char approximate[] = "tanh";
 
   std::vector<int64_t> outShape = {2, 2};
   std::vector<float> outHostData(2 * 2, 1);
