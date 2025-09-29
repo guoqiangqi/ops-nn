@@ -303,6 +303,15 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(
         gradWeightOut, gradBiasOut, M, N);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    // outputMask全为False时直接结束
+    if (!(*outputMask)[GRAD_INPUT_INDEX] &&
+        !(*outputMask)[GRAD_WEIGHT_INDEX] &&
+        !(*outputMask)[GRAD_BIAS_INDEX]) {
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     // 空tensor场景处理
     if (M <= 0 || N <= 0) {
         if ((*outputMask)[GRAD_WEIGHT_INDEX] && M <= 0) {
