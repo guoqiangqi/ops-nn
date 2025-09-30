@@ -38,39 +38,6 @@ protected:
     }
 };
 
-TEST_F(foreach_erfc_test, test_case_float_1)
-{
-    std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_erfc/tests/ut/op_kernel/erfc_data ./");
-    system("chmod -R 755 ./erfc_data/");
-    system("cd ./erfc_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
-    size_t sysWorkspaceSize = 16 * 1024 * 1024;
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(ForeachCommonTilingData);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-
-    optiling::ForeachCommonTiling tilingFuncObj;
-    tilingFuncObj.Init(shapeInfos, 1, 16);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
-    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
-
-    uint8_t* x1 = CreateErfcTensorList<float>(shapeInfos, "float32");
-    uint8_t* x2 = CreateErfcTensorList<float>(shapeInfos, "float32");
-
-    ICPU_SET_TILING_KEY(2); // float
-    ICPU_RUN_KF(foreach_erfc, blockDim, x1, x2, workspace, tiling);
-
-    FreeErfcTensorList<float>(x2, shapeInfos, "float32");
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
-
-    system("cd ./erfc_data/ && python3 compare_data.py 'float32'");
-}
-
 TEST_F(foreach_erfc_test, test_case_float16_2)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};

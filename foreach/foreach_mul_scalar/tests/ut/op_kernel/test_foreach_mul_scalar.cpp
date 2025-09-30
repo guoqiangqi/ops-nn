@@ -136,7 +136,7 @@ TEST_F(foreach_mul_scalar_test, test_case_int32_3)
     uint8_t* x1 = CreateTensorListForeachMulScalar<int32_t>(shapeInfos, "int32"); // input tensor
     uint8_t* x2 = CreateTensorListForeachMulScalar<int32_t>(shapeInfos, "int32"); // output tensor
     uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    *((float*)x3) = 3;
+    *((int32_t*)x3) = 3;
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(foreach_mul_scalar, blockDim, x1, x3, x2, workspace, tiling);

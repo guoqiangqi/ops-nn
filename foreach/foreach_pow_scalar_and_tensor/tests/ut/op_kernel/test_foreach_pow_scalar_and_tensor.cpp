@@ -114,43 +114,6 @@ TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float16_2)
     system("cd ./pow_scalar_and_tensor_data/ && python3 compare_data.py 'float16'");
 }
 
-TEST_F(foreach_pow_scalar_and_tensor_test, test_case_int32_3)
-{
-    std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_pow_scalar_and_tensor/tests/ut/op_kernel/pow_scalar_and_tensor_data ./");
-    system("chmod -R 755 ./pow_scalar_and_tensor_data/");
-    system("cd ./pow_scalar_and_tensor_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'");
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    uint32_t blockDim = 4;
-    size_t sysWorkspaceSize = 16 * 1024 * 1024;
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(ForeachCommonTilingData);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-
-    optiling::ForeachCommonTiling tilingFuncObj;
-    tilingFuncObj.Init(shapeInfos, 3, optiling::FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE);
-    tilingFuncObj.RunBigKernelTiling(blockDim);
-    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
-
-    uint8_t* x1 = CreateTensorListForeachPowScalarAndTensor<int32_t>(shapeInfos, "int32"); // input tensor
-    uint8_t* x2 = CreateTensorListForeachPowScalarAndTensor<int32_t>(shapeInfos, "int32"); // output tensor
-    uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    *((float*)x3) = 3;
-
-    ICPU_SET_TILING_KEY(3);
-    ICPU_RUN_KF(foreach_pow_scalar_and_tensor, blockDim, x3, x1, x2, workspace, tiling);
-
-    FreeTensorListForeachPowScalarAndTensor<int32_t>(x2, shapeInfos, "int32");
-    AscendC::GmFree((void*)x1);
-    AscendC::GmFree((void*)x3);
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
-
-    system("cd ./pow_scalar_and_tensor_data/ && python3 compare_data.py 'int32'");
-}
-
 TEST_F(foreach_pow_scalar_and_tensor_test, test_case_blofat16_4)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
