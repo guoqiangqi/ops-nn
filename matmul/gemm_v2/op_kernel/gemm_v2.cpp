@@ -13,7 +13,6 @@
  * \brief
  */
 #include "../mat_mul_v3/mat_mul_base_kernel.h"
-#include "../mat_mul_v3/mat_mul_v3_tiling_key.h"
 using namespace AscendC;
 using namespace matmul;
 #ifndef DTYPE_BIAS
@@ -74,8 +73,7 @@ constexpr CubeFormat format_c = CubeFormat::ND;
         }                                                                                                            \
     } while (0)
 
-template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ>
-__global__ __aicore__ void gemm_v2(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR alpha, GM_ADDR beta, GM_ADDR ref_c,
+extern "C" __global__ __aicore__ void gemm_v2(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR alpha, GM_ADDR beta, GM_ADDR ref_c,
     GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     SetSysWorkspace(workspaceGM);
@@ -85,8 +83,7 @@ __global__ __aicore__ void gemm_v2(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR alpha, GM_A
     GM_ADDR biasGM = nullptr;
     GM_ADDR offsetWGM = nullptr;
     // 第一个模板使用mix类型的，使得整个算子的coreType在dyn场景都为mix，静态则根据选择的tilingkey决定coreType
-    if (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
-        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
+    if (TILING_KEY_IS(10000000000000000001UL)) {
         MMV3_IMPL_CLASS(MatmulBaseKernel, MatmulBaseBlock, MM_CFG_NO_PRELOAD);
     }
 }

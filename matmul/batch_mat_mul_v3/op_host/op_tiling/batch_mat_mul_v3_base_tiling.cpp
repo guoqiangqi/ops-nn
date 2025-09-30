@@ -13,7 +13,6 @@
  * \brief
  */
 #include "batch_mat_mul_v3_base_tiling.h"
-#include "batch_mat_mul_v3/op_kernel/batch_mat_mul_v3_tiling_key.h"
 #include "util/math_util.h"
 #include "log/log.h"
 #include "tiling_base/tiling_key.h"
@@ -25,6 +24,7 @@
 #include "platform/platform_infos_def.h"
 
 using namespace optiling::batch_mat_mul_v3;
+using Ops::NN::Optiling::GET_TILINGKEY;
 using Ops::NN::MathUtil;
 
 namespace optiling {
@@ -262,14 +262,7 @@ void BatchMatmulV3BaseTiling::DoL2CacheAndCalOrderTiling()
         isL2Tile = true;
     }
     // 使用全载tilingkey作为判断标准
-    bool isFullLoad =
-        ((tilingEnable_.tilingEnableMultiBatchL1FullLoad == TilingEnableMultiBatchL1FullLoad::IS_FALSE) &&
-         (tilingEnable_.tilingEnableMultiBatch == TilingEnableMultiBatch::IS_FALSE) &&
-         ((tilingEnable_.tilingEnableLoadMode == TilingEnableLoadMode::AL1_FULL_LOAD) ||
-          (tilingEnable_.tilingEnableLoadMode == TilingEnableLoadMode::BL1_FULL_LOAD)) &&
-         (tilingEnable_.tilingEnableMultiBatchOut == TilingEnableMultiBatchOut::IS_FALSE) &&
-         (tilingEnable_.tilingEnableMixNd2Nz == TilingEnableMixNd2Nz::IS_FALSE)
-        );
+    bool isFullLoad = ((tilingKey_ == 10000000000000000101UL) || (tilingKey_ == 10000000000000000201UL));
     if (!isFullLoad) {
         if (isL2Tile) {
             bmmTilingData_.matmulTiling.tileL2cacheTiling.set_mTileCntL2(
@@ -322,7 +315,6 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     uint64_t innerSizeB = args_.isBTrans ? args_.kValue : args_.nValue;
     if (innerSizeA > ND2NZ_ON_THE_FLY_LIMIT || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT) {
         DoUnAlignCommonTiling();
-        DoTilingKeyCustom();
         return ret;
     }
 
@@ -337,7 +329,6 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
             DoMultiBatchL1FullLoadTiling();
         }
     }
-    DoTilingKeyCustom();
     return ret;
 }
 
@@ -484,20 +475,12 @@ void BatchMatmulV3BaseTiling::DoCommonTiling()
     bmmTilingData_.matmulTiling.matmulTiling.set_baseN(baseN);
     bmmTilingData_.matmulTiling.matmulTiling.set_baseK(baseK);
 
-    tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-    tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
-    tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::BASE;
-    tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
-    tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
+    tilingKey_ = 10000000000000000001UL;
 }
 
 void BatchMatmulV3BaseTiling::DoUnAlignCommonTiling()
 {
-    tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-    tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
-    tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::BASE;
-    tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
-    tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_TRUE;
+    tilingKey_ = 10000000000000000000UL;
     uint64_t baseM = static_cast<uint64_t>(bmmTilingData_.matmulTiling.matmulTiling.get_baseM());
     uint64_t baseN = static_cast<uint64_t>(bmmTilingData_.matmulTiling.matmulTiling.get_baseN());
     bmmTilingData_.matmulTiling.matmulTiling.set_singleCoreM(std::min(args_.mValue, baseM));
@@ -618,20 +601,12 @@ void BatchMatmulV3BaseTiling::DoMultiBatchTiling()
     bool isMultiBatchOut = DoMultiBatchOutTiling();
 
     if (args_.nd2nzA || args_.nd2nzB) {
-        tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-        tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_TRUE;
-        tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::BASE;
-        tilingEnable_.tilingEnableMultiBatchOut = isMultiBatchOut ? TilingEnableMultiBatchOut::IS_TRUE : TilingEnableMultiBatchOut::IS_FALSE;
-        tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_TRUE;
+        tilingKey_ = isMultiBatchOut ? 10000000000000001010UL : 10000000000000001000UL;
         CalculateNd2nzWorkspaceSize();
         return;
     }
 
-    tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-    tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_TRUE;
-    tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::BASE;
-    tilingEnable_.tilingEnableMultiBatchOut = isMultiBatchOut ? TilingEnableMultiBatchOut::IS_TRUE : TilingEnableMultiBatchOut::IS_FALSE;
-    tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
+    tilingKey_ = isMultiBatchOut ? 10000000000000001011UL : 10000000000000001001UL;
     return;
 }
 
@@ -736,11 +711,7 @@ void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTiling()
         bmmTilingData_.matmulTiling.matmulTiling.set_baseN(64); // 设置baseN为64
         bmmTilingData_.matmulTiling.matmulTiling.set_baseK(128); // 设置baseK为128
     }
-    tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_TRUE;
-    tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
-    tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::BASE;
-    tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
-    tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
+    tilingKey_ = 10000000000000010001UL;
     return;
 }
 
@@ -972,19 +943,11 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
     };
     switch (getL1FullLoad(aBatchDimAll_, bBatchDimAll_, compileInfo_, args_)) {
         case L1FullLoad::AL1:
-            tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-            tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
-            tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::AL1_FULL_LOAD;
-            tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
-            tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
+            tilingKey_ = 10000000000000000101UL;
             AL1FullLoadTiling(args_, totalL1Size, compileInfo_.l0CSize, bmmTilingData_.matmulTiling.matmulTiling);
             return UpdateUsedCoreNum(batchInfo_.batchC, compileInfo_.aicNum, bmmTilingData_);
         case L1FullLoad::BL1:
-            tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-            tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
-            tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::BL1_FULL_LOAD;
-            tilingEnable_.tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
-            tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
+            tilingKey_ = 10000000000000000201UL;
             BL1FullLoadTiling(args_, totalL1Size, compileInfo_.l0CSize, bmmTilingData_.matmulTiling.matmulTiling);
             return UpdateUsedCoreNum(batchInfo_.batchC, compileInfo_.aicNum, bmmTilingData_);
         case L1FullLoad::NONE:
@@ -1002,12 +965,9 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
         context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(bmmTilingData_.GetDataSize());
     context_->SetBlockDim(compileInfo_.aicNum);
-    if ((tilingEnable_.tilingEnableMultiBatchL1FullLoad == TilingEnableMultiBatchL1FullLoad::IS_FALSE) &&
-        (tilingEnable_.tilingEnableMultiBatch == TilingEnableMultiBatch::IS_TRUE) &&
-        (tilingEnable_.tilingEnableLoadMode == TilingEnableLoadMode::BASE) &&
-        (tilingEnable_.tilingEnableMixNd2Nz == TilingEnableMixNd2Nz::IS_TRUE)) {
-            CalculateNd2nzWorkspaceSize();
-            workspaceSize_ += RPC_WORKSIZE * MB_SIZE;
+    if (tilingKey_ == 10000000000000001000UL || tilingKey_ == 10000000000000001010UL) {
+        CalculateNd2nzWorkspaceSize();
+        workspaceSize_ += RPC_WORKSIZE * MB_SIZE;
     }
     workspaceSize_ = std::max(workspaceSize_, DEFAULT_SIZE);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
@@ -1021,18 +981,6 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
 uint64_t BatchMatmulV3BaseTiling::GetTilingKey() const
 {
     return tilingKey_;
-}
-
-void BatchMatmulV3BaseTiling::DoTilingKeyCustom()
-{
-    tilingKey_ = GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(tilingEnable_.tilingEnableMultiBatchL1FullLoad),
-        static_cast<uint64_t>(tilingEnable_.tilingEnableMultiBatch),
-        static_cast<uint64_t>(tilingEnable_.tilingEnableLoadMode), 
-        static_cast<uint64_t>(tilingEnable_.tilingEnableMultiBatchOut),
-        static_cast<uint64_t>(tilingEnable_.tilingEnableMixNd2Nz),
-    );
-    OP_LOGI(args_.opName, "Tiling Key is 0x%x", tilingKey_);
 }
 
 }

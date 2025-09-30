@@ -47,50 +47,7 @@ enum class TilingCalcSelect  //选择不同的计算Tiling的方法
     MULTIBATCH = 2,
 };
 
-enum class TilingEnableMultiBatchL1FullLoad : int32_t // 互斥flag, 对应不同全载模板选择
-{ 
-    IS_FALSE = 0,
-    IS_TRUE = 1,
-    MAX = 10 //模板类别不能超过10个
-};
 
-enum class TilingEnableMultiBatch : int32_t // 互斥flag, 对应不同全载模板选择
-{ 
-    IS_FALSE = 0,
-    IS_TRUE = 1,
-    MAX = 10 //模板类别不能超过10个
-};
-
-enum class TilingEnableLoadMode : int32_t // 互斥flag, 对应不同全载模板选择
-{ 
-    BASE = 0,
-    AL1_FULL_LOAD = 1,
-    BL1_FULL_LOAD = 2,
-    MAX = 10 //模板类别不能超过10个
-};
-
-enum class TilingEnableMultiBatchOut : int32_t // 互斥flag, 对应不同全载模板选择
-{ 
-    IS_FALSE = 0,
-    IS_TRUE = 1,
-    MAX = 10 //模板类别不能超过10个
-};
-
-enum class TilingEnableMixNd2Nz : int32_t // 互斥flag, 对应不同全载模板选择
-{ 
-    IS_TRUE = 0,
-    IS_FALSE = 1,
-    MAX = 10 //模板类别不能超过10个
-};
-
-struct TilingEnable
-{
-    TilingEnableMultiBatchL1FullLoad tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
-    TilingEnableMultiBatch tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
-    TilingEnableLoadMode tilingEnableLoadMode = TilingEnableLoadMode::BASE;
-    TilingEnableMultiBatchOut tilingEnableMultiBatchOut = TilingEnableMultiBatchOut::IS_FALSE;
-    TilingEnableMixNd2Nz tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
-};
 
 class BatchMatmulV3BaseTiling : public matmul_v3::MatmulV3BaseTiling {
 public:
@@ -122,7 +79,6 @@ protected:
     bool GetBiasWithBatchInfo();
     void MergeBatchAndMAxis();
     bool CheckBMMTilingDataIsVaild() const;
-    void DoTilingKeyCustom();
     void DoUnAlignCommonTiling();
     void DoMultiBatchTiling();
     bool DoMultiBatchOutTiling();
@@ -146,8 +102,6 @@ private:
     uint64_t aBatchDimAll_{1};
     uint64_t bBatchDimAll_{1};
     uint64_t cBatchDimAll_{1};
-protected:
-    TilingEnable tilingEnable_;
 };
 }
 }
