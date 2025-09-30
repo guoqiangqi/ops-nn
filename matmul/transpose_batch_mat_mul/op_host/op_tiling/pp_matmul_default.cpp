@@ -44,45 +44,6 @@ constexpr uint32_t FORMAT_BIT_COUNT = 1;
 constexpr uint32_t COMPUTE_TYPE_BIT_COUNT = 3;
 constexpr uint32_t MAX_ATTRS_NUM = 4;
 constexpr uint32_t EN_SHUFFFLE_IDX_ATB = 7;
-
-/**
- * 获取矩阵A中的m值
- */
-uint64_t GetATensorM(gert::Shape inputAStorageShape, bool transA) {
-    size_t inputADimNums = inputAStorageShape.GetDimNum();
-    if (inputADimNums == DIM_2) {
-        return transA ? inputAStorageShape[1] : inputAStorageShape[0];
-    } else if (inputADimNums == DIM_3) {
-        return transA ? inputAStorageShape[DIM_2] : inputAStorageShape[1];
-    }
-    return 0;
-}
-
-/**
- * 获取矩阵A中的k值
- */
-uint64_t GetATensorK(gert::Shape inputAStorageShape, bool transA) {
-    size_t inputADimNums = inputAStorageShape.GetDimNum();
-    if (inputADimNums == DIM_2) {
-        return transA ? inputAStorageShape[0] : inputAStorageShape[1];
-    } else if (inputADimNums == DIM_3) {
-        return transA ? inputAStorageShape[1] : inputAStorageShape[DIM_2];
-    }
-    return 0;
-}
-
-/**
- * 获取矩阵C中的n值
- */
-uint64_t GetCTensorN(gert::Shape outputCStorageShape) {
-    size_t outputCDimNums = outputCStorageShape.GetDimNum();
-    if (outputCDimNums == DIM_2) {
-        return outputCStorageShape[1];
-    } else if (outputCDimNums == DIM_3) {
-        return outputCStorageShape[DIM_2];
-    }
-    return 0;
-}
 }
 
 namespace optiling {
