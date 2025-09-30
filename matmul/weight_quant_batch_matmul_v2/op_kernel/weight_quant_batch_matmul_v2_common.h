@@ -37,7 +37,6 @@ using AscendC::DEFAULT_BLK_STRIDE;
 using AscendC::DEFAULT_REPEAT_STRIDE;
 using AscendC::GetBlockIdx;
 using AscendC::GlobalTensor;
-using AscendC::InitDump;
 using AscendC::int4b_t;
 using AscendC::LocalTensor;
 using AscendC::MAX_REPEAT_TIMES;

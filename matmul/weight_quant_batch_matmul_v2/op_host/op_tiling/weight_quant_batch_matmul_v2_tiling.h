@@ -57,6 +57,17 @@ enum class KernelTemplateTypeExtra
     HIGH_PRECISION = 2,
 };
 
+// 对应6-9位TilingKey v100上nFirst模板自定义组合方式
+enum class Mte2Configuration : uint32_t {
+    MTE2_INNER_SIZE_512_BUF_NUM_2 = 0,
+    MTE2_INNER_SIZE_512_BUF_NUM_4 = 1,
+    MTE2_INNER_SIZE_1024_BUF_NUM_2 = 2,
+    MTE2_INNER_SIZE_256_BUF_NUM_4 = 3,
+    MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT = 4,  // w8 w4在非性能场景下复用一组设置
+    MTE2_INNER_SIZE_256_BUF_NUM_2 = 5,
+    MTE2_INNER_SIZE_1024_BUF_NUM_4 = 6,
+};
+
 struct WeightQuantBatchMatmulInfo {
     bool transA = false;
     bool transB = false;
@@ -104,6 +115,7 @@ struct WeightQuantBatchMatmulV2CompileInfo {
     uint32_t aivNum;
     uint32_t aicNum;
     platform_ascendc::SocVersion socVersion;
+    bool supportMmadS8S4;
 };
 
 class WeightQuantBatchMatmulV2Tiling : public TilingBaseClass
