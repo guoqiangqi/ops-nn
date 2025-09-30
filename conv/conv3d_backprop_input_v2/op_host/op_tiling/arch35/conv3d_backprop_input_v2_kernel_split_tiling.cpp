@@ -38,7 +38,7 @@ namespace Conv {
 ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-        platform_ascendc::SocVersion::ASCEND910_95) {
+        platform_ascendc::SocVersion::ASCEND910_95 && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -72,7 +72,8 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-        platform_ascendc::SocVersion::ASCEND910_95) {
+        platform_ascendc::SocVersion::ASCEND910_95 &&
+        !IsSocVersionFuse(context_)) {
         return false;
     }
 
@@ -154,16 +155,20 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
         static_cast<uint64_t>(kernelSplitPara_.splitHiWi / BASIC_BLOCK_SIZE_512) * runInfo_.dedx_d * runInfo_.batch_n;
     bool bestBlockEnable = bestBlockCnt >= static_cast<uint64_t>(coreNum_) &&
                            nValue <= static_cast<uint64_t>(BASIC_BLOCK_SIZE_128) && runInfo_.dedx_cin >= BLOCK_CUBE;
+    bool aBFullLoad =
+        cout1B1 >= cout1 * kernelSplitPara_.strideHW &&
+        cout1A1 >= cout1 &&
+        curBaseN >= static_cast<uint32_t>(runInfo_.dedx_cin) &&
+        (runInfo_.dedy_d == 1 || runInfo_.kernel_d == 1);
+
     // A B矩阵都全载时，才会在cout全载模板, A B全载时，若cin较小，则转为NDHWC性能较差，仍走cout全载模板
-    if (cout1B1 >= cout1 * kernelSplitPara_.strideHW && cout1A1 >= cout1 &&
-        curBaseN >= static_cast<uint32_t>(runInfo_.dedx_cin) && (runInfo_.dedy_d == 1 || runInfo_.kernel_d == 1) &&
-        !bestBlockEnable) {
+    if (aBFullLoad && !bestBlockEnable) {
         kSCoutFullLoad_ = true;
     }
 
-    if ((runInfo_.filterFormat == ge::FORMAT_NDHWC &&
-         (kSCoutFullLoad_ || runInfo_.dedx_cin == 1))) { // cin较小，则转为NDHWC性能较差
-        return false;
+    if (!IsSocVersionFuse(context_) && (runInfo_.filterFormat == ge::FORMAT_NDHWC && // CV耦合架构，kernel拆分省scalar，性能有收益
+        (kSCoutFullLoad_ || runInfo_.dedx_cin == 1))) { // cin较小，则转为NDHWC性能较差
+       return false;
     }
 
     // 12 经验值，wi较小时kernel拆分性能较差
@@ -334,7 +339,7 @@ void Conv3DDXV2KernelSplitTiling::SetTilingData(
         uint64_t cntCoutCin1 =
             static_cast<uint64_t>(runInfo_.dedy_cout) *
             Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_cin), static_cast<uint64_t>(tilingRunInfo_.n0));
-        uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, TWO); // v100, v120 C:V=1:2
+        uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, GetCVRation()); // v100, v120 C:V=1:2
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
     tilingData_.params.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));

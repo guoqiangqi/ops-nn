@@ -85,6 +85,7 @@ struct Conv3dBpInputV2RunInfo {
     int32_t b_dtype_bytes = 2;
     int32_t c_dtype_bytes = 2;
     int32_t initOutputFlag = 0;
+    uint8_t enRelu = 0;
 
     ge::Format outBackpropFormat = ge::FORMAT_NCDHW;
     ge::Format filterFormat = ge::FORMAT_NCDHW;
@@ -92,6 +93,7 @@ struct Conv3dBpInputV2RunInfo {
 };
 
 bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opType);
+bool IsSocVersionFuse(const gert::TilingContext *context);
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

@@ -81,12 +81,10 @@ static inline bool CheckRange(int32_t value, int32_t valueLow, int32_t valueUp)
     return true;
 }
 
-static inline bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize)
+static inline bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize, uint32_t l0Pbuffer = DB_ON)
 {
-    int64_t l0aSize = static_cast<int64_t>(baseM) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) *
-                      static_cast<int64_t>(DB_ON);
-    int64_t l0bSize = static_cast<int64_t>(baseN) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) *
-                      static_cast<int64_t>(DB_ON);
+    int64_t l0aSize = static_cast<int64_t>(baseM) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) * static_cast<int64_t>(l0Pbuffer);
+    int64_t l0bSize = static_cast<int64_t>(baseN) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) * static_cast<int64_t>(l0Pbuffer);
 
     return l0aSize <= L0_AB_SIZE && l0bSize <= L0_AB_SIZE;
 }
@@ -100,6 +98,15 @@ void Conv3DBackpropInputV2TilingArch35::Reset()
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetPlatformInfo()
 {
     return ge::GRAPH_SUCCESS;
+}
+
+TilingBestBaseBlock Conv3DBackpropInputV2TilingArch35::GetBestBaseBlock(const gert::TilingContext *context, uint32_t baseBlockId)
+{
+    if (IsSocVersionFuse(context_)) {
+        return TILING_BEST_BASE.at(platform_ascendc::SocVersion::ASCEND910_95).at(baseBlockId);
+    }
+
+    return TILING_BEST_BASE.at(shortSocVersion_).at(baseBlockId);
 }
 
 bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
@@ -130,7 +137,7 @@ bool Conv3DBackpropInputV2TilingArch35::GetShapeFormatInfo()
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetShapeAttrsInfo()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-        platform_ascendc::SocVersion::ASCEND910_95) {
+        platform_ascendc::SocVersion::ASCEND910_95 && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -144,7 +151,8 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetShapeAttrsInfo()
 bool Conv3DBackpropInputV2TilingArch35::IsCapable()
 {
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
-        platform_ascendc::SocVersion::ASCEND910_95) {
+        platform_ascendc::SocVersion::ASCEND910_95 &&
+        !IsSocVersionFuse(context_)) {
         return false;
     }
     return true;
@@ -157,7 +165,8 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
         compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "compile_info is null"),
         return false);
     shortSocVersion_ = compileInfoPtr->shortSocVersion;
-    if (TILING_BEST_BASE.find(shortSocVersion_) == TILING_BEST_BASE.end()) {
+    if (TILING_BEST_BASE.find(shortSocVersion_) == TILING_BEST_BASE.end() &&
+        !IsSocVersionFuse(context_)) {
         OP_LOGE(context_, "soc version is invalid");
         return false;
     }
@@ -251,6 +260,28 @@ bool Conv3DBackpropInputV2TilingArch35::CheckDtypeFormatAttrs(
     return true;
 }
 
+bool Conv3DBackpropInputV2TilingArch35::AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
+    const ge::DataType filterDtype, const ge::DataType yDtype) const
+{
+    if (!IsSocVersionFuse(context_)) {
+        return true;
+    }
+    bool int8flag = outputBackpropDtype == ge::DT_INT8 && filterDtype == ge::DT_INT8 &&
+        (yDtype == ge::DT_INT8 || yDtype == ge::DT_FLOAT16);
+
+    OP_TILING_CHECK(
+        !f16flag && !int8flag,
+        CUBE_INNER_ERR_REPORT(
+            opName_,
+            "the fuse dtype of outputBackprop, filter, y only support DT_FLOAT16/DT_INT8"
+            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
+            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+        return false);
+    return true;
+}
+
 bool Conv3DBackpropInputV2TilingArch35::AnalyzeDtype() const
 {
     size_t inputSizeIndex = INPUT_SIZE_INDEX;
@@ -279,20 +310,24 @@ bool Conv3DBackpropInputV2TilingArch35::AnalyzeDtype() const
     bool bf16flag = outputBackpropDtype == ge::DT_BF16 && filterDtype == ge::DT_BF16 && yDtype == ge::DT_BF16;
     bool f16flag = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16;
     bool f32flag = outputBackpropDtype == ge::DT_FLOAT && filterDtype == ge::DT_FLOAT && yDtype == ge::DT_FLOAT;
-    OP_TILING_CHECK(
+    if (IsSocVersionFuse(context_)) {
+        OP_TILING_CHECK(!AnalyzeFuseDtype(f16flag, outputBackpropDtype, filterDtype, yDtype),
+            CUBE_INNER_ERR_REPORT(opName_, "check dtype failed!"), return false);
+    } else {
+        OP_TILING_CHECK(
         !hif8flag && !fp8e4m3flag && !bf16flag && !f16flag && !f32flag,
         CUBE_INNER_ERR_REPORT(
             opName_,
-            "the dtype of outputBackprop, filter, y only support "
-            "DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT, "
+            "the dtype of outputBackprop, filter, y only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT,"
             "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
             ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
             ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
         return false);
+    }
+
     OP_TILING_CHECK(
-        opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && inputSizeDtype != ge::DT_INT32 &&
-            inputSizeDtype != ge::DT_INT64,
+        opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
         CUBE_INNER_ERR_REPORT(
             opName_, "input_size dtype should be int32 or int64, but actually get inputSizeDtype is [%s]",
             ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str()),
@@ -340,7 +375,7 @@ bool Conv3DBackpropInputV2TilingArch35::GetCoreDimForMN(
     std::vector<int32_t> mFactors = {};
     std::vector<int32_t> nFactors = {};
 
-    Ops::NN::Conv::TilingBestBaseBlock baseBlock = TILING_BEST_BASE.at(shortSocVersion_).at(BASE_BLOCK_TYPE_THRESHOLD);
+    Ops::NN::Conv::TilingBestBaseBlock baseBlock = GetBestBaseBlock(context_, BASE_BLOCK_TYPE_THRESHOLD);
 
     GetSubFactors(coreFactors, maxM, baseBlock.baseM, mFactors);
     GetSubFactors(coreFactors, maxN, baseBlock.baseN, nFactors);
@@ -454,7 +489,7 @@ bool Conv3DBackpropInputV2TilingArch35::CalCoreDimTiling(TilingValueDavid& tilin
     }
     SetTilingParamByDimInfo(tilingParams, coreDim);
 
-    TilingBestBaseBlock baseBlock = TILING_BEST_BASE.at(shortSocVersion_).at(BASE_BLOCK_TYPE_BEST);
+    TilingBestBaseBlock baseBlock = GetBestBaseBlock(context_, BASE_BLOCK_TYPE_BEST);
     return CalBaseBlockTiling(tilingParams, baseBlock);
 }
 

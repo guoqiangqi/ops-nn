@@ -82,6 +82,7 @@ protected:
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     TilingRunInfo tilingRunInfo_;
+    uint64_t GetCVRation();
 
 private:
     bool CheckC04Enable();
