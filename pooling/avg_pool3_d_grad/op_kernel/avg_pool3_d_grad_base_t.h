@@ -27,8 +27,8 @@ public:
     {}
 
 protected:
-    __aicore__ inline int min(int a, int b);
-    __aicore__ inline int max(int a, int b);
+    __aicore__ inline int64_t min(int64_t a, int64_t b);
+    __aicore__ inline int64_t max(int64_t a, int64_t b);
     __aicore__ inline void ParseTilingData(const AvgPool3dGradTilingParam& tilingData);
     __aicore__ inline void GetEventIds();
     __aicore__ inline void CalcIndex(int64_t index);
@@ -64,13 +64,13 @@ protected:
 };
 
 template <typename T>
-__aicore__ inline int KernelAvgPool3DGradBaseT<T>::min(int a, int b)
+__aicore__ inline int64_t KernelAvgPool3DGradBaseT<T>::min(int64_t a, int64_t b)
 {
     return a <= b ? a : b;
 }
 
 template <typename T>
-__aicore__ inline int KernelAvgPool3DGradBaseT<T>::max(int a, int b)
+__aicore__ inline int64_t KernelAvgPool3DGradBaseT<T>::max(int64_t a, int64_t b)
 {
     return a >= b ? a : b;
 }

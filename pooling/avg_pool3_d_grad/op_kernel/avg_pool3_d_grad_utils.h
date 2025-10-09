@@ -23,12 +23,12 @@ constexpr uint64_t BLOCK_SIZE = 32;
 constexpr uint64_t BLOCK_NUM_16 = BLOCK_SIZE / sizeof(half);
 constexpr uint64_t BLOCK_NUM_32 = BLOCK_SIZE / sizeof(float);
 
-__aicore__ inline int min(int a, int b)
+__aicore__ inline int64_t min(int64_t a, int64_t b)
 {
     return a <= b ? a : b;
 }
 
-__aicore__ inline int max(int a, int b)
+__aicore__ inline int64_t max(int64_t a, int64_t b)
 {
     return a >= b ? a : b;
 }
@@ -179,9 +179,9 @@ public:
     __aicore__ inline AvgPool3DGradBase()
     {}
 
-    __aicore__ inline int min(int a, int b);
+    __aicore__ inline int64_t min(int64_t a, int64_t b);
 
-    __aicore__ inline int max(int a, int b);
+    __aicore__ inline int64_t max(int64_t a, int64_t b);
 
     __aicore__ inline void InitParams(const AvgPool3dGradTilingParam& tilingData);
 
@@ -231,13 +231,13 @@ public:
 };
 
 template <typename T>
-__aicore__ inline int AvgPool3DGradBase<T>::min(int a, int b)
+__aicore__ inline int64_t AvgPool3DGradBase<T>::min(int64_t a, int64_t b)
 {
     return a <= b ? a : b;
 }
 
 template <typename T>
-__aicore__ inline int AvgPool3DGradBase<T>::max(int a, int b)
+__aicore__ inline int64_t AvgPool3DGradBase<T>::max(int64_t a, int64_t b)
 {
     return a >= b ? a : b;
 }

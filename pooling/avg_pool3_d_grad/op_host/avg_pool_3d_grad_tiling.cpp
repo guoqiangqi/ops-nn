@@ -70,10 +70,10 @@ constexpr uint64_t DTYPE_LEN_B32 = 4;
 constexpr uint64_t FRACTOR_TWO = 2;
 
 struct DHWParam {
-    int n = 0;
-    int d = 0;
-    int h = 0;
-    int w = 0;
+    int64_t n = 0;
+    int64_t d = 0;
+    int64_t h = 0;
+    int64_t w = 0;
 };
 
 template <typename T>
@@ -235,7 +235,7 @@ ge::graphStatus AvgPool3dGradTiling::InitDHW()
     auto shapeDim = inputShape0->GetStorageShape().GetDim(0);
     const gert::Tensor* shapeTensor = tilingContext_->GetInputTensor(ORIG_INPUT_SHAPE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, shapeTensor);
-    const int32_t* shapeValue = shapeTensor->GetData<int32_t>();
+    const uint32_t* shapeValue = shapeTensor->GetData<uint32_t>();
     if (shapeValue == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -720,23 +720,23 @@ ge::graphStatus AvgPool3dGradTiling::SetKernelTiling()
 void AvgPool3dGradTiling::TilingDataPrint() const
 {
     OP_LOGD(tilingContext_->GetNodeName(), "coreNum:                    %lu", coreNum_);
-    OP_LOGD(tilingContext_->GetNodeName(), "outn:                       %d", outDHW_.n);
-    OP_LOGD(tilingContext_->GetNodeName(), "outd:                       %d", outDHW_.d);
-    OP_LOGD(tilingContext_->GetNodeName(), "outh:                       %d", outDHW_.h);
-    OP_LOGD(tilingContext_->GetNodeName(), "outw:                       %d", outDHW_.w);
-    OP_LOGD(tilingContext_->GetNodeName(), "inn:                        %d", inDHW_.n);
-    OP_LOGD(tilingContext_->GetNodeName(), "ind:                        %d", inDHW_.d);
-    OP_LOGD(tilingContext_->GetNodeName(), "inh:                        %d", inDHW_.h);
-    OP_LOGD(tilingContext_->GetNodeName(), "inw:                        %d", inDHW_.w);
-    OP_LOGD(tilingContext_->GetNodeName(), "kd:                         %d", kDHW_.d);
-    OP_LOGD(tilingContext_->GetNodeName(), "kh:                         %d", kDHW_.h);
-    OP_LOGD(tilingContext_->GetNodeName(), "kw:                         %d", kDHW_.w);
-    OP_LOGD(tilingContext_->GetNodeName(), "sd:                         %d", dDHW_.d);
-    OP_LOGD(tilingContext_->GetNodeName(), "sh:                         %d", dDHW_.h);
-    OP_LOGD(tilingContext_->GetNodeName(), "sw:                         %d", dDHW_.w);
-    OP_LOGD(tilingContext_->GetNodeName(), "padd:                       %d", padDHW_.d);
-    OP_LOGD(tilingContext_->GetNodeName(), "padh:                       %d", padDHW_.h);
-    OP_LOGD(tilingContext_->GetNodeName(), "padw:                       %d", padDHW_.w);
+    OP_LOGD(tilingContext_->GetNodeName(), "outn:                       %ld", outDHW_.n);
+    OP_LOGD(tilingContext_->GetNodeName(), "outd:                       %ld", outDHW_.d);
+    OP_LOGD(tilingContext_->GetNodeName(), "outh:                       %ld", outDHW_.h);
+    OP_LOGD(tilingContext_->GetNodeName(), "outw:                       %ld", outDHW_.w);
+    OP_LOGD(tilingContext_->GetNodeName(), "inn:                        %ld", inDHW_.n);
+    OP_LOGD(tilingContext_->GetNodeName(), "ind:                        %ld", inDHW_.d);
+    OP_LOGD(tilingContext_->GetNodeName(), "inh:                        %ld", inDHW_.h);
+    OP_LOGD(tilingContext_->GetNodeName(), "inw:                        %ld", inDHW_.w);
+    OP_LOGD(tilingContext_->GetNodeName(), "kd:                         %ld", kDHW_.d);
+    OP_LOGD(tilingContext_->GetNodeName(), "kh:                         %ld", kDHW_.h);
+    OP_LOGD(tilingContext_->GetNodeName(), "kw:                         %ld", kDHW_.w);
+    OP_LOGD(tilingContext_->GetNodeName(), "sd:                         %ld", dDHW_.d);
+    OP_LOGD(tilingContext_->GetNodeName(), "sh:                         %ld", dDHW_.h);
+    OP_LOGD(tilingContext_->GetNodeName(), "sw:                         %ld", dDHW_.w);
+    OP_LOGD(tilingContext_->GetNodeName(), "padd:                       %ld", padDHW_.d);
+    OP_LOGD(tilingContext_->GetNodeName(), "padh:                       %ld", padDHW_.h);
+    OP_LOGD(tilingContext_->GetNodeName(), "padw:                       %ld", padDHW_.w);
     OP_LOGD(tilingContext_->GetNodeName(), "countIncludePad:            %lu", countIncludePad_);
     OP_LOGD(tilingContext_->GetNodeName(), "isOverlap:                  %lu", isOverlap_);
     OP_LOGD(tilingContext_->GetNodeName(), "normalCoreCNum:            %lu", normalCoreCNum_);

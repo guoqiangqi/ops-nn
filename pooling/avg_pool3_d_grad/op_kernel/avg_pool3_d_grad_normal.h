@@ -208,7 +208,7 @@ __aicore__ inline void AvgPool3DGradNormal<T>::CalcBlock(uint64_t doBlockIdx, ui
 
     // computer
 
-    for (int w = 0; w < this->baseCalcWo; w++) {
+    for (int64_t w = 0; w < this->baseCalcWo; w++) {
         // calcIndexW
         CalcIndexW(woBlockIdx + w);
         if (w == 0) {
@@ -256,7 +256,7 @@ __aicore__ inline void AvgPool3DGradNormal<T>::Compute(int64_t ubReadIndex, int6
     // ubWrite
     PipeBarrier<PIPE_ALL>();
 
-    for (int k = this->wStart - this->blockWStart; k < this->wEnd - this->blockWStart; k++) {
+    for (int64_t k = this->wStart - this->blockWStart; k < this->wEnd - this->blockWStart; k++) {
         auto ubWriteIndex = k;
         if constexpr (std::is_same<T, float>::value) {
             Add(this->outputGradUb[ubWriteIndex * this->singleCoreNc],
