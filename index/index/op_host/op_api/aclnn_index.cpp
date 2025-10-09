@@ -139,6 +139,20 @@ static bool CheckFormat(const aclTensor *self,
   return true;
 }
 
+static void CheckShape(const aclTensor *self, const aclTensorList* indices)
+{
+  // 索引个数不能大于self维度数量
+  size_t indicesSize = indices->Size();
+  size_t selfDimNum = self->GetViewShape().GetDimNum();
+  if (selfDimNum == 0 && indicesSize > 1) {
+    OP_LOGW("when self dim nums is 0, indices size must be 1 but got %zu", indicesSize);
+  }
+  if (selfDimNum > 0 && indicesSize > selfDimNum) {
+    OP_LOGW("indices size must not greater than self dim nums, bug got indices size %zu and self dim nums %zu",
+            indicesSize, selfDimNum);
+  }
+}
+
 static aclnnStatus CheckParams(const aclTensor *self, const aclTensorList* indices, const aclTensor *out) {
   // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
   // 1. 检查参数是否为空指针
@@ -147,6 +161,8 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensorList* indic
   CHECK_RET(CheckDtypeValid(self, indices, out), ACLNN_ERR_PARAM_INVALID);
   // 3. 检查格式是否支持
   CHECK_RET(CheckFormat(self, indices, out), ACLNN_ERR_PARAM_INVALID);
+  // 4. 检查shape是否支持
+  CheckShape(self, indices);
   return ACLNN_SUCCESS;
 }
 
@@ -355,6 +371,8 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
     } else {
       if (is91095 && indicesNum == 1) {
         opOut = l0op::GatherV2(selfContiguous, dim, allDefinedIndices[0], uniqueExecutor.get(), 0, true);
+      } else if((!is91095) && (selfContiguous->GetViewShape().GetDimNum() == 0)) {
+        opOut = selfContiguous;
       } else {
         opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, outputShape, IndicesTensorList,
                                 uniqueExecutor.get());
