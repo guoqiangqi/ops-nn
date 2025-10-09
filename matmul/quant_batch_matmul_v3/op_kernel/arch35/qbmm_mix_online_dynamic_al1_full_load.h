@@ -79,7 +79,8 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
             this->block_.tilingData_->matmulTiling.singleCoreM, this->block_.tilingData_->matmulTiling.Ka);
         this->pipe_->InitBuffer(InQueueAL1_, 1, aL1Size);  // m k的计算
         al1Local_ = InQueueAL1_.AllocTensor<aType>();
-        CopyInA1<aType, aTrans>(this->block_, this->blockIdx_, isMMultiCore_, al1Local_, this->aGlobal_);
+        CopyInA1<aType, aTrans>(this->block_, static_cast<uint64_t>(this->blockIdx_) % this->block_.params_.mCnt,
+                                isMMultiCore_, al1Local_, this->aGlobal_);
         mm.Init(&this->block_.tilingData_->matmulTiling, this->pipe_);
     }
     uint32_t mForSingleVec = DequantBmm::CeilDiv(this->tilingData_->matmulTiling.baseM, CV_RATIO);
@@ -160,7 +161,7 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
                 this->block_.template UpdateBlockParams<bTrans, bFormat>(j);
             }
             if (this->block_.params_.singleCoreM > 0 && this->block_.params_.singleCoreN > 0) {
-                this->block_.template CalcGMOffset<aTrans, bTrans, aType, scaleType, bFormat>();
+                this->block_.template CalcGMOffset<aTrans, bTrans, scaleType, bFormat>();
                 if ASCEND_IS_AIC {
                     mm.SetSingleShape(this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
                         this->tilingData_->matmulTiling.singleCoreK);

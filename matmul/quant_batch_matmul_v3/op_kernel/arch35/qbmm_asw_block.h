@@ -50,6 +50,7 @@ struct ASWOffsetParam {
     uint64_t offsetScale;
     uint64_t offsetBias;
     uint64_t offsetPerTokenScale;
+    uint64_t offsetX2Table;
     uint64_t scaleScalar;
     uint64_t batchAOffset;
     uint64_t batchBOffset;
@@ -84,14 +85,23 @@ struct PerBlockMmParam {
 class QuantBmmAswBlock {
 public:
     __aicore__ inline QuantBmmAswBlock() {}
+    // 防止忘记对X2_C0_SIZE赋值，所以在Init里赋值
+    template <class x2Type, bool isLut>
     __aicore__ inline void Init(const DequantBmm::QuantBatchMatmulV3TilingDataParams *tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBasicIndex4AL1FullLoad(uint64_t roundIdx);
+    __aicore__ inline void UpdateBasicIndex4BL1FullLoad(uint64_t roundIdx);
     template <bool bTrans, CubeFormat formatX2 = CubeFormat::ND>
     __aicore__ inline void UpdateBlockParams(uint64_t roundIdx);
     template <bool bTrans, CubeFormat formatX2 = CubeFormat::ND>
     __aicore__ inline void UpdateBlockParams4AL1FullLoad(uint64_t roundIdx);
-    template <bool aTrans, bool bTrans, class x1Type, class scaleType = float, CubeFormat formatX2 = CubeFormat::ND>
+    template <bool bTrans, CubeFormat formatX2 = CubeFormat::ND>
+    __aicore__ inline void UpdateBlockParams4BL1FullLoad(uint64_t roundIdx);
+
+    // x1Type是为了判断是否是FP4,进而计算C0，现在加了成员X2_C0_SIZE，所以可省略x1Type
+    // scaleType是为了判断是否是MX场景
+    template <bool aTrans, bool bTrans, class scaleType = float, CubeFormat formatX2 = CubeFormat::ND,
+              bool isLut = false>
     __aicore__ inline void CalcGMOffset();
     __aicore__ inline void ResetAddressOffsets();
     __aicore__ inline void UpdatePerBlockUBValidMN();
@@ -105,6 +115,7 @@ public:
     PerBlockUBParam ubParams_;
     PerBlockMmParam mmParams_;
     const DequantBmm::QuantBatchMatmulV3TilingDataParams *tilingData_;
+    uint32_t X2_C0_SIZE;
 
 private:
     const uint64_t WINDOW_LEN = 4;
@@ -112,6 +123,7 @@ private:
     uint32_t blockIdx_;
 };
 
+template <class x2Type, bool isLut>
 __aicore__ inline void QuantBmmAswBlock::Init(const DequantBmm::QuantBatchMatmulV3TilingDataParams *tilingData,
                                               uint32_t blockIdx)
 {
@@ -134,6 +146,7 @@ __aicore__ inline void QuantBmmAswBlock::Init(const DequantBmm::QuantBatchMatmul
     params_.groupSizeN = tilingData_->params.groupSizeN;
 
     offset_.offsetBias = 0UL;
+    X2_C0_SIZE = DequantBmm::GetC0Size<x2Type, isLut>();
 }
 
 __aicore__ inline void QuantBmmAswBlock::UpdateBasicIndex(uint64_t roundIdx)
@@ -158,10 +171,27 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBasicIndex(uint64_t roundIdx)
 
 __aicore__ inline void QuantBmmAswBlock::UpdateBasicIndex4AL1FullLoad(uint64_t roundIdx)
 {
-    params_.index = blockIdx_ / params_.totalTailTile + roundIdx * tilingData_->matmulTiling.usedCoreNum;
+    // 函数的功能做了扩展：原来只计算last round，现在是all round。
+    uint64_t newBlockIdx = (roundIdx == params_.round - 1UL) ? (blockIdx_ / params_.totalTailTile) : blockIdx_;
+    params_.index = newBlockIdx + roundIdx * tilingData_->matmulTiling.usedCoreNum;
     params_.mIndex = blockIdx_ % params_.mCnt;
-    params_.nIndex = roundIdx * tilingData_->matmulTiling.usedCoreNum / params_.mCnt % params_.nCnt +
-                     blockIdx_ / params_.mCnt / tilingData_->adaptiveSlidingWin.nTailTile;
+    uint64_t newNTailTile =
+        (roundIdx == params_.round - 1UL) ? static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.nTailTile) : 1UL;
+    params_.nIndex =
+        roundIdx * tilingData_->matmulTiling.usedCoreNum / params_.mCnt % params_.nCnt +
+        blockIdx_ / params_.mCnt / newNTailTile;
+}
+
+__aicore__ inline void QuantBmmAswBlock::UpdateBasicIndex4BL1FullLoad(uint64_t roundIdx)
+{
+    uint64_t newBlockIdx = (roundIdx == params_.round - 1UL) ? (blockIdx_ / params_.totalTailTile) : blockIdx_;
+    params_.index = newBlockIdx + roundIdx * tilingData_->matmulTiling.usedCoreNum;
+    params_.nIndex = blockIdx_ % params_.nCnt;
+    uint64_t newMTailTile =
+        (roundIdx == params_.round - 1UL) ? static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.mTailTile) : 1UL;
+    params_.mIndex =
+        roundIdx * tilingData_->matmulTiling.usedCoreNum / params_.nCnt % params_.mCnt +
+        blockIdx_ / params_.nCnt / newMTailTile;
 }
 
 template <bool bTrans, CubeFormat formatX2>
@@ -182,7 +212,7 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams(uint64_t roundIdx)
             if constexpr (bTrans) {
                 singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, CUBE_BLOCK);
             } else {
-                singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, static_cast<uint64_t>(K0_INT8));
+                singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, static_cast<uint64_t>(X2_C0_SIZE));
             }
         }
         uint64_t mSplitIdx = (blockIdx_ % params_.totalTailTile) % tilingData_->adaptiveSlidingWin.mTailTile;
@@ -230,7 +260,7 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams4AL1FullLoad(uint64_t 
             if constexpr (bTrans) {
                 singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, CUBE_BLOCK);
             } else {
-                singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, static_cast<uint64_t>(K0_INT8));
+                singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, static_cast<uint64_t>(X2_C0_SIZE));
             }
         }
         uint64_t mSplitIdx = blockIdx_ % params_.mCnt;
@@ -252,7 +282,51 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams4AL1FullLoad(uint64_t 
     }
 }
 
-template <bool aTrans, bool bTrans, class x1Type, class scaleType, CubeFormat formatX2>
+template <bool bTrans, CubeFormat formatX2>
+__aicore__ inline void QuantBmmAswBlock::UpdateBlockParams4BL1FullLoad(uint64_t roundIdx)
+{
+    params_.singleCoreM = params_.mIndex != (params_.mCnt - 1UL) ? tilingData_->matmulTiling.baseM : params_.mBaseTail;
+    params_.singleCoreN = params_.nIndex != (params_.nCnt - 1UL) ? tilingData_->matmulTiling.baseN : params_.nBaseTail;
+
+    if (tilingData_->adaptiveSlidingWin.mTailTile == 1U && tilingData_->adaptiveSlidingWin.nTailTile == 1U) {
+        // 没有尾块
+        return;
+    }
+
+    if (roundIdx == params_.round - 1UL) {
+        // 有尾块
+        uint64_t singleCoreMSplit = DequantBmm::CeilDiv(params_.singleCoreM, tilingData_->adaptiveSlidingWin.mTailTile);
+        uint64_t singleCoreNSplit = tilingData_->matmulTiling.baseN;
+
+        // 防止weightNZ下，尾块切分不对齐
+        if constexpr (formatX2 != CubeFormat::ND) {
+            if constexpr (bTrans) {
+                singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, CUBE_BLOCK);
+            } else {
+                singleCoreNSplit = DequantBmm::Align(singleCoreNSplit, static_cast<uint64_t>(X2_C0_SIZE));
+            }
+        }
+
+        uint64_t mSplitIdx = blockIdx_ / params_.nCnt % tilingData_->adaptiveSlidingWin.mTailTile;
+        uint64_t nSplitIdx = blockIdx_ % params_.nCnt;
+        params_.mSplitAddrOffset = mSplitIdx * singleCoreMSplit;
+        params_.nSplitAddrOffset = nSplitIdx * singleCoreNSplit;
+        if (params_.mSplitAddrOffset >= params_.singleCoreM ||
+            params_.nSplitAddrOffset >= tilingData_->matmulTiling.N) {
+            params_.singleCoreM = 0UL;
+            params_.singleCoreN = 0UL;
+            return;
+        }
+        params_.nSplitAddrOffset = 0UL;
+        if (params_.mSplitAddrOffset + singleCoreMSplit > params_.singleCoreM) {
+            params_.singleCoreM = params_.singleCoreM - singleCoreMSplit * mSplitIdx;
+        } else {
+            params_.singleCoreM = singleCoreMSplit;
+        }
+    }
+}
+
+template <bool aTrans, bool bTrans, class scaleType, CubeFormat formatX2, bool isLut>
 __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matmulTiling.baseM + params_.mSplitAddrOffset;
@@ -273,22 +347,26 @@ __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
         offset_.offsetB += offset_.batchBOffset * tilingData_->matmulTiling.N * tilingData_->matmulTiling.Kb;
     } else {
         if constexpr (bTrans) {
+            // X2_C0_SIZE的计算兼顾fp4，减少冗余代码
             // (k1, n1, n0, k0)
-            if constexpr (DequantBmm::IsFp4<x1Type>()) {
-                offset_.offsetB = nOffset << 6;  // k0是64，通过左移6位表达乘64
-                offset_.offsetB += offset_.batchBOffset * DequantBmm::Align16(tilingData_->matmulTiling.N) *
-                                   DequantBmm::Align64(tilingData_->matmulTiling.Kb);
-            } else {
-                offset_.offsetB = nOffset << 5;  // k0是32，通过左移5位表达乘32
-                offset_.offsetB += offset_.batchBOffset * DequantBmm::Align16(tilingData_->matmulTiling.N) *
-                                   DequantBmm::Align32(tilingData_->matmulTiling.Kb);
-            }
+            offset_.offsetB = nOffset * X2_C0_SIZE;
+            offset_.offsetB += offset_.batchBOffset * DequantBmm::Align16(tilingData_->matmulTiling.N) *
+                               DequantBmm::Align(static_cast<uint32_t>(tilingData_->matmulTiling.Kb), X2_C0_SIZE);
         } else {
             // (n1, k1, k0, n0)
             uint64_t kAlign = DequantBmm::Align16(tilingData_->matmulTiling.Kb);
             offset_.offsetB = nOffset * kAlign;  // tiling保证切到n1
             offset_.offsetB += offset_.batchBOffset * DequantBmm::Align32(tilingData_->matmulTiling.N) * kAlign;
         }
+    }
+
+    if constexpr (isLut) {
+        offset_.offsetX2Table =
+            params_.nIndex * DequantBmm::CeilDiv(tilingData_->matmulTiling.Kb, tilingData_->matmulTiling.baseK);
+#if (ORIG_DTYPE_X2 == DT_INT4)
+        // 1个int4的index有16个可能的int8，即2个uint64的qtable
+        offset_.offsetX2Table *= 2UL;
+#endif
     }
 
     offset_.offsetC = mOffset * tilingData_->matmulTiling.N + nOffset;

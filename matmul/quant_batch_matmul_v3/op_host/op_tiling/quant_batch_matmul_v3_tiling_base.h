@@ -27,6 +27,18 @@ namespace optiling {
 
 constexpr uint64_t BASIC_ALIGN_16 = 16;
 
+// QuantBatchMatmulV4 input index
+constexpr uint32_t X1_INDEX_V4 = 0;
+constexpr uint32_t X2_INDEX_V4 = 1;
+constexpr uint32_t BIAS_INDEX_V4 = 2;
+constexpr uint32_t X1_SCALE_INDEX_V4 = 3;
+constexpr uint32_t X2_SCALE_INDEX_V4 = 4;
+constexpr uint32_t Y_SCALE_INDEX_V4 = 5;
+constexpr uint32_t X1_OFFSET_INDEX_V4 = 6;
+constexpr uint32_t X2_OFFSET_INDEX_V4 = 7;
+constexpr uint32_t Y_OFFSET_INDEX_V4 = 8;
+constexpr uint32_t X2_TABLE_INDEX_V4 = 9;
+
 /**
  * QuantBatchMatmulInfo 增改参数规则：
  *   1. 新增参数需要初始化
@@ -75,6 +87,7 @@ public:
     ge::DataType biasDtype = ge::DT_INT32;
     ge::DataType scaleDtype = ge::DT_UINT64;
     ge::DataType perTokenScaleDtype = ge::DT_FLOAT;
+    ge::DataType x2TableDtype = ge::DT_INT4;
     bool isPerTensor = false;
     bool isPerChannel = false;
     bool isPertoken = false;
@@ -82,6 +95,7 @@ public:
     bool isMxPerGroup = false;
     bool isPerBlock = false;
     bool isPerBlockPerToken = false;
+    bool isLut = false;
     int64_t outDtype = 0L;
     uint32_t libApiWorkSpaceSize = 0U;
     uint64_t bf16ExtreWorkSpaceSize = 0UL;
@@ -89,6 +103,8 @@ public:
     uint64_t groupSizeM = 0UL;
     uint64_t groupSizeK = 0UL;
     uint64_t groupSizeN = 0UL;
+    uint64_t x2TableKSize = 0UL;
+    uint64_t x2TableNSize = 0UL;
     const char *opName = nullptr;
     ge::Format aFormat = ge::FORMAT_ND;
     ge::Format bFormat = ge::FORMAT_ND;
@@ -120,6 +136,14 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     bool IsCapable() override;
     void InitCompileInfo();
+    
+    // 根据V3/V4原型获取输入index
+    virtual uint32_t GetX1Idx() const;
+    virtual uint32_t GetX2Idx() const;
+    virtual uint32_t GetScaleIdx() const;
+    virtual uint32_t GetOffsetIdx() const;
+    virtual uint32_t GetBiasIdx() const;
+    virtual uint32_t GetPertokenIdx() const;
 
     // mc2使用的直接接口：begin
     virtual const gert::Shape GetX1Shape(const size_t index);
@@ -157,7 +181,7 @@ protected:
     void DoBatchFusion(uint64_t fusedDimValue);
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
     void SetTransAttr(QuantBatchMatmulV3Trans &trans) const;
-    bool SetPlatformInfoForTiling();
+    virtual bool SetPlatformInfoForTiling();
 
     template<typename T>
     inline bool CheckNumberIsValid(const T &num, const std::string &opName, const std::string &description) const {

@@ -198,7 +198,7 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::UpdateGlobalAddr(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR ptScale, GM_ADDR cGM, GM_ADDR workSpace)
 {
-    block_.Init(tilingData_, blockIdx_);
+    block_.template Init<bType, false>(tilingData_, blockIdx_);
     if ASCEND_IS_AIC {
         aGlobal_.SetGlobalBuffer((__gm__ aType *)aGM);
         bGlobal_.SetGlobalBuffer((__gm__ bType *)bGM);
@@ -259,7 +259,7 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
         if (block_.params_.index < block_.params_.totalCnt) {
             block_.template UpdateBlockParams<bTrans, bFormat>(j);
             if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
-                block_.template CalcGMOffset<aTrans, bTrans, aType, scaleType, bFormat>();
+                block_.template CalcGMOffset<aTrans, bTrans, scaleType, bFormat>();
                 if ASCEND_IS_AIC {
                     mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
                         tilingData_->matmulTiling.singleCoreK);

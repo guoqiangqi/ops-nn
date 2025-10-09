@@ -24,6 +24,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "arch35/adaptive_sliding_window_tiling.h"
+#include "arch35/quant_batch_matmul_v3_iterbatch_tiling.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/quant_batch_matmul_v3_tiling_key.h"
@@ -1446,14 +1447,19 @@ bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
 }
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 1);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 2);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling, 2);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 3);
 
 static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-    if (compileInfoPtr->supportL12BtBf16) {
-        std::vector<int32_t> registerList = {2};
+     if (compileInfoPtr->supportMmadS8S4) {
+        vector<int32_t> registerList = {2, 3};
+        OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
+        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+    } else if (compileInfoPtr->supportL12BtBf16) {
+        std::vector<int32_t> registerList = {3};
         OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else {
@@ -1486,6 +1492,8 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     compileInfoPtr->supportL0c2Out = !platformRes.empty();
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", platformRes);
     compileInfoPtr->supportL12BtBf16 = (platformRes.find("bf16") != std::string::npos);
+    platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
+    compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
     if(!TilingPrepareForOpCache(context)){
         return ge::GRAPH_FAILED;
