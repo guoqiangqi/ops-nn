@@ -116,6 +116,10 @@ static __aicore__ inline void UpdateWkComputeStatus(Intf *self)
         if (curWoLeftIdx >= static_cast<int32_t>(woExpand) || woRightIdx <= 0) {
             continue;
         }
+        if (curWoLeftIdx > 0 && curWoLeftIdx % self->ctx.tiling_->strideW != 0 &&
+            DivCeil(curWoLeftIdx, self->ctx.tiling_->strideW) == DivCeil(woRightIdx, self->ctx.tiling_->strideW)) {
+            continue;
+        }
         isKNeedCompute = true;
         break;
     }
@@ -136,11 +140,24 @@ static __aicore__ inline void UpdateHkComputeStatus(Intf *self)
     int32_t curHoIdx = self->ctx.curHoIdx_ + khDilation - 1;
     for (uint64_t curHkIdx = 0; curHkIdx < self->ctx.tiling_->hk; curHkIdx++) { // dilation时跳过空洞部分
         int32_t endHoIdx = curHoIdx + DivCeil(self->ctx.baseUseM_ + self->ctx.load3d_.mStartPt, self->ctx.tiling_->wi);
-        if (curHoIdx < static_cast<int32_t>(self->ctx.hoExpand_) && endHoIdx > 0) {
-          isKNeedCompute = true;
-          break;
+        if (curHoIdx >= static_cast<int32_t>(self->ctx.hoExpand_) || endHoIdx <= 0) {
+            curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+            continue;
         }
-        curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+        if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+            if (curHoIdx > 0 && curHoIdx % self->ctx.tiling_->strideH != 0) {
+                curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+                continue;
+            }
+        } else {
+            if (curHoIdx > 0 && curHoIdx % self->ctx.tiling_->strideH != 0 &&
+                DivCeil(curHoIdx, self->ctx.tiling_->strideH) == DivCeil(endHoIdx, self->ctx.tiling_->strideH)) {
+                curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+                continue;
+            }
+        }
+        isKNeedCompute = true;
+        break;
     }
     self->ctx.needComputeFlag_ = isKNeedCompute;
     if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
