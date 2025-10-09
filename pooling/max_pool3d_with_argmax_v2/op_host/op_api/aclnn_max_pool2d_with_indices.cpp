@@ -896,11 +896,11 @@ aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(
     const aclIntArray& kernelRef = *kernelSize;
     const int64_t kH = kernelRef[0];
     const int64_t kW = (kernelRef.Size() == 1) ? kH : kernelRef[1];
+    L2_DFX_PHASE_1(
+        aclnnMaxPool2dWithMask, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode),
+        DFX_OUT(out, indices));
     if (!(kH == 1 && kW == 1) && (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                                   GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) {
-        L2_DFX_PHASE_1(
-            aclnnMaxPool2dWithMask, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode),
-            DFX_OUT(out, indices));
         return ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(
             self, kernelSize, stride, padding, dilation, ceilMode, out, indices, false, workspaceSize, executor);
     } else {
