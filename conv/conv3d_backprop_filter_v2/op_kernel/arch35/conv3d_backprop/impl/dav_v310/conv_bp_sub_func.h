@@ -866,19 +866,16 @@ static __aicore__ inline void LoadL0c2Gm(
         l0c = self->ctx.l0cPong_.template DeQue<typename Intf::L0cT>();
     }
 
-    if constexpr (Intf::conv3ddwConfig.l0cCondition == ConvolutionBackprop::L0cCondition::NORMAL) {
-        if (enAtomic == 1) {
-            SetAtomicAdd<typename Intf::DstT>();
-        }
+    if (enAtomic == 1) {
+        SetAtomicAdd<typename Intf::DstT>();
     }
 
     LoadL0c2GmForTransFormat(self, output, l0c, enSequentialWrite);
 
-    if constexpr (Intf::conv3ddwConfig.l0cCondition == ConvolutionBackprop::L0cCondition::NORMAL) {
-        if (enAtomic == 1) {
-            SetAtomicNone();
-        }
+    if (enAtomic == 1) {
+        SetAtomicNone();
     }
+    
     if (self->ctx.l0cPingPongFlag_) {
         self->ctx.l0cPing_.FreeTensor(l0c);
     } else {

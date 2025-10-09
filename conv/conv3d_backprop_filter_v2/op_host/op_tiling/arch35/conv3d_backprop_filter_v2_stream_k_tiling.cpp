@@ -227,18 +227,18 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
     uint64_t streamkCnt = blockTiling_.totalCnt % coreNum_;
     if (streamkCnt == CONST_ZERO) { // 没有尾轮基本块
         blockTiling_.streamkType = NO_STREAMK_CALC;
-        blockTiling_.coreStreamK = 0;
         OP_LOGD(opName_, "The basic block streamk template does not need to process the tail block.");
-        return;
     } else if (streamkCnt > (coreNum_ >> 1)) { // 尾轮的基本块超过一半的核，不做streamk
         blockTiling_.streamkType = NO_STREAMK_CALC;
-        blockTiling_.coreStreamK = 0;
         OP_LOGD(opName_, "The basic block streamk template does not process the tail block.");
-        return;
     } else if (deterNotSupportFormat_) {
         blockTiling_.streamkType = NO_STREAMK_CALC;
-        blockTiling_.coreStreamK = 0;
         OP_LOGD(opName_, "The basic block streamk template does not process the group > 1.");
+    }
+
+    if (blockTiling_.streamkType == NO_STREAMK_CALC) {
+        blockTiling_.coreStreamK = 0;
+        blockTiling_.coreBindDirection = MN_STREAM_K;
         return;
     }
 

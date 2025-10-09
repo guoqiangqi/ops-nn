@@ -82,7 +82,7 @@ if ASCEND_IS_AIC {
                 uint64_t doutIdx = batchDoutIdx - batchIdx * dout_;
                 for (uint32_t t = 0; t < singleShapeDk_; ++t) {
                     uint32_t dkIdx = dkCoreIndx_ * singleCoreDk_ + t;
-                    ReCalDkCinSingleCoreShape(batchIdx, doutIdx, groupIdx, dkIdx);
+                    ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
                     if (singleShapeNInCurrentHo_ == 0 || singleShapeMInCurrentHo_ == 0) {
                         continue;
                     }
@@ -119,7 +119,7 @@ if ASCEND_IS_AIC {
                 uint32_t dkIdx = dkCoreIndx_ * singleCoreDk_ + t;
                 /* 使用singleCoreBatch进行循环，若尾块超出了有效数据范围，
                 * 则设置singleShapeNInCurrentHo_和singleShapeMInCurrentHo_为零，不在IterateAll中计算 */
-                ReCalDkCinSingleCoreShape(batchIdx, doutIdx, groupIdx, dkIdx);
+                ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
 
                 /* 在确定性计算当中，即使当前核没有有效数据进行计算，
                 * 仍然需要进行workspace置零操作和同步操作，因此不能直接跳过计算 */
@@ -454,7 +454,7 @@ protected:
         }
     }
 
-    __aicore__ inline void ReCalDkCinSingleCoreShape(uint64_t batchIdx, uint64_t doutIdx, uint32_t groupIdx,
+    __aicore__ inline void ReCalDkCinSingleCoreShape(uint64_t doutIdx, uint32_t groupIdx,
         uint32_t dkIdx)
     {
         singleShapeNInCurrentHo_ = singleShapeN_;
