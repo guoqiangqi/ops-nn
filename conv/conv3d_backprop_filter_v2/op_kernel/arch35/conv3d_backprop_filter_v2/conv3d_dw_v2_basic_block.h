@@ -73,7 +73,7 @@ protected:
         this->batchDoutNcnt_ = this->nCnt_ * this->dkCnt_ * this->groupCnt_;
 
         // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分batchdoutPerBlock_次计算完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
-        uint64_t totalAddSize = this->batch_ * this->dout_ * this->ho_ * this->wo_;
+        uint64_t totalAddSize = static_cast<uint64_t>(this->batch_) * this->dout_ * this->ho_ * this->wo_;
         this->batchdoutPerBlock_ = Ceil(totalAddSize, SINGLE_BLOCK_ADD_THRESHHOLD);
         if (this->batchdoutPerBlock_ > this->batch_ * this->dout_) {
             this->batchdoutPerBlock_ = this->batch_ * this->dout_;
@@ -258,13 +258,13 @@ protected:
             uint64_t nCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
             uint64_t ciCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->ciCoreTail_ : this->singleCoreCin_;
 
-            this->singleShapeBatch_ = Ceil(this->singleCoreBatch_, this->batchdoutPerBlock_);
+            this->singleShapeBatch_ = Ceil(static_cast<uint64_t>(this->batch_) * this->dout_, this->batchdoutPerBlock_);
             for (uint64_t batchdout = 0; batchdout < this->batchdoutPerBlock_; batchdout++) {
                 uint64_t batchDoutIdx = batchdout * this->singleShapeBatch_;
                 uint64_t batchIdx = batchDoutIdx / this->dout_;
                 uint64_t doutIdx = batchDoutIdx - batchIdx * this->dout_;
                 if (batchdout == this->batchdoutPerBlock_ - 1) {
-                    this->singleShapeBatch_ = this->singleCoreBatch_ - this->singleShapeBatch_ * batchdout;
+                    this->singleShapeBatch_ = static_cast<uint64_t>(this->batch_) * this->dout_ - this->singleShapeBatch_ * batchdout;
                 }
                 this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx);
                 this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
