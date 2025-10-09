@@ -964,7 +964,7 @@ gen_op() {
 
   if [ ! -d "${GENOP_TYPE}" ]; then
     mkdir -p "${GENOP_TYPE}"
-    cp example/CMakeLists.txt "${GENOP_TYPE}/CMakeLists.txt"
+    cp examples/CMakeLists.txt "${GENOP_TYPE}/CMakeLists.txt"
     sed -i '/add_category_subdirectory()/a add_subdirectory('"${GENOP_TYPE}"')' CMakeLists.txt
   fi
 
@@ -1007,7 +1007,7 @@ if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
 
   if [ ! -d "${GENOP_TYPE}" ]; then
     mkdir -p "${GENOP_TYPE}"
-    cp example/CMakeLists.txt "${GENOP_TYPE}/CMakeLists.txt"
+    cp examples/CMakeLists.txt "${GENOP_TYPE}/CMakeLists.txt"
     sed -i '/add_category_subdirectory()/a add_subdirectory('"${GENOP_TYPE}"')' CMakeLists.txt
   fi
 
