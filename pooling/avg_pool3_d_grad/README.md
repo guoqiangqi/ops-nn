@@ -18,14 +18,16 @@
 
 - 计算公式：
 $$
-D_{in} = (D_{out} - 1) * {stride[0]} + kernel\_size[0] - 2 * padding[0]
+D_{out} = \left\lfloor \frac{D_{in} + 2 \times \text{pads}[0] - \text{ksize}[0]}{\text{strides}[0]} + 1 \right\rfloor
 $$
 $$
-H_{in} = (H_{out} - 1) * {stride[1]} + kernel\_size[1] - 2 * padding[1]
+H_{out} = \left\lfloor \frac{H_{in} + 2 \times \text{pads}[1] - \text{ksize}[1]}{\text{strides}[1]} + 1 \right\rfloor
 $$
 $$
-W_{in} = (W_{out} - 1) * {stride[2]} + kernel\_size[2] - 2 * padding[2]
+W_{out} = \left\lfloor \frac{W_{in} + 2 \times \text{pads}[2] - \text{ksize}[2]}{\text{strides}[2]} + 1 \right\rfloor
 $$
+
+  若属性ceil_mode为 `True`，且满足条件 **$(D_{out} - 1) \times \text{stride}[0] \geq D_{in} + \text{padding}[0]$**，则会跳过最后一个窗口，这将导致维度 **$D_{out}$** 减少 1。此规则同样适用于维度 **$W_{out}$** 和 **$H_{out}$**。
 
 ## 参数说明
 
@@ -48,14 +50,14 @@ $$
     <tr>
       <td>orig_input_shape</td>
       <td>输入</td>
-      <td>表示正向的输入shape。</td>
+      <td><ul><li>表示正向的输入shape的值。</li><li>输入的值为[N，C，Din，Hin，Win]。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grads</td>
       <td>输入</td>
-      <td>表示反向输入的梯度。</td>
+      <td><ul><li>表示反向输入的梯度。</li><li>输入shape为[N，C，Dout，Hout，Wout]或者[N，Dout，Hout，Wout，C]。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -69,42 +71,42 @@ $$
     <tr>
       <td>strides</td>
       <td>属性</td>
-      <td>表示池化操作的步长。</td>
+      <td>表示池化操作的步长。数值必须大于0。</td>
       <td>INT32、INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>pads</td>
       <td>属性</td>
-      <td>表示在输入的D、H、W方向上pads补0的层数。</td>
+      <td>表示在输入的D、H、W方向上pads补0的层数。数值必须大于等于0。</td>
       <td>INT32、INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>ceil_mode</td>
       <td>可选属性</td>
-      <td>表示正向平均池化过程中推导的输出的shape是否向上取整（True表示向上取整）。</td>
+      <td><ul><li>表示正向平均池化过程中推导的输出的shape是否向上取整（True表示向上取整）。</li><li>默认值为false。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>count_include_pad</td>
       <td>可选属性</td>
-      <td>计算正向平均池化时是否包括pads填充的0（True表示包括填充的0）。</td>
+      <td><ul><li>计算正向平均池化时是否包括pads填充的0（True表示包括填充的0）。</li><li>默认值为true。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>divisor_override</td>
       <td>可选属性</td>
-      <td>表示取平均的除数。如果指定，它将用作平均计算中的除数，当值为0时，该属性不生效。</td>
+      <td><ul><li>表示取平均的除数。如果指定，它将用作平均计算中的除数，当值为0时，该属性不生效。</li><li>默认值为0。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>输入数据格式，支持"NDHWC"。</td>
+      <td><ul><li>指定输入`grads`数据格式。</li><li>取值必须为["NDHWC","NCDHW"]之一，默认值为"NDHWC"。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
     </tr>
