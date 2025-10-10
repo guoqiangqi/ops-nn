@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv3d_bp kernel_split_func.h
+ * \file conv3d_bp_kernel_split_func.h
  * \brief
  */
 

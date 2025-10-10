@@ -18,7 +18,7 @@
 
 #include "conv3d_bp_common_func.h"
 #include "conv3d_bp_large_attribute_func.h"
-#include "conv3d_bp kernel_split_func.h"
+#include "conv3d_bp_kernel_split_func.h"
 
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
