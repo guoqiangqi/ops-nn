@@ -140,7 +140,7 @@ ge::graphStatus GatherElementsV2LastDimTiling::MergeAxis(
                 j++;
             }
             if (j - i > 1) {
-                int val = 1;
+                int64_t val = 1;
                 for (int k = i; k < j; k++) {
                     val *= xOriginShape[k];
                 }
