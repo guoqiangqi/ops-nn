@@ -9,7 +9,7 @@
 
    本项目源码编译用到的依赖如下，请注意版本要求。
 
-   - Python >= 3.7.0
+   - python >= 3.7.0
    - gcc >= 7.3.0
    - cmake >= 3.16.0
    - pigz（可选，安装后可提升打包速度，建议版本 >= 2.4）
@@ -17,20 +17,19 @@
    - Gawk
    - googletest（仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
 
-   上述依赖包可通过项目根目录下install\_deps.sh安装，命令如下：
+   上述依赖包可通过项目根目录下install\_deps.sh安装，命令如下，若遇到不支持系统，请参考该文件自行适配：
    ```bash
    bash install_deps.sh
    ```
 
-2. **安装驱动与固件（可选）**
+2. **安装驱动与固件（运行态依赖）**
 
-   如需本地运行项目算子，请参见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》，按要求完成NPU驱动和固件软件包安装；否则可跳过本操作。
-
+   运行算子时必须安装驱动与固件，若仅编译算子，可跳过本操作，安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》。
 ## 环境准备
 
 1. **安装社区版CANN toolkit包**
 
-    根据实际环境，下载对应`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`包，下载链接为[toolkit x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/Ascend-cann-toolkit_8.3.RC1_linux-x86_64.run)、[toolkit aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/Ascend-cann-toolkit_8.3.RC1_linux-aarch64.run)。
+    根据实际环境，下载对应`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`包，下载链接为[toolkit x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/Ascend-cann-toolkit_8.5.0.alpha001_linux-x86_64.run)、[toolkit aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/Ascend-cann-toolkit_8.5.0.alpha001_linux-aarch64.run)。
 
     ```bash
     # 确保安装包具有可执行权限
@@ -42,25 +41,45 @@
     - \$\{arch\}：表示CPU架构，如aarch64、x86_64。
     - \$\{install\_path\}：表示指定安装路径，默认安装在`/usr/local/Ascend`目录。
 
-2. **安装社区版CANN legacy包（可选）**
+2. **安装社区版CANN legacy包（运行态依赖）**
 
-    如需本地运行项目算子，需额外安装此包，否则跳过本操作。
+    运行算子时必须安装本包，若仅编译算子，可跳过本操作。
 
-    根据产品型号和环境架构，下载对应`cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run`包，下载链接如下：
+    根据产品型号和环境架构，下载对应`cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run`包，下载链接如下：
 
-    - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-opp_legacy-8.3.RC1-linux-x86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-opp_legacy-8.3.RC1-linux-aarch64.run)。
-    - Atlas A3 训练系列产品/Atlas A3 推理系列产品：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-opp_legacy-8.3.RC1-linux-x86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-opp_legacy-8.3.RC1-linux-aarch64.run)。
+    - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910b-opp_legacy-8.5.0.alpha001-linux-86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910b-opp_legacy-8.5.0.alpha001-linux-aarch64.run)。
+    - Atlas A3 训练系列产品/Atlas A3 推理系列产品：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910_93-opp_legacy-8.5.0.alpha001-linux-x86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910_93-opp_legacy-8.5.0.alpha001-linux-aarch64.run)。
+
 
     ```bash
     # 确保安装包具有可执行权限
-    chmod +x cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run
+    chmod +x cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run
     # 安装命令
-    ./cann-${soc_version}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}
+    ./cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}
     ```
-    - \$\{soc\_version\}：表示NPU型号。
+    - \$\{soc\_name\}：表示NPU型号名称。
     - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
 
-3. **配置环境变量**
+3. **安装社区版CANN ops-math包（可选）**
+
+    如需本地运行项目算子，需额外安装此包，否则跳过本操作。
+
+    根据产品型号和环境架构，下载对应`cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run`包，下载链接如下：
+
+    - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：[ops-math x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-ops-math_8.3.RC1_linux-x86_64.run)、[ops-math aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-ops-math_8.3.RC1_linux-aarch64.run)。
+    - Atlas A3 训练系列产品/Atlas A3 推理系列产品：[ops-math x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-ops-math_8.3.RC1_linux-x86_64.run)、[ops-math aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-ops-math_8.3.RC1_linux-aarch64.run)。
+
+    ```bash
+    # 确保安装包具有可执行权限
+    chmod +x cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run
+    # 安装命令
+    ./cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run --full --install-path=${install_path}
+    ```
+
+    - \$\{soc\_name\}：表示NPU型号名称，即${soc_version}删除“ascend”后剩余的内容。
+    - ${install_path}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
+
+4. **配置环境变量**
 
 	根据实际场景，选择合适的命令。
 
@@ -68,10 +87,10 @@
    # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
    source /usr/local/Ascend/set_env.sh
    # 指定路径安装
-   source ${install_path}/set_env.sh
+   # source ${install_path}/set_env.sh
     ```
 
-4. **下载源码**
+5. **下载源码**
 
     ```bash
     # 下载项目源码，以master分支为例
@@ -96,12 +115,12 @@
 
     ```bash
     bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
-    # 以MatMulV3算子编译为例
-    # bash build.sh --pkg --soc=ascend910b --vendor_name=custom --ops=mat_mul_v3
+    # 以TransposeBatchMatMul算子编译为例
+    # bash build.sh --pkg --soc=ascend910b --vendor_name=transpose_batch_mat_mul --ops=transpose_batch_mat_mul
     ```
     - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
-    - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子（参见[算子列表](./op_list.md)）。格式形如"mat_mul_v3,gemm,..."，多算子之间用英文逗号","分隔。
+    - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子（参见[算子列表](./op_list.md)）。格式形如"transpose_batch_mat_mul,gemm,..."，多算子之间用英文逗号","分隔。
 
     说明：若\$\{vendor\_name\}和\$\{op\_list\}都不传入编译的是built-in包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
 
@@ -128,7 +147,7 @@
     ```bash
     bash build.sh --pkg [--jit] --soc=${soc_version}
     ```
-    - --jit（可选）：推荐设置，表示不编译算子的二进制文件。
+    - --jit（可选）：设置后表示不编译算子二进制文件，如需使用aclnn调用算子，该选项无需设置。
     - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
 
     若提示如下信息，说明编译成功。
@@ -155,35 +174,49 @@
 
 - **执行算子样例**
 
-    - 完成ops-nn包安装后，可执行项目中已有算子的调用样例。编译执行命令如下：
-
+    - 完成ops-nn包安装后，执行命令如下：
         ```bash
-        bash build.sh --run_example ${op} ${mode} [${pkg_mode}] [--example_name=${example_name}] [--vendor_name=${vendor_name}]
-        # 以ForeachNorm算子执行test_aclnn_foreach_norm.cpp为例
-        # bash build.sh --run_example foreach_norm eager --example_name=foreach_norm
+        bash build.sh --run_example ${op} ${mode}
+        # 以TransposeBatchMatMul算子example执行为例
+        # bash build.sh --run_example transpose_batch_mat_mul eager
         ```
-        - \$\{op\}：表示待执行算子（参见[算子列表](./op_list.md)），算子名为小写下划线形式，如foreach_norm。
+
+        - \$\{op\}：表示待执行算子（参见[算子列表](./op_list.md)），算子名为小写下划线形式，如transpose_batch_mat_mul。
+        - \$\{mode\}：表示算子执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
+
+    - 完成自定义算子包安装后，执行命令如下：
+        ```bash
+        bash build.sh --run_example ${op} ${mode} ${pkg_mode} [--example_name=${example_name}] [--vendor_name=${vendor_name}]
+        # 以TransposeBatchMatMul算子执行test_aclnn_transpose_batch_mat_mul.cpp为例
+        # bash build.sh --run_example transpose_batch_mat_mul eager cust --example_name=transpose_batch_mat_mul --vendor_name=transpose_batch_mat_mul
+        ```
+
+        - \$\{op\}：表示待执行算子，算子名为小写下划线形式，如transpose_batch_mat_mul。
         - \$\{mode\}：表示执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
-        - \$\{pkg_mode\}：可选参数，表示包模式，目前仅支持cust，表示自定义算子包，不加表示使用ops-nn包。
-        - \$\{example_name\}：可选参数，表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
-        - \$\{vendor_name\}：可选参数，表示自定义算子包编译时的vendor_name，默认为custom。
+        - \$\{pkg_mode\}：表示包模式，目前仅支持cust，即自定义算子包。
+        - \$\{example_name\}（可选）：表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
+        - \$\{vendor\_name\}（可选）：与构建的自定义算子包设置一致，默认名为custom。
 
-        执行算子样例后会打印执行结果，以ForeachNorm算子为例，结果如下：
+        说明：\$\{mode\}为graph时，不指定\$\{pkg_mode\}和\$\{vendor\_name\}
 
-        ```
-        out1 result[0] is: 9.539392
-        out2 result[0] is: 13.928389
-        ```
+    执行算子样例后会打印执行结果，以TransposeBatchMatMul算子为例，结果如下：
 
+    ```
+    result[0] is: 0.000000
+    result[1] is: 0.000000
+    result[2] is: 0.000000
+    result[3] is: 0.000000
+    ...
+    ```
 - **执行算子UT**
 
 	> 说明：执行UT用例依赖googletest单元测试框架，详细介绍参见[googletest官网](https://google.github.io/googletest/advanced.html#running-a-subset-of-the-tests)。
 
     ```bash
   # 安装根目录下test相关requirements.txt依赖
-  pip3 install -r requirements.txt
+  pip3 install -r tests/requirements.txt
   # 方式1: 编译并执行指定算子和对应功能的UT测试用例（选其一）
-  bash build.sh -u --[opapi|ophost|opkernel] --ops=mat_mul_v3
+  bash build.sh -u --[opapi|ophost|opkernel] --ops=transpose_batch_mat_mul
   # 方式2: 编译并执行所有的UT测试用例
   # bash build.sh -u
   # 方式3: 编译所有的UT测试用例但不执行
