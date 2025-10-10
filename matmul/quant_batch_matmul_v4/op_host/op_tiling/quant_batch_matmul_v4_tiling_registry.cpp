@@ -16,7 +16,6 @@
 #include "quant_batch_matmul_v4_msd_tiling.h"
 #include "quant_batch_matmul_v4_perblock_tiling.h"
 #include "quant_batch_matmul_v4_pergroup_tiling.h"
-#include "arch35/quant_batch_matmul_v4_asw_tiling.h"
 #include "quant_batch_matmul_v4_compile_info.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
@@ -28,7 +27,6 @@ constexpr int32_t BASIS_PRIORITY = 0;
 constexpr int32_t MSD_PRIORITY = 1;
 constexpr int32_t PERBLOCK_PRIORITY = 2;
 constexpr int32_t PERGROUP_PRIORITY = 3;
-constexpr int32_t LUT_PRIORITY = 4;
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4MsdTiling, MSD_PRIORITY);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PerblockTiling, PERBLOCK_PRIORITY);
@@ -37,7 +35,6 @@ REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PergroupTiling,
 ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext *context)
 {
     platform_ascendc::SocVersion socVersion;
-    bool supportMmadS8S4 = false;
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV4", "tilingContext is null");
     auto compileInfoPtr = reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context->GetCompileInfo());
     if (compileInfoPtr == nullptr) {
@@ -45,19 +42,12 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext *context)
         OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         socVersion = ascendcPlatform.GetSocVersion();
-        std::string mmad;
-        (void)platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
-        supportMmadS8S4 = mmad.find("s8s4") != std::string::npos;
     } else {
         socVersion = compileInfoPtr->socVersion;
-        supportMmadS8S4 = compileInfoPtr->supportMmadS8S4;
     }
     if (socVersion == platform_ascendc::SocVersion::ASCEND910B ||
             socVersion == platform_ascendc::SocVersion::ASCEND910_93) {
         std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
-        return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
-    } else if (supportMmadS8S4) {
-        vector<int32_t> regitserList = {LUT_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
     }
     std::vector<int32_t> registerList = {BASIS_PRIORITY};
@@ -88,11 +78,8 @@ ge::graphStatus TilingParseForQuantBatchMatmulV4(gert::TilingParseContext *conte
 
     std::string dataMoveL12Bt;
     (void)platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", dataMoveL12Bt);
-    compileInfoPtr->supportL12BtBf16 = dataMoveL12Bt.find("bf16") != string::npos;
 
-    std::string mmad;
-    (void)platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
-    compileInfoPtr->supportMmadS8S4 = mmad.find("s8s4") != std::string::npos;
+    compileInfoPtr->supportL12BtBf16 = dataMoveL12Bt.find("bf16") != string::npos;
 
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
 

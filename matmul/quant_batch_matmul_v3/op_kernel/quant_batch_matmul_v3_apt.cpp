@@ -15,11 +15,6 @@
 #include "arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "arch35/qbmm_cube_on_the_fly.h"
 #include "arch35/qbmm_cube_on_the_fly_al1_full_load.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-#include "arch35/qbmm_cube_on_the_fly_bl1_full_load.h"
-#include "arch35/qbmm_cube_on_the_fly_abl1_full_load.h"
-#include "arch35/qbmm_cube_on_the_fly_iterbatch.h"
-#endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #include "arch35/qbmm_mix_online_dynamic.h"
 #include "arch35/qbmm_mix_online_dynamic_al1_full_load.h"
@@ -35,12 +30,6 @@
 #else
     // fp8/hif8->fp32
     #define DTYPE_BIAS float
-#endif
-
-// supportMmad平台ORIG_DTYPE_X1可以int8/int4, DTYPE_BIAS都是int32_t
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    #undef DTYPE_BIAS
-    #define DTYPE_BIAS int32_t
 #endif
 
 #if (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_SCALE))
@@ -81,17 +70,10 @@ constexpr CubeFormat format_y = CubeFormat::NZ;
 constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
-// DTYPE_LOC_LOCAL的使用场景是: scale 是 float/bfloat16，mix场景
-// supportMmadS8S4平台还没有mix场景，这里可以不做修改。将来有mix场景的话，注意此处适配
 #if defined(ORIG_DTYPE_X1) && defined(DT_INT8) && ORIG_DTYPE_X1 == DT_INT8
     #define DTYPE_LOC_LOCAL int32_t
 #else
     #define DTYPE_LOC_LOCAL float
-#endif
-
-#if defined(ORIG_DTYPE_X2) && defined(DT_INT32) && ORIG_DTYPE_X2 == DT_INT32
-    #undef DTYPE_X2
-    #define DTYPE_X2 AscendC::int4b_t
 #endif
 
 #define QUANT_BMMV3_IMPL_CLASS(formatX1, formatX2, formatY, transposeX1, transposeX2, templateClass, ...)             \
@@ -279,108 +261,6 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v3(
     } else if (TILING_KEY_IS(4011)) {
         QuantBatchMatmulV3::MatMulPerBlockASW<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
                                                 true, true> op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    }
-#endif
-
-// supportMmadS8S4平台独有模板
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    if (TILING_KEY_IS(5000)) {
-        QuantBatchMatmulV3::MatmulAswKernelABL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                        format_x2, format_y, false, false>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(5001)) {
-        QuantBatchMatmulV3::MatmulAswKernelABL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                        format_x2, format_y, false, true>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(5010)) {
-        QuantBatchMatmulV3::MatmulAswKernelABL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                        format_x2, format_y, true, false>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(5011)) {
-        QuantBatchMatmulV3::MatmulAswKernelABL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                        format_x2, format_y, true, true>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(6000)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, false, false, MM_CFG_MULTI_BATCH>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(6001)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, false, true, MM_CFG_MULTI_BATCH>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(6010)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, true, false, MM_CFG_MULTI_BATCH>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(6011)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, true, true, MM_CFG_MULTI_BATCH>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(7000)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, false, false, MM_CFG_MULTI_BATCH_NO_BATCH_OUT>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(7001)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, false, true, MM_CFG_MULTI_BATCH_NO_BATCH_OUT>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(7010)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, true, false, MM_CFG_MULTI_BATCH_NO_BATCH_OUT>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(7011)) {
-        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                format_x2, format_y, true, true, MM_CFG_MULTI_BATCH_NO_BATCH_OUT>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(8000)) {
-        QuantBatchMatmulV3::MatmulAswKernelBL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                       format_x2, format_y, false, false>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(8001)) {
-        QuantBatchMatmulV3::MatmulAswKernelBL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                       format_x2, format_y, false, true>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(8010)) {
-        QuantBatchMatmulV3::MatmulAswKernelBL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                       format_x2, format_y, true, false>
-            op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
-    } else if (TILING_KEY_IS(8011)) {
-        QuantBatchMatmulV3::MatmulAswKernelBL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
-                                                       format_x2, format_y, true, true>
-            op;
         op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
         op.Process();
     }

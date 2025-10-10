@@ -14,22 +14,22 @@
  */
 #ifndef QUANT_BATCH_MATMUL_V3_CHECKER_H
 #define QUANT_BATCH_MATMUL_V3_CHECKER_H
-#include "quant_batch_matmul_v3_checker_base.h"
+#include "tiling_base/tiling_base.h"
+#include "register/tilingdata_base.h"
+#include "tiling/tiling_api.h"
+#include "../quant_batch_matmul_v3_tiling.h"
 
 namespace optiling {
 
-class QuantBatchMatmulV3Checker : public QuantBatchMatmulV3CheckerBase {
+class QuantBatchMatmulV3Checker {
 public:
     QuantBatchMatmulV3Checker(gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams)
-        : QuantBatchMatmulV3CheckerBase(context, inputParams)
-    {
-    }
+     : context_(context), inputParams_(inputParams) {}
 
-    ~QuantBatchMatmulV3Checker() override = default;
-    bool CheckDtype() const override;
+    ~QuantBatchMatmulV3Checker() = default;
+    bool CheckDtype() const;
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape *biasShape,
-                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &DimValueOfMKN) const override;
-
+                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &DimValueOfMKN) const;
 protected:
     bool CheckABDtypes() const;
     bool CheckScalesDtype() const;
@@ -63,6 +63,10 @@ protected:
                         const gert::StorageShape *pertokenShape) const;
     bool ExtraInputCheck() const;
     bool LogicXOR(bool cond1, bool cond2) const;
+
+protected:
+    gert::TilingContext *context_ = nullptr;
+    QuantBatchMatmulInfo inputParams_;
 };
 }  // namespace optiling
 #endif  // QUANT_BATCH_MATMUL_V3_CHECKER_H

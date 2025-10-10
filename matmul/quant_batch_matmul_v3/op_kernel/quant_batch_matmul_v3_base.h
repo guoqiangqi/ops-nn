@@ -26,7 +26,6 @@
 #define TemplateBasicValue x1Type, x2Type, scaleType, yType, x1Format, x2Format, aTrans, bTrans, UPDATE_TYPE
 
 constexpr uint32_t BMM_BLOCK_NUM = 16;
-constexpr uint32_t K0_INT4 = 64;
 constexpr uint32_t K0_INT8 = 32;
 constexpr uint32_t k0_FLOAT16 = 16;
 constexpr uint32_t k0_FLOAT32 = 8;
@@ -52,17 +51,6 @@ constexpr int32_t MXFP_MULTI_BASE_SIZE = 2;
 constexpr int32_t ONE_BLOCK_SIZE = 32;
 constexpr uint16_t DATA_BLOCK = 32;
 const uint32_t FP32_OUTPUT_TIMES = 4;
-const uint64_t INT1_X2_OFFSET_FACTOR_8 = 8;
-
-// iterBatch const
-constexpr uint64_t L0C_SIZE_256K = 256 * 1024UL;
-constexpr uint8_t A_NEED_BROADCAST = 1;
-constexpr uint8_t B_NEED_BROADCAST = 2;
-constexpr MatmulConfigMode configMode = MatmulConfigMode::CONFIG_NORM;
-constexpr MatmulBatchParams batchParams{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::MULTI_BATCH};
-constexpr MatmulConfig MM_CFG_MULTI_BATCH = GetMMConfig<configMode>(batchParams);
-constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_THAN_L1, false, BatchOutMode::SINGLE_BATCH};
-constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
 constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG =
@@ -109,11 +97,6 @@ struct QBmmBaseBlockArgs {
     uint64_t nCntUse;
     uint64_t mTileAddrOffset;
     uint64_t nTileAddrOffset;
-};
-
-enum class FusedOpType : uint32_t {
-    NONE = 0U,
-    RELU = 1U,
 };
 
 enum class BasicQuantMode : uint32_t {
@@ -174,59 +157,15 @@ __aicore__ inline constexpr CubeFormat GetFormat(int format)
     return CubeFormat::ND;
 }
 
-template <typename T, bool isLut = false>
+template <typename T>
 __aicore__ inline constexpr uint32_t GetC0Size()
 {
-    // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
-    if constexpr (isLut && AscendC::IsSameType<T, AscendC::int4b_t>::value) {
-        return K0_INT8;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    } else if constexpr (isLut && (AscendC::IsSameType<T, AscendC::int2b_t>::value ||
-                                   AscendC::IsSameType<T, AscendC::uint1b_t>::value)) {
-        return K0_INT4;
-#endif
-    } else if constexpr (AscendC::IsSameType<T, AscendC::int4b_t>::value) {
-        return K0_INT4;
-#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    } else if constexpr (AscendC::IsSameType<T, fp4x2_e2m1_t>::value ||
-                         AscendC::IsSameType<T, fp4x2_e1m2_t>::value) {
-        return K0_INT4;
-#endif
-    } else if constexpr (sizeof(T) == sizeof(float)) {
+    if constexpr (sizeof(T) == sizeof(float)) {
         return k0_FLOAT32;
     } else if constexpr (sizeof(T) == sizeof(int8_t)) {
         return K0_INT8;
     } else {
         return k0_FLOAT16;
-    }
-}
-
-template <typename T, bool isLut = false>
-__aicore__ inline constexpr uint64_t GetSizeWithDataType(uint64_t shapeSize)
-{
-    bool is4BitInput = false;
-    bool is8BitInput = false;
-    if constexpr (isLut) {
-        // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        is4BitInput =
-            (AscendC::IsSameType<T, AscendC::int2b_t>::value || AscendC::IsSameType<T, AscendC::uint1b_t>::value);
-#endif
-        is8BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value);
-    } else {
-#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-        is4BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value || AscendC::IsSameType<T, fp4x2_e2m1_t>::value ||
-                       AscendC::IsSameType<T, fp4x2_e1m2_t>::value);
-#else
-        is4BitInput = (AscendC::IsSameType<T, AscendC::int4b_t>::value);
-#endif
-    }
-    if (is4BitInput) {
-        return shapeSize / 2;
-    } else if (is8BitInput) {
-        return shapeSize;
-    } else {
-        return shapeSize * sizeof(T);
     }
 }
 
@@ -259,7 +198,7 @@ __aicore__ inline constexpr uint32_t GetTaskRation()
 }
 
 
-#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 template <typename T>
 __aicore__ inline constexpr bool IsMxType()
 {
