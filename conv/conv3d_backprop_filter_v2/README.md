@@ -39,7 +39,7 @@
 ## 约束说明
 
 * filter_size
-    - W、H维度的取值范围必须在 [1,INT32_MAX-1] 之间。
+    - W、H维度的取值范围必须在 [1,511] 之间。
     - 可输入的轴序列如下：
         - [out_channels, in_channels, filter_depth, filter_height, filter_width]
         - [out_channels, filter_depth, filter_height, filter_width, in_channels]
@@ -52,7 +52,7 @@
     - H、W和D维度的取值范围必须在 [0,255] 之间。
 * dilations
     - N与C的维度必须为1。
-    - W、H和D维度的取值范围必须在 [1,INT32_MAX-1] 之间。
+    - W、H和D维度的取值范围必须在 [1,255] 之间。
 
 ## 调用说明
 

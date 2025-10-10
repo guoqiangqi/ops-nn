@@ -27,7 +27,7 @@
   输入张量input的梯度输出$gradInput_{(t,b,c)}$将被表示为：
 
   $$
-  gradInput_{(t,b,c)} = \sum_{k=0}^{K-1} gradOutput_{(t+k,b,d)} \cdot   weight_{(k,c,d)}
+  gradInput_{(t,b,c)} = \sum_{k=0}^{K-1} gradOutput_{(t+k,b,d)} \cdot weight_{(k,c,d)}
   $$
 
   卷积核weight的梯度输出$gradWeight_{(t,b,c)}$将被表示为：
@@ -165,7 +165,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>输入</td>
      <td>用于判断Cube单元应该使用哪种计算逻辑进行运算。</td>
      <td>
-       <ul><li>INT8类型的枚举值，支持的枚举值如下：</li>
+       <ul><li>支持的枚举值如下：</li>
        <ul><li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
        <li>1：ALLOW_FP32_DOWN_PRECISION，允许将输入数据降精度计算。</li>
        <li>2：USE_FP16，允许转换为数据类型FLOAT16进行计算。</li>
@@ -241,13 +241,6 @@ aclnnStatus aclnnConvTbcBackward(
     </tbody>
   </table> 
 
-  - <term>Atlas 训练系列产品</term>：
-      - 不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-      - 不支持HIFLOAT8、FLOAT8_E4M3FN。
-  - <term>昇腾910_95 AI处理器</term>：
-      - 不支持空Tensor。
-      - 只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。
   - 公式一：$(H_{\text{out}},N,C_{\text{out}})$
   - 公式二：$(H_{\text{in}},N,C_{\text{in}})$
   - 公式三：$(K,C_{\text{in}},C_{\text{out}})$
@@ -255,18 +248,6 @@ aclnnStatus aclnnConvTbcBackward(
   - 公式五：$(H_{\text{in}},N,C_{\text{in}})$
   - 公式六：$(K,C_{\text{in}},C_{\text{out}})$
   - 公式七：$(C_{\text{out}})$
-  - cubeMathType说明：
-    - 枚举值为0
-      - <term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。
-    - 枚举值为1
-      - <term>Atlas 训练系列产品</term>：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
-    - 枚举值为2
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是BFLOAT16时不支持该选项。
-    - 枚举值为3
-      - <term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
-
 
 - **返回值：**
 
@@ -375,38 +356,84 @@ aclnnStatus aclnnConvTbcBackward(
 
 ## 约束说明
 
-<table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
+    <col style="width:90px">
     <col style="width:200px">
-    <col style="width:800px">
+    <col style="width:300px">
+    <col style="width:400px">
     </colgroup>
    <thead>
     <tr>
      <th>约束类型</th>
+     <th><term>昇腾910_95 AI处理器</term></th>
      <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas 训练系列产品</term></th>
    </tr>
    </thead>
    <tbody>
    <tr>
-     <th scope="row">gradOutput约束</th>   
+     <th scope="row">gradOutput约束</th>
+     <td>-</td>   
      <td>
         <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
      </td>
+     <td>-</td>
    </tr>
    <tr>
-     <th scope="row">input约束</th>   
+     <th scope="row">input约束</th>
+     <td>-</td>   
      <td>
         <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
      </td>
+     <td>-</td>
    </tr>
    <tr>
-     <th scope="row">weight约束</th>   
+     <th scope="row">weight约束</th>
+     <td>-</td>   
      <td>
         <ul><li>L的大小应该在[1,255]的范围内，其他维度的大小应该在[1,2147483646]的范围内。</li></ul>
+     </td>
+     <td>-</td>
+   </tr>
+   <tr>
+     <th scope="row">dtype约束</th>
+     <td>
+        <ul><li>只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+     </td>   
+     <td>
+        <ul><li>不支持HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+     </td>
+     <td>
+        <ul><li>不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">cubeMathType说明</th>
+     <td colspan="2">
+        <ul><li>枚举值为0：</li>
+            <ul><li>暂无说明。</li></ul>
+        <li>枚举值为1：</li>
+            <ul><li>当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li></ul>
+        <li>枚举值为2：</li>
+            <ul><li>当输入是BFLOAT16时不支持该选项。</li></ul>
+        <li>枚举值为3：</li>
+            <ul><li>当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。</li></ul>
+        </ul>
+     </td>
+     <td>
+        <ul><li>枚举值为0：</li>
+            <ul><li>当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li></ul>
+        <li>枚举值为1：</li>
+            <ul><li>当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。</li></ul>
+        <li>枚举值为2：</li>
+            <ul><li>暂无说明。</li></ul>
+        <li>枚举值为3：</li>
+            <ul><li>当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。</li></ul>
+        </ul>
      </td>
    </tr>
    </tbody>
 </table>
-
 
 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
 

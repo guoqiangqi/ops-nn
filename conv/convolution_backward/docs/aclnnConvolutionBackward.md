@@ -174,7 +174,8 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输入</td>
       <td>反向传播过程中卷积核在输入上移动的步长。</td>
       <td>
-       <ul><li>数组长度为weight维度减2，数值必须大于0。</li>
+       <ul><li>对于一维卷积反向，数组长度必须为1。</li>
+       <li>数组长度为weight维度减2，数值必须大于0。</li>
       </td>
       <td>INT64</td>
       <td>-</td>
@@ -186,7 +187,8 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输入</td>
       <td>反向传播过程中对于输入填充。</td>
       <td>
-       <ul><li>数组长度可以为weight维度减2，在2d场景下数组长度可以为4。</li>
+       <ul><li>对于一维卷积反向，数组长度必须为1。</li>
+       <li>数组长度可以为weight维度减2，在2d场景下数组长度可以为4。</li>
        <li>数值必须大于等于0。</li>
       </td>
       <td>INT64</td>
@@ -199,7 +201,8 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输入</td>
       <td>反向传播过程中的膨胀参数。</td>
       <td>
-       <ul><li>数组长度可以为weight维度减2。</li>
+       <ul><li>对于一维卷积反向，数组长度必须为1。</li>
+       <li>数组长度可以为weight维度减2。</li>
        <li>数值必须大于0。</li>
       </td>
       <td>INT64</td>
@@ -260,7 +263,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输入</td>
       <td>用于判断Cube单元应该使用哪种计算逻辑进行运算。</td>
       <td>
-       <ul><li>数据类型为INT8，注意：如果输入的数据类型存在<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li>
+       <ul><li>如果输入的数据类型存在<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li>
        <li>支持的枚举值如下：</li>
        <ul><li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
        <li>1：ALLOW_FP32_DOWN_PRECISION，允许将输入数据降精度计算。</li>
@@ -334,28 +337,6 @@ aclnnStatus aclnnConvolutionBackward(
     </tr>
    </tbody>
   </table>  
-  
-  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
-    - 不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
-    - gradOutput、weight参数下，不支持空Tensor。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - 不支持HIFLOAT8、FLOAT8_E4M3FN。
-  - <term>昇腾910_95 AI处理器</term>：
-    - 只有在transposed=false时，数据类型才额外支持FLOAT8_E4M3FN(仅计算输入梯度时支持)。   
-    - 对于gradWeight参数：不支持HIFLOAT8、FLOAT8_E4M3FN，当weight为HIFLOAT8时，仅支持FLOAT数据类型。其他场景下，数据类型与weight保持一致。
-    - 对于gradBias参数：不支持HIFLOAT8、FLOAT8_E4M3FN。
-    - 对于outputPadding参数：当transpose=True求权重的梯度时数据类型为HIFLOAT8，要求每个元素值为0。  
-  - cubeMathType说明：
-    - 枚举值为0
-        - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。
-    - 枚举值为1
-        - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。
-        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
-    - 枚举值为2
-        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是BFLOAT16时不支持该选项。当输入为其他数据类型时不做处理。
-    - 枚举值为3
-        - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当输入是FLOAT，Cube计算单元暂不支持。
-        - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
 
 - **返回值：**
 
@@ -459,93 +440,151 @@ aclnnStatus aclnnConvolutionBackward(
 
 ## 约束说明
 
-  <table style="undefined;table-layout: fixed; width: 2600px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
+    <col style="width:80px">
     <col style="width:200px">
-    <col style="width:800px">
-    <col style="width:900px">
+    <col style="width:300px">
+    <col style="width:400px">
     </colgroup>
    <thead>
     <tr>
      <th><term>约束类型</term></th>
      <th><term>昇腾910_95 AI处理器</term></th>
      <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term></th>
    </tr>
    </thead>
    <tbody>
 
    <tr>
-     <th scope="row">空Tensor约束</th>   
-     <td>  
-       <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2，其中padding在2D的时候可以是4维。</li>
-       <li>transposed=false时，D、H、W维度约束满足公式一（见表格下方说明）。</li>
-       <li>transposed=true时：</li>
-       <ul><li>weight的N轴必须大于0。</li>
-       <li>weight的N轴必须和input的C轴相等。</li>
+     <th scope="row">空Tensor约束</th>
+     <td colspan="2">
+        <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2，其中padding在2D的时候可以是4维。</li>
+        <li>transposed=false时，D、H、W维度约束满足公式一（见表格下方说明）。</li>
+        <li>transposed=true时：</li>
+          <ul><li>weight的N轴必须大于0。</li>
+          <li>weight的N轴必须和input的C轴相等。</li></ul>
+        </ul>
      </td>
-     <td>  
-       <ul><li>input的维度必须是2维以上。stride、padding、dilation、outputPadding的维度必须等于input维度-2，其中padding在2D的时候可以是4维。</li>
-       <li>transposed=false时，D、H、W维度约束满足公式一（见表格下方说明）。</li>
-       <li>transposed=true时：</li>
-       <ul><li>weight的N轴必须大于0。</li>
-       <li>weight的N轴必须和input的C轴相等。</li>
-     </td>
+     <td>-</td>
    </tr>
    <tr>
      <th scope="row">gradOutput约束</th>
      <td>-</td>
      <td>
-     <ul><li>1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1, 当input为空Tensor时，支持N、C、D、H、W维度为0。</li>
+        <ul><li>1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1, 当input为空Tensor时，支持N、C、D、H、W维度为0。</li></ul>
+     </td>
+     <td>
+        <ul><li>不支持空Tensor。</li></ul>
      </td>
    </tr>
    <tr>
      <th scope="row">input约束</th>
      <td>
-       <ul><li>transposed=true：支持N维度为0的空Tensor。当N维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
-       <li>transposed=false：支持N、C维度为0的空Tensor（C维度为0时要求weight的C维度也为0）。当N或C维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
+        <ul><li>transposed=true：支持N维度为0的空Tensor。当N维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
+        <li>transposed=false：支持N、C维度为0的空Tensor（C维度为0时要求weight的C维度也为0）。当N或C维度为0且满足空Tensor约束时，还支持DHW维度为0。</li></ul>
      </td>
      <td>
-     <ul><li>1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1。</li>
-        <ul><li>transposed=true：支持N维度为0的空Tensor。当N维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
-        <li>transposed=false：支持N、C维度为0的空Tensor（C维度为0时要求weight的C维度也为0）。当N或C维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
+        <ul><li>1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1。</li>
+          <ul><li>transposed=true：支持N维度为0的空Tensor。当N维度为0且满足空Tensor约束时，还支持DHW维度为0。</li>
+          <li>transposed=false：支持N、C维度为0的空Tensor（C维度为0时要求weight的C维度也为0）。当N或C维度为0且满足空Tensor约束时，还支持DHW维度为0。</li></ul>
+         </ul>
      </td>
+     <td>-</td>
    </tr>
    <tr>
      <th scope="row">weight约束</th>
      <td>
-     <ul><li>transposed=true：H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
-     <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），H、W的大小应该在[1,511]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li>
+        <ul><li>transposed=true：H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
+        <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），H、W的大小应该在[1,511]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li></ul>
      </td>
      <td>
-     <ul><li>2d和3d transposed=false场景，H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。1d transposed=false场景，L的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。</li>
-       <ul><li>transposed=true: 当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
-       <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li>
+        <ul><li>2d和3d transposed=false场景，H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。1d transposed=false场景，L的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。</li>
+           <ul><li>transposed=true: 当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
+           <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li></ul>
+        </ul>
+     </td>
+     <td>
+        <ul><li>不支持空Tensor。</li></ul>
      </td>
    </tr>
    <tr>
      <th scope="row">stride约束</th>
      <td>
-     <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，strideD应该在[1,1000000]的范围内，strideH、strideW应该在[1,63]的范围内。</li>
+        <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，strideD应该在[1,1000000]的范围内，strideH、strideW应该在[1,63]的范围内。</li></ul>
      </td>
      <td>
-     <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。</li>
+        <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。</li></ul>
      </td>
+     <td>-</td>
    </tr>
    <tr>
      <th scope="row">padding约束</th>
      <td>
-     <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。1d、2d和3d transposed=true场景，paddingD应该在[0,1000000]的范围内，paddingH、paddingW应该在[0,255]的范围内。</li>
+        <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。1d、2d和3d transposed=true场景，paddingD应该在[0,1000000]的范围内，paddingH、paddingW应该在[0,255]的范围内。</li></ul>
      </td>
      <td>
-     <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。</li>
+        <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。</li></ul>
      </td>
+     <td>-</td>
    </tr>
    <tr>
      <th scope="row">dilation约束</th>
      <td>
-     <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。1d、2d和3d transposed=true场景，dilationD应该在[1,1000000]的范围内，dilationH、dilationW应该在[1,255]的范围内。</li>
+        <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。1d、2d和3d transposed=true场景，dilationD应该在[1,1000000]的范围内，dilationH、dilationW应该在[1,255]的范围内。</li></ul>
      </td>
      <td>
-     <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。</li>
+        <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。</li></ul>
+     </td>
+     <td>-</td>
+   </tr>
+   <tr>
+     <th scope="row">dtype约束</th>
+     <td>
+        <ul><li>只有在transposed=false时，数据类型才额外支持FLOAT8_E4M3FN(仅计算输入梯度时支持)。</li>
+        <li>对于gradWeight参数：不支持HIFLOAT8、FLOAT8_E4M3FN，当weight为HIFLOAT8时，仅支持FLOAT数据类型。其他场景下，数据类型与weight保持一致。</li>
+        <li>对于gradBias参数：不支持HIFLOAT8、FLOAT8_E4M3FN。</li>
+        <li>对于outputPadding参数：当transpose=True求权重的梯度时数据类型为HIFLOAT8，要求每个元素值为0。</li>
+        </ul>
+     </td>
+     <td>
+        <ul><li>不支持HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+     </td>
+     <td>
+        <ul><li>不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">cubeMathType说明</th>
+     <td colspan="2">
+        <ul><li>枚举值为0：</li>
+            <ul><li>暂无说明。</li></ul>
+        <li>枚举值为1：</li>
+            <ul><li>当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li></ul>
+        <li>枚举值为2：</li>
+            <ul><li>当输入是BFLOAT16时不支持该选项。当输入为其他数据类型时不做处理。</li></ul>
+        <li>枚举值为3：</li>
+            <ul><li>当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li></ul>
+        </ul>
+     </td>
+     <td>
+        <ul><li>枚举值为0：</li>
+            <ul><li>当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li></ul>
+        <li>枚举值为1：</li>
+            <ul><li>当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。</li></ul>
+        <li>枚举值为2：</li>
+            <ul><li>暂无说明。</li></ul>
+        <li>枚举值为3：</li>
+            <ul><li>当输入是FLOAT，Cube计算单元暂不支持。</li></ul>
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">其他约束</th>
+     <td>-</td>
+     <td>-</td>
+     <td>
+        <ul><li>当前仅支持1D和2D卷积的反向传播，暂不支持3D卷积的反向传播。</li></ul>
      </td>
    </tr>
    </tbody>
@@ -555,7 +594,6 @@ aclnnStatus aclnnConvolutionBackward(
     $$
         (input_{dim} + pad_{dim} \times 2) \ge ((weight_{dim}  - 1) \times dilation_{dim} + 1)
     $$
-  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：当前仅支持1D和2D卷积的反向传播，暂不支持3D卷积的反向传播。
 
 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
 
