@@ -148,9 +148,9 @@ static const aclTensor *ReshapeTensor(const aclTensor *self, const aclIntArray *
 static const aclTensor *GenerateAssistMatrix(const aclTensor *self, const aclIntArray *index, int64_t dim, bool flag,
     float value, op::DataType type, aclOpExecutor *executor)
 {
-  int blocksize = 0;
-  int blocknum = 1;
-  int n = 1;
+  int64_t blocksize = 0;
+  int64_t blocknum = 1;
+  int64_t n = 1;
   aclIntArray *shapeArray = GenerateShapeArray(self, executor);
   CHECK_RET(shapeArray != nullptr, nullptr);
   auto selfShape = self->GetViewShape();
@@ -167,7 +167,7 @@ static const aclTensor *GenerateAssistMatrix(const aclTensor *self, const aclInt
   auto assist = executor->AllocHostTensor({n}, op::DataType::DT_FLOAT);
   CHECK_RET(assist != nullptr, nullptr);
   float *addr = static_cast<float*>(assist->GetStorageAddr());
-  for (int i = 0; i < n; i++) {
+  for (int64_t i = 0; i < n; i++) {
     assist->SetData(i, initVal, op::DataType::DT_FLOAT);
   }
 
