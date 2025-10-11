@@ -82,6 +82,7 @@ static bool CheckShape(
     }
     OP_CHECK_SHAPE_NOT_EQUAL(grad, varRef, return false);
     if (step->Numel() != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Numel of step must be 1, but got %lu.", step->Numel());
         return false;
     }
     return true;
