@@ -233,27 +233,27 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         OP_LOGD(opName_, "The basic block streamk template does not process the tail block.");
     } else if (deterNotSupportFormat_) {
         blockTiling_.streamkType = NO_STREAMK_CALC;
-        OP_LOGD(opName_, "The basic block streamk template does not process the group > 1.");
+        OP_LOGD(opName_, "The basic block streamk template only process the format of NCDHW.");
+    } else {
+        blockTiling_.coreStreamK = coreNum_ / streamkCnt;
+
+        /*
+            StreamK可选择切BatchDout或者HWout，此时优先级为：
+            1. 优先选择切BatchDout或者HWout 分核数多者；
+            2. 若分核数相同，则选择尾块比例大者；
+            3. 若尾块比例相同，则选择切BatchDout，保持HWout连续，对并包、stepk的加载数据量更大。
+            4. 若分核数为1，实际没有分核计算，使能streamkType=0
+        */
+        if (IsSplitBatchDoutBetter()) {
+            DoStreamkByBatchDout();
+        } else {
+            DoStreamkByHWout();
+        }
     }
 
     if (blockTiling_.streamkType == NO_STREAMK_CALC) {
         blockTiling_.coreStreamK = 0;
         blockTiling_.coreBindDirection = MN_STREAM_K;
-        return;
-    }
-
-    blockTiling_.coreStreamK = coreNum_ / streamkCnt;
-
-    /*
-        StreamK可选择切BatchDout或者HWout，此时优先级为：
-        1. 优先选择切BatchDout或者HWout 分核数多者；
-        2. 若分核数相同，则选择尾块比例大者；
-        3. 若尾块比例相同，则选择切BatchDout，保持HWout连续，对并包、stepk的加载数据量更大。
-    */
-    if (IsSplitBatchDoutBetter()) {
-        DoStreamkByBatchDout();
-    } else {
-        DoStreamkByHWout();
     }
 }
 

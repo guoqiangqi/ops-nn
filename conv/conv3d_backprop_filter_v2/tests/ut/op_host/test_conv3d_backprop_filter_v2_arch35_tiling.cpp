@@ -285,6 +285,13 @@ Conv3DBpFilterV2TilingTestParam cases_params_910_95[] = {
      ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::DT_FLOAT16,
      {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 2, "NCDHW", "VALID", 1,
      true, true, 32, 1, "1 0 1 1 1 1 1 524288 17 14 78 14 78 1 1 240 1 1 240 1 1 1 2 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 80 192 16 16 16 16 1 1 2 2 1 11520 30720 0 1 1 80 1 240 0 1 0 16 0 0 0 1 0 1 32 80 16 240 0 "},
+
+     // when batchdout=1 or howo=1,streamkType will set 0, and tilingKey must be 2
+    {"3DDW_all_1", "Ascend910_95", "Ascend910_95", COMPILE_INFO_STR_910_95,
+     {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1},
+     ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::DT_FLOAT16,
+     {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
+     true, true, 32, 2, "1 0 1 1 1 1 1 524288 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 16 16 16 16 1 1 1 1 0 256 256 0 1 1 16 1 1 0 1 0 16 0 0 0 1 0 0 32 16 16 1 0 "},
 };
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam *params, size_t testcase_num, size_t thread_idx,
