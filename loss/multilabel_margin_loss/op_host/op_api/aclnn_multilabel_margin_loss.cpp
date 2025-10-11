@@ -186,12 +186,17 @@ aclnnStatus aclnnMultilabelMarginLossGetWorkspaceSize(const aclTensor* self, con
   // 固定写法，将输入self转换成连续的tensor
   auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
   CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "contiguous self failed!");
+  
+  auto selfCasted = selfContiguous;
+  if (self->GetDataType() == op::DataType::DT_BF16) {
+    selfCasted = l0op::Cast(selfCasted, DataType::DT_FLOAT, uniqueExecutor.get());
+    CHECK_COND(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast self failed!");
+  }
 
   int64_t squeezeDim = 0;
   auto selfReshape =
-    self->GetViewShape().GetDimNum() == 0 ? l0op::UnsqueezeNd(selfContiguous,
-                                                              squeezeDim,
-                                                              uniqueExecutor.get()) : selfContiguous;
+    self->GetViewShape().GetDimNum() == 0 ? l0op::UnsqueezeNd(selfCasted, squeezeDim,
+                                                              uniqueExecutor.get()) : selfCasted;
   CHECK_COND(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR, "unsqueezeNd self failed!");
 
   // 固定写法，将输入target转换成连续的tensor
