@@ -1053,6 +1053,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
         }
     } else {
         xType scaleValue = scaleValue_;
+        if ASCEND_IS_AIC {
+            return;
+        }
         if constexpr (hasAntiQuantOffset) {
             xType offsetValue = offsetValue_;
             RegTensor<xType> weightOffsetNd;
