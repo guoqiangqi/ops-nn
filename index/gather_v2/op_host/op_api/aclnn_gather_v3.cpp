@@ -33,7 +33,7 @@ static const int64_t MAX_DIM_LEN = 8;
 static const int64_t HIGH_PRECISION = 0;
 static const int64_t HIGH_PERFORMANCE = 1;
 static const int64_t SUPPORT_OUT_OF_BOUND_INDEX = 2;
-static const int64_t MIN_SELF_SIZE = 61440;
+static const int64_t MIN_SELF_SIZE = 102400;
 
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
   DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64, DataType::DT_FLOAT16, DataType::DT_INT16,
