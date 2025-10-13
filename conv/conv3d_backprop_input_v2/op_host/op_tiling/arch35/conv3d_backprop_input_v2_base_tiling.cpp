@@ -804,31 +804,7 @@ void Conv3DBackpropInputV2TilingArch35::InitTilingValue(TilingValueDavid& tiling
 
 void Conv3DBackpropInputV2TilingArch35::SetLoadB2Condition(const TilingValueDavid& tilingParams)
 {
-    if (runInfo_.filterFormat == ge::FORMAT_DHWCN) {
-        loadB2Condition_ = 2; // 2表示load2b1时同时做转置的情况
-        return;
-    }
-
-    if (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w == 1) {
-        loadB2Condition_ = 3; // 3表示DK*Hk*Wk = 1的情况
-    } else {
-        loadB2Condition_ = 1;
-    }
-
-    if (runInfo_.filterFormat == ge::FORMAT_NDHWC &&
-        static_cast<uint64_t>(tilingParams.baseN) >=
-            static_cast<uint64_t>(runInfo_.kernel_h) * static_cast<uint64_t>(runInfo_.kernel_w) &&
-        loadB2Condition_ != 3) { // 3表示DK*Hk*Wk = 1的情况
-        loadB2Condition_ = 2;    // 2表示load2b1时同时做转置的情况
-    }
-
-    if (groupConvMode_ == TILING_GROUP_MODE_ENLARGE || (dtypeByte_ == FP32_DATA_SIZE) ||
-        (dtypeByte_ == BIT8_DATA_SIZE) ||
-        (loadB2Condition_ == 1 && // kernel拆分后cout基本都大于cin
-         tilingParams.baseN * tilingParams.stepN <=
-             ((tilingParams.baseK * tilingParams.stepKb) / (runInfo_.kernel_h * runInfo_.kernel_w)))) {
-        loadB2Condition_ = 2; // 2表示load2b1时同时做转置的情况
-    }
+    loadB2Condition_ = 2; // 2表示load2b1时同时做转置的情况
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetGroupConvMode(TConv3DInputV2TilingAdvance& dxt)
