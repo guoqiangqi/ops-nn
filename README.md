@@ -22,7 +22,9 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 ├── examples                           # 端到端算子开发和调用示例
 ├── foreach                            # foreach类算子
 ├── index                              # index类算子
-│   ├── embedding_bag                  # embedding_bag算子所有交付件，如Tiling、Kernel等
+├── loss                               # loss类算子
+├── matmul                             # matmul类算子
+│   ├── transpose_batch_mat_mul        # transpose_batch_mat_mul算子所有交付件，如Tiling、Kernel等
 │   │   ├── docs                       # 算子说明文档
 │   │   ├── examples                   # 算子使用示例
 │   │   ├── op_graph                   # 算子构图相关目录

@@ -2,7 +2,7 @@
 
 > 说明：算子开发过程中涉及的基本概念如Tiling、Kernel、Ascend C接口等，详细介绍请参考[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)。
 
-开发指南以`AddExample`算子开发为例，介绍新算子开发流程以及涉及的交付件，流程图如下，完整样例代码请访问项目`example`目录。
+开发指南以`AddExample`算子开发为例，介绍新算子开发流程以及涉及的交付件，流程图如下，完整样例代码请访问项目`examples`目录。
 
 ```mermaid
 graph LR
@@ -115,7 +115,7 @@ graph LR
 本项目`build.sh`，支持快速创建算子目录。进入项目根目录，执行以下命令：
 
 ```bash
-# 创建指定算子目录，如bash build.sh --genop=op_class/op_name
+# 创建指定算子目录，如bash build.sh --genop=examples/add_example
 bash build.sh --genop=${op_class}/${op_name}
 ```
 - \$\{op_class\}表示算子类型，如matmul类。
@@ -132,6 +132,7 @@ Create the initial directory for ${op_name} under ${op_class} success
 ${op_name}                              # 替换为实际算子名的小写下划线形式
 ├── op_host                             # Host侧实现
 │   ├── ${op_name}_def.cpp              # 算子信息库，定义算子基本信息，如名称、输入输出、数据类型等
+│   ├── ${op_name}_infershape.cpp       # InferShape实现，实现算子形状推导，在运行时推导输出shape
 │   ├── ${op_name}_tiling.cpp           # Tiling实现，将张量划分为多个小块，区分数据类型进行并行计算
 │   └── CMakeLists.txt                  # Host侧CMakeLists文件
 └── op_kernel                           # Device侧Kernel实现
@@ -139,8 +140,14 @@ ${op_name}                              # 替换为实际算子名的小写下�
 │   ├── ${op_name}_tiling_data.h        # Tilingdata文件，存储Tiling策略相关的配置数据，如块大小、并行度
 │   ├── ${op_name}.cpp                  # Kernel入口文件，包含主函数和调度逻辑
 │   └── ${op_name}.h                    # Kernel实现文件，定义Kernel头文件，包含函数声明、结构定义、逻辑实现
+├── op_graph                            # 图融合相关实现
+│   ├── CMakeLists.txt                  # op_graph侧CMakeLists文件
+│   ├── ${op_name}_graph_infer.cpp      # InferDataType文件，实现算子类型推导，在运行时推导输出dataType
+│   └── ${op_name}_proto.h              # 算子原型定义，用于图优化和融合阶段识别算子
 └── CMakeLists.txt                      # 算子CMakeLists入口
 ```
+
+使用上述命令行创建算子工程后，若要手动删除新创建出的算子工程，需要同时删除与算子工程同目录CMakeLists.txt中新添加的add_subdirectory(${op_class})
 
 ## Tiling实现
 
@@ -154,10 +161,10 @@ Tiling流程如下图所示：
 
 ```mermaid
 graph LR
-    A([通过Tiling入参获取算子规格/环境信息]) --> B([合法性校验])
-    B --> C([Tiling策略设计])
-    C --> D([Tiling算法实现])
-    D --> E([设置Tiling输出])
+    A([通过Tiling入参获取算子规格/环境信息]) --> B([合法性校验]) 
+    B --> C([Tiling策略设计]) 
+    C --> D([Tiling算法实现]) 
+    D --> E([设置Tiling输出]) 
 ```
 
 ### 代码实现
@@ -534,7 +541,7 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
 
 2. **编译自定义算子包。**
 
-    以`AddExample`算子为例，假设开发交付件在`example`目录，完整代码参见[add_example](../../examples/add_example)目录。
+    以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../examples/add_example)目录。
 
     进入项目根目录，执行如下编译命令（命令介绍参见[build参数说明](./build.md)）：
 
