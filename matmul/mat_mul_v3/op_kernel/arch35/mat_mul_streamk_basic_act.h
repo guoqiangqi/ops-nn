@@ -65,7 +65,7 @@ __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {aGM, bGM, cGM, biasGM, workspaceGM}, // gm addr
+        {aGM, bGM, cGM, biasGM, nullptr, workspaceGM}, // gm addr
         {cGM, workspaceGM}, // epilogue args
         {&tilingData}
     };
