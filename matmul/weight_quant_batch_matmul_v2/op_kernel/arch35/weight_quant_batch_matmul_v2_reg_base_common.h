@@ -1542,7 +1542,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
         params.weightOutBaseAddr0 = weightOutUbAddr_;
         params.oriWeightOutBaseAddr0 = weightOutUbAddr_;
 
-        if (tiling_->kBubSize >= params.groupSize) {
+        if (tiling_->kBubSize >= tiling_->groupSize) {
             params.groupSizeInByte = tiling_->groupSize >> INT4_DTYPE_PARAM;
             params.groupSize = tiling_->groupSize;
             params.oriGroupSize = tiling_->groupSize;
