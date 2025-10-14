@@ -111,11 +111,9 @@ static uint64_t CalcRedundantDataMovement(uint64_t baseM, uint64_t baseN, uint64
 
 // X1维度档位点快速查找索引表{x0, x1, x2} x0:待查找的base块， base块可用的列表个数，base块对应的TABLE索引
 const std::vector<std::tuple<uint64_t, uint64_t, uint64_t>> X1_LOOKUP_TABLE = {
-    {336, 6, 0},    {320, 5, 6},    {304, 6, 11},   {288, 7, 17},
-    {272, 8, 24},   {256, 9, 32},  {240, 10, 41},  {224, 10, 51},
-    {208, 11, 61},  {192, 12, 72}, {176, 12, 84}, {160, 11, 96},
-    {144, 9, 107}, {128, 7, 116},  {112, 1, 123}
-};
+    {336, 6, 0},   {320, 5, 6},   {304, 6, 11},  {288, 7, 17},  {272, 8, 24},
+    {256, 9, 32},  {240, 10, 41}, {224, 10, 51}, {208, 11, 61}, {192, 12, 72},
+    {176, 12, 84}, {160, 11, 96}, {144, 9, 107}, {128, 7, 116}, {112, 1, 123}};
 
 // 查找X1在表2中的位置信息
 bool FindX1Info(uint64_t x1, uint64_t& startIndex, uint64_t& count)
@@ -136,7 +134,7 @@ namespace matmul_v3_advanced {
 using namespace strategy;
 
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, ASCEND910_95, BASE);
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, RESERVED_VERSION, BASE); //supportMmadS8S4平台
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, RESERVED_VERSION, BASE); // supportMmadS8S4平台
 
 void MatMulV3AswTiling::CalcTailBasicBlock()
 {
@@ -347,15 +345,18 @@ void MatMulV3AswTiling::FormulateLoadBalanceBlock()
     runInfo_.baseM = ops::CeilAlign(runInfo_.baseM, BASIC_BLOCK_SIZE_16);
     runInfo_.baseN = ops::CeilAlign(runInfo_.baseN, BASIC_BLOCK_SIZE_16);
     // l0c的dtype是fp32
-    runInfo_.dbL0C =
-        runInfo_.baseM * runInfo_.baseN * sizeof(float) * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
+    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * sizeof(float) * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
 
     mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
     nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
     runInfo_.usedCoreNum = std::min(mCore * nCore, compileInfo_.aicNum);
-    uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), BASIC_BLOCK_SIZE_16);
+    // 如果k是内轴，则可以对齐C0_size,否则以16个元素对齐
+    uint64_t baseKAlignValue = !args_.isATrans && args_.isBTrans && args_.aType == ge::DT_FLOAT ?
+                                   BLOCK_BYTE_SIZE / args_.aDtypeSize :
+                                   BASIC_BLOCK_SIZE_16;
+    uint64_t kValueAlign = ops::CeilAlign(static_cast<uint64_t>(args_.kValue), baseKAlignValue);
     uint64_t kValueMax = ops::FloorAlign(
-        L0A_SIZE_2 / DB_SIZE / args_.aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN), BASIC_BLOCK_SIZE_16);
+        L0A_SIZE_2 / DB_SIZE / args_.aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN), baseKAlignValue);
     runInfo_.baseK = std::min(kValueAlign, kValueMax);
 }
 
@@ -419,8 +420,7 @@ bool MatMulV3AswTiling::UpdateBothBaseBlock(
         runInfo_.baseN = currentBaseN;
         runInfo_.baseK = baseK;
         return true;
-    } else if (
-        (balance > params.bestBalance) && (balance > MIN_EQUALIZATION_COEFFICIENT * runInfo_.defaultBalance)) {
+    } else if ((balance > params.bestBalance) && (balance > MIN_EQUALIZATION_COEFFICIENT * runInfo_.defaultBalance)) {
         params.bestBalance = balance;
         params.baseM = currentBaseM;
         params.baseN = currentBaseN;
@@ -449,16 +449,21 @@ bool MatMulV3AswTiling::CalcBestBalance(CalcParams& params, bool isMLarger)
             }
             auto [x1, x2, x3, x4, x5] = BLOCK_TABLE[startIndex + i];
             (void)x5;
-            if (x3 > args_.kValue) {
+            // 如果k是外轴，则跳过无法对齐16的baseK
+            bool skipK = (args_.isATrans || !args_.isBTrans) && args_.aType == ge::DT_FLOAT &&
+                         x3 / NUM_TWO % BASIC_BLOCK_SIZE_16 != 0;
+            if (x3 > args_.kValue || skipK) {
                 continue;
             }
             uint64_t currentBaseM = isMLarger ? x2 : x1;
             uint64_t currentBaseN = isMLarger ? x1 : x2;
-            // n是内轴或k<=256 n对齐128B 否则对齐64B
-            bool notAlign = !args_.isBTrans || args_.kValue <= BASIC_BLOCK_SIZE_256 ?
-                                currentBaseN * args_.bDtypeSize % BASIC_BLOCK_SIZE_128 != 0UL :
-                                currentBaseN * args_.bDtypeSize % BASIC_BLOCK_SIZE_64 != 0UL;
-            if (notAlign) {
+            // n是内轴或k<=256 n对齐128B 否则对齐64B；m是内轴则对齐128B否则对齐64B
+            bool nNotAligned = !args_.isBTrans || args_.kValue <= BASIC_BLOCK_SIZE_256 ?
+                                   currentBaseN * args_.bDtypeSize % BASIC_BLOCK_SIZE_128 != 0UL :
+                                   currentBaseN * args_.bDtypeSize % BASIC_BLOCK_SIZE_64 != 0UL;
+            bool mNotAligned = args_.isATrans ? currentBaseM * args_.aDtypeSize % BASIC_BLOCK_SIZE_128 != 0UL :
+                                                currentBaseM * args_.aDtypeSize % BASIC_BLOCK_SIZE_64 != 0UL;
+            if (mNotAligned || nNotAligned) {
                 continue;
             }
             double balance =
