@@ -37,36 +37,33 @@
 | <div style="width:120px">参数名</div>  | <div style="width:120px">输入/输出/属性</div>  | <div style="width:380px">描述</div> | <div style="width:350px">数据类型</div>  | <div style="width:220px">数据格式</div> |
 | ------------------| ------------------ | ------------------------------------------------------------------------------------------------- | ----------------- | --------------------- |
 | input_size | 输入  | <ul><li>1D张量，用于表示输入张量的形状。</li></ul> | INT32、INT64 | - |
-| x  | 输入 | <ul><li>输入特征图，相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li></ul> | FLOAT16、FLOAT32、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN| NDHWC、NCDHW |
+| x  | 输入 | <ul><li>特征图，相当于公式中的($N,C_{in},D_{in},H_{in},W_{in}$)。</li><li>一个张量，数据格式与'y'一致。</li></ul> | FLOAT16、FLOAT32、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN| NDHWC、NCDHW |
 | filter | 输入 | <ul><li>一个5D张量，代表卷积核尺寸，相当于公式中的kernelSize[0]、kernelSize[1]、kernelSize[2]。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NCDHW、NDHWC、DHWCN |
 | bias | 可选属性 | <ul><li>一个1D张量，当前未启用。</li></ul> | FLOAT16、FLOAT32 | - |
 | offset_w | 可选属性 | <ul><li>一个1D张量，用于量化反卷积，当前未启用。</li></ul> | INT8 | - |
 | strides | 必填属性 | <ul><li>一个包含5个整数的元组或列表，用于指定滑动窗口在输入张量'x'每个维度上的步长。</li><li>轴顺序与特征图格式一致。</li></ul>  | - | - |
 | pads | 必填属性 | <ul><li>一个包含6个整数的元组或列表，用于指定各方向的填充量，相当于公式中的padding[0]、padding[1]、padding[2]。</li></ul> | - | - |
 | dilations | 可选属性 | <ul><li>一个包含5个整数的元组或列表，表示输入各维度的膨胀（空洞）因子，相当于公式中的dilation[0]、dilation[1]、dilation[2]</li><li>默认值为[1,1,1,1,1]。</li><li>轴顺序与特征图格式一致。</li></ul>| - | - |
-| groups | 可选属性 | <ul><li>整数，范围为[1,65535]，默认1。</li><li>表示从$c_{in}$到$c_{out}$的分组连接数。</li><li>$c_{in}$与$c_{out}$必须能被'groups'整除。</li><li>不同'groups'与dtype的组合支持见下方表格说明。</li></ul> | - | - |
-| data_format | 可选属性 | <ul><li>字符串，取值必须为["NDHWC","NCDHW"]之一，默认"NDHWC"。对应关系为：batch(N)、depth(D)、height(H)、width(W)、channels(C)。</li><li>指定'x'与'y'的数据排布格式。</li></ul> | - | - |
+| groups | 可选属性 | <ul><li>整数，范围为[1,65535]，默认1。</li><li>表示从$c_{in}$到$c_{out}$的分组连接数。</li><li>$c_{in}$与$c_{out}$必须能被'groups'整除。</li><li>不同'groups'与dtype的组合支持见下方表格说明。</li></ul> | INT | - |
+| data_format | 可选属性 | <ul><li>字符串，取值必须为["NDHWC","NCDHW"]之一，默认"NDHWC"。对应关系为：batch(N)、depth(D)、height(H)、width(W)、channels(C)。</li><li>指定'x'与'y'的数据排布格式。</li></ul> | STRING | - |
 | output_padding | 可选属性 | <ul><li>将在输出形状末尾额外增加的尺寸，默认值为[0,0,0,0,0]。</li><li>相当于公式中的output_padding[0]、output_padding[1]、output_padding[2]。</li></ul> | - | - |
-| offset_x  | 可选属性 | <ul><li>默认值为 0，保留字段。</li></ul> | - | - |
+| offset_x  | 可选属性 | <ul><li>默认值为 0，保留字段。</li></ul> | INT | - |
 | y | 输出 | <ul><li>相当于公式中的($N,C_{out},D_{out},H_{out},W_{out}$)。</li><li>数据格式与'x'一致。</li></ul> | FLOAT16、BFLOAT16、FLOAT32、HIFLOAT8、FLOAT8_E4M3FN | NDHWC、NCDHW |
 
-- <term>昇腾910_95 AI处理器</term>：当'out_backprop'和'y'数据格式为NDHWC，dtype为非8bit时，暂不支持groups>1。
+- <term>昇腾910_95 AI处理器</term>：当'X'和'y'数据格式为NDHWC，dtype为非8bit时，暂不支持groups>1。
 - 不同groups取值与dtype的组合说明
 
-    | groups |        dtype           |   x format  | filter format |    y format    |
-    |--------|------------------------|-------------|---------------|----------------|
-    |  =1    |hifloat8/float8_e4m3fn  |    NCDHW    |      NCDHW    |     NCDHW      |
-    |  =1    |hifloat8/float8_e4m3fn  |    NDHWC    |      NCDHW    |     NDHWC      |
-    |  =1    |float16/bfloat16/float32|    NCDHW    |      NCDHW    |     NCDHW      |
-    |  =1    |float16/bfloat16/float32|    NCDHW    |      NDHWC    |     NCDHW      |
-    |  =1    |float16/bfloat16/float32|    NCDHW    |      DHWCN    |     NCDHW      |
-    |  =1    |float16/bfloat16/float32|    NDHWC    |      NDHWC    |     NDHWC      |
-    |  =1    |float16/bfloat16/float32|    NDHWC    |      NCDHW    |     NDHWC      |
-    |  =1    |float16/bfloat16/float32|    NDHWC    |      DHWCN    |     NDHWC      |
-    |  >1    |hifloat8/float8_e4m3fn  |    NCDHW    |      NCDHW    |     NCDHW      |
-    |  >1    |float16/bfloat16/float32|    NCDHW    |      NCDHW    |     NCDHW      |
-    |  >1    |float16/bfloat16/float32|    NCDHW    |      NDHWC    |     NCDHW      |
-    |  >1    |float16/bfloat16/float32|    NCDHW    |      DHWCN    |     NCDHW      |
+    | groups  |        dtype           |   x format  | filter format |    y format    |
+    |---------|------------------------|-------------|---------------|----------------|
+    |  =1     |hifloat8/float8_e4m3fn  |    NCDHW    |      NCDHW    |     NCDHW      |
+    |  =1     |hifloat8/float8_e4m3fn  |    NDHWC    |      NCDHW    |     NDHWC      |
+    |  =1     |float16/bfloat16/float32|    NDHWC    |      NDHWC    |     NDHWC      |
+    |  =1     |float16/bfloat16/float32|    NDHWC    |      NCDHW    |     NDHWC      |
+    |  =1     |float16/bfloat16/float32|    NDHWC    |      DHWCN    |     NDHWC      |
+    |  >=1    |float16/bfloat16/float32|    NCDHW    |      NCDHW    |     NCDHW      |
+    |  >=1    |float16/bfloat16/float32|    NCDHW    |      NDHWC    |     NCDHW      |
+    |  >=1    |float16/bfloat16/float32|    NCDHW    |      DHWCN    |     NCDHW      |
+    |  >1     |hifloat8/float8_e4m3fn  |    NCDHW    |      NCDHW    |     NCDHW      |
 
 
 ## 约束说明

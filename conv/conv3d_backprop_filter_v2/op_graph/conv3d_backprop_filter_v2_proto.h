@@ -21,7 +21,7 @@ namespace ge {
 /**
 *@brief Computes the gradients of convolution3D with respect to the filter
 *@par Inputs:
- * @li x: A 5D tensor. Must be one of the following types: float16, float32, bfloat16, hifloat8.
+ * @li x: A 5D tensor. Must be one of the following types: float16, float32, bfloat16.
  * The format of the x tensor must be one of the followings:
  * [batch, in_depth, in_height, in_width, in_channels]
  * or [batch, in_channels, in_depth, in_height, in_width]. \n
@@ -63,8 +63,7 @@ namespace ge {
  * @li groups: An optional integer within the effective range of [1, 65535]. Default to 1.
  * Number of blocked connections from in_channels to out_channels.
  * Currently in_channels and out_channels must be divisible by groups
- * and x data type must be one of the following types: float16, bfloat16, float32, hifloat8,
- * hifloat8 is supported when the groups value is 1. \n
+ * and x data type must be one of the following types: float16, bfloat16, float32. \n
  * @li data_format: An optional string. The value must be one of ["NDHWC", "NCDHW"]. Defaults to "NDHWC".
  * The correspondence is as follows: batch(N), depth(D), height(H), width(W), channels(C).
  * Specify the data format of the x and out_backprop. \n
@@ -76,9 +75,9 @@ namespace ge {
  * Compatible with Tensorflow's conv3d_backprop_filter
 */
 REG_OP(Conv3DBackpropFilterV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_HIFLOAT8}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(filter_size, TensorType({DT_INT32, DT_INT64}))
-    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_HIFLOAT8}))
+    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)

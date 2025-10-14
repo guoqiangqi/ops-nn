@@ -120,7 +120,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>shape不支持broadcast，要求和input、weight满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与input、gradInput一致。</li>
       </td>
-      <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、 FLOAT8_E4M3FN</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
       <td>√</td>
@@ -135,7 +135,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>shape不支持broadcast，要求和gradOutput、weight满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与gradOutput、gradInput一致。</li>
       </td>
-      <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、 FLOAT8_E4M3FN</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
       <td>√</td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>shape不支持broadcast，要求和gradOutput、input满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与gradWeight一致。</li>
       </td>
-      <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、 FLOAT8_E4M3FN</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>参见<a href="#约束说明" target="_blank">约束说明。</a></td>
       <td>√</td>
@@ -284,7 +284,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>数据类型与input保持一致。</li>
        <li>数据格式需要与input、gradOutput一致。</li>
       </td>
-      <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>NCL、NCHW、NCDHW</td>
       <td>-</td>
       <td>×</td>
@@ -541,10 +541,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">dtype约束</th>
      <td>
-        <ul><li>只有在transposed=false时，数据类型才额外支持FLOAT8_E4M3FN(仅计算输入梯度时支持)。</li>
-        <li>对于gradWeight参数：不支持HIFLOAT8、FLOAT8_E4M3FN，当weight为HIFLOAT8时，仅支持FLOAT数据类型。其他场景下，数据类型与weight保持一致。</li>
-        <li>对于gradBias参数：不支持HIFLOAT8、FLOAT8_E4M3FN。</li>
-        <li>对于outputPadding参数：当transpose=True求权重的梯度时数据类型为HIFLOAT8，要求每个元素值为0。</li>
+        <ul><li>只有在transposed=true且output_mask[0]=true时，数据类型才支持HIFLOAT8、FLOAT8_E4M3FN。</li>
         </ul>
      </td>
      <td>
