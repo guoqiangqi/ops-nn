@@ -54,10 +54,10 @@ aclnnStatus aclnnHardshrinkBackward(
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 101px">
+  <col style="width: 111px">
   <col style="width: 115px">
+  <col style="width: 220px">
   <col style="width: 200px">
-  <col style="width: 230px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -75,47 +75,47 @@ aclnnStatus aclnnHardshrinkBackward(
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
-    <tr>
+      <tr>
       <td>gradOutput</td>
       <td>输入</td>
       <td>反向传播过程中上一步输出的梯度，作为本反向算子的输入，公式中的grad。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与self满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradOutput、self和gradInput的数据类型一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
-      <td>ND</td>
-      <td>0-8</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>self</td>
-      <td>输入</td>
-      <td>正向输入值。公式中的x。</td>
-      <td><ul><li>支持空Tensor。</li><li>gradOutput与self的shape满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>数据类型需要gradOutput一致。</li></ul></td>
+      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
-      <td>lambda</td>
+      <td>self</td>
       <td>输入</td>
-      <td>公式中的输入\lambda。</td>
-      <td>当$\lambda$小于0时，按0计算。</td>
+      <td>表示输入的Tensor、公式中的x。</td>
+      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+      <td>0-8</td>
+      <td>√</td>
+    </tr>
+     <tr>
+      <td>lambd</td>
+      <td>输入</td>
+      <td>公式中的\lambda。</td>
+      <td>当\lambda小于0时，按0计算。</td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
-      <tr>
+     <tr>
       <td>gradInput</td>
       <td>输出</td>
-      <td>输出参数，公式中的HardshrinkBackward(x,grad)。</td>
-      <td><ul><li>支持空Tensor。</li><li>gradInput与self和gradOutput的broadcast后的Tensor的shape一致。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td>公式中的HardshrinkBackward(x,grad)。</td>
+      <td><ul><li>gradInput与self和gradOutput的broadcast后的Tensor的shape一致。</li><li>支持空tensor传入。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
-      <tr>
+     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
@@ -135,10 +135,11 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>-</td>
       <td>-</td>
     </tr>
-   </tbody>
+  </tbody>
   </table>
   
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+
 
 
 - **返回值：**
@@ -178,7 +179,6 @@ aclnnStatus aclnnHardshrinkBackward(
 
 
 ## aclnnHardshrinkBackward
-
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
