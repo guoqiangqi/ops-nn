@@ -79,6 +79,32 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
+static bool CheckWeightNzDtype(const aclTensor* self, const aclTensor* mat2)
+{
+    if (mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        auto socVersion = GetCurrentPlatformInfo().GetSocVersion();        
+        // only support fp16|bf16 weightNZ
+        if (self->GetDataType() == DataType::DT_FLOAT || mat2->GetDataType() == DataType::DT_FLOAT) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Float32 weight NZ is unsupported by the current SOC version [%s], now self is %s, mat2 is %s .",
+                op::ToString(socVersion).GetString(), op::ToString(self->GetDataType()).GetString(),
+                op::ToString(mat2->GetDataType()).GetString());
+            return false;
+        }
+        // weightnz暂不支持self,mat2为bfloat16和float16的数据类型推导
+        if ((self->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_BF16) ||
+            (self->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_FLOAT16)) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "The dtypes of self and mat2 must be both DT_BF16 or both DT_FLOAT16, now self's dtype is [%s], mat2's dtype is [%s]",
+                op::ToString(self->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
+            return false;
+        }
+    }
+    return true;
+}
+
 inline static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
@@ -112,8 +138,7 @@ inline static bool CheckDtypeValid(
             ACLNN_ERR_PARAM_INVALID, "Input tensor's dtype[DT_FLOAT] should be same with output's dtype[DT_FLOAT16].");
         return false;
     }
-
-    return true;
+    return CheckWeightNzDtype(self, mat2);
 }
 
 // 获取broadcast shape
@@ -253,15 +278,6 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
             op::ToString(socVersion).GetString());
-        return false;
-    }
-    // only support fp16|bf16 weightNZ
-    if (self->GetDataType() == DataType::DT_FLOAT || mat2->GetDataType() == DataType::DT_FLOAT) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Float32 weight NZ is unsupported by the current SOC version [%s], now self is %s, mat2 is %s .",
-            op::ToString(socVersion).GetString(), op::ToString(self->GetDataType()).GetString(),
-            op::ToString(mat2->GetDataType()).GetString());
         return false;
     }
 

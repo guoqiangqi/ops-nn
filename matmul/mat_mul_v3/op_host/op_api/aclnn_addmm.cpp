@@ -96,7 +96,6 @@ static inline bool CheckDtypeValid(
             op::ToString(out->GetDataType()).GetString());
         return false;
     }
-
     return true;
 }
 
@@ -333,6 +332,7 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "invalid mat1 dtype [%s] or mat2 dtype [%s] ",
             op::ToString(mat1->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
+        return false;
     }
     auto storageShape = mat2->GetStorageShape();
     auto storageShapeDim = storageShape.GetDimNum();
