@@ -36,6 +36,81 @@ int64_t S = 7;
 int64_t LOGALPHA_X =((2*S+1) + 7) / 8 * 8;
 // int64_t CC_V3 = 20000;
 
+// 正常情況aicore target is bool
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_target_is_bool) {
+    auto logProbs = TensorDesc({T, N, C}, ACL_FLOAT, ACL_FORMAT_ND)
+    .ValueRange(-4, 0);
+    auto targets = TensorDesc({N, S}, ACL_BOOL, ACL_FORMAT_ND)
+    .ValueRange(-1, 1);
+
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10, 10, 10, 10});
+    auto targetLengths = IntArrayDesc(vector<int64_t>{2, 3, 0, 5});
+
+    int64_t blank = 0;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({N}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto logAlphaOut = TensorDesc({N, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// 正常情況v3 float
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_v3_all_normal) {
+    auto logProbs = TensorDesc({T, N, C}, ACL_FLOAT, ACL_FORMAT_ND)
+                            .ValueRange(-4, 0);
+    auto targets = TensorDesc({N, S}, ACL_INT64, ACL_FORMAT_ND)
+                            .ValueRange(1, 4);
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10, 10, 10, 10});
+
+    auto targetLengths = IntArrayDesc(vector<int64_t>{2, 3, 0, 5});
+
+    int64_t blank = 0;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({N}, ACL_FLOAT, ACL_FORMAT_ND)
+                            .Precision(0.0001, 0.0001);
+
+    auto logAlphaOut = TensorDesc({N, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND)
+                            .Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    // SAMPLE: precision simulate
+    ut.TestPrecision();
+}
+
+// 正常情況float, format NCHW & blank uint8
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_uint8_NCHW_normal) {
+    auto logProbs = TensorDesc({T, N, C}, ACL_FLOAT, ACL_FORMAT_NCHW)
+    .ValueRange(-4, 0);
+    auto targets = TensorDesc({N, S}, ACL_INT64, ACL_FORMAT_NCHW)
+    .ValueRange(1, 4);
+
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10, 10, 10, 10});
+    auto targetLengths = IntArrayDesc(vector<int64_t>{2, 3, 0, 5});
+
+    uint8_t blank = 0.5;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({N}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto logAlphaOut = TensorDesc({N, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    ut.TestPrecision();
+}
+
 // logProbs is empty Tensor 空tensor
 TEST_F(l2_ctc_loss_test, test_ctc_loss_logprobs_is_empty_tensor_normal) {
     N = 0;
@@ -59,6 +134,109 @@ TEST_F(l2_ctc_loss_test, test_ctc_loss_logprobs_is_empty_tensor_normal) {
     N = TEMP_N;
     S = 7;
     LOGALPHA_X =((2*S+1) + 7) / 8 * 8;
+    ut.TestPrecision();
+}
+
+// 正常情況float 非连续测试
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_to_contiguous) {
+    auto logProbs = TensorDesc({T, N, C}, ACL_FLOAT, ACL_FORMAT_ND)
+    .ValueRange(-4, 0);
+    auto targets = TensorDesc({N, S}, ACL_INT64, ACL_FORMAT_ND, {1, N}, 0, {S, N})
+    .ValueRange(1, 4);
+
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10, 10, 10, 10});
+    auto targetLengths = IntArrayDesc(vector<int64_t>{2, 3, 0, 5});
+
+    int64_t blank = 0;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({N}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto logAlphaOut = TensorDesc({N, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    ut.TestPrecision();
+}
+
+// 正常情況float
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_all_normal) {
+    auto logProbs = TensorDesc({T, N, C}, ACL_FLOAT, ACL_FORMAT_ND)
+    .ValueRange(-4, 0);
+    auto targets = TensorDesc({N, S}, ACL_INT64, ACL_FORMAT_ND)
+    .ValueRange(1, 4);
+
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10, 10, 10, 10});
+    auto targetLengths = IntArrayDesc(vector<int64_t>{2, 3, 0, 5});
+
+    int64_t blank = 0;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({N}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto logAlphaOut = TensorDesc({N, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    ut.TestPrecision();
+}
+
+// 正常情況float [-1, 1]测试
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_range_f1_1_normal) {
+    auto logProbs = TensorDesc({T, N, C}, ACL_FLOAT, ACL_FORMAT_ND)
+    .ValueRange(-1, 1);
+    auto targets = TensorDesc({N, S}, ACL_INT64, ACL_FORMAT_ND)
+    .ValueRange(1, 4);
+
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10, 10, 10, 10});
+    auto targetLengths = IntArrayDesc(vector<int64_t>{2, 3, 0, 5});
+
+    int64_t blank = 0;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({N}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto logAlphaOut = TensorDesc({N, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    ut.TestPrecision();
+}
+
+// 正常情況float int32，1971 -> inf
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_int32_and_inf_normal) {
+    auto logProbs = TensorDesc({T, N, C}, ACL_FLOAT, ACL_FORMAT_ND)
+    .ValueRange(-4, 0);
+    auto targets = TensorDesc({N, S}, ACL_INT32, ACL_FORMAT_ND)
+    .ValueRange(1, 4);
+    // 1980 不支持inf
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10, 10, 10, 10});
+    auto targetLengths = IntArrayDesc(vector<int64_t>{2, 3, 0, 5});
+
+    // 1971 支持inf
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) {
+        inputLengths = IntArrayDesc(vector<int64_t>{5, 9, 7, 12});
+        targetLengths = IntArrayDesc(vector<int64_t>{7, 5, 7, 1});
+    }
+
+    int64_t blank = 0;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({N}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto logAlphaOut = TensorDesc({N, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    // SAMPLE: precision simulate
     ut.TestPrecision();
 }
 
@@ -110,6 +288,27 @@ TEST_F(l2_ctc_loss_test, test_ctc_loss_double_and_int32_all_normal) {
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
     // SAMPLE: precision simulate
     ut.TestPrecision();
+}
+
+// 正常情況log_probs_2d
+TEST_F(l2_ctc_loss_test, test_ctc_loss_float_all_log_probs_2d_normal) {
+    auto logProbs = TensorDesc({T, C}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-4, 0);
+    auto targets = TensorDesc({S}, ACL_INT64, ACL_FORMAT_ND).ValueRange(1, 4);
+
+    auto inputLengths = IntArrayDesc(vector<int64_t>{10});
+    auto targetLengths = IntArrayDesc(vector<int64_t>{S});
+
+    int64_t blank = 0;
+    bool zeroInfinity = false;
+
+    auto negLogLikelihoodOut = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto logAlphaOut = TensorDesc({1, T, LOGALPHA_X}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001).ValidCount(0);
+
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity), OUTPUT(negLogLikelihoodOut, logAlphaOut));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 // ============以下为异常拦截场景
