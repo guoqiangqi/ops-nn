@@ -378,11 +378,6 @@ static inline void GetDtype(const gert::TilingContext &context, optiling::matmul
 
 static ge::graphStatus OpSpecificCheck(const optiling::matmul_v3::MatmulV3Args &args)
 {
-    // format check
-    OP_TILING_CHECK(
-        (args.aFormat != ge::FORMAT_ND) || (args.bFormat != ge::FORMAT_ND) || (args.outFormat != ge::FORMAT_ND),
-        CUBE_INNER_ERR_REPORT(args.opName, "invalid input/output dim num"), return ge::GRAPH_FAILED);
-
     // dtype check
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
     if (args.hasBias) {
