@@ -946,10 +946,9 @@ bool QuantMatmulChecker::CheckL0c2outAndL0c2ubPertensorPerchannel() const
     if (outType_ == op::DataType::DT_INT32) {
         CHECK_RET(CheckL0c2outPertensorPerchannel(), false);
     } else if (outType_ == op::DataType::DT_BF16) {
+        CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2SCALE_NAME, x2Scale_,BF16_OUT_X2SCALE_SUPPORT_LIST), false);
         if (groupSize_ != 0UL) {
             CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X2SCALE_NAME, x2Scale_, op::DataType::DT_BF16), false);
-        }else if (groupSize_ == 0UL){
-            CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, X2SCALE_NAME, x2Scale_,BF16_OUT_X2SCALE_SUPPORT_LIST), false);
         }
         if (bias_ != nullptr) {
             CHECK_RET(OpCheckDtypeNotSupport(interfaceType_, BIAS_NAME, bias_, BIAS_TYPE_SUPPORT_LIST), false);
