@@ -27,24 +27,24 @@
 
 using namespace AscendC;
 
-constexpr int32_t TILING_KEY_201 = 201;
-constexpr int32_t TILING_KEY_202 = 202;
-constexpr int32_t TILING_KEY_203 = 203;
-constexpr int32_t TILING_KEY_301 = 301;
-constexpr int32_t TILING_KEY_302 = 302;
-constexpr int32_t TILING_KEY_303 = 303;
-constexpr int32_t TILING_KEY_101 = 101;
-constexpr int32_t TILING_KEY_102 = 102;
-constexpr int32_t TILING_KEY_103 = 103;
-constexpr int32_t TILING_KEY_701 = 701;
-constexpr int32_t TILING_KEY_702 = 702;
-constexpr int32_t TILING_KEY_703 = 703;
-constexpr int32_t TILING_KEY_801 = 801;
-constexpr int32_t TILING_KEY_802 = 802;
-constexpr int32_t TILING_KEY_803 = 803;
-constexpr int32_t TILING_KEY_901 = 901;
-constexpr int32_t TILING_KEY_902 = 902;
-constexpr int32_t TILING_KEY_903 = 903;
+#define TILING_KEY_201 201
+#define TILING_KEY_202 202
+#define TILING_KEY_203 203
+#define TILING_KEY_301 301
+#define TILING_KEY_302 302
+#define TILING_KEY_303 303
+#define TILING_KEY_101 101
+#define TILING_KEY_102 102
+#define TILING_KEY_103 103
+#define TILING_KEY_701 701
+#define TILING_KEY_702 702
+#define TILING_KEY_703 703
+#define TILING_KEY_801 801
+#define TILING_KEY_802 802
+#define TILING_KEY_803 803
+#define TILING_KEY_901 901
+#define TILING_KEY_902 902
+#define TILING_KEY_903 903
 
 KERNEL_API void ge_glu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, GM_ADDR workspace, GM_ADDR tiling)
 {
