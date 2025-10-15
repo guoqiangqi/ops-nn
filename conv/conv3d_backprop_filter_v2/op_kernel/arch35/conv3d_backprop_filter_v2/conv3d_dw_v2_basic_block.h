@@ -60,7 +60,7 @@ protected:
     uint64_t tailCnt_ = 0;
     uint64_t calRound_ = 0;
     uint64_t singleCoreBatch_ = 1; // 在基本块场景，singleCoreBatch用于表示单核batch
-    uint64_t batchdoutPerBlock_ = 1;
+    uint64_t singleShapeBatchOri_ = 1;
 
     __aicore__ inline void CalBasicBlockCnt() {
         this->mCnt_ = Ceil(this->m_, this->singleShapeM_);
@@ -72,12 +72,11 @@ protected:
         this->totalCnt_ = mnCnt * this->dkCnt_ * this->groupCnt_;
         this->batchDoutNcnt_ = this->nCnt_ * this->dkCnt_ * this->groupCnt_;
 
-        // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分batchdoutPerBlock_次计算完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
-        uint64_t totalAddSize = static_cast<uint64_t>(this->batch_) * this->dout_ * this->ho_ * this->wo_;
-        this->batchdoutPerBlock_ = Ceil(totalAddSize, SINGLE_BLOCK_ADD_THRESHHOLD);
-        if (this->batchdoutPerBlock_ > this->batch_ * this->dout_) {
-            this->batchdoutPerBlock_ = this->batch_ * this->dout_;
-        }
+        // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分单次计算singleShapeBatchOri_,完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
+        this->singleShapeBatchOri_ = Ceil(SINGLE_BLOCK_ADD_THRESHHOLD, static_cast<uint64_t>(this->ho_) * this->wo_);
+        if (this->singleShapeBatchOri_ > this->batch_ * this->dout_) {
+            this->singleShapeBatchOri_ = this->batch_ * this->dout_;
+        }       
 
         if (this->streamkType_ == NO_STREAMK_CALC) {
             this->calRound_ = Ceil(this->totalCnt_, this->usedCoreNum_);
@@ -258,13 +257,13 @@ protected:
             uint64_t nCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
             uint64_t ciCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->ciCoreTail_ : this->singleCoreCin_;
 
-            this->singleShapeBatch_ = Ceil(static_cast<uint64_t>(this->batch_) * this->dout_, this->batchdoutPerBlock_);
-            for (uint64_t batchdout = 0; batchdout < this->batchdoutPerBlock_; batchdout++) {
-                uint64_t batchDoutIdx = batchdout * this->singleShapeBatch_;
+            uint64_t totalBatchdout = static_cast<uint64_t>(this->batch_) * this->dout_;
+            this->singleShapeBatch_ = this->singleShapeBatchOri_;
+            for (uint64_t batchDoutIdx = 0; batchDoutIdx < totalBatchdout; batchDoutIdx += this->singleShapeBatchOri_) {
                 uint64_t batchIdx = batchDoutIdx / this->dout_;
                 uint64_t doutIdx = batchDoutIdx - batchIdx * this->dout_;
-                if (batchdout == this->batchdoutPerBlock_ - 1) {
-                    this->singleShapeBatch_ = static_cast<uint64_t>(this->batch_) * this->dout_ - this->singleShapeBatch_ * batchdout;
+                if (batchDoutIdx + this->singleShapeBatchOri_ > totalBatchdout) {
+                    this->singleShapeBatch_ = totalBatchdout - batchDoutIdx;
                 }
                 this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx);
                 this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
