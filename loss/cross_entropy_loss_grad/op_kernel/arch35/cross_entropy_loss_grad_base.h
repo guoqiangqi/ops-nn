@@ -436,6 +436,7 @@ __aicore__ inline void CrossEntropyLossGradBase<T1, T2>::WeightReduceSumTailN(ui
     this->PipeS2V();
     Adds(this->blockBuf2Local, this->blockBuf2Local, wsValue, MASK);
   }
+  this->PipeV2M();
   DataCopyPad(workspaceGm[this->coreIndex], this->blockBuf2Local, {1, (uint32_t)(1 * sizeof(float)), 0, 0, 0});
   #ifndef __CCE_KT_TEST__
     SyncAll();
