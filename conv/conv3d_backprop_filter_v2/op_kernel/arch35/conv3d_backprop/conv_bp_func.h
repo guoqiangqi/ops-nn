@@ -814,10 +814,10 @@ template <class Intf, bool sync>
 struct DeterministicReduceKInUb {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
-        const GlobalTensor<typename Intf::DstT> &userGm, bool eventId)
+        const GlobalTensor<typename Intf::DstT> &userGm)
     {
         // 确定性计算累加
-        DeterministicAddFunc<Intf>(self, output, userGm, eventId);
+        DeterministicAddFunc<Intf>(self, output, userGm);
     }
 };
 }  // namespace ConvolutionBackpropFunc

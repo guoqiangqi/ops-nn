@@ -227,8 +227,7 @@ protected:
     static constexpr uint64_t SYNC_MODE4 = 4;
     static constexpr uint16_t SYNC_AIC_ONLY_ALL_DET_FLAG = 4;
     static constexpr uint16_t SYNC_AIC_AIV_DET_FLAG = 8;
-    static constexpr uint64_t DOUBLE_BUFFER = 2;
-    static constexpr uint64_t L0C_SIZE_BY_ELEMENT_IN_FLOAT = AscendC::TOTAL_L0C_SIZE >> 2;
+    static constexpr uint64_t CUBE_WORKSPACE = AscendC::TOTAL_L0C_SIZE >> 2;
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData,
         bool isSeperateDk = false, bool isBasicBlock = false) {
@@ -661,7 +660,7 @@ protected:
             Fixpipe<float, float, CFG_NZ>(output, l0c, fixPipeParams);
             dw_.ctx.l0cPing_.FreeTensor(l0c);
         } else {
-            Fixpipe<float, float, CFG_NZ>(output[L0C_SIZE_BY_ELEMENT_IN_FLOAT >> 1], l0c, fixPipeParams);
+            Fixpipe<float, float, CFG_NZ>(output[CUBE_WORKSPACE >> 1], l0c, fixPipeParams);
             dw_.ctx.l0cPong_.FreeTensor(l0c);
         }
     }
@@ -683,30 +682,29 @@ protected:
         copyParams.blockLen = Ceil(clearSize * sizeof(float), ONE_BLOCK_SIZE);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        uint64_t l0cPingPongOffset = dw_.ctx.l0cPingPongFlag_ ? 0 : (L0C_SIZE_BY_ELEMENT_IN_FLOAT >> 1);
+        uint64_t l0cPingPongOffset = dw_.ctx.l0cPingPongFlag_ ? 0 : (CUBE_WORKSPACE >> 1);
         DataCopy(workspace[l0cPingPongOffset], tempBuf, copyParams);
         event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
     }
 
-    __aicore__ inline void GetDeterAddCore(uint64_t l0cSize)
+    __aicore__ inline void GetDeterAddCore()
     {
         uint32_t addCoreStartInx = (nCoreIndx_ + (mCoreIndx_ + (dkCoreIndx_ + groupCoreIndx_ * dkCoreIndx_ * dkDim_) *
             mDim_) * nDim_) * kDim_ * batchDim_;
-        offsetCubeWorkSpaceC_ = (kCoreIndx_ + batchCoreIndx_ * kDim_ + addCoreStartInx) * l0cSize * DOUBLE_BUFFER;
+        offsetCubeWorkSpaceC_ = (kCoreIndx_ + batchCoreIndx_ * kDim_ + addCoreStartInx) * CUBE_WORKSPACE;
         dw_.SetDeterministicCoreInfo(batchDim_ * kDim_, kCoreIndx_ + batchCoreIndx_ * kDim_, addCoreStartInx, false);
     }
 
     __aicore__ inline void DeterministicIterateAll()
     {
-        uint64_t l0cSize = (dw_.ctx.tiling_->cl0Pbuffer > 1) ? L0C_SIZE_BY_ELEMENT_IN_FLOAT >> 1 : L0C_SIZE_BY_ELEMENT_IN_FLOAT;
-        GetDeterAddCore(l0cSize);
+        GetDeterAddCore();
         bool isCompute = (singleShapeNInCurrentHo_ != 0 && singleShapeMInCurrentHo_ != 0);
         for (uint64_t iter = 0; iter < dw_.ctx.mIter_ * dw_.ctx.nIter_; iter++) {
             if ASCEND_IS_AIC {
                 // 确定性计算的Pingpong逻辑关闭，此处AIC启动需要来自AIV确定性计算结束
-                CubeWaitVector(0);
+                CubeWaitVector();
                 ClearL0C();
                 LoadL0CToWorkspace(workspaceGm_[offsetCubeWorkSpaceC_]);
                 if (isCompute) {
@@ -716,13 +714,13 @@ protected:
                 } else if (dw_.ctx.tiling_->cl0Pbuffer > 1) {
                     dw_.ctx.l0cPingPongFlag_ = !dw_.ctx.l0cPingPongFlag_;
                 }
-                CubeNotifyVector(0);
+                CubeNotifyVector();
             }
             if ASCEND_IS_AIV {
                 dw_.Iterate();
-                VecWaitCube(0);
-                dw_.DeterministicReduceKInUb(yGm_[offsetC_], workspaceGm_, 0);
-                VecNotifyCube(0);
+                VecWaitCube();
+                dw_.DeterministicReduceKInUb(yGm_[offsetC_], workspaceGm_);
+                VecNotifyCube();
                 if (dw_.ctx.tiling_->cl0Pbuffer > 1) {
                     dw_.ctx.l0cPingPongFlag_ = !dw_.ctx.l0cPingPongFlag_;
                 }
@@ -731,33 +729,37 @@ protected:
         dw_.ctx.isFirstIter_ = true;
     }
 
-    __aicore__ inline void CubeNotifyVector(bool gmPingPongEventId) {
+    __aicore__ inline void CubeNotifyVector()
+	{
 #ifndef __CCE_KT_TEST__
-        CrossCoreSetFlag<SYNC_MODE0, PIPE_FIX>(SYNC_AIC_ONLY_ALL_DET_FLAG + gmPingPongEventId);
-        CrossCoreWaitFlag(SYNC_AIC_ONLY_ALL_DET_FLAG + gmPingPongEventId);
-        CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIC_AIV_DET_FLAG + gmPingPongEventId);
+        CrossCoreSetFlag<SYNC_MODE0, PIPE_FIX>(SYNC_AIC_ONLY_ALL_DET_FLAG);
+        CrossCoreWaitFlag(SYNC_AIC_ONLY_ALL_DET_FLAG);
+        CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIC_AIV_DET_FLAG);
 #endif
     }
 
-    __aicore__ inline void VecWaitCube(bool gmPingPongEventId) {
+    __aicore__ inline void VecWaitCube()
+	{
 #ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(SYNC_AIC_AIV_DET_FLAG + gmPingPongEventId);
+        CrossCoreWaitFlag<SYNC_MODE2, PIPE_MTE2>(SYNC_AIC_AIV_DET_FLAG);
 #endif
     }
 
-    __aicore__ inline void CubeWaitVector(bool gmPingPongEventId) {
+    __aicore__ inline void CubeWaitVector()
+	{
 #ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE2, PIPE_M>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG + gmPingPongEventId);
+        CrossCoreWaitFlag<SYNC_MODE2, PIPE_M>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
 #endif
     }
 
-    static __aicore__ inline void VecNotifyCube(bool gmPingPongEventId) {
+    static __aicore__ inline void VecNotifyCube()
+	{
 #ifndef __CCE_KT_TEST__
         static constexpr uint16_t SYNC_AIV_ONLY_ALL_DET_FLAG = 2;
-        CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG + gmPingPongEventId);
-        CrossCoreWaitFlag(SYNC_AIV_ONLY_ALL_DET_FLAG + gmPingPongEventId);
+        CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_ALL_DET_FLAG);
+        CrossCoreWaitFlag(SYNC_AIV_ONLY_ALL_DET_FLAG);
 
-        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG + gmPingPongEventId);
+        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(ConvolutionBackpropFunc::SYNC_AIV_AIC_DET_FLAG);
 #endif
     }
 };

@@ -60,12 +60,6 @@ extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x
         Conv3dDwBasicBlockMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(10)) {
-        KERNEL_TASK_TYPE(10, KERNEL_TYPE_MIX_AIC_1_2);  // cube: 1 vector: 2
-        Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
-                 ConvolutionBackprop::L0cCondition::ENLARGER> op;
-        op.Init(x, out_backprop, y, user1, &tilingData);
-        op.Process();
     } else if (TILING_KEY_IS(20)) {
         KERNEL_TASK_TYPE(20, KERNEL_TYPE_MIX_AIC_1_2);  // cube: 1 vector: 2
         Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,

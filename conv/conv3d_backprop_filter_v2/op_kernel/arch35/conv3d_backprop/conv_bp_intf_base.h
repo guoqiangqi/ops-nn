@@ -123,11 +123,11 @@ public:
 
     template <bool sync = true>
     __aicore__ inline void DeterministicReduceKInUb(const GlobalTensor<DstT> &output,
-        const GlobalTensor<DstT> &vecGm, bool eventId)
+        const GlobalTensor<DstT> &vecGm)
     {
         using Local = typename Ext::template DeterministicReduceKInUb<sync>;
-        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, output, vecGm, eventId)) {
-            Local::call(this, output, vecGm, eventId);
+        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, output, vecGm)) {
+            Local::call(this, output, vecGm);
         }
     }
 

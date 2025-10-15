@@ -129,12 +129,11 @@ protected:
 
     __aicore__ inline void SetDeterAddCore4StreamK(uint64_t batchDoutIdx, bool isNoDeter)
     {
-        uint64_t l0cSize = (this->dw_.ctx.tiling_->cl0Pbuffer > 1) ? L0C_SIZE_BY_ELEMENT_IN_FLOAT >> 1 : L0C_SIZE_BY_ELEMENT_IN_FLOAT;
         uint32_t batchCoreInx = batchDoutIdx / this->singleCoreBatch_;
         uint32_t deterAddCoreInx = this->kCoreIndx_ + batchCoreInx;
         uint32_t coreInx = block_idx / deterAddCoreNum_;
         uint32_t addCoreStartInx = coreInx * deterAddCoreNum_;
-        this->offsetCubeWorkSpaceC_ = (deterAddCoreInx + coreInx * deterAddCoreNum_) * l0cSize * DOUBLE_BUFFER;
+        this->offsetCubeWorkSpaceC_ = (deterAddCoreInx + coreInx * deterAddCoreNum_) * this->CUBE_WORKSPACE;
         this->dw_.SetDeterministicCoreInfo(deterAddCoreNum_, deterAddCoreInx, addCoreStartInx, isNoDeter);
     }
 
@@ -214,7 +213,7 @@ protected:
             for (uint64_t j = 0; j < maxNIter; j++) {
                 bool isCurIter = (i < this->dw_.ctx.mIter_) && (j < this->dw_.ctx.nIter_);
                 if ASCEND_IS_AIC {
-                    this->CubeWaitVector(0);
+                    this->CubeWaitVector();
                     if (isCompute && isCurIter) {
                         this->dw_.Iterate();
                         // 0: disable atomic add; true: enable sequential write
@@ -222,15 +221,15 @@ protected:
                     } else if (this->dw_.ctx.tiling_->cl0Pbuffer > 1) {
                         this->dw_.ctx.l0cPingPongFlag_ = !this->dw_.ctx.l0cPingPongFlag_;
                     }
-                    this->CubeNotifyVector(0);
+                    this->CubeNotifyVector();
                 }
                 if ASCEND_IS_AIV {
                     this->ClearWorkspace(this->workspaceGm_[this->offsetCubeWorkSpaceC_]);
-                    this->VecNotifyCube(0);
+                    this->VecNotifyCube();
                     this->dw_.Iterate();
-                    this->VecWaitCube(0);
+                    this->VecWaitCube();
                     if (isCurIter) {
-                        this->dw_.DeterministicReduceKInUb(this->yGm_[this->offsetC_], this->workspaceGm_, 0);
+                        this->dw_.DeterministicReduceKInUb(this->yGm_[this->offsetC_], this->workspaceGm_);
                     }
                     if (this->dw_.ctx.tiling_->cl0Pbuffer > 1) {
                         this->dw_.ctx.l0cPingPongFlag_ = !this->dw_.ctx.l0cPingPongFlag_;
