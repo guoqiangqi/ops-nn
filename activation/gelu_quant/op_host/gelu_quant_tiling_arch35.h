@@ -92,6 +92,7 @@ public:
     ge::graphStatus RunGeluQuantRegbaseTiling();
     ge::graphStatus GetInputInfo();
     RoundMode GetRoundMode(std::string& roundMode);
+    const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);
     ge::graphStatus ProcessAttrsInfo();
     ge::graphStatus ProcessRequiredInfo();
     ge::graphStatus ProcessOptionalScaleInfo();
