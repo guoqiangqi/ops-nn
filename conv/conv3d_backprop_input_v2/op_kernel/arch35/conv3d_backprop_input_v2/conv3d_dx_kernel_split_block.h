@@ -80,6 +80,8 @@ protected:
     int64_t kernelSplitStrideB_ = 0;
     uint64_t kSTailMCnt_ = 0;
     uint32_t kSUseWorkSpace_ = 0;
+    uint64_t kSM_ = 0;
+    uint64_t kSTailM_ = 0;
 
     __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
     {
@@ -92,15 +94,15 @@ protected:
 
     __aicore__ inline void CalBasicBlockCnt() {
         uint64_t kSCnt = static_cast<uint64_t>(this->tiling_->strideH);
-        uint64_t m = DivCeil(static_cast<uint64_t>(this->tiling_->hi), this->tiling_->strideH);
+        this->kSM_ = DivCeil(static_cast<uint64_t>(this->tiling_->hi), this->tiling_->strideH);
         if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
             kSCnt = 1;
-            m *= DivCeil(static_cast<uint64_t>(this->tiling_->wi), this->tiling_->strideW);
-        } else {
-            m *= this->tiling_->wi;
+            this->kSM_ *= DivCeil(static_cast<uint64_t>(this->tiling_->wi), this->tiling_->strideW);
+        } else {	
+            this->kSM_ *= this->tiling_->wi;	
         }
-        this->mCnt_ = DivCeil(m, this->singleShapeM_);
-        this->mCoreTail_ = m - (this->mCnt_ - 1) * this->singleShapeM_;
+        this->mCnt_ = DivCeil(this->kSM_, this->singleShapeM_);
+        this->mCoreTail_ = this->kSM_ - (this->mCnt_ - 1) * this->singleShapeM_;
 
         uint64_t n = this->tiling_->cin;
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
@@ -176,6 +178,21 @@ protected:
         this->groupCoreIdx_ = 0;
     }
 
+    static __aicore__ inline int32_t CalcSubKernelBackPadUp(int32_t kernelSize, int32_t stride,
+        int32_t backPad, int32_t idx)
+    {
+        int32_t subKernelSize = (kernelSize + stride - idx - 1) / stride;
+        int32_t subKernelBackPadUpMax = subKernelSize - 1;
+        // 先去除第一行的影响，然后在此坐标上，计算错过了多少有效ho
+        int32_t missPointNum = 0;
+        int32_t curIdx = kernelSize - idx - backPad - 1;
+        if (curIdx > 0) {
+            missPointNum = (curIdx - 1) / stride + 1;
+        }
+        int32_t subKernelBackPadUp = subKernelBackPadUpMax - missPointNum;
+        return subKernelBackPadUp;
+    }
+
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData) {
         Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
             b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag>::InitTilingData(tilingData);
@@ -191,12 +208,12 @@ protected:
         this->InitBlockStride();
     }
 
-    __aicore__ inline void CalcBlockKSOffset(uint32_t kSCoreIdx, int32_t kernelIdx)
+    __aicore__ inline void CalcBlockKSOffset(int32_t kernelIdx)
     {
         uint32_t alignedHoStartIdx = this->curHoStartIdx_ < 0 ? 0 : this->curHoStartIdx_;
-        this->offsetA_ += static_cast<int64_t>(alignedHoStartIdx) * this->tiling_->wo;
-        this->offsetB_ += static_cast<int64_t>(kSCoreIdx) * kernelSplitStrideB_;
-        this->offsetC_ += static_cast<int64_t>(kernelIdx) * this->tiling_->wi;
+        this->offsetA_ += static_cast<uint64_t>(alignedHoStartIdx) * this->tiling_->wo;
+        this->offsetB_ += static_cast<uint64_t>(this->kSCoreIdx_) * kernelSplitStrideB_;
+        this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi;
     }
 
     __aicore__ inline void InitKernelSplitStrideB()
@@ -209,29 +226,30 @@ protected:
         }
     }
 
-    __aicore__ inline void ReCalcMInfo()
+    __aicore__ inline void ReCalcMInfo(uint32_t kSTailIdx, uint32_t kernelIdx)
     {
-        uint64_t m = (static_cast<uint64_t>(this->tiling_->hi) / this->tiling_->strideH) * this->tiling_->wi;
-        this->kSTailMCnt_ = DivCeil(m, this->singleShapeM_);
-        this->mCoreTail_ = m - (this->kSTailMCnt_ - 1) * this->singleShapeM_;
+        if (kSTailIdx != 0 && kernelIdx >= kSTailIdx) {
+            this->kSTailMCnt_ = DivCeil(this->kSTailM_, this->singleShapeM_);
+            this->mCoreTail_ = this->kSTailM_ - (this->kSTailMCnt_ - 1) * this->singleShapeM_;
+        } else {
+            this->mCoreTail_ = this->kSM_ - (this->mCnt_ - 1) * this->singleShapeM_;
+        }
     }
 
     __aicore__ inline void SetIterateParams(uint64_t mCoreUse, uint32_t splitBaseHk,
-        uint32_t baseHkIter, uint32_t splitTailHk, int32_t kernelStartIdx)
+        uint32_t baseHkIter, uint32_t splitTailHk, uint32_t kernelIdx)
     {
         uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
         uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
-        int32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx >= this->tiling_->hk - 1 ?
-            0 : this->kSCoreIdx_ + kernelStartIdx;
         uint32_t curSplitHk = this->kSCoreIdx_ < baseHkIter ? splitBaseHk : splitTailHk;
-        int32_t curBackpropPadUp = this->CalcSubKernelBackPadUp(this->tiling_->hk, this->tiling_->strideH, this->tiling_->backpropPadUp, this->kSCoreIdx_);
+        int32_t curBackpropPadUp = CalcSubKernelBackPadUp(this->tiling_->hk, this->tiling_->strideH, this->tiling_->backpropPadUp, this->kSCoreIdx_);
 
         this->dedx_.SetSingleShapeParams(curSplitHk, curBackpropPadUp);
         this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse);
         this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
             this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
         this->CalBasicBlockOffset();
-        CalcBlockKSOffset(this->kSCoreIdx_, kernelIdx);
+        CalcBlockKSOffset(kernelIdx);
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
     }
@@ -242,19 +260,22 @@ protected:
         uint32_t splitTailHk = this->tiling_->hk / this->tiling_->strideH;
         uint32_t baseHkIter = splitTailHk == splitBaseHk ?
             this->tiling_->strideH : this->tiling_->hk - splitTailHk * this->tiling_->strideH;
-        int32_t kernelStartIdx = this->tiling_->hk - this->tiling_->backpropPadUp - 1;
+        uint32_t kernelStartIdx = this->tiling_->padUp % this->tiling_->strideH;
+        kernelStartIdx = kernelStartIdx == 0 ? 0 : this->tiling_->strideH - kernelStartIdx;
         uint32_t kSTailIdx = this->tiling_->hi - (this->tiling_->hi / this->tiling_->strideH) * this->tiling_->strideH;
-        bool isFirstKSCoreIter = true;
-        bool isWaitVecTrans = false;
         uint64_t mCoreUse = 0;
+        this->kSTailM_ = (static_cast<uint64_t>(this->tiling_->hi) / this->tiling_->strideH) * this->tiling_->wi;
+        this->CrossCoreWaitVecTrans();
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             CalBasicBlockIdx(j * blockNum + blockIdx);
-            if (kSTailIdx != 0 && this->kSCoreIdx_ >= kSTailIdx && isFirstKSCoreIter) {
-                ReCalcMInfo();
-                isFirstKSCoreIter = false;
+            uint32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx;
+            if (kernelIdx >= this->tiling_->strideH) {
+                // 等于strideH时，说明此时输出位置在首地址处
+                kernelIdx = kernelIdx - (kernelIdx / this->tiling_->strideH) * this->tiling_->strideH;
             }
+            ReCalcMInfo(kSTailIdx, kernelIdx);
 
-            if (!isFirstKSCoreIter) {
+            if (kSTailIdx != 0 && kernelIdx >= kSTailIdx) {
                 if (this->mCoreIdx_ >= this->kSTailMCnt_) {
                     continue;   // 当切换子kernel后，mcnt可能会变小
                 }
@@ -262,17 +283,9 @@ protected:
             } else {
                 mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             }
-            this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelStartIdx);
+            this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
 
-            if (j == 0) {
-                isWaitVecTrans = true;
-                this->CrossCoreWaitVecTrans();
-            }
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic add
-        }
-
-        if (!isWaitVecTrans) {  // mcnt变化后，有可能该核所有轮次都没有执行到, 从而无法下waitFlag
-            this->CrossCoreWaitVecTrans();
         }
     }
 

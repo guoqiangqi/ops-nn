@@ -129,7 +129,7 @@ void Conv3DDXV2KernelSplitTiling::SetParamForKernelSplit(bool isKernelSplitOnlyH
         kernelSplitPara_.splitHiWi = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
                                      Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         kernelSplitPara_.subSplitHkWkC0 = static_cast<uint64_t>(runInfo_.kernel_h / runInfo_.stride_h) *
-                                          (runInfo_.kernel_w / runInfo_.kernel_w) * blockSize_;
+                                          (runInfo_.kernel_w / runInfo_.stride_w) * blockSize_;
     }
     kernelSplitPara_.maxSplitKh = Ops::Base::CeilDiv(runInfo_.kernel_h, runInfo_.stride_h);
     kernelSplitPara_.splitHkWkC0 =
@@ -326,11 +326,9 @@ void Conv3DDXV2KernelSplitTiling::SetTilingData(
     SetCommonTilingData(coreParams, l1Params, l0Params);
     tilingData_.conv3DDxKSTiling.set_kSCoutFullLoad(kSCoutFullLoad_);
     tilingData_.conv3DDxKSTiling.set_kSUseWorkSpace(kSUseWorkSpace_);
-
-    uint64_t hwI = (static_cast<uint64_t>(runInfo_.dedx_h) * kernelSplitPara_.curWi) / kernelSplitPara_.strideHW;
     uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) *
                         Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
-                        Ops::Base::CeilDiv(hwI, coreParams.singleCoreM) *
+                        Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, coreParams.singleCoreM) *
                         Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
     if (kernelSplitPara_.isKernelSplitOnlyH) {
         totalCnt *= runInfo_.stride_h;

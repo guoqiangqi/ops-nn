@@ -473,21 +473,6 @@ protected:
         dedx_.SetSingleShape(singleShapeM_, singleShapeKInGroup_, singleShapeNInGroup_, singleShapeDin_);
     }
 
-    static __aicore__ inline int32_t CalcSubKernelBackPadUp(int32_t kernelSize, int32_t stride,
-        int32_t backPad, int32_t idx)
-    {
-        int32_t subKernelSize = (kernelSize + stride - idx - 1) / stride;
-        int32_t subKernelBackPadUpMax = subKernelSize - 1;
-        // 先去除第一行的影响，然后在此坐标上，计算错过了多少有效ho
-        int32_t missPointNum = 0;
-        int32_t curIdx = kernelSize - idx - backPad - 1;
-        if (curIdx > 0) {
-            missPointNum = (curIdx - 1) / stride + 1;
-        }
-        int32_t subKernelBackPadUp = subKernelBackPadUpMax - missPointNum;
-        return subKernelBackPadUp;
-    }
-
     __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
     {
         dedx_.ctx.l0cOutGm_.SetGlobalBuffer((__gm__ float *)workSpace);
