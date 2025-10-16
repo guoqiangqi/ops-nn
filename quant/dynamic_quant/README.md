@@ -74,7 +74,7 @@
       <tr>
       <td>group_index</td>
       <td>可选输入</td>
-      <td><ul><li>指定组的索引。</li><li>shape支持1D，为[E, ]，且shape跟输出scale shape的第一维相同。</li></ul></td>
+      <td><ul><li>指定组的索引。</li><li>shape支持1D，为[E, ]，且shape跟输出`scale`的shape的第一维相同。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
@@ -88,7 +88,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td><ul><li>量化后的输出张量，对应公式中的`yOut`。</li><li>数据类型与参数`dst_type`配置的数据类型一致，shape与输入x的保持一致。</li></ul></td>
+      <td><ul><li>量化后的输出张量，对应公式中的`yOut`。</li><li>数据类型与参数`dst_type`配置的数据类型一致，shape与输入`x`的shape保持一致。</li></ul></td>
       <td>INT8、INT4、FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8</td>
       <td>ND</td>
     </tr>

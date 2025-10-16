@@ -116,7 +116,7 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
       <td>FLOAT、FLOAT16、INT32、DOUBLE、INT64</td>
       <td>ND</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>out</td>
@@ -153,12 +153,12 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件/term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   
-    `scalar`的数据类型与入参`x1`的数据类型具有一定对应系：
+    `scalar`的数据类型与入参`x1`的数据类型具有一定对应关系：
     - 当`x1`的数据类型为FLOAT、BFLOAT16时，数据类型支持FLOAT、DOUBLE。
     - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。
     - 当`x1`的数据类型为INT32时，数据类型支持INT32、INT64。
   - <term>昇腾910_95 AI处理器</term>：
-    - `scalar`数据类型与入参`x1`的数据类型具有一定对应系：
+    - `scalar`数据类型与入参`x1`的数据类型具有一定对应关系：
       - 当`x1`的数据类型为BFLOAT16、FLOAT时，数据类型支持FLOAT、DOUBLE。
       - 当`x1`的数据类型为FLOAT16时、数据类型支持FLOAT16、FLOAT、DOUBLE。
       - 当`x1`的数据类型为INT32时，数据类型支持INT32、INT64。

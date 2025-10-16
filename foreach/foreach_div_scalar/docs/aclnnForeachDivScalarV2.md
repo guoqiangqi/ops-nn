@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>scalar</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>

@@ -170,7 +170,7 @@ aclnnStatus aclnnGroupNorm(
       <td>out</td>
       <td>输出</td>
       <td>表示进行归一化计算的结果，对应公式中的`out`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型和shape与self相同。</li><li>数据格式和self相同</li></ul></td>
+      <td><ul><li>支持空tensor。</li><li>数据类型和shape与self相同。</li><li>数据格式和self相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>

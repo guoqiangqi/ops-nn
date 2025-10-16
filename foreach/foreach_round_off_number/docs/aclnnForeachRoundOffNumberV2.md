@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachRoundOffNumberV2(
       <td>roundMode</td>
       <td>输入</td>
       <td>表示进行舍入计算的输入标量。对应公式中的`roundMode`。</td>
-      <td><ul><li>元素个数为1。</li><li>当roundmode=1，表示对输入进行四舍六入五成双舍入操作。</li><li>当roundmode=2，表示对输入进行向负无穷舍入取整操作。</li><li>当roundmode=3，表示对输入进行向正无穷舍入取整操作。</li><li>s当roundmode=4，表示对输入进行四舍五入舍入操作。</li><li>当roundmode=5，表示对输入进行向零舍入操作。</li><li>当roundmode=6，表示对输入进行最近邻奇数舍入操作。</li><li>当roundmode为其他时，如果精度损失会进行四舍六入五成双舍入操作，不涉及精度损失时则不进行舍入操作。</li></ul></td>
+      <td><ul><li>元素个数为1。</li><li>当roundmode=1，表示对输入进行四舍六入五成双舍入操作。</li><li>当roundmode=2，表示对输入进行向负无穷舍入取整操作。</li><li>当roundmode=3，表示对输入进行向正无穷舍入取整操作。</li><li>当roundmode=4，表示对输入进行四舍五入舍入操作。</li><li>当roundmode=5，表示对输入进行向零舍入操作。</li><li>当roundmode=6，表示对输入进行最近邻奇数舍入操作。</li><li>当roundmode为其他时，如果精度损失会进行四舍六入五成双舍入操作，不涉及精度损失时则不进行舍入操作。</li></ul></td>
       <td>INT8，INT64</td>
       <td>ND</td>
       <td>-</td>
@@ -151,8 +151,8 @@ aclnnStatus aclnnForeachRoundOffNumberV2(
       <td>传入的x、roundMode、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x、roundMode和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

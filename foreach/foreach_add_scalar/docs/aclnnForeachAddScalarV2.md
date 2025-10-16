@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>scalar</td>
@@ -110,7 +110,7 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnForeachAddScalarV2(
 
 - <term>昇腾910_95 AI处理器</term>:
   - 入参 x：支持的最大长度为50个。
-  - 入参`scalar`与入参`x`的数据类型具有一定对应关系：：
+  - 入参`scalar`与入参`x`的数据类型具有一定对应关系：
     - 当`x`的数据类型为BFLOAT16、FLOAT时，数据类型支持FLOAT、DOUBLE。
     - 当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT、DOUBLE。
     - 当`x`的数据类型为INT32时，数据类型支持INT32、INT64。

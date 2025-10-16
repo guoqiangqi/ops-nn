@@ -114,7 +114,7 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
       <td>FLOAT32、FLOAT16、DOUBLE</td>
       <td>ND</td>
       <td>-</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>y</td>

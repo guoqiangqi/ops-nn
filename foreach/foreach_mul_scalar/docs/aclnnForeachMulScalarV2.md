@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>scalar</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -131,13 +131,13 @@ aclnnStatus aclnnForeachMinimumScalarV2(
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
-    `scalar`的数据类型与入参`x1`的数据类型具有一定对应系：
+    `scalar`的数据类型与入参`x1`的数据类型具有一定对应关系：
     - 当`x`的数据类型为FLOAT, BFLOAT16时，`scalar`的数据类型支持FLOAT, DOUBLE。
     - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16, DOUBLE。
     - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32, INT64。
   - <term>昇腾910_95 AI处理器</term>：
     - 入参`x`和出参`out`支持的最大长度为50个。
-    - `scalar`的数据类型与入参`x1`的数据类型具有一定对应系：
+    - `scalar`的数据类型与入参`x1`的数据类型具有一定对应关系：
       - 当`x`的数据类型为BFLOAT16, FLOAT时，`scalar`的数据类型支持FLOAT, DOUBLE。
       - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16, FLOAT, DOUBLE。
       - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32, INT64。

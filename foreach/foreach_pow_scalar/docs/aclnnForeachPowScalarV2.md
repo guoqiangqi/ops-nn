@@ -86,7 +86,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>scalar</td>
       <td>输入</td>
       <td>对应公式中的`exponent`，表示进行n次方运算的指数。</td>
-      <td><ul><li>当`x`的数据类型为FLOAT, BFLOAT16时，数据类型支持FLOAT, DOUBLE。</li><li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16, DOUBLE。</li></ul></td>
+      <td><ul><li>当`x`的数据类型为FLOAT, BFLOAT16时，数据类型支持FLOAT, DOUBLE。</li><li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16, DOUBLE。</li><li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16, DOUBLE。</li>取值的绝对值必须小于等于(2^31-1)。</ul></td>
       <td>FLOAT32、FLOAT16、DOUBLE</td>
       <td>ND</td>
       <td>0-8</td>
@@ -158,10 +158,10 @@ aclnnStatus aclnnForeachMinimumScalarV2(
      <tr>
       <td>x与out的shape不满足约束。</td>
     </tr>
-        <tr>
+      <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
     </tr>
-        <tr>
+      <tr>
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>   
 

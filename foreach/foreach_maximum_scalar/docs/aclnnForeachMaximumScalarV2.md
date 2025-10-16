@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>scalar</td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -158,8 +158,8 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
     </tr>
     <tr>
       <td>x、scalar和out的数据类型不在支持的范围之内。</td></tr>

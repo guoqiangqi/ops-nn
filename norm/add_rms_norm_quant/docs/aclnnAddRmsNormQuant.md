@@ -19,11 +19,11 @@
 - 计算公式：
   
   $$
-  x_i={x1}_{i1}+{x2}_{i2}
+  x_i={x1}_{i}+{x2}_{i}
   $$
 
   $$
-  y_i=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  y_i=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
   $$
 
   - divMode为True时：
@@ -81,6 +81,7 @@ aclnnStatus aclnnAddRmsNormQuant(
 ## aclnnAddRmsNormQuantGetWorkspaceSize
 
 - **参数说明**：
+
   <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
     <col style="width: 146px">
     <col style="width: 120px">
@@ -107,7 +108,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>x1</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
-      <td><ul><li>支持空tensor。</li>
+      <td><ul><li>支持空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -117,7 +118,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>x2</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x2`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape和数据类型需要与x1保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与`x1`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -127,7 +128,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>gamma</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`g`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape需要与x1需要Norm的维度保持一致，数据类型需要与x1保持一致。
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`需要Norm的维度保持一致，数据类型需要与`x1`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -137,7 +138,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>scales1</td>
       <td>输入</td>
       <td>表示量化过程中得到y1进行的scales张量，对应公式中的`scales1`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape需要与gamma保持一致，或者最后一维和gamma保持一致，其他维度为1。
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`gamma`保持一致，或者最后一维和`gamma`保持一致，其他维度为1。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -146,7 +147,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>scales2Optional</td>
       <td>输入</td>
       <td>表示量化过程中得到y2进行的scales张量。对应公式中的`scales2`。</td>
-      <td><ul><li>支持空tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与scales1保持一致。<li>当参数divMode的值为True时，该参数的值不能为0
+      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与`scales1`保持一致。<li>当参数`divMode`的值为True时，该参数的值不能为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -156,7 +157,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>zeroPoints1Optional</td>
       <td>输入</td>
       <td>表示量化过程中得到y1进行的offset张量。对应公式中的`zero_points1`。</td>
-      <td><ul><li>支持空tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致。
+      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape需要与`scales1`保持一致。</li></ul></td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -166,7 +167,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>zeroPoints2Optional</td>
       <td>输入</td>
       <td>表示量化过程中得到y2进行的offset张量。对应公式中的`zero_points2`。</td>
-      <td><ul><li>支持空tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与zeroPoints1Optional保持一致。
+      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape需要与`scales1`保持一致，数据类型需要与`zeroPoints1Optional`保持一致。</li></ul></td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -175,7 +176,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>axis</td>
       <td>输入</td>
-      <td>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</td>
+      <td>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入`x1`的维度数。当前仅支持-1，传其他值均不生效。</td>
       <td>-
       <td>int64_t</td>
       <td>-</td>
@@ -206,7 +207,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>y1Out</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape需要与输入x1/x2一致。
+      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`/`x2`一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -216,7 +217,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>y2Out</td>
       <td>输出</td>
       <td>表示量化输出Tensort，对应公式中的`y2`。</td>
-      <td><ul><li>支持空tensor。</li><li>预留参数，实际未使用，输出为随机值
+      <td><ul><li>支持空Tensor。</li><li>预留参数，实际未使用，输出为随机值。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -226,7 +227,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>xOut</td>
       <td>输出</td>
       <td>表示x1和x2的和，对应公式中的`x`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape需要与scales1保持一致，数据类型需要与zeroPoints1Optional保持一致。
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`scales1`保持一致，数据类型需要与`zeroPoints1Optional`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

@@ -241,7 +241,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>quantMode</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是 "static"或是 "dynamic"。</td>
+      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是 "static"或是 "dynamic"。</td>
       <td>-</td>
       <td>STRING</td>
       <td>-</td>
@@ -473,8 +473,8 @@ aclnnStatus aclnnAddLayerNormQuant(
     | X               | X               | X                   | T                   | "dynamic"         | F       |
     
     其中：
-    - `T`代表可选输入存在，`/`情形合法。
-    - `F`代表可选输入不存在，`/`情形不合法。
+    - `T`代表可选输入存在，`/`合法。
+    - `F`代表可选输入不存在，`/`不合法。
     - `X`代表任意情况均可。
 - **数据类型支持说明**
   - 当`quantMode`为"static"时：
