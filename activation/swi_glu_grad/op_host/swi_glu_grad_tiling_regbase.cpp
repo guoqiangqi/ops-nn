@@ -153,6 +153,7 @@ ge::graphStatus GluBaseTiling4RegBase::DoOpTiling()
     }
 
     AutoTiling();
+    usedCoreNum_ = static_cast<uint64_t>(rowTileNum_) * colTileNum_;
 
     rowNormalNum_ = Ops::Base::FloorDiv(rowTotalNum_, static_cast<int64_t>(rowTileNum_));
     colNormalNum_ = Ops::Base::FloorDiv(colTotalNum_, static_cast<int64_t>(colTileNum_));
