@@ -63,6 +63,7 @@ protected:
     bool CheckFormat();
     ge::graphStatus CalcDequantTiling(uint32_t baseM, uint32_t baseN, uint32_t groupSizeK);
     QuantBatchMatmulPergroupInfo inputParamsPergroup_;
+    bool SetPlatformInfoForTiling() override;
     uint64_t singleCoreM_ = 0;
     uint64_t singleCoreN_ = 0;
 };

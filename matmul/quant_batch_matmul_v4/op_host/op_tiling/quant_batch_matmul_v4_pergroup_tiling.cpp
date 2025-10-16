@@ -27,6 +27,8 @@ namespace optiling {
 
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr uint64_t DECODEM = 1024;
+constexpr uint64_t L2_REAL_SIZE = 168;  // B4真实的L2Size大小
+constexpr uint64_t L2_FAKE_SIZE = 96;   // B4被上层修改后的L2Size大小
 
 const gert::Shape QuantBatchMatmulV4PergroupTiling::GetShape(const size_t index)
 {
@@ -389,6 +391,26 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeInputs()
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "There is at least one input with wrong dim."), return false);
     OP_TILING_CHECK(!CheckFormat(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "There is at least one format wrong."), return false);
 
+    return true;
+}
+
+bool QuantBatchMatmulV4PergroupTiling::SetPlatformInfoForTiling()
+{
+    if (!compileInfoInit_) {
+        InitCompileInfo();
+    }
+    OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
+    aicoreParams_.aicNum = compileInfo_.aicNum;
+    OP_LOGE_IF(compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
+    // 纠正L2实际物理大小
+    compileInfo_.l2Size =
+        compileInfo_.l2Size == L2_FAKE_SIZE * MB_SIZE ? L2_REAL_SIZE * MB_SIZE : compileInfo_.l2Size;
+    inputParams_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
+    aicoreParams_.ubSize = compileInfo_.ubSize;
+    aicoreParams_.l1Size = compileInfo_.l1Size;
+    aicoreParams_.l0aSize = compileInfo_.l0aSize;
+    aicoreParams_.l0cSize = compileInfo_.l0cSize;
+    aicoreParams_.blockDim = 0;
     return true;
 }
 
