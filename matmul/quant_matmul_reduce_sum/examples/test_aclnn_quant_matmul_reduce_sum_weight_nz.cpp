@@ -19,7 +19,6 @@
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_permute.h"
-#include "aclnnop/aclnn_quant_matmul_weight_nz.h"
 #include "aclnnop/aclnn_trans_matmul_weight.h"
 #include "aclnnop/aclnn_trans_quant_param_v2.h"
 #include "aclnnop/aclnn_quant_matmul_reduce_sum.h"
@@ -246,5 +245,5 @@ int main()
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzTest failed. ERROR: %d\n", ret); return ret);
 
     Finalize(deviceId, stream);
-    _exit(0);
+    return 0;
 }

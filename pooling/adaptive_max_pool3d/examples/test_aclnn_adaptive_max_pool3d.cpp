@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <unistd.h>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -77,8 +76,8 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape = {1, 1, 1, 4, 4};
-  std::vector<int64_t> outShape = {1, 1, 1, 2, 2};
+  std::vector<int64_t> selfShape = {1, 2, 1, 3, 4};
+  std::vector<int64_t> outShape = {1, 2, 1, 2, 2};
   void* selfDeviceAddr = nullptr;
   void* outDeviceAddr = nullptr;
   void* indDeviceAddr = nullptr;
@@ -86,7 +85,8 @@ int main() {
   aclTensor* out = nullptr;
   aclTensor* indices = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3, 4.1, 5, 6, 7,
-                                     8, 9, 10, 11, 12, 13, 14, 15};
+                                     8, 9, 10, 11, 12, 13, 14, 15,
+                                     16, 17, 18, 19, 20, 21, 22, 23};
   std::vector<float> outHostData = {0, 0, 0, 0.0};
   std::vector<int64_t> indicesHostData = {0, 0, 0, 0};
 
@@ -159,5 +159,5 @@ int main() {
   aclrtResetDevice(deviceId);
   aclFinalize();
 
-  _exit(0);
+  return 0;
 }

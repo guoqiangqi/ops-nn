@@ -11,7 +11,7 @@
 #include <vector>
 #include <unistd.h>
 #include "acl/acl.h"
-#include "aclnnop/level2/aclnn_geglu.h"
+#include "aclnnop/aclnn_geglu.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -162,5 +162,5 @@ int main()
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    _exit(0);
+    return 0;
 }

@@ -11,8 +11,6 @@
 #include <iostream>
 #include <memory>
 #include <vector>
-#include <unistd.h>
-
 #include "acl/acl.h"
 #include "aclnnop/aclnn_convolution_backward.h"
 
@@ -267,5 +265,5 @@ int main()
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionBackwardTest failed. ERROR: %d\n", ret); return ret);
 
     Finalize(deviceId, stream);
-    _exit(0);
+    return 0;
 }

@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <unistd.h>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -79,10 +78,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> gradOutShape = {1, 1, 1, 1};
-  std::vector<int64_t> selfShape = {1, 1, 2, 2};
-  std::vector<int64_t> indicesShape = {1, 1, 1, 1};
-  std::vector<int64_t> gradInShape = {1, 1, 2, 2};
+  std::vector<int64_t> gradOutShape = {1, 1, 2, 1};
+  std::vector<int64_t> selfShape = {1, 1, 3, 2};
+  std::vector<int64_t> indicesShape = {1, 1, 2, 1};
+  std::vector<int64_t> gradInShape = {1, 1, 3, 2};
   void* gradOutDeviceAddr = nullptr;
   void* selfDeviceAddr = nullptr;
   void* indicesDeviceAddr = nullptr;
@@ -91,10 +90,10 @@ int main() {
   aclTensor* self = nullptr;
   aclTensor* indices = nullptr;
   aclTensor* gradIn = nullptr;
-  std::vector<float> gradOutHostData = {0.4757};
-  std::vector<float> selfHostData = {0.0850, -0.5147, -0.0212, -0.5654};
-  std::vector<int32_t> indicesHostData = {6};
-  std::vector<float> gradInHostData = {0, 0, 0, 0};
+  std::vector<float> gradOutHostData = {0.4757, 0.8231};
+  std::vector<float> selfHostData = {0.0850, -0.5147, -0.0212, -0.5654, 0.1234, -0.6789};
+  std::vector<int32_t> indicesHostData = {1, 4};
+  std::vector<float> gradInHostData = {0, 0, 0, 0, 0, 0};
 
   // 创建gradOut aclTensor
   ret = CreateAclTensor(gradOutHostData, gradOutShape, &gradOutDeviceAddr, aclDataType::ACL_FLOAT, &gradOut);
@@ -158,5 +157,5 @@ int main() {
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-  _exit(0);
+  return 0;
 }
