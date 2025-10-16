@@ -22,11 +22,11 @@ extern "C" __global__ __aicore__ void inplace_scatter_add(GM_ADDR var, GM_ADDR i
     AscendC::TPipe tpipe;
 
 #if (defined(DTYPE_VAR) && defined(DTYPE_INDICES))
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         InplaceScatterAddNS::SmallTailOp<DTYPE_VAR, DTYPE_INDICES> op;
         op.Init(var, indices, updates, &tiling_data, &tpipe);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         InplaceScatterAddNS::BigTailOp<DTYPE_VAR, DTYPE_INDICES> op;
         op.Init(var, indices, updates, &tiling_data, &tpipe);
         op.Process();

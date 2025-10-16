@@ -46,37 +46,37 @@ extern "C" __global__ __aicore__ void dynamic_quant_v2(
 
     TPipe pipe;
 #if __CCE_AICORE__ < 220
-    if (TILING_KEY_IS(10100)) {
+    if constexpr (TILING_KEY_IS(10100)) {
         DynamicQuantAlign310p op;
         op.Init(x, y, scale, offset, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(11000)) {
+    } else if constexpr (TILING_KEY_IS(11000)) {
         DynamicQuantUnalign310P op;
         op.Init(x, y, scale, offset, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(11001)) {
+    } else if constexpr (TILING_KEY_IS(11001)) {
         DynamicQuantUnalignLarge310P op;
         op.Init(x, y, scale, offset, &tilingData);
         op.Process();
     }
 #else
-    if (TILING_KEY_IS(0) || TILING_KEY_IS(1)) {
+    if constexpr (TILING_KEY_IS(0) || TILING_KEY_IS(1)) {
         DynamicQuant<DTYPE_X, DTYPE_Y> op(&pipe);
         op.Init(x, smooth_scales, y, scale, offset, workSpace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2) || TILING_KEY_IS(3)) {
+    } else if constexpr (TILING_KEY_IS(2) || TILING_KEY_IS(3)) {
         DynamicQuantDbOpt<DTYPE_X, DTYPE_Y> op(&pipe);
         op.Init(x, smooth_scales, y, scale, offset, workSpace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(6)) {
+    } else if constexpr (TILING_KEY_IS(6)) {
         DynamicQuantLargeShapeOpt<DTYPE_X, DTYPE_Y> op(&pipe);
         op.Init(x, smooth_scales, y, scale, offset, workSpace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(7)) {
+    } else if constexpr (TILING_KEY_IS(7)) {
         DynamicQuantMoe<DTYPE_X, int32_t, DTYPE_Y> op(&pipe);
         op.Init(x, smooth_scales, group_index, y, scale, offset, workSpace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(8)) {
+    } else if constexpr (TILING_KEY_IS(8)) {
         DynamicQuantMoeLargeShape<DTYPE_X, DTYPE_X, int32_t, DTYPE_Y> op(&pipe);
         op.Init(x, smooth_scales, group_index, y, scale, offset, workSpace, &tilingData);
         op.Process();

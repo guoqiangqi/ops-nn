@@ -35,27 +35,27 @@ extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(
 #define INIT_AND_PROCESS                             \
     op.Init(var, value, sorted_indices, pos, alpha); \
     op.Process()
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         // InplaceIndexAddWithSorted FLOAT axis = 0, AVG index on each core
         InplaceIndexAddWithSortedAvg<float> op(&pipe, &tilingData);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         // InplaceIndexAddWithSorted INT16 axis = 0, AVG index on each core
         InplaceIndexAddWithSortedAvg<int16_t> op(&pipe, &tilingData);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(5)) {
+    } else if constexpr(TILING_KEY_IS(5)) {
         // InplaceIndexAddWithSorted INT32 axis = 0, AVG index on each core
         InplaceIndexAddWithSortedAvg<int32_t> op(&pipe, &tilingData);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         // InplaceIndexAddWithSorted HALF axis = 0, same index on the same core
         InplaceIndexAddWithSortedFix<half> op(&pipe, &tilingData);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         // InplaceIndexAddWithSorted BF16 axis = 0, same index on the same core
         InplaceIndexAddWithSortedFix<bfloat16_t> op(&pipe, &tilingData);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(6)) {
+    } else if constexpr(TILING_KEY_IS(6)) {
         // InplaceIndexAddWithSorted FLOAT axis = 0, same index on the same core
         InplaceIndexAddWithSortedFix<float> op(&pipe, &tilingData);
         INIT_AND_PROCESS;

@@ -27,38 +27,38 @@ extern "C" __global__ __aicore__ void multi_scale_deformable_attn_function(GM_AD
 {
     GET_TILING_DATA(tilingData, tiling);
 #if __CCE_AICORE__ == 200
-    if (TILING_KEY_IS(1)) {
+    if constexpr (TILING_KEY_IS(1)) {
         MultiScaleDeformableAttn::KernelMultiScaleDeformableAttn310P<float> op;
         op.Init(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations, attentionWeights, output, &tilingData);
         op.MSDAProcess();
     }
 #else
     TPipe pipe;
-    if (TILING_KEY_IS(1002)) {
+    if constexpr (TILING_KEY_IS(1002)) {
         KernelMultiScaleDeformableAttnOpt<2, 16> op(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations,
             attentionWeights, output, &tilingData, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(1004)) {
+    } else if constexpr (TILING_KEY_IS(1004)) {
         KernelMultiScaleDeformableAttnOpt<4, 16> op(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations,
             attentionWeights, output, &tilingData, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(1008)) {
+    } else if constexpr (TILING_KEY_IS(1008)) {
         KernelMultiScaleDeformableAttnOpt<8, 16> op(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations,
             attentionWeights, output, &tilingData, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(2002)) {
+    } else if constexpr (TILING_KEY_IS(2002)) {
         KernelMultiScaleDeformableAttnOpt<2, 32> op(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations,
             attentionWeights, output, &tilingData, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(2004)) {
+    } else if constexpr (TILING_KEY_IS(2004)) {
         KernelMultiScaleDeformableAttnOpt<4, 32> op(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations,
             attentionWeights, output, &tilingData, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(2008)) {
+    } else if constexpr (TILING_KEY_IS(2008)) {
         KernelMultiScaleDeformableAttnOpt<8, 32> op(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations,
             attentionWeights, output, &tilingData, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(0)) {
+    } else if constexpr (TILING_KEY_IS(0)) {
         KernelMultiScaleDeformableAttn op;
         op.Init(value, valueSpatialShapes, valueLevelStartIndex, samplingLocations, attentionWeights, output, &tilingData, &pipe);
         op.InitBuffer();

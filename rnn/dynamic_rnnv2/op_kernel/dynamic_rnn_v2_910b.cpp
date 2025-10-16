@@ -26,7 +26,7 @@ extern "C" __global__ __aicore__ void dynamic_rnn_v2(GM_ADDR inputX, GM_ADDR wei
   const TCubeTiling* __restrict inputMMTiling = &(tilingData->inputMMParam);
   const TCubeTiling* __restrict hiddenMMTiling = &(tilingData->hiddenMMParam);
 
-  if (TILING_KEY_IS(10000001)) {
+  if constexpr (TILING_KEY_IS(10000001)) {
     LstmMmSplitNDNDFP16<half> lstmOp;
     REGIST_MATMUL_OBJ(&lstmOp.pipe, GetSysWorkSpacePtr(), lstmOp.inputMM, inputMMTiling,
                        lstmOp.hiddenMM, hiddenMMTiling);
@@ -34,7 +34,7 @@ extern "C" __global__ __aicore__ void dynamic_rnn_v2(GM_ADDR inputX, GM_ADDR wei
     lstmOp.InitV2(inputX, weightInput, weightHidden, bias, seqLength, initH, initC, wCi, wCf, wCo, mask,
                   outputY, outputH, outputC, outputI, outputJ, outputF, outputO, outputTanhC, &tiling_data, workspace);
     lstmOp.Process();
-  } else if (TILING_KEY_IS(10000002)) {
+  } else if constexpr (TILING_KEY_IS(10000002)) {
     LstmMmSplitNDNDFP32<float> lstmOp;
     REGIST_MATMUL_OBJ(&lstmOp.pipe, GetSysWorkSpacePtr(), lstmOp.inputMM, inputMMTiling,
                       lstmOp.hiddenMM, hiddenMMTiling);

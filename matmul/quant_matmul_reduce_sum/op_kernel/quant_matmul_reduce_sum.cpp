@@ -76,10 +76,10 @@ extern "C" __global__ __aicore__ void quant_matmul_reduce_sum(
     initParams.y = y;
     initParams.workspace = workspace;
     initParams.tiling = tiling;
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         KERNEL_TASK_TYPE(0, KERNEL_TYPE_MIX_AIC_1_2);
         RunQuantMatmulReduceSum<false, false, false>(&initParams);
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         KERNEL_TASK_TYPE(1, KERNEL_TYPE_MIX_AIC_1_1);
         RunQuantMatmulReduceSum<false, false, false>(&initParams);
     }

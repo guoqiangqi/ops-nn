@@ -29,17 +29,17 @@ extern "C" __global__ __aicore__ void foreach_reciprocal(GM_ADDR x, GM_ADDR y, G
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachImplictOutputLevelZeroApi<half, half, Div, 2, 1> op;
         op.Init(x, y, userWS, &tilingData, half(1));
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachImplictOutputLevelZeroApi<float, float, Div, 2, 1> op;
         op.Init(x, y, userWS, &tilingData, float(1));
         op.Process();
     }
 #if __CCE_AICORE__ == 220
-    else if (TILING_KEY_IS(4)) {
+    else if constexpr(TILING_KEY_IS(4)) {
         ForeachImplictOutputLevelZeroApi<bfloat16_t, float, Div, 2, 1> op;
         op.Init(x, y, userWS, &tilingData, float(1));
         op.Process();

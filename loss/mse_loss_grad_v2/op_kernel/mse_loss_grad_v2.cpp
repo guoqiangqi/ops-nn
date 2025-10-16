@@ -32,21 +32,21 @@ extern "C" __global__ __aicore__ void mse_loss_grad_v2(
     op.Process()
 
 #if __CCE_AICORE__ == 200
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         KernelMseLossGrad310P<float> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         KernelMseLossGrad310P<half> op;
         INIT_AND_PROCESS;
     }
 #else
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         KernelMseLossGrad910<float> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         KernelMseLossGrad910<half> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         KernelMseLossGrad910<bfloat16_t> op;
         INIT_AND_PROCESS;
     }

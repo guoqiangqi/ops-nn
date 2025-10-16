@@ -59,21 +59,21 @@ extern "C" __global__ __aicore__ void foreach_sub_list(
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachOneScalarTernary<half, half, SubListNormalAdapter<half>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachOneScalarTernary<float, float, SubListFloatAdapter<float>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
     }
 #if __CCE_AICORE__ == 220
-    else if (TILING_KEY_IS(3)) {
+    else if constexpr(TILING_KEY_IS(3)) {
         ForeachOneScalarTernary<int, int, SubListNormalAdapter<int>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         ForeachOneScalarTernary<bfloat16_t, float, SubListFloatAdapter<float>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();

@@ -30,31 +30,31 @@ extern "C" __global__ __aicore__ void scaled_masked_softmax_grad_v2(
     TPipe pipeIn;
     GmTensor tmpObj = {yGrad, y, mask, xGrad};
     const GmTensor* gmTensor = &tmpObj;
-    if (TILING_KEY_IS(1001)) {
+    if constexpr (TILING_KEY_IS(1001)) {
         ScaledMaskedSoftmaxGradV2NormHeadDim<half> op;
         op.Init(gmTensor, tilingData, &pipeIn);
         op.Process();
 #if __CCE_AICORE__ >= 220
-    } else if (TILING_KEY_IS(1000)) {
+    } else if constexpr (TILING_KEY_IS(1000)) {
         ScaledMaskedSoftmaxGradV2NormHeadDim<bfloat16_t> op;
         op.Init(gmTensor, tilingData, &pipeIn);
         op.Process();
 #endif
-    } else if (TILING_KEY_IS(1002)) {
+    } else if constexpr (TILING_KEY_IS(1002)) {
         ScaledMaskedSoftmaxGradV2NormHeadDim<float> op;
         op.Init(gmTensor, tilingData, &pipeIn);
         op.Process();
-    } else if (TILING_KEY_IS(2001)) {
+    } else if constexpr (TILING_KEY_IS(2001)) {
         ScaledMaskedSoftmaxGradV2LargeHeadDim<half> op;
         op.Init(gmTensor, tilingData, &pipeIn);
         op.Process();
 #if __CCE_AICORE__ >= 220
-    } else if (TILING_KEY_IS(2000)) {
+    } else if constexpr (TILING_KEY_IS(2000)) {
         ScaledMaskedSoftmaxGradV2LargeHeadDim<bfloat16_t> op;
         op.Init(gmTensor, tilingData, &pipeIn);
         op.Process();
 #endif
-    } else if (TILING_KEY_IS(2002)) {
+    } else if constexpr (TILING_KEY_IS(2002)) {
         ScaledMaskedSoftmaxGradV2LargeHeadDim<float> op;
         op.Init(gmTensor, tilingData, &pipeIn);
         op.Process();

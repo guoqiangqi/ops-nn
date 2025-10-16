@@ -37,32 +37,32 @@ extern "C" __global__ __aicore__ void quantized_batch_norm(
     TPipe pipe;
     GET_TILING_DATA_WITH_STRUCT(QuantizedBatchNormWelfordTilingData, tiling_data_in, tiling);
     const QuantizedBatchNormWelfordTilingData* __restrict tilingData = &tiling_data_in;
-    if (TILING_KEY_IS(1000)) {
+    if constexpr(TILING_KEY_IS(1000)) {
         QuantizedBatchNormWelford<DTYPE_X, DTYPE_WEIGHT, R0_SPLIT_NOT_ALIGN_MODE, R0_NOT_ALIGN> op(&pipe);
         op.Init(
             x, mean, var, input_scale, input_zero_point, output_scale, output_zero_point, weight, bias, y, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1001)) {
+    } else if constexpr(TILING_KEY_IS(1001)) {
         QuantizedBatchNormWelford<DTYPE_X, DTYPE_WEIGHT, R0_SPLIT_ALIGN_MODE, R0_NOT_ALIGN> op(&pipe);
         op.Init(
             x, mean, var, input_scale, input_zero_point, output_scale, output_zero_point, weight, bias, y, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1002)) {
+    } else if constexpr(TILING_KEY_IS(1002)) {
         QuantizedBatchNormWelford<DTYPE_X, DTYPE_WEIGHT, R1_SPLIT_NOT_ALIGN_MODE, R0_NOT_ALIGN> op(&pipe);
         op.Init(
             x, mean, var, input_scale, input_zero_point, output_scale, output_zero_point, weight, bias, y, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1003)) {
+    } else if constexpr(TILING_KEY_IS(1003)) {
         QuantizedBatchNormWelford<DTYPE_X, DTYPE_WEIGHT, R1_SPLIT_ALIGN_MODE, R0_NOT_ALIGN> op(&pipe);
         op.Init(
             x, mean, var, input_scale, input_zero_point, output_scale, output_zero_point, weight, bias, y, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1012)) {
+    } else if constexpr(TILING_KEY_IS(1012)) {
         QuantizedBatchNormWelford<DTYPE_X, DTYPE_WEIGHT, R1_SPLIT_NOT_ALIGN_MODE, R0_ALIGN> op(&pipe);
         op.Init(
             x, mean, var, input_scale, input_zero_point, output_scale, output_zero_point, weight, bias, y, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1013)) {
+    } else if constexpr(TILING_KEY_IS(1013)) {
         QuantizedBatchNormWelford<DTYPE_X, DTYPE_WEIGHT, R1_SPLIT_ALIGN_MODE, R0_ALIGN> op(&pipe);
         op.Init(
             x, mean, var, input_scale, input_zero_point, output_scale, output_zero_point, weight, bias, y, tilingData);

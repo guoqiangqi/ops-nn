@@ -37,11 +37,11 @@ extern "C" __global__ __aicore__ void dynamic_quant_update_scatter_v2(
         return;
     }
     TPipe pipe;
-    if (TILING_KEY_IS(0) || TILING_KEY_IS(1)) {
+    if constexpr (TILING_KEY_IS(0) || TILING_KEY_IS(1)) {
         DynamicQuantUpdateScatterV2<DTYPE_X, DTYPE_VAR> op(&pipe);
         op.Init(x, indices, var, varScale, varOffset, workSpace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2) || TILING_KEY_IS(3)) {
+    } else if constexpr (TILING_KEY_IS(2) || TILING_KEY_IS(3)) {
         DynamicQuantUpdateScatterV2DbOpt<DTYPE_X, DTYPE_VAR> op(&pipe);
         op.Init(x, indices, var, varScale, varOffset, workSpace, &tilingData);
         op.Process();

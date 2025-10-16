@@ -24,27 +24,27 @@ extern "C" __global__ __aicore__ void foreach_sign(GM_ADDR x, GM_ADDR y, GM_ADDR
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachSignND<half> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachSignND<float> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         ForeachSignND<int32_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         ForeachSignND<bfloat16_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(7)) {
+    } else if constexpr(TILING_KEY_IS(7)) {
         ForeachSignND<int8_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(10)) {
+    } else if constexpr(TILING_KEY_IS(10)) {
         ForeachSignND<int64_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();

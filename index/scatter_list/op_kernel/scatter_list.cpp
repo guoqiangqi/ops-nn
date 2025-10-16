@@ -43,95 +43,95 @@ extern "C" __global__ __aicore__ void scatter_list(
 
     GET_TILING_DATA(tilingData, tiling);
 
-    if (TILING_KEY_IS(100)) {
-        if (sizeof(DTYPE_VAR) == sizeof(int8_t)) {
+    if constexpr(TILING_KEY_IS(100)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int8_t)) {
             ScatterList::ScatterListTransposeSmall<int8_t, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-        if (sizeof(DTYPE_VAR) == sizeof(int16_t)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int16_t)) {
             ScatterList::ScatterListTransposeSmall<half, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-        if (sizeof(DTYPE_VAR) == sizeof(int32_t)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int32_t)) {
             ScatterList::ScatterListTransposeSmall<float, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(101)) {
-        if (sizeof(DTYPE_VAR) == sizeof(int8_t)) {
+    } else if constexpr(TILING_KEY_IS(101)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int8_t)) {
             ScatterList::ScatterListTransposeMore<int8_t, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-        if (sizeof(DTYPE_VAR) == sizeof(int16_t)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int16_t)) {
             ScatterList::ScatterListTransposeMore<half, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-        if (sizeof(DTYPE_VAR) == sizeof(int32_t)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int32_t)) {
             ScatterList::ScatterListTransposeMore<float, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(102)) {
-        if (sizeof(DTYPE_VAR) == sizeof(int8_t)) {
+    } else if constexpr(TILING_KEY_IS(102)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int8_t)) {
             ScatterList::ScatterListTransposeLarge<int8_t, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-        if (sizeof(DTYPE_VAR) == sizeof(int16_t)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int16_t)) {
             ScatterList::ScatterListTransposeLarge<half, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-        if (sizeof(DTYPE_VAR) == sizeof(int32_t)) {
+        if constexpr(sizeof(DTYPE_VAR) == sizeof(int32_t)) {
             ScatterList::ScatterListTransposeLarge<float, DTYPE_INDICE> op;
             op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(103)) {
+    } else if constexpr(TILING_KEY_IS(103)) {
         ScatterList::ScatterListNegSmall<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(104)) {
+    } else if constexpr(TILING_KEY_IS(104)) {
         ScatterList::ScatterListNegMore<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(105)) {
+    } else if constexpr(TILING_KEY_IS(105)) {
         ScatterList::ScatterListNegLarge<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(106)) {
+    } else if constexpr(TILING_KEY_IS(106)) {
         ScatterList::ScatterListNegLargeE<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(107)) {
+    } else if constexpr(TILING_KEY_IS(107)) {
         ScatterList::ScatterListNegDim2Large<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(200)) {
+    } else if constexpr(TILING_KEY_IS(200)) {
         ScatterList::ScatterListRSBSE<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(210)) {
+    } else if constexpr(TILING_KEY_IS(210)) {
         ScatterList::ScatterListRLBSE<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(211)) {
+    } else if constexpr(TILING_KEY_IS(211)) {
         ScatterList::ScatterListRLBSEPad<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(220)) {
+    } else if constexpr(TILING_KEY_IS(220)) {
         ScatterList::ScatterListRSBLE<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(230)) {
+    } else if constexpr(TILING_KEY_IS(230)) {
         ScatterList::ScatterListRLBLE<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(231)) {
+    } else if constexpr(TILING_KEY_IS(231)) {
         ScatterList::ScatterListRLBLEPad<DTYPE_VAR, DTYPE_INDICE> op;
         op.Init(var, indice, updates, mask, varOut, userWS, &tilingData);
         op.Process();

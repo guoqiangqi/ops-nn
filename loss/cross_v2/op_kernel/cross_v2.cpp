@@ -684,11 +684,11 @@ extern "C" __global__ __aicore__ void cross_v2(GM_ADDR x1, GM_ADDR x2, GM_ADDR y
 {
     using namespace CrossV2NS;
     GET_TILING_DATA(tiling_data, tiling);
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         KernelCrossOneStep<DTYPE_X1> op;
         op.Init(x1, x2, y, tiling_data.tileNum, tiling_data.tileDataNum, tiling_data.tailDataNum);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         KernelCross<DTYPE_X1> op;
         op.Init(
             x1, x2, y, tiling_data.stepSize, tiling_data.tileNum, tiling_data.tileNumPerBatch, tiling_data.tileDataNum,

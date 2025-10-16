@@ -73,91 +73,91 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
   }
   TPipe pipe;
 #if (ORIG_DTYPE_X == DT_INT32)
-  if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_BIAS_FP32_QS)) {
+  if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_BIAS_FP32_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<bfloat16_t, float, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_BIAS_FP16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_BIAS_FP16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<bfloat16_t, half, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_BIAS_BF16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_BIAS_BF16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<bfloat16_t, bfloat16_t, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_BIAS_FP32_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_BIAS_FP32_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<half, float, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_BIAS_FP16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_BIAS_FP16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<half, half, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_BIAS_BF16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_BIAS_BF16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<half, bfloat16_t, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_BIAS_FP32_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_BIAS_FP32_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<float, float, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_BIAS_FP16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_BIAS_FP16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<float, half, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_BIAS_BF16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_BIAS_BF16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<float, bfloat16_t, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_INT32_BIAS_FP32_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_INT32_BIAS_FP32_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<int32_t, float, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_INT32_BIAS_FP16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_INT32_BIAS_FP16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<int32_t, half, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_INT32_BIAS_BF16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_INT32_BIAS_BF16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<int32_t, bfloat16_t, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITHOUT_GROUP_FP32_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITHOUT_GROUP_FP32_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     // DTYPE_GROUP_INDEX == float mean have no groupIndex
@@ -165,7 +165,7 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, nullptr, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITHOUT_GROUP_FP16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITHOUT_GROUP_FP16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     // DTYPE_GROUP_INDEX == float mean have no groupIndex
@@ -173,7 +173,7 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, nullptr, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITHOUT_GROUP_BF16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITHOUT_GROUP_BF16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     // DTYPE_GROUP_INDEX == float mean have no groupIndex
@@ -181,25 +181,25 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, nullptr, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_QS_GR)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP32_QS_GR)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantGroupOps::DequantSwigluQuantGroup<float, float, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, nullptr, groupIndex, yGM, scaleGM, tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_QS_GR)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_FP16_QS_GR)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantGroupOps::DequantSwigluQuantGroup<float, half, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, nullptr, groupIndex, yGM, scaleGM, tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_QS_GR)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_BF16_QS_GR)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantGroupOps::DequantSwigluQuantGroup<float, bfloat16_t, int64_t, int32_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, nullptr, groupIndex, yGM, scaleGM, tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(10004)) {
+  } else if constexpr (TILING_KEY_IS(10004)) {
     // ORIG_DTYPE_BIAS == DT_INT32
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
@@ -207,21 +207,21 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(10005)) {
+  } else if constexpr (TILING_KEY_IS(10005)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBiasInt32<int32_t, float, int32_t, int8_t, 1, 0> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30001)) {
+  } else if constexpr (TILING_KEY_IS(30001)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasInt32<int32_t, float, int32_t, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
             tilingData, &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30005)) {
+  } else if constexpr (TILING_KEY_IS(30005)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasInt32<int32_t, float, int32_t, int8_t, 1, 0> op;
@@ -230,28 +230,28 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Process();
   }
   // ORIG_DTYPE_BIAS == DT_FLOAT16
-  else if (TILING_KEY_IS(10006)) {
+  else if constexpr (TILING_KEY_IS(10006)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBiasFloat<int32_t, float, half, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(10007)) {
+  } else if constexpr (TILING_KEY_IS(10007)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBiasFloat<int32_t, float, half, int8_t, 1, 0> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30003)) {
+  } else if constexpr (TILING_KEY_IS(30003)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasFloat<int32_t, float, half, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
             tilingData, &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30007)) {
+  } else if constexpr (TILING_KEY_IS(30007)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasFloat<int32_t, float, half, int8_t, 1, 0> op;
@@ -260,28 +260,28 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Process();
   }
   // ORIG_DTYPE_BIAS == DT_FLOAT
-  else if (TILING_KEY_IS(10008)) {
+  else if constexpr (TILING_KEY_IS(10008)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBiasFloat<int32_t, float, float, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(10009)) {
+  } else if constexpr (TILING_KEY_IS(10009)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBiasFloat<int32_t, float, float, int8_t, 1, 0> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30002)) {
+  } else if constexpr (TILING_KEY_IS(30002)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasFloat<int32_t, float, float, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
             tilingData, &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30006)) {
+  } else if constexpr (TILING_KEY_IS(30006)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasFloat<int32_t, float, float, int8_t, 1, 0> op;
@@ -290,28 +290,28 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Process();
   }
   // ORIG_DTYPE_BIAS == DT_BF16
-  else if (TILING_KEY_IS(10010)) {
+  else if constexpr (TILING_KEY_IS(10010)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBiasFloat<int32_t, float, bfloat16_t, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(10011)) {
+  } else if constexpr (TILING_KEY_IS(10011)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBiasFloat<int32_t, float, bfloat16_t, int8_t, 1, 0> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30004)) {
+  } else if constexpr (TILING_KEY_IS(30004)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasFloat<int32_t, float, bfloat16_t, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
             tilingData, &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30008)) {
+  } else if constexpr (TILING_KEY_IS(30008)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasFloat<int32_t, float, bfloat16_t, int8_t, 1, 0> op;
@@ -321,28 +321,28 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
   }
 #endif
 #if (ORIG_DTYPE_X == DT_FLOAT16)
-  if (TILING_KEY_IS(10000)) {
+  if constexpr (TILING_KEY_IS(10000)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBF16<half, float, half, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(10002)) {
+  } else if constexpr (TILING_KEY_IS(10002)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBF16<half, float, half, int8_t, 1, 0> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30009)) {
+  } else if constexpr (TILING_KEY_IS(30009)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBF16<half, float, half, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
             tilingData, &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30010)) {
+  } else if constexpr (TILING_KEY_IS(30010)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBF16<half, float, half, int8_t, 1, 0> op;
@@ -352,7 +352,7 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
   }
 #endif
 #if (ORIG_DTYPE_X == DT_BF16)
-  if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_NO_BIAS_FP32_QS)) {
+  if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_NO_BIAS_FP32_QS)) {
     // New tiling branch for BF16
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
@@ -360,42 +360,42 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  }  else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_NO_BIAS_FP16_QS)) {
+  }  else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_NO_BIAS_FP16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<float, half, int64_t, bfloat16_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_NO_BIAS_BF16_QS)) {
+  } else if constexpr (TILING_KEY_IS(DEQUANT_SWIGLU_QUANT_WITH_GROUP_NO_BIAS_BF16_QS)) {
     GET_TILING_DATA_WITH_STRUCT(DequantSwigluQuantBaseTilingData, tilingDataIn, tiling);
     const DequantSwigluQuantBaseTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuantOps::DequantSwigluQuantBase<float, bfloat16_t, int64_t, bfloat16_t> op(&pipe);
     op.Init(xGM, weightSscaleGM, activationScaleGM, nullptr, quantScaleGM, quantOffsetGM, groupIndex, yGM, scaleGM,
             tilingData);
     op.Process();
-  } else if (TILING_KEY_IS(10001)) {
+  } else if constexpr (TILING_KEY_IS(10001)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBF16<bfloat16_t, float, bfloat16_t, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(10003)) {
+  } else if constexpr (TILING_KEY_IS(10003)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantStaticBF16<bfloat16_t, float, bfloat16_t, int8_t, 1, 0> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, tilingData,
             &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30011)) {
+  } else if constexpr (TILING_KEY_IS(30011)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBF16<bfloat16_t, float, bfloat16_t, int8_t, 1, 1> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
             tilingData, &(pipe));
     op.Process();
-  } else if (TILING_KEY_IS(30012)) {
+  } else if constexpr (TILING_KEY_IS(30012)) {
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBF16<bfloat16_t, float, bfloat16_t, int8_t, 1, 0> op;

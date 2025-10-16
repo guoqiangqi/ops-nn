@@ -41,31 +41,31 @@ extern "C" __global__ __aicore__ void dynamic_quant_update_scatter(
     }
 
     GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2)) {
+    if constexpr (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2)) {
         DynamicQuantUpdateScatterEachCore<DTYPE_VAR, DTYPE_INDICES, DTYPE_UPDATES> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process(&tilingData);
-    } else if (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_BATCH)) {
+    } else if constexpr (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_BATCH)) {
         DynamicQuantUpdateScatterEachCoreLargeBatch<DTYPE_VAR, DTYPE_INDICES, DTYPE_UPDATES> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process(&tilingData);
-    } else if (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_QUANT)) {
+    } else if constexpr (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_QUANT)) {
         DynamicQuantUpdateScatterEachCoreLargeEleLittleQuant<DTYPE_VAR, DTYPE_INDICES, DTYPE_UPDATES> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process(&tilingData);
-    } else if (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_ELE_LARGE_QUANT)) {
+    } else if constexpr (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_ELE_LARGE_QUANT)) {
         DynamicQuantUpdateScatterEachCoreLargeEleLargeQuant<DTYPE_VAR, DTYPE_INDICES, DTYPE_UPDATES> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process(&tilingData);
-    } else if (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LITTLE_QUANT)) {
+    } else if constexpr (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LITTLE_QUANT)) {
         DynamicQuantUpdateScatterEachCoreLargeBatchLittleQuant<DTYPE_VAR, DTYPE_INDICES, DTYPE_UPDATES> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process(&tilingData);
-    } else if (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LARGE_QUANT)) {
+    } else if constexpr (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_BATCH_LARGE_QUANT)) {
         DynamicQuantUpdateScatterEachCoreLargeBatchLargeQuant<DTYPE_VAR, DTYPE_INDICES, DTYPE_UPDATES> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process(&tilingData);
-    } else if (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_MOD_64)) {
+    } else if constexpr (TILING_KEY_IS(TILING_MODE_AXIS_NEG_2_LARGE_ELE_LITTLE_MOD_64)) {
         DynamicQuantUpdateScatterEachCoreLargeEleLittleQuantMod<DTYPE_VAR, DTYPE_INDICES, DTYPE_UPDATES> op;
         op.Init(var, varScale, indices, updates, smoothScales, &tilingData);
         op.Process(&tilingData);

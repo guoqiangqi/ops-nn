@@ -30,7 +30,7 @@ extern "C" __global__ __aicore__ void group_quant(GM_ADDR x, GM_ADDR scale, GM_A
 
     GET_TILING_DATA(tilingData, tiling);
 
-    if (TILING_KEY_IS(0)) {
+    if constexpr (TILING_KEY_IS(0)) {
         // The dtype of input offset must be same as scale.
         // Input offset is optional, so set offset dtype by scale dtype.
         GroupQuant::GroupQuantBase<DTYPE_X, DTYPE_SCALE, DTYPE_GROUP_INDEX, DTYPE_SCALE, DTYPE_Y> op;

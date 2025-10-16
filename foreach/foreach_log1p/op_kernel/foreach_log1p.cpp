@@ -38,15 +38,15 @@ extern "C" __global__ __aicore__ void foreach_log1p(GM_ADDR x, GM_ADDR y, GM_ADD
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachImplictOutput<half, half, Log1pAdapter<half>, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachImplictOutput<float, float, Log1pAdapter<float>, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         ForeachImplictOutput<bfloat16_t, float, Log1pAdapter<float>, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();

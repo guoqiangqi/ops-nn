@@ -27,7 +27,7 @@ extern "C" __global__ __aicore__ void heaviside(
     GM_ADDR userWs = nullptr;
 
 #if __CCE_AICORE__ == 220
-    if (TILING_KEY_IS(1)) {
+    if constexpr (TILING_KEY_IS(1)) {
         HeavisideND<DTYPE_INPUT> op;
         op.Init(input, values, output, userWs, &tilingData);
         op.Process();

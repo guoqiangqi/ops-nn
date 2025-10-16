@@ -25,19 +25,19 @@ extern "C" __global__ __aicore__ void foreach_pow_list(
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachPowList<half> op;
         op.Init(self, exponent, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachPowList<float> op;
         op.Init(self, exponent, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         ForeachPowList<int> op;
         op.Init(self, exponent, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         ForeachPowList<bfloat16_t> op;
         op.Init(self, exponent, outputs, userWS, &tilingData);
         op.Process();

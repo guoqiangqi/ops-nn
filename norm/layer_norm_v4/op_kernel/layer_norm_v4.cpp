@@ -60,10 +60,10 @@ extern "C" __global__ __aicore__ void layer_norm_v4(
         return;
     }
 #if __CCE_AICORE__ == 200
-    if (TILING_KEY_IS(211)) {
+    if constexpr(TILING_KEY_IS(211)) {
         INVOKE_LAYER_NORM_V4_TRANSPOSE_IMPL(half, half);
         return;
-    } else if (TILING_KEY_IS(210)) {
+    } else if constexpr(TILING_KEY_IS(210)) {
         INVOKE_LAYER_NORM_V4_TRANSPOSE_IMPL(half, float);
         return;
     }
@@ -71,34 +71,34 @@ extern "C" __global__ __aicore__ void layer_norm_v4(
     if (g_coreType == AIC) {
         return;
     }
-    if (TILING_KEY_IS(100)) {
+    if constexpr(TILING_KEY_IS(100)) {
         INVOKE_LAYER_NORM_V4_SINGLE_READ_IMPL(float, float);
         return;
-    } else if (TILING_KEY_IS(110)) {
+    } else if constexpr(TILING_KEY_IS(110)) {
         INVOKE_LAYER_NORM_V4_SINGLE_READ_IMPL(half, float);
         return;
-    } else if (TILING_KEY_IS(111)) {
+    } else if constexpr(TILING_KEY_IS(111)) {
         INVOKE_LAYER_NORM_V4_SINGLE_READ_IMPL(half, half);
         return;
-    } else if (TILING_KEY_IS(120)) {
+    } else if constexpr(TILING_KEY_IS(120)) {
         INVOKE_LAYER_NORM_V4_SINGLE_READ_IMPL(bfloat16_t, float);
         return;
-    } else if (TILING_KEY_IS(122)) {
+    } else if constexpr(TILING_KEY_IS(122)) {
         INVOKE_LAYER_NORM_V4_SINGLE_READ_IMPL(bfloat16_t, bfloat16_t);
         return;
-    } else if (TILING_KEY_IS(LNV4_TRANSPOSE_FLOAT_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(LNV4_TRANSPOSE_FLOAT_FLOAT)) {
         INVOKE_LAYER_NORM_V4_TRANSPOSE_IMPL(float, float);
         return;
-    } else if (TILING_KEY_IS(LNV4_TRANSPOSE_HALF_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(LNV4_TRANSPOSE_HALF_FLOAT)) {
         INVOKE_LAYER_NORM_V4_TRANSPOSE_IMPL(half, float);
         return;
-    } else if (TILING_KEY_IS(LNV4_TRANSPOSE_HALF_HALF)) {
+    } else if constexpr(TILING_KEY_IS(LNV4_TRANSPOSE_HALF_HALF)) {
         INVOKE_LAYER_NORM_V4_TRANSPOSE_IMPL(half, half);
         return;
-    } else if (TILING_KEY_IS(LNV4_TRANSPOSE_BF16_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(LNV4_TRANSPOSE_BF16_FLOAT)) {
         INVOKE_LAYER_NORM_V4_TRANSPOSE_IMPL(bfloat16_t, float);
         return;
-    } else if (TILING_KEY_IS(LNV4_TRANSPOSE_BF16_BF16)) {
+    } else if constexpr(TILING_KEY_IS(LNV4_TRANSPOSE_BF16_BF16)) {
         INVOKE_LAYER_NORM_V4_TRANSPOSE_IMPL(bfloat16_t, bfloat16_t);
         return;
     }

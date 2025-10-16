@@ -56,32 +56,32 @@ extern "C" __global__ __aicore__ void foreach_norm(
         modelCode = ONE_SCALAR_NORM_MODEL_CODE;
     }
 
-    if (TILING_KEY_IS(1)) {
-        if (modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
+    if constexpr(TILING_KEY_IS(1)) {
+        if constexpr(modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
             ForeachNormND<half, float, ONE_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
-        } else {
+        } else constexpr{
             ForeachNormND<half, float, TWO_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(2)) {
-        if (modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
+    } else if constexpr(TILING_KEY_IS(2)) {
+        if constexpr(modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
             ForeachNormND<float, float, ONE_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
-        } else {
+        } else constexpr{
             ForeachNormND<float, float, TWO_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(4)) {
-        if (modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
+    } else if constexpr(TILING_KEY_IS(4)) {
+        if constexpr(modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
             ForeachNormND<bfloat16_t, float, ONE_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
-        } else {
+        } else constexpr{
             ForeachNormND<bfloat16_t, float, TWO_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();

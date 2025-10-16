@@ -97,21 +97,21 @@ extern "C" __global__ __aicore__ void foreach_addcmul_scalar_list(
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachOneScalarListQuaternaryImplictOutput<half, AddcMulScalarListAdapter<half>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachOneScalarListQuaternaryImplictOutput<float, AddcMulScalarListAdapterForFloat<float>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
 #if __CCE_AICORE__ == 220
-    else if (TILING_KEY_IS(3)) {
+    else if constexpr(TILING_KEY_IS(3)) {
         ForeachOneScalarListQuaternaryImplictOutput<int, AddcMulScalarListAdapterForInt<int>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         ForeachOneScalarListQuaternaryImplictOutput<bfloat16_t, AddcMulScalarListAdapter<bfloat16_t>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();

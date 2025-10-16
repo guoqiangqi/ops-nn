@@ -35,42 +35,42 @@ extern "C" __global__ __aicore__ void ascend_quant_v2(
     GET_TILING_DATA(tilingData, tiling);
 
     if constexpr (std::is_same<DTYPE_X, half>::value) {
-        if (TILING_KEY_IS(KEY_PER_CHANNEL)) {
+        if constexpr (TILING_KEY_IS(KEY_PER_CHANNEL)) {
             AscendQuantV2::AscendQuantV2PerChannelFP16<DTYPE_X> op;
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
-        } else if (TILING_KEY_IS(KEY_PER_TENSOR)) {
+        } else if constexpr (TILING_KEY_IS(KEY_PER_TENSOR)) {
             AscendQuantV2::AscendQuantV2PerTensorFP16<DTYPE_X> op;
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
         }
     } else if constexpr (std::is_same<DTYPE_X, float>::value) {
-        if (TILING_KEY_IS(KEY_PER_CHANNEL)) {
+        if constexpr (TILING_KEY_IS(KEY_PER_CHANNEL)) {
             AscendQuantV2::AscendQuantV2PerChannelFP32<DTYPE_X> op;
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
-        } else if (TILING_KEY_IS(KEY_PER_TENSOR)) {
+        } else if constexpr (TILING_KEY_IS(KEY_PER_TENSOR)) {
             AscendQuantV2::AscendQuantV2PerTensorFP32<DTYPE_X> op;
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
-        }else if (TILING_KEY_IS(3)) {
+        }else if constexpr (TILING_KEY_IS(3)) {
             AscendQuantV2::AscendQuantV2NZFP32<DTYPE_X> op;
             op.Init(x, y, &tilingData);
             op.Process();
         }
 #if __CCE_AICORE__ == 220
     } else if constexpr (std::is_same<DTYPE_X, bfloat16_t>::value) {
-        if (TILING_KEY_IS(KEY_PER_CHANNEL)) {
+        if constexpr (TILING_KEY_IS(KEY_PER_CHANNEL)) {
             AscendQuantV2::AscendQuantV2PerChannnelBF16<DTYPE_X> op;
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
-        } else if (TILING_KEY_IS(KEY_PER_TENSOR)) {
+        } else if constexpr (TILING_KEY_IS(KEY_PER_TENSOR)) {
             AscendQuantV2::AscendQuantV2PerTensorBF16<DTYPE_X> op;
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
         }
     }
-    if (TILING_KEY_IS(KEY_PER_HEAD)) {
+    if constexpr (TILING_KEY_IS(KEY_PER_HEAD)) {
         AscendQuantV2::AscendQuantV2PerHead<DTYPE_X> op;
         op.Init(x, scale, offset, y, &tilingData);
         op.Process();

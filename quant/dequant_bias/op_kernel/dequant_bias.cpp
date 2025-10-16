@@ -33,7 +33,7 @@ extern "C" __global__ __aicore__ void dequant_bias(
                                                    GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(10100)) {
+    if constexpr (TILING_KEY_IS(10100)) {
         if (tilingData.N <= 8192) {
             DequantBias::DequantBiasImpl<DTYPE_X, DTYPE_WEIGHT_SCALE, DTYPE_BIAS, DTYPE_Y, false> op;
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
@@ -42,7 +42,7 @@ extern "C" __global__ __aicore__ void dequant_bias(
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(10110)) {
+    } else if constexpr (TILING_KEY_IS(10110)) {
         if (tilingData.N <= 8192) {
             DequantBias::DequantBiasImpl<DTYPE_X, DTYPE_WEIGHT_SCALE, int32_t, DTYPE_Y, true> op;
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
@@ -51,7 +51,7 @@ extern "C" __global__ __aicore__ void dequant_bias(
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(10111)) {
+    } else if constexpr (TILING_KEY_IS(10111)) {
         if (tilingData.N <= 8192) {
             DequantBias::DequantBiasImpl<DTYPE_X, DTYPE_WEIGHT_SCALE, float, DTYPE_Y, true> op;
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
@@ -60,7 +60,7 @@ extern "C" __global__ __aicore__ void dequant_bias(
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(10112)) {
+    } else if constexpr (TILING_KEY_IS(10112)) {
         if (tilingData.N <= 8192) {
             DequantBias::DequantBiasImpl<DTYPE_X, DTYPE_WEIGHT_SCALE, half, DTYPE_Y, true> op;
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
@@ -69,7 +69,7 @@ extern "C" __global__ __aicore__ void dequant_bias(
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);
             op.Process();
         }
-    } else if (TILING_KEY_IS(10113)) {
+    } else if constexpr (TILING_KEY_IS(10113)) {
         if (tilingData.N <= 8192) {
             DequantBias::DequantBiasImpl<DTYPE_X, DTYPE_WEIGHT_SCALE, bfloat16_t, DTYPE_Y, true> op;
             op.Init(x, weight_scale, activate_scale, bias, y, &tilingData);

@@ -33,166 +33,166 @@ extern "C" __global__ __aicore__ void add_layer_norm_quant(
     op.Process()
 
     // SingleRowDynamic
-    if (TILING_KEY_IS(1120)) {
+    if constexpr(TILING_KEY_IS(1120)) {
         KernelAddLayerNormDynamicQuantSingleRow<half, 1120> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1121)) {
+    } else if constexpr(TILING_KEY_IS(1121)) {
         KernelAddLayerNormDynamicQuantSingleRow<half, 1121> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1122)) {
+    } else if constexpr(TILING_KEY_IS(1122)) {
         KernelAddLayerNormDynamicQuantSingleRow<half, 1122> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2120)) {
+    } else if constexpr(TILING_KEY_IS(2120)) {
         KernelAddLayerNormDynamicQuantSingleRow<float, 2120> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2121)) {
+    } else if constexpr(TILING_KEY_IS(2121)) {
         KernelAddLayerNormDynamicQuantSingleRow<float, 2121> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2122)) {
+    } else if constexpr(TILING_KEY_IS(2122)) {
         KernelAddLayerNormDynamicQuantSingleRow<float, 2122> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3120)) {
+    } else if constexpr(TILING_KEY_IS(3120)) {
         KernelAddLayerNormDynamicQuantSingleRow<bfloat16_t, 3120> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3121)) {
+    } else if constexpr(TILING_KEY_IS(3121)) {
         KernelAddLayerNormDynamicQuantSingleRow<bfloat16_t, 3121> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3122)) {
+    } else if constexpr(TILING_KEY_IS(3122)) {
         KernelAddLayerNormDynamicQuantSingleRow<bfloat16_t, 3122> op(&pipe);
         INIT_AND_PROCESS;
     }
 
     // SingleRowStatic
-    else if (TILING_KEY_IS(1020)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    else if constexpr(TILING_KEY_IS(1020)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<half, 1020> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<half, 1020> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(1021)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(1021)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<half, 1021> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<half, 1021> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(1022)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(1022)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<half, 1022> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<half, 1022> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(2020)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(2020)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<float, 2020> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<float, 2020> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(2021)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(2021)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<float, 2021> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<float, 2021> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(2022)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(2022)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<float, 2022> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<float, 2022> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(3020)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(3020)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<bfloat16_t, 3020> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<bfloat16_t, 3020> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(3021)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(3021)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<bfloat16_t, 3021> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<bfloat16_t, 3021> op(&pipe);
             INIT_AND_PROCESS;
         }
-    } else if (TILING_KEY_IS(3022)) {
-        if (tilingData.scaleOffsetMode >= 200) {
+    } else if constexpr(TILING_KEY_IS(3022)) {
+        if constexpr(tilingData.scaleOffsetMode >= 200) {
             KernelAddLayerNormDualStaticQuantSingleRow<bfloat16_t, 3022> op(&pipe);
             INIT_AND_PROCESS;
-        } else {
+        } else constexpr{
             KernelAddLayerNormSoleStaticQuantSingleRow<bfloat16_t, 3022> op(&pipe);
             INIT_AND_PROCESS;
         }
     }
 
     // NormalDynamic
-    else if (TILING_KEY_IS(1100)) {
+    else if constexpr(TILING_KEY_IS(1100)) {
         KernelAddLayerNormDynamicQuantNormal<half, 1100> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1101)) {
+    } else if constexpr(TILING_KEY_IS(1101)) {
         KernelAddLayerNormDynamicQuantNormal<half, 1101> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1102)) {
+    } else if constexpr(TILING_KEY_IS(1102)) {
         KernelAddLayerNormDynamicQuantNormal<half, 1102> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2100)) {
+    } else if constexpr(TILING_KEY_IS(2100)) {
         KernelAddLayerNormDynamicQuantNormal<float, 2100> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2101)) {
+    } else if constexpr(TILING_KEY_IS(2101)) {
         KernelAddLayerNormDynamicQuantNormal<float, 2101> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2102)) {
+    } else if constexpr(TILING_KEY_IS(2102)) {
         KernelAddLayerNormDynamicQuantNormal<float, 2102> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3100)) {
+    } else if constexpr(TILING_KEY_IS(3100)) {
         KernelAddLayerNormDynamicQuantNormal<bfloat16_t, 3100> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3101)) {
+    } else if constexpr(TILING_KEY_IS(3101)) {
         KernelAddLayerNormDynamicQuantNormal<bfloat16_t, 3101> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3102)) {
+    } else if constexpr(TILING_KEY_IS(3102)) {
         KernelAddLayerNormDynamicQuantNormal<bfloat16_t, 3102> op(&pipe);
         INIT_AND_PROCESS;
     }
 
     // NormalStatic
-    else if (TILING_KEY_IS(1000)) {
+    else if constexpr(TILING_KEY_IS(1000)) {
         KernelAddLayerNormStaticQuantNormal<half, half, 1000> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1001)) {
+    } else if constexpr(TILING_KEY_IS(1001)) {
         KernelAddLayerNormStaticQuantNormal<half, half, 1001> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1002)) {
+    } else if constexpr(TILING_KEY_IS(1002)) {
         KernelAddLayerNormStaticQuantNormal<half, half, 1002> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2000)) {
+    } else if constexpr(TILING_KEY_IS(2000)) {
         KernelAddLayerNormStaticQuantNormal<float, float, 2000> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2001)) {
+    } else if constexpr(TILING_KEY_IS(2001)) {
         KernelAddLayerNormStaticQuantNormal<float, float, 2001> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2002)) {
+    } else if constexpr(TILING_KEY_IS(2002)) {
         KernelAddLayerNormStaticQuantNormal<float, float, 2002> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3000)) {
+    } else if constexpr(TILING_KEY_IS(3000)) {
         KernelAddLayerNormStaticQuantNormal<bfloat16_t, bfloat16_t, 3000> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3001)) {
+    } else if constexpr(TILING_KEY_IS(3001)) {
         KernelAddLayerNormStaticQuantNormal<bfloat16_t, bfloat16_t, 3001> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3002)) {
+    } else if constexpr(TILING_KEY_IS(3002)) {
         KernelAddLayerNormStaticQuantNormal<bfloat16_t, bfloat16_t, 3002> op(&pipe);
         INIT_AND_PROCESS;
     }

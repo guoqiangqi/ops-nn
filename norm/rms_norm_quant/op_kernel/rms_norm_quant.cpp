@@ -316,36 +316,36 @@ extern "C" __global__ __aicore__ void rms_norm_quant(
     GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tiling_data, tiling);
-    if (TILING_KEY_IS(257)) { // fp16, beta, gamma, beta, no slice 0b0_1_0_0_000001
+    if constexpr(TILING_KEY_IS(257)) { // fp16, beta, gamma, beta, no slice 0b0_1_0_0_000001
         RmsNormQuant<half, true, true> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }
-    if (TILING_KEY_IS(1)) { // fp16, empty beta, gamma, beta, no slice  0b0_0_0_0_000001
+    if constexpr(TILING_KEY_IS(1)) { // fp16, empty beta, gamma, beta, no slice  0b0_0_0_0_000001
         RmsNormQuant<half, false, true> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }
-    if (TILING_KEY_IS(321)) { // fp16, beta, gamma, beta, use slice  0b0_1_0_1_000001
+    if constexpr(TILING_KEY_IS(321)) { // fp16, beta, gamma, beta, use slice  0b0_1_0_1_000001
         RmsNormQuant<half, true, false> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }
-    if (TILING_KEY_IS(65)) { // fp16, empty beta, gamma, beta, use slice  0b0_0_0_1_000001
+    if constexpr(TILING_KEY_IS(65)) { // fp16, empty beta, gamma, beta, use slice  0b0_0_0_1_000001
         RmsNormQuant<half, false, false> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }
 #if defined(__CCE_KT_TEST__) || (__CCE_AICORE__ == 220)
-    if (TILING_KEY_IS(283)) { // bf16, beta, gamma, beta, no slice  0b0_1_0_0_011011
+    if constexpr(TILING_KEY_IS(283)) { // bf16, beta, gamma, beta, no slice  0b0_1_0_0_011011
         RmsNormQuant<bfloat16_t, true, true> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }
-    if (TILING_KEY_IS(27)) { // bf16, empty beta, gamma, beta, no slice  0b0_0_0_0_011011
+    if constexpr(TILING_KEY_IS(27)) { // bf16, empty beta, gamma, beta, no slice  0b0_0_0_0_011011
         RmsNormQuant<bfloat16_t, false, true> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }
-    if (TILING_KEY_IS(347)) { // bf16, beta, gamma, beta, use slice  0b0_1_0_1_011011
+    if constexpr(TILING_KEY_IS(347)) { // bf16, beta, gamma, beta, use slice  0b0_1_0_1_011011
         RmsNormQuant<bfloat16_t, true, false> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }
-    if (TILING_KEY_IS(91)) { // bf16, empty beta, gamma, beta, use slice  0b0_0_0_1_011011
+    if constexpr(TILING_KEY_IS(91)) { // bf16, empty beta, gamma, beta, use slice  0b0_0_0_1_011011
         RmsNormQuant<bfloat16_t, false, false> kernel(x, gamma, beta, scale, offset, y, tiling_data);
         kernel.Launch();
     }

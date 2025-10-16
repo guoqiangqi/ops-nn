@@ -24,19 +24,19 @@ extern "C" __global__ __aicore__ void cross_entropy_loss(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GET_TILING_DATA(tilingData, tiling);
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         CrossEntropyLoss<bfloat16_t> crossEntropyLossOp;
         crossEntropyLossOp.Init(input, target, weight, loss, log_prob, zloss, lse_for_zloss, usrWorkspace, tilingData);
         crossEntropyLossOp.Process();
     }
 
-    if (TILING_KEY_IS(2)) {
+    if constexpr(TILING_KEY_IS(2)) {
         CrossEntropyLoss<half> crossEntropyLossOp;
         crossEntropyLossOp.Init(input, target, weight, loss, log_prob, zloss, lse_for_zloss, usrWorkspace, tilingData);
         crossEntropyLossOp.Process();
     }
 
-    if (TILING_KEY_IS(3)) {
+    if constexpr(TILING_KEY_IS(3)) {
         CrossEntropyLoss<float> crossEntropyLossOp;
         crossEntropyLossOp.Init(input, target, weight, loss, log_prob, zloss, lse_for_zloss, usrWorkspace, tilingData);
         crossEntropyLossOp.ProcessFp32();

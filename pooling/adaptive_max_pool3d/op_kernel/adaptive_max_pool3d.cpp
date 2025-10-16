@@ -25,40 +25,40 @@ extern "C" __global__ __aicore__ void adaptive_max_pool3d(
     __gm__ uint8_t* user = GetUserWorkspace(workspace);
 
     TPipe pipeBase;
-    if (TILING_KEY_IS(320000UL)) {
+    if constexpr(TILING_KEY_IS(320000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dSmallPoolTilingData, tilingDataIn, tiling);
         const AdaptiveMaxPool3dSmallPoolTilingData* __restrict__ tilingData = &tilingDataIn;
         AdaptiveMaxPool3dSmallPool<float> op;
         op.Init(x, y, indices, user, &pipeBase, tilingData);
         op.Process();
         return;
-    } else if (TILING_KEY_IS(321000UL)) {
+    } else if constexpr(TILING_KEY_IS(321000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dSmallPoolTilingData, tilingDataIn, tiling);
         const AdaptiveMaxPool3dSmallPoolTilingData* __restrict__ tilingData = &tilingDataIn;
         AdaptiveMaxPool3dSmallPool<half> op;
         op.Init(x, y, indices, user, &pipeBase, tilingData);
         op.Process();
         return;
-    } else if (TILING_KEY_IS(322000UL)) {
+    } else if constexpr(TILING_KEY_IS(322000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dSmallPoolTilingData, tilingDataIn, tiling);
         const AdaptiveMaxPool3dSmallPoolTilingData* __restrict__ tilingData = &tilingDataIn;
         AdaptiveMaxPool3dSmallPool<bfloat16_t> op;
         op.Init(x, y, indices, user, &pipeBase, tilingData);
         op.Process();
         return;
-    } else if (TILING_KEY_IS(310000UL)) {
+    } else if constexpr(TILING_KEY_IS(310000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dBigPoolTilingData, tilingDataIn, tiling);
         const AdaptiveMaxPool3dBigPoolTilingData* __restrict tilingData = &tilingDataIn;
         AdaptiveMaxPool3dBigPool<float, float> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipeBase, tilingData, 0);
         op.Process();
-    } else if (TILING_KEY_IS(311000UL)) {
+    } else if constexpr(TILING_KEY_IS(311000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dBigPoolTilingData, tilingDataIn, tiling);
         const AdaptiveMaxPool3dBigPoolTilingData* __restrict tilingData = &tilingDataIn;
         AdaptiveMaxPool3dBigPool<half, half> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipeBase, tilingData, 1);
         op.Process();
-    } else if (TILING_KEY_IS(312000UL)) {
+    } else if constexpr(TILING_KEY_IS(312000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dBigPoolTilingData, tilingDataIn, tiling);
         const AdaptiveMaxPool3dBigPoolTilingData* __restrict tilingData = &tilingDataIn;
         AdaptiveMaxPool3dBigPool<bfloat16_t, float> op;

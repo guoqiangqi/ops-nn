@@ -36,19 +36,19 @@ extern "C" __global__ __aicore__ void foreach_pow_scalar(
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachOneScalarBinary<half, half, PowerAdapter<half>, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachOneScalarBinary<float, float, PowerAdapter<float>, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         ForeachOneScalarBinary<int, int, PowerAdapter<int>, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         ForeachOneScalarBinary<bfloat16_t, float, PowerAdapter<float>, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();

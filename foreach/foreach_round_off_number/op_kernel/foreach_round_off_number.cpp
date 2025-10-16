@@ -24,17 +24,17 @@ extern "C" __global__ __aicore__ void foreach_round_off_number(
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(2)) {
+    if constexpr(TILING_KEY_IS(2)) {
         ForeachRoundOffNumberND<float> op;
         op.Init(x, roundMode, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         ForeachRoundOffNumberND<half> op;
         op.Init(x, roundMode, y, userWS, &tilingData);
         op.Process();
     }
 #if __CCE_AICORE__ == 220
-    else if (TILING_KEY_IS(4)) {
+    else if constexpr(TILING_KEY_IS(4)) {
         ForeachRoundOffNumberND<bfloat16_t> op;
         op.Init(x, roundMode, y, userWS, &tilingData);
         op.Process();

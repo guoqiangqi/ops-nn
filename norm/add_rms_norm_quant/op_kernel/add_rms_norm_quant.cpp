@@ -33,13 +33,13 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant(
 {
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
         INIT_AND_PROCESS;
     }

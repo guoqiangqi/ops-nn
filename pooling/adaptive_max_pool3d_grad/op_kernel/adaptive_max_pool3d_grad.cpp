@@ -40,14 +40,14 @@ extern "C" __global__ __aicore__ void adaptive_max_pool3d_grad(
         return;
     }
     TPipe pipe;
-    if (TILING_KEY_IS(0)) { // Normal New Kernel
+    if constexpr (TILING_KEY_IS(0)) { // Normal New Kernel
         GENERAL_OP_IMPL(AdaptiveMaxPool3DGradNormal, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y, false);
-    } else if (TILING_KEY_IS(100)) {
+    } else if constexpr (TILING_KEY_IS(100)) {
         GENERAL_OP_IMPL(AdaptiveMaxPool3DGradNormal, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y, true);
     }
-    if (TILING_KEY_IS(2)) { // Scatter Kernel
+    if constexpr (TILING_KEY_IS(2)) { // Scatter Kernel
         GENERAL_OP_IMPL(AdaptiveMaxPool3DGradScatter, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y);
-    } else if (TILING_KEY_IS(102)) {
+    } else if constexpr (TILING_KEY_IS(102)) {
         GENERAL_OP_IMPL(AdaptiveMaxPool3DGradScatterOverlap, DTYPE_X, DTYPE_GRAD, DTYPE_ARGMAX, DTYPE_Y);
     }
 }

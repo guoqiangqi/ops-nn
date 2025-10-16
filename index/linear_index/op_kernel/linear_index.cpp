@@ -28,17 +28,17 @@ extern "C" __global__ __aicore__ void linear_index(
     const LinearIndexTilingData* __restrict tilingDevice = &tiling_data;
     TPipe pipe;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         CALL_OP_IMPL(int, 0);
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         CALL_OP_IMPL(int64_t, 0);
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr(TILING_KEY_IS(11)) {
         CALL_OP_IMPL(int, 1);
-    } else if (TILING_KEY_IS(12)) {
+    } else if constexpr(TILING_KEY_IS(12)) {
         CALL_OP_IMPL(int64_t, 1);
-    } else if (TILING_KEY_IS(21)) {
+    } else if constexpr(TILING_KEY_IS(21)) {
         CALL_OP_IMPL(int, 2);
-    } else if (TILING_KEY_IS(22)) {
+    } else if constexpr(TILING_KEY_IS(22)) {
         CALL_OP_IMPL(int64_t, 2);
     }
 }

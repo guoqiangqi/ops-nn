@@ -45,85 +45,85 @@ extern "C" __global__ __aicore__ void kv_rms_norm_rope_cache(
     GM_ADDR c_kv_cache_out, GM_ADDR k_rope, GM_ADDR c_kv, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
-    if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_NORM)) {
+    if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_NORM)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16MTP<false, DTYPE_KV> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_NORM_MTP)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_NORM_MTP)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16MTP<false, DTYPE_KV> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16MTP<true, DTYPE_KV> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_MTP)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_MTP)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16MTP<true, DTYPE_KV> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_B1SD_NORM)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_B1SD_NORM)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16B1SD<false, DTYPE_KV> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_B1SD_PA)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_B1SD_PA)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16B1SD<true, DTYPE_KV> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_NZ)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_NZ)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16PABLKNZ<true, DTYPE_KV> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope, c_kv);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_NZ_QUANT)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_NZ_QUANT)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16PANZQUANT<true, DTYPE_KV, DTYPE_K_CACHE, DTYPE_CKV_CACHE> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope, c_kv, k_rope_scale, c_kv_scale);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_BNSD_QUANT)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_BNSD_QUANT)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16PABLKBNSDQUANT<true, DTYPE_KV, DTYPE_K_CACHE, DTYPE_CKV_CACHE> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope, c_kv, k_rope_scale, c_kv_scale);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BNSD_QUANT)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BNSD_QUANT)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16BNSDQUANT<true, DTYPE_KV, DTYPE_K_CACHE, DTYPE_CKV_CACHE> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope, c_kv, k_rope_scale, c_kv_scale);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_NZ_QUANT)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_NZ_QUANT)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheQuantB16PABLKNZ<true, DTYPE_KV, DTYPE_K_CACHE, DTYPE_CKV_CACHE> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope, c_kv, k_rope_scale, c_kv_scale);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_NZ)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_NZ)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16PA<true, DTYPE_KV, PA_NZ_NO_QUANT> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope, c_kv);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_BNSD)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BLK_BNSD)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16PA<true, DTYPE_KV, PA_BLK_BNSD_NO_QUANT> op(&pipe, tilingData);
         op.Init(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope, c_kv);
         op.Process();
-    } else if (TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BNSD)) {
+    } else if constexpr(TILING_KEY_IS(KV_RMS_NORM_ROPE_CACHE_B16_PA_BNSD)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheTilingData* __restrict tilingData = &tiling_data_in;
         KernelKvRmsNormRopeCacheB16PA<true, DTYPE_KV, PA_BNSD_NO_QUANT> op(&pipe, tilingData);

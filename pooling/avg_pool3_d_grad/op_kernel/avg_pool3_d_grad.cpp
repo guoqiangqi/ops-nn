@@ -30,22 +30,22 @@ extern "C" __global__ __aicore__ void avg_pool3_d_grad(
     op.Init(grads, output, tiling_data, userWorkspace); \
     op.Process()
 
-    if (TILING_KEY_IS(1000)) {
+    if constexpr (TILING_KEY_IS(1000)) {
         AvgPool3DGrad::KernelAvgPool3DGradCast<DTYPE_GRADS> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2000)) {
+    } else if constexpr (TILING_KEY_IS(2000)) {
         AvgPool3DGrad::KernelAvgPool3DGradNoCast<float> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3000)) {
+    } else if constexpr (TILING_KEY_IS(3000)) {
         AvgPool3DGrad::KernelAvgPool3DGradT<float> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(4000)) {
+    } else if constexpr (TILING_KEY_IS(4000)) {
         AvgPool3DGrad::KernelAvgPool3DGradTCast<DTYPE_GRADS> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(5000)) {
+    } else if constexpr (TILING_KEY_IS(5000)) {
         AvgPool3DGrad::AvgPool3DGradNormal<DTYPE_GRADS> op;
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(6000)) {
+    } else if constexpr (TILING_KEY_IS(6000)) {
         AvgPool3DGrad::AvgPool3DGradScatter<DTYPE_GRADS> op;
         INIT_AND_PROCESS;
     }

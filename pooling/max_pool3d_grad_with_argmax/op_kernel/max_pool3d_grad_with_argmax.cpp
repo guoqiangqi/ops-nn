@@ -72,134 +72,134 @@ extern "C" __global__ __aicore__ void max_pool3d_grad_with_argmax(
 
     TPipe pipe;
     // The percentile determines if overlap occurs
-    if (TILING_KEY_IS(0)) { // Normal Kernel
+    if constexpr (TILING_KEY_IS(0)) { // Normal Kernel
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxNormal, DTYPE_X, DTYPE_X, int32_t, DTYPE_X, false);
-    } else if (TILING_KEY_IS(100)) {
+    } else if constexpr (TILING_KEY_IS(100)) {
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxNormal, DTYPE_X, DTYPE_X, int32_t, DTYPE_X, true);
-    } else if (TILING_KEY_IS(2)) { // Scatter Kernel
+    } else if constexpr (TILING_KEY_IS(2)) { // Scatter Kernel
         GENERAL_OP_IMPL(MaxPoolGradWithArgScatter, DTYPE_X, DTYPE_X, int32_t, DTYPE_X);
-    } else if (TILING_KEY_IS(102)) {
+    } else if constexpr (TILING_KEY_IS(102)) {
         GENERAL_OP_IMPL(MaxPoolGradWithArgScatterOverlap, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y);
-    } else if (TILING_KEY_IS(1)) { // CutK Kernel, no cut
+    } else if constexpr (TILING_KEY_IS(1)) { // CutK Kernel, no cut
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, false);
-    } else if (TILING_KEY_IS(21)) { // CutK Kernel, cut do
+    } else if constexpr (TILING_KEY_IS(21)) { // CutK Kernel, cut do
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, false);
-    } else if (TILING_KEY_IS(31)) { // CutK Kernel, cut do, kd, ho
+    } else if constexpr (TILING_KEY_IS(31)) { // CutK Kernel, cut do, kd, ho
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, false);
-    } else if (TILING_KEY_IS(41)) { // CutK Kernel, cut do, kd, ho, kh, wo
+    } else if constexpr (TILING_KEY_IS(41)) { // CutK Kernel, cut do, kd, ho, kh, wo
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxCutKDH, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, false);
-    } else if (TILING_KEY_IS(51)) { // CutK Kernel, cut do, kd
+    } else if constexpr (TILING_KEY_IS(51)) { // CutK Kernel, cut do, kd
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, false);
-    } else if (TILING_KEY_IS(61)) { // CutK Kernel, cut do, kd, ho, kh
+    } else if constexpr (TILING_KEY_IS(61)) { // CutK Kernel, cut do, kd, ho, kh
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxCutKDH, DTYPE_X, DTYPE_X, int32_t, DTYPE_X, false);
-    } else if (TILING_KEY_IS(71)) { // CutK Kernel, cut do, kd, ho, kh, wo, kw
+    } else if constexpr (TILING_KEY_IS(71)) { // CutK Kernel, cut do, kd, ho, kh, wo, kw
         GENERAL_OP_IMPL(MaxPool3DGradWithArgmaxCutKDHW, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, false);
-    } else if (TILING_KEY_IS(101)) {
+    } else if constexpr (TILING_KEY_IS(101)) {
         GENERAL_OP_IMPL_CUTNC(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, true);
-    } else if (TILING_KEY_IS(121)) {
+    } else if constexpr (TILING_KEY_IS(121)) {
         GENERAL_OP_IMPL_CUTNC(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, true);
-    } else if (TILING_KEY_IS(131)) {
+    } else if constexpr (TILING_KEY_IS(131)) {
         GENERAL_OP_IMPL_CUTNC(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, true);
-    } else if (TILING_KEY_IS(141)) {
+    } else if constexpr (TILING_KEY_IS(141)) {
         GENERAL_OP_IMPL_CUTNC(MaxPool3DGradWithArgmaxCutKDH, DTYPE_X, DTYPE_GRAD, int32_t, DTYPE_Y, true);
-    } else if (TILING_KEY_IS(151)) {
+    } else if constexpr (TILING_KEY_IS(151)) {
         GENERAL_OP_IMPL_CUTNC(MaxPool3DGradWithArgmaxCutKD, DTYPE_X, DTYPE_X, int32_t, DTYPE_X, true);
-    } else if (TILING_KEY_IS(161)) {
+    } else if constexpr (TILING_KEY_IS(161)) {
         GENERAL_OP_IMPL_CUTNC(MaxPool3DGradWithArgmaxCutKDH, DTYPE_X, DTYPE_X, int32_t, DTYPE_X, true);
-    } else if (TILING_KEY_IS(171)) {
+    } else if constexpr (TILING_KEY_IS(171)) {
         GENERAL_OP_IMPL_CUTNC(MaxPool3DGradWithArgmaxCutKDHW, DTYPE_X, DTYPE_X, int32_t, DTYPE_X, true);
-    } else // Russian kernel
-        if (TILING_KEY_IS(100000)) {
+    } else constexpr // Russian kernel
+        if constexpr (TILING_KEY_IS(100000)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxNoSplitTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxNoSplitTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxNoSplit<float, float> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(100001)) {
+        } else if constexpr (TILING_KEY_IS(100001)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxNoSplitTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxNoSplitTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxNoSplit<half, half> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(200001)) {
+        } else if constexpr (TILING_KEY_IS(200001)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxNoSplitTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxNoSplitTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxNoSplit<float, half> op(tilingData);
             op.Init(grad, x, argmax, y, nullptr);
             op.Process();
-        } else if (TILING_KEY_IS(100002)) {
+        } else if constexpr (TILING_KEY_IS(100002)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxNoSplitTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxNoSplitTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxNoSplit<float, bfloat16_t> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(110000)) {
+        } else if constexpr (TILING_KEY_IS(110000)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitDTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitDTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitD<float, float> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(110001)) {
+        } else if constexpr (TILING_KEY_IS(110001)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitDTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitDTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitD<half, half> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(210001)) {
+        } else if constexpr (TILING_KEY_IS(210001)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitDTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitDTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitD<float, half> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(110002)) {
+        } else if constexpr (TILING_KEY_IS(110002)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitDTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitDTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitD<float, bfloat16_t> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(111000)) {
+        } else if constexpr (TILING_KEY_IS(111000)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitHTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitHTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitH<float, float> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(111001)) {
+        } else if constexpr (TILING_KEY_IS(111001)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitHTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitHTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitH<half, half> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(211001)) {
+        } else if constexpr (TILING_KEY_IS(211001)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitHTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitHTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitH<float, half> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(111002)) {
+        } else if constexpr (TILING_KEY_IS(111002)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitHTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitHTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitH<float, bfloat16_t> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(111100)) {
+        } else if constexpr (TILING_KEY_IS(111100)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitWTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitWTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitW<float, float> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(111101)) {
+        } else if constexpr (TILING_KEY_IS(111101)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitWTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitWTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitW<half, half> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(211101)) {
+        } else if constexpr (TILING_KEY_IS(211101)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitWTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitWTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitW<float, half> op(tilingData);
             op.Init(grad, x, argmax, y, userWS);
             op.Process();
-        } else if (TILING_KEY_IS(111102)) {
+        } else if constexpr (TILING_KEY_IS(111102)) {
             GET_TILING_DATA_WITH_STRUCT(MaxPool3DGradWithArgmaxSplitWTilingData, tilingDataIn, tiling);
             const MaxPool3DGradWithArgmaxSplitWTilingData* __restrict tilingData = &tilingDataIn;
             KernelMaxPool3DGradWithArgmaxSplitW<float, bfloat16_t> op(tilingData);

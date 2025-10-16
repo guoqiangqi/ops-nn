@@ -27,10 +27,10 @@ extern "C" __global__ __aicore__ void linear_index_v2(
     }
     GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe pipe;
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         LinearIndexKernelV2<int64_t> op(indexList, stride, valueSize, output, workSpace, tilingData, pipe);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         LinearIndexKernelV2<int32_t> op(indexList, stride, valueSize, output, workSpace, tilingData, pipe);
         op.Process();
     }

@@ -30,15 +30,15 @@ extern "C" __global__ __aicore__ void foreach_atan(GM_ADDR x, GM_ADDR y, GM_ADDR
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachTriangle<half, half, Atan<half, false>> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachTriangle<float, float, Atan<float, false>> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         ForeachTriangle<bfloat16_t, float, Atan<float, false>> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();

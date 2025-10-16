@@ -37,60 +37,60 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
     AscendC::TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
 #if (defined(DTYPE_VAR))
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
     }
 #endif
 #else
-    if (TILING_KEY_IS(111)) {
+    if constexpr(TILING_KEY_IS(111)) {
         CALL_OP_IMPL(float, int, 1);
-    } else if (TILING_KEY_IS(112)) {
+    } else if constexpr(TILING_KEY_IS(112)) {
         CALL_OP_IMPL(float, int, 2);
-    } else if (TILING_KEY_IS(121)) {
+    } else if constexpr(TILING_KEY_IS(121)) {
         CALL_OP_IMPL(float, long, 1);
-    } else if (TILING_KEY_IS(122)) {
+    } else if constexpr(TILING_KEY_IS(122)) {
         CALL_OP_IMPL(float, long, 2);
-    } else if (TILING_KEY_IS(211)) {
+    } else if constexpr(TILING_KEY_IS(211)) {
         CALL_OP_IMPL(half, int, 1);
-    } else if (TILING_KEY_IS(212)) {
+    } else if constexpr(TILING_KEY_IS(212)) {
         CALL_OP_IMPL(half, int, 2);
-    } else if (TILING_KEY_IS(221)) {
+    } else if constexpr(TILING_KEY_IS(221)) {
         CALL_OP_IMPL(half, long, 1);
-    } else if (TILING_KEY_IS(222)) {
+    } else if constexpr(TILING_KEY_IS(222)) {
         CALL_OP_IMPL(half, long, 2);
-    } else if (TILING_KEY_IS(311)) {
+    } else if constexpr(TILING_KEY_IS(311)) {
         CALL_OP_IMPL(int, int, 1);
-    } else if (TILING_KEY_IS(312)) {
+    } else if constexpr(TILING_KEY_IS(312)) {
         CALL_OP_IMPL(int, int, 2);
-    } else if (TILING_KEY_IS(321)) {
+    } else if constexpr(TILING_KEY_IS(321)) {
         CALL_OP_IMPL(int, long, 1);
-    } else if (TILING_KEY_IS(322)) {
+    } else if constexpr(TILING_KEY_IS(322)) {
         CALL_OP_IMPL(int, long, 2);
-    } else if (TILING_KEY_IS(411)) {
+    } else if constexpr(TILING_KEY_IS(411)) {
         CALL_OP_IMPL(uint8_t, int, 1);
-    } else if (TILING_KEY_IS(412)) {
+    } else if constexpr(TILING_KEY_IS(412)) {
         CALL_OP_IMPL(uint8_t, int, 2);
-    } else if (TILING_KEY_IS(421)) {
+    } else if constexpr(TILING_KEY_IS(421)) {
         CALL_OP_IMPL(uint8_t, long, 1);
-    } else if (TILING_KEY_IS(422)) {
+    } else if constexpr(TILING_KEY_IS(422)) {
         CALL_OP_IMPL(uint8_t, long, 2);
-    } else if (TILING_KEY_IS(511)) {
+    } else if constexpr(TILING_KEY_IS(511)) {
         CALL_OP_IMPL(int8_t, int, 1);
-    } else if (TILING_KEY_IS(512)) {
+    } else if constexpr(TILING_KEY_IS(512)) {
         CALL_OP_IMPL(int8_t, int, 2);
-    } else if (TILING_KEY_IS(521)) {
+    } else if constexpr(TILING_KEY_IS(521)) {
         CALL_OP_IMPL(int8_t, long, 1);
-    } else if (TILING_KEY_IS(522)) {
+    } else if constexpr(TILING_KEY_IS(522)) {
         CALL_OP_IMPL(int8_t, long, 2);
-    } else if (TILING_KEY_IS(611)) {
+    } else if constexpr(TILING_KEY_IS(611)) {
         CALL_OP_IMPL(bfloat16_t, int, 1);
-    } else if (TILING_KEY_IS(612)) {
+    } else if constexpr(TILING_KEY_IS(612)) {
         CALL_OP_IMPL(bfloat16_t, int, 2);
-    } else if (TILING_KEY_IS(621)) {
+    } else if constexpr(TILING_KEY_IS(621)) {
         CALL_OP_IMPL(bfloat16_t, long, 1);
-    } else if (TILING_KEY_IS(622)) {
+    } else if constexpr(TILING_KEY_IS(622)) {
         CALL_OP_IMPL(bfloat16_t, long, 2);
     }
 #endif

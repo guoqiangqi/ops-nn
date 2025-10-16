@@ -59,36 +59,36 @@ extern "C" __global__ __aicore__ void batch_norm_v3(
         return;
     }
     TPipe pipe;
-    if (TILING_KEY_IS(BNV3_WELFORD_R0_SPLIT_NOT_ALIGN)) {
+    if constexpr(TILING_KEY_IS(BNV3_WELFORD_R0_SPLIT_NOT_ALIGN)) {
         BATCH_NORM_V3_WELFORD_IMPL(
             DTYPE_X, DTYPE_WEIGHT, BNV3WelfordSplitAlignMode::R0_SPLIT_NOT_ALIGN_MODE, BNV3WelfordR0Align::R0_NOT_ALIGN,
             pipe);
-    } else if (TILING_KEY_IS(BNV3_WELFORD_R0_SPLIT_ALIGN)) {
+    } else if constexpr(TILING_KEY_IS(BNV3_WELFORD_R0_SPLIT_ALIGN)) {
         BATCH_NORM_V3_WELFORD_IMPL(
             DTYPE_X, DTYPE_WEIGHT, BNV3WelfordSplitAlignMode::R0_SPLIT_ALIGN_MODE, BNV3WelfordR0Align::R0_NOT_ALIGN,
             pipe);
-    } else if (TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_NOT_ALIGN_RO_NOT_ALIGN)) {
+    } else if constexpr(TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_NOT_ALIGN_RO_NOT_ALIGN)) {
         BATCH_NORM_V3_WELFORD_IMPL(
             DTYPE_X, DTYPE_WEIGHT, BNV3WelfordSplitAlignMode::R1_SPLIT_NOT_ALIGN_MODE, BNV3WelfordR0Align::R0_NOT_ALIGN,
             pipe);
-    } else if (TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_ALIGN_RO_NOT_ALIGN)) {
+    } else if constexpr(TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_ALIGN_RO_NOT_ALIGN)) {
         BATCH_NORM_V3_WELFORD_IMPL(
             DTYPE_X, DTYPE_WEIGHT, BNV3WelfordSplitAlignMode::R1_SPLIT_ALIGN_MODE, BNV3WelfordR0Align::R0_NOT_ALIGN,
             pipe);
-    } else if (TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_NOT_ALIGN_RO_ALIGN)) {
+    } else if constexpr(TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_NOT_ALIGN_RO_ALIGN)) {
         BATCH_NORM_V3_WELFORD_IMPL(
             DTYPE_X, DTYPE_WEIGHT, BNV3WelfordSplitAlignMode::R1_SPLIT_NOT_ALIGN_MODE, BNV3WelfordR0Align::R0_ALIGN,
             pipe);
-    } else if (TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_ALIGN_RO_ALIGN)) {
+    } else if constexpr(TILING_KEY_IS(BNV3_WELFORD_R1_SPLIT_ALIGN_RO_ALIGN)) {
         BATCH_NORM_V3_WELFORD_IMPL(
             DTYPE_X, DTYPE_WEIGHT, BNV3WelfordSplitAlignMode::R1_SPLIT_ALIGN_MODE, BNV3WelfordR0Align::R0_ALIGN, pipe);
-    } else if (TILING_KEY_IS(BNV3_FULL_REDUCE_NORMAL)) {
+    } else if constexpr(TILING_KEY_IS(BNV3_FULL_REDUCE_NORMAL)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormV3FullReduceTilingData, tiling_data_in, tiling);
         const BatchNormV3FullReduceTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormV3FullReduce<DTYPE_X, DTYPE_WEIGHT, 0> op(&pipe);
         op.Init(x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(BNV3_FULL_REDUCE_A_PARALLEL)) {
+    } else if constexpr(TILING_KEY_IS(BNV3_FULL_REDUCE_A_PARALLEL)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormV3FullReduceTilingData, tiling_data_in, tiling);
         const BatchNormV3FullReduceTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormV3FullReduce<DTYPE_X, DTYPE_WEIGHT, 1> op(&pipe);

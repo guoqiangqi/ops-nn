@@ -80,20 +80,20 @@ extern "C" __global__ __aicore__ void embedding_dense_grad_v2(GM_ADDR grad, GM_A
     }
     GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe tpipe;
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         AscendC::EmbeddingDenseGradV2Kernel<float> op(grad, sortIndices, posIdx, backProps, workSpace, tilingData, tpipe);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         AscendC::ProcessAndScale<false, false>(grad, sortIndices, posIdx, backProps, workSpace, tilingData, tpipe);
-    } else if (TILING_KEY_IS(10)) {
+    } else if constexpr(TILING_KEY_IS(10)) {
         AscendC::EmbeddingDenseGradV2DeterministKernel<float> determinOp(grad, sortIndices, posIdx, backProps, workSpace, tilingData, tpipe);
         determinOp.Process();
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr(TILING_KEY_IS(11)) {
         AscendC::ProcessAndScale<false, true>(grad, sortIndices, posIdx, backProps, workSpace, tilingData, tpipe);
-    } else if (TILING_KEY_IS(100)) {
+    } else if constexpr(TILING_KEY_IS(100)) {
         AscendC::EmbeddingDenseGradV2SmallDimKernel<float> op(grad, sortIndices, backProps, workSpace, tilingData, tpipe);
         op.Process();
-    } else if (TILING_KEY_IS(101)) {
+    } else if constexpr(TILING_KEY_IS(101)) {
         AscendC::ProcessAndScale<true, false>(grad, sortIndices, posIdx, backProps, workSpace, tilingData, tpipe);
     }
 }

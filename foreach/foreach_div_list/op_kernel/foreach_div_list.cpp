@@ -30,17 +30,17 @@ extern "C" __global__ __aicore__ void foreach_div_list(
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachNoScalarBinary<half, half, Div> op;
         op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachNoScalarBinary<float, float, Div> op;
         op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
         op.Process();
     }
 #if __CCE_AICORE__ == 220
-    else if (TILING_KEY_IS(4)) {
+    else if constexpr(TILING_KEY_IS(4)) {
         ForeachNoScalarBinary<bfloat16_t, float, Div> op;
         op.Init(inputs_1, inputs_2, outputs, userWS, &tilingData);
         op.Process();

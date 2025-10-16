@@ -45,21 +45,21 @@ extern "C" __global__ __aicore__ void dynamic_rnn(GM_ADDR inputX, GM_ADDR weight
   lstmBean.outputO = outputO;
   lstmBean.outputTanhC = outputTanhC;
 
-  if (TILING_KEY_IS(10000001)) {
+  if constexpr (TILING_KEY_IS(10000001)) {
     LstmMmSplitNDNDFP16<half> lstmOp;
     REGIST_MATMUL_OBJ(&lstmOp.pipe, GetSysWorkSpacePtr(), lstmOp.inputMM, inputMMTiling, lstmOp.hiddenMM, hiddenMMTiling);
 
     lstmOp.Init(inputX, weight, bias, seqLength, initH, initC, wCi, wCf, wCo, mask, outputY, outputH, outputC, outputI,
                 outputJ, outputF, outputO, outputTanhC, &tiling_data, workspace);
     lstmOp.Process();
-  } else if (TILING_KEY_IS(10000002)) {
+  } else if constexpr (TILING_KEY_IS(10000002)) {
     LstmMmSplitNDNDFP32<float> lstmOp;
     REGIST_MATMUL_OBJ(&lstmOp.pipe, GetSysWorkSpacePtr(), lstmOp.inputMM, inputMMTiling, lstmOp.hiddenMM, hiddenMMTiling);
 
     lstmOp.Init(inputX, weight, bias, seqLength, initH, initC, wCi, wCf, wCo, mask, outputY, outputH, outputC, outputI,
                 outputJ, outputF, outputO, outputTanhC, &tiling_data, workspace);
     lstmOp.Process();
-  } else if (TILING_KEY_IS(10000004)) {
+  } else if constexpr (TILING_KEY_IS(10000004)) {
     LstmMmSplitNDNDFP16<bfloat16_t> lstmOp;
     REGIST_MATMUL_OBJ(&lstmOp.pipe, GetSysWorkSpacePtr(), lstmOp.inputMM, inputMMTiling, lstmOp.hiddenMM, hiddenMMTiling);
 

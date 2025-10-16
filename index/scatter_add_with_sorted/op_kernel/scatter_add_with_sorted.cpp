@@ -44,29 +44,29 @@ extern "C" __global__ __aicore__ void scatter_add_with_sorted(
     const ScatterAddWithSortedTilingData* __restrict tilingDevice = &tiling_data;
     TPipe pipe;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         CALL_OP_IMPL_SCATTER(float);
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         CALL_OP_IMPL_SCATTER(half);
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         CALL_OP_IMPL_SCATTER(int);
-    } else if (TILING_KEY_IS(4)) {
+    } else if constexpr(TILING_KEY_IS(4)) {
         CALL_OP_IMPL_SCATTER(uint8_t);
-    } else if (TILING_KEY_IS(5)) {
+    } else if constexpr(TILING_KEY_IS(5)) {
         CALL_OP_IMPL_SCATTER(int8_t);
-    } else if (TILING_KEY_IS(6)) {
+    } else if constexpr(TILING_KEY_IS(6)) {
         CALL_OP_IMPL_SCATTER(bfloat16_t);
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr(TILING_KEY_IS(11)) {
         CALL_OP_IMPL_FLOAT(float);
-    } else if (TILING_KEY_IS(12)) {
+    } else if constexpr(TILING_KEY_IS(12)) {
         CALL_OP_IMPL_FLOAT(half);
-    } else if (TILING_KEY_IS(13)) {
+    } else if constexpr(TILING_KEY_IS(13)) {
         CALL_OP_IMPL_INT(int);
-    } else if (TILING_KEY_IS(14)) {
+    } else if constexpr(TILING_KEY_IS(14)) {
         CALL_OP_IMPL_INT(uint8_t);
-    } else if (TILING_KEY_IS(15)) {
+    } else if constexpr(TILING_KEY_IS(15)) {
         CALL_OP_IMPL_INT(int8_t);
-    } else if (TILING_KEY_IS(16)) {
+    } else if constexpr(TILING_KEY_IS(16)) {
         CALL_OP_IMPL_FLOAT(bfloat16_t);
     }
 }

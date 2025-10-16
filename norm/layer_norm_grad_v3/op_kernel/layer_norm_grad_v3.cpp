@@ -104,124 +104,124 @@ extern "C" __global__ __aicore__ void layer_norm_grad_v3(
         return;
     }
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
-    if (TILING_KEY_IS(SINGLE_READ_FLOAT_FLOAT)) {
+    if constexpr(TILING_KEY_IS(SINGLE_READ_FLOAT_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(float, float, false);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_HALF_HALF)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_HALF_HALF)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(half, half, false);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_HALF_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_HALF_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(half, float, false);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_BF16_BF16)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_BF16_BF16)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(bfloat16_t, bfloat16_t, false);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_BF16_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_BF16_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(bfloat16_t, float, false);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_FLOAT_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_FLOAT_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(float, float, true);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_HALF_HALF_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_HALF_HALF_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(half, half, true);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_HALF_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_HALF_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(half, float, true);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_BF16_BF16_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_BF16_BF16_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(bfloat16_t, bfloat16_t, true);
         return;
-    } else if (TILING_KEY_IS(SINGLE_READ_BF16_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(SINGLE_READ_BF16_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_SINGLE_READ_IMPL(bfloat16_t, float, true);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_FLOAT_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_FLOAT_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(float, float, false);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_HALF_HALF)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_HALF_HALF)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(half, half, false);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_HALF_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_HALF_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(half, float, false);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_BF16_BF16)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_BF16_BF16)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(bfloat16_t, bfloat16_t, false);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_BF16_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_BF16_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(bfloat16_t, float, false);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_FLOAT_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_FLOAT_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(float, float, true);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_HALF_HALF_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_HALF_HALF_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(half, half, true);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_HALF_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_HALF_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(half, float, true);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_BF16_BF16_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_BF16_BF16_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(bfloat16_t, bfloat16_t, true);
         return;
-    } else if (TILING_KEY_IS(WORKSPACE_BF16_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(WORKSPACE_BF16_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_WORKSPACE_IMPL(bfloat16_t, float, true);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_FLOAT_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_FLOAT_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(float, float, false);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_HALF_HALF)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_HALF_HALF)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(half, half, false);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_HALF_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_HALF_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(half, float, false);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_BF16_BF16)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_BF16_BF16)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(bfloat16_t, bfloat16_t, false);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_BF16_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_BF16_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(bfloat16_t, float, false);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_FLOAT_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_FLOAT_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(float, float, true);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_HALF_HALF_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_HALF_HALF_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(half, half, true);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_HALF_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_HALF_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(half, float, true);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_BF16_BF16_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_BF16_BF16_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(bfloat16_t, bfloat16_t, true);
         return;
-    } else if (TILING_KEY_IS(TRANSPOSE_BF16_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(TRANSPOSE_BF16_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_TRANSPOSE_IMPL(bfloat16_t, float, true);
         return;
-    } else if (TILING_KEY_IS(COMMON_FLOAT_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_FLOAT_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(float, float, false);
         return;
-    } else if (TILING_KEY_IS(COMMON_HALF_HALF)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_HALF_HALF)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(half, half, false);
         return;
-    } else if (TILING_KEY_IS(COMMON_HALF_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_HALF_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(half, float, false);
         return;
-    } else if (TILING_KEY_IS(COMMON_BFLOAT16_BFLOAT16)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_BFLOAT16_BFLOAT16)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(bfloat16_t, bfloat16_t, false);
         return;
-    } else if (TILING_KEY_IS(COMMON_BFLOAT16_FLOAT)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_BFLOAT16_FLOAT)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(bfloat16_t, float, false);
         return;
-    } else if (TILING_KEY_IS(COMMON_FLOAT_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_FLOAT_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(float, float, true);
         return;
-    } else if (TILING_KEY_IS(COMMON_HALF_HALF_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_HALF_HALF_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(half, half, true);
         return;
-    } else if (TILING_KEY_IS(COMMON_HALF_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_HALF_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(half, float, true);
         return;
-    } else if (TILING_KEY_IS(COMMON_BFLOAT16_BFLOAT16_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_BFLOAT16_BFLOAT16_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(bfloat16_t, bfloat16_t, true);
         return;
-    } else if (TILING_KEY_IS(COMMON_BFLOAT16_FLOAT_DETERMINISTIC)) {
+    } else if constexpr(TILING_KEY_IS(COMMON_BFLOAT16_FLOAT_DETERMINISTIC)) {
         INVOKE_LAYER_NORM_GRAD_V3_COMMON_IMPL(bfloat16_t, float, true);
         return;
     }

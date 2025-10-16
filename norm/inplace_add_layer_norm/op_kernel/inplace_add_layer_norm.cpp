@@ -32,148 +32,148 @@ extern "C" __global__ __aicore__ void inplace_add_layer_norm(
         tiling_data.firstDimPerTime, tiling_data.lastDimPerTime, tiling_data.eps, tiling_data.aveFactor,     \
         tiling_data.colMoveCnt, tiling_data.colTail, tiling_data.workspaceSize);                             \
     op.Process()
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 0> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(10)) {
+    } else if constexpr(TILING_KEY_IS(10)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 10> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(20)) {
+    } else if constexpr(TILING_KEY_IS(20)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 20> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(30)) {
+    } else if constexpr(TILING_KEY_IS(30)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 30> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(40)) {
+    } else if constexpr(TILING_KEY_IS(40)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 40> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(50)) {
+    } else if constexpr(TILING_KEY_IS(50)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 50> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 1> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr(TILING_KEY_IS(11)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 11> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(21)) {
+    } else if constexpr(TILING_KEY_IS(21)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 21> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(31)) {
+    } else if constexpr(TILING_KEY_IS(31)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 31> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(41)) {
+    } else if constexpr(TILING_KEY_IS(41)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 41> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(51)) {
+    } else if constexpr(TILING_KEY_IS(51)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 51> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 2> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(12)) {
+    } else if constexpr(TILING_KEY_IS(12)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 12> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(22)) {
+    } else if constexpr(TILING_KEY_IS(22)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 22> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(32)) {
+    } else if constexpr(TILING_KEY_IS(32)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 32> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(42)) {
+    } else if constexpr(TILING_KEY_IS(42)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 42> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(52)) {
+    } else if constexpr(TILING_KEY_IS(52)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 52> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(100)) {
+    } else if constexpr(TILING_KEY_IS(100)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 100> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(110)) {
+    } else if constexpr(TILING_KEY_IS(110)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 110> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(120)) {
+    } else if constexpr(TILING_KEY_IS(120)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 120> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(130)) {
+    } else if constexpr(TILING_KEY_IS(130)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 130> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(140)) {
+    } else if constexpr(TILING_KEY_IS(140)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 140> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(150)) {
+    } else if constexpr(TILING_KEY_IS(150)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 150> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(101)) {
+    } else if constexpr(TILING_KEY_IS(101)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 101> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(111)) {
+    } else if constexpr(TILING_KEY_IS(111)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 111> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(121)) {
+    } else if constexpr(TILING_KEY_IS(121)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 121> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(131)) {
+    } else if constexpr(TILING_KEY_IS(131)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 131> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(141)) {
+    } else if constexpr(TILING_KEY_IS(141)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 141> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(151)) {
+    } else if constexpr(TILING_KEY_IS(151)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 151> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(102)) {
+    } else if constexpr(TILING_KEY_IS(102)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 102> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(112)) {
+    } else if constexpr(TILING_KEY_IS(112)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 112> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(122)) {
+    } else if constexpr(TILING_KEY_IS(122)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 122> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(132)) {
+    } else if constexpr(TILING_KEY_IS(132)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 132> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(142)) {
+    } else if constexpr(TILING_KEY_IS(142)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 142> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(152)) {
+    } else if constexpr(TILING_KEY_IS(152)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 152> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(62)) { // Better UB begin
+    } else if constexpr(TILING_KEY_IS(62)) { // Better UB begin
         KernelAddLayerNormBetterUB<half, half, half, half, 62> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(162)) {
+    } else if constexpr(TILING_KEY_IS(162)) {
         KernelAddLayerNormBetterUB<half, half, half, half, 162> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(70)) { // Normal Special Reduce begin
+    } else if constexpr(TILING_KEY_IS(70)) { // Normal Special Reduce begin
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 70> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(170)) {
+    } else if constexpr(TILING_KEY_IS(170)) {
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 170> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(80)) {
+    } else if constexpr(TILING_KEY_IS(80)) {
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 80> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(180)) {
+    } else if constexpr(TILING_KEY_IS(180)) {
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 180> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(72)) {
+    } else if constexpr(TILING_KEY_IS(72)) {
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 72> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(172)) {
+    } else if constexpr(TILING_KEY_IS(172)) {
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 172> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(82)) {
+    } else if constexpr(TILING_KEY_IS(82)) {
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 82> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(182)) {
+    } else if constexpr(TILING_KEY_IS(182)) {
         KernelAddLayerNormNormalSpecialReduce<half, half, half, half, 182> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(190)) { // Single Row Less Tensor begin
+    } else if constexpr(TILING_KEY_IS(190)) { // Single Row Less Tensor begin
         KernelAddLayerNormSingleRowLessTensor<DTYPE_X1, DTYPE_X2, float, DTYPE_X1, 190> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(192)) {
+    } else if constexpr(TILING_KEY_IS(192)) {
         KernelAddLayerNormSingleRowLessTensor<DTYPE_X1, DTYPE_X2, float, DTYPE_X1, 192> op(&pipe);
         INIT_AND_PROCESS;
     }

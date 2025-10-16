@@ -31,24 +31,24 @@ extern "C" __global__ __aicore__ void mse_loss_v2(
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 
     using namespace MSELossV2Namespace;
-    if (TILING_KEY_IS(11)) {
+    if constexpr(TILING_KEY_IS(11)) {
         INIT_AND_PROCESS(None, float);
-    } else if (TILING_KEY_IS(12)) {
+    } else if constexpr(TILING_KEY_IS(12)) {
         INIT_AND_PROCESS(None, half);
-    } else if (TILING_KEY_IS(21)) {
+    } else if constexpr(TILING_KEY_IS(21)) {
         INIT_AND_PROCESS(Sum, float);
-    } else if (TILING_KEY_IS(22)) {
+    } else if constexpr(TILING_KEY_IS(22)) {
         INIT_AND_PROCESS(Sum, half);
-    } else if (TILING_KEY_IS(31)) {
+    } else if constexpr(TILING_KEY_IS(31)) {
         INIT_AND_PROCESS(Mean, float);
-    } else if (TILING_KEY_IS(32)) {
+    } else if constexpr(TILING_KEY_IS(32)) {
         INIT_AND_PROCESS(Mean, half);
 #if __CCE_AICORE__ != 200
-    } else if (TILING_KEY_IS(13)) {
+    } else if constexpr(TILING_KEY_IS(13)) {
         INIT_AND_PROCESS(None, bfloat16_t);
-    } else if (TILING_KEY_IS(23)) {
+    } else if constexpr(TILING_KEY_IS(23)) {
         INIT_AND_PROCESS(Sum, bfloat16_t);
-    } else if (TILING_KEY_IS(33)) {
+    } else if constexpr(TILING_KEY_IS(33)) {
         INIT_AND_PROCESS(Mean, bfloat16_t);
 #endif
     }

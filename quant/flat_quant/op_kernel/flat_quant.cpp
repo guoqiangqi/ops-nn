@@ -31,7 +31,7 @@ extern "C" __global__ __aicore__ void flat_quant(
 
     GM_ADDR userWS = GetUserWorkspace(workspace);
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr (TILING_KEY_IS(1)) {
         if ASCEND_IS_AIV{
             if (tiling_data->dataType == 1) {
                 TestVec<half> vec;

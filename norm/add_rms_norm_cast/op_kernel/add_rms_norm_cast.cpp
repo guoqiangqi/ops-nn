@@ -32,19 +32,19 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(
 {
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(10)) {
+    if constexpr(TILING_KEY_IS(10)) {
         GENERAL_OP_IMPL(KernelAddRmsNormCast, half);
-    } else if (TILING_KEY_IS(30)) {
+    } else if constexpr(TILING_KEY_IS(30)) {
         GENERAL_OP_IMPL(KernelAddRmsNormCast, bfloat16_t);
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr(TILING_KEY_IS(11)) {
         GENERAL_OP_IMPL(KernelAddRmsNormCastSplitD, half);
-    } else if (TILING_KEY_IS(31)) {
+    } else if constexpr(TILING_KEY_IS(31)) {
         GENERAL_OP_IMPL(KernelAddRmsNormCastSplitD, bfloat16_t);
-    } else if (TILING_KEY_IS(13)) {
+    } else if constexpr(TILING_KEY_IS(13)) {
         GENERAL_OP_IMPL(KernelAddRmsNormCastSingleN, half);
-    } else if (TILING_KEY_IS(33)) {
+    } else if constexpr(TILING_KEY_IS(33)) {
         GENERAL_OP_IMPL(KernelAddRmsNormCastSingleN, bfloat16_t);
-    } else if (TILING_KEY_IS(14)) {
+    } else if constexpr(TILING_KEY_IS(14)) {
         GENERAL_OP_IMPL(KernelAddRmsNormCastMultiN, half);
     }
 }

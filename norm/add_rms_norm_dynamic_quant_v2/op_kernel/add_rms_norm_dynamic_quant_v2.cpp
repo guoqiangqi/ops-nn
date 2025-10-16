@@ -30,15 +30,15 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant_v2(
     GET_TILING_DATA(tilingData, tiling);
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         // 0 Tiling, Do Nothing.
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         KernelAddRmsNormDynamicQuantV2Normal<DTYPE_X1, 1> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         KernelAddRmsNormDynamicQuantV2SingleRow<DTYPE_X1, 2> op(&pipe);
         INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(3)) {
+    } else if constexpr(TILING_KEY_IS(3)) {
         KernelAddRmsNormDynamicQuantV2SliceD<DTYPE_X1, 3> op(&pipe);
         INIT_AND_PROCESS;
     }

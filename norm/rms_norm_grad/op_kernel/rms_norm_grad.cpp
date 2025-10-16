@@ -27,23 +27,23 @@ extern "C" __global__ __aicore__ void rms_norm_grad(
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 
 #if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 100)
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         RmsNormGradWholeReduceN<DTYPE_DY> rms_norm_grad_whole_reduce_n;
         rms_norm_grad_whole_reduce_n.Init(dy, x, rstd, gamma, dx, dgamma, &tilingData);
         rms_norm_grad_whole_reduce_n.Process();
     }
-    if (TILING_KEY_IS(2)) {
+    if constexpr(TILING_KEY_IS(2)) {
         RmsNormGradWholeReduceD<DTYPE_DY> rms_norm_grad_whole_reduce_d;
         rms_norm_grad_whole_reduce_d.Init(dy, x, rstd, gamma, dx, dgamma, &tilingData);
         rms_norm_grad_whole_reduce_d.Process();
     }
 #else
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         RmsNormGradSplitNHighPrecision<DTYPE_DY, DTYPE_GAMMA> rms_norm_grad_split_n;
         rms_norm_grad_split_n.Init(dy, x, rstd, gamma, dx, dgamma, &tilingData, usrWorkspace);
         rms_norm_grad_split_n.Process();
     }
-    if (TILING_KEY_IS(2)) {
+    if constexpr(TILING_KEY_IS(2)) {
         RmsNormGradSplitDHighPrecision<DTYPE_DY, DTYPE_GAMMA> rms_norm_grad_split_d;
         rms_norm_grad_split_d.Init(dy, x, rstd, gamma, dx, dgamma, &tilingData, usrWorkspace);
         rms_norm_grad_split_d.Process();

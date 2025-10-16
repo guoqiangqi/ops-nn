@@ -32,31 +32,31 @@ extern "C" __global__ __aicore__ void inplace_add_rms_norm(
 {
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(10)) {
+    if constexpr(TILING_KEY_IS(10)) {
         GENERAL_OP_IMPL(KernelAddRmsNorm, half);
-    } else if (TILING_KEY_IS(20)) {
+    } else if constexpr(TILING_KEY_IS(20)) {
         GENERAL_OP_IMPL(KernelAddRmsNorm, float);
-    } else if (TILING_KEY_IS(30)) {
+    } else if constexpr(TILING_KEY_IS(30)) {
         GENERAL_OP_IMPL(KernelAddRmsNorm, bfloat16_t);
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr(TILING_KEY_IS(11)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSplitD, half);
-    } else if (TILING_KEY_IS(21)) {
+    } else if constexpr(TILING_KEY_IS(21)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSplitD, float);
-    } else if (TILING_KEY_IS(31)) {
+    } else if constexpr(TILING_KEY_IS(31)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSplitD, bfloat16_t);
-    } else if (TILING_KEY_IS(12)) {
+    } else if constexpr(TILING_KEY_IS(12)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMergeN, half);
-    } else if (TILING_KEY_IS(22)) {
+    } else if constexpr(TILING_KEY_IS(22)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMergeN, float);
-    } else if (TILING_KEY_IS(32)) {
+    } else if constexpr(TILING_KEY_IS(32)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMergeN, bfloat16_t);
-    } else if (TILING_KEY_IS(13)) {
+    } else if constexpr(TILING_KEY_IS(13)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSingleN, half);
-    } else if (TILING_KEY_IS(23)) {
+    } else if constexpr(TILING_KEY_IS(23)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSingleN, float);
-    } else if (TILING_KEY_IS(33)) {
+    } else if constexpr(TILING_KEY_IS(33)) {
         GENERAL_OP_IMPL(KernelAddRmsNormSingleN, bfloat16_t);
-    } else if (TILING_KEY_IS(14)) {
+    } else if constexpr(TILING_KEY_IS(14)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMultiN, half);
     }
 }

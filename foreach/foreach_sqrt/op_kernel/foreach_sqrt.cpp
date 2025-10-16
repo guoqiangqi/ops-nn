@@ -28,17 +28,17 @@ extern "C" __global__ __aicore__ void foreach_sqrt(GM_ADDR x, GM_ADDR y, GM_ADDR
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
+    if constexpr(TILING_KEY_IS(1)) {
         ForeachImplictOutput<half, half, Sqrt, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         ForeachImplictOutput<float, float, Sqrt, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
     }
 #if __CCE_AICORE__ == 220
-    else if (TILING_KEY_IS(4)) {
+    else if constexpr(TILING_KEY_IS(4)) {
         ForeachImplictOutput<bfloat16_t, float, Sqrt, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();

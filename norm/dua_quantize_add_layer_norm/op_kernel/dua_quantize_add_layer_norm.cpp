@@ -21,12 +21,12 @@ extern "C" __global__ __aicore__ void dua_quantize_add_layer_norm(
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
 
-    if (TILING_KEY_IS(1000)) {
+    if constexpr(TILING_KEY_IS(1000)) {
         KernelDuaQuantizeAddLayerNormSingleRow<bfloat16_t, 1000> op(&pipe);
         op.Init(
             x1, x2, gamma, beta, bias, scales1, scales2, zeroPoints1, zeroPoints2, y1, y2, x, workspace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1001)) {
+    } else if constexpr(TILING_KEY_IS(1001)) {
         KernelDuaQuantizeAddLayerNormSingleRow<bfloat16_t, 1001> op(&pipe);
         op.Init(
             x1, x2, gamma, beta, bias, scales1, scales2, zeroPoints1, zeroPoints2, y1, y2, x, workspace, &tilingData);

@@ -36,44 +36,44 @@ using namespace AvgPool3d;
 extern "C" __global__ __aicore__ void avg_pool3_d(
     GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
     GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(10)) {
+    if constexpr (TILING_KEY_IS(10)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dSplitC, float, 1);
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr (TILING_KEY_IS(11)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dSplitC, half, 1);
 #if __CCE_AICORE__ >= 220
-    } else if (TILING_KEY_IS(12)) {
+    } else if constexpr (TILING_KEY_IS(12)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dSplitC, bfloat16_t, 1);
 #endif
-    } else if (TILING_KEY_IS(20)) {
+    } else if constexpr (TILING_KEY_IS(20)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dSplitW, float, 1);
-    } else if (TILING_KEY_IS(21)) {
+    } else if constexpr (TILING_KEY_IS(21)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dSplitW, half, 1);
 #if __CCE_AICORE__ >= 220
-    } else if (TILING_KEY_IS(22)) {
+    } else if constexpr (TILING_KEY_IS(22)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dSplitW, bfloat16_t, 1);
 #endif
-    } else if (TILING_KEY_IS(30)) {
+    } else if constexpr (TILING_KEY_IS(30)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dMultiW, float, 1);
-    } else if (TILING_KEY_IS(31)) {
+    } else if constexpr (TILING_KEY_IS(31)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dMultiW, half, 1);
 #if __CCE_AICORE__ >= 220
-    } else if (TILING_KEY_IS(32)) {
+    } else if constexpr (TILING_KEY_IS(32)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dMultiW, bfloat16_t, 1);
 #endif
-    } else if (TILING_KEY_IS(40)) {
+    } else if constexpr (TILING_KEY_IS(40)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dReduceD, float, 1);
-    } else if (TILING_KEY_IS(41)) {
+    } else if constexpr (TILING_KEY_IS(41)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dReduceD, half, 1);
 #if __CCE_AICORE__ >= 220
-    } else if (TILING_KEY_IS(42)) {
+    } else if constexpr (TILING_KEY_IS(42)) {
         DISPATCH_OP_IMPL(KernelAvgPool3dReduceD, bfloat16_t, 1);
 #endif
-    } else if (TILING_KEY_IS(50)) {
+    } else if constexpr (TILING_KEY_IS(50)) {
         DISPATCH_OP_IMPL(AvgPool3dNormal, float);
-    } else if (TILING_KEY_IS(51)) {
+    } else if constexpr (TILING_KEY_IS(51)) {
         DISPATCH_OP_IMPL(AvgPool3dNormal, half);
 #if __CCE_AICORE__ >= 220
-    } else if (TILING_KEY_IS(52)) {
+    } else if constexpr (TILING_KEY_IS(52)) {
         DISPATCH_OP_IMPL(AvgPool3dNormal, bfloat16_t);
     }
 #endif

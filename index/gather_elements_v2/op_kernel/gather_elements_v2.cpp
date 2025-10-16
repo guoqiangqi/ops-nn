@@ -29,18 +29,18 @@ extern "C" __global__ __aicore__ void gather_elements_v2(
     }
     GET_TILING_DATA(tilingData, tiling);
     AscendC::TPipe tpipe;
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         AscendC::GatherElementsV2ScalarKernel<DTYPE_X, int32_t> op(x, index, y, workspace, tilingData, tpipe);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         if constexpr (std::is_same<DTYPE_X, bfloat16_t>::value) {
             AscendC::GatherElementsV2TransposeKernel<half, int32_t> op(x, index, y, workspace, tilingData, tpipe);
             op.Process();
-        } else {
+        } else constexpr{
             AscendC::GatherElementsV2TransposeKernel<DTYPE_X, int32_t> op(x, index, y, workspace, tilingData, tpipe);
             op.Process();
         }
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         if constexpr (
             std::is_same_v<DTYPE_X, bfloat16_t> || std::is_same_v<DTYPE_X, half> || std::is_same_v<DTYPE_X, int16_t>) {
             AscendC::GatherElementsV2LastDim<half, int32_t> op(x, index, y, tilingData, &tpipe);

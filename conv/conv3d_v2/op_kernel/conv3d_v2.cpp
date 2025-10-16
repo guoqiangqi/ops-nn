@@ -100,7 +100,7 @@ __global__ __aicore__ void conv3dv2(
         KernelConv3DV2HwMode<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, ParamType> op;
         DispatchConvKernel(op, x, filter, bias, scale, offset, y, user_workspace, &tilingData);
 
-    } else {
+    } else constexpr {
         // base (Default)
         KernelConv3DV2<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, ParamType> op;
         DispatchConvKernel(op, x, filter, bias, scale, offset, y, user_workspace, &tilingData);

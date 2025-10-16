@@ -24,15 +24,15 @@ extern "C" __global__ __aicore__ void apply_fused_ema_adam(
     GET_TILING_DATA(tiling_data, tiling);
     GM_ADDR userWorkSpace = AscendC::GetUserWorkspace(workspace);
     TPipe pipe;
-    if (TILING_KEY_IS(102)) {
+    if constexpr(TILING_KEY_IS(102)) {
         FusedEmaAdamF32<float> op;
         op.Init(grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, tiling_data, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(101)) {
+    } else if constexpr(TILING_KEY_IS(101)) {
         FusedEmaAdamF16<half> op;
         op.Init(grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, tiling_data, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(100)) {
+    } else if constexpr(TILING_KEY_IS(100)) {
         FusedEmaAdamF16<bfloat16_t> op;
         op.Init(grad, var, m, v, s, step, var_ref, m_ref, v_ref, s_ref, tiling_data, &pipe);
         op.Process();

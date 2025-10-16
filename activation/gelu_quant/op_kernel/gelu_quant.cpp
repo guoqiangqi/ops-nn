@@ -109,74 +109,74 @@ extern "C" __global__ __aicore__ void gelu_quant(
     GM_ADDR userWS = GetUserWorkspace(workspace);
     GET_TILING_DATA(tilingData, tiling_data);
 #if (ORIG_DTYPE_X == DT_FLOAT)
-    if (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_FLOAT_FLOAT)) {
+    if constexpr (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_FLOAT_FLOAT)) {
         invokeTemplateStaticQuantPerTensor<float, float>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_FLOAT_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_FLOAT_FLOAT)) {
         invokeTemplateGeluQuant<float, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_FLOAT_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_FLOAT_FLOAT)) {
         invokeTemplateStaticQuantBlock<float, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_FLOAT_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_FLOAT_FLOAT)) {
         invokeTemplateGeluDynamicQuant<float, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_FLOAT_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_FLOAT_FLOAT)) {
         invokeTemplateGeluDynamicQuantWorkspace<float, float>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
     }
 #endif
 
 #if (ORIG_DTYPE_X == DT_FLOAT16)
-    if (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_HALF_HALF)) {
+    if constexpr (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_HALF_HALF)) {
         invokeTemplateStaticQuantPerTensor<half, half>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_HALF_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_HALF_FLOAT)) {
         invokeTemplateStaticQuantPerTensor<half, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_HALF_HALF)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_HALF_HALF)) {
         invokeTemplateGeluQuant<half, half>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_HALF_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_HALF_FLOAT)) {
         invokeTemplateGeluQuant<half, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_HALF_HALF)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_HALF_HALF)) {
         invokeTemplateStaticQuantBlock<half, half>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_HALF_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_HALF_FLOAT)) {
         invokeTemplateStaticQuantBlock<half, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_HALF_HALF)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_HALF_HALF)) {
         invokeTemplateGeluDynamicQuant<half, half>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_HALF_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_HALF_FLOAT)) {
         invokeTemplateGeluDynamicQuant<half, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_HALF_HALF)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_HALF_HALF)) {
         invokeTemplateGeluDynamicQuantWorkspace<half, half>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_HALF_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_HALF_FLOAT)) {
         invokeTemplateGeluDynamicQuantWorkspace<half, float>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
     }
 #endif
 
 #if (ORIG_DTYPE_X == DT_BF16)
-    if (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_BF16_BF16)) {
+    if constexpr (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_BF16_BF16)) {
         invokeTemplateStaticQuantPerTensor<bfloat16_t, bfloat16_t>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_BF16_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_PER_TENSOR_TEMPLATE_BF16_FLOAT)) {
         invokeTemplateStaticQuantPerTensor<bfloat16_t, float>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_BF16_BF16)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_BF16_BF16)) {
         invokeTemplateGeluQuant<bfloat16_t, bfloat16_t>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_BF16_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_FUNCTION_TEMPLATE_BF16_FLOAT)) {
         invokeTemplateGeluQuant<bfloat16_t, float>(x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_BF16_BF16)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_BF16_BF16)) {
         invokeTemplateStaticQuantBlock<bfloat16_t, bfloat16_t>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_BF16_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(STATIC_PERFORMANCE_TEMPLATE_BF16_FLOAT)) {
         invokeTemplateStaticQuantBlock<bfloat16_t, float>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_BF16_BF16)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_BF16_BF16)) {
         invokeTemplateGeluDynamicQuant<bfloat16_t, bfloat16_t>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_BF16_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_NORMAL_TEMPLATE_BF16_FLOAT)) {
         invokeTemplateGeluDynamicQuant<bfloat16_t, float>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_BF16_BF16)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_BF16_BF16)) {
         invokeTemplateGeluDynamicQuantWorkspace<bfloat16_t, bfloat16_t>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
-    } else if (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_BF16_FLOAT)) {
+    } else if constexpr (TILING_KEY_IS(DYNAMIC_WORKSPACE_TEMPLATE_BF16_FLOAT)) {
         invokeTemplateGeluDynamicQuantWorkspace<bfloat16_t, float>(
             x, input_scale, input_offset, y, out_scale, userWS, tilingData);
     }

@@ -20,27 +20,27 @@ extern "C" __global__ __aicore__ void group_norm_swish_grad(
 {
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     GET_TILING_DATA(tiling_data, tilingdata);
-    if (TILING_KEY_IS(0)) {
+    if constexpr(TILING_KEY_IS(0)) {
         GroupNormSwishGrad<float, false> opFP32(
             dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, usrWorkspace, &tiling_data);
         opFP32.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if constexpr(TILING_KEY_IS(1)) {
         GroupNormSwishGrad<half, false> opFP16(
             dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, usrWorkspace, &tiling_data);
         opFP16.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if constexpr(TILING_KEY_IS(2)) {
         GroupNormSwishGrad<bfloat16_t, false> opBF16(
             dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, usrWorkspace, &tiling_data);
         opBF16.Process();
-    } else if (TILING_KEY_IS(10)) {
+    } else if constexpr(TILING_KEY_IS(10)) {
         GroupNormSwishGrad<float, true> opFP32Det(
             dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, usrWorkspace, &tiling_data);
         opFP32Det.Process();
-    } else if (TILING_KEY_IS(11)) {
+    } else if constexpr(TILING_KEY_IS(11)) {
         GroupNormSwishGrad<half, true> opFP16Det(
             dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, usrWorkspace, &tiling_data);
         opFP16Det.Process();
-    } else if (TILING_KEY_IS(12)) {
+    } else if constexpr(TILING_KEY_IS(12)) {
         GroupNormSwishGrad<bfloat16_t, true> opBF16Det(
             dy, mean, rstd, x, gamma, beta, dx, dgamma, dbeta, usrWorkspace, &tiling_data);
         opBF16Det.Process();
