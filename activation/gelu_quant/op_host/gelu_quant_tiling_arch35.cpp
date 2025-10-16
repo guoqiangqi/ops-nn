@@ -157,6 +157,12 @@ ge::graphStatus GeluQuantRegbaseTiling::ProcessRequiredInfo()
         (baseInfoOp.xDimNum < INPUT_MIN_DIMENSIONS && baseInfoOp.quantMode == DYNAMIC_QUANT_MODE),
         OP_LOGE(nodeName_, "the input of x should be at least 2 dimensions when quant_mode is dynamic."),
         return ge::GRAPH_FAILED);
+    for (int64_t i = 0; i < baseInfoOp.xDimNum; ++i) {
+        if (xInputShape.GetDim(i) == 0) {
+            OP_LOGE("GeluQuant", "[GeluQuant] GeluQuant does not support empty tensor input");
+            return ge::GRAPH_FAILED;
+        }
+    }
 
     baseInfoOp.endAxisLen = xInputShape.GetDim(baseInfoOp.xDimNum - 1);
     baseInfoOp.endAxisLenAligned = AlignToCeil(baseInfoOp.endAxisLen, FP32_BLOCK_NUM);
