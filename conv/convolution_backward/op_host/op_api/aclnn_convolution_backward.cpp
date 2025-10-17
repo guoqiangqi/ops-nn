@@ -830,12 +830,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     // 2: dim 分配的空间大小
     aclIntArray *pdim = executor->AllocIntArray(dim, 2);
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // For case satisifies: 
-    //  --ReduceSum输入待处理维度为2维
-    //  --npu 910B/910_93
-    //  --数据类型为fp16/bf16
-    //  --输入数据第一维<512或输入数据第三维>128
-    //  --输入数据第二维<AI core数量
+
     const aclTensor* gradBiasResult;
     const int64_t ASCEND910B1_CORE_NUM = 48;
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
@@ -850,7 +845,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     } else {
         gradBiasResult = l0op::ReduceSumOp(gradReshapeND, pdim, false, executor);
     }
-    // auto gradBiasResult = l0op::ReduceSumOp(gradReshapeND, pdim, false, executor);
+    
     OP_CHECK(gradBiasResult != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed."),
             return ACLNN_ERR_INNER_NULLPTR);
