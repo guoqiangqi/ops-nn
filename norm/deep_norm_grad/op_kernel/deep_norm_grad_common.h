@@ -82,7 +82,7 @@ __aicore__ inline void SafeDataCopy(
             const size_t rollbackDstIdx = numAlignedBlocks - numElemsPerBlock; // 操作回退的block元素索引
             const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount;   // 回退来源元素索引
             if constexpr (!forAtomicAdd) {
-                for (int i = 0; i < numElemsPerBlock; ++i) { // 将整个非对齐的尾块以一个block的size复制填充到前一个block中
+                for (int i = numElemsPerBlock - 1; i >= 0; --i) { // 将整个非对齐的尾块以一个block的size复制填充到前一个block中
                     srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // 重造local buf
                 }
             } else {
