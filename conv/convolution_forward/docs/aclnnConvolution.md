@@ -338,7 +338,7 @@ aclnnStatus aclnnConvolution(
    <thead>
     <tr>
      <th><term>约束类型</term></th>
-     <th><term>Atlas A2 训练系列产品 / Atlas 800I A2 推理产品 / A200I A2 Box 异构组件、Atlas A3 训练系列产品 / Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
      <th><term>Atlas 推理系列产品、Atlas 训练系列产品</term></th>
      <th><term>Atlas 200I/500 A2 推理产品</term></th>
      <th><term>昇腾 910_95 AI 处理器</term></th>
@@ -346,7 +346,7 @@ aclnnStatus aclnnConvolution(
    </thead>
    <tbody>
    <tr>
-     <th scope="row">input、weight 约束</th>
+     <th scope="row">input、weight</th>
      <td>
         <ul><li>input、weight 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
         <ul><li>conv2d 和 conv3d transposed=true 场景，weight H、W 的大小应该在[1,255]范围内，其他维度应该大于等于 1。</li></ul>
@@ -354,23 +354,23 @@ aclnnStatus aclnnConvolution(
         <ul><li>conv3d 正向场景，weight H、W 的大小应该在[1,511]范围内。</li></ul>
      </td>
      <td>
-        <ul><li>input、weight 数据类型支持 FLOAT、FLOAT16。</li><ul>
+        <ul>input、weight 数据类型支持 FLOAT、FLOAT16。<ul>
      </td>
      <td>
-        <ul><li>input、weight 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN</li></ul>
+        <ul>input、weight 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN</ul>
      </td>
      <td>
         <ul>
-           <li>input、weight 数据类型支持 FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。</li>
+           input、weight 数据类型支持 FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。
            <ul>
               <li>transposed=true 时：input 数据类型额外支持 FLOAT8_E4M3FN，支持 N 维度大于等于0，其他各个维度的大小应该大于等于1。weight数据类型额外支持 FLOAT8_E4M3FN，H、W的大小应该在[0,511]的范围内，C、D维度大于等于0，其他维度的大小应该大于等于1（当D、H 或 W 维度为0时，要求推导出的output对应维度也为0）。</li>
               <li>transposed=false 时：当 input 数据类型为 HIFLOAT8 时，weight 的数据类型必须与 input 一致。支持 N 维度大于等于0，支持 D、H、W 维度大于等于0（等于0的场景仅在 output 推导的 D、H、W 维度也等于0时支持），支持 C 维度大于等于0（等于0的场景仅在 output 推导的 N、C、D、H、W 其中某一维度等于0时支持）。weight的H、W的大小应该在[1,255]的范围内。N维度大小应该大于等于0（等于0的场景仅在bias、output的N维度也等于0时支持）。C维度大小的支持情况与input的C维度一致。</li>
-           </ul>
+            </ul>
         </ul>
      </td>
    </tr>
    <tr>
-     <th scope="row">bias约束</th>
+     <th scope="row">bias</th>
      <td>
         <ul>
           <li>bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。</li>
@@ -379,7 +379,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          <li>bias 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</li>
+          bias 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。
         </ul>
      </td>
      <td>
@@ -390,7 +390,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          <li>bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。</li>
+          bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。
           <ul>
             <li>transposed=true 时：当 input 和 weight 数据类型是 HIFLOAT8 和 FLOAT8_E4M3FN 时，不支持带 bias。</li>
             <li>transposed=false 时：当 input 和 weight 数据类型是 HIFLOAT8 时，bias 数据类型会转成 FLOAT 参与计算。</li>
@@ -399,75 +399,75 @@ aclnnStatus aclnnConvolution(
      </td>
    </tr>
    <tr>
-     <th scope="row">stride约束</th>
+     <th scope="row">stride</th>
      <td colspan="3">
         <ul>
-          <li>conv3d transposed=true场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。conv1d和conv2d transposed=true场景，各个值都应该大于等于1。conv3d正向场景，strideH和strideW应该在[1,63]的范围内。</li>
+          conv3d transposed=true场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。conv1d和conv2d transposed=true场景，各个值都应该大于等于1。conv3d正向场景，strideH和strideW应该在[1,63]的范围内。
         </ul>
      </td>
      <td>
         <ul>
-          <li>strideH、strideW应该在[1,63]的范围内。conv3d transposed=true场景，strideD应该大于等于1。conv3d transposed=false场景，strideD应该在[1, 1000000]的范围内。</li>
+          strideH、strideW应该在[1,63]的范围内。conv3d transposed=true场景，strideD应该大于等于1。conv3d transposed=false场景，strideD应该在[1, 1000000]的范围内。
         </ul>
      </td>
    </tr>
    <tr>
-     <th scope="row">padding约束</th>
+     <th scope="row">padding</th>
      <td colspan="3">
         <ul>
-          <li>conv3d transposed=true场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。conv1d和conv2d transposed=false场景，各个值都应该在[0,255]的范围内。conv3d正向场景，paddingH和paddingW应该在[0,255]的范围内。</li>
+          conv3d transposed=true场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。conv1d和conv2d transposed=false场景，各个值都应该在[0,255]的范围内。conv3d正向场景，paddingH和paddingW应该在[0,255]的范围内。
         </ul>
      </td>
      <td>
         <ul>
-          <li>paddingH、paddingW应该在[0,255]的范围内。conv3d transposed=true场景，paddingD应该大于等于0。conv3d transpose=false场景，paddingD应该在[0, 1000000]的范围内。</li>
+          paddingH、paddingW应该在[0,255]的范围内。conv3d transposed=true场景，paddingD应该大于等于0。conv3d transpose=false场景，paddingD应该在[0, 1000000]的范围内。
         </ul>
      </td>
    </tr>
    <tr>
-     <th scope="row">dilation约束</th>
+     <th scope="row">dilation</th>
      <td colspan="3">
         <ul>
-          <li>conv1d、conv2d和conv3d transposed=true场景，各个值都应该在[1,255]的范围内。conv3d正向场景，dilationH和dilationW应该在[1,255]的范围内。</li>
+          conv1d、conv2d和conv3d transposed=true场景，各个值都应该在[1,255]的范围内。conv3d正向场景，dilationH和dilationW应该在[1,255]的范围内。
         </ul>
      </td>
      <td>
         <ul>
-          <li>dilationH、dilationW应该在[1,255]的范围内。conv3d transposed=true场景，dialtionD应该在[1,255]的范围内。conv3d transposed=false场景，dialtionD应该在[1, 1000000]的范围内。</li>
+          dilationH、dilationW应该在[1,255]的范围内。conv3d transposed=true场景，dialtionD应该在[1,255]的范围内。conv3d transposed=false场景，dialtionD应该在[1, 1000000]的范围内。
         </ul>
      </td>
    </tr>
    <tr>
-     <th scope="row">cubeMathType说明</th>
+     <th scope="row">cubeMathType</th>
      <td>
         <ul>
-          <li>cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
-          <li>cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
-          <li>cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
-          <li>cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+          <li>为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
+          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
+          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
         <ul>
      </td>
      <td>
         <ul>
-          <li>cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
-          <li>cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。</li>
-          <li>cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
-          <li>cubeMathType 为 3(USE_HF32) 时暂不支持。</li>
+          <li>为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
+          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。</li>
+          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3(USE_HF32) 时暂不支持。</li>
         <ul>
      </td>
      <td>
         <ul>
-          <li>cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
-          <li>cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
-          <li>cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
-          <li>cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+          <li>为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
+          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
+          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
         </ul>
      </td>
      <td>
         <ul>
-          <li>cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
-          <li>cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
-          <li>cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
+          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
         </ul>
      </td>
    </tr>
@@ -475,7 +475,7 @@ aclnnStatus aclnnConvolution(
      <th scope="row">其他约束</th>
      <td>
         <ul>
-          <li>input, weight, bias中每一组tensor的每一维大小都应不大于1000000。</li>
+          input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
         </ul>
      </td>
      <td>
@@ -486,12 +486,12 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          <li>当前仅支持2D卷积，暂不支持1D、3D卷积。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。</li>
+          当前仅支持2D卷积，暂不支持1D、3D卷积。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
         </ul>
      </td>
      <td>
         <ul>
-          <li>transposed为true的场景，支持1D、2D和3D卷积，支持空 Tensor。</li>
+          transposed为true的场景，支持1D、2D和3D卷积，支持空 Tensor。
         </ul>
      </td>
    </tr>

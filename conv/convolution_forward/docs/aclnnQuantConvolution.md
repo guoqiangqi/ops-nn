@@ -107,7 +107,7 @@ aclnnStatus aclnnQuantConvolution(
   <td><ul><li>input、weight、output 的维度需要相同。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，D≥0，H≥0，W≥0。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
-  <td>4 维/5 维</td>
+  <td>4-5</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -117,7 +117,7 @@ aclnnStatus aclnnQuantConvolution(
   <td><ul><li>其 shape 的 C 维度需要与 input 的 C 维度保持一致。</li><li>支持空 Tensor。</li><li>数据类型与 input 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>所有维度≥1。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
-  <td>4 维/5 维</td>
+  <td>4-5</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -127,7 +127,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>一维且与 weight 第一维相等。</td>
   <td>BFLOAT16、FLOAT16、FLOAT、INT32</td>
   <td>ND</td>
-  <td>1 维</td>
+  <td>1</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -137,7 +137,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>一维且与 weight 第一维相等。</td>
   <td>FLOAT、INT64、UINT64</td>
   <td>ND</td>
-  <td>1 维</td>
+  <td>1</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -237,7 +237,7 @@ aclnnStatus aclnnQuantConvolution(
   <td><ul><li>其 shape 满足卷积的推导规则。</li><li>不支持空 Tensor 输出。</li><li>通道数等于 weight 第一维，其他维度≥0。</li></ul></td>
   <td>BFLOAT16、FLOAT16、FLOAT、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
-  <td>4 维/5 维</td>
+  <td>4-5</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -261,26 +261,6 @@ aclnnStatus aclnnQuantConvolution(
   <td style="text-align:center">-</td>
   </tr>
   </table>
-
-  - Atlas A2 训练系列产品 / Atlas 800I A2 推理产品 / A200I A2 Box 异构组件、Atlas A3 训练系列产品 / Atlas A3 推理系列产品：
-    - 仅支持正向三维卷积
-    - input、weight 数据类型不支持 FLOAT8_E4M3FN、HIFLOAT8，数据格式不支持 NCHW。
-    - bias 数据类型不支持 INT32，会转成 FLOAT 参与计算。
-    - scale 数据类型不支持 INT64、UINT64。
-    - padding 的数组长度需要等于 3。
-    - groups 数值必须为 1。
-    - offsetx 暂不支持，传入 0 值即可。
-    - roundMode 暂不支持，传入空指针 nullptr。
-    - output 数据类型支持 BFLOAT16、FLOAT16，数据格式仅支持 NCDHW。
-
-  - 昇腾 910_95 AI 处理器：
-    - bias 数据类型：当 input 的数据类型是 INT8 时，仅支持 INT32；当 input 的数据类型是 FLOAT8_E4M3FN、HIFLOAT8 时，仅支持 FLOAT。
-    - scale 数据类型不支持 FLOAT。
-    - 3d 场景下，padding 的数组长度可以为 3 和 6；2d 场景下，padding 的数组长度可以为 2 和 4。
-    - groups 数值应该在 [1,65535] 范围内。
-    - 当 input 数据类型为 HIFLOAT8、FLOAT8_E4M3FN 时，offsetx 仅支持传入 0；当 input 数据类型为 INT8 时，数值应该在 [-128,127] 范围内。
-    - 当 output 数据类型为 FLOAT8_E4M3FN 时，仅支持传入 rint；当 output 数据类型为 HIFLOAT8 时，仅支持传入 round；当 output 为其他数据类型时，建议传入空指针 nullptr。
-    - output 数据类型：当 input 数据类型为 INT8 时，仅支持 FLOAT16；当 input 数据类型为 FLOAT8_E4M3FN 时，支持 FLOAT8_E4M3FN、FLOAT16、BFLOAT16、FLOAT；当 input 数据类型为 HIFLOAT8 时，支持 HIFLOAT8、FLOAT16、BFLOAT16、FLOAT。
 
 - **返回值：**
 
@@ -363,8 +343,143 @@ aclnnStatus aclnnQuantConvolution(
 
 ## 约束说明
 
-  - 算子仅支持在推理场景下调用。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：input, weight, bias, scale, offset 中每一组 tensor 的每一维大小都应小于 1000000。
+  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+    <col style="width:70px">
+    <col style="width:300px">
+    <col style="width:300px">
+    </colgroup>
+   <thead>
+    <tr>
+     <th><term>约束类型</term></th>
+     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>昇腾 910_95 AI 处理器</term></th>
+   </tr>
+   </thead>
+   <tbody>
+   <tr>
+     <th scope="row">input、weight</th>
+     <td>
+        <ul>input、weight 数据类型不支持 FLOAT8_E4M3FN、HIFLOAT8，数据格式不支持 NCHW。</ul>
+     </td>
+     <td>
+        <ul>-</ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">bias</th>
+     <td>
+        <ul>
+          bias 数据类型不支持 INT32，会转成 FLOAT 参与计算。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          <li>当 input 的数据类型是INT8 时，仅支持 INT32。</li>
+          <li>当 input 的数据类型是FLOAT8_E4M3FN、HIFLOAT8 时，仅支持 FLOAT。</li>
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">scale</th>
+     <td>
+        <ul>
+          scale 数据类型不支持INT64、UINT64。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          scale 数据类型不支持FLOAT。
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">padding</th>
+     <td>
+        <ul>
+          padding 的数组长度需要等于 3。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          <li>3d 场景下，padding 的数组长度可以为 3 和 6。</li>
+          <li>2d 场景下，padding 的数组长度可以为 2 和 4。</li>
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">groups</th>
+     <td>
+        <ul>
+          groups 数值必须为 1。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          groups 数值应该在 [1,65535] 范围内。
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">offsetx</th>
+     <td>
+        <ul>
+          offsetx 暂不支持，传入 0 值即可。
+        <ul>
+     </td>
+     <td>
+        <ul>
+          <li>当 input 数据类型为 HIFLOAT8、FLOAT8_E4M3FN 时，offsetx 仅支持传入 0。</li>
+          <li>当 input 数据类型为 INT8 时，数值应该在 [-128,127] 范围内。</li>
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">roundMode</th>
+     <td>
+        <ul>
+          roundMode 暂不支持，传入空指针 nullptr。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          <li>当 output 数据类型为 FLOAT8_E4M3FN 时，roundMode 仅支持传入 rint。</li>
+          <li>当 output 数据类型为 HIFLOAT8 时，roundMode仅支持传入 round</li>
+          <li>当 output 为其他数据类型时，建议传入空指针 nullptr</li>
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">output</th>
+     <td>
+        <ul>
+          output 数据类型支持 BFLOAT16、FLOAT16，数据格式仅支持 NCDHW。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          <li>当 input 数据类型为 INT8 时，output仅支持 FLOAT16。</li>
+          <li>当 input 数据类型为 FLOAT8_E4M3FN 时，output支持 FLOAT8_E4M3FN、FLOAT16、BFLOAT16、FLOAT</li>
+          <li>当 input 数据类型为 HIFLOAT8 时，output支持 HIFLOAT8、FLOAT16、BFLOAT16、FLOAT。</li>
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">其他约束</th>
+     <td>
+        <ul>
+          <li>算子仅支持在推理场景下调用。</li>
+          <li>仅支持正向三维卷积。</li>
+          <li>input, weight, bias, scale, offset 中每一组 tensor 的每一维大小都应小于 1000000。</li>
+        </ul>
+     </td>
+     <td>
+        <ul>
+          算子仅支持在推理场景下调用。
+        </ul>
+     </td>
+   </tr>
+   </tbody>
+  </table>
 
 ## 调用示例
 

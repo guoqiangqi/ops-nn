@@ -100,7 +100,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td><ul><li>shape 为 (N,C<sub>in</sub>,H<sub>in</sub>,W<sub>in</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，H≥0，W≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>NCHW</td>
-  <td>4维</td>
+  <td>4</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -110,7 +110,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td><ul><li>shape 为 (C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>weight 第一维的数值应等于 self 通道数的整数倍。</li></ul></li><li>所有维度≥1，H、W 维度应小于 self 的 H、W 维度。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>NCHW</td>
-  <td>4维</td>
+  <td>4</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -130,7 +130,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td><ul><li>shape 为 (C<sub>out</sub>)。</li><li>一维且数值与 weight 第一维相等。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND</td>
-  <td>1维</td>
+  <td>1</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -170,7 +170,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td><ul><li>shape 为 (N,C<sub>out</sub>,H<sub>out</sub>,W<sub>out</sub>)。</li><li>支持空 Tensor。</li><li>通道数等于 weight 第一维，H≥0，W≥0，其他维度≥1。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>NCHW</td>
-  <td>4维</td>
+  <td>4</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -205,34 +205,6 @@ aclnnStatus aclnnConvDepthwise2d(
   </tr>
   </table>
 
-  - Atlas A2 训练系列产品 / Atlas 800I A2 推理产品 / A200I A2 Box 异构组件、Atlas A3 训练系列产品 / Atlas A3 推理系列产品：
-    - self、weight 数据类型不支持 HIFLOAT8。
-    - bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。
-    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
-    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
-    - cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。
-
-  - Atlas 推理系列产品：
-    - self、weight 数据类型不支持 BFLOAT16、HIFLOAT8。
-    - bias 数据类型不支持 BFLOAT16、HIFLOAT8。
-    - cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。
-    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。
-    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
-    - cubeMathType 为 3(USE_HF32) 时暂不支持。
-
-  - Atlas 训练系列产品：
-    - self、weight 数据类型不支持 BFLOAT16、HIFLOAT8。
-    - bias 数据类型不支持 HIFLOAT8。
-    - cubeMathType 为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。
-    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。
-    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
-    - cubeMathType 为 3(USE_HF32) 时暂不支持。
-
-  - 昇腾 910_95 AI 处理器：
-    - 当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
-    - cubeMathType 为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。
-    - cubeMathType 为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。
-    - cubeMathType 为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。
 
 - **返回值：**
 
@@ -310,7 +282,88 @@ aclnnStatus aclnnConvDepthwise2d(
   `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/context/aclnn返回码.md">aclnn 返回码</a>。
 
 ## 约束说明
-无
+
+  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+    <col style="width:70px">
+    <col style="width:200px">
+    <col style="width:200px">
+    <col style="width:200px">
+    <col style="width:200px">
+    </colgroup>
+   <thead>
+    <tr>
+     <th><term>约束类型</term></th>
+     <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas 推理系列产品</term></th>
+     <th><term>Atlas 训练系列产品</term></th>
+     <th><term>昇腾 910_95 AI 处理器</term></th>
+   </tr>
+   </thead>
+   <tbody>
+   <tr>
+     <th scope="row">input、weight</th>
+     <td>
+        <ul>
+          self、weight 数据类型不支持 HIFLOAT8。
+        </ul>
+     </td>
+     <td colspan="2">
+        <ul>
+          self、weight 数据类型不支持 BFLOAT16、HIFLOAT8。
+        </ul>
+     </td>
+     <td> - </td>
+   </tr>
+   <tr>
+     <th scope="row">bias</th>
+     <td>
+        <ul>
+          bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          bias 数据类型不支持 BFLOAT16、HIFLOAT8。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          bias 数据类型不支持 HIFLOAT8。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          当 self 数据类型为 HIFLOAT8 时，bias 数据类型最终会转成 FLOAT 参与计算。
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">cubeMathType</th>
+     <td>
+        <ul>
+          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
+          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+        <ul>
+     </td>
+     <td colspan="2">
+        <ul>
+          <li>为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
+          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。</li>
+          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3(USE_HF32) 时暂不支持。</li>
+        <ul>
+     </td>
+     <td>
+        <ul>
+          <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
+          <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
+          <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+        </ul>
+     </td>
+   </tr>
+   </tbody>
+  </table>
 
 ## 调用示例
 
