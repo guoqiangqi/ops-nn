@@ -147,342 +147,342 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
     if ASCEND_IS_AIC {
         // 模板参数为Trans bTrans antiquantType quantType hasAntiquantOffset hasBias weightFormat aFullLoad
-        if constexpr(TILING_KEY_IS(1000200000000012000UL)) {
+        #if TILING_KEY_IS(1000200000000012000UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, false,
                 false, CubeFormat::ND, false);
-        } else if constexpr(TILING_KEY_IS(1000200001000012000UL)) {
+        #elif TILING_KEY_IS(1000200001000012000UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, false,
                 false, CubeFormat::ND, true);
-        } else if constexpr(TILING_KEY_IS(1000200000000012010UL)) {
+        #elif TILING_KEY_IS(1000200000000012010UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, false,
                 true, CubeFormat::ND, false);
-        } else if constexpr(TILING_KEY_IS(1000200001000012010UL)) {
+        #elif TILING_KEY_IS(1000200001000012010UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, false,
                 true, CubeFormat::ND, true);
-        } else if constexpr(TILING_KEY_IS(1000200000000012020UL)) {
+        #elif TILING_KEY_IS(1000200000000012020UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, true,
                 false, CubeFormat::ND, false);
-        } else if constexpr(TILING_KEY_IS(1000200001000012020UL)) {
+        #elif TILING_KEY_IS(1000200001000012020UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, true,
                 false, CubeFormat::ND, true);
-        } else if constexpr(TILING_KEY_IS(1000200000000012030UL)) {
+        #elif TILING_KEY_IS(1000200000000012030UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, true, true,
                 CubeFormat::ND, false);
-        } else if constexpr(TILING_KEY_IS(1000200001000012030UL)) {
+        #elif TILING_KEY_IS(1000200001000012030UL)
             INVOKE_WEIGHT_QUANT_BMM_OP_FIXPIPE_IMPL(
                 WeightQuantBatchMatmulV2FixpipeKernel, false, true, QuantType::PER_CHANNEL, QuantType::NONE, true, true,
                 CubeFormat::ND, true);
-        }
+        #endif
     }
 #endif
 #elif (ORIG_DTYPE_Y == DT_INT8)
-    if constexpr(TILING_KEY_IS(310100UL)) {
+    #if TILING_KEY_IS(310100UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311100UL)) {
+    #elif TILING_KEY_IS(311100UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310110UL)) {
+    #elif TILING_KEY_IS(310110UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311110UL)) {
+    #elif TILING_KEY_IS(311110UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310101UL)) {
+    #elif TILING_KEY_IS(310101UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311101UL)) {
+    #elif TILING_KEY_IS(311101UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310111UL)) {
+    #elif TILING_KEY_IS(310111UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311111UL)) {
+    #elif TILING_KEY_IS(311111UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310200UL)) {
+    #elif TILING_KEY_IS(310200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311200UL)) {
+    #elif TILING_KEY_IS(311200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310210UL)) {
+    #elif TILING_KEY_IS(310210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311210UL)) {
+    #elif TILING_KEY_IS(311210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310201UL)) {
+    #elif TILING_KEY_IS(310201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311201UL)) {
+    #elif TILING_KEY_IS(311201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310211UL)) {
+    #elif TILING_KEY_IS(310211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311211UL)) {
+    #elif TILING_KEY_IS(311211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310300UL)) {
+    #elif TILING_KEY_IS(310300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310310UL)) {
+    #elif TILING_KEY_IS(310310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310301UL)) {
+    #elif TILING_KEY_IS(310301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310311UL)) {
+    #elif TILING_KEY_IS(310311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311300UL)) {
+    #elif TILING_KEY_IS(311300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311310UL)) {
+    #elif TILING_KEY_IS(311310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311301UL)) {
+    #elif TILING_KEY_IS(311301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311311UL)) {
+    #elif TILING_KEY_IS(311311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(320300UL)) {
+    #elif TILING_KEY_IS(320300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320310UL)) {
+    #elif TILING_KEY_IS(320310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320301UL)) {
+    #elif TILING_KEY_IS(320301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320311UL)) {
+    #elif TILING_KEY_IS(320311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321300UL)) {
+    #elif TILING_KEY_IS(321300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321310UL)) {
+    #elif TILING_KEY_IS(321310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321301UL)) {
+    #elif TILING_KEY_IS(321301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321311UL)) {
+    #elif TILING_KEY_IS(321311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320100UL)) {
+    #elif TILING_KEY_IS(320100UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_TENSOR, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321100UL)) {
+    #elif TILING_KEY_IS(321100UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_TENSOR, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320110UL)) {
+    #elif TILING_KEY_IS(320110UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_TENSOR, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321110UL)) {
+    #elif TILING_KEY_IS(321110UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_TENSOR, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320101UL)) {
+    #elif TILING_KEY_IS(320101UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_TENSOR, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321101UL)) {
+    #elif TILING_KEY_IS(321101UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_TENSOR, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320111UL)) {
+    #elif TILING_KEY_IS(320111UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_TENSOR, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321111UL)) {
+    #elif TILING_KEY_IS(321111UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_TENSOR, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320200UL)) {
+    #elif TILING_KEY_IS(320200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_CHANNEL, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321200UL)) {
+    #elif TILING_KEY_IS(321200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_CHANNEL, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320210UL)) {
+    #elif TILING_KEY_IS(320210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_CHANNEL, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321210UL)) {
+    #elif TILING_KEY_IS(321210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_CHANNEL, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320201UL)) {
+    #elif TILING_KEY_IS(320201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_CHANNEL, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321201UL)) {
+    #elif TILING_KEY_IS(321201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_CHANNEL, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320211UL)) {
+    #elif TILING_KEY_IS(320211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_CHANNEL, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321211UL)) {
+    #elif TILING_KEY_IS(321211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_CHANNEL, true, QuantType::PER_CHANNEL);
-    }
+    #endif
 #else
 #if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))
-    if constexpr(TILING_KEY_IS(310100UL)) {
+    #if TILING_KEY_IS(310100UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311100UL)) {
+    #elif TILING_KEY_IS(311100UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310110UL)) {
+    #elif TILING_KEY_IS(310110UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311110UL)) {
+    #elif TILING_KEY_IS(311110UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310101UL)) {
+    #elif TILING_KEY_IS(310101UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311101UL)) {
+    #elif TILING_KEY_IS(311101UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310111UL)) {
+    #elif TILING_KEY_IS(310111UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_TENSOR, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311111UL)) {
+    #elif TILING_KEY_IS(311111UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_TENSOR, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310200UL)) {
+    #elif TILING_KEY_IS(310200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311200UL)) {
+    #elif TILING_KEY_IS(311200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310210UL)) {
+    #elif TILING_KEY_IS(310210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311210UL)) {
+    #elif TILING_KEY_IS(311210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310201UL)) {
+    #elif TILING_KEY_IS(310201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311201UL)) {
+    #elif TILING_KEY_IS(311201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310211UL)) {
+    #elif TILING_KEY_IS(310211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311211UL)) {
+    #elif TILING_KEY_IS(311211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310300UL)) {
+    #elif TILING_KEY_IS(310300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310310UL)) {
+    #elif TILING_KEY_IS(310310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310301UL)) {
+    #elif TILING_KEY_IS(310301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(310311UL)) {
+    #elif TILING_KEY_IS(310311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, false, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311300UL)) {
+    #elif TILING_KEY_IS(311300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311310UL)) {
+    #elif TILING_KEY_IS(311310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311301UL)) {
+    #elif TILING_KEY_IS(311301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(311311UL)) {
+    #elif TILING_KEY_IS(311311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, true, QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(320300UL)) {
+    #elif TILING_KEY_IS(320300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320310UL)) {
+    #elif TILING_KEY_IS(320310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320301UL)) {
+    #elif TILING_KEY_IS(320301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(320311UL)) {
+    #elif TILING_KEY_IS(320311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, false, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321300UL)) {
+    #elif TILING_KEY_IS(321300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321310UL)) {
+    #elif TILING_KEY_IS(321310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, false, true, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321301UL)) {
+    #elif TILING_KEY_IS(321301UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, false, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(321311UL)) {
+    #elif TILING_KEY_IS(321311UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomKernel, true, true, QuantType::PER_GROUP, true, QuantType::PER_CHANNEL);
-    } else if constexpr(TILING_KEY_IS(611200UL)) {
+    #elif TILING_KEY_IS(611200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, false, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(610200UL)) {
+    #elif TILING_KEY_IS(610200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, false, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(611210UL)) {
+    #elif TILING_KEY_IS(611210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(610210UL)) {
+    #elif TILING_KEY_IS(610210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(10611200UL)) {
+    #elif TILING_KEY_IS(10611200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR,
             CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(10611300UL)) {
+    #elif TILING_KEY_IS(10611300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_GROUP,
             CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(10610200UL)) {
+    #elif TILING_KEY_IS(10610200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR,
             CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(10610300UL)) {
+    #elif TILING_KEY_IS(10610300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_GROUP,
             CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(1000111000000003020UL)) {
+    #elif TILING_KEY_IS(1000111000000003020UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_GROUP,
             CubeFormat::ND, HighPerformanceType);
-    } else if constexpr(TILING_KEY_IS(1000111000000003000UL)) {
+    #elif TILING_KEY_IS(1000111000000003000UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_GROUP,
             CubeFormat::ND, HighPerformanceType);
-    } else if constexpr(TILING_KEY_IS(10611210UL)) {
+    #elif TILING_KEY_IS(10611210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR,
             CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(10610210UL)) {
+    #elif TILING_KEY_IS(10610210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR,
             CubeFormat::ND);
-    } else if constexpr(TILING_KEY_IS(20611210UL)) {
+    #elif TILING_KEY_IS(20611210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, CubeFormat::ND, PrecisionType::HIGH_PRECISION);
-    } else if constexpr(TILING_KEY_IS(20610210UL)) {
+    #elif TILING_KEY_IS(20610210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, CubeFormat::ND, PrecisionType::HIGH_PRECISION);
-    } else if constexpr(TILING_KEY_IS(711300UL)) {
+    #elif TILING_KEY_IS(711300UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR,
@@ -492,7 +492,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(710300UL)) {
+    #elif TILING_KEY_IS(710300UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, false,
@@ -502,7 +502,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(1000101000000003020UL)) {
+    #elif TILING_KEY_IS(1000101000000003020UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR,
@@ -512,7 +512,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(1000101000000003000UL)) {
+    #elif TILING_KEY_IS(1000101000000003000UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, false,
@@ -522,7 +522,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(911300UL)) {
+    #elif TILING_KEY_IS(911300UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2TilingData, tilingDataIn, tiling);
         WeightQuantBatchMatmulV2MixSplitKKernel<
             bfloat16_t, int8_t, float, bfloat16_t, false, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR>
@@ -531,113 +531,113 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    }
+    #endif
 #else
-    if constexpr(TILING_KEY_IS(810200UL)) {
+    #if TILING_KEY_IS(810200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, false, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(811200UL)) {
+    #elif TILING_KEY_IS(811200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, false, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(810210UL)) {
+    #elif TILING_KEY_IS(810210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(811210UL)) {
+    #elif TILING_KEY_IS(811210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(810201UL)) {
+    #elif TILING_KEY_IS(810201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, true, false, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(811201UL)) {
+    #elif TILING_KEY_IS(811201UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, true, false, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(810211UL)) {
+    #elif TILING_KEY_IS(810211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, true, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(811211UL)) {
+    #elif TILING_KEY_IS(811211UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, true, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(810300UL)) {
+    #elif TILING_KEY_IS(810300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, false, QuantType::PER_GROUP, false,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(811300UL)) {
+    #elif TILING_KEY_IS(811300UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, false, QuantType::PER_GROUP, true,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(810310UL)) {
+    #elif TILING_KEY_IS(810310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, true, QuantType::PER_GROUP, false,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(811310UL)) {
+    #elif TILING_KEY_IS(811310UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(
             WeightQuantBatchMatmulV2CustomWeightNzKernel, false, true, QuantType::PER_GROUP, true,
             QuantType::PER_TENSOR);
-    } else if constexpr(TILING_KEY_IS(8611200UL)) {
+    #elif TILING_KEY_IS(8611200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, false, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(8610200UL)) {
+    #elif TILING_KEY_IS(8610200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, false, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(8611210UL)) {
+    #elif TILING_KEY_IS(8611210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(8610210UL)) {
+    #elif TILING_KEY_IS(8610210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(1000111000000003021UL)) {
+    #elif TILING_KEY_IS(1000111000000003021UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_GROUP,
             CubeFormat::NZ, HighPerformanceType);
-    } else if constexpr(TILING_KEY_IS(1000110000000003021UL)) {
+    #elif TILING_KEY_IS(1000110000000003021UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, true, QuantType::PER_GROUP,
             CubeFormat::NZ, HighPreciseType);
-    } else if constexpr(TILING_KEY_IS(1000111000000003001UL)) {
+    #elif TILING_KEY_IS(1000111000000003001UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_GROUP,
             CubeFormat::NZ, HighPerformanceType);
-    } else if constexpr(TILING_KEY_IS(1000110000000003001UL)) {
+    #elif TILING_KEY_IS(1000110000000003001UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_GROUP, false, QuantType::PER_GROUP,
             CubeFormat::NZ, HighPreciseType);
-    } else if constexpr(TILING_KEY_IS(28611210UL)) {
+    #elif TILING_KEY_IS(28611210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, CubeFormat::NZ, PrecisionType::HIGH_PRECISION);
-    } else if constexpr(TILING_KEY_IS(28610210UL)) {
+    #elif TILING_KEY_IS(28610210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdMultiCoreKernel, false, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, CubeFormat::NZ, PrecisionType::HIGH_PRECISION);
-    } else if constexpr(TILING_KEY_IS(18611200UL)) {
+    #elif TILING_KEY_IS(18611200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR,
             CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(18610200UL)) {
+    #elif TILING_KEY_IS(18610200UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR,
             CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(18611210UL)) {
+    #elif TILING_KEY_IS(18611210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR,
             CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(18610210UL)) {
+    #elif TILING_KEY_IS(18610210UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_MSD_IMPL(
             WeightQuantBatchMatmulV2MsdSplitKKernel, false, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR,
             CubeFormat::NZ);
-    } else if constexpr(TILING_KEY_IS(1000100000000003021UL)) {
+    #elif TILING_KEY_IS(1000100000000003021UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR,
@@ -647,7 +647,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(1000100000000003001UL)) {
+    #elif TILING_KEY_IS(1000100000000003001UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, false,
@@ -657,7 +657,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(1000101000000003021UL)) {
+    #elif TILING_KEY_IS(1000101000000003021UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, true, QuantType::PER_TENSOR,
@@ -667,7 +667,7 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(1000101000000003001UL)) {
+    #elif TILING_KEY_IS(1000101000000003001UL)
         GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2MsdGroupTilingData, tilingDataIn, tiling);
         WeightQuantBatchMatMulV2MsdGroupKernel<
             DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, false, false, QuantType::PER_GROUP, false,
@@ -677,98 +677,98 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,
             &tPipe);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(1000010000000012001UL)) {
+    #elif TILING_KEY_IS(1000010000000012001UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_CUSTOM_SPLITK_IMPL(
             WeightQuantBatchMatmulV2CustomNzSplitkKernel, false, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, false);
-    } else if constexpr(TILING_KEY_IS(1000010000000012021UL)) {
+    #elif TILING_KEY_IS(1000010000000012021UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_CUSTOM_SPLITK_IMPL(
             WeightQuantBatchMatmulV2CustomNzSplitkKernel, false, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, false);
-    } else if constexpr(TILING_KEY_IS(1000010001000012001UL)) {
+    #elif TILING_KEY_IS(1000010001000012001UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_CUSTOM_SPLITK_IMPL(
             WeightQuantBatchMatmulV2CustomNzSplitkKernel, false, true, QuantType::PER_CHANNEL, false,
             QuantType::PER_TENSOR, true);
-    } else if constexpr(TILING_KEY_IS(1000010001000012021UL)) {
+    #elif TILING_KEY_IS(1000010001000012021UL)
         INVOKE_WEIGHT_QUANT_BMM_OP_CUSTOM_SPLITK_IMPL(
             WeightQuantBatchMatmulV2CustomNzSplitkKernel, false, true, QuantType::PER_CHANNEL, true,
             QuantType::PER_TENSOR, true);
-    }
+    #endif
 #endif
 #endif
 #else
-    if constexpr(TILING_KEY_IS(80010)) {
+    #if TILING_KEY_IS(80010)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, false, true, QuantType::PER_TENSOR, false);
-    } else if constexpr(TILING_KEY_IS(80011)) {
+    #elif TILING_KEY_IS(80011)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, true, true, QuantType::PER_TENSOR, false);
-    } else if constexpr(TILING_KEY_IS(80020)) {
+    #elif TILING_KEY_IS(80020)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, false, true, QuantType::PER_CHANNEL, false);
-    } else if constexpr(TILING_KEY_IS(80021)) {
+    #elif TILING_KEY_IS(80021)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, true, true, QuantType::PER_CHANNEL, false);
-    } else if constexpr(TILING_KEY_IS(80030)) {
+    #elif TILING_KEY_IS(80030)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, false, true, QuantType::PER_GROUP, false);
-    } else if constexpr(TILING_KEY_IS(80031)) {
+    #elif TILING_KEY_IS(80031)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, true, true, QuantType::PER_GROUP, false);
-    } else if constexpr(TILING_KEY_IS(80110)) {
+    #elif TILING_KEY_IS(80110)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, false, true, QuantType::PER_TENSOR, true);
-    } else if constexpr(TILING_KEY_IS(80111)) {
+    #elif TILING_KEY_IS(80111)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, true, true, QuantType::PER_TENSOR, true);
-    } else if constexpr(TILING_KEY_IS(80120)) {
+    #elif TILING_KEY_IS(80120)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, false, true, QuantType::PER_CHANNEL, true);
-    } else if constexpr(TILING_KEY_IS(80121)) {
+    #elif TILING_KEY_IS(80121)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, true, true, QuantType::PER_CHANNEL, true);
-    } else if constexpr(TILING_KEY_IS(80130)) {
+    #elif TILING_KEY_IS(80130)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, false, true, QuantType::PER_GROUP, true);
-    } else if constexpr(TILING_KEY_IS(80131)) {
+    #elif TILING_KEY_IS(80131)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzPerformanceKernel, true, true, QuantType::PER_GROUP, true);
-    } else if constexpr(TILING_KEY_IS(180010)) {
+    #elif TILING_KEY_IS(180010)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, false, true, QuantType::PER_TENSOR, false);
-    } else if constexpr(TILING_KEY_IS(180011)) {
+    #elif TILING_KEY_IS(180011)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, true, true, QuantType::PER_TENSOR, false);
-    } else if constexpr(TILING_KEY_IS(180020)) {
+    #elif TILING_KEY_IS(180020)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, false, true, QuantType::PER_CHANNEL, false);
-    } else if constexpr(TILING_KEY_IS(180021)) {
+    #elif TILING_KEY_IS(180021)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, true, true, QuantType::PER_CHANNEL, false);
-    } else if constexpr(TILING_KEY_IS(180030)) {
+    #elif TILING_KEY_IS(180030)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, false, true, QuantType::PER_GROUP, false);
-    } else if constexpr(TILING_KEY_IS(180031)) {
+    #elif TILING_KEY_IS(180031)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, true, true, QuantType::PER_GROUP, false);
-    } else if constexpr(TILING_KEY_IS(180110)) {
+    #elif TILING_KEY_IS(180110)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, false, true, QuantType::PER_TENSOR, true);
-    } else if constexpr(TILING_KEY_IS(180111)) {
+    #elif TILING_KEY_IS(180111)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, true, true, QuantType::PER_TENSOR, true);
-    } else if constexpr(TILING_KEY_IS(180120)) {
+    #elif TILING_KEY_IS(180120)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, false, true, QuantType::PER_CHANNEL, true);
-    } else if constexpr(TILING_KEY_IS(180121)) {
+    #elif TILING_KEY_IS(180121)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, true, true, QuantType::PER_CHANNEL, true);
-    } else if constexpr(TILING_KEY_IS(180130)) {
+    #elif TILING_KEY_IS(180130)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, false, true, QuantType::PER_GROUP, true);
-    } else if constexpr(TILING_KEY_IS(180131)) {
+    #elif TILING_KEY_IS(180131)
         INVOKE_WEIGHT_QUANT_BMM_OP_NZ_IMPL(
             WeightQuantBatchMatmulV2WeightNzKernel, true, true, QuantType::PER_GROUP, true);
-    }
+    #endif
 #endif
 }
