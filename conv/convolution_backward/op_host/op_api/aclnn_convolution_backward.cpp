@@ -830,7 +830,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     // 2: dim 分配的空间大小
     aclIntArray *pdim = executor->AllocIntArray(dim, 2);
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    // case check
     const aclTensor* gradBiasResult;
     const int64_t ASCEND910B1_CORE_NUM = 48;
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
