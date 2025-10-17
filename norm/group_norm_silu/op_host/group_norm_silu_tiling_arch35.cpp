@@ -421,7 +421,7 @@ static void SetTilingKey4Regbase(
     uint64_t newUbRemain = ubRemain;
     // 对于Channel轴过大的场景，尝试将gamma大小限制为ShapeD，beta大小限制为shapeD，重新计算最大可全载的R轴
     // 如果此时仍然无法全载，则走channel过大的非全载模板
-    if (isLargeChannel) {
+    if (isLargeChannel || reduceCount <= compileInfo->vectorLength / FLOAT32_BYTES) {
         uint64_t gammaSplitUbSize =
             GetOptionalInputTensorSize(context, tilingData, INPUT_IDX_GAMMA, tilingData.get_shapeD());
         uint64_t betaSplitUbSize =
