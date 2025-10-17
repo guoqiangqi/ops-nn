@@ -120,7 +120,7 @@
      </tr>
      <tr>
       <td>roundModeOptional</td>
-      <td>输属性</td>
+      <td>属性</td>
       <td>表示对输出y结果的舍入模式。</td>
       <td>STRING</td>
       <td>-</td>
