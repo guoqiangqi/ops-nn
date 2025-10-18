@@ -61,49 +61,49 @@
       <td>x1</td>
       <td>输入</td>
       <td>为正向融合算子的输入x1，对应公式中的`x1`。</td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
       <td>为正向融合算子的输入x2，对应公式中的`x2`。</td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
       <td>表示进行归一化计算的权重，对应公式中的`gamma`。</td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
       <td>表示进行归一化中的偏移量，对应公式中的`beta`。</td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>bias</td>
       <td>可选输入</td>
       <td>表示DuaQuantizeAddLayerNorm中加法计算的输入，对应公式中的`bias`。</td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales1</td>
       <td>可选输入</td>
       <td>用于量化第一个输入张量的缩放因子，对应公式中的`scales1`。</td>
-      <td>BFLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales2</td>
       <td>可选输入</td>
       <td>用于量化第二个输入张量的缩放因子，对应公式中的`scales2`。</td>
-      <td>BFLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -166,7 +166,7 @@
       <td>x</td>
       <td>输出</td>
       <td>表示x1和x2的和，对应公式中的`x`。</td>
-      <td>FLOAT16、BFLOAT16、FLOAT</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>

@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachRoundOffNumberV2(
       <td>roundMode</td>
       <td>输入</td>
       <td>表示进行舍入计算的输入标量。对应公式中的`roundMode`。</td>
-      <td><ul><li>元素个数为1。</li><li>当roundmode=1，表示对输入进行四舍六入五成双舍入操作。</li><li>当roundmode=2，表示对输入进行向负无穷舍入取整操作。</li><li>当roundmode=3，表示对输入进行向正无穷舍入取整操作。</li><li>当roundmode=4，表示对输入进行四舍五入舍入操作。</li><li>当roundmode=5，表示对输入进行向零舍入操作。</li><li>当roundmode=6，表示对输入进行最近邻奇数舍入操作。</li><li>当roundmode为其他时，如果精度损失会进行四舍六入五成双舍入操作，不涉及精度损失时则不进行舍入操作。</li></ul></td>
+      <td><ul><li>元素个数为1。</li><li>当roundMode=1，表示对输入进行四舍六入五成双舍入操作。</li><li>当roundMode=2，表示对输入进行向负无穷舍入取整操作。</li><li>当roundMode=3，表示对输入进行向正无穷舍入取整操作。</li><li>当roundMode=4，表示对输入进行四舍五入舍入操作。</li><li>当roundMode=5，表示对输入进行向零舍入操作。</li><li>当roundMode=6，表示对输入进行最近邻奇数舍入操作。</li><li>当roundMode为其他时，如果精度损失会进行四舍六入五成双舍入操作，不涉及精度损失时则不进行舍入操作。</li></ul></td>
       <td>INT8，INT64</td>
       <td>ND</td>
       <td>-</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachRoundOffNumberV2(
       <td>out</td>
       <td>输出</td>
       <td>表示进行舍入运算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shapesize大于等于入参`x`的shapesize。</li></ul></td>
+      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

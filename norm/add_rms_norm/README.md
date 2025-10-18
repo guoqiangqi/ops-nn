@@ -95,7 +95,7 @@
     </tr>
   </tbody></table>
 
-<term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16。
+  - <term>Atlas 推理系列产品</term>：参数`x1`、`x2`、`gamma`、`y`、`x`的数据类型不支持BFLOAT16。
 
 ## 约束说明
 

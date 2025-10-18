@@ -112,7 +112,7 @@
     </tr>
   </tbody></table>
 
-<term>Atlas 推理系列产品</term>：输入参数（除了normalized_shape）和所有输出参数的数据类型不支持BFLOAT16。
+  - <term>Atlas 推理系列产品</term>：输入参数（除了normalized_shape）和所有输出参数的数据类型不支持BFLOAT16。
 
 ## 约束说明
 

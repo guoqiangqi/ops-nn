@@ -124,7 +124,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td><ul><li>量化后的输出张量，对应公式中的yOut。</li><li>shape与输入x的保持一致。当y的dtype为int4，x的最后一个维度必须能被2整除。</li></ul></td>
+      <td><ul><li>量化后的输出张量，对应公式中的yOut。</li><li>shape与输入x的保持一致。当y的数据类型为INT4，x的最后一个维度必须能被2整除。</li></ul></td>
       <td>INT8、INT4、FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8</td>
       <td>ND</td>
     </tr>

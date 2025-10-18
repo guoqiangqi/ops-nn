@@ -146,7 +146,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>输入</td>
       <td>输出y的类型对应的枚举值。</td>
       <td><ul><li>如果输出y类型为INT8，则为2；y类型为INT4时，则为29。</li></ul></td>
-      <td>Int64_t</td>
+      <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -207,7 +207,7 @@ aclnnStatus aclnnDynamicQuantV2(
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
     - 入参`x`仅支持FLOAT16。
     - 入参`smoothScalesOptional`、`groupIndexOptional`只支持为nullptr。
-    - 入参`dtype`只支持为2。
+    - 入参`dstType`只支持配置为2。
     - 出参`yOut`只支持INT8。
   
 - **返回值：**
@@ -292,7 +292,7 @@ aclnnStatus aclnnDynamicQuantV2(
 ## 约束说明
 - `yOut`的数据类型为INT4时，需满足`x`和`yOut`的最后一维能被2整除。
 - `yOut`的数据类型为INT32时，需满足`x`的最后一维能被8整除。
-- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持bfloat16数据类型。
+- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持BFLOAT16数据类型。
 
 ## 调用示例
 

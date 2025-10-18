@@ -256,19 +256,19 @@ aclnnStatus aclnnAddRmsNormQuant(
   </tbody>
   </table>
   
-- <term>Atlas 推理系列产品</term>:
-  - 数据类型：
-    - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16。
-    - 入参`scales1`、`scales2Optional`仅支持FLOAT32。
-    - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32。
-  - 入参`divMode`仅支持True。
-
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-  - 数据类型：
-    - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16、BFLOAT16。
-    - 入参`scales1`、`scales2Optional`仅支持FLOAT32、BFLOAT16。
-    - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32、BFLOAT16。
-  - 入参`divMode`仅支持True。
+  - <term>Atlas 推理系列产品</term>:
+    - 数据类型：
+      - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16。
+      - 入参`scales1`、`scales2Optional`仅支持FLOAT32。
+      - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32。
+    - 入参`divMode`仅支持True。
+  
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+    - 数据类型：
+      - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16、BFLOAT16。
+      - 入参`scales1`、`scales2Optional`仅支持FLOAT32、BFLOAT16。
+      - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32、BFLOAT16。
+    - 入参`divMode`仅支持True。
 
 - **返回值：**
 

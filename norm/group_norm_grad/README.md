@@ -143,7 +143,7 @@
     </tr>
   </tbody></table>
 
-<term>Atlas 训练系列产品</term>：输入和输出参数的数据类型不支持BFLOAT16。
+  - <term>Atlas 训练系列产品</term>：输入和输出参数的数据类型不支持BFLOAT16。
 
 ## 约束说明
 

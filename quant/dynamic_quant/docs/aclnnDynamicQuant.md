@@ -238,7 +238,7 @@ aclnnStatus aclnnDynamicQuant(
 ## 约束说明
 - yOut的数据类型为INT4时，需满足x和yOut的最后一维能被2整除。
 - yOut的数据类型为INT32时，需满足x的最后一维能被8整除。
-- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持bfloat16数据类型。
+- <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持BFLOAT16数据类型。
 
 ## 调用示例
 

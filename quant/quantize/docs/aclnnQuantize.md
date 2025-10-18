@@ -74,7 +74,7 @@ aclnnStatus aclnnQuantize(
       <td>输入</td>
       <td>表示需要进行量化的源数据张量。对应公式中的`x`。</td>
       <td>支持空Tensor。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -94,7 +94,7 @@ aclnnStatus aclnnQuantize(
       <td>输入</td>
       <td>表示量化过程中对x进行offset的张量，对应公式中的`zeroPoints`。</td>
       <td><ul><li>支持空Tensor。</li><li>支持传入空指针。</li><li>size需要为1或和输入x中axis轴的size相等，并与scales的size相等。/li></ul></td>
-      <td>INT32、INT8、UINT8、FLOAT、BFLOAT16</td>
+      <td>INT32、INT8、UINT8、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -123,7 +123,7 @@ aclnnStatus aclnnQuantize(
       <td>y</td>
       <td>输出</td>
       <td>表示量化输出Tensor。对应公式中的`out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>其shape需要与`x`一致，数据类型由入参`dtype`指定。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>其shape需要与`x`一致，数据类型由入参`dstType`指定。</li></ul></td>
       <td>INT8、UINT8、INT32、HIFLOAT8、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>1-8</td>
@@ -154,14 +154,14 @@ aclnnStatus aclnnQuantize(
   
   - <term>Atlas 推理系列产品</term>：
     - 数据类型：
-      - 入参`x`、`scale`不支持BFLOAT16、FLOAT。
-      - 入参`zeroPoints`不支持FLOAT。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
+      - 入参`x`、`scale`不支持BFLOAT16、FLOAT32。
+      - 入参`zeroPoints`不支持FLOAT32。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
       - 出参`out`仅支持支持INT8、UINT8、INT32。
     - 入参`dstType`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - 数据类型：
-      - 入参`zeroPoints`不支持FLOAT。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
+      - 入参`zeroPoints`不支持FLOAT32。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
       - 出参`out`仅支持INT8、UINT8、INT32。
     - 入参`dstType`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。 
   

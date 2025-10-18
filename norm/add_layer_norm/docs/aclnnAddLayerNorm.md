@@ -327,17 +327,17 @@ aclnnStatus aclnnAddLayerNorm(
 
 ## 约束说明
 - **功能维度**
-  * 数据类型支持
-    * <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
-    * rstdOut、meanOut支持：FLOAT32。
-  * 数据格式支持：ND。
-  * <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional五个输入的尾轴长度必须大于等于32Bytes。
+  - 数据类型支持
+    - <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
+    - rstdOut、meanOut支持：FLOAT32。
+  - 数据格式支持：ND。
+  - <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional五个输入的尾轴长度必须大于等于32Bytes。
 - **未支持类型说明**
-  * DOUBLE：不支持DOUBLE。
+  - DOUBLE：不支持DOUBLE。
 - **边界值场景说明**
-  * 当输入是inf时，输出为inf。
-  * 当输入是nan时，输出为nan。
+  - 当输入是inf时，输出为inf。
+  - 当输入是nan时，输出为nan。
 - **各产品支持数据类型说明**
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | biasOptional数据类型 | yOut数据类型 | meanOut数据类型 | rstdOut数据类型 | xOut数据类型 |

@@ -33,16 +33,16 @@
 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnForeachMulScalarV2GetWorkspaceSize`接口获取入参并根据计算流程计算所需workspace大小，再调用`aclnnForeachMulScalarV2`接口执行计算。
 
 ```cpp
-aclnnStatus aclnnForeachMinimumScalarV2GetWorkspaceSize(
-  const aclTensorList *x, 
-  const aclScalar     *scalar, 
-  aclTensorList       *out, 
-  uint64_t            *workspaceSize, 
+aclnnStatus aclnnForeachMulScalarV2GetWorkspaceSize(
+  const aclTensorList *x,
+  const aclScalar     *scalar,
+  aclTensorList       *out,
+  uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
 
 ```cpp
-aclnnStatus aclnnForeachMinimumScalarV2(
+aclnnStatus aclnnForeachMulScalarV2(
   void          *workspace, 
   uint64_t       workspaceSize, 
   aclOpExecutor *executor, 
@@ -100,7 +100,7 @@ aclnnStatus aclnnForeachMinimumScalarV2(
       <td>out</td>
       <td>输出</td>
       <td>对应公式中的`y`，表示x乘以scalar的输出张量列表。</td>
-      <td><ul><li>支持空TensorList</li><li>支持的最大长度为50个。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shapesize大于等于入参`x`的shapesize。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空TensorList</li><li>支持的最大长度为50个。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -131,16 +131,16 @@ aclnnStatus aclnnForeachMinimumScalarV2(
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
-    `scalar`的数据类型与入参`x1`的数据类型具有一定对应关系：
-    - 当`x`的数据类型为FLOAT, BFLOAT16时，`scalar`的数据类型支持FLOAT, DOUBLE。
-    - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16, DOUBLE。
-    - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32, INT64。
+    `scalar`的数据类型与入参`x`的数据类型具有一定对应关系：
+    - 当`x`的数据类型为FLOAT32、BFLOAT16时，`scalar`的数据类型支持FLOAT32、DOUBLE。
+    - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16、DOUBLE。
+    - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32、INT64。
   - <term>昇腾910_95 AI处理器</term>：
     - 入参`x`和出参`out`支持的最大长度为50个。
-    - `scalar`的数据类型与入参`x1`的数据类型具有一定对应关系：
-      - 当`x`的数据类型为BFLOAT16, FLOAT时，`scalar`的数据类型支持FLOAT, DOUBLE。
-      - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16, FLOAT, DOUBLE。
-      - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32, INT64。
+    - `scalar`的数据类型与入参`x`的数据类型具有一定对应关系：
+      - 当`x`的数据类型为BFLOAT16、FLOAT时，`scalar`的数据类型支持FLOAT32、DOUBLE。
+      - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16、FLOAT32、DOUBLE。
+      - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32、INT64。
 
 - **返回值**：
 

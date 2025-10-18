@@ -348,21 +348,24 @@ aclnnStatus aclnnAddLayerNormGrad(
 
 ## 约束说明
 - **功能维度**
-  * 数据类型支持
-    * <term>Atlas 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16、BFLOAT16。
-    * rstd、mean、dgammaOut、dbetaOut支持：FLOAT32。
-  * 数据格式支持：ND。
+  - 数据类型支持
+    - <term>Atlas 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16、BFLOAT16。
+    - rstd、mean、dgammaOut、dbetaOut支持：FLOAT32。
+  - 数据格式支持：ND。
 - **未支持类型说明**
 
   DOUBLE：指令不支持DOUBLE。
 
 - **边界值场景说明**
-  * 当输入是inf时，输出为inf。
-  * 当输入是nan时，输出为nan。
+  - 当输入是inf时，输出为inf。
+  - 当输入是nan时，输出为nan。
+
+<!-->
 - **确定性计算**
 
   aclnnAddLayerNormGrad默认为非确定性实现，可通过[确定性计算](common/确定性计算.md)配置为确定性实现。
+  -->
 
 ## 调用示例
 
