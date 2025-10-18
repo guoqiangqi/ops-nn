@@ -77,6 +77,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_bf16)
     tilingDatafromBin->activateLeft = 0;
     tilingDatafromBin->tilingKey = 206;
     ICPU_SET_TILING_KEY(206);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -130,6 +131,7 @@ TEST_F(swi_glu_quant_test, test_case_bf16_static_per_channel)
     tilingDatafromBin->tilingKey = 205;
 
     ICPU_SET_TILING_KEY(205);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -182,6 +184,7 @@ TEST_F(swi_glu_quant_test, test_case_bf16_static_per_tensor)
     tilingDatafromBin->tilingKey = 204;
 
     ICPU_SET_TILING_KEY(204);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -234,6 +237,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_fp16)
     tilingDatafromBin->activateLeft = 0;
     tilingDatafromBin->tilingKey = 106;
     ICPU_SET_TILING_KEY(106);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -287,6 +291,7 @@ TEST_F(swi_glu_quant_test, test_case_fp16_static_per_channel)
     tilingDatafromBin->tilingKey = 105;
 
     ICPU_SET_TILING_KEY(105);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -339,6 +344,7 @@ TEST_F(swi_glu_quant_test, test_case_fp16_static_per_tensor)
     tilingDatafromBin->tilingKey = 104;
 
     ICPU_SET_TILING_KEY(104);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -389,6 +395,7 @@ TEST_F(swi_glu_quant_test, test_case_dynamic_fp32)
     tilingDatafromBin->activateLeft = 0;
     tilingDatafromBin->tilingKey = 306;
     ICPU_SET_TILING_KEY(306);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -441,6 +448,7 @@ TEST_F(swi_glu_quant_test, test_case_fp32_static_per_channel)
     tilingDatafromBin->tilingKey = 305;
 
     ICPU_SET_TILING_KEY(305);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
@@ -493,6 +501,7 @@ TEST_F(swi_glu_quant_test, test_case_fp32_static_per_tensor)
     tilingDatafromBin->tilingKey = 304;
 
     ICPU_SET_TILING_KEY(304);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         swi_glu_quant, blockDim, x, smooth_scales, nullptr, group_index, y, scale, workspace,
         (uint8_t*)(tilingDatafromBin));
