@@ -18,8 +18,8 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
-  "help" "ops=" "soc=" "vendor_name=" "debug" "noexec" "opkernel" "jit" "pkg"
-  "disable_asan" "make_clean_all" "make_clean"
+  "help" "ops=" "soc=" "vendor_name=" "debug" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test"
+   "jit" "pkg" "disable_asan" "make_clean_all" "make_clean"
   "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu="
 )
 
@@ -157,6 +157,17 @@ usage() {
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=add,sub"
         return
         ;;
+      opkernel_aicpu)
+        echo "AICPU Opkernel Build Options:"
+        echo $dotted_line
+        echo "    --opkernel_aicpu       Build AICPU kernel"
+        echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
+        echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
+        echo $dotted_line
+        echo "Examples:"
+        echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=add,sub"
+        return
+        ;;
       test)
         echo "Test Options:"
         echo $dotted_line
@@ -271,6 +282,8 @@ usage() {
   echo "    --opapi build opapi_nn.so"
   echo "    --ophost build ophost_nn.so"
   echo "    --opkernel build binary kernel"
+  echo "    --opkernel_aicpu build aicpu kernel"
+  echo "    --opkernel_aicpu_test build and run aicpu opkernel unit tests"
   echo "    --pkg build run pkg"
   echo "    --jit build run pkg without kernel bin"
   echo "    --run_example Compile and execute the example. use --run_example --help for more detail"
@@ -287,6 +300,7 @@ check_help_combinations() {
   local has_build_command=false
   local has_pkg=false
   local has_opkernel=false
+  local has_opkernel_aicpu=false
 
   for arg in "${args[@]}"; do
     case "$arg" in
@@ -297,6 +311,7 @@ check_help_combinations() {
         ;;
       --pkg) has_pkg=true ;;
       --opkernel) has_opkernel=true ;;
+      --opkernel_aicpu) has_opkernel_aicpu=true ;;
       --help | -h) ;;
     esac
   done
@@ -309,6 +324,11 @@ check_help_combinations() {
 
   if [[ "$has_opkernel" == "true" && ("$has_test_command" == "true" || "$has_u" == "true") ]]; then
     print_error "--opkernel cannot be used with test(-u, etc.), --ophost, --opapi"
+    return 1
+  fi
+
+  if [[ "$has_opkernel_aicpu" == "true" && ("$has_test_command" == "true" || "$has_u" == "true") ]]; then
+    echo "[ERROR] --opkernel_aicpu cannot be used with test(-u, --ophost_test, etc.), --ophost, --opapi, or --opgraph"
     return 1
   fi
 
@@ -337,6 +357,11 @@ check_param() {
 
   if $(echo ${USE_CMD} | grep -wq "opkernel") && $(echo ${USE_CMD} | grep -wq "jit"); then
     print_error "--opkernel cannot be used with --jit"
+    exit 1
+  fi
+
+  if $(echo ${USE_CMD} | grep -wq "opkernel_aicpu") && $(echo ${USE_CMD} | grep -wq "jit"); then
+    echo "[ERROR] --opkernel_aicpu cannot be used with --jit"
     exit 1
   fi
 }
@@ -399,9 +424,14 @@ set_ut_mode() {
     OP_KERNEL_UT=TRUE
     UT_TEST_ALL=FALSE
   fi
+  if [[ "$OP_KERNEL_AICPU" == "TRUE" ]]; then
+    OP_KERNEL_AICPU_UT=TRUE
+    UT_TEST_ALL=FALSE
+  fi
+
   # 检查测试项，至少有一个
-  if [[ "$UT_TEST_ALL" == "FALSE" && "$OP_HOST_UT" == "FALSE" && "$OP_API_UT" == "FALSE" && "$OP_KERNEL_UT" == "FALSE" ]]; then
-    print_error "At least one test target must be specified (ophost test, opapi test, opgraph test, opkernel test)"
+  if [[ "$UT_TEST_ALL" == "FALSE" && "$OP_HOST_UT" == "FALSE" && "$OP_API_UT" == "FALSE" && "$OP_KERNEL_UT" == "FALSE" && "$OP_KERNEL_AICPU_UT" == "FALSE" ]]; then
+    print_error "At least one test target must be specified (ophost test, opapi test, opgraph test, opkernel test, opkernel_aicpu_test)"
     usage
     exit 1
   fi
@@ -414,6 +444,9 @@ set_ut_mode() {
   fi
   if [[ "$UT_TEST_ALL" == "TRUE" ]] || [[ "$OP_KERNEL_UT" == "TRUE" ]]; then
     UT_TARGES+=("${REPOSITORY_NAME}_op_kernel_ut")
+  fi
+  if [[ "$UT_TEST_ALL" == "TRUE" ]] || [[ "$OP_KERNEL_AICPU_UT" == "TRUE" ]]; then
+    UT_TARGES+=("${REPOSITORY_NAME}_aicpu_op_kernel_ut")
   fi
 }
 
@@ -465,9 +498,11 @@ checkopts() {
   OP_HOST_UT=FALSE
   OP_GRAPH_UT=FALSE
   OP_KERNEL_UT=FALSE
+  OP_KERNEL_AICPU_UT=FALSE
   OP_API=FALSE
   OP_HOST=FALSE
   OP_KERNEL=FALSE
+  OP_KERNEL_AICPU=FALSE
   ENABLE_CREATE_LIB=FALSE
   ENABLE_RUN_EXAMPLE=FALSE
   BUILD_LIBS=()
@@ -509,6 +544,7 @@ checkopts() {
         case "$prev_arg" in
           --pkg) SHOW_HELP="pkg" ;;
           --opkernel) SHOW_HELP="opkernel" ;;
+          --opkernel_aicpu) SHOW_HELP="opkernel_aicpu" ;;
           -u) SHOW_HELP="test" ;;
           --make_clean_all | --make_clean) SHOW_HELP="clean" ;;
           --ophost) SHOW_HELP="ophost" ;;
@@ -589,6 +625,12 @@ checkopts() {
           ENABLE_BINARY=TRUE
           OP_KERNEL=TRUE
           ;;
+        opkernel_aicpu)
+          OP_KERNEL_AICPU=TRUE
+          ;;
+        opkernel_aicpu_test)
+          OP_KERNEL_AICPU_UT=TRUE
+          ;;
         pkg)
           ENABLE_PACKAGE=TRUE
           ENABLE_BINARY=TRUE
@@ -620,6 +662,8 @@ checkopts() {
             OP_API=TRUE
           elif [[ "$OPTARG" == "opkernel" ]]; then
             OP_KERNEL=TRUE
+          elif [[ "$OPTARG" == "opkernel_aicpu" ]]; then
+            OP_KERNEL_AICPU=TRUE
           else
             usage
             exit 1
@@ -695,6 +739,7 @@ assemble_cmake_args() {
   CMAKE_ARGS="$CMAKE_ARGS -DOP_HOST_UT=${OP_HOST_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_API_UT=${OP_API_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_UT=${OP_KERNEL_UT}"
+  CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_AICPU_UT=${OP_KERNEL_AICPU_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DUT_TEST_ALL=${UT_TEST_ALL}"
   if [[ -n $COMPUTE_UNIT ]]; then
     IFS=',' read -ra COMPUTE_UNIT <<<"$COMPUTE_UNIT"
