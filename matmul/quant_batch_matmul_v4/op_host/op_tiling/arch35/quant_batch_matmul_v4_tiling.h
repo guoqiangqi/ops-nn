@@ -87,7 +87,6 @@ constexpr int64_t NZ_GROUP_SIZE_32 = 32;
 constexpr int64_t NZ_C0_SIZE = 32;
 constexpr int64_t NZ_GROUP_SIZE_64 = 64;
 constexpr int64_t MIN_SHAPE_SIZE = 1;
-constexpr int64_t MAX_SHAPE_SIZE = 65535;
 constexpr int64_t VALID_BIAS_SHAPE_SIZE = 1;
 
 constexpr double FREQUENCY_v100 = 1.6;

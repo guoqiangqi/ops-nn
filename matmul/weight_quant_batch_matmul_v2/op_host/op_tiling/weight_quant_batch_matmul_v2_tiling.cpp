@@ -491,17 +491,18 @@ bool CheckBiasShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storage
     return true;
 }
 
-bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams)
+bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion)
 {
     OP_TILING_CHECK(
-        inputParams->kSize > MAX_SHAPE_DIM || inputParams->nSize > MAX_SHAPE_DIM,
+        socVersion != platform_ascendc::SocVersion::ASCEND910_95 &&
+            (inputParams->kSize > MAX_SHAPE_DIM || inputParams->nSize > MAX_SHAPE_DIM),
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams->opName, "Dim of k or n should not more than 65535, but they are [%lu] and [%lu]",
             inputParams->kSize, inputParams->nSize),
         return false);
     uint64_t batchMax = inputParams->transA ? MAX_SHAPE_DIM : MAX_INT32;
     OP_TILING_CHECK(
-        inputParams->mSize > batchMax,
+        socVersion != platform_ascendc::SocVersion::ASCEND910_95 && (inputParams->mSize > batchMax),
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams->opName, "Dim of m should not more than [%lu], but is [%lu]", batchMax, inputParams->mSize),
         return false);
@@ -536,7 +537,7 @@ The function is check the shape limit:
     6. nk must <= 65535, m <= 65535(trans_a) or int32_max(not trans_a);
     7. group_size < k, align to 32
 */
-bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams)
+bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion)
 {
     size_t idx = 0;
     auto xShape = context->GetInputShape(idx++);
@@ -574,7 +575,7 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
         !CheckBiasShape(inputParams, biasShape),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check bias shape failed"), return false);
     OP_TILING_CHECK(
-        !CheckShapeDims(inputParams), VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check shape dims failed"),
+        !CheckShapeDims(inputParams, socVersion), VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check shape dims failed"),
         return false);
     return true;
 }
@@ -890,7 +891,7 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
         !CheckAttr(context, &inputParams), VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Check attr failed"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        !CheckShape(context, &inputParams), VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Check shape failed"),
+        !CheckShape(context, &inputParams, socVersion), VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Check shape failed"),
         return ge::GRAPH_FAILED);
     if (inputParams.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_TILING_CHECK(

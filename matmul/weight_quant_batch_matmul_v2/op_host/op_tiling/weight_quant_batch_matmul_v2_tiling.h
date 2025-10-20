@@ -173,7 +173,7 @@ bool CheckAntiQuantDtype(
 
 bool CheckQuantDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams);
 
-bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams);
+bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion);
 
 bool CheckBiasShape(WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* biasShape);
 
@@ -181,7 +181,8 @@ bool CheckQuantShape(
     WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* quantScaleShape,
     const gert::StorageShape* quantOffsetShape);
 
-bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams);
+bool CheckShape(
+    gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, platform_ascendc::SocVersion socVersion);
 
 bool CheckAntiQuantShape(
     WeightQuantBatchMatmulInfo* inputParams, const gert::StorageShape* antiQuantScaleShape,

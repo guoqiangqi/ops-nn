@@ -488,14 +488,14 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
             "Unsupported value [%ld] for m, m shouldn't be less than %ld.",
             inputParams_.mSize, MIN_SHAPE_SIZE), return false);
-    OP_TILING_CHECK(inputParams_.nSize > MAX_SHAPE_SIZE || inputParams_.nSize < MIN_SHAPE_SIZE,
+    OP_TILING_CHECK(inputParams_.nSize < MIN_SHAPE_SIZE,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported value [%ld] for n. Only [%ld, %ld] is supported.",
-            inputParams_.nSize, MIN_SHAPE_SIZE, MAX_SHAPE_SIZE), return false);
-    OP_TILING_CHECK(inputParams_.kSize > MAX_SHAPE_SIZE || inputParams_.kSize < MIN_SHAPE_SIZE,
+            "Unsupported value [%ld] for n. Only values greater than or equal to %ld is supported.",
+            inputParams_.nSize, MIN_SHAPE_SIZE), return false);
+    OP_TILING_CHECK(inputParams_.kSize < MIN_SHAPE_SIZE,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported value [%ld] for k. Only [%ld, %ld] is supported.",
-            inputParams_.kSize, MIN_SHAPE_SIZE, MAX_SHAPE_SIZE), return false);
+            "Unsupported value [%ld] for k. Only values greater than or equal to %ld is supported.",
+            inputParams_.kSize, MIN_SHAPE_SIZE), return false);
     return true;
 }
 

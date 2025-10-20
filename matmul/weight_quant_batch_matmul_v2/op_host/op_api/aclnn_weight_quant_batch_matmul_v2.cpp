@@ -506,11 +506,11 @@ static bool CheckXWeight(const aclTensor* x, const aclTensor* weight, bool trans
         return false;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P &&
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 &&
         (kX > M_K_N_MAX_VALUE || nWeight > M_K_N_MAX_VALUE || (transposeX && (mX > M_K_N_MAX_VALUE)))) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "k,n shouldn't be larger than %ld, "
-            "actual k is %ld, n is %ld. When x is transposed, "
+            "k,n shouldn't be larger than %ld, actual k is %ld, n is %ld. When x is transposed, "
             "m shouldn't be larger than %ld, actual m is %ld.",
             M_K_N_MAX_VALUE, kX, nWeight, M_K_N_MAX_VALUE, mX);
         return false;
