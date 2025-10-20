@@ -19,7 +19,7 @@
 
 namespace ge {
 /**
-* @brief GemmV2 matrix "a" by matrix "b" and add matrix "c", producing "alpha * op(a) * op(b) + beta * op(c)". \n
+* @brief GemmV2 matrix "a" by matrix "b" and add matrix "c", producing "alpha * op(a) @ op(b) + beta * op(c)". \n
 * @par Inputs:
 * Four inputs, including:
 * @li a: A matrix Tensor. 2D. Must be one of the following types: bfloat16,

@@ -19,7 +19,7 @@
 
 namespace ge {
 /**
- * @brief Multiplies matrix "a" by matrix "b", producing "a * b".
+ * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
  * @par Inputs:
  * Four inputs, including:
  * @li x1: A matrix tensor. Must be one of the following types: float16,
@@ -28,6 +28,7 @@ namespace ge {
  * bfloat16. The type of float32 is not supported right now.
  * @li bias: An optional tensor. 1D. Must be one of the following types: float32,
  * bfloat16, float16.
+ * bfloat16 is only supported in Ascend 910_95 AI processor
  * @li x3: An Optional tensor. Must be one of the following types: float32,
  * bfloat16, float16. The type of float32 is not supported right now.
  *

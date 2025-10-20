@@ -59,7 +59,7 @@
       <td>bias</td>
       <td>输入</td>
       <td>矩阵乘运算后累加的偏置，对应公式中的bias。</td>
-      <td>FLOAT16, FLOAT32</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>

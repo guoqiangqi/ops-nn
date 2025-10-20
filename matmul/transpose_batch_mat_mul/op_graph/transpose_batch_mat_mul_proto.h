@@ -19,7 +19,7 @@
 
 namespace ge {
 /**
-* @brief Multiplies matrix "a" by matrix "b", producing "a * b". \n
+* @brief Multiplies matrix "a" by matrix "b", producing "a @ b". \n
 * @par Inputs:
 * Four inputs, including:
 * @li x1: A matrix tensor. Must be one of the following types:
