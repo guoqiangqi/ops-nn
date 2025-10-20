@@ -4,8 +4,13 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
+|  <term>昇腾910_95 AI处理器</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
@@ -22,7 +27,7 @@ $$
   l_n = \left( x_n - y_n \right)^2,
 $$
 
-  其中$x$是self，$y$是target，$N$是batch的大小。如果`reduction`不是`none`, 那么：
+  其中$x$是`self`，$y$是`target`，$N$是`batch`的大小。如果`reduction`不是`none`, 那么：
 
 $$
   \ell(x, y) =
@@ -35,11 +40,11 @@ $$
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+  <col style="width: 91px">
+  <col style="width: 149px">
+  <col style="width: 266px">
+  <col style="width: 256px">
+  <col style="width: 116px">
   </colgroup>
   <thead>
     <tr>
@@ -53,7 +58,7 @@ $$
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td>公式中的输入x 
+      <td>公式中的输入x </td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -74,7 +79,7 @@ $$
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的输出$\ell(x, y)$，当reduction的值为0时，out与self、target做broadcast后的tensor的shape一致；当reduction的值为1或2时，out是0维tensor。</td>
+      <td>公式中的输出<em>l</em>(x,y)，当reduction的值为0时，out与self、target做broadcast后的tensor的shape一致；当reduction的值为1或2时，out是0维tensor。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
