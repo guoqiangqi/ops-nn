@@ -27,17 +27,15 @@ namespace ge {
 * @par Inputs:
 * Three inputs, including:
 * @li var: An ND Tensor . \n
-* Must be one of the following types: complex128, complex64, double, float32, float16, int16, int32, int64, int8,
-qint32, qint8, quint8, uint16, uint32, uint64, uint8, bfloat16, complex32.
+* Must be one of the following types: float32, float16, int16, int32, int64, int8, uint8, bfloat16.
 * @li indices: An ND Tensor of type int32 or int64
 * @li updates: An ND Tensor . \n
-* Must be one of the following types: complex128, complex64, double, float32, float16, int16, int32, int64, int8,
-qint32, qint8, quint8, uint16, uint32, uint64, uint8, bfloat16, complex32.
+* Must be one of the following types: float32, float16, int16, int32, int64, int8, uint8, bfloat16.
 
 * @par Attributes:
 * @li axis: An optional int. Defaults to 0.
 * @li reduction: An optional string. Defaults to string "none" and can be
-* "add". \n
+* "add" or "mul". \n
 
 * @attention Constraints:
 * @li In non-last axis scenarios, you are advised to convert x, indices, and updates to the last axes,
