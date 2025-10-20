@@ -6,6 +6,10 @@
         <file value="kernel" entity="true" optional="true"/>
     </file_info>
 
+    <file_info value="tbe" src_path="op_hst" dst_path="built-in/op_impl/aicpu" install_path="ops_nn/built-in/op_impl/aicpu">
+        <file value="config" install_mod="755" entity="true" optional="true"/>
+        <file value="kernel" install_mod="755" entity="true" optional="true"/>
+    </file_info>
 
     <file_info value="rtkb" copy_type="source" src_path="" dst_path="built-in/data" install_path="ops_nn/built-in/data">
         <file value="op" entity="true" optional="true"/>

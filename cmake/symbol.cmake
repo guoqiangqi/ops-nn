@@ -184,7 +184,7 @@ function(gen_cust_proto_symbol)
     )
 endfunction()
 
-function(gen_cust_aicpu_json_symbol)
+function(gen_aicpu_json_symbol enable_built_in)
   get_property(ALL_AICPU_JSON_FILES GLOBAL PROPERTY AICPU_JSON_FILES)
   if(NOT ALL_AICPU_JSON_FILES)
     message(STATUS "No aicpu json files to merge, skipping.")
@@ -192,6 +192,10 @@ function(gen_cust_aicpu_json_symbol)
   endif()
 
   set(MERGED_JSON ${CMAKE_BINARY_DIR}/cust_aicpu_kernel.json)
+  if(enable_built_in)
+    set(MERGED_JSON ${CMAKE_BINARY_DIR}/aicpu_nn.json)
+  endif()
+
   add_custom_command(
     OUTPUT ${MERGED_JSON}
     COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/merge_aicpu_info_json.sh ${CMAKE_SOURCE_DIR} ${MERGED_JSON} ${ALL_AICPU_JSON_FILES}
@@ -202,28 +206,33 @@ function(gen_cust_aicpu_json_symbol)
   add_custom_target(merge_aicpu_json ALL DEPENDS ${MERGED_JSON})
   install(
     FILES ${MERGED_JSON}
-    DESTINATION ${CUST_AICPU_KERNEL_CONFIG}
+    DESTINATION ${AICPU_JSON_CONFIG}
     OPTIONAL
   )
 endfunction()
 
-function(gen_cust_aicpu_kernel_symbol)
+function(gen_aicpu_kernel_symbol enable_built_in)
   if(NOT AICPU_CUST_OBJ_TARGETS)
     message(STATUS "No aicpu cust obj targets found, skipping.")
     return()
   endif()
 
   set(ARM_CXX_COMPILER ${ASCEND_DIR}/toolkit/toolchain/hcc/bin/aarch64-target-linux-gnu-g++)
-  set(ARM_SO_OUTPUT ${CMAKE_BINARY_DIR}/libcust_aicpu_kernels.so)
+  set(ARM_SO_OUTPUT ${CMAKE_BINARY_DIR}/libaicpu_kernels.so)
+
+  if(enable_built_in)
+    set(ARM_SO_OUTPUT ${CMAKE_BINARY_DIR}/libnn_aicpu_kernels.so)
+  endif()
 
   set(ALL_OBJECTS "")
   foreach(tgt IN LISTS AICPU_CUST_OBJ_TARGETS)
     list(APPEND ALL_OBJECTS $<TARGET_OBJECTS:${tgt}>)
   endforeach()
 
-  message(STATUS "Linking cust_aicpu_kernels with ARM toolchain: ${ARM_CXX_COMPILER}")
+  message(STATUS "Linking aicpu_kernels with ARM toolchain: ${ARM_CXX_COMPILER}")
   message(STATUS "Objects: ${ALL_OBJECTS}")
   message(STATUS "Output: ${ARM_SO_OUTPUT}")
+
   add_custom_command(
     OUTPUT ${ARM_SO_OUTPUT}
     COMMAND ${ARM_CXX_COMPILER} -shared ${ALL_OBJECTS}
@@ -236,21 +245,46 @@ function(gen_cust_aicpu_kernel_symbol)
       -s
       -o ${ARM_SO_OUTPUT}
     DEPENDS ${AICPU_CUST_OBJ_TARGETS}
-    COMMENT "Linking cust_aicpu_kernels.so using ARM toolchain"
+    COMMENT "Linking aicpu_kernels.so using ARM toolchain"
   )
-  add_custom_target(cust_aicpu_kernels ALL DEPENDS ${ARM_SO_OUTPUT})
 
-  install(
-    FILES ${ARM_SO_OUTPUT}
-    DESTINATION ${CUST_AICPU_KERNEL_IMPL}
-    OPTIONAL
-  )
+  if(enable_built_in)
+    set(TAR_OUTPUT ${CMAKE_BINARY_DIR}/libaicpu_nn.tar.gz)
+    add_custom_command(
+      OUTPUT ${TAR_OUTPUT}
+      COMMAND tar -czf ${TAR_OUTPUT} -C ${CMAKE_BINARY_DIR} libnn_aicpu_kernels.so
+      DEPENDS ${ARM_SO_OUTPUT}
+      COMMENT "Packaging libnn_aicpu_kernels.so into libaicpu_nn.tar.gz"
+    )
+
+    add_custom_target(aicpu_kernels ALL DEPENDS ${TAR_OUTPUT})
+
+    install(
+      FILES ${TAR_OUTPUT}
+      DESTINATION ${AICPU_KERNEL_IMPL}
+      OPTIONAL
+    )
+  else()
+    add_custom_target(aicpu_kernels ALL DEPENDS ${ARM_SO_OUTPUT})
+
+    install(
+      FILES ${ARM_SO_OUTPUT}
+      DESTINATION ${CUST_AICPU_KERNEL_IMPL}
+      OPTIONAL
+    )
+  endif()
 endfunction()
 
 function(gen_norm_symbol)
   gen_ophost_symbol()
+
   gen_opgraph_symbol()
+
   gen_opapi_symbol()
+
+  gen_aicpu_json_symbol(TRUE)
+
+  gen_aicpu_kernel_symbol(TRUE)
 endfunction()
 
 function(gen_cust_symbol)
@@ -260,7 +294,7 @@ function(gen_cust_symbol)
 
   gen_cust_proto_symbol()
 
-  gen_cust_aicpu_json_symbol()
+  gen_aicpu_json_symbol(FALSE)
 
-  gen_cust_aicpu_kernel_symbol()
+  gen_aicpu_kernel_symbol(FALSE)
 endfunction()
