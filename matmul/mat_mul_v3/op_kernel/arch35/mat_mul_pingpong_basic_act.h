@@ -68,7 +68,6 @@ __aicore__ inline void MatMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
         {aGM, bGM, cGM, biasGM},                           // gm addr
         {},                                                // epilogue args
         {&tilingData}};
-    AscendC::TPipe tPipe;
     MatmulKernel mm;
     mm(params);
 }

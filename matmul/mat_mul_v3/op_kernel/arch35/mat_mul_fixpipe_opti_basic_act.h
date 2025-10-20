@@ -75,7 +75,6 @@ __aicore__ inline void MatMulFixpipeOptiActKernel(
         {aGM, bGM, cGM, biasGM},                           // gm addr
         {cGM},                                             // epilogue args
         {&tilingData}};
-    AscendC::TPipe tPipe;
     MatmulKernel mm;
     mm(params);
 }
