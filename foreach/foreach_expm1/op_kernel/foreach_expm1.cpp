@@ -34,25 +34,27 @@ __aicore__ void Expm1Adapter(const LocalTensor<T>& dstLocal, const LocalTensor<T
 
 extern "C" __global__ __aicore__ void foreach_expm1(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(4);
     GET_TILING_DATA(tilingData, tiling);
 
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if constexpr(TILING_KEY_IS(1)) {
+    #if TILING_KEY_VAR == 1
         ForeachImplictOutput<half, half, Expm1Adapter<half>, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(2)) {
+    #elif TILING_KEY_VAR == 2
         ForeachImplictOutput<float, float, Expm1Adapter<float>, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    }
 #if __CCE_AICORE__ == 220
-    else if constexpr(TILING_KEY_IS(4)) {
+    #elif TILING_KEY_VAR == 4
         ForeachImplictOutput<bfloat16_t, float, Expm1Adapter<float>, 2, 1> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    }
 #endif
+    #endif
 }

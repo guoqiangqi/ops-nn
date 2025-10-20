@@ -32,66 +32,92 @@
 extern "C" __global__ __aicore__ void scatter_elements_v2(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(0);
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(111);
+    TILING_KEY_IS(112);
+    TILING_KEY_IS(121);
+    TILING_KEY_IS(122);
+    TILING_KEY_IS(211);
+    TILING_KEY_IS(212);
+    TILING_KEY_IS(221);
+    TILING_KEY_IS(222);
+    TILING_KEY_IS(311);
+    TILING_KEY_IS(312);
+    TILING_KEY_IS(321);
+    TILING_KEY_IS(322);
+    TILING_KEY_IS(411);
+    TILING_KEY_IS(412);
+    TILING_KEY_IS(421);
+    TILING_KEY_IS(422);
+    TILING_KEY_IS(511);
+    TILING_KEY_IS(512);
+    TILING_KEY_IS(521);
+    TILING_KEY_IS(522);
+    TILING_KEY_IS(611);
+    TILING_KEY_IS(612);
+    TILING_KEY_IS(621);
+    TILING_KEY_IS(622);
     GET_TILING_DATA(tiling_data, tiling);
     const ScatterElementsV2TilingData* __restrict tilingDevice = &tiling_data;
     AscendC::TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
 #if (defined(DTYPE_VAR))
-    if constexpr(TILING_KEY_IS(0)) {
+    #if TILING_KEY_VAR == 0
         ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
-    } else if constexpr(TILING_KEY_IS(1)) {
+    #elif TILING_KEY_VAR == 1
         ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
-    }
+    #endif
 #endif
 #else
-    if constexpr(TILING_KEY_IS(111)) {
+    #if TILING_KEY_VAR == 111
         CALL_OP_IMPL(float, int, 1);
-    } else if constexpr(TILING_KEY_IS(112)) {
+    #elif TILING_KEY_VAR == 112
         CALL_OP_IMPL(float, int, 2);
-    } else if constexpr(TILING_KEY_IS(121)) {
+    #elif TILING_KEY_VAR == 121
         CALL_OP_IMPL(float, long, 1);
-    } else if constexpr(TILING_KEY_IS(122)) {
+    #elif TILING_KEY_VAR == 122
         CALL_OP_IMPL(float, long, 2);
-    } else if constexpr(TILING_KEY_IS(211)) {
+    #elif TILING_KEY_VAR == 211
         CALL_OP_IMPL(half, int, 1);
-    } else if constexpr(TILING_KEY_IS(212)) {
+    #elif TILING_KEY_VAR == 212
         CALL_OP_IMPL(half, int, 2);
-    } else if constexpr(TILING_KEY_IS(221)) {
+    #elif TILING_KEY_VAR == 221
         CALL_OP_IMPL(half, long, 1);
-    } else if constexpr(TILING_KEY_IS(222)) {
+    #elif TILING_KEY_VAR == 222
         CALL_OP_IMPL(half, long, 2);
-    } else if constexpr(TILING_KEY_IS(311)) {
+    #elif TILING_KEY_VAR == 311
         CALL_OP_IMPL(int, int, 1);
-    } else if constexpr(TILING_KEY_IS(312)) {
+    #elif TILING_KEY_VAR == 312
         CALL_OP_IMPL(int, int, 2);
-    } else if constexpr(TILING_KEY_IS(321)) {
+    #elif TILING_KEY_VAR == 321
         CALL_OP_IMPL(int, long, 1);
-    } else if constexpr(TILING_KEY_IS(322)) {
+    #elif TILING_KEY_VAR == 322
         CALL_OP_IMPL(int, long, 2);
-    } else if constexpr(TILING_KEY_IS(411)) {
+    #elif TILING_KEY_VAR == 411
         CALL_OP_IMPL(uint8_t, int, 1);
-    } else if constexpr(TILING_KEY_IS(412)) {
+    #elif TILING_KEY_VAR == 412
         CALL_OP_IMPL(uint8_t, int, 2);
-    } else if constexpr(TILING_KEY_IS(421)) {
+    #elif TILING_KEY_VAR == 421
         CALL_OP_IMPL(uint8_t, long, 1);
-    } else if constexpr(TILING_KEY_IS(422)) {
+    #elif TILING_KEY_VAR == 422
         CALL_OP_IMPL(uint8_t, long, 2);
-    } else if constexpr(TILING_KEY_IS(511)) {
+    #elif TILING_KEY_VAR == 511
         CALL_OP_IMPL(int8_t, int, 1);
-    } else if constexpr(TILING_KEY_IS(512)) {
+    #elif TILING_KEY_VAR == 512
         CALL_OP_IMPL(int8_t, int, 2);
-    } else if constexpr(TILING_KEY_IS(521)) {
+    #elif TILING_KEY_VAR == 521
         CALL_OP_IMPL(int8_t, long, 1);
-    } else if constexpr(TILING_KEY_IS(522)) {
+    #elif TILING_KEY_VAR == 522
         CALL_OP_IMPL(int8_t, long, 2);
-    } else if constexpr(TILING_KEY_IS(611)) {
+    #elif TILING_KEY_VAR == 611
         CALL_OP_IMPL(bfloat16_t, int, 1);
-    } else if constexpr(TILING_KEY_IS(612)) {
+    #elif TILING_KEY_VAR == 612
         CALL_OP_IMPL(bfloat16_t, int, 2);
-    } else if constexpr(TILING_KEY_IS(621)) {
+    #elif TILING_KEY_VAR == 621
         CALL_OP_IMPL(bfloat16_t, long, 1);
-    } else if constexpr(TILING_KEY_IS(622)) {
+    #elif TILING_KEY_VAR == 622
         CALL_OP_IMPL(bfloat16_t, long, 2);
-    }
+    #endif
 #endif
 }

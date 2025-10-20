@@ -20,26 +20,30 @@ using namespace ForeachPowScalarAndTensor;
 extern "C" __global__ __aicore__ void foreach_pow_scalar_and_tensor(
     GM_ADDR scalar, GM_ADDR inputs, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(3);
+    TILING_KEY_IS(4);
     GET_TILING_DATA(tilingData, tiling);
 
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if constexpr(TILING_KEY_IS(1)) {
+    #if TILING_KEY_VAR == 1
         ForeachPowScalarAndTensorND<half> op;
         op.Init(scalar, inputs, outputs, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(2)) {
+    #elif TILING_KEY_VAR == 2
         ForeachPowScalarAndTensorND<float> op;
         op.Init(scalar, inputs, outputs, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(3)) {
+    #elif TILING_KEY_VAR == 3
         ForeachPowScalarAndTensorND<int> op;
         op.Init(scalar, inputs, outputs, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(4)) {
+    #elif TILING_KEY_VAR == 4
         ForeachPowScalarAndTensorND<bfloat16_t> op;
         op.Init(scalar, inputs, outputs, userWS, &tilingData);
         op.Process();
-    }
+    #endif
 }

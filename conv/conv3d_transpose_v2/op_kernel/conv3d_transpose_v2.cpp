@@ -38,18 +38,18 @@ __global__ __aicore__ void conv3d_transpose_v2(
 #if __CCE_AICORE__ == 220
     if constexpr (FORMAT_Y == FORMAT_NCDHW) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-    } else if constexpr(tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
+    } else if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
     }
 #endif
-    if constexpr(tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
+    if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         // init output with L0C now
         Conv3dDxInitOutput<DTYPE_Y, FORMAT_Y, InitOutputFlag::L0_INIT> opInitOutput;
         opInitOutput.Init(y, &tilingData);
         opInitOutput.Process();
         opInitOutput.Destroy();
     }
-    if constexpr(useBasicBlock == false) {
+    if constexpr (useBasicBlock == false) {
         Conv3dDx<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, loadB2Condition, enableKernelSplit> op;
         op.Init(filter, x, y, usrWsp, &tilingData);
         op.Process();

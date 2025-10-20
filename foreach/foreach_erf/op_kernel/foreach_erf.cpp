@@ -25,21 +25,24 @@ using namespace Common::OpKernel;
 
 extern "C" __global__ __aicore__ void foreach_erf(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(4);
     GET_TILING_DATA(tilingData, tiling);
 
     GM_ADDR userWS = nullptr;
 
-    if constexpr(TILING_KEY_IS(1)) {
+    #if TILING_KEY_VAR == 1
         ForeachTriangle<half, half, Erf<half, false>> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(2)) {
+    #elif TILING_KEY_VAR == 2
         ForeachTriangle<float, float, Erf<float, false>> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(4)) {
+    #elif TILING_KEY_VAR == 4
         ForeachTriangle<bfloat16_t, float, Erf<float, false>> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    }
+    #endif
 }

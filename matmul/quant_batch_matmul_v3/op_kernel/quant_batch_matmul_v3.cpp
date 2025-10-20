@@ -168,15 +168,6 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR 
                                                             GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
                                                             GM_ADDR workSpace, GM_ADDR tiling)
 {
-    if (workSpace == nullptr) {
-        return;
-    }
-    TPipe tPipe;
-    GM_ADDR user1 = GetUserWorkspace(workSpace);
-    if (user1 == nullptr) {
-        return;
-    }
-    GET_TILING_DATA(tilingData, tiling);
     TILING_KEY_IS(1);
     TILING_KEY_IS(100001);
     TILING_KEY_IS(0);
@@ -227,18 +218,27 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR 
     TILING_KEY_IS(101);
     TILING_KEY_IS(110);
     TILING_KEY_IS(111);
+    if (workSpace == nullptr) {
+        return;
+    }
+    TPipe tPipe;
+    GM_ADDR user1 = GetUserWorkspace(workSpace);
+    if (user1 == nullptr) {
+        return;
+    }
+    GET_TILING_DATA(tilingData, tiling);
 
 // 6bit from hight to low: needClean, pertoken, opt, basic, transX1, transX2
 #if (ORIG_DTYPE_Y == DT_FLOAT16 || ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_INT32)  // fp16, int8, int32
 #if (ORIG_DTYPE_SCALE != DT_FLOAT || ORIG_DTYPE_Y == DT_INT32)
-    #if TILING_KEY_IS(1)  // false true
+    #if TILING_KEY_VAR == 1  // false true
         BmmDequant<DTYPE_X1, DTYPE_X2, FORMAT_X1, FORMAT_X2, int32_t, uint64_t, DTYPE_Y, false, true> op;
         op.Init(x1, x2, bias, scale, y, user1, &tilingData, &tPipe);
         op.Process();
     #endif
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
-    #if TILING_KEY_IS(100001)  // false true
+    #if TILING_KEY_VAR == 100001  // false true
         BmmDequantInitOutput<DTYPE_Y> clearOp;
         clearOp.Init(y, user1, &tilingData, &tPipe);
         clearOp.Process();
@@ -254,128 +254,128 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
 #if (ORIG_DTYPE_SCALE != DT_FLOAT || ORIG_DTYPE_Y == DT_INT32)
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    #if TILING_KEY_IS(0)  // false false
+    #if TILING_KEY_VAR == 0  // false false
         BmmDequant<DTYPE_X1, DTYPE_X2, FORMAT_X1, FORMAT_X2, int32_t, uint64_t, DTYPE_Y, false, false> op;
         op.Init(x1, x2, bias, scale, y, user1, &tilingData, &tPipe);
         op.Process();
-    #elif TILING_KEY_IS(10)  // true false
+    #elif TILING_KEY_VAR == 10  // true false
         BmmDequant<DTYPE_X1, DTYPE_X2, FORMAT_X1, FORMAT_X2, int32_t, uint64_t, DTYPE_Y, true, false> op;
         op.Init(x1, x2, bias, scale, y, user1, &tilingData, &tPipe);
         op.Process();
-    #elif TILING_KEY_IS(11)  // true true
+    #elif TILING_KEY_VAR == 11  // true true
         BmmDequant<DTYPE_X1, DTYPE_X2, FORMAT_X1, FORMAT_X2, int32_t, uint64_t, DTYPE_Y, true, true> op;
         op.Init(x1, x2, bias, scale, y, user1, &tilingData, &tPipe);
         op.Process();
 #if ORIG_DTYPE_Y == DT_INT32
-    #elif TILING_KEY_IS(100000)
+    #elif TILING_KEY_VAR == 100000
         KERNEL_TASK_TYPE(100000, KERNEL_TYPE_MIX_AIC_1_0);
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_SPLITK_IMPL(false, false);
-    #elif TILING_KEY_IS(100001)
+    #elif TILING_KEY_VAR == 100001
         KERNEL_TASK_TYPE(100001, KERNEL_TYPE_MIX_AIC_1_0);
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_SPLITK_IMPL(false, true);
-    #elif TILING_KEY_IS(100010)
+    #elif TILING_KEY_VAR == 100010
         KERNEL_TASK_TYPE(100010, KERNEL_TYPE_MIX_AIC_1_0);
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_SPLITK_IMPL(true, false);
-    #elif TILING_KEY_IS(100011)
+    #elif TILING_KEY_VAR == 100011
         KERNEL_TASK_TYPE(100011, KERNEL_TYPE_MIX_AIC_1_0);
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_SPLITK_IMPL(true, true);
 #endif
     #else  // matmul with basic tiling
-        #if TILING_KEY_IS(100)
+        #if TILING_KEY_VAR == 100
             INVOKE_QUANT_BATCH_MATMUL_V3_CUBE_IMPL(false, false);
-        #elif TILING_KEY_IS(101)
+        #elif TILING_KEY_VAR == 101
             INVOKE_QUANT_BATCH_MATMUL_V3_CUBE_IMPL(false, true);
-        #elif TILING_KEY_IS(110)
+        #elif TILING_KEY_VAR == 110
             INVOKE_QUANT_BATCH_MATMUL_V3_CUBE_IMPL(true, false);
-        #elif TILING_KEY_IS(111)
+        #elif TILING_KEY_VAR == 111
             INVOKE_QUANT_BATCH_MATMUL_V3_CUBE_IMPL(true, true);
         #endif
     #endif
 #else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-    #if TILING_KEY_IS(10000)  // false false
+    #if TILING_KEY_VAR == 10000  // false false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(false, false);
-    #elif TILING_KEY_IS(10001)  // false true
+    #elif TILING_KEY_VAR == 10001  // false true
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(false, true);
-    #elif TILING_KEY_IS(10010)  // true false
+    #elif TILING_KEY_VAR == 10010  // true false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(true, false);
-    #elif TILING_KEY_IS(10011)  // true true
+    #elif TILING_KEY_VAR == 10011  // true true
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(true, true);
-    #elif TILING_KEY_IS(11000)  // false false
+    #elif TILING_KEY_VAR == 11000  // false false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(false, false);
-    #elif TILING_KEY_IS(11001)  // false true
+    #elif TILING_KEY_VAR == 11001  // false true
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(false, true);
-    #elif TILING_KEY_IS(11010)  // true false
+    #elif TILING_KEY_VAR == 11010  // true false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(true, false);
-    #elif TILING_KEY_IS(11011)  // true true
+    #elif TILING_KEY_VAR == 11011  // true true
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(true, true);
-    #elif TILING_KEY_IS(10100)  // false false
+    #elif TILING_KEY_VAR == 10100  // false false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, false);
-    #elif TILING_KEY_IS(10101)  // false true
+    #elif TILING_KEY_VAR == 10101  // false true
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, true);
-    #elif TILING_KEY_IS(10110)  // true false
+    #elif TILING_KEY_VAR == 10110  // true false
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, false);
-    #elif TILING_KEY_IS(10111)  // true true
+    #elif TILING_KEY_VAR == 10111  // true true
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, true);
     #endif
 
 #endif
 #endif
 #else  //  bf16
-    #if TILING_KEY_IS(1010100)
+    #if TILING_KEY_VAR == 1010100
         KERNEL_TASK_TYPE(1010100, KERNEL_TYPE_MIX_AIC_1_2);
         INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, false);
     #else
             // 5bit from hight to low: pertoken, opt, basic, transX1, transX2
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-        #if TILING_KEY_IS(0)  // false false
+        #if TILING_KEY_VAR == 0  // false false
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_IMPL(false, false);
-        #elif TILING_KEY_IS(1)  // false true
+        #elif TILING_KEY_VAR == 1  // false true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_IMPL(false, true);
-        #elif TILING_KEY_IS(10)  // true  false
+        #elif TILING_KEY_VAR == 10  // true  false
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_IMPL(true, false);
-        #elif TILING_KEY_IS(11)  // true  true
+        #elif TILING_KEY_VAR == 11  // true  true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_IMPL(true, true);
-        #elif TILING_KEY_IS(1000)  // false false
+        #elif TILING_KEY_VAR == 1000  // false false
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_OPT_IMPL(false, false);
-        #elif TILING_KEY_IS(1001)  // false true
+        #elif TILING_KEY_VAR == 1001  // false true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_OPT_IMPL(false, true);
-        #elif TILING_KEY_IS(1010)  // true  false
+        #elif TILING_KEY_VAR == 1010  // true  false
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_OPT_IMPL(true, false);
-        #elif TILING_KEY_IS(1011)  // true  true
+        #elif TILING_KEY_VAR == 1011  // true  true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BF16_OPT_IMPL(true, true);
-        #elif TILING_KEY_IS(10000)  // false false pertoken begin
+        #elif TILING_KEY_VAR == 10000  // false false pertoken begin
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(false, false);
-        #elif TILING_KEY_IS(10001)  // false true
+        #elif TILING_KEY_VAR == 10001  // false true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(false, true);
-        #elif TILING_KEY_IS(10010)  // true  false
+        #elif TILING_KEY_VAR == 10010  // true  false
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(true, false);
-        #elif TILING_KEY_IS(10011)  // true  true
+        #elif TILING_KEY_VAR == 10011  // true  true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_IMPL(true, true);
-        #elif TILING_KEY_IS(11000)  // false false
+        #elif TILING_KEY_VAR == 11000  // false false
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(false, false);
-        #elif TILING_KEY_IS(11001)  // false true
+        #elif TILING_KEY_VAR == 11001  // false true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(false, true);
-        #elif TILING_KEY_IS(11010)  // true  false
+        #elif TILING_KEY_VAR == 11010  // true  false
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(true, false);
-        #elif TILING_KEY_IS(11011)  // true  true
+        #elif TILING_KEY_VAR == 11011  // true  true
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_OPT_IMPL(true, true);
-        #elif TILING_KEY_IS(10100)
+        #elif TILING_KEY_VAR == 10100
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, false);
-        #elif TILING_KEY_IS(10101)
+        #elif TILING_KEY_VAR == 10101
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(false, true);
-        #elif TILING_KEY_IS(10110)
+        #elif TILING_KEY_VAR == 10110
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, false);
-        #elif TILING_KEY_IS(10111)
+        #elif TILING_KEY_VAR == 10111
             INVOKE_QUANT_BATCH_MATMUL_DEQUANT_PERTOKEN_BASIC_IMPL(true, true);
         #else  // matmul with basic tiling no pertoken
-            #if TILING_KEY_IS(100)
+            #if TILING_KEY_VAR == 100
                 INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(false, false);
-            #elif TILING_KEY_IS(101)
+            #elif TILING_KEY_VAR == 101
                 INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(false, true);
-            #elif TILING_KEY_IS(110)
+            #elif TILING_KEY_VAR == 110
                 INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(true, false);
-            #elif TILING_KEY_IS(111)
+            #elif TILING_KEY_VAR == 111
                 INVOKE_QUANT_BATCH_MATMUL_DEQUANT_BASIC_BLOCK_IMPL(true, true);
             #endif
         #endif

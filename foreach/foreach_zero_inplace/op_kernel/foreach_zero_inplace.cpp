@@ -19,34 +19,37 @@ using namespace ForeachZeroInplace;
 
 extern "C" __global__ __aicore__ void foreach_zero_inplace(GM_ADDR x, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(3);
+    TILING_KEY_IS(4);
+    TILING_KEY_IS(5);
     GET_TILING_DATA(tilingData, tiling);
 
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if constexpr(TILING_KEY_IS(1)) {
+    #if TILING_KEY_VAR == 1
         ForeachZeroInplaceND<half> op;
         op.Init(x, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(2)) {
+    #elif TILING_KEY_VAR == 2
         ForeachZeroInplaceND<float> op;
         op.Init(x, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(3)) {
+    #elif TILING_KEY_VAR == 3
         ForeachZeroInplaceND<int> op;
         op.Init(x, userWS, &tilingData);
         op.Process();
-    }
 #if __CCE_AICORE__ == 220
-    else if constexpr(TILING_KEY_IS(4)) {
+    #elif TILING_KEY_VAR == 4
         ForeachZeroInplaceND<bfloat16_t> op;
         op.Init(x, userWS, &tilingData);
         op.Process();
-    }
 #endif
-    else if constexpr(TILING_KEY_IS(5)) {
+    #elif TILING_KEY_VAR == 5
         ForeachZeroInplaceND<int16_t> op;
         op.Init(x, userWS, &tilingData);
         op.Process();
-    }
+    #endif
 }

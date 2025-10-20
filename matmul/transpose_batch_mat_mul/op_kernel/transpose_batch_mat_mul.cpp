@@ -75,26 +75,26 @@ extern "C" __global__ __aicore__ void transpose_batch_mat_mul(
     __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    #if TILING_KEY_IS(10000000000000000001UL)
+    #if TILING_KEY_VAR == 10000000000000000001UL
         GET_TILING_DATA(tilingData, tilingGM);
         BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS), TransposeBatchMatMulBlock,
                                 MM_CFG_NO_PRELOAD);
-    #elif TILING_KEY_IS(10000000000000000000UL)
+    #elif TILING_KEY_VAR == 10000000000000000000UL
         GET_TILING_DATA(tilingData, tilingGM);
         BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::BMM_TRANS), TransposeBatchMatMulBlock,
                                 MM_CFG_NO_PRELOAD);
-    #elif TILING_KEY_IS(10000000000000000011UL)
+    #elif TILING_KEY_VAR == 10000000000000000011UL
         GET_TILING_DATA(tilingData, tilingGM);
         BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS), TransposeBatchMatMulBlock,
                                 MM_CFG_NO_PRELOAD);
-    #elif TILING_KEY_IS(10000000000000000010UL)
+    #elif TILING_KEY_VAR == 10000000000000000010UL
         GET_TILING_DATA(tilingData, tilingGM);
         BMMV3_IMPL_CLASS_COMMON(TransposeBatchMatMulKernel, static_cast<int>(TBMM_MODE::BMM_TRANS_TRANS), TransposeBatchMatMulBlock,
                                 MM_CFG_NO_PRELOAD);
-    #elif TILING_KEY_IS(100) // [soc_version, transA, transB] -> [910b/c, false, false]
+    #elif TILING_KEY_VAR == 100 // [soc_version, transA, transB] -> [910b/c, false, false]
         GET_TILING_DATA_WITH_STRUCT(PpMatmulTilingData, tilingData, tilingGM);
         PPMATMUL_EINSUM_CLASS(PpMatMulNS::PpMatmulEinSum, false, false);
-    #elif TILING_KEY_IS(101) // [soc_version, transA, transB] -> [910b/c, false, true]
+    #elif TILING_KEY_VAR == 101 // [soc_version, transA, transB] -> [910b/c, false, true]
         GET_TILING_DATA_WITH_STRUCT(PpMatmulTilingData, tilingData, tilingGM);
         PPMATMUL_EINSUM_CLASS(PpMatMulNS::PpMatmulEinSum, false, true);
     #endif

@@ -19,6 +19,9 @@ using namespace ForeachNonFiniteCheckAndUnscale;
 extern "C" __global__ __aicore__ void foreach_non_finite_check_and_unscale(
     GM_ADDR scaled_grads, GM_ADDR found_inf, GM_ADDR inv_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(3);
     GET_TILING_DATA(tilingData, tiling);
     if (workspace == nullptr) {
         return;
@@ -28,19 +31,19 @@ extern "C" __global__ __aicore__ void foreach_non_finite_check_and_unscale(
         return;
     }
 
-    if constexpr(TILING_KEY_IS(1)) {
+    #if TILING_KEY_VAR == 1
         ForeachNonFiniteCheckAndUnscaleND<float> op;
         op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(2)) {
+    #elif TILING_KEY_VAR == 2
         ForeachNonFiniteCheckAndUnscaleND<half> op;
         op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(3)) {
+    #elif TILING_KEY_VAR == 3
 #if (__CCE_AICORE__ > 200)
         ForeachNonFiniteCheckAndUnscaleND<bfloat16_t> op;
         op.Init(scaled_grads, found_inf, inv_scale, userWS, &tilingData);
         op.Process();
 #endif
-    }
+    #endif
 }

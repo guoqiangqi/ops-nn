@@ -37,19 +37,19 @@ __global__ __aicore__ void conv3d_backprop_input_v2(
 #if __CCE_AICORE__ == 220
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
 #endif
-    if constexpr(tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
+    if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         // init output with L0C now
         Conv3dDxInitOutput<DTYPE_Y, FORMAT_Y, InitOutputFlag::L0_INIT> opInitOutput;
         opInitOutput.Init(y, &tilingData);
         opInitOutput.Process();
         opInitOutput.Destroy();
     }
-    if constexpr(enableKernelSplit == false) {
-        if constexpr(useBasicBlock == false) {
+    if constexpr (enableKernelSplit == false) {
+        if (useBasicBlock == false) {
             Conv3dDx<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, loadB2Condition> op;
             op.Init(filter, out_backprop, y, usrWsp, &tilingData);
             op.Process();
-        } else constexpr{
+        } else {
             Conv3dDxBasicBlockSplitMN<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, loadB2Condition> op;
             op.Init(filter, out_backprop, y, usrWsp, &tilingData);
             op.Process();

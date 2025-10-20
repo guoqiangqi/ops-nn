@@ -54,29 +54,32 @@ __aicore__ void SubListFloatAdapter(
 extern "C" __global__ __aicore__ void foreach_sub_list(
     GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR alpha, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(3);
+    TILING_KEY_IS(4);
     GET_TILING_DATA(tilingData, tiling);
 
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if constexpr(TILING_KEY_IS(1)) {
+    #if TILING_KEY_VAR == 1
         ForeachOneScalarTernary<half, half, SubListNormalAdapter<half>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(2)) {
+    #elif TILING_KEY_VAR == 2
         ForeachOneScalarTernary<float, float, SubListFloatAdapter<float>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
-    }
 #if __CCE_AICORE__ == 220
-    else if constexpr(TILING_KEY_IS(3)) {
+    #elif TILING_KEY_VAR == 3
         ForeachOneScalarTernary<int, int, SubListNormalAdapter<int>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(4)) {
+    #elif TILING_KEY_VAR == 4
         ForeachOneScalarTernary<bfloat16_t, float, SubListFloatAdapter<float>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
-    }
 #endif
+    #endif
 }

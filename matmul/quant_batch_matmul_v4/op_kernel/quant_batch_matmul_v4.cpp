@@ -28,6 +28,9 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR 
                                                             GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table,
                                                             GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(100400UL);
+    TILING_KEY_IS(200410UL);
+    TILING_KEY_IS(33UL);
     if (workspace == nullptr) {
         return;
     }
@@ -37,13 +40,10 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR 
     if (userWS == nullptr) {
         return;
     }
-    TILING_KEY_IS(100400UL);
-    TILING_KEY_IS(200410UL);
-    TILING_KEY_IS(33UL);
     AscendC::TPipe tPipe;
     #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-        #if TILING_KEY_IS(100400UL)
+        #if TILING_KEY_VAR == 100400UL
             GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);
             if ASCEND_IS_AIV {
                 QuantBatchMatmulV4MsdPre opPre;
@@ -57,13 +57,13 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR 
             QuantBatchMatmulV4Msd<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y> op;
             op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);                                                                                             \
             op.Process();
-        #elif TILING_KEY_IS(200410UL)
+        #elif TILING_KEY_VAR == 200410UL
             GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4PerblockTilingData, tilingDataIn, tiling);
             AscendC::QuantBatchMatmulV4Perblock<int8_t, int8_t, float, float, float, bfloat16_t> op;
             op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);                                                                                             \
             op.Process();
             tPipe.Destroy();
-        #elif TILING_KEY_IS(33UL)
+        #elif TILING_KEY_VAR == 33UL
             GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV3TilingData, tilingDataIn, tiling);
             AscendC::QuantBatchMatmulV4Pergroup<AscendC::int4b_t, AscendC::int4b_t, float, float, DTYPE_Y> op;
             op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);                                                                                             \

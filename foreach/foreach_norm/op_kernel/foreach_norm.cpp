@@ -37,6 +37,9 @@ constexpr uint8_t DEFAULT_SCALAR_NORM_MODEL_CODE = 5;
 extern "C" __global__ __aicore__ void foreach_norm(
     GM_ADDR inputs, GM_ADDR scalar, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(4);
     GET_TILING_DATA(tilingData, tiling);
     if (workspace == nullptr) {
         return;
@@ -56,35 +59,35 @@ extern "C" __global__ __aicore__ void foreach_norm(
         modelCode = ONE_SCALAR_NORM_MODEL_CODE;
     }
 
-    if constexpr(TILING_KEY_IS(1)) {
-        if constexpr(modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
+    #if TILING_KEY_VAR == 1
+        if (modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
             ForeachNormND<half, float, ONE_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
-        } else constexpr{
+        } else {
             ForeachNormND<half, float, TWO_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
         }
-    } else if constexpr(TILING_KEY_IS(2)) {
-        if constexpr(modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
+    #elif TILING_KEY_VAR == 2
+        if (modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
             ForeachNormND<float, float, ONE_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
-        } else constexpr{
+        } else {
             ForeachNormND<float, float, TWO_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
         }
-    } else if constexpr(TILING_KEY_IS(4)) {
-        if constexpr(modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
+    #elif TILING_KEY_VAR == 4
+        if (modelCode == ONE_SCALAR_NORM_MODEL_CODE) {
             ForeachNormND<bfloat16_t, float, ONE_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
-        } else constexpr{
+        } else {
             ForeachNormND<bfloat16_t, float, TWO_SCALAR_NORM_MODEL_CODE> op;
             op.Init(inputs, output, userWS, &tilingData);
             op.Process();
         }
-    }
+    #endif
 }

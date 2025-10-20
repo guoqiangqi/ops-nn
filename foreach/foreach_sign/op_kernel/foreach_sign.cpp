@@ -19,34 +19,40 @@ using namespace ForeachSign;
 
 extern "C" __global__ __aicore__ void foreach_sign(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+    TILING_KEY_IS(1);
+    TILING_KEY_IS(2);
+    TILING_KEY_IS(3);
+    TILING_KEY_IS(4);
+    TILING_KEY_IS(7);
+    TILING_KEY_IS(10);
     GET_TILING_DATA(tilingData, tiling);
 
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if constexpr(TILING_KEY_IS(1)) {
+    #if TILING_KEY_VAR == 1
         ForeachSignND<half> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(2)) {
+    #elif TILING_KEY_VAR == 2
         ForeachSignND<float> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(3)) {
+    #elif TILING_KEY_VAR == 3
         ForeachSignND<int32_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(4)) {
+    #elif TILING_KEY_VAR == 4
         ForeachSignND<bfloat16_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(7)) {
+    #elif TILING_KEY_VAR == 7
         ForeachSignND<int8_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    } else if constexpr(TILING_KEY_IS(10)) {
+    #elif TILING_KEY_VAR == 10
         ForeachSignND<int64_t> op;
         op.Init(x, y, userWS, &tilingData);
         op.Process();
-    }
+    #endif
 }
