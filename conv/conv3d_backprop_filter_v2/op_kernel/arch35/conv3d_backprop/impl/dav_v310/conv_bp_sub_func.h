@@ -298,7 +298,7 @@ __aicore__ inline void LoadL12L0bFp8(Intf *self, const LocalTensor<typename Intf
         self->ctx.load3d_.kStartPt = kStartPt;
         for (uint16_t j = 0; j < hwkLoopTime; j++) {
             LoadData(l0b[l0bDstStride], l1BMatrix, self->ctx.load3d_);
-            pipe_barrier(PIPE_MTE1);
+            AscendC::PipeBarrier<PIPE_MTE1>();
             l0bDstStride += baseBlock;
             self->ctx.load3d_.kStartPt += self->ctx.tiling_->k0;
         }
@@ -346,7 +346,7 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
 
     // MMAD计算量baseM*baseN小于一定阈值时需要添加PIPE_M同步,当前平台阈值为10*256
     if (self->ctx.mmad_.m * self->ctx.mmad_.n < 2560) {
-        pipe_barrier(PIPE_M);
+        AscendC::PipeBarrier<PIPE_M>();
     }
 }
 
