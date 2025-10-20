@@ -39,8 +39,8 @@ find_package_handle_standard_args(json
 
 if(json_FOUND AND NOT FORCE_REBUILD_CANN_3RD)
     message("json found in ${JSON_INSTALL_PATH}, and not force rebuild cann third_party")
-    set(JSON_INCLUDE_DIR ${JSON_INSTALL_PATH}/include)
-    add_library(json INTERFACE)
+    set(JSON_INCLUDE ${JSON_INSTALL_PATH}/include)
+    add_custom_target(nlohmann_json)
 else()
     include(ExternalProject)
     ExternalProject_Add(nlohmann_json
@@ -56,12 +56,11 @@ else()
     )
 
     ExternalProject_Get_Property(nlohmann_json SOURCE_DIR)
-
     set(JSON_INCLUDE ${SOURCE_DIR}/include)
-
-    add_library(json INTERFACE IMPORTED)
-    set_target_properties(json PROPERTIES
-      INTERFACE_INCLUDE_DIRECTORIES "${JSON_INCLUDE}")
-    target_compile_definitions(json INTERFACE nlohmann=ascend_nlohmann)
-    add_dependencies(json nlohmann_json)
 endif()
+
+add_library(json INTERFACE IMPORTED)
+set_target_properties(json PROPERTIES
+  INTERFACE_INCLUDE_DIRECTORIES "${JSON_INCLUDE}")
+target_compile_definitions(json INTERFACE nlohmann=ascend_nlohmann)
+add_dependencies(json nlohmann_json)
