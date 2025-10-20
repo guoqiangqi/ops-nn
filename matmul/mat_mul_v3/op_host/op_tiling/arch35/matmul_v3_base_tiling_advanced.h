@@ -316,6 +316,9 @@ protected:
         iterbatchTilingBasicData.iterBatchL1 = runInfo_.iterBatchL1;
         iterbatchTilingBasicData.iterBatchL0 = runInfo_.iterBatchL0;
         iterbatchTilingBasicData.isHf32 = args_.isHf32;
+        iterbatchTilingBasicData.baseM = runInfo_.baseM;
+        iterbatchTilingBasicData.baseN = runInfo_.baseN;
+        iterbatchTilingBasicData.baseK = BASIC_BLOCK_SIZE_16;
         return ge::GRAPH_SUCCESS;
     };
 

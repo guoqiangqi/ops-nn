@@ -38,6 +38,8 @@ public:
     int64_t k_{0};
     int64_t iterBatchL1_{1};
     int64_t iterBatchL0_{1};
+    int64_t baseM_{16};
+    int64_t baseN_{16};
     int64_t isHf32_{0};
 
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -58,6 +60,8 @@ public:
         b_ = shape.b;
         iterBatchL1_ = params.tilingData->iterBatchL1;
         iterBatchL0_ = params.tilingData->iterBatchL0;
+        baseM_ = params.tilingData->baseM;
+        baseN_ = params.tilingData->baseN;
         isHf32_ = params.tilingData->isHf32;
     }
 
@@ -68,7 +72,7 @@ public:
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetIterBatchTuple()
     {
-        return {iterBatchL1_, iterBatchL0_, 0, 0};
+        return {iterBatchL1_, iterBatchL0_, baseM_, baseN_};
     }
 
     __aicore__ inline int64_t GetHf32Flag()
