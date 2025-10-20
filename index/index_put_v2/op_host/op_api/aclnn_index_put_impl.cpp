@@ -1045,6 +1045,13 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
       CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
       CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
+    if (accumulate && (selfRef->GetDataType() == op::DataType::DT_BOOL)) {
+      OP_LOGD("Begin IndexPutV2 cast bool to int8");
+      selfCast = l0op::Cast(selfRefContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+      valuesCast = l0op::Cast(valuesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
+      CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     auto indicesTensorList = uniqueExecutor.get()->AllocTensorList(allDefinedIndices.data(), indicesNum);
     auto maskArray = uniqueExecutor.get()->AllocIntArray(masks.data(), masksNum);
     auto maskTensor = uniqueExecutor.get()->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
@@ -1057,6 +1064,14 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
 
     // 调用IndexPut算子kernel
     if (isSupportAiCpu) {
+      int64_t deterministicValue = 0;
+      rtError_t retRts = rtCtxGetSysParamOpt(SYS_OPT_DETERMINISTIC, &deterministicValue);
+      if (retRts != RT_ERROR_NONE) {
+          deterministicValue = 0;
+      }
+      if(deterministicValue != 0) {
+          OP_LOGW("Will use Aicpu, and the computation results cannot be guaranteed to be deterministic.");
+      }
       aclTensor* out = const_cast<aclTensor*>(selfCast);
       indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valuesCast, maskTensor,
                                     accumulate, out, uniqueExecutor.get());

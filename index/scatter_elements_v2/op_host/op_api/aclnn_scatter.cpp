@@ -353,7 +353,8 @@ static const aclTensor* DoScatterAddWithSorted(
         scatterRes = l0op::ScatterAddWithSorted(self, src, sortIndice, posIdx, reduction, executor);
     }
     CHECK_RET(scatterRes != nullptr, nullptr);
-
+    scatterRes = l0op::Cast(scatterRes, out->GetDataType(), executor);
+    CHECK_RET(scatterRes != nullptr, nullptr);
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
     CHECK_RET(viewCopyResult != nullptr, nullptr);
 
@@ -500,13 +501,22 @@ static aclnnStatus ExecScatterBase(
     auto shape = index->GetStorageShape();
 
     bool aicore910b = aicoreSupport && flag910b;
-    // index的步长为[1,0]或者[x,1,0]，是index expand场景，走scatteraddwithsorted, 超过16777216的FP32无法精准表示整数
+    // index的步长为[1,0]或者[x,1,0] 且x不为0，是index expand场景，走scatteraddwithsorted, 超过16777216的FP32无法精准表示整数
     bool expandFlag =
         aicore910b &&
         ((selfDimNum == TWO_DIM && dimFinal != 1) ||
          (selfDimNum == THREE_DIM && indexShape[0] * indexShape[1] < MAX_EXACT_FLOAT && dimFinal != TWO_DIM)) &&
         strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 && shape.GetDimNum() == 1;
+    if (selfDimNum == THREE_DIM) {
+        expandFlag = expandFlag && (strides[0] != 0);
+    }
     if (expandFlag) {
+        if (selfType == op::DataType::DT_UINT8) {
+            selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_INT32, executor);
+            CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast self failed!");
+            srcContiguous = l0op::Cast(srcContiguous, op::DataType::DT_INT32, executor);
+            CHECK_COND(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast src failed!");
+        }
         auto scatterRes =
             DoScatterAddWithSorted(selfContiguous, index, srcContiguous, out, reduction, dimFinal, executor);
         CHECK_COND(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR, "DoScatterAddWithSorted failed!");
