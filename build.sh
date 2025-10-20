@@ -20,7 +20,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "debug" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test"
    "jit" "pkg" "disable_asan" "make_clean_all" "make_clean"
-  "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu="
+  "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "cann_3rd_lib_path="
 )
 
 in_array() {
@@ -122,7 +122,7 @@ export EAGER_LIBRARY_OPP_PATH="${ASCEND_OPP_PATH}/lib64"
 export EAGER_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
 export GRAPH_LIBRARY_STUB_PATH="${ASCEND_HOME_PATH}/compiler/lib64/stub"
 export GRAPH_LIBRARY_PATH="${ASCEND_HOME_PATH}/compiler/lib64"
-
+CANN_3RD_LIB_PATH="${BASE_PATH}/third_party"
 # print usage message
 usage() {
   local specific_help="$1"
@@ -140,6 +140,8 @@ usage() {
         echo "    -j[n]                  Compile thread nums, default is 8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
         echo "    --debug                Build with debug mode"
+        echo "    --cann_3rd_lib_path=<PATH>"
+        echo "                           Set ascend third_party package install path, default ./third_party"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
@@ -618,6 +620,9 @@ checkopts() {
           VENDOR_NAME=${OPTARG#*=}
           ENABLE_CUSTOM=TRUE
           ;;
+        cann_3rd_lib_path=*)
+          CANN_3RD_LIB_PATH="$(realpath ${OPTARG#*=})"
+          ;;
         example_name=*) EXAMPLE_NAME=${OPTARG#*=} ;;
         debug) ENABLE_DEBUG=TRUE ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
@@ -770,6 +775,7 @@ assemble_cmake_args() {
   else
     CMAKE_ARGS="$CMAKE_ARGS -UASCEND_COMPUTE_UNIT"
   fi
+  CMAKE_ARGS="$CMAKE_ARGS -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH}"
 }
 
 build_lib() {
