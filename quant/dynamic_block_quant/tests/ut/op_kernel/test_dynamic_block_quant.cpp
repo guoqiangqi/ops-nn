@@ -16,7 +16,6 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
-#include "dynamic_block_quant_tiling.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"

@@ -9,17 +9,15 @@
  */
 
 /*!
- * \file test_dynamic_block_quant_proto.cpp
+ * \file test_dynamic_block_quant_infershape.cpp
  * \brief
  */
 #include <gtest/gtest.h>
 #include <vector>
-#include "quantize_ops.h"
-#include "common/utils/ut_op_common.h"
-#include "array_ops.h"
-#include "util/util.h"
-#include "graph/utils/graph_utils.h"
-#include "graph/utils/op_desc_utils.h"
+#include "ut_op_common.h"
+#include "infershape_test_util.h"
+#include "log/log.h"
+#include "../../../op_graph/dynamic_block_quant_proto.h"
 
 using namespace ge;
 

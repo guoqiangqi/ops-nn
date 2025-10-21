@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_tensor_move_tiling.cpp
+ * \file test_dynamic_block_quant_tiling.cpp
  * \brief
  */
 
@@ -17,12 +17,10 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include "register/op_tiling_registry.h"
-#include "elewise_calculation_ops.h"
-#include "test_common.h"
-#include "op_tiling/op_tiling_util.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
+#include "log/log.h"
+#include "register/op_impl_registry.h"
+#include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
 #include "quant/dynamic_block_quant/op_host/dynamic_block_quant_tiling.h"
 #include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -30,6 +28,8 @@
 #include "test_cube_util.h"
 
 using namespace std;
+using namespace ge;
+using namespace ut_util;
 
 class DynamicBlockQuantTiling : public testing::Test {
 protected:
@@ -42,16 +42,16 @@ protected:
     }
 };
 
-static string to_string(const std::stringstream& tiling_data) {
-    auto data = tiling_data.str();
-    string result;
-    int64_t tmp = 0;
-    for (size_t i = 0; i < data.length(); i += sizeof(int64_t)) {
-        memcpy(&tmp, data.c_str() + i, sizeof(tmp));
-        result += std::to_string(tmp);
+template <typename T>
+static string to_string(void *buf, size_t size)
+{
+    std::string result;
+    const T* data = reinterpret_cast<const T*>(buf);
+    size_t len = size / sizeof(T);
+    for (size_t i = 0; i < len; i++) {
+        result += std::to_string(data[i]);
         result += " ";
     }
-
     return result;
 }
 
@@ -112,11 +112,11 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
                     .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"min_scale", ge::AnyValue::CreateFrom<float>(minScale)},
-                                {"round_mode", ge::AnyValue::CreateFrom<string>(roundMode)},
-                                {"dst_type", ge::AnyValue::CreateFrom<int64_t>(outDtype)},
-                                {"row_block_size", ge::AnyValue::CreateFrom(rowBlockSize)},
-                                {"col_block_size", ge::AnyValue::CreateFrom(colBlockSize)}})
+                    .NodeAttrs({{"min_scale", Ops::NN::AnyValue::CreateFrom<float>(minScale)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
+                                {"row_block_size", Ops::NN::AnyValue::CreateFrom(rowBlockSize)},
+                                {"col_block_size", Ops::NN::AnyValue::CreateFrom(colBlockSize)}})
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -211,11 +211,11 @@ static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert:
                     .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"min_scale", ge::AnyValue::CreateFrom<float>(minScale)},
-                                {"round_mode", ge::AnyValue::CreateFrom<string>(roundMode)},
-                                {"dst_type", ge::AnyValue::CreateFrom<int64_t>(outDtype)},
-                                {"row_block_size", ge::AnyValue::CreateFrom(rowBlockSize)},
-                                {"col_block_size", ge::AnyValue::CreateFrom(colBlockSize)}})
+                    .NodeAttrs({{"min_scale", Ops::NN::AnyValue::CreateFrom<float>(minScale)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
+                                {"row_block_size", Ops::NN::AnyValue::CreateFrom(rowBlockSize)},
+                                {"col_block_size", Ops::NN::AnyValue::CreateFrom(colBlockSize)}})
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();

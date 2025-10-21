@@ -21,7 +21,6 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "dynamic_block_quant_tiling_910b.h"
 
 extern "C" __global__ __aicore__ void dynamic_block_quant(
     GM_ADDR x, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling);
