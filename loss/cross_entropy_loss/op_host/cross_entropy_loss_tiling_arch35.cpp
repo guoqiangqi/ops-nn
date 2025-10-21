@@ -88,6 +88,9 @@ int64_t findClosestPowerOfTwo(uint64_t a)
 
 int64_t countOnes(uint64_t num)
 {
+    if (num == static_cast<uint64_t>(0)) {
+        return static_cast<int64_t>(0);
+    }
     int64_t count = 0;
     while (num != 0ULL) {
         count += static_cast<int64_t>(num & 1ULL); // 检查最低位是否为1
