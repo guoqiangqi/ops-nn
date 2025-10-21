@@ -197,12 +197,6 @@ bool Conv3DDXV2InnerProductTiling::IsCapable()
         return false;
     }
 
-    // 8bit时只在filter_format=NDHWC放开基本块tiling，否则理论建模对8bit容易失效。
-    bool is8bit = static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
-    if (is8bit && runInfo_.filterFormat != ge::FORMAT_NDHWC) {
-        return false;
-    }
-
     return runInfo_.groups == 1;
 }
 
@@ -254,10 +248,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     if (tilingRunInfo_.enableC04Flag || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
         return false; // 与C04特性及切hkwk互斥
     }
-    if (static_cast<int32_t>(dtypeByte_) != ge::GetSizeByDataType(ge::DT_FLOAT) &&
-        static_cast<int32_t>(dtypeByte_) != ge::GetSizeByDataType(ge::DT_BF16)) {
-        return false; // 当前只支持16bit, 32bit
-    }
+
     if (static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_BF16)) {
         if (!CheckVecTrans16bitPlus(coreParams, l0Params)) {
             return false;
@@ -275,12 +266,16 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     if (runInfo_.dedx_cin <= runInfo_.kernel_h * runInfo_.kernel_w) {
         return false; // DN2NZ的效率判定条件
     }
-    // 当前UB vecin、vecout上需要完整加载Cin0*Dk*Hk*Wk, Cin0即n0固定是16
+    // 当前UB vecin、vecout上需要完整加载Cin0*Dk*Hk*Wk, Cin0即n0固定是16, 8bit时则为32
     uint64_t vecUseSize =
         tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w * dtypeByte_ * TWO;
+    if (static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8)) {
+        return vecUseSize * TWO <= UB_SIZE; // 8bit时cin0会变成32，因此n需要再乘2
+    }
     if (vecUseSize > UB_SIZE) {
         return false;
     }
+
     // 核内切K，一轮任务内多次LoadToB1
     bool isMultiLoadToB1 = Ops::Base::CeilDiv(
                                tilingRunInfo_.kValue,

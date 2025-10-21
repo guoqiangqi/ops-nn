@@ -177,11 +177,6 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
         return false; // wi 大于10小于16时，需要M方向足够大, 才能体现kernel拆分的优势
     }
 
-    bool is8bit = static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
-    if (is8bit && runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_) {
-        return false;
-    }
-
     return true;
 }
 
@@ -226,11 +221,6 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
 
     // 当前仅支持pad为0, kernelHW[5, 16], strideH[2, kernelH - 1], hi对齐strideH, filter format NDHWC
     if (runInfo_.kernel_h < runInfo_.stride_h || runInfo_.kernel_h > BLOCK_CUBE) {
-        return false;
-    }
-
-    bool is8bit = static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
-    if (is8bit && runInfo_.filterFormat == ge::FORMAT_NCDHW) {
         return false;
     }
 
