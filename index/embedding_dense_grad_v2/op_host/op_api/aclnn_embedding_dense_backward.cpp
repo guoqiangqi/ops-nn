@@ -41,7 +41,8 @@ static const int SMALL_DIM_THRESH = 512;
 static const int BLOCK_SIZE = 32;
 static const int64_t LIMIT_EMBEDDING_DIM_SIZE = 2048;
 static const uint64_t MULTIPLES = 5;
-static const int64_t GRAD_ROW_LIMIT = 1024;
+static const int64_t GRAD_ROW_LIMIT = 512;
+static const int64_t SCALE_LIMIT_RATIO = 2;
 
 static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_910 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
@@ -182,13 +183,13 @@ static bool CheckIsSmallDimMode(const uint64_t embeddingDim, const uint64_t numW
     return deterministicValue == 0 && embeddingDim <= SMALL_DIM_THRESH && numWeights <= CAST_MAX_NUM;
 }
 
-static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights)
+static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, const bool scaleGradByFreq)
 {
     bool is910BSocVersion =
         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
-    bool is910DSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
-    if (!is910BSocVersion && !is910DSocVersion) {
+    bool is91095SocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+    if (!is910BSocVersion && !is91095SocVersion) {
         return false;
     }
     int64_t gradRow = 1;
@@ -201,9 +202,13 @@ static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights)
         return (gradRow <= static_cast<int64_t>(INT32_MAX_LIMIT)) && (numWeights <= INT32_MAX_LIMIT);
     }
 
+    int64_t gradRowLimit = (grad->GetDataType() == ge::DT_FLOAT) ? \
+                            GRAD_ROW_LIMIT : (GRAD_ROW_LIMIT + GRAD_ROW_LIMIT);
+    
     return (gradRow <= static_cast<int64_t>(INT32_MAX_LIMIT)) &&
-           ((gradRow > embeddingDim && gradRow > GRAD_ROW_LIMIT) ||
-            (numWeights > embeddingDim * MULTIPLES && embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
+           ((gradRow > embeddingDim && gradRow > gradRowLimit) ||
+            ((numWeights > embeddingDim * MULTIPLES || 
+            (embeddingDim / numWeights < SCALE_LIMIT_RATIO && scaleGradByFreq)) && embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
 }
 
 static int64_t ComputeGradRow(const aclTensor* grad)
@@ -337,7 +342,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
     const aclTensor* embeddingDenseBackwardResult = nullptr;
     auto castDtype = indicesContiguous->GetDataType();
     // 判断是走V1还是V2， 芯片为910或者embeddingDim过大时就走V1，否则走V2
-    if (IsComputeByV2(gradCasted, numWeights)) {
+    if (IsComputeByV2(gradCasted, numWeights, scaleGradByFreq)) {
         if (!is910D && castDtype != op::DataType::DT_INT32) {
             // v2只支持int32的数据类型
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
