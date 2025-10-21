@@ -81,7 +81,7 @@ aclnnStatus aclnnSoftmaxBackward(
     <tr>
       <td>output</td>
       <td>输入</td>
-      <td>softmax函数的输出值，公式中的output。</td>
+      <td>Softmax函数的输出值，公式中的output。</td>
       <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与gradOutput保持一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <tr>
       <td>dim</td>
       <td>输入</td>
-      <td>softmax函数的维度。</td>
+      <td>Softmax函数的维度。</td>
       <td>-</td>
       <td>INT64</td>
       <td>-</td>

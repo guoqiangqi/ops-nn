@@ -19,7 +19,7 @@
 - 计算公式：
 
   $$
-  out=Gelu(self)=self × Φ(self)=0.5 * self * (1 + Tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
+  out=GELU(self)=self × Φ(self)=0.5 * self * (1 + tanh( \sqrt{2 / \pi} * (self + 0.044715 * self^{3})))
   $$
 
 ## 函数原型
@@ -144,7 +144,7 @@ aclnnStatus aclnnFastGeluBackward(
       <td>self和out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self和out数据类型不一致。</td>
+      <td>self和out的数据类型不一致。</td>
     </tr>
     <tr>
       <td>self和out的shape不一致。</td>

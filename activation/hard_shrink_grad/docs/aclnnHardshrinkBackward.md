@@ -109,7 +109,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>gradInput</td>
       <td>输出</td>
       <td>公式中的HardshrinkBackward(x,grad)。</td>
-      <td><ul><li>gradInput与self和gradOutput的broadcast后的Tensor的shape一致。</li><li>支持空tensor传入。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradInput与self和gradOutput的broadcast后的Tensor的shape一致。</li><li>支持空Tensor传入。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>

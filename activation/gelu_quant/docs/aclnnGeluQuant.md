@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行gelu激活后，对激活的结果进行量化，输出量化后的结果。
+- 算子功能：将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行Gelu激活后，对激活的结果进行量化，输出量化后的结果。
 
 - 计算公式：
 1. 先计算gelu计算得到geluOut
@@ -181,7 +181,7 @@ aclnnStatus aclnnGeluQuant(
       <td>输出</td>
       <td>激活后输出量化后的对应结果，公式中的y。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型需与dstType对应。</li><li>与self的shape大小保持一致。</li></ul></td>
-      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HiFLOAT8、INT8</td>
+      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、INT8</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
