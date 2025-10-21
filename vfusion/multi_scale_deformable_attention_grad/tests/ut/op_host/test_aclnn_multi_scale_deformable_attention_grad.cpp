@@ -10,8 +10,8 @@
 
 #include <array>
 #include <vector>
-#include "gtest/gtest.h"
-#include "level2/aclnn_multi_scale_deformable_attention_grad.h"
+#include <gtest/gtest.h>
+#include "../../../op_host/op_api/aclnn_multi_scale_deformable_attention_grad.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
