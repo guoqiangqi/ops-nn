@@ -23,20 +23,22 @@ TilingContextFaker::TilingContextFaker(TilingContextFaker&& faker) : KernelRunCo
 TilingContextFaker& TilingContextFaker::SetOpType(const std::string opType)
 {
     opType_ = opType;
-    OpTilingContextBuilder::MutableOpInfo().OpType(opType.c_str()).OpName(opType.c_str());
+    OpTilingContextBuilder::OpType(opType.c_str()).OpName(opType.c_str());
     return *this;
 }
 
 TilingContextFaker& TilingContextFaker::NodeIoNum(size_t inputNum, size_t outputNum)
 {
-    OpTilingContextBuilder::MutableOpInfo().IONum(inputNum, outputNum);
+    inputInstanceNum_.resize(inputNum, 1);
+    outputInstanceNum_.resize(outputNum, 1);
     return *this;
 }
 
 TilingContextFaker& TilingContextFaker::IrInstanceNum(
     const std::vector<uint32_t>& inputInstanceNum, const std::vector<uint32_t>& outputInstanceNum)
 {
-    OpTilingContextBuilder::MutableOpInfo().IOInstanceNum(inputInstanceNum, outputInstanceNum);
+    inputInstanceNum_ = inputInstanceNum;
+    outputInstanceNum_ = outputInstanceNum;
     return *this;
 }
 
@@ -55,7 +57,6 @@ TilingContextFaker& TilingContextFaker::NodeInputTd(
     inputTensors_[index].SetDataType(dtype);
     inputTensors_[index].SetOriginFormat(originFormat);
     inputTensors_[index].SetStorageFormat(storageFormat);
-    OpTilingContextBuilder::MutableOpInfo().SetInputTd(index, dtype, originFormat, storageFormat);
     return *this;
 }
 
@@ -93,18 +94,15 @@ TilingContextFaker& TilingContextFaker::InputShapes(const std::vector<Shape*>& i
         inputTensors_.emplace_back(Tensor());
     }
 
-    std::vector<Tensor*> inputTensorsPtr;
     for (size_t idx = 0; idx < inputShapes.size(); ++idx) {
         if (inputShapes[idx] != nullptr) {
             inputTensors_[idx].MutableStorageShape() = *(inputShapes[idx]);
             inputTensors_[idx].MutableOriginShape() = *(inputShapes[idx]);
-            inputTensorsPtr.push_back(&(inputTensors_[idx]));
         } else {
-            inputTensorsPtr.push_back(nullptr);
+            inputInstanceNum_[idx] = 0;
         }
     }
 
-    OpTilingContextBuilder::InputTensors(inputTensorsPtr);
     return *this;
 }
 
@@ -114,18 +112,16 @@ TilingContextFaker& TilingContextFaker::InputShapes(const std::vector<StorageSha
         inputTensors_.emplace_back(Tensor());
     }
 
-    std::vector<Tensor*> inputTensorsPtr;
     for (size_t idx = 0; idx < inputShapes.size(); ++idx) {
         if (inputShapes[idx] != nullptr) {
             inputTensors_[idx].MutableStorageShape() = inputShapes[idx]->MutableStorageShape();
             inputTensors_[idx].MutableOriginShape() = inputShapes[idx]->MutableOriginShape();
-            inputTensorsPtr.push_back(&(inputTensors_[idx]));
         } else {
-            inputTensorsPtr.push_back(nullptr);
+            inputInstanceNum_[idx] = 0;
         }
     }
 
-    return InputTensors(inputTensorsPtr);
+    return *this;
 }
 
 TilingContextFaker& TilingContextFaker::InputTensors(const std::vector<Tensor*>& inputTensors)
@@ -223,9 +219,11 @@ TilingContextFaker& TilingContextFaker::ConstInput(
         while (inputTensors_.size() <= constPair.first) {
             inputTensors_.emplace_back(Tensor());
         }
+
         Tensor* tensor = (Tensor*)constPair.second.get();
         inputTensors_[constPair.first].SetData(TensorData(tensor->GetAddr()));
     }
+
     return *this;
 }
 
@@ -247,14 +245,21 @@ KernelRunContextHolder TilingContextFaker::Build()
         SetOpType("fakeOp");
     }
 
+    OpTilingContextBuilder::IOInstanceNum(inputInstanceNum_, outputInstanceNum_);
+
+    // InputShapes信息不全，需要NodeInputTd收集齐信息后在build之前传入Tensor
+    std::vector<Tensor*> inputTensorsPtr;
+    for (size_t idx = 0; idx < inputTensors_.size(); ++idx) {
+        if (inputInstanceNum_[idx] > 0) {
+            inputTensorsPtr.push_back(&(inputTensors_[idx]));
+        }
+    }
+    InputTensors(inputTensorsPtr);
+
     // OutputShapes信息不全，需要NodeOutputTd收集齐信息后在build之前传入Tensor
     std::vector<Tensor*> outputTensorsPtr;
     for (size_t idx = 0; idx < outputTensors_.size(); ++idx) {
         outputTensorsPtr.push_back(&(outputTensors_[idx]));
-
-        OpTilingContextBuilder::MutableOpInfo().SetOutputTd(
-            idx, outputTensors_[idx].GetDataType(), outputTensors_[idx].GetOriginFormat(),
-            outputTensors_[idx].GetStorageFormat());
     }
     OutputTensors(outputTensorsPtr);
 

@@ -35,6 +35,9 @@ public:
         inputMaxTensors_ = std::move(holder.inputMaxTensors_);
         inputTensorRanges_ = std::move(holder.inputTensorRanges_);
 
+        inputInstanceNum_ = std::move(holder.inputInstanceNum_);
+        outputInstanceNum_ = std::move(holder.outputInstanceNum_);
+
         tilingContextHolder_ = std::move(holder.tilingContextHolder_);
         tilingParseContextHolder_ = std::move(holder.tilingParseContextHolder_);
         inferShapeContextHolder_ = std::move(holder.inferShapeContextHolder_);
@@ -68,6 +71,9 @@ protected:
     std::vector<Tensor> inputMinTensors_;
     std::vector<Tensor> inputMaxTensors_;
     std::vector<Range<Tensor>> inputTensorRanges_;
+
+    std::vector<uint32_t> inputInstanceNum_;
+    std::vector<uint32_t> outputInstanceNum_;
 
     // 这不是很好的实现，GE没有提供构造holder的接口，直接取private成员变量耦合更强，只能多存几份了
     ContextHolder<TilingContext> tilingContextHolder_;

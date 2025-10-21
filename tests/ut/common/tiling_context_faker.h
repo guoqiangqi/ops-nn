@@ -42,7 +42,7 @@ public:
     template <typename T>
     TilingContextFaker& Attr(const std::string& attrName, T attr)
     {
-        OpTilingContextBuilder::MutableOpInfo().Attr(attrName.c_str(), attr);
+        OpContextBuilderBase::AppendAttr(attr);
         return *this;
     }
 
