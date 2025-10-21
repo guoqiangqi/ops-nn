@@ -90,8 +90,8 @@ aclnnStatus aclnnGroupNormBackward(
     <tr>
       <td>gradOut</td>
       <td>输入</td>
-      <td>表示反向计算的梯度tensor，对应公式中的`gradOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与`input`相同。</li><li>元素个数需要等于N*C*HxW。</li></ul></td>
+      <td>表示反向计算的梯度Tensor，对应公式中的`gradOut`。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`input`相同。</li><li>元素个数需要等于N*C*HxW。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -101,7 +101,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>input</td>
       <td>输入</td>
       <td>表示正向计算的首个输入，对应公式中的`x`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与`gradOut`相同。</li><li>元素个数需要等于N*C*HxW。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`gradOut`相同。</li><li>元素个数需要等于N*C*HxW。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>mean</td>
       <td>输入</td>
       <td>表示正向计算的第二个输出，表示input分组后每个组的均值，对应公式中的`mean`。</td>
-      <td><ul><li>支持空tensor。</li><li>元素个数需要等于N*group。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>元素个数需要等于N*group。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>rstd</td>
       <td>输入</td>
       <td>表示正向计算的第三个输出，表示input分组后每个组的标准差倒数，对应公式中的`rstd`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与`mean`相同。</li><li>元素个数需要等于N*group。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>元素个数需要等于N*group。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gamma</td>
       <td>输入</td>
       <td>表示每个channel的缩放系数，对应公式中的`gamma`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与`mean`相同。</li><li>元素数量需与`C`相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>元素数量需与`C`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>outputMask</td>
       <td>输入</td>
       <td>表示输出掩码，标识是否输出`gradInput`，`gradGammaOut`，`gradBetaOut`。</td>
-      <td><ul><li>size大小为3。分别表示是否输出`gradInput`，`gradGammaOut`，`gradBetaOut`，若为true则输出，否则输出对应位置返回空。</li></ul></td>
+      <td><ul><li>size为3。分别表示是否输出`gradInput`，`gradGammaOut`，`gradBetaOut`，若为true则输出，否则输出对应位置返回空。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gradInput</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新输入数据的梯度。对应公式中的`gradInput`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与`gradOut`相同。</li><li>shape与`input`相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`gradOut`相同。</li><li>shape与`input`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -203,7 +203,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gradGammaOut</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新缩放参数的梯度。对应公式中的`gradGammaOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnGroupNormBackward(
       <td>gradBetaOut</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新偏置参数的梯度。对应公式中的`gradBetaOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`mean`相同。</li><li>shape与`gamma`相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>

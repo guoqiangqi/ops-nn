@@ -18,7 +18,7 @@
 - 计算公式：
 
 $$
-quant\_in_i=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i + b_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+quant\_in_i=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} gamma_i + beta_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
 $$
 
 $$
@@ -79,7 +79,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>x</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x`。</td>
-      <td><ul><li>不支持空tensor。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -88,8 +88,8 @@ aclnnStatus aclnnRmsNormQuant(
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量。对应公式中的`g`。</td>
-      <td><ul><li>不支持空tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
+      <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-2</td>
@@ -98,8 +98,8 @@ aclnnStatus aclnnRmsNormQuant(
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示标准化过程中的偏移张量。对应公式中的`b`。</td>
-      <td><ul><li>不支持空tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
+      <td>表示标准化过程中的偏移张量。对应公式中的`beta`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-2</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>scale</td>
       <td>输入</td>
       <td>表示量化过程中得到y进行的scale张量，对应公式中的`scale`。</td>
-      <td><ul><li>不支持空tensor。</li><li>shape为1，维度为1。</li><li>该参数的值不能为0。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为1，维度为1。</li><li>该参数的值不能为0。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>offset</td>
       <td>输入</td>
       <td>表示量化过程中得到y进行的offset张量，对应公式中的`offset`。</td>
-      <td><ul><li>不支持空tensor。</li><li>shape需要与`scale`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与`scale`保持一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>1</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnRmsNormQuant(
     <tr>
       <td>epsilon</td>
       <td>输入</td>
-      <td>公式中的输入`eps`，用于防止除0错误，数据类型为double。</td>
+      <td>公式中的输入`epsilon`，用于防止除0错误，数据类型为double。</td>
       <td>建议传较小的正数。</td>
       <td>DOUBLE</td>
       <td>-</td>
@@ -139,7 +139,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>y</td>
       <td>输出</td>
       <td>表示最终量化输出Tensor，对应公式中的`y`。</td>
-      <td><ul><li>不支持空tensor。</li><li>shape需要与输入`x`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入`x`一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>

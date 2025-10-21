@@ -104,7 +104,7 @@ aclnnStatus aclnnLayerNormBackward(
     <tr>
       <td>gradOut</td>
       <td>输入</td>
-      <td>表示反向计算的梯度tensor，对应计算公式中的`gradOut`。</td>
+      <td>表示反向计算的梯度Tensor，对应计算公式中的`gradOut`。</td>
       <td><ul><li>不支持空Tensor。<li>与输入input的数据类型相同。<li>shape与input的shape相等，为[A1,...,Ai,R1,...,Rj], shape长度大于等于normalizedShape的长度。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnLayerNormBackward(
       <td>weightOptional</td>
       <td>输入</td>
       <td>可选参数，表示权重，对应计算公式中的weightOptional。</td>
-      <td><ul><li>不支持空Tensor。<li>weightOptional非空时，数据类型与输入input一致或为FLOAT类型，且当biasOptional存在时与biasOptional的数据类型相同。<li>weightOptional为空时，需要构造一个shape为[R1,...,Rj]，数据类型与输入input相同，数据全为1的tensor。<li>shape与normalizedShape相等，为[R1,...,Rj]。</li></ul></td>
+      <td><ul><li>不支持空Tensor。<li>weightOptional非空时，数据类型与输入input一致或为FLOAT类型，且当biasOptional存在时与biasOptional的数据类型相同。<li>weightOptional为空时，需要构造一个shape为[R1,...,Rj]，数据类型与输入input相同，数据全为1的Tensor。<li>shape与normalizedShape相等，为[R1,...,Rj]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>

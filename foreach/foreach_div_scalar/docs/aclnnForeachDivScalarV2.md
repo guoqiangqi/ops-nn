@@ -80,7 +80,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>x</td>
       <td>输入</td>
       <td>表示除法运算的第一个输入张量列表。对应公式中的`x`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -90,11 +90,10 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>scalar</td>
       <td>输入</td>
       <td>表示除法运算的第二个输入标量，对应公式中的`scalar`。</td>
-      <td><ul><li>与入参`x`的数据类型具有一定对应关系:
-      <li>当`x`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li>
+      <td>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li>
       <li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。</li></ul></td>
       <td>FLOAT32、FLOAT16、DOUBLE</td>
-      <td>ND</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -102,7 +101,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>out</td>
       <td>输出</td>
       <td>表示张量x除以标量值scalar的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>

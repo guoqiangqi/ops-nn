@@ -21,7 +21,7 @@
   DeepNorm(x_i^{\prime}) = ({x_i^{\prime} - \bar{x^{\prime}}})*{rstd} * gamma + beta,
   $$
   $$
-  \text { where } rstd = \frac{1} {\sqrt{\frac{1}{n} \sum_{i=1}^n (x^{\prime}_i - \bar{x^{\prime}})^2 + eps} }, \quad \operatorname{x^{\prime}_i} = alpha * x_i   + gx_i
+  \text { where } rstd = \frac{1} {\sqrt{\frac{1}{n} \sum_{i=1}^n (x^{\prime}_i - \bar{x^{\prime}})^2 + epsilon} }, \quad \operatorname{x^{\prime}_i} = alpha * x_i   + gx_i
   $$
 ## 函数原型
 
@@ -128,7 +128,7 @@ aclnnStatus aclnnDeepNorm(
     <tr>
       <td>epsilon</td>
       <td>输入</td>
-      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。</td>
+      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`epsilon`。</td>
       <td>-</td>
       <td>DOUBLE</td>
       <td>-</td>

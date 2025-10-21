@@ -88,7 +88,7 @@ aclnnStatus aclnnGroupNorm(
       <td>self</td>
       <td>输入</td>
       <td>表示进行归一化计算的输入，对应公式中的`x`。</td>
-      <td><ul><li>支持空tensor。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -98,7 +98,7 @@ aclnnStatus aclnnGroupNorm(
       <td>gamma</td>
       <td>输入</td>
       <td>表示进行归一化计算的缩放因子（权重），对应公式中的`γ`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnGroupNorm(
       <td>beta</td>
       <td>输入</td>
       <td>表示进行归一化计算的偏移量，对应公式中的`β`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>元素数量需与C相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -170,7 +170,7 @@ aclnnStatus aclnnGroupNorm(
       <td>out</td>
       <td>输出</td>
       <td>表示进行归一化计算的结果，对应公式中的`out`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型和shape与self相同。</li><li>数据格式和self相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape与self相同。</li><li>数据格式和self相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -180,7 +180,7 @@ aclnnStatus aclnnGroupNorm(
       <td>meanOut</td>
       <td>输出</td>
       <td>表示进行归一化后的均值，对应公式中的`meanOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnGroupNorm(
       <td>rstdOut</td>
       <td>输出</td>
       <td>表示进行归一化后标准差的倒数，对应公式中的`rstdOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与self相同。</li><li>shape为(N, group)。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>

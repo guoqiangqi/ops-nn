@@ -104,7 +104,7 @@ aclnnStatus aclnnForeachAddListV2(
       <td>表示加法运算中第二个输入的系数。对应公式中的`alpha`。</td>
       <td>数据类型与入参`x1`的数据类型具有一定对应关系：<ul><li>当`x1`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li><li>当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。</li><li>当`x1`的数据类型为INT32时，数据类型支持INT32、INT64。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、DOUBLE、INT64</td>
-      <td>ND</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>

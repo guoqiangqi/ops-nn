@@ -343,7 +343,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
 
 - **支持类型说明**
 
-  是否支持空tensor：支持空进空出。
+  是否支持空Tensor：支持空进空出。
 
 - **数据格式说明**
     

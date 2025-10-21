@@ -115,7 +115,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>x</td>
       <td>输入</td>
       <td>算子输入的Tensor。对应公式中的`x`。</td>
-      <td><ul><li>支持空tensor。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>大于1维</td>
@@ -125,7 +125,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>smoothScalesOptional</td>
       <td>输入</td>
       <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
-      <td><ul><li>支持空tensor。</li><li>数据类型要和x保持一致。</li><li>当没有groupIndexOptional时，shape维度是x的最后一维。当有groupIndexOptional时，shape是两维，第一维大小是专家数，不超过1024，第二维大小是x的最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>当没有groupIndexOptional时，shape维度是x的最后一维。当有groupIndexOptional时，shape是两维，第一维大小是专家数，不超过1024，第二维大小是x的最后一维。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -135,7 +135,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>groupIndexOptional</td>
       <td>输入</td>
       <td>算子输入的groupIndex。</td>
-      <td><ul><li>支持空tensor。</li><li>shape只有一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape只有一维。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>yOut</td>
       <td>输出</td>
       <td>量化后的输出Tensor。对应公式中的`yOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape维度和x保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape维度和x保持一致。</li></ul></td>
       <td>INT4、INT8</td>
       <td>ND</td>
       <td>大于1维</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>scaleOut</td>
       <td>输出</td>
       <td>量化使用的scale。对应公式中的`scaleOut`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>大于0维</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>offsetOut</td>
       <td>输出</td>
       <td>量化使用的scale。对应公式中的`offset`。</td>
-      <td><ul><li>支持空tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape维度为x的shape剔除最后一维。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>大于0维</td>
@@ -232,7 +232,7 @@ aclnnStatus aclnnDynamicQuantV2(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x或out参数是空指针。</td>
+      <td>传入的x或yOut参数是空指针。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>

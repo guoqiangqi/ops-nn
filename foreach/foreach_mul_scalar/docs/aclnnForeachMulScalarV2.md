@@ -80,7 +80,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>x</td>
       <td>输入</td>
       <td>对应公式中的`x`，表示乘法运算的输入张量列表。</td>
-      <td><ul><li>支持空TensorList</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -92,15 +92,15 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>对应公式中的`scalar`，表示乘法运算的输入标量。</td>
       <td>-</td>
       <td>FLOAT32、FLOAT16、INT32、DOUBLE、INT64</td>
-      <td>ND</td>
-      <td>0-8</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
       <td>对应公式中的`y`，表示x乘以scalar的输出张量列表。</td>
-      <td><ul><li>支持空TensorList</li><li>支持的最大长度为50个。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>支持的最大长度为50个。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>

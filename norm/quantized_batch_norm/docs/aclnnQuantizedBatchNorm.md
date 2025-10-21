@@ -34,7 +34,7 @@
   3.量化计算：
   
   $$
-  out = round(\frac{y}{outputScale} + outputZeroPoint)
+  output = round(\frac{y}{outputScale} + outputZeroPoint)
   $$
 
 ## 函数原型
@@ -195,7 +195,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
     <tr>
       <td>output</td>
       <td>输出</td>
-      <td>表示模型输出的量化后的数据，对应公式中的`out`。</td>
+      <td>表示模型输出的量化后的数据，对应公式中的`output`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape、数据格式、数据类型与输入`input`的保持一致。</li></ul></td>
       <td>INT8，UINT8，INT32</td>
       <td>NCHW</td>
@@ -247,7 +247,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的input或out是空指针。</td>
+      <td>传入的input或output是空指针。</td>
     </tr>
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
