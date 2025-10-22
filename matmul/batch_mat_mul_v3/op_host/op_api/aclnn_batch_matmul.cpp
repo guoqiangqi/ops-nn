@@ -130,9 +130,8 @@ static bool CheckDtypeValid(
 }
 
 static bool CheckDtypeValidWeightNz(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
-    bool bf16flag = CheckSocVersionIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (!(socVersion == SocVersion::ASCEND910B || socVersion ==SocVersion::ASCEND910_93)) {
         OP_LOGE(
@@ -273,7 +272,7 @@ static aclnnStatus CheckParamsWeightNz(const aclTensor* self, const aclTensor* m
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValidWeightNz(self, mat2, nullptr, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValidWeightNz(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查self和mat2的shape是否符合要求
     CHECK_RET(CheckShape(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
@@ -388,8 +387,7 @@ inline static uint64_t GetBatchDimAll(const aclTensor* x)
 };
 
 static bool CheckAscendCScenario(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo, const bool adjX1,
-    const bool adjX2)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const MmOpInfo& mmOpInfo)
 {
     if (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
         mmOpInfo.support_info.mat2_format != ge::FORMAT_ND) {
@@ -466,11 +464,16 @@ const aclTensor* TransBmm2Mm(
 
 bool CheckSocIfBatchMatMulToMulDefault(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
+    (void)self;
+    (void)mat2;
+    (void)adjX1;
+    (void)adjX2;
     return false;
 }
 
 bool CheckSocIfBatchMatMulToMul910B(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
+    (void)adjX1;
     if (self->GetDataType() == DataType::DT_BF16 || mat2->GetDataType() == DataType::DT_BF16) {
         return checkBF16SizeValid(mat2, adjX2);
     }
@@ -532,7 +535,7 @@ const aclTensor* GetBatchMatmulOp(
     bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor)
 {
     auto bmmOpOut = selfTransdata;
-    if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
+    if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo)) {
         if (GetCurrentPlatformInfo().GetSocVersion() ==
                 SocVersion::ASCEND910_95 && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
@@ -647,7 +650,7 @@ static aclnnStatus CheckBmmOp(
 {
     CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
     if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-        CHECK_RET(CheckDtypeValidWeightNz(self, mat2, bias, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+        CHECK_RET(CheckDtypeValidWeightNz(self, mat2, out), ACLNN_ERR_PARAM_INVALID);
     } else {
         CHECK_RET(CheckDtypeValid(self, mat2, bias, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
     }
