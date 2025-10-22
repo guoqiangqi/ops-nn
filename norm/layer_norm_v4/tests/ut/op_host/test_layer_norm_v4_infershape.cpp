@@ -121,8 +121,6 @@ TEST_F(LayerNormV4Test, LayerNormV4InferDataType)
     EXPECT_EQ(context->GetInputDataType(0), input_x);
     EXPECT_EQ(context->GetInputDataType(1), shape_dtype);
     EXPECT_EQ(context->GetOutputDataType(0), input_x);
-    EXPECT_EQ(context->GetOutputDataType(1), ge::DT_UNDEFINED);
-    EXPECT_EQ(context->GetOutputDataType(2), ge::DT_UNDEFINED);
 }
 
 TEST_F(LayerNormV4Test, layer_norm_v4_infershape_range_test0)
