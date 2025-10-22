@@ -117,7 +117,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_2001_and_maskmode1)
     system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
-    system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 4 8 32 1536 1 16 half");
+    system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 4 8 32 1536 1 8 half");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_tiling.py test_tiling_key_2001_and_maskmode1");
 
     char* path_ = get_current_dir_name();
@@ -214,7 +214,7 @@ TEST_F(scaled_masked_softmax_grad_v2_test, test_tiling_key_2002_and_not_align)
     system("cp -rf ../../../../vfusion/scaled_masked_softmax_grad_v2/tests/ut/op_kernel/scaled_masked_softmax_grad_v2_data/ ./");
     system("chmod -R 755 ./scaled_masked_softmax_grad_v2_data/");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && rm -rf ./*bin");
-    system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 4 8 32 1025 8 16 float");
+    system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_data.py 4 8 32 1025 4 8 float");
     system("cd ./scaled_masked_softmax_grad_v2_data/ && python3 gen_tiling.py test_tiling_key_2002_and_not_align");
 
     char* path_ = get_current_dir_name();
