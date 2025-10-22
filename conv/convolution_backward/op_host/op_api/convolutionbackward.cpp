@@ -1536,18 +1536,12 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const ac
 
   ConvBackpropParams params = {input, weight, outBackprop, stride, padding, dilation, groups};
   bool useV2Flag = IsConv3DBackpropFilterV2(params);
-  if (useV2Flag) {
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DBackpropFilterV2, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-                                OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32));
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                       "Conv3DBackpropFilterV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  } else {
+
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
       Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
         OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                        "Conv3DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  }
   return ACLNN_SUCCESS;
 }
 // fp16输入fp32输出
