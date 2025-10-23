@@ -73,17 +73,18 @@ public:
         shape.realM = shape.M;
 
         if constexpr (MM_MODE == MM_SPLIT_MODE) {
-            matmulInfo.splitM = (shape.Mceil + BASE_SIZE - 1) / BASE_SIZE;
-            matmulInfo.splitN = (shape.Nceil + BASE_SIZE - 1) / BASE_SIZE;
-            matmulInfo.splitCount = matmulInfo.splitM * matmulInfo.splitN;
-            matmulInfo.splitCount2 = matmulInfo.splitCount * matmulInfo.splitN;
-            matmulInfo.splitCount1 = matmulInfo.splitCount * matmulInfo.splitM;
+            int64_t splitM = (shape.Mceil + BASE_SIZE - 1) / BASE_SIZE;
+            int64_t splitN = (shape.Nceil + BASE_SIZE - 1) / BASE_SIZE;
+            matmulInfo.splitCount = splitM * splitN;
+            matmulInfo.splitCount2 = matmulInfo.splitCount * splitN;
+            matmulInfo.splitCount1 = matmulInfo.splitCount * splitM;
         }
         if constexpr (MM_MODE == MM_DOUBLE_MODE) {
             shape.fractalM = DOUBLE * shape.fractalM;
             shape.calM = DOUBLE * shape.Mceil;
             shape.realM = shape.Mceil + shape.M;
         }
+        invalidK = static_cast<int64_t>(static_cast<float>(shape.K * shape.M - shape.Mceil) / static_cast<float>(shape.M));
     }
 
     aifunc void Process(){
@@ -103,18 +104,18 @@ public:
         }
         CopyGmToL1(p2Tensor, p2GM, shape.N, shape.N, shape.Nceil);
 
-        for (int startK = shape.K1; startK < shape.K2; startK += shape.perK) {
-            int endK = (startK + shape.perK > shape.K2) ? shape.K2 : (startK + shape.perK);
+        for (int64_t startK = shape.K1; startK < shape.K2; startK += shape.perK) {
+            int64_t endK = (startK + shape.perK > shape.K2) ? shape.K2 : (startK + shape.perK);
             if constexpr (MM_MODE == MM_SPLIT_MODE) {
-                for (int k = startK; k < endK; ++k) {
+                for (int64_t k = startK; k < endK; ++k) {
                     ProcessSplitK(k);
                 }
             } else if constexpr (MM_MODE == MM_DOUBLE_MODE) {
-                for (int k = startK; k < endK; k += DOUBLE) {
+                for (int64_t k = startK; k < endK; k += DOUBLE) {
                     ProcessDoubleK(k, k >> 1);
                 }
             } else {
-                for (int k = startK; k < endK; ++k) {
+                for (int64_t k = startK; k < endK; ++k) {
                     ProcessK(k);
                 }
             }
@@ -126,24 +127,25 @@ public:
         outempty.release();
     }
 
-    aifunc void ProcessSplitK(int k){
+    aifunc void ProcessSplitK(int64_t k){
         if (k == shape.K1) {
             l1empty.wait();
-            CopyGmToL1(GetXTensor(k), xGM[k * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
+            CopyXToL1(GetXTensor(k), xGM[k * shape.M * shape.N], k > invalidK, shape);
             l1ready.set();
         }
-        if (k + 1 < shape.K2) {
+        int64_t nextK = k + 1;
+        if (nextK < shape.K2) {
             l1empty.wait();
-            CopyGmToL1(GetXTensor(k+1), xGM[(k+1) * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
+            CopyXToL1(GetXTensor(nextK), xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
             l1ready.set();
         }
         ProcessSplitXP2(k);
         ProcessSplitP1X(k);
     }
 
-    aifunc void ProcessSplitXP2(int k){
-        int c = (k - shape.K1) * (matmulInfo.splitCount + matmulInfo.splitCount);
-        int p = (k - shape.K1) * (matmulInfo.splitCount2 + matmulInfo.splitCount1);
+    aifunc void ProcessSplitXP2(int64_t k){
+        int64_t c = (k - shape.K1) * (matmulInfo.splitCount + matmulInfo.splitCount);
+        int64_t p = (k - shape.K1) * (matmulInfo.splitCount2 + matmulInfo.splitCount1);
         l1ready.wait();
         for (int32_t mIdx = 0; mIdx < shape.Mceil; mIdx += BASE_SIZE) {
             int32_t numM = (shape.Mceil - mIdx < BASE_SIZE) ? shape.Mceil - mIdx : BASE_SIZE;
@@ -190,9 +192,9 @@ public:
         x2ready.set();
     }
 
-    aifunc void ProcessSplitP1X(int k){
-        int c = (k - shape.K1) * (matmulInfo.splitCount + matmulInfo.splitCount) + matmulInfo.splitCount;
-        int p = (k - shape.K1) * (matmulInfo.splitCount2 + matmulInfo.splitCount1) + matmulInfo.splitCount2;
+    aifunc void ProcessSplitP1X(int64_t k){
+        int64_t c = (k - shape.K1) * (matmulInfo.splitCount + matmulInfo.splitCount) + matmulInfo.splitCount;
+        int64_t p = (k - shape.K1) * (matmulInfo.splitCount2 + matmulInfo.splitCount1) + matmulInfo.splitCount2;
         x2ready.wait();
 
         for (int32_t mIdx = 0; mIdx < shape.Mceil; mIdx += BASE_SIZE) {
@@ -231,38 +233,41 @@ public:
         }
     }
 
-    aifunc void ProcessK(int k){
+    aifunc void ProcessK(int64_t k){
         if (k == shape.K1) {
             l1empty.wait();
-            CopyGmToL1(GetXTensor(k), xGM[k * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
+            CopyXToL1(GetXTensor(k), xGM[k * shape.M * shape.N], k > invalidK, shape);
             l1ready.set();
             ProcessXP2(k);
         }
-        if (k + 1 < shape.K2) {
+        int64_t nextK = k + 1;
+        if (nextK < shape.K2) {
             l1empty.wait();
-            CopyGmToL1(GetXTensor(k + 1), xGM[(k + 1) * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
+            CopyXToL1(GetXTensor(nextK), xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
             l1ready.set();
-            ProcessXP2(k + 1);
+            ProcessXP2(nextK);
         }
         ProcessP1X(k, k * shape.Mceil * shape.N);
     }
 
-    aifunc void ProcessDoubleK(int k, int p){
+    aifunc void ProcessDoubleK(int64_t k, int64_t p){
+        int64_t nextK = k + 1;
         if (k == shape.K1) {
             l1empty.wait();
-            CopyGmToL1(GetXTensor(p), xGM[k * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
-            if (k + 1 < shape.K2) {
-                CopyGmToL1(GetXTensor(p)[shape.Mceil * shape.Nceil], xGM[(k+1) * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
+            CopyXToL1(GetXTensor(p), xGM[k * shape.M * shape.N], k > invalidK, shape);
+            if (nextK < shape.K2) {
+                CopyXToL1(GetXTensor(p)[shape.Mceil * shape.Nceil], xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
             }
             l1ready.set();
             ProcessXP2(p);
         }
-        int nextK = k + DOUBLE;
+        nextK ++;
         if (nextK < shape.K2) {
             l1empty.wait();
-            CopyGmToL1(GetXTensor(p + 1), xGM[nextK * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
-            if (nextK + 1 < shape.K2) {
-                CopyGmToL1(GetXTensor(p + 1)[shape.Mceil * shape.Nceil], xGM[(nextK+1) * shape.M * shape.N], shape.M, shape.N, shape.Nceil);
+            CopyXToL1(GetXTensor(p + 1), xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
+            nextK ++;
+            if (nextK < shape.K2) {
+                CopyXToL1(GetXTensor(p + 1)[shape.Mceil * shape.Nceil], xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
             }
             l1ready.set();
             ProcessXP2(p + 1);
@@ -270,7 +275,7 @@ public:
         ProcessP1X(p, k * shape.Mceil * shape.N);
     }
 
-    aifunc void ProcessXP2(int p){
+    aifunc void ProcessXP2(int64_t p){
         l1ready.wait();
         l0empty.wait();
         LoadData(GetATensor(p), GetXTensor(p), LoadData2DParams(0, shape.fractalM * shape.fractalN, 1, 0, 0, false, 0));
@@ -292,7 +297,7 @@ public:
         x2ready.set();
     }
 
-    aifunc void ProcessP1X(int p, int outOffset){
+    aifunc void ProcessP1X(int64_t p, int64_t outOffset){
         x2ready.wait();
         LoadData(GetATensor(p), p1Tensor, LoadData2DParams(0, shape.fractalM * shape.fractalM, 1, 0, 0, false, 0));
         // NZ2ZN
@@ -366,6 +371,8 @@ private:
     DEvent<PIPE_FIX, PIPE_MTE1> x2ready{EVENT_ID4, EVENT_ID5};
     DEvent<PIPE_MTE1, PIPE_M> x2p1ready{EVENT_ID2, EVENT_ID3};
     DEvent<PIPE_FIX, PIPE_M> outempty{EVENT_ID4, EVENT_ID5};
+
+    int64_t invalidK = 0; // 从invalidK开始，需要区分尾块/非尾块搬入x
 };
 }  // namespace FlatQuantNS
 

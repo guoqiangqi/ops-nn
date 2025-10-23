@@ -44,31 +44,27 @@ constexpr int32_t SCALE_COUNT = 2048;
 constexpr int32_t BASE_SIZE = 128;
 constexpr float NUM_FLOAT_SEVEN = 7.0f;
 constexpr int32_t K_PER_VEC = 4; // batch number. Each loop processes K_PER_VEC*M*N
+constexpr int32_t K_DOUBLE_VEC = DOUBLE * K_PER_VEC;
 
 struct FlatQuantShapeInfo {
-    int32_t K;
-    int32_t M;
-    int32_t N; // basic shape
-    int32_t perK;
-    int32_t K1;
-    int32_t K2; // loop start and loop end
-    int32_t Mceil;
-    int32_t Nceil; // ceil shape
-    int32_t fractalM;
-    int32_t fractalN;
-    int32_t calM;
-    int32_t realM;
-    float clipRatio;
-    int32_t splitRow;
-    int32_t splitCount;
+    int64_t K;
+    int64_t M;
+    int64_t N; // basic shape
+    int64_t perK;
+    int64_t K1;
+    int64_t K2; // loop start and loop end
+    int64_t Mceil;
+    int64_t Nceil; // ceil shape
+    int64_t fractalM;
+    int64_t fractalN;
+    int64_t calM;
+    int64_t realM;
 };
 
 struct MatmulInfo {
-    int32_t splitM;
-    int32_t splitN;
-    int32_t splitCount;
-    int32_t splitCount2;
-    int32_t splitCount1;
+    int64_t splitCount;
+    int64_t splitCount2;
+    int64_t splitCount1;
 };
 
 #define aifunc __aicore__ inline
@@ -152,6 +148,16 @@ __aicore__ inline void CopyGmToL1(LocalTensor<T> dst, GlobalTensor<T> src, uint3
     if (tailN != 0) {
         int offsetN = realN / CEIL_SIZE * CEIL_SIZE;
         DataCopy(dst[offsetN * ceilD], src[offsetN * realD], Nd2NzParams(1, tailN, realD, 0, realD, CEIL_SIZE, 1, 0));
+    }
+}
+
+template <typename T>
+__aicore__ inline void CopyXToL1(LocalTensor<T> dst, GlobalTensor<T> src, bool useSlowCopy, FlatQuantShapeInfo shape)
+{
+    if (useSlowCopy) {
+        CopyGmToL1(dst, src, shape.M, shape.N, shape.Nceil);
+    } else {
+        DataCopy(dst, src, Nd2NzParams(shape.Mceil / CEIL_SIZE, CEIL_SIZE, shape.N, CEIL_SIZE * shape.N, shape.N, CEIL_SIZE, 1, CEIL_SIZE * shape.Nceil));
     }
 }
 

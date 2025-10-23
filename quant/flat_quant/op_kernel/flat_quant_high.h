@@ -27,7 +27,7 @@ public:
         shape.M = tilingData->M;
         shape.N = tilingData->N;
         shape.K = tilingData->K;
-        shape.clipRatio = tilingData->clipRatio;
+        clipRatio = tilingData->clipRatio;
         tiling();
 
         xGM.SetGlobalBuffer((__gm__ T *)xmtx_);
@@ -36,7 +36,7 @@ public:
         outGM.SetGlobalBuffer((__gm__ int4b_t *)out_);
         qscaleGM.SetGlobalBuffer((__gm__ float *)qscale_);
         x1GM.SetGlobalBuffer((__gm__ T *)workspace_);
-        x2GM.SetGlobalBuffer((__gm__ float *)workspace_ + shape.K * shape.Mceil * shape.N * sizeof(T) / sizeof(float));
+        x2GM.SetGlobalBuffer((__gm__ float *)workspace_ + useAivNum * K_PER_VEC * shape.Mceil * shape.N * sizeof(T) / sizeof(float));
 
         pipe.InitBuffer(bufQueue, UB_SIZE);
         xTensor = bufQueue.Get<float>();
@@ -55,14 +55,19 @@ public:
     }
 
     aifunc void tiling(){
-        int aivNum = GetBlockNum() * 2;
+        aivNum = GetBlockNum() * DOUBLE;
+        useAivNum = (shape.K + K_PER_VEC - 1) / K_PER_VEC;
+        if (useAivNum > aivNum) {
+            useAivNum = aivNum;
+        }
         int k_per_core = ((shape.K + aivNum - 1) / aivNum + K_PER_VEC - 1) / (K_PER_VEC) * (K_PER_VEC);
         shape.K1 = k_per_core * GetBlockIdx();  // vector blk idx is 0~40
         shape.K2 = ((k_per_core + shape.K1) > shape.K) ? shape.K : (k_per_core + shape.K1);
         shape.Mceil = (shape.M + CEIL_SIZE - 1) / CEIL_SIZE * CEIL_SIZE;
-        shape.Nceil = (shape.M + CEIL_SIZE - 1) / CEIL_SIZE * CEIL_SIZE;
-        shape.splitRow = DATA_COUNT / shape.Nceil / CEIL_SIZE * CEIL_SIZE;
-        shape.splitCount = (shape.Mceil + shape.splitRow - 1) / shape.splitRow;
+        shape.Nceil = (shape.N + CEIL_SIZE - 1) / CEIL_SIZE * CEIL_SIZE;
+        splitRow = DATA_COUNT / shape.Nceil / CEIL_SIZE * CEIL_SIZE;
+        x1Offset = GetBlockIdx() * K_PER_VEC * shape.M * shape.N;
+        x2Offset = GetBlockIdx() * K_DOUBLE_VEC * shape.Mceil * shape.N;
     }
 
     aifunc void Process(){
@@ -72,11 +77,10 @@ public:
         Duplicate<float>(qscaleTensor, (float)0, SCALE_COUNT);
         PipeBarrier<PIPE_V>();
         
-        int scaleK = shape.K1;
-        int k = shape.K1;
-        int subBlockIdx = GetSubBlockIdx();
-        for (int startK = shape.K1; startK < shape.K2; startK += K_PER_VEC) {
-            int endK = startK + K_PER_VEC > shape.K2 ? shape.K2 : startK + K_PER_VEC;
+        int64_t scaleK = shape.K1;
+        int64_t k = shape.K1;
+        for (int64_t startK = shape.K1; startK < shape.K2; startK += K_PER_VEC) {
+            int64_t endK = startK + K_PER_VEC > shape.K2 ? shape.K2 : startK + K_PER_VEC;
             ProcessHighK(startK, endK - startK);
             while (k < endK) {
                 SplitQuant(k, scaleK);
@@ -89,7 +93,7 @@ public:
         }
     }
 
-    aifunc void CopyOutQuant(int32_t scaleK, int32_t scaleCount){
+    aifunc void CopyOutQuant(int64_t scaleK, int64_t scaleCount){
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(scaleCount * sizeof(float)), 0, 0, 0};
@@ -98,18 +102,18 @@ public:
         WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
     }
 
-    aifunc void SplitQuant(int k, int scaleK){
+    aifunc void SplitQuant(int64_t k, int64_t scaleK){
         float maxValue = 0.0f;
         ComputeMaxValue(k, maxValue);
 
-        qscaleTensor.SetValue(k - scaleK, maxValue * shape.clipRatio / NUM_FLOAT_SEVEN);
-        float maxValueFloat = maxValue != 0 ? ((NUM_FLOAT_SEVEN / shape.clipRatio) / maxValue) : NUM_FLOAT_SEVEN;
-        for (int32_t rowIdx = 0; rowIdx < shape.M; rowIdx += shape.splitRow) {
-            int32_t rowNum = (shape.M - rowIdx < shape.splitRow) ? shape.M - rowIdx : shape.splitRow;
-            int32_t rowNumCeil = (shape.Mceil - rowIdx < shape.splitRow) ? shape.Mceil - rowIdx : shape.splitRow;
-            int32_t realCount = rowNum * shape.N;
+        qscaleTensor.SetValue(k - scaleK, maxValue * clipRatio / NUM_FLOAT_SEVEN);
+        float maxValueFloat = maxValue != 0 ? ((NUM_FLOAT_SEVEN / clipRatio) / maxValue) : NUM_FLOAT_SEVEN;
+        for (int64_t rowIdx = 0; rowIdx < shape.M; rowIdx += splitRow) {
+            int64_t rowNum = (shape.M - rowIdx < splitRow) ? shape.M - rowIdx : splitRow;
+            int64_t rowNumCeil = (shape.Mceil - rowIdx < splitRow) ? shape.Mceil - rowIdx : splitRow;
+            int64_t realCount = rowNum * shape.N;
 
-            DataCopy(xTensor, x2GM[k * shape.Mceil * shape.N + rowIdx * shape.N], rowNumCeil * shape.N);
+            DataCopy(xTensor, x2GM[x2Offset + (k % K_DOUBLE_VEC) * shape.Mceil * shape.N + rowIdx * shape.N], rowNumCeil * shape.N);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             Cast(xTensor.template ReinterpretCast<half>(), xTensor, RoundMode::CAST_RINT, realCount);
@@ -128,11 +132,11 @@ public:
         }
     }
 
-    aifunc void ComputeMaxValue(int k, float &maxValue){
-        for (int32_t rowIdx = 0; rowIdx < shape.Mceil; rowIdx += shape.splitRow) {
-            int32_t rowNum = (shape.M - rowIdx < shape.splitRow) ? shape.M - rowIdx : shape.splitRow;
-            int32_t rowNumCeil = (shape.Mceil - rowIdx < shape.splitRow) ? shape.Mceil - rowIdx : shape.splitRow;
-            DataCopy(xTensor, x2GM[k * shape.Mceil * shape.N + rowIdx * shape.N], rowNumCeil * shape.N);
+    aifunc void ComputeMaxValue(int64_t k, float &maxValue){
+        for (int64_t rowIdx = 0; rowIdx < shape.Mceil; rowIdx += splitRow) {
+            int64_t rowNum = (shape.M - rowIdx < splitRow) ? shape.M - rowIdx : splitRow;
+            int64_t rowNumCeil = (shape.Mceil - rowIdx < splitRow) ? shape.Mceil - rowIdx : splitRow;
+            DataCopy(xTensor, x2GM[x2Offset + (k % K_DOUBLE_VEC) * shape.Mceil * shape.N + rowIdx * shape.N], rowNumCeil * shape.N);
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
             Cast(xTensor.template ReinterpretCast<half>(), xTensor, RoundMode::CAST_RINT, rowNum * shape.N);
@@ -153,20 +157,20 @@ public:
         }
     }
 
-    aifunc void ProcessHighK(int k, int batch){
+    aifunc void ProcessHighK(int64_t k, int64_t batch){
+        int64_t offset1 = x1Offset + (k % K_PER_VEC) * shape.M * shape.N;
+        int64_t offset2 = x2Offset + (k % K_DOUBLE_VEC) * shape.Mceil * shape.N;
         matmulR.SetSingleShape(batch * shape.M, shape.N, shape.N);
         matmulR.SetTensorA(xGM[k * shape.M * shape.N], false);
         matmulR.SetTensorB(p2GM, false);
-        matmulR.IterateAll(x1GM[k * shape.M * shape.N], false);
+        matmulR.IterateAll(x1GM[offset1], false);
 
         matmulL.SetTensorA(p1GM, false);
-        int bOffset = k * shape.M * shape.N;
-        int cOffset = k * shape.Mceil * shape.N;
-        for (int i = 0;i < batch;i ++) {
-            matmulL.SetTensorB(x1GM[bOffset], false);
-            matmulL.IterateAll(x2GM[cOffset], false);
-            bOffset += shape.M * shape.N;
-            cOffset += shape.Mceil * shape.N;
+        for (int64_t i = 0;i < batch;i ++) {
+            matmulL.SetTensorB(x1GM[offset1], false);
+            matmulL.IterateAll(x2GM[offset2], false);
+            offset1 += shape.M * shape.N;
+            offset2 += shape.Mceil * shape.N;
         }
     }
 
@@ -207,6 +211,13 @@ private:
     event_t eventIdVToMte3;
     event_t eventIdMte3ToV;
     event_t eventIdMte3ToS;
+
+    float clipRatio = 0.0f;
+    int64_t splitRow = 0;
+    int64_t aivNum = 0;
+    int64_t useAivNum = 0;
+    int64_t x1Offset = 0;
+    int64_t x2Offset = 0;
 };
 }  // namespace FlatQuantNS
 

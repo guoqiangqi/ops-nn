@@ -27,7 +27,7 @@ public:
         shape.M = tilingData->M;
         shape.N = tilingData->N;
         shape.K = tilingData->K;
-        shape.clipRatio = tilingData->clipRatio;
+        clipRatio = tilingData->clipRatio;
         tiling();
 
         p1GM.SetGlobalBuffer((__gm__ T *)p1mtx_);
@@ -62,8 +62,8 @@ public:
         shape.K2 = ((k_per_core + shape.K1) > shape.K) ? shape.K : (k_per_core + shape.K1);
         shape.Mceil = (shape.M + CEIL_SIZE - 1) / CEIL_SIZE * CEIL_SIZE;
         shape.Nceil = (shape.N + CEIL_SIZE - 1) / CEIL_SIZE * CEIL_SIZE;
-        shape.splitRow = DATA_COUNT / shape.Nceil / CEIL_SIZE * CEIL_SIZE;
-        shape.splitCount = (shape.Mceil + shape.splitRow - 1) / shape.splitRow;
+        splitRow = DATA_COUNT / shape.Nceil / CEIL_SIZE * CEIL_SIZE;
+        splitCount = (shape.Mceil + splitRow - 1) / splitRow;
     }
 
     aifunc void Process(){
@@ -78,11 +78,11 @@ public:
 
         in_empty.setall();
         out_empty.setall();
-        int scaleK = shape.K1;
-        int subBlockIdx = GetSubBlockIdx();
-        for (int startK = shape.K1; startK < shape.K2; startK += shape.perK) {
-            int endK = startK + shape.perK > shape.K2 ? shape.K2 : startK + shape.perK;
-            for (int k = startK; k < endK; k ++) {
+        int64_t scaleK = shape.K1;
+        int64_t subBlockIdx = GetSubBlockIdx();
+        for (int64_t startK = shape.K1; startK < shape.K2; startK += shape.perK) {
+            int64_t endK = startK + shape.perK > shape.K2 ? shape.K2 : startK + shape.perK;
+            for (int64_t k = startK; k < endK; k ++) {
                 // 量化分给两个vec核，0核做偶数，1核做奇数
                 if ((k & 1) == subBlockIdx)
                     Quant(k, scaleK);
@@ -97,15 +97,15 @@ public:
     }
 
     aifunc void ProcessP1(){
-        int32_t calM = DOUBLE * shape.Mceil;
-        int startM = GetBlockIdx() * K_PER_VEC;
+        int64_t calM = DOUBLE * shape.Mceil;
+        int64_t startM = GetBlockIdx() * K_PER_VEC;
         if (startM >= calM) {
             return;
         }
         Duplicate(xTensor, (T)0, K_PER_VEC * calM);
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-        int inputM = startM % shape.Mceil;
+        int64_t inputM = startM % shape.Mceil;
         if (inputM < shape.M) {
             uint16_t prows = shape.M - inputM < K_PER_VEC ? shape.M - inputM : K_PER_VEC;
             DataCopyExtParams copyParams{prows, static_cast<uint32_t>(shape.M * sizeof(T)), 0, static_cast<uint32_t>(shape.Mceil/CEIL_SIZE), 0};
@@ -127,11 +127,11 @@ public:
 
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-        int midK = (shape.K2 - shape.K1) / 2 + shape.K1;
-        int startK = GetSubBlockIdx() == 0 ? shape.K1 : midK;
-        int endK = GetSubBlockIdx() == 0 ? midK : shape.K2;
-        for (int k = startK; k < endK; k += SCALE_COUNT) {
-            int len = endK - k > SCALE_COUNT ? SCALE_COUNT : endK - k;
+        int64_t midK = (shape.K2 - shape.K1) / 2 + shape.K1;
+        int64_t startK = GetSubBlockIdx() == 0 ? shape.K1 : midK;
+        int64_t endK = GetSubBlockIdx() == 0 ? midK : shape.K2;
+        for (int64_t k = startK; k < endK; k += SCALE_COUNT) {
+            int64_t len = endK - k > SCALE_COUNT ? SCALE_COUNT : endK - k;
             DataCopyExtParams copyParams{1, static_cast<uint32_t>(len * sizeof(float)), 0, 0, 0};
             DataCopyPad(qscaleGM[k], qscaleTensor, copyParams);
         }
@@ -139,7 +139,7 @@ public:
         WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
     }
 
-    aifunc void CopyOutQuant(int32_t scaleK, int32_t scaleCount){
+    aifunc void CopyOutQuant(int64_t scaleK, int64_t scaleCount){
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         SetAtomicAdd<float>();
@@ -150,8 +150,8 @@ public:
         WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
     }
 
-    aifunc void Quant(int k, int scaleK){
-        if (shape.splitRow < shape.M) {
+    aifunc void Quant(int64_t k, int64_t scaleK){
+        if (splitRow < shape.M) {
             SplitQuant(k, scaleK);
             return;
         }
@@ -163,7 +163,7 @@ public:
             DataCopy(inTensor.template ReinterpretCast<half>(), outnzGM[k * shape.Mceil * shape.N], shape.Mceil * shape.N);
             in_ready.set();
         }
-        int nextK = k + DOUBLE;
+        int64_t nextK = k + DOUBLE;
         if (nextK < shape.K2) {
             if (nextK % shape.perK == 0 || nextK % shape.perK == 1){
                 CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
@@ -177,14 +177,14 @@ public:
         out_empty.wait();
         in_ready.wait();
 
-        int32_t realCount = shape.M * shape.N;
+        int64_t realCount = shape.M * shape.N;
         Abs(absTensor, inTensor.template ReinterpretCast<half>(), realCount);
         PipeBarrier<PIPE_V>();
         CalReduceMax(absTensor, maxTensor, shape.Mceil * shape.Nceil, eventIdVToS);
         float maxValue = static_cast<float>(absTensor.GetValue(0));
-        qscaleTensor.SetValue(k - scaleK, maxValue * shape.clipRatio / NUM_FLOAT_SEVEN);
+        qscaleTensor.SetValue(k - scaleK, maxValue * clipRatio / NUM_FLOAT_SEVEN);
 
-        float maxValueFloat = maxValue != 0 ? ((NUM_FLOAT_SEVEN / shape.clipRatio) / maxValue) : NUM_FLOAT_SEVEN;
+        float maxValueFloat = maxValue != 0 ? ((NUM_FLOAT_SEVEN / clipRatio) / maxValue) : NUM_FLOAT_SEVEN;
         LocalTensor<int4b_t> outTensor = GetYTensor(k >> 1).template ReinterpretCast<int4b_t>();
         LocalTensor<half> outTensorHalf = GetYTensor(k >> 1).template ReinterpretCast<half>();
         Muls(outTensorHalf, inTensor.template ReinterpretCast<half>(), static_cast<half>(maxValueFloat), realCount);
@@ -200,19 +200,19 @@ public:
         out_empty.set();
     }
 
-    aifunc void SplitQuant(int k, int scaleK){
+    aifunc void SplitQuant(int64_t k, int64_t scaleK){
         float maxValue = 0.0f;
         ComputeMaxValue(k, maxValue);
 
-        qscaleTensor.SetValue(k - scaleK, maxValue * shape.clipRatio / NUM_FLOAT_SEVEN);
-        float maxValueFloat = maxValue != 0 ? ((NUM_FLOAT_SEVEN / shape.clipRatio) / maxValue) : NUM_FLOAT_SEVEN;
-        int p = (k - shape.K1) * shape.splitCount + shape.splitCount;
-        int y = (k - shape.K1) / 2 * shape.splitCount;
-        for (int32_t rowIdx = 0; rowIdx < shape.M; rowIdx += shape.splitRow) {
-            int32_t rowNum = (shape.M - rowIdx < shape.splitRow) ? shape.M - rowIdx : shape.splitRow;
-            int32_t nextRowIdx = (rowIdx + shape.splitRow >= shape.M) ? 0 : rowIdx + shape.splitRow;
-            int32_t nextRowNum = (shape.Mceil - nextRowIdx < shape.splitRow) ? shape.Mceil - nextRowIdx : shape.splitRow;
-            int32_t nextK = (nextRowIdx == 0) ? k + 2 : k;
+        qscaleTensor.SetValue(k - scaleK, maxValue * clipRatio / NUM_FLOAT_SEVEN);
+        float maxValueFloat = maxValue != 0 ? ((NUM_FLOAT_SEVEN / clipRatio) / maxValue) : NUM_FLOAT_SEVEN;
+        int64_t p = (k - shape.K1) * splitCount + splitCount;
+        int64_t y = (k - shape.K1) / 2 * splitCount;
+        for (int64_t rowIdx = 0; rowIdx < shape.M; rowIdx += splitRow) {
+            int64_t rowNum = (shape.M - rowIdx < splitRow) ? shape.M - rowIdx : splitRow;
+            int64_t nextRowIdx = (rowIdx + splitRow >= shape.M) ? 0 : rowIdx + splitRow;
+            int64_t nextRowNum = (shape.Mceil - nextRowIdx < splitRow) ? shape.Mceil - nextRowIdx : splitRow;
+            int64_t nextK = (nextRowIdx == 0) ? k + 2 : k;
             if (nextK < shape.K2) {
                 if ((nextK % shape.perK == 0 || nextK % shape.perK == 1) && nextRowIdx == 0) {
                     CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
@@ -224,7 +224,7 @@ public:
             out_empty.wait();
             in_ready.wait();
 
-            int32_t realCount = rowNum * shape.N;
+            int64_t realCount = rowNum * shape.N;
             LocalTensor<int4b_t> outTensor = GetYTensor(y).template ReinterpretCast<int4b_t>();
             LocalTensor<half> outTensorHalf = GetYTensor(y).template ReinterpretCast<half>();
             Muls(outTensorHalf, GetXTensor(p).template ReinterpretCast<half>(), static_cast<half>(maxValueFloat), realCount);
@@ -243,13 +243,13 @@ public:
         }
     }
 
-    aifunc void ComputeMaxValue(int k, float &maxValue){
-        int p = (k - shape.K1) * shape.splitCount;
-        for (int32_t rowIdx = 0; rowIdx < shape.Mceil; rowIdx += shape.splitRow) {
-            int32_t rowNum = (shape.M - rowIdx < shape.splitRow) ? shape.M - rowIdx : shape.splitRow;
-            int32_t rowNumCeil = (shape.Mceil - rowIdx < shape.splitRow) ? shape.Mceil - rowIdx : shape.splitRow;
-            int32_t nextRowIdx = (rowIdx + shape.splitRow >= shape.M) ? 0 : rowIdx + shape.splitRow;
-            int32_t nextRowNum = (shape.Mceil - nextRowIdx < shape.splitRow) ? shape.Mceil - nextRowIdx : shape.splitRow;
+    aifunc void ComputeMaxValue(int64_t k, float &maxValue){
+        int64_t p = (k - shape.K1) * splitCount;
+        for (int64_t rowIdx = 0; rowIdx < shape.Mceil; rowIdx += splitRow) {
+            int64_t rowNum = (shape.M - rowIdx < splitRow) ? shape.M - rowIdx : splitRow;
+            int64_t rowNumCeil = (shape.Mceil - rowIdx < splitRow) ? shape.Mceil - rowIdx : splitRow;
+            int64_t nextRowIdx = (rowIdx + splitRow >= shape.M) ? 0 : rowIdx + splitRow;
+            int64_t nextRowNum = (shape.Mceil - nextRowIdx < splitRow) ? shape.Mceil - nextRowIdx : splitRow;
             // pre-load to avoid stucking at wait_flag(V,S)
             if ((k == shape.K1 || k == shape.K1 + 1) && rowIdx == 0) {
                 CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
@@ -315,6 +315,10 @@ private:
     DEvent<PIPE_V, PIPE_MTE2> in_empty{EVENT_ID4, EVENT_ID5};
     DEvent<PIPE_V, PIPE_MTE3> out_ready{EVENT_ID4, EVENT_ID5};
     DEvent<PIPE_MTE3, PIPE_V> out_empty{EVENT_ID4, EVENT_ID5};
+
+    int64_t splitRow = 0;
+    int64_t splitCount = 0;
+    float clipRatio = 0.0f;
 };
 }  // namespace FlatQuantNS
 
