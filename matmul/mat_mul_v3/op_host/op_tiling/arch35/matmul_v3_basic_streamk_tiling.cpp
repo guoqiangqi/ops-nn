@@ -55,10 +55,6 @@ bool CheckStreamKSKTiling91095(const MatmulV3CompileInfo &compileInfo, const Mat
         OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
         return false;
     }
-    if (args.bFormat != ge::FORMAT_ND || args.aFormat != ge::FORMAT_ND) {
-        OP_LOGD(args.opName, "ND is the only supported format for basic api");
-        return false;
-    }
     OP_LOGI(args.opName, "MatMulV3 tiling enable state is DoBasicApiSplitK.");
     return true;
 }
@@ -153,6 +149,10 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 
 bool MatMulV3BasicStreamKTiling::IsCapable()
 {
+    if (args_.bFormat != ge::FORMAT_ND || args_.aFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "ND is the only supported format for basic api");
+        return false;
+    }
     return CheckStreamKSKTiling() || CheckStreamKDPSKTiling();
 }
 
