@@ -186,7 +186,6 @@ extern "C" __global__ __aicore__ void weight_quant_batch_matmul_v2(
     TILING_KEY_IS(321201UL);
     TILING_KEY_IS(320211UL);
     TILING_KEY_IS(321211UL);
-    TILING_KEY_IS(310100UL);
     TILING_KEY_IS(311100UL);
     TILING_KEY_IS(310110UL);
     TILING_KEY_IS(311110UL);
