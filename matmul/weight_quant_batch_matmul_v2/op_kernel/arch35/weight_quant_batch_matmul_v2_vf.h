@@ -772,8 +772,8 @@ __aicore__ inline void AntiquantW4PergroupGt128NKCase1(ParamsGroupSizeGt128<XTyp
     MicroAPI::MaskReg maskGrpMod128 = MicroAPI::UpdateMask<XType>(p.resGrpMod128);
     MicroAPI::MaskReg maskRemainGrpMod128 = MicroAPI::UpdateMask<XType>(p.resRemainGrpMod128);
 
-    for (uint16_t nBubIdx = 0; nBubIdx < p.bubNLen; ++nBubIdx) {
-        for (uint16_t groupIdx = 0; groupIdx < p.mainGroupNum; ++groupIdx) {
+    for (uint16_t nBubIdx = 0; nBubIdx < static_cast<uint16_t>(p.bubNLen); ++nBubIdx) {
+        for (uint16_t groupIdx = 0; groupIdx < static_cast<uint16_t>(p.mainGroupNum); ++groupIdx) {
             if constexpr (hasAntiquantOffset) {
                 MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(
                     offset, p.offsetBaseAddr + nBubIdx * p.groupNumBub + groupIdx);
@@ -781,7 +781,7 @@ __aicore__ inline void AntiquantW4PergroupGt128NKCase1(ParamsGroupSizeGt128<XTyp
             MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(
                 scale, p.scaleBaseAddr + nBubIdx * p.groupNumBub + groupIdx);
             // 处理一个 group_size 中 128 对齐部分
-            for (uint16_t vlIdx = 0; vlIdx < p.numVLInGroup; ++vlIdx) {
+            for (uint16_t vlIdx = 0; vlIdx < static_cast<uint16_t>(p.numVLInGroup); ++vlIdx) {
                 MicroAPI::DataCopy<typename RegTensorActualT<WType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                     weightB4,
                     (__local_mem__ typename RegTensorActualT<WType>::T*)(p.weightInBaseAddr + nBubIdx * p.innerExtend +
@@ -815,7 +815,7 @@ __aicore__ inline void AntiquantW4PergroupGt128NKCase1(ParamsGroupSizeGt128<XTyp
             }
         }
         // 处理 bubKLen 相对于 group_size 的尾块
-        for (uint16_t tailGroup = 0; tailGroup < p.tailGroupInBubKLen; ++tailGroup) {
+        for (uint16_t tailGroup = 0; tailGroup < static_cast<uint16_t>(p.tailGroupInBubKLen); ++tailGroup) {
             if constexpr (hasAntiquantOffset) {
                 MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(
                     offset, p.offsetBaseAddr + nBubIdx * p.groupNumBub + p.mainGroupNum);
@@ -823,7 +823,7 @@ __aicore__ inline void AntiquantW4PergroupGt128NKCase1(ParamsGroupSizeGt128<XTyp
             MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(
                 scale, p.scaleBaseAddr + nBubIdx * p.groupNumBub + p.mainGroupNum);
             // 处理 bubKLen 相对于 group_size 的尾块中 128 对齐部分
-            for (uint16_t vlIdx = 0; vlIdx < p.numVLInRemainGroup; ++vlIdx) {
+            for (uint16_t vlIdx = 0; vlIdx < static_cast<uint16_t>(p.numVLInRemainGroup); ++vlIdx) {
                 MicroAPI::DataCopy<typename RegTensorActualT<WType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                     weightB4,
                     (__local_mem__ typename RegTensorActualT<WType>::T*)(p.weightInBaseAddr + nBubIdx * p.innerExtend +
