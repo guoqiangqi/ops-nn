@@ -8,7 +8,7 @@
 
 ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for Neural Networks）算子库中提供神经网络计算能力的高阶算子库，包括matmul类、activation类等算子，算子库架构图如下：
 
-<img src="docs/figures/architecture.png" alt="架构图"  width="900px" height="400px">
+<img src="docs/figures/architecture.png" alt="架构图"  width="750px" height="350px">
 
 ## 🔍目录结构
 关键目录如下，详细目录介绍参见[项目目录](./docs/context/dir_structure.md)。
