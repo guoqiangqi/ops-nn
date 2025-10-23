@@ -703,7 +703,7 @@ int main() {
   std::vector<int8_t> resultDataY2(y2Size, 0);
   ret = aclrtMemcpy(resultDataY2.data(), resultDataY2.size() * sizeof(resultDataY2[0]), y2DeviceAddr, y2Size * sizeof(resultDataY2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant y1 output");
+  LOG_PRINT("==== AddLayerNormQuant y2 output");
   for (int64_t i = 0; i < y2Size; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultDataY2[i]);
   }
@@ -712,7 +712,7 @@ int main() {
   std::vector<float> resultDataX(xSize, 0);
   ret = aclrtMemcpy(resultDataX.data(), resultDataX.size() * sizeof(resultDataX[0]), xDeviceAddr, xSize * sizeof(resultDataX[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant y1 output");
+  LOG_PRINT("==== AddLayerNormQuant x output");
   for (int64_t i = 0; i < xSize; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultDataX[i]);
   }
@@ -721,7 +721,7 @@ int main() {
   std::vector<float> resultDataOutScale1(outScale1Size, 0);
   ret = aclrtMemcpy(resultDataOutScale1.data(), resultDataOutScale1.size() * sizeof(resultDataOutScale1[0]), outScales1DeviceAddr, outScale1Size * sizeof(resultDataOutScale1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant y1 output");
+  LOG_PRINT("==== AddLayerNormQuant outScale1 output");
   for (int64_t i = 0; i < outScale1Size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale1[i]);
   }
@@ -730,7 +730,7 @@ int main() {
   std::vector<float> resultDataOutScale2(outScale2Size, 0);
   ret = aclrtMemcpy(resultDataOutScale2.data(), resultDataOutScale2.size() * sizeof(resultDataOutScale2[0]), outScales2DeviceAddr, outScale2Size * sizeof(resultDataOutScale2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
-  LOG_PRINT("==== AddLayerNormQuant y1 output");
+  LOG_PRINT("==== AddLayerNormQuant outScale2 output");
   for (int64_t i = 0; i < outScale2Size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale2[i]);
   }
