@@ -746,16 +746,15 @@ void QuantBatchMatmulV4TilingBase::PrintTilingData(bool debugLevel)
        << " cubeBlockDimN: " << static_cast<uint32_t>(tilingData_->get_cubeBlockDimN())
        << " cubeBlockDimM: " << static_cast<uint32_t>(tilingData_->get_cubeBlockDimM());
 
-    int32_t logLevel = debugLevel ? DLOG_DEBUG : DLOG_ERROR;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
     }else {
         OPS_LOG_E(inputParams_.opName, "tiling data: %s", ss.str().c_str());
     }
-    PrintMatMulTiling(logLevel);
+    PrintMatMulTiling();
 }
 
-void QuantBatchMatmulV4TilingBase::PrintMatMulTiling(int32_t logLevel) const
+void QuantBatchMatmulV4TilingBase::PrintMatMulTiling() const
 {
     std::stringstream ss;
     auto &matmulTiling = tilingData_->matmulTiling;

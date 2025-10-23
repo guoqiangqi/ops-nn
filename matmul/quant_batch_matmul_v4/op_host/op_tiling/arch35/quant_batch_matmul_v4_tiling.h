@@ -233,7 +233,7 @@ protected:
                               const gert::StorageShape *antiQuantOffsetShape) = 0;
     virtual bool CalcUBSize(uint64_t vecSingleN, uint64_t vecSingleK) const = 0;
     void PrintTilingData(bool debugLevel);
-    virtual void PrintMatMulTiling(int32_t logLevel) const;
+    virtual void PrintMatMulTiling() const;
     virtual bool GetTilingFromCache();
 
     uint32_t CalcAntiQuantTmpSize(uint64_t vecSingleN, uint64_t vecSingleK) const;
