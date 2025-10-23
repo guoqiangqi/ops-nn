@@ -19,7 +19,7 @@
 #include "tiling_base/tiling_base.h"
 #include "conv3d_tuning_tiling.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "conv3d_v2_tiling.h"
+#include "../../op_kernel/conv3d_v2_tiling_data.h"
 #include "conv3d_api_tiling.h"
 #include "conv3d_tiling_utils.h"
 #include "conv/common/op_host/op_tiling/cube_tiling.h"
@@ -110,7 +110,7 @@ private:
     Conv3DTilingParseInfo opRunInfo_;
     Conv3DAscendcShapesInfo shapeInfo_;
     Conv3DAttrInfo attrInfo_;
-    Conv3DTilingData tilingData_;
+    Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData_;
     Conv3DDescInfo descInfo_;
     Conv3DTilingFlag flagInfo_;
     Conv3DOrignalFormat originalFormat_;

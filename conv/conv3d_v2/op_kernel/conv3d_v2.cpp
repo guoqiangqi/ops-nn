@@ -61,6 +61,7 @@ __global__ __aicore__ void conv3dv2(
 
     GM_ADDR user_workspace = GetUserWorkspace(workspace);
     ASC_OP_LOGD("[Conv3dv2] Get workspace success.\n");
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv3dV2::Conv3DV2TilingData);
     GET_TILING_DATA(tilingData, tiling);
     ASC_OP_LOGD("[Conv3dv2] Get tiling data success.\n");
     ASC_OP_LOGD(
