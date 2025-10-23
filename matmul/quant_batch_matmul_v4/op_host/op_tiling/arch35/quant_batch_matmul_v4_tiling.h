@@ -286,11 +286,15 @@ protected:
     void SetMatmulTiling();
     bool CalcUBSize(uint64_t vecSingleN, uint64_t vecSingleK) const override
     {
+        (void) vecSingleN;
+        (void) vecSingleK;
         return true;
     }
 
     bool SetQuantType(const gert::StorageShape *quantScaleShape, const gert::StorageShape *quantOffsetShape) override
     {
+        (void) quantScaleShape;
+        (void) quantOffsetShape;
         return true;
     }
     void UpdateL1Tiling(uint64_t minKL1AL1Size, uint64_t minKL1BL1Size,
