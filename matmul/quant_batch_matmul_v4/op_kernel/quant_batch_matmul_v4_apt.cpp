@@ -29,6 +29,7 @@
 #include "arch35/catlass_convertor.h"
 #include "arch35/quant_batch_matmul_v4_constant.h"
 #include "arch35/quant_batch_matmul_v4_perchannel.h"
+#include "arch35/quant_batch_matmul_v4_tiling_key.h"
 
 using namespace QuantBatchMatmulV4;
 
@@ -55,22 +56,19 @@ __aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADD
 }  // namespace Arch35
 }  // namespace QuantBatchMatmulV4
 
-extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                            GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-                                                            GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table,
-                                                            GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>
+__global__ __aicore__ void quant_batch_matmul_v4(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (TILING_KEY_IS(310UL)) {
+    if (QUANT_TYPE == QBMMV4_PER_GROUP) {
+        constexpr bool isTransA = TRANS == QBMMV4_A_TRANS || TRANS == QBMMV4_ALL_TRANS;
+        constexpr bool isTransB = TRANS == QBMMV4_B_TRANS || TRANS == QBMMV4_ALL_TRANS;
         QuantBatchMatmulV4::Arch35::InvokeWeightQuantBmmOpImpl<QuantBatchMatmulV4PerChannelKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, false, true, false, QuantType::PER_GROUP, bfloat16_t, false>>(
+            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, isTransA, isTransB, false, QuantType::PER_GROUP, bfloat16_t,
+            WEIGHTNZ>>(
             x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
-    } else if (TILING_KEY_IS(10300UL)) {
-        QuantBatchMatmulV4::Arch35::InvokeWeightQuantBmmOpImpl<QuantBatchMatmulV4PerChannelKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, false, false, false, QuantType::PER_GROUP, bfloat16_t, true>>(
-            x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
-    } else if (TILING_KEY_IS(410UL)) {
-        QuantBatchMatmulV4::Arch35::Catlass::InvokeActKernel<410UL>(KERNEL_PARAMS);
-    } else if (TILING_KEY_IS(10410UL)) {
-        QuantBatchMatmulV4::Arch35::Catlass::InvokeActKernel<10410UL>(KERNEL_PARAMS);
+    } else if (QUANT_TYPE == QBMMV4_MX) {
+        QuantBatchMatmulV4::Arch35::Catlass::InvokeActKernel<WEIGHTNZ>(KERNEL_PARAMS);
     }
 }

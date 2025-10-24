@@ -21,13 +21,13 @@
 #include <vector>
 
 #include "tiling_base/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "../../../../common/op_host/op_tiling/tiling_type.h"
 #include "tiling/tiling_api.h"
 #include "op_cache_tiling.h"
 #include "register/tilingdata_base.h"
 
 #include "quant_batch_matmul_v4_basic_block_tiling.h"
-#include "weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling_tool.h"
+#include "../../../../weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling_tool.h"
 #include "../quant_batch_matmul_v4_compile_info.h"
 namespace optiling {
 using matmul_tiling::MatrixTraverse;

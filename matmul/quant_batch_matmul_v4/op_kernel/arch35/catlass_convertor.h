@@ -102,7 +102,7 @@ struct CreateLayoutB<true> {
     }
 };
 
-template <uint64_t TILING_KEY>
+template <bool IS_WEIGHT_NZ>
 __aicore__ inline void InvokeActKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
                                        [[maybe_unused]] GM_ADDR y_scale, [[maybe_unused]] GM_ADDR x1_offset,
                                        [[maybe_unused]] GM_ADDR x2_offset, [[maybe_unused]] GM_ADDR y_offset,
@@ -111,8 +111,7 @@ __aicore__ inline void InvokeActKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4TilingData, tilingDataIn, tiling);
-    constexpr bool isWeightNz = (TILING_KEY / 10000UL % 10UL) == 1;
-    using LayoutB = AscendC::Layout<typename ShapeWeight<isWeightNz>::type, typename StrideWeight<isWeightNz>::type>;
+    using LayoutB = AscendC::Layout<typename ShapeWeight<IS_WEIGHT_NZ>::type, typename StrideWeight<IS_WEIGHT_NZ>::type>;
     using BType = Act::Gemm::GemmType<DTYPE_X2, LayoutB>;
     using DispatchPolicy = Act::Gemm::UbAntiquantWithScSc;
     using BlockMmad =
@@ -141,7 +140,7 @@ __aicore__ inline void InvokeActKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_
         .layoutBias =
             AscendC::MakeLayout(AscendC::MakeShape(tilingDataIn.nSize), AscendC::MakeStride(Act::Gemm::_1{}))};
     typename BlockPrologue::Arguments prologue{
-        .ptrB = x2, .layoutB = CreateLayoutB<isWeightNz>{}(tilingDataIn.nSize, tilingDataIn.kSize)};
+        .ptrB = x2, .layoutB = CreateLayoutB<IS_WEIGHT_NZ>{}(tilingDataIn.nSize, tilingDataIn.kSize)};
     typename BlockScheduler::Arguments scheduler{};
     typename KernelMmad::Arguments args{
         .problemShape = problemShape, .mmad = mmad, .prologue = prologue, .scheduler = scheduler};

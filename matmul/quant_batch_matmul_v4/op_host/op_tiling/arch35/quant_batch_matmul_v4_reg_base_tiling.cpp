@@ -21,6 +21,7 @@
 #include "quant_batch_matmul_v4_tiling.h"
 #include "matmul/common/op_host/math_util.h"
 #include "error_util.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
 
 using AscendC::BLOCK_CUBE;    // uint32_t
 using AscendC::ONE_BLK_SIZE;  // uint32_t
@@ -135,8 +136,11 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
 
 uint64_t QuantBatchMatmulV4RegBase::GetTilingKey() const
 {
-    return RecursiveSum(inputParams_.transA, inputParams_.transB, inputParams_.antiQuantType,
-                        inputParams_.hasAntiQuantOffset, inputParams_.weightNz, KernelTemplateType::BASIS);
+    uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
+    return GET_TPL_TILING_KEY(
+        trans, static_cast<uint64_t>(inputParams_.antiQuantType),
+        static_cast<uint64_t>(inputParams_.hasAntiQuantOffset), static_cast<uint64_t>(inputParams_.weightNz),
+        static_cast<uint64_t>(KernelTemplateType::BASIS));
 }
 
 ge::graphStatus QuantBatchMatmulV4RegBase::GetWorkspaceSize()
