@@ -58,9 +58,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         return ge::GRAPH_SUCCESS;
     }
 
-    bool is8bit = static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
-    if (is8bit || runInfo_.outBackpropFormat != ge::FORMAT_NCDHW ||
-            runInfo_.filterFormat != ge::FORMAT_NCDHW || runInfo_.groups != 1) {
+    if (runInfo_.groups != 1) {
         return ge::GRAPH_FAILED; // 切hk wk不支持上述规格
     }
 
@@ -302,10 +300,6 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
 void Conv3DDXV2InnerProductTiling::SetTilingCondition(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    if (runInfo_.filterFormat == ge::FORMAT_DHWCN) {
-        loadB2Condition_ = B2_REVERSE_ONLY; // DHWCN只逆序不转置
-        return;
-    }
     tilingRunInfo_.enableVecTransFlag = CheckVecTransEnable(coreParams, l1Params, l0Params);
     loadB1Condition_ = 0;
     if (tilingRunInfo_.enableC04Flag) {
@@ -320,6 +314,11 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(
     b1DbFlag_ = l1Params.bl1Pbuffer == DB_ON;
     if (tilingRunInfo_.enableC04Flag) {
         loadB2Condition_ = B2_NO_TRANSPOSE_NO_REVERSE; // 功能约束, 不转置不逆序
+        return;
+    }
+
+    if (runInfo_.filterFormat == ge::FORMAT_DHWCN) {
+        loadB2Condition_ = B2_REVERSE_ONLY; // DHWCN只逆序不转置
         return;
     }
 
