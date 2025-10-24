@@ -14,7 +14,6 @@
  */
 #include "transpose_batch_mat_mul_base_tiling.h"
 
-#include "util/math_util.h"
 #include "log/log.h"
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
@@ -24,6 +23,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include "../../op_kernel/transpose_batch_mat_mul_tiling_key.h"
 
 using namespace optiling::transpose_batch_mat_mul;
 
@@ -231,7 +231,6 @@ static void TuneBaseMKN(matmul_v3::MatmulV3RunInfo &runInfo,
 void TransposeBatchMatMulBaseTiling::DoCommonTiling()
 {
     TuneBaseMKN(runInfo_, args_, cBatchDimAll_, compileInfo_.aicNum);
-
     uint64_t baseM = runInfo_.baseM;
     uint64_t baseN = runInfo_.baseN;
     uint64_t baseK = runInfo_.baseK;
@@ -240,22 +239,16 @@ void TransposeBatchMatMulBaseTiling::DoCommonTiling()
     uint64_t totalL1Size = compileInfo_.l1Size + reserveSize; // 256B为预留给rpc使用，单算子不涉及
     if (hasQuant) {
         totalL1Size -= cBatchDimAll_ * args_.nValue * sizeof(uint64_t);
-        OP_LOGI("tbmm", "Quant function is activated.");
-    }
-
+        OP_LOGI("tbmm", "Quant function is activated.");}
     if (args_.hasBias) {
         totalL1Size -= reserveSize * 4; // 1024: 256 * 4, biasTable 空间
-        baseN = std::min(reserveSize, baseN); // 带bias， baseN最大值为256
-    }
-    // DB后FP32下，L1可以存65536个数值
+        baseN = std::min(reserveSize, baseN);} // 带bias， baseN最大值为256
     uint64_t depthA1 = (totalL1Size / NUM_TWO / aDtypeSize_ / (baseM * baseK) / uint64_t(4)) * uint64_t(4);
-    // DB后FP32下，L1可以存65536个数值
     uint64_t depthB1 = (totalL1Size / NUM_TWO / aDtypeSize_ / (baseN * baseK) / uint64_t(4)) * uint64_t(4);
     depthA1 = std::max(NUM_TWO, depthA1);
     depthB1 = std::max(NUM_TWO, depthB1);
     uint64_t stepKa = depthA1 / NUM_TWO;
     uint64_t stepKb = depthB1 / NUM_TWO;
-
     if (stepKa > stepKb) {
         stepKa = stepKa / stepKb * stepKb;
         depthA1 = stepKa * NUM_TWO;
@@ -275,12 +268,13 @@ void TransposeBatchMatMulBaseTiling::DoCommonTiling()
     tbmmTilingData_.matmulTiling.matmulTiling.set_baseM(baseM);
     tbmmTilingData_.matmulTiling.matmulTiling.set_baseN(baseN);
     tbmmTilingData_.matmulTiling.matmulTiling.set_baseK(baseK);
-    // last bit: pre transpose is fused; second to last bit: both post transposes are fused
-    if (transA_ == 213UL) { //213 指的是 {1,0,2} 转置
-        tilingKey_ = batchSplitFactor_ > 1 ? 10000000000000000011UL : 10000000000000000001UL;
-    } else if(transA_ == 123UL) { //123 指的是 {0,1,2} 转置
-        tilingKey_ = batchSplitFactor_ > 1 ? 10000000000000000010UL : 10000000000000000000UL;
-    }
+    uint64_t batchSplitMode = batchSplitFactor_ > 1 ? 1 : 0;
+    uint64_t ppMatmulMode = 0;
+    uint64_t permX1 = 0;
+    uint64_t permX2 = 0;
+    if (transA_ == 213UL) { permX1 = 2;} // 2 是 permList 的字典序, 2 -> [1,0,2]
+    else if(transA_ == 123UL) {permX1 = 0;}
+    tilingKey_ = GET_TPL_TILING_KEY(batchSplitMode, ppMatmulMode, permX1, permX2,);
 }
 
 bool TransposeBatchMatMulBaseTiling::CheckBMMTilingDataIsVaild() const {
