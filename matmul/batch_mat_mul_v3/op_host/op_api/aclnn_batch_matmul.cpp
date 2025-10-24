@@ -132,7 +132,6 @@ static bool CheckDtypeValid(
 static bool CheckDtypeValidWeightNz(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
-    bool bf16flag = CheckSocVersionIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (!(socVersion == SocVersion::ASCEND910B || socVersion ==SocVersion::ASCEND910_93)) {
         OP_LOGE(
