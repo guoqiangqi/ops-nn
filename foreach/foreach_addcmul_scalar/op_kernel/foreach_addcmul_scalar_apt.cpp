@@ -12,7 +12,7 @@
  * \file foreach_addcmul_scalar_apt.cpp
  * \brief
  */
-#include "foreach_addcmul_scalar_regbase.h"
+#include "./arch35/foreach_addcmul_scalar_regbase.h"
 
 using namespace ForeachAddcmulScalar;
 

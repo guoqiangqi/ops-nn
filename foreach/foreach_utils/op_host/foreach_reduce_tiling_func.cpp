@@ -260,7 +260,7 @@ private:
         OP_CHECK_IF(
             xSize > MAX_TENSOR_CONT,
             OP_LOGE(
-                tilingContext->GetNodeName(), "The number of input tensors [%lu] not in [0, %u].", xSize,
+                tilingContext->GetNodeName(), "The number of input tensors [%lu] not in [0, %d].", xSize,
                 MAX_TENSOR_CONT),
             return ge::GRAPH_FAILED);
 
