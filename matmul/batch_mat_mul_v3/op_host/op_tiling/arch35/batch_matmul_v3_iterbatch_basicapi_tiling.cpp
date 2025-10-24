@@ -16,6 +16,7 @@
 #include "batch_matmul_v3_iterbatch_basicapi_tiling.h"
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "batch_matmul_v3_tiling_key.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -112,9 +113,9 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 
 uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
 {
-    return MatMulV3TilingKey()
+    return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel(MatMulV3Model::ITER_BATCH_BATCH_BIAS)
+        .SetBatchModel(MatMulV3BatchModel::MULTI_BATCH_MODEL)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
 }
@@ -123,5 +124,5 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetBlockDim() const
 {
     return compileInfo_.aicNum;
 }
-}
-}
+} // namespace batch_matmul_v3_advanced
+} // namespace optiling

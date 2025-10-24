@@ -13,6 +13,7 @@
  * \brief
  */
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "arch35/batch_mat_mul_v3_tiling_key.h"
 #include "arch35/batch_mat_mul_v3_asw_kernel_advanced.h"
 #include "arch35/batch_mat_mul_v3_iterbatch_kernel_advanced.h"
 
@@ -62,15 +63,15 @@ constexpr CubeFormat format_y = CubeFormat::ND;
             templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
             op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
             op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 1 &&                                               \
-            tilingData.matmulTiling.matmulRunInfo.transB == 0) {                                                      \
+        } else if (                                                                                                   \
+            tilingData.matmulTiling.matmulRunInfo.transA == 1 && tilingData.matmulTiling.matmulRunInfo.transB == 0) { \
             using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, true, LayoutMode::NORMAL>;          \
             using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false, LayoutMode::NORMAL>;         \
             templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
             op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
             op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 0 &&                                               \
-            tilingData.matmulTiling.matmulRunInfo.transB == 1) {                                                      \
+        } else if (                                                                                                   \
+            tilingData.matmulTiling.matmulRunInfo.transA == 0 && tilingData.matmulTiling.matmulRunInfo.transB == 1) { \
             using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false, LayoutMode::NORMAL>;         \
             using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, true, LayoutMode::NORMAL>;          \
             templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
@@ -85,17 +86,17 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                                                             \
     } while (0)
 
-#define BMMV3_IMPL_CLASS_TRANS(transA, transB, templateClass, ...)                                                    \
-    do {                                                                                                              \
-        GET_TILING_DATA(tilingData, tilingGM);                                                                        \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y, false, LayoutMode::NORMAL>;               \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS, false, LayoutMode::NORMAL>;   \
-        TPipe pipe;                                                                                                   \
-        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA, LayoutMode::NORMAL>;            \
-        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB, LayoutMode::NORMAL>;            \
-        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                                 \
-        op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                          \
-        op.Process();                                                                                                 \
+#define BMMV3_IMPL_CLASS_TRANS(transA, transB, templateClass, ...)                                                  \
+    do {                                                                                                            \
+        GET_TILING_DATA(tilingData, tilingGM);                                                                      \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y, false, LayoutMode::NORMAL>;             \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS, false, LayoutMode::NORMAL>; \
+        TPipe pipe;                                                                                                 \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA, LayoutMode::NORMAL>;          \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB, LayoutMode::NORMAL>;          \
+        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                               \
+        op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                        \
+        op.Process();                                                                                               \
     } while (0)
 
 #define BMMV3_IMPL_CLASS_COMMON(templateClass, ...)                                                                   \
@@ -109,15 +110,15 @@ constexpr CubeFormat format_y = CubeFormat::ND;
             templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
             op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
             op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 1 &&                                               \
-            tilingData.matmulTiling.matmulRunInfo.transB == 0) {                                                      \
+        } else if (                                                                                                   \
+            tilingData.matmulTiling.matmulRunInfo.transA == 1 && tilingData.matmulTiling.matmulRunInfo.transB == 0) { \
             using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, true>;                              \
             using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false>;                             \
             templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
             op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
             op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 0 &&                                               \
-            tilingData.matmulTiling.matmulRunInfo.transB == 1) {                                                      \
+        } else if (                                                                                                   \
+            tilingData.matmulTiling.matmulRunInfo.transA == 0 && tilingData.matmulTiling.matmulRunInfo.transB == 1) { \
             using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false>;                             \
             using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, true>;                              \
             templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
@@ -132,187 +133,105 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         }                                                                                                             \
     } while (0)
 
-#define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                                             \
-    do {                                                                                                              \
-        GET_TILING_DATA(tilingData, tilingGM);                                                                        \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                                          \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                              \
-        TPipe pipe;                                                                                                   \
-        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;                                \
-        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;                                \
-        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                                 \
-        op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                          \
-        op.Process();                                                                                                 \
+#define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                \
+    do {                                                                                 \
+        GET_TILING_DATA(tilingData, tilingGM);                                           \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
+        TPipe pipe;                                                                      \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;   \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;   \
+        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                    \
+        op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);             \
+        op.Process();                                                                    \
     } while (0)
-
-extern "C" __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-    GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
+template <
+    int8_t BATCH_API_LEVEL, int8_t BATCH_A_TRANS, int8_t BATCH_B_TRANS, int8_t BATCH_ITER_MODEL, int8_t BMODEL,
+    int8_t BATCH_FULL_LOAD, int8_t BATCH_L0C2OUT_MODEL>
+__global__ __aicore__ void batch_mat_mul_v3(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
-    __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
+    __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
+
+    constexpr bool aTran = (BATCH_A_TRANS == 1);
+    constexpr bool bTran = (BATCH_B_TRANS == 1);
+
+    using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
+    using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 10001900009002090000UL", BatchMatMulV3BasicTilingData);
-    REGISTER_TILING_FOR_TILINGKEY(
-        "TILING_KEY_VAR >= 10001900009000190000UL && TILING_KEY_VAR < 10001900009002090000UL",
-         BatchMatMulV3IterBatchBasicTilingData);
-    REGISTER_TILING_FOR_TILINGKEY(
-        "TILING_KEY_VAR >= 10001900009000090000UL && TILING_KEY_VAR < 10001900009000190000UL",
-         BatchMatMulV3BasicTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR < 10001900009000090000UL", BatchMatMulV3TilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-    if (TILING_KEY_IS(10000900009000090000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000190000UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+    if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulAswBlock,
+            MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_DOUBLE_ASWT &&
+        BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+        BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulDaswBlock,
+            MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BATCH_BIAS) {
+        BMMV3_IMPL_CLASS_TRANS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
             BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000190001UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000190002UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000190003UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_BATCH_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390000UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390001UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, false, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390002UL)) {
-        BMMV3_IMPL_CLASS_TRANS(false, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
-            BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
-    } else if (TILING_KEY_IS(10000900009000390003UL)) {
-        BMMV3_IMPL_CLASS_TRANS(true, true, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
+        BMMV3_IMPL_CLASS_TRANS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
             BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    } else if (TILING_KEY_IS(10001900009000190000UL)) {
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BATCH_BIAS) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
-        BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-            layout::RowMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000190001UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
-        BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-            layout::RowMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000190002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
-        BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-            layout::ColumnMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000190003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
-        BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-            layout::ColumnMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090000UL)) {
+        BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor, layout::RowMajor>(
+        MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10001900009000090001UL)) {
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_B_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor, layout::RowMajor>(
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10001900009000090002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10001900009000090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10001900009002090000UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10001900009002090001UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10001900009002090002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10001900009002090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData.matMulTilingData, tilingData.batchDimAll);
-    } else if (TILING_KEY_IS(10000900009001090000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_A_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
             BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001090001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001090002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001090003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_DOUBLE_ASWT &&
+        BATCH_FULL_LOAD == MAT_MUL_A_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+        BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
             BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswAL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_B_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
             BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490000UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, false, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490001UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, false, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490002UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(false, true, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
-            BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490003UL)) {
-        BMMV3_IMPL_CLASS_COMMON_TRNAS(true, true, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_HIGH_LEVEL && BMODEL == MAT_MUL_DOUBLE_ASWT &&
+        BATCH_FULL_LOAD == MAT_MUL_B_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+        BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(
+            aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswBL1FullLoadKernel,
             BatchMatMulV3Advanced::BatchMatMulDaswBlock, MM_CFG_NO_PRELOAD);
 #endif
     }

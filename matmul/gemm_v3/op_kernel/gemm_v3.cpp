@@ -14,6 +14,7 @@
  */
 #if defined(__DAV_C310__)
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "arch35/gemm_v3_tiling_key.h"
 #include "../mat_mul_v3/arch35/mat_mul_asw_kernel.h"
 
 #else
@@ -55,29 +56,27 @@ using namespace matmul;
         op.Process(1);                                                                     \
     } while (0)
 
-extern "C" __global__ __aicore__ void gemm_v3(
+template <
+    int8_t API_LEVEL, int8_t A_TRANS, int8_t B_TRANS, int8_t BATCH_MODEL, int8_t MODEL, int8_t FULL_LOAD,
+    int8_t L0C2OUT_MODEL>
+__global__ __aicore__ void gemm_v3(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR yGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
     // 累加场景，c和y同维度，不支持bias
     GM_ADDR biasGM = nullptr;
+    constexpr bool aTran = (A_TRANS == 1);
+    constexpr bool bTran = (B_TRANS == 1);
 #if defined(__DAV_C310__)
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
     GET_TILING_DATA(tilingData, tilingGM);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
     // GemmV3复用matmulV3 kernel和tilingKey，暂只支持aswt模板
-    if (TILING_KEY_IS(10000900009000090000UL)) {
-        MMV3_IMPL_CLASS_TRNAS(
-            false, false, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090001UL)) {
-        MMV3_IMPL_CLASS_TRNAS(
-            true, false, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090002UL)) {
-        MMV3_IMPL_CLASS_TRNAS(
-            false, true, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090003UL)) {
-        MMV3_IMPL_CLASS_TRNAS(
-            true, true, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    }
+    if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY){
+            MMV3_IMPL_CLASS_TRNAS(
+        aTran, bTran, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+        }
 #endif
 }

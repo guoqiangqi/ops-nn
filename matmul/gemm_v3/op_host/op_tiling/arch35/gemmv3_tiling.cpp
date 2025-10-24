@@ -16,6 +16,7 @@
 #include "gemmv3_tiling.h"
 
 #include "gemmv3_tiling_strategy.h"
+#include "gemmv3_tiling_key.h"
 #include "register/op_impl_registry.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_cfg.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -256,7 +257,8 @@ ge::graphStatus GemmV3Tiling::DoTiling()
     if (GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void*>(&args_));
+    GemmV3TilingKey GemmV3TilingKey_;
+    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void*>(&args_), &GemmV3TilingKey_);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
     platform_ascendc::SocVersion socVersion =
         static_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->socVersion;

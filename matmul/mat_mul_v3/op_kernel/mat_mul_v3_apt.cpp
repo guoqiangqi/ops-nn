@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "arch35/mat_mul_tiling_key.h"
 #include "mat_mul_v3_common.h"
 #include "arch35/mat_mul_asw_kernel.h"
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
@@ -64,378 +65,171 @@ constexpr CubeFormat format_y = CubeFormat::NZ;
 constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
-#define MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, transA, transB, workspace, templateClass, ...)                              \
-    do {                                                                                                             \
-        uint64_t tilingdata_offset = (sizeof(MatMulV3TilingData) > TILINGDATA_OFFSET) ? 0 :                          \
-            MMV3DivFloor(GetCurrentBlockIdx(), MMV3DivCeil(GetBlockNum(), TILINGDATA_SPLIT_NUM)) * TILINGDATA_OFFSET;\
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3TilingData, tilingData, tilingGM + tilingdata_offset);                   \
-        using cType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_Y>;                                   \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                             \
-        TPipe pipe;                                                                                                  \
-        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;                               \
-        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;                               \
-        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                                \
-        op.Init(aGM, bGM, cGM, biasGM, offsetWGM, workspace, &tilingData, &pipe);                                         \
-        op.Process();                                                                                                \
+#define MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, transA, transB, workspace, templateClass, ...)     \
+    do {                                                                                               \
+        uint64_t tilingdata_offset =                                                                   \
+            (sizeof(MatMulV3TilingData) > TILINGDATA_OFFSET) ?                                         \
+                0 :                                                                                    \
+                MMV3DivFloor(GetCurrentBlockIdx(), MMV3DivCeil(GetBlockNum(), TILINGDATA_SPLIT_NUM)) * \
+                    TILINGDATA_OFFSET;                                                                 \
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3TilingData, tilingData, tilingGM + tilingdata_offset);     \
+        using cType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_Y>;                     \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;               \
+        TPipe pipe;                                                                                    \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;                 \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;                 \
+        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                  \
+        op.Init(aGM, bGM, cGM, biasGM, offsetWGM, workspace, &tilingData, &pipe);                      \
+        op.Process();                                                                                  \
     } while (0)
-
-extern "C" __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR offsetWGM, GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
+template <
+    int8_t API_LEVEL, int8_t A_TRANS, int8_t B_TRANS, int8_t BATCH_MODEL, int8_t MODEL, int8_t FULL_LOAD,
+    int8_t L0C2OUT_MODEL>
+__global__ __aicore__ void mat_mul_v3(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
-    // Adaptive Sliding Window Kernel
+    constexpr bool aTran = (A_TRANS == 1);
+    constexpr bool bTran = (B_TRANS == 1);
+
+    using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
+    using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
+
     REGISTER_TILING_DEFAULT(MatMulV3TilingDataCopy);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 10001900009000090000UL", MatMulV3BasicTilingData);
-    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR < 10001900009000090000UL", MatMulV3TilingDataCopy);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-    if (TILING_KEY_IS(10000900009000090000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulAswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000490003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernel, MatmulV3Advanced::MatmulDaswBlock,
-                              MM_CFG_NO_PRELOAD);
+    if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernel,
+            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernel,
+            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-    } else if (TILING_KEY_IS(10001900009000090000UL)) {
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor, layout::RowMajor>(
+        MatmulV3Advanced::MatMulActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090001UL)) {
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor, layout::RowMajor>(
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090002UL)) {
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor>(
-            aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009002090000UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009002090001UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009002090002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009002090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulActKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor, layout::RowMajor,
-            B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
-    } else if (TILING_KEY_IS(10001900009000290000UL)) {
-        KERNEL_TASK_TYPE(10001900009000290000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor,
-                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+        MatMulStreamKActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000290001UL)) {
-        KERNEL_TASK_TYPE(10001900009000290001UL, KERNEL_TYPE_MIX_AIC_1_2);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
+        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor,
-                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+        MatMulStreamKActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000290002UL)) {
-        KERNEL_TASK_TYPE(10001900009000290002UL, KERNEL_TYPE_MIX_AIC_1_2);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
+            MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, false);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_STREAM_K &&
+        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
+            MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, true);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
+            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_A_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
+            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
+            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
+            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
+            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor,
-                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000290003UL)) {
-        KERNEL_TASK_TYPE(10001900009000290003UL, KERNEL_TYPE_MIX_AIC_1_2);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor,
-                               layout::RowMajor, MatMulL0C2Out::ON_THE_FLY>(
+        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000290000UL)) {
-        KERNEL_TASK_TYPE(10001902009000290000UL, KERNEL_TYPE_MIX_AIC_1_2);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor,
-                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
+        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000290001UL)) {
-        KERNEL_TASK_TYPE(10001902009000290001UL, KERNEL_TYPE_MIX_AIC_1_2);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
+        L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
+            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
+            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_B_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) { // Fixpipe B全载fp32场景切换act kernel
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::RowMajor,
-                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
+        MatmulV3Advanced::MatMulFixpipeOptiActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, B_FULL_LOAD_MODE>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000290002UL)) {
-        KERNEL_TASK_TYPE(10001902009000290002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::ColumnMajor,
-                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000290003UL)) {
-        KERNEL_TASK_TYPE(10001902009000290003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        MatMulStreamKActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor, layout::ColumnMajor,
-                               layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2>(
-            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10000900009000290000UL)) {
-        KERNEL_TASK_TYPE(10000900009000290000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel, MatmulV3Advanced::MatmulStreamKBlock,
-                              MM_CFG_NO_PRELOAD, false);
-    } else if (TILING_KEY_IS(10000900009000290001UL)) {
-        KERNEL_TASK_TYPE(10000900009000290001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel, MatmulV3Advanced::MatmulStreamKBlock,
-                              MM_CFG_NO_PRELOAD, false);
-    } else if (TILING_KEY_IS(10000900009000290002UL)) {
-        KERNEL_TASK_TYPE(10000900009000290002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel, MatmulV3Advanced::MatmulStreamKBlock,
-                              MM_CFG_NO_PRELOAD, false);
-    } else if (TILING_KEY_IS(10000900009000290003UL)) {
-        KERNEL_TASK_TYPE(10000900009000290003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel, MatmulV3Advanced::MatmulStreamKBlock,
-                              MM_CFG_NO_PRELOAD, false);
-    } else if (TILING_KEY_IS(10000902009000290000UL)) {
-        KERNEL_TASK_TYPE(10000902009000290000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
-                                    MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, true);
-    } else if (TILING_KEY_IS(10000902009000290001UL)) {
-        KERNEL_TASK_TYPE(10000902009000290001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
-                                    MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, true);
-    } else if (TILING_KEY_IS(10000902009000290002UL)) {
-        KERNEL_TASK_TYPE(10000902009000290002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
-                                    MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, true);
-    } else if (TILING_KEY_IS(10000902009000290003UL)) {
-        KERNEL_TASK_TYPE(10000902009000290003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, workspaceGM, MatmulV3Advanced::MatmulStreamKKernel,
-                                    MatmulV3Advanced::MatmulStreamKBlock, MM_CFG_NO_PRELOAD, true);
-    } else if (TILING_KEY_IS(10000900009001090000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001090001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001090002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001090003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_DOUBLE_ASWT &&
+        L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
             MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009001490003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernelAL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002090003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009002490003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernelBL1FullLoad,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000901009000090000UL)) {
-        KERNEL_TASK_TYPE(10000901009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000901009000090001UL)) {
-        KERNEL_TASK_TYPE(10000901009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000901009000090002UL)) {
-        KERNEL_TASK_TYPE(10000901009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000901009000090003UL)) {
-        KERNEL_TASK_TYPE(10000901009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10001901009002090000UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009002090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::RowMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001901009002090001UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009002090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::RowMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001901009002090002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009002090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::ColumnMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001901009002090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009002090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::ColumnMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001901009000090000UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::RowMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001901009000090001UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::RowMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001901009000090002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::ColumnMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001901009000090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001901009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::ColumnMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000090000UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::RowMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000090001UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::RowMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000090002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::ColumnMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009000090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::ColumnMajor, layout::RowMajor>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10000901009000490000UL)) {
-        KERNEL_TASK_TYPE(10000901009000490000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000901009000490001UL)) {
-        KERNEL_TASK_TYPE(10000901009000490001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000901009000490002UL)) {
-        KERNEL_TASK_TYPE(10000901009000490002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000901009000490003UL)) {
-        KERNEL_TASK_TYPE(10000901009000490003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000902009000090000UL)) {
-        KERNEL_TASK_TYPE(10000902009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000902009000090001UL)) {
-        KERNEL_TASK_TYPE(10000902009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000902009000090002UL)) {
-        KERNEL_TASK_TYPE(10000902009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000902009000090003UL)) {
-        KERNEL_TASK_TYPE(10000902009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10001902009002090000UL)) { // Fixpipe B全载fp32场景切换act kernel
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009002090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::RowMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009002090001UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009002090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::RowMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009002090002UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009002090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor,
-        layout::ColumnMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001902009002090003UL)) {
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        KERNEL_TASK_TYPE(10001902009002090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MatmulV3Advanced::MatMulFixpipeOptiActKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::ColumnMajor,
-        layout::ColumnMajor, layout::RowMajor, B_FULL_LOAD_MODE>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10000902009000490000UL)) {
-        KERNEL_TASK_TYPE(10000902009000490000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000902009000490001UL)) {
-        KERNEL_TASK_TYPE(10000902009000490001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000902009000490002UL)) {
-        KERNEL_TASK_TYPE(10000902009000490002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000902009000490003UL)) {
-        KERNEL_TASK_TYPE(10000902009000490003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, workspaceGM, MatmulV3Advanced::MatmulFixpipeOptiDualDstKernel,
-            MatmulV3Advanced::MatmulDaswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009003090000UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, false, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009003090001UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, false, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009003090002UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, false, true, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
-            MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009003090003UL)) {
-        MMV3_IMPL_CLASS_TRANS(tilingData, tilingGM, true, true, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && FULL_LOAD == MAT_MUL_AB_FULL_LOAD && MODEL == MAT_MUL_BASIC &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        MMV3_IMPL_CLASS_TRANS(
+            tilingData, tilingGM, aTran, bTran, nullptr, MatmulV3Advanced::MatmulAswKernelABL1FullLoad,
             MatmulV3Advanced::MatmulAswBlock, MM_CFG_NO_PRELOAD);
 #endif
     }

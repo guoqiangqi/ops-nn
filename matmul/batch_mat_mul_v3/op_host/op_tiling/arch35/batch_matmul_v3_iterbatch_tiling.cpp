@@ -16,6 +16,7 @@
 #include "batch_matmul_v3_iterbatch_tiling.h"
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "batch_matmul_v3_tiling_key.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -91,15 +92,16 @@ ge::graphStatus BatchMatMulV3IterBatchTiling::DoOpTiling()
     runInfo_.bmmRunInfo.iterBatch = iterBatch_;
     runInfo_.bmmRunInfo.batchOutNum = batchOutNum_;
     iterBatchBiasModel_ = (args_.hasBias && (args_.batchInfo->batchBias == 1UL)) ?
-                          MatMulV3Model::ITER_BATCH_SINGLE_BIAS : MatMulV3Model::ITER_BATCH_BATCH_BIAS;
+                              MatMulV3BatchModel::SINGLE_BIAS_MODEL :
+                              MatMulV3BatchModel::MULTI_BATCH_MODEL;
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t BatchMatMulV3IterBatchTiling::GetTilingKey() const
 {
-    return MatMulV3TilingKey()
+    return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel(iterBatchBiasModel_)
+        .SetBatchModel(iterBatchBiasModel_)
         .GetTilingKey();
 }
 
@@ -107,5 +109,5 @@ uint64_t BatchMatMulV3IterBatchTiling::GetBlockDim() const
 {
     return compileInfo_.aicNum;
 }
-}
-}
+} // namespace batch_matmul_v3_advanced
+} // namespace optiling

@@ -33,7 +33,8 @@ public:
         : MatMulBaseTiling(context, cfg),
           compileInfo_(*static_cast<const MatmulV3CompileInfo *>(cfg.compileInfo)),
           args_(*static_cast<const MatMulV3Args *>(cfg.args)),
-          batchInfo_(static_cast<const MatMulV3BatchInfo *>(args_.batchInfo))
+          batchInfo_(static_cast<const MatMulV3BatchInfo *>(args_.batchInfo)),
+          tilingKeyObj(cfg.tilingKeyObj)
     {}
     ~MatMulV3BaseTiling() override {}
 
@@ -86,7 +87,7 @@ protected:
     bool CheckIterBatchBasicApi(uint64_t tilingkey) const
     {
         return (MatMulV3TilingKey().GetApiLevel(tilingkey) == MatMulV3ApiLevel::BASIC_LEVEL &&
-                MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::ITER_BATCH_BATCH_BIAS);
+                MatMulV3TilingKey().GetBatchModel(tilingkey) == MatMulV3BatchModel::MULTI_BATCH_MODEL);
     }
 
     ge::graphStatus PostTiling() override
@@ -327,6 +328,7 @@ protected:
     const MatMulV3Args &args_;
     const MatMulV3BatchInfo *batchInfo_;
     MatMulV3RunInfo runInfo_;
+    MatMulV3TilingKey *tilingKeyObj;
 
 private:
     const std::map<ge::DataType, matmul_tiling::DataType> dtypeMap_ = {

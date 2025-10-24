@@ -17,6 +17,7 @@
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "batch_matmul_v3_tiling_key.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -37,7 +38,7 @@ ge::graphStatus BatchMatMulV3AswTiling::DoOpTiling()
 
 uint64_t BatchMatMulV3AswTiling::GetTilingKey() const
 {
-    return MatMulV3TilingKey()
+    return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(aswtModel_)
         .GetTilingKey();
@@ -47,5 +48,5 @@ uint64_t BatchMatMulV3AswTiling::GetBlockDim() const
 {
     return compileInfo_.aicNum;
 }
-}
-}
+} // namespace batch_matmul_v3_advanced
+} // namespace optiling

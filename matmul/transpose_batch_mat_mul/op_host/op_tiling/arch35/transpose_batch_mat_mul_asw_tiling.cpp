@@ -17,6 +17,7 @@
 #include "transpose_batch_mat_mul_tiling_strategy.h"
 #include "transpose_batch_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "transpose_batch_mat_mul_tiling_key.h"
 
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
@@ -32,7 +33,7 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
 
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
 {
-    return MatMulV3TilingKey()
+    return TBMMTilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .GetTilingKey();
 }

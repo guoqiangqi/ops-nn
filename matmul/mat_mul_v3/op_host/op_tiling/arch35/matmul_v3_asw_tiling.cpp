@@ -552,8 +552,9 @@ ge::graphStatus MatMulV3AswTiling::DoOpTiling()
 
 uint64_t MatMulV3AswTiling::GetTilingKey() const
 {
-    return MatMulV3TilingKey()
-        .SetTrans(args_.isATrans, args_.isBTrans)
+    MatMulV3TilingKey tmp = MatMulV3TilingKey();
+    MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(aswtModel_)
         .SetL0C2Out(MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_))
         .GetTilingKey();

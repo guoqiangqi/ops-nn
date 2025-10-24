@@ -14,6 +14,7 @@
  */
 
 #if defined(__DAV_C310__)
+#include "./arch35/fused_mat_mul_tilingkey.h"
 #include "./arch35/fused_mat_mul_tiling_data.h"
 #include "include/matmul/kernel/kernel_matmul_mix.h"
 #include "include/matmul/kernel/kernel_matmul.h"
@@ -144,7 +145,8 @@ __aicore__ void inline FusedGeluMatMul(
     KernelFunc<MatmulKernel, MmadArgs, EpilogueArgs>(tilingData, mmadArgs, epilogueArgs, workspaceGM);
 }
 
-extern "C" __global__ __aicore__ void fused_mat_mul(
+template <int8_t TRANS_MODEL, int8_t OPTYPE>
+__global__ __aicore__ void fused_mat_mul(
     GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     __gm__ uint8_t* user = AscendC::GetUserWorkspace(workspaceGM);
@@ -152,79 +154,24 @@ extern "C" __global__ __aicore__ void fused_mat_mul(
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     GET_TILING_DATA(tilingData, tilingGM);
 
+    constexpr bool aTran = (TRANS_MODEL == 1 || TRANS_MODEL == 3);
+    constexpr bool bTran = (TRANS_MODEL == 2 || TRANS_MODEL == 3);
+
+    using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
+    using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
+
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    if (TILING_KEY_IS(10000900009000090000UL)) {
-        FusedEmptyMatMul<layout::RowMajor, layout::RowMajor>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10000900009000090001UL)) {
-        FusedEmptyMatMul<layout::ColumnMajor, layout::RowMajor>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10000900009000090002UL)) {
-        FusedEmptyMatMul<layout::RowMajor, layout::ColumnMajor>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10000900009000090003UL)) {
-        FusedEmptyMatMul<layout::ColumnMajor, layout::ColumnMajor>(
+    if constexpr (OPTYPE == F_OPTYPE_NONE) {
+        FusedEmptyMatMul<aLayout, bLayout>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
+    } else if constexpr (OPTYPE == F_OPTYPE_ADD) {
+        FusedOneEleMatMul<aLayout, bLayout, FusionOpType::ADD>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
+    } else if constexpr (OPTYPE == F_OPTYPE_MUL) {
+        FusedOneEleMatMul<aLayout, bLayout, FusionOpType::MUL>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
+    } else if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
+        FusedGeluMatMul<aLayout, bLayout, Block::GeluApproxiMate::ERF>(
             x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090000UL)) {
-        KERNEL_TASK_TYPE(10001900009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::RowMajor, layout::RowMajor, FusionOpType::ADD>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090001UL)) {
-        KERNEL_TASK_TYPE(10001900009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::ColumnMajor, layout::RowMajor, FusionOpType::ADD>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090002UL)) {
-        KERNEL_TASK_TYPE(10001900009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::RowMajor, layout::ColumnMajor, FusionOpType::ADD>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10001900009000090003UL)) {
-        KERNEL_TASK_TYPE(10001900009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::ColumnMajor, layout::ColumnMajor, FusionOpType::ADD>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10002900009000090000UL)) {
-        KERNEL_TASK_TYPE(10002900009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::RowMajor, layout::RowMajor, FusionOpType::MUL>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10002900009000090001UL)) {
-        KERNEL_TASK_TYPE(10002900009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::ColumnMajor, layout::RowMajor, FusionOpType::MUL>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10002900009000090002UL)) {
-        KERNEL_TASK_TYPE(10002900009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::RowMajor, layout::ColumnMajor, FusionOpType::MUL>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10002900009000090003UL)) {
-        KERNEL_TASK_TYPE(10002900009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedOneEleMatMul<layout::ColumnMajor, layout::ColumnMajor, FusionOpType::MUL>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10003900009000090000UL)) {
-        KERNEL_TASK_TYPE(10003900009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::RowMajor, layout::RowMajor, Block::GeluApproxiMate::ERF>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10003900009000090001UL)) {
-        KERNEL_TASK_TYPE(10003900009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::ColumnMajor, layout::RowMajor, Block::GeluApproxiMate::ERF>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10003900009000090002UL)) {
-        KERNEL_TASK_TYPE(10003900009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::RowMajor, layout::ColumnMajor, Block::GeluApproxiMate::ERF>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10003900009000090003UL)) {
-        KERNEL_TASK_TYPE(10003900009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::ColumnMajor, layout::ColumnMajor, Block::GeluApproxiMate::ERF>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10004900009000090000UL)) {
-        KERNEL_TASK_TYPE(10004900009000090000UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::RowMajor, layout::RowMajor, Block::GeluApproxiMate::TANH>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10004900009000090001UL)) {
-        KERNEL_TASK_TYPE(10004900009000090001UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::ColumnMajor, layout::RowMajor, Block::GeluApproxiMate::TANH>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10004900009000090002UL)) {
-        KERNEL_TASK_TYPE(10004900009000090002UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::RowMajor, layout::ColumnMajor, Block::GeluApproxiMate::TANH>(
-            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-    } else if (TILING_KEY_IS(10004900009000090003UL)) {
-        KERNEL_TASK_TYPE(10004900009000090003UL, KERNEL_TYPE_MIX_AIC_1_2);
-        FusedGeluMatMul<layout::ColumnMajor, layout::ColumnMajor, Block::GeluApproxiMate::TANH>(
+    } else if constexpr (OPTYPE == F_OPTYPE_GELU_TANH) {
+        FusedGeluMatMul<aLayout, bLayout, Block::GeluApproxiMate::TANH>(
             x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
     }
 }

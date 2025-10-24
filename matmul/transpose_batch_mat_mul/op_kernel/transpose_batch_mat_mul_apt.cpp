@@ -13,6 +13,7 @@
  * \brief
  */
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "arch35/transpose_batch_mat_mul_tiling_key.h"
 #include "arch35/transpose_batch_mat_mul_asw_kernel_advanced.h"
 
 using namespace AscendC;
@@ -29,32 +30,38 @@ constexpr CubeFormat format_x1 = CubeFormat::ND;
 constexpr CubeFormat format_x2 = CubeFormat::ND;
 constexpr CubeFormat format_y = CubeFormat::ND;
 
-#define TBMM_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                                             \
-    do {                                                                                                              \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                                          \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                              \
-        TPipe pipe;                                                                                                   \
-        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;                                \
-        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;                                \
-        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                                 \
-        op.Init(aGM, bGM, cGM, biasGM, scalesGM, user, &tilingData, &pipe);                                          \
-        op.Process();                                                                                                 \
+#define TBMM_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                 \
+    do {                                                                                 \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
+        TPipe pipe;                                                                      \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;   \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;   \
+        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                    \
+        op.Init(aGM, bGM, cGM, biasGM, scalesGM, user, &tilingData, &pipe);              \
+        op.Process();                                                                    \
     } while (0)
 
-extern "C" __global__ __aicore__ void transpose_batch_mat_mul(
+template <
+    int8_t API_LEVEL, int8_t A_TRANS, int8_t B_TRANS, int8_t BATCH_MODEL, int8_t MODEL, int8_t FULL_LOAD,
+    int8_t L0C2OUT_MODEL>
+__global__ __aicore__ void transpose_batch_mat_mul(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
-    __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
+    __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
+
+    constexpr bool aTran = (A_TRANS == 1);
+    constexpr bool bTran = (B_TRANS == 1);
 
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
     GET_TILING_DATA(tilingData, tilingGM);
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-    if (TILING_KEY_IS(10000900009000090000UL)) {
-        TBMM_IMPL_CLASS_COMMON_TRNAS(false, false, TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
-            TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
-    } else if (TILING_KEY_IS(10000900009000090002UL)) {
-        TBMM_IMPL_CLASS_COMMON_TRNAS(false, true, TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
+    if constexpr (
+        API_LEVEL == MAT_MUL_HIGH_LEVEL && MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_MODEL == MAT_MUL_FOR_BATCH) {
+        TBMM_IMPL_CLASS_COMMON_TRNAS(
+            aTran, bTran, TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswKernel,
             TransposeBatchMatMulAdvanced::TransposeBatchMatMulAswBlock, MM_CFG_NO_PRELOAD);
     }
 }

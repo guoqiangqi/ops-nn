@@ -212,8 +212,9 @@ std::vector<size_t> MatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 
 uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
 {
-    return MatMulV3TilingKey()
-        .SetTrans(args_.isATrans, args_.isBTrans)
+    MatMulV3TilingKey tmp = MatMulV3TilingKey();
+    MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::STREAM_K)
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)

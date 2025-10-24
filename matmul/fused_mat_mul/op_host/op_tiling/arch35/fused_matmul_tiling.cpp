@@ -19,6 +19,7 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "../../../op_kernel/arch35/fused_mat_mul_tiling_data.h"
+#include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tilingkey.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 
 namespace {
@@ -44,19 +45,19 @@ constexpr size_t ATTR_OP_TYPE_IDX = 3UL;
 
 enum class FusedMatmulTrans : std::uint8_t
 {
-    NO_TRANS = 0,
-    A_TRANS = 1,
-    B_TRANS = 2,
-    AB_TRANS = 3
+    NO_TRANS = F_NO_TRANS,
+    A_TRANS = F_A_TRANS,
+    B_TRANS = F_B_TRANS,
+    AB_TRANS = F_AB_TRANS
 };
 
 enum class FusedOpType : std::uint8_t
 {
-    NONE = 0,
-    ADD = 1,
-    MUL = 2,
-    GELU_ERF = 3,
-    GELU_TANH = 4
+    NONE = F_OPTYPE_NONE,
+    ADD = F_OPTYPE_ADD,
+    MUL = F_OPTYPE_MUL,
+    GELU_ERF = F_OPTYPE_GELU_ERF,
+    GELU_TANH = F_OPTYPE_GELU_TANH
 };
 
 const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {
@@ -325,11 +326,8 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
 
-    uint64_t tilingKey = GET_TILINGKEY(
-        GetTrans(isATrans, isBTrans), 0, 0, 0, 9, // 9: delimiter
-        0, 0, 0, 0, 9,                            // 9: delimiter
-        0, 0, 0, 0, 9,                            // 9: delimiter
-        FUSED_OP_TYPE_MAP.at(opType_));
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
 
     int64_t m = 0L;
     int64_t n = 0L;
