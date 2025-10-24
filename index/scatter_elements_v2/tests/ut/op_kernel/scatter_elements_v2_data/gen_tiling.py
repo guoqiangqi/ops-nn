@@ -59,7 +59,7 @@ def gen_tiling():
 
 def main():
     params_list = gen_tiling()  # python gen_tiling.py argv1 argv2
-    base_params = np.array(params_list, dtype=np.uint32)
+    base_params = np.array(params_list, dtype=np.uint64)
 
     tiling_file = open("tiling.bin", "wb")
     base_params.tofile(tiling_file)

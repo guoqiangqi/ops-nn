@@ -63,7 +63,7 @@ TEST_F(linear_index_v2_test, test_case_0)
     memset(workspace, 0, 16 * 1024 * 1024);
     uint32_t blockDim = 4;
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/linear_index_v2/linear_index_v2_data ./");
+    system("cp -r ../../../../index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_data ./");
     system("chmod -R 755 ./linear_index_v2_data/");
     system("cd ./linear_index_v2_data/ && rm -rf ./*bin");
     system("cd ./linear_index_v2_data/ && python3 gen_data.py");
@@ -71,9 +71,9 @@ TEST_F(linear_index_v2_test, test_case_0)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/data/stride.bin", stride_size, stride, stride_size);
-    ReadFile(path + "/data/value.bin", value_size, value, value_size);
-    ReadFile(path + "/data/tiling.bin", tiling_size, tiling, tiling_size);
+    ReadFile(path + "/linear_index_v2_data/stride.bin", stride_size, stride, stride_size);
+    ReadFile(path + "/linear_index_v2_data/value.bin", value_size, value, value_size);
+    ReadFile(path + "/linear_index_v2_data/tiling.bin", tiling_size, tiling, tiling_size);
 
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(linear_index_v2, blockDim, idx_list, stride, value, output, workspace, tiling);
@@ -105,7 +105,7 @@ TEST_F(linear_index_v2_test, test_case_1)
     memset(workspace, 0, 16 * 1024 * 1024);
     uint32_t blockDim = 4;
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/linear_index_v2/linear_index_v2_data ./");
+    system("cp -r ../../../../index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_data ./");
     system("chmod -R 755 ./linear_index_v2_data/");
     system("cd ./linear_index_v2_data/ && rm -rf ./*bin");
     system("cd ./linear_index_v2_data/ && python3 gen_data.py");
@@ -113,9 +113,9 @@ TEST_F(linear_index_v2_test, test_case_1)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/data/stride.bin", stride_size, stride, stride_size);
-    ReadFile(path + "/data/value.bin", value_size, value, value_size);
-    ReadFile(path + "/data/tiling.bin", tiling_size, tiling, tiling_size);
+    ReadFile(path + "/linear_index_v2_data/stride.bin", stride_size, stride, stride_size);
+    ReadFile(path + "/linear_index_v2_data/value.bin", value_size, value, value_size);
+    ReadFile(path + "/linear_index_v2_data/tiling.bin", tiling_size, tiling, tiling_size);
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(linear_index_v2, blockDim, idx_list, stride, value, output, workspace, tiling);
