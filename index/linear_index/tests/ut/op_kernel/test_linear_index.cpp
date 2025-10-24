@@ -59,7 +59,7 @@ TEST_F(linear_index_test, test_case_int32)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 48;
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/linear_index/linear_index_data ./");
+    system("cp -r ../../../../index/linear_index/tests/ut/op_kernel/linear_index_data ./");
     system("chmod -R 755 ./linear_index_data/");
     system("cd ./linear_index_data/ && rm -rf ./*bin");
     system("cd ./linear_index_data/ && python3 gen_data.py int32");
@@ -103,7 +103,7 @@ TEST_F(linear_index_test, test_case_int64)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 48;
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/linear_index/linear_index_data ./");
+    system("cp -r ../../../../index/linear_index/tests/ut/op_kernel/linear_index_data ./");
     system("chmod -R 755 ./linear_index_data/");
     system("cd ./linear_index_data/ && rm -rf ./*bin");
     system("cd ./linear_index_data/ && python3 gen_data.py int64");
