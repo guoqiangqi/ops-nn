@@ -65,7 +65,10 @@ public:
         pipe.InitBuffer(outQueueY, 1, bufSize * sizeof(T));
 
         pipe.InitBuffer(bufX, bufSize * sizeof(float));
-        const uint64_t tmpBufSize = 32 * 1024; // 高阶api复用空间大小 32K
+        uint64_t tmpBufSize = 32 * 1024; // 高阶api复用空间大小 32K
+        if (bufSize > tmpBufSize) {
+            tmpBufSize = 64 * 1024; // 高阶api复用空间大小 64 * 1024
+        }
         pipe.InitBuffer(bufShare, tmpBufSize);
 
         gmMask.SetGlobalBuffer((__gm__ bool*)mask);

@@ -29,6 +29,7 @@ extern "C" {
 namespace {
     constexpr int32_t INPUT_DIM_NUM = 4;
     constexpr int32_t D_LIMIT = 4096;
+    constexpr int32_t D_LIMIT_D = 8192;
 }
 
 extern aclnnStatus aclnnInnerScaledMaskedSoftmaxGradV2GetWorkspaceSize(
@@ -66,7 +67,7 @@ static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, 
                        y->GetStorageFormat() == op::Format::FORMAT_ND &&
                        out->GetStorageFormat() == op::Format::FORMAT_ND;
     if (mask != nullptr) {
-        formatValid = formatValid && mask->GetStorageFormat() == op::Format::FORMAT_ND;
+        formatValid = (formatValid && mask->GetStorageFormat() == op::Format::FORMAT_ND);
     }
     return formatValid;
 }
@@ -83,7 +84,13 @@ static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* y, c
     int64_t channel = gradOutput->GetViewShape().GetDim(DIM_1);
     int64_t seqLength = gradOutput->GetViewShape().GetDim(DIM_2);
     int64_t headDim = gradOutput->GetViewShape().GetDim(DIM_3);
-    bool isInputVaild = (batch >= 0 && channel >= 0 && seqLength >= 0 && headDim >= 0 && headDim <= D_LIMIT);
+
+    int32_t dDimLimit = D_LIMIT;
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+        dDimLimit = D_LIMIT_D;
+    }
+
+    bool isInputVaild = (batch >= 0 && channel >= 0 && seqLength >= 0 && headDim >= 0 && headDim <= dDimLimit);
     if (!isInputVaild) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "shape of gradOutput is not true, current is %s",
@@ -141,7 +148,9 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* y, 
     CHECK_RET(CheckDtypeValid(gradOutput, y, mask, out), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查format是否符合要求
-    CHECK_RET(CheckFormat(gradOutput, y, mask, out), ACLNN_ERR_PARAM_INVALID);
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+        CHECK_RET(CheckFormat(gradOutput, y, mask, out), ACLNN_ERR_PARAM_INVALID);
+    }
 
     // 4. 检查shape是否符合要求
     CHECK_RET(CheckShape(gradOutput, y, mask, out), ACLNN_ERR_PARAM_INVALID);
