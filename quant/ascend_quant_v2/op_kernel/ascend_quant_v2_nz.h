@@ -111,7 +111,7 @@ template <typename T>
 __aicore__ inline void AscendQuantV2NZFP32<T>::CopyIn(int64_t offset, int64_t offset_in, DataCopyExtParams dataCopyParams){
     x1Tmp = tmpTensor[0].ReinterpretCast<T>();
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-    DataCopyPad(x1Tmp[offset/K], inputGm[offset_in], dataCopyParams, padParams);
+    // DataCopyPad(x1Tmp[offset/K], inputGm[offset_in], dataCopyParams, padParams);
 }
 
 template <typename T>
@@ -125,7 +125,7 @@ __aicore__ inline void AscendQuantV2NZFP32<T>::Compute(int64_t dataCount){
     PipeBarrier<PIPE_V>();
     Cast(x1Tmp.template ReinterpretCast<half>(), x1Tmp.template ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, dataCount);
     PipeBarrier<PIPE_V>();
-    Cast(x1Tmp.template ReinterpretCast<int4b_t>(), x1Tmp.template ReinterpretCast<half>(), RoundMode::CAST_RINT, dataCount);
+    // Cast(x1Tmp.template ReinterpretCast<int4b_t>(), x1Tmp.template ReinterpretCast<half>(), RoundMode::CAST_RINT, dataCount);
     PipeBarrier<PIPE_V>();
 }
 

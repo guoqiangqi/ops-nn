@@ -321,6 +321,10 @@ private:
         GetScale(maxUpdateValue, scale);
         Muls(tempFp32, tempFp32, scale, elementNum);
         PipeBarrier<PIPE_V>();
+#if defined(__DAV_C100__)
+        Cast(tempHalfCast, tempFp32, RoundMode::CAST_NONE, elementNum);
+        PipeBarrier<PIPE_V>();
+#else
         Cast(tempInt32, tempFp32, RoundMode::CAST_RINT, elementNum);
         PipeBarrier<PIPE_V>();
         AscendC::LocalTensor<half> tempHalfCast = temp.ReinterpretCast<half>();
@@ -328,6 +332,7 @@ private:
         PipeBarrier<PIPE_V>();
         Cast(tempHalfCast, tempInt32, RoundMode::CAST_ROUND, elementNum);
         PipeBarrier<PIPE_V>();
+#endif
         Cast(outLocal, tempHalfCast, RoundMode::CAST_TRUNC, elementNum);
         outQueue.EnQue<yDtype>(outLocal);
         inQueue.FreeTensor(inLocal);
@@ -418,6 +423,10 @@ private:
             Muls(tempFp32, tempFp32, scale, elementNum);
         }
         PipeBarrier<PIPE_V>();
+#if defined(__DAV_C100__)
+        Cast(tempHalfCast, tempFp32, RoundMode::CAST_NONE, elementNum);
+        PipeBarrier<PIPE_V>();
+#else
         Cast(tempInt32, tempFp32, RoundMode::CAST_RINT, elementNum);
         PipeBarrier<PIPE_V>();
         AscendC::LocalTensor<half> tempHalfCast = temp.ReinterpretCast<half>();
@@ -425,6 +434,7 @@ private:
         PipeBarrier<PIPE_V>();
         Cast(tempHalfCast, tempInt32, RoundMode::CAST_ROUND, elementNum);
         PipeBarrier<PIPE_V>();
+#endif
         Cast(outLocal, tempHalfCast, RoundMode::CAST_TRUNC, elementNum);
         outQueue.EnQue<yDtype>(outLocal);
         inQueue.FreeTensor(inLocal);

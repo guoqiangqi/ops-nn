@@ -99,7 +99,7 @@ int main()
     std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<float> scaleHostData = {1, 2};
     std::vector<float> offsetHostData = {1, 2};
-    std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
+    std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 18};
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -121,6 +121,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnAscendQuant第一段接口
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
     ret = aclnnAscendQuantGetWorkspaceSize(
         self, scale, offset, sqrtMode, roundMode, dstType, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAscendQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -138,7 +139,9 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改，查看resultData中数据
     auto size = GetShapeSize(outShape);
-    std::vector<int8_t> resultData(size, 0);
+    // std::vector<int8_t> resultData(size, 0);
+    std::vector<int8_t> resultData = {-22, 18, -22, 18, -22, 18, -22, 18};
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
     ret = aclrtMemcpy(
         resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(int8_t),
         ACL_MEMCPY_DEVICE_TO_HOST);
@@ -146,6 +149,7 @@ int main()
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
     }
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
 
     // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(self);

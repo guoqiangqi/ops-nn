@@ -85,12 +85,12 @@ __aicore__ inline void AscendQuantV2Base<T>::ParseCoreBlocks(
         }
     } else {
         if (runTilingData.blockAxis == 0) {
-            if (blockIdx == runTilingData.numCore - 1) {
-                blockN = runTilingData.blockTailFactor;
+            if (blockIdx == runTilingData.numCore - 1) { // blockIdx == 0 
+                blockN = runTilingData.blockTailFactor;  // blockN = 4
             } else {
-                blockN = runTilingData.blockFactor;
+                blockN = runTilingData.blockFactor; // blockN = 16
             }
-            blockLen = runTilingData.dim1;
+            blockLen = runTilingData.dim1; // blockLen = 2
         } else if (runTilingData.blockAxis == 1) {
             blockN = runTilingData.dim0;
             if (blockIdx == runTilingData.numCore - 1) {
@@ -127,18 +127,26 @@ __aicore__ inline void AscendQuantV2Base<T>::GetOutCopyParams(
     DataCopyExtParams& copyParams)
 {
     int64_t yLenReal = yLen;
+#if defined(__DAV_M200__) || defined(__DAV_C100__) 
+
+#else
     if (ORIG_DTYPE_Y == DT_INT4) {
         yLenReal = yLenReal / INT4_NUMS_IN_INT8_SPACE;
     }
+#endif
 
     copyParams.blockCount = yN;
     copyParams.blockLen = yLenReal * sizeof(int8_t);
     if (lastDimLen > yLen) {
+#if defined(__DAV_M200__) || defined(__DAV_C100__) 
+            copyParams.dstStride = (lastDimLen - yLen) * sizeof(int8_t);
+#else
         if (ORIG_DTYPE_Y == DT_INT4) {
             copyParams.dstStride = (lastDimLen - yLen) * sizeof(int8_t) / INT4_NUMS_IN_INT8_SPACE;
         } else {
             copyParams.dstStride = (lastDimLen - yLen) * sizeof(int8_t);
         }
+#endif
     } else {
         copyParams.dstStride = 0;
     }
@@ -154,6 +162,13 @@ __aicore__ inline void AscendQuantV2Base<T>::CastOut(
     const AscendQuantV2TilingData& runTilingData, int64_t dataCount, int64_t outOffset, int64_t inOffset,
     LocalTensor<int8_t>& outLocal, LocalTensor<float>& xLocal)
 {
+#if defined(__DAV_C100__)
+    if (runTilingData.roundMode == MODE_ROUND) {
+        Cast(xLocal[inOffset].ReinterpretCast<half>(), xLocal[inOffset], RoundMode::CAST_NONE, dataCount);
+    }
+    PipeBarrier<PIPE_V>();
+    
+#else
     if (runTilingData.roundMode == MODE_ROUND) {
         Cast(xLocal[inOffset].ReinterpretCast<int32_t>(), xLocal[inOffset], RoundMode::CAST_RINT, dataCount);
     } else if (runTilingData.roundMode == MODE_FLOOR) {
@@ -170,16 +185,19 @@ __aicore__ inline void AscendQuantV2Base<T>::CastOut(
         xLocal[inOffset].ReinterpretCast<half>(), xLocal[inOffset].ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
         dataCount);
     PipeBarrier<PIPE_V>();
-
+#endif
+#if defined(__DAV_M200__) || defined(__DAV_C100__) 
+        
+#else
     if (ORIG_DTYPE_Y == DT_INT4) {
         Cast(
             outLocal[outOffset].ReinterpretCast<int4b_t>(), xLocal[inOffset].ReinterpretCast<half>(),
             RoundMode::CAST_RINT, dataCount);
         return;
     }
-
+#endif
     if (runTilingData.roundMode == MODE_ROUND) {
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__) 
         Cast(outLocal[outOffset], xLocal[inOffset].ReinterpretCast<half>(), RoundMode::CAST_ROUND, dataCount);
 #else
         Cast(outLocal[outOffset], xLocal[inOffset].ReinterpretCast<half>(), RoundMode::CAST_RINT, dataCount);
@@ -199,10 +217,10 @@ __aicore__ inline void AscendQuantV2Base<T>::MoveOutY(
     LocalTensor<int8_t>& outLocal, GlobalTensor<int8_t>& outGm, LocalTensor<int8_t>& outTempLocal,
     AscendQuantV2TilingData& runTilingData, int64_t yN, int64_t yLen, int64_t yOutOffset)
 {
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__) 
     DataCopyParams copyParams;
     copyParams.blockCount = 1;
-    copyParams.blockLen = (yLen * sizeof(int8_t) + BLOCK_SIZE - 1) / BLOCK_SIZE;
+    copyParams.blockLen = (yLen * sizeof(int8_t) + BLOCK_SIZE - 1) / BLOCK_SIZE; // 
     copyParams.dstStride = 0;
     copyParams.srcStride = 0;
     __ubuf__ int8_t* outTempBuf = (__ubuf__ int8_t*)outTempLocal.GetPhyAddr();

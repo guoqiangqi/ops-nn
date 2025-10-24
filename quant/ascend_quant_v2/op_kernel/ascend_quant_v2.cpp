@@ -47,16 +47,21 @@ extern "C" __global__ __aicore__ void ascend_quant_v2(
     } else if constexpr (std::is_same<DTYPE_X, float>::value) {
         if (TILING_KEY_IS(KEY_PER_CHANNEL)) {
             AscendQuantV2::AscendQuantV2PerChannelFP32<DTYPE_X> op;
+            printf("====xieyu: %s:%d\n", __FILE__, __LINE__);
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
         } else if (TILING_KEY_IS(KEY_PER_TENSOR)) {
             AscendQuantV2::AscendQuantV2PerTensorFP32<DTYPE_X> op;
             op.Init(x, scale, offset, y, &tilingData);
             op.Process();
-        }else if (TILING_KEY_IS(3)) {
+        } else if (TILING_KEY_IS(3)) {
+#if defined(__DAV_C100__) 
+// not support int4 on 910A
+#else
             AscendQuantV2::AscendQuantV2NZFP32<DTYPE_X> op;
             op.Init(x, y, &tilingData);
             op.Process();
+#endif
         }
 #if __CCE_AICORE__ == 220
     } else if constexpr (std::is_same<DTYPE_X, bfloat16_t>::value) {

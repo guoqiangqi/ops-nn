@@ -311,8 +311,8 @@ inline bool GluSingleTilingCalculator::isInvalidBaseShape(uint32_t baseRowlen_, 
 }
 inline bool GluSingleTilingCalculator::isSupportSocV(uint32_t dtype, platform_ascendc::SocVersion socVersion_) const
 {
-    if ((socVersion_ == platform_ascendc::SocVersion::ASCEND310P) && (dtype == ge::DT_BF16)) {
-        return false; //310p dont support BF16
+    if ((socVersion_ == platform_ascendc::SocVersion::ASCEND310P || socVersion_ == platform_ascendc::SocVersion::ASCEND910) && (dtype == ge::DT_BF16)) {
+        return false; //910A/310p dont support BF16
     } else {
         return true;
     }
@@ -385,7 +385,7 @@ bool GluSingleTilingCalculator::CalcTiling(uint32_t totalCore, uint64_t ubSize, 
     tilingData->set_is32BAligned(tilingData->get_colLen() % ubMinBlockLen == 0);
     // 310p not support Non-64B
     uint32_t blockSizeOf64B = BLOCK_SIZE_OF_64B / inputDTypeLen;
-    if (((socVersion_ == platform_ascendc::SocVersion::ASCEND310P)) && (tilingData->get_colLen() % blockSizeOf64B != 0)) {
+    if (((socVersion_ == platform_ascendc::SocVersion::ASCEND310P || socVersion_ == platform_ascendc::SocVersion::ASCEND910)) && (tilingData->get_colLen() % blockSizeOf64B != 0)) {
         OP_LOGE(opName_, "input shape is not support Non-64B aligned");
         return false;
     }

@@ -137,10 +137,10 @@ RoundMode AscendQuantV2::GetRoundMode(std::string& roundMode)
     return RoundMode::MODE_UNDEFINED;
 }
 
-ge::graphStatus AscendQuantV2::CheckSupport310P()
+ge::graphStatus AscendQuantV2::CheckSupport310POr910A()
 {
     if (dstType_ != ge::DT_INT8) {
-        OP_LOGE(context_->GetNodeName(), "dstType only support int8 in 310P");
+        OP_LOGE(context_->GetNodeName(), "dstType only support int8 in 310P and 910A.");
         return ge::GRAPH_FAILED;
     }
     axis_ = -1;
@@ -188,10 +188,10 @@ ge::graphStatus AscendQuantV2::CheckAttrs(const gert::Shape& xShape)
     axis_ = *axis;
     // get x dim num
     int32_t xDimNum = static_cast<int32_t>(xShape.GetDimNum());
-    // check 310P support dstType
+    // check 310P and 910A support dstType
     if (!isAscend910B_) {
         OP_CHECK_IF(
-            CheckSupport310P() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check 310P support failed."),
+            CheckSupport310POr910A() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check 310P and 910A support failed."),
             return ge::GRAPH_FAILED);
     }
     // check dstType and output dtype, must be same
@@ -255,6 +255,8 @@ void AscendQuantV2::MergeInputShape(const gert::Shape& input)
     xInputShape_.SetDim(g_SecondShapeDim, shape1);
     xInputShape_.SetDim(g_ThirdShapeDim, shape2);
     OP_LOGI(context_->GetNodeName(), "merge shape0:%ld, shape1:%ld, shape2:%ld", shape0, shape1, shape2);
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
+    std::cout << "merge shape0: " << shape0 << ", shape1: " << shape1 << ", shape2: " << shape2 << std::endl;
 }
 
 void AscendQuantV2::MergeInputShapeNz(const gert::Shape& input) {
@@ -648,17 +650,21 @@ void AscendQuantV2::CalcPerHeadUBFactor(int64_t cacheLineNum)
 
 void AscendQuantV2::CalcTilingKey()
 {
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
     tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_CHANNEL);
     auto xInputDesc = context_->GetInputDesc(g_XInputIndex);
     auto xFormat = xInputDesc->GetFormat().GetStorageFormat();
     if(xFormat != nz_format){
         if (isPerTensor_) {
+        std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
         tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_TENSOR);
         }
         if (isPerHead_) {
+            std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
             tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_HEAD);
         }
     }else{
+        std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
         tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_NZ);
     }
 }
@@ -668,19 +674,27 @@ void AscendQuantV2::WriteTilingData()
     OP_LOGD(context_->GetNodeName(), "coreNum:%d, tilingKey:%lu", coreNum_, tilingKey_);
     context_->SetBlockDim(coreNum_);
     context_->SetTilingKey(tilingKey_);
-
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
+    std::cout << "coreNum_: " << coreNum_ << ", tilingKey_: " << tilingKey_ << std::endl;
     OP_LOGI(
         context_->GetNodeName(), "hasOffset:%d, sqrtMode:%d, roundMode:%d, dstType:%d", hasOffset_, sqrtMode_,
         static_cast<int16_t>(roundMode_), dstType_);
     tilingData_.set_hasOffset(static_cast<int16_t>(hasOffset_));
     tilingData_.set_sqrtMode(static_cast<int16_t>(sqrtMode_));
     tilingData_.set_roundMode(static_cast<int16_t>(roundMode_));
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
+    std::cout << "hasOffset_: " << hasOffset_ << ", sqrtMode_: " << sqrtMode_ << ", roundMode_: " << static_cast<int16_t>(roundMode_)
+              << ", dstType_: " << dstType_ << std::endl;
 
     OP_LOGI(
         context_->GetNodeName(),
         "actCoreNum:%d, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld,"
         "ubAxis:%d, baseN:%ld, baseLen:%ld",
         actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
+    std::cout << "actCoreNum_: " << actCoreNum_ << ", blockAxis_: " << blockAxis_ << ", blockUnion_: " << blockUnion_
+              << ", blockFactor_: " << blockFactor_ << ", blockTailFactor_: " << blockTailFactor_
+              << ", ubAxis_: " << ubAxis_ << ", baseN_: " << baseN_ << ", baseLen_: " << baseLen_ << std::endl;
     tilingData_.set_numCore(actCoreNum_);
     tilingData_.set_blockAxis(blockAxis_);
     tilingData_.set_ubAxis(ubAxis_);

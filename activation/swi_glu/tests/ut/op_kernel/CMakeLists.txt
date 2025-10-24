@@ -30,3 +30,7 @@ set(swi_glu_tiling_files
 if (UT_TEST_ALL OR FAST_OP_UT)
     # AddOpTestCase(swi_glu "ascend310p" "" "${swi_glu_tiling_files}")
 endif()
+
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(swi_glu "ascend910B1" "" )
+endif()

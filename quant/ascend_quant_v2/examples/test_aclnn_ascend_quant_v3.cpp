@@ -122,6 +122,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnAscendQuantV3第一段接口
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
     ret = aclnnAscendQuantV3GetWorkspaceSize(
         self, scale, offset, sqrtMode, roundMode, dstType, axis, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAscendQuantV3GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);

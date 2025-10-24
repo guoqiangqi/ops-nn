@@ -33,6 +33,9 @@ static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND910B = {
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND310P = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
+static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND910A = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8, op::DataType::DT_INT32, op::DataType::DT_INT4};
 
@@ -44,6 +47,10 @@ static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASC
 static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
+static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910A = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+
+
 static const std::initializer_list<DataType>& GetInDtypeSupportList()
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -54,7 +61,11 @@ static const std::initializer_list<DataType>& GetInDtypeSupportList()
         }
         case SocVersion::ASCEND310P:
             return X_DTYPE_SUPPORT_LIST_ASCEND310P;
+        case SocVersion::ASCEND910:
+            return X_DTYPE_SUPPORT_LIST_ASCEND910A;
         default: {
+            OP_LOGI("===== xieyu AclnnAscendQuant ===.");
+            std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
             return EMPTY_LIST;
         }
@@ -76,7 +87,10 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
         }
         case SocVersion::ASCEND310P:
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P;
+        case SocVersion::ASCEND910:
+            return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910A;
         default: {
+            std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
             return EMPTY_LIST;
         }
@@ -110,6 +124,7 @@ static bool CheckDtypeCompatible(const aclTensor* self, const aclTensor* scale)
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* scale, const aclTensor* offset, const aclTensor* out, int32_t dstType)
 {
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, GetInDtypeSupportList(), return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, GetOutDtypeSupportList(), return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(scale, GetScaleOffsetDtypeSupportList(), return false);
@@ -134,6 +149,7 @@ static bool CheckDtypeValid(
 
 static bool CheckDim(const aclTensor* self, const aclTensor* scale, const aclTensor* offset)
 {
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
     int64_t scaleDimNum = static_cast<int64_t>(scale->GetViewShape().GetDimNum());
     int64_t scaleDim = scale->GetViewShape().GetDim(scaleDimNum - 1);
     if (offset != nullptr) {
@@ -306,6 +322,8 @@ static aclnnStatus CheckParams(
     const aclTensor* self, const aclTensor* scale, const aclTensor* offset, const char* roundMode, int32_t dstType,
     const aclTensor* out)
 {
+    OP_LOGI("===== xieyu AclnnAscendQuant ===.");
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;
     CHECK_RET(CheckNotNull(self, scale, out), ACLNN_ERR_PARAM_NULLPTR);
 
     CHECK_RET(CheckDtypeValid(self, scale, offset, out, dstType), ACLNN_ERR_PARAM_INVALID);
@@ -321,6 +339,7 @@ aclnnStatus aclnnAscendQuantGetWorkspaceSize(
     const aclTensor* x, const aclTensor* scale, const aclTensor* offset, bool sqrtMode, const char* roundMode,
     int32_t dstType, const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    std::cout << "====xieyu: " << __FILE__ << ":" << __LINE__ << std::endl;    
     L2_DFX_PHASE_1(aclnnAscendQuant, DFX_IN(x, scale, offset, roundMode, sqrtMode, dstType), DFX_OUT(y));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();

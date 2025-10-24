@@ -162,22 +162,29 @@ int main() {
     PrintOutResult(yShape, &yDeviceAddr);
 
     // 6. 释放aclTensor，需要根据具体API的接口定义修改
+    std::cout << "===xieyu " << __FILE__ << ":" << __LINE__ << std::endl;
     aclDestroyTensor(x);
     aclDestroyTensor(smooth);
     aclDestroyTensor(y);
     aclDestroyTensor(scale);
 
     // 7. 释放device资源
+    std::cout << "===xieyu " << __FILE__ << ":" << __LINE__ << std::endl;
     aclrtFree(xDeviceAddr);
     aclrtFree(smoothDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(scaleDeviceAddr);
+    std::cout << "===xieyu " << __FILE__ << ":" << __LINE__ << std::endl;
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
 
+    std::cout << "===xieyu " << __FILE__ << ":" << __LINE__ << std::endl;
+    aclrtDestroyStream(stream);
+    std::cout << "===xieyu " << __FILE__ << ":" << __LINE__ << std::endl;
+    aclrtResetDevice(deviceId);
+    std::cout << "===xieyu " << __FILE__ << ":" << __LINE__ << std::endl;
+    aclFinalize();
+    std::cout << "===xieyu " << __FILE__ << ":" << __LINE__ << std::endl;
     return 0;
 }

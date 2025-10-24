@@ -178,12 +178,17 @@ private:
             scaleLocal.SetValue(i, 1 / scale);
             Muls(tempFp32, tempFp32, scale, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#if defined(__DAV_C100__)
+            Cast(tempHalf, tempFp32, RoundMode::CAST_NONE, tilingData_.rowLen);
+            PipeBarrier<PIPE_V>();
+#else
             Cast(tempInt32, tempFp32, RoundMode::CAST_RINT, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
             SetDeqScale(static_cast<half>(1.0));
             PipeBarrier<PIPE_V>();
             Cast(tempHalf, tempInt32, RoundMode::CAST_ROUND, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#endif
             Cast(outLocal[i * outAlignLen], tempHalf, RoundMode::CAST_TRUNC, tilingData_.rowLen);
         }
         outQueue.EnQue<yDtype>(outLocal);
