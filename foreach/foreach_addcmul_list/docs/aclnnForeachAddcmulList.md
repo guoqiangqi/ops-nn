@@ -108,7 +108,7 @@ aclnnStatus aclnnForeachAddcmulList(
     <tr>
       <td>scalars</td>
       <td>输入</td>
-      <td>表示混合运算中乘法的第一个输入标量列表。对应公式中的`scalars`。</td>
+      <td>表示混合运算中乘法的第一个输入张量。对应公式中的`scalars`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型和数据格式与入参`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>

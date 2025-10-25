@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
     <tr>
       <td>foundInf</td>
       <td>输入/输出</td>
-      <td>表示用来标记输入scaledGrads中是否存在inf或-inf的标量，对应公式中的`foundInf`。</td>
+      <td>表示用来标记输入scaledGrads中是否存在inf或-inf的张量，对应公式中的`foundInf`。</td>
       <td><ul><li>支持空Tensor。</li><li>仅包含一个元素。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachNonFiniteCheckAndUnscale(
     <tr>
       <td>invScale</td>
       <td>输入</td>
-      <td>表示进行反缩放计算的标量，对应公式中的`invScale`。</td>
+      <td>表示进行反缩放计算的张量，对应公式中的`invScale`。</td>
       <td><ul><li>支持空Tensor。</li><li>仅包含一个元素。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>

@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：将指定的标量值加到张量列表中的每个张量中，并返回更新后的张量列表。
+- 算子功能：将指定的张量值加到张量列表中的每个张量中，并返回更新后的张量列表。
 
 - 计算公式：
 
@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachAddScalar(
     <tr>
       <td>scalar</td>
       <td>输入</td>
-      <td>表示加法运算的输入标量。对应公式中的`scalar`。</td>
+      <td>表示加法运算的输入张量。对应公式中的`scalar`。</td>
       <td><ul><li>不支持空Tensor。</li><li>元素个数为1。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>

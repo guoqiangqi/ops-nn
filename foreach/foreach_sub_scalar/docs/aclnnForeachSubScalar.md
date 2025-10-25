@@ -85,7 +85,7 @@ aclnnStatus aclnnForeachSubScalar(
     <tr>
       <td>scalar</td>
       <td>输入</td>
-      <td>表示减法运算的第二个输入标量，对应公式中的`scalar`。</td>
+      <td>表示减法运算的第二个输入张量，对应公式中的`scalar`。</td>
       <td><ul><li>不支持空tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、FLOAT16、INT32时，数据类型与`x`的数据类型保持一致。</li><li>当`x`的数据类型为BFLOAT16时，数据类型支持FLOAT32。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>

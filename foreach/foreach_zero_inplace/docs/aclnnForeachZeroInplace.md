@@ -75,7 +75,7 @@ aclnnStatus aclnnForeachZeroInplace(
       <td>x</td>
       <td>输入/输出</td>
       <td>表示进行置0运算的输入和输出张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>计算输出的数据类型、数据格式和shape与计算输入的数据类型、数据格式和shape一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>

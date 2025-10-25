@@ -108,8 +108,8 @@ aclnnStatus aclnnForeachAddcdivScalar(
     <tr>
       <td>scalar</td>
       <td>输入</td>
-      <td>表示混合运算中乘法的第二个输入标量。对应公式中的`scalar`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x1`的数据类型具有一定对应关系：<ul><li>当`x1`的数据类型为FLOAT32，FLOAT16时，数据类型与`x1`的数据类型保持一致。</li><li>当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16。</li></ul></li></ul></td>
+      <td>表示混合运算中乘法的第二个输入张量。对应公式中的`scalar`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x1`的数据类型具有一定对应关系：<ul><li>当`x1`的数据类型为FLOAT32，FLOAT16时，数据类型与`x1`的数据类型保持一致。</li><li>当`x1`的数据类型为BFLOAT16时，数据类型支持FLOAT16。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnForeachAddcdivScalar(
       <td>x1、x2、x3、scalar、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x1、x2、x3、scalar、out的数据类型不一致。</td>
+      <td>x1、x2、x3、out的数据类型不一致。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>

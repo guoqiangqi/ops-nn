@@ -55,7 +55,7 @@
     <tr>
       <td>scalar</td>
       <td>输入</td>
-      <td>表示乘法运算的输入标量，对应公式中的`scalar`。元素个数为1。</td>
+      <td>表示乘法运算的输入张量，对应公式中的`scalar`。元素个数为1。</td>
       <td>FLOAT32、FLOAT16、INT32</td>
       <td>ND</td>
     </tr>
