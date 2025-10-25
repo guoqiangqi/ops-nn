@@ -208,7 +208,7 @@ static __aicore__ inline void UpdateHoSizeForKernelSplit(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateHoIdxForKernelSplit(Intf *self)
 {
-    if (self->ctx.tiling_->backpropPadLeft == 2) {
+    if (self->ctx.tiling_->backpropPadUp == 2) {    // 2 : 反向pad=2，需要更新hoidx
         if (self->ctx.rearrangeHIndex_ > 0 && self->ctx.rearrangeWIndex_ == 0) {
             ++self->ctx.curHoIdx_;
             UpdateHoSizeForKernelSplit<Intf>(self);

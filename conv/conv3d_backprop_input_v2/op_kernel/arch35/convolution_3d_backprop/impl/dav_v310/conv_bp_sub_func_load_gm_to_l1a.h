@@ -91,25 +91,18 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx,
 }
 
 template <class Intf>
-static __aicore__ inline void CalcRealHoWo4KernelSplit(Intf *self, uint32_t &realHo, uint32_t &realWo)
+static __aicore__ inline void CalcRealWo4KernelSplit(Intf *self, uint32_t &realWo)
 {
     uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->hk == 4 || self->ctx.tiling_->hk == 2) { // 4: kernel size 4*4 2: kernel size 2*2
         if ((self->ctx.tiling_->wi & 0x1) == 1) {
-            if (self->ctx.subPadUpList_[splitIndex] < 0) {
-                --realHo;
-            }
             if (self->ctx.subPadLeftList_[splitIndex] < 0) {
                 --realWo;
             }
         } else {
-            --realHo;
             --realWo;
         }
     } else if (self->ctx.tiling_->hk == 3) { // 3: kernel size 3*3
-        if (self->ctx.subPadUpList_[splitIndex] < 0) {
-            --realHo;
-        }
         if (self->ctx.subPadLeftList_[splitIndex] < 0) {
             --realWo;
         }
@@ -121,18 +114,19 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf *self, ui
     int64_t &curOriHoIdx, uint64_t &woOffset)
 {
     uint32_t curHoSize = self->ctx.curHoSize_;
-    uint32_t realHo = self->ctx.tiling_->ho;
     uint32_t realWo = self->ctx.tiling_->wo;
     // 反向pad为0时，子kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
-    if (self->ctx.tiling_->backpropPadLeft == 0) {
-        uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
+    uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
+    if (self->ctx.tiling_->backpropPadUp == 0) {
         if (self->ctx.subPadUpList_[splitIndex] < 0) {
             curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
         }
+    }
+    if (self->ctx.tiling_->backpropPadLeft == 0) {
         if (self->ctx.subPadLeftList_[splitIndex] < 0) {
             woOffset -= self->ctx.subPadLeftList_[splitIndex];
         }
-        CalcRealHoWo4KernelSplit(self, realHo, realWo);
+        CalcRealWo4KernelSplit(self, realWo);
     }
 
     uint32_t curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
