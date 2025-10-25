@@ -16,15 +16,42 @@
 #pragma once
 
 #include "register/op_impl_registry.h"
+#include "platform/platform_ascendc.h"
 
 namespace Ops {
 namespace NN {
 namespace OpTiling {
-bool IsRegbaseSocVersion(const gert::TilingParseContext* context);
+static const gert::Shape g_vec_1_shape = {1};
 
-bool IsRegbaseSocVersion(const gert::TilingContext* context);
+inline bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
+{
+    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
+        platform_ascendc::SocVersion::ASCEND910_95};
 
-const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);
+    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
+}
+
+inline bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    return IsRegbaseSocVersion(socVersion);
+}
+
+inline bool IsRegbaseSocVersion(const gert::TilingContext* context)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    return IsRegbaseSocVersion(socVersion);
+}
+
+inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
+}
 } // namespace OpTiling
 } // namespace NN
 } // namespace Ops
