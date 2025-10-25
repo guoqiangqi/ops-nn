@@ -22,7 +22,7 @@
 
 namespace optiling {
 
-using namespace Ops::NN::OpTiling;
+using namespace Ops::Math::OpTiling;
 
 const uint32_t BLOCK_DIM = 8;
 const int64_t TILE_NUM = 8;
