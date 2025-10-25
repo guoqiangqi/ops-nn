@@ -73,17 +73,20 @@ void CalL1TilingDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Ar
     }
     runInfo.stepKa = std::max(runInfo.depthA1 / DB_SIZE, 1UL);
     runInfo.stepKb = std::max(runInfo.depthB1 / DB_SIZE, 1UL);
+    // 对齐且基本块为[256, 256]则stepK改为2
     if (runInfo.baseM == BASIC_BLOCK_SIZE_256 && runInfo.baseN == BASIC_BLOCK_SIZE_256 &&
         args.mValue % BASIC_BLOCK_SIZE_16 == 0 && args.nValue % BASIC_BLOCK_SIZE_16 == 0 &&
         args.kValue % BASIC_BLOCK_SIZE_16 == 0 && runInfo.singleCoreK <= BASIC_BLOCK_SIZE_256) {
         runInfo.stepKa = std::min(runInfo.stepKa, 2UL);
         runInfo.stepKb = std::min(runInfo.stepKb, 2UL);
     }
+    // 调整stepKa和stepKb为整数倍关系
     if (runInfo.stepKa >= runInfo.stepKb) {
         runInfo.stepKa = runInfo.stepKa / runInfo.stepKb * runInfo.stepKb;
     } else {
         runInfo.stepKb = runInfo.stepKb / runInfo.stepKa * runInfo.stepKa;
     }
+    // 默认开启double buffer
     runInfo.depthA1 = runInfo.stepKa * DB_SIZE;  // depth % (stepKa * stepM) == 0
     runInfo.depthB1 = runInfo.stepKb * DB_SIZE;  // depth % (stepKb * stepN) == 0
     runInfo.singleCoreM = runInfo.baseM;

@@ -24,11 +24,13 @@
 namespace Act {
 namespace Gemm {
 namespace Block {
-constexpr static uint16_t B_FULL_LOAD_MODE = 2;
+constexpr uint16_t A_FULL_LOAD_MODE = 1;
+constexpr uint16_t B_FULL_LOAD_MODE = 2;
 template <
     class ProblemShape_,
     class L1TileShape_,
-    class L0TileShape_
+    class L0TileShape_,
+    int64_t FullLoadMode_ = 0
 >
 class BlockSchedulerAswtBuiltIn {
 public:
@@ -218,10 +220,15 @@ public:
         if (mTileIdx_ >= mL1NormCnt_) {
             blkM = mTileIdx_ == (mTileNum_ - 1) ? mL1TailLast_ : mL1TailMain_;
         }
+        int64_t mL0 = blkM;
+        int64_t nL0 = blkN; 
         if (tileIdx / blockNum_ != (perCoreBlockNum_ - 1) || tailCnt_ == 1) {
             // mL1, nL1, k, batch, mL0, nL0
-            return {blkM, blkN, k_, batch_, blkM, AscendC::Std::min(AscendC::Std::min(baseN_, blkN), blkN - nOffset)};
+            mL0 = AscendC::Std::min(AscendC::Std::min(baseM_, blkM), blkM - mOffset);
+            nL0 = AscendC::Std::min(AscendC::Std::min(baseN_, blkN), blkN - nOffset);
+            return {blkM, blkN, k_, batch_, mL0, nL0};
         }
+        // SplitM and SplitN
         int64_t splitBlkM = CeilDiv(blkM, mTailCnt_);
         int64_t splitBlkN = CeilDiv(blkN, nTailCnt_);
         int64_t mSplitIdx = (blockIdx_ % tailCnt_) % mTailCnt_;
@@ -233,8 +240,9 @@ public:
         }
         splitBlkM = AscendC::Std::min(blkM - mSplitOffset_, splitBlkM);
         splitBlkN = AscendC::Std::min(blkN - nSplitOffset_, splitBlkN);
-        return {splitBlkM, splitBlkN, k_, batch_, splitBlkM,
-                AscendC::Std::min(AscendC::Std::min(baseN_, splitBlkN), splitBlkN - nOffset)};
+        mL0 = AscendC::Std::min(AscendC::Std::min(baseM_, splitBlkM), splitBlkM - mOffset);
+        nL0 = AscendC::Std::min(AscendC::Std::min(baseN_, splitBlkN), splitBlkN - nOffset);
+        return {splitBlkM, splitBlkN, k_, batch_, mL0, nL0};
     }
 
     __aicore__ inline BlockCoord GetBlockCoord(int tileIdx)
@@ -314,7 +322,24 @@ struct BlockSchedulerSelector<
     TransA_,
     TransB_
 > {
-  using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_>;
+  using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, B_FULL_LOAD_MODE>;
+};
+
+template <
+    class ProblemShape_,
+    class L1TileShape_,
+    class L0TileShape_,
+    bool TransA_,
+    bool TransB_>
+struct BlockSchedulerSelector<
+    ProblemShape_,
+    L1TileShape_,
+    L0TileShape_,
+    Act::Gemm::BuiltInAswtScheduler<A_FULL_LOAD_MODE>,
+    TransA_,
+    TransB_
+> {
+  using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE>;
 };
 
 } // namespace Block

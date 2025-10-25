@@ -61,7 +61,9 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    MatMulV3AswFullLoadTiling::DoAL1FullLoad(isAl1MulCoreLoad_, args_.batchInfo->batchB, args_.batchInfo->batchBias);
+    // bmm reuse mm AL1FullLoad
+    MatMulV3AswFullLoadTiling::DoAL1FullLoad(
+        isAl1MulCoreLoad_, args_.batchInfo->batchB, args_.batchInfo->batchBias, true);
     if (MatMulV3TilingHelper::CheckIfDoubleAswt(compileInfo_, args_, batchInfo_->batchC)) {
         aswtModel_ = MatMulV3Model::DOUBLE_ASWT;
     }
