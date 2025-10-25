@@ -1752,16 +1752,15 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
         OP_CHECK_IF(outputPadding->GetData() == nullptr,
                     OP_LOGE(opName, "output_padding GetData is null"), return false);
         OP_CHECK_IF(outputPadding->GetSize() != OUTPUT_PADDING_DIM,
-                    OP_LOGE(opName, "the output padding:%zu is invalid, it should be 5d",
-                            outputPadding->GetSize()),
+                    OP_LOGE(opName, "the output padding:%zu is invalid, it should be 5d", outputPadding->GetSize()),
                     return false);
         const auto outputPaddingData = static_cast<const int64_t *>(outputPadding->GetData());
         bool outputPaddingAllzero = true;
+        bool outputPaddingAllNonNegative = true;
         std::vector<int64_t> outputPaddingValue;
         for (size_t index = 0; index < outputPadding->GetSize(); index++) {
-            if (outputPaddingData[index] != 0) {
-                outputPaddingAllzero = false;
-            }
+            outputPaddingAllzero = outputPaddingData[index] != 0 ? false : outputPaddingAllzero;
+            outputPaddingAllNonNegative = outputPaddingData[index] < 0 ? false : outputPaddingAllNonNegative;
             outputPaddingValue.push_back(outputPaddingData[index]);
         }
         OP_CHECK_IF((!outputPaddingAllzero) &&
@@ -1777,14 +1776,16 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
                 ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(FILTER_INDEX)->GetDataType()).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType()).c_str()),
                 return false);
+        OP_CHECK_IF(!outputPaddingAllNonNegative && IsArchAfter35(context),
+                CUBE_INNER_ERR_REPORT(opName,
+                "output_padding[%s] contains negative values, op can only support all non-negative inputs.",
+                DebugString(outputPaddingValue).c_str()), return false);
     }
     OP_CHECK_IF(offsetX != nullptr && *offsetX != 0,
-                OP_LOGE(opName, "cannot support offset_x attribute parameters"),
-                return false);
+                OP_LOGE(opName, "cannot support offset_x attribute parameters"), return false);
     if (!IsSocVersionFuse(context)) {
         OP_CHECK_IF(offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0,
-                OP_LOGE(opName,"cannot support offset_w input parameters"),
-                return false);
+                OP_LOGE(opName,"cannot support offset_w input parameters"), return false);
         auto biasShape = context->GetOptionalInputShape(BAIS_INDEX);
         OP_CHECK_IF(biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0,
                 OP_LOGE(opName, "cannot support bias"), return false);
