@@ -9,8 +9,8 @@
  */
 #include <iostream>
 #include <vector>
-#include <unistd.h>
 #include "acl/acl.h"
+#include "acl/acl_fp16.h"
 #include "aclnnop/aclnn_ascend_anti_quant.h"
 
 #define CHECK_RET(cond, return_expr) \
@@ -142,7 +142,8 @@ int main()
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+        float float_var = aclFloat16ToFloat(resultData[i])
+        LOG_PRINT("result[%ld] is: %f\n", i, float_var);
     }
 
     // 6. 释放aclTensor，需要根据具体API的接口定义修改
