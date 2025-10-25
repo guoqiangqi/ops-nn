@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "conv3d_backprop_input_v2_base_tiling.h"
 #include <map>
 #include <numeric>
 #include <log/log.h>
@@ -25,7 +26,7 @@
 #include "conv/common/op_host/op_tiling/platform_util.h"
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
-#include "conv3d_backprop_input_v2_base_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -91,7 +92,9 @@ static inline bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, u
 
 void Conv3DBackpropInputV2TilingArch35::Reset()
 {
-    tilingData_.SetDataPtr(context_->GetRawTilingData()->GetData());
+    OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                                 1, context_->GetRawTilingData()->GetCapacity()) != EOK,
+                        CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     opName_ = nullptr;
 }
 
@@ -218,17 +221,23 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetWorkspaceSize()
 
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::PostTiling()
 {
-    OP_LOGD(opName_, "final tiling data size: %zu", tilingData_.GetDataSize());
+    OP_LOGD(opName_, "final tiling data size: %zu", sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
 
     OP_TILING_CHECK(
-        tilingData_.GetDataSize() % sizeof(uint64_t) != 0,
-        CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_.GetDataSize()),
+        sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData) % sizeof(uint64_t) != 0,
+        CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData)),
         return ge::GRAPH_FAILED);
-    uint32_t dstStride = tilingData_.conv3DDxTiling.get_baseM() / blockSize_; // 为load3d的dstStride做截断保护
+    uint32_t dstStride = tilingData_.conv3DDxTiling.baseM / blockSize_; // 为load3d的dstStride做截断保护
     OP_TILING_CHECK(
         dstStride > MAX_UINT16, CUBE_INNER_ERR_REPORT(opName_, "dstStride > MAX_UINT16"), return ge::GRAPH_FAILED);
-    context_->SetBlockDim(tilingData_.params.get_coreNum());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    context_->SetBlockDim(tilingData_.params.coreNum);
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                           reinterpret_cast<void *>(&tilingData_), sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+    if (ret != EOK) {
+        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        return ge::GRAPH_FAILED;
+    }
+    context_->GetRawTilingData()->SetDataSize(sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
 
     return ge::GRAPH_SUCCESS;
 }
@@ -807,9 +816,9 @@ void Conv3DBackpropInputV2TilingArch35::SetLoadB2Condition(const TilingValueDavi
     loadB2Condition_ = 2; // 2表示load2b1时同时做转置的情况
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetGroupConvMode(TConv3DInputV2TilingAdvance& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
 {
-    if (dxt.get_enlarge() == 1) {
+    if (dxt.enlarge == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
@@ -817,44 +826,44 @@ void Conv3DBackpropInputV2TilingArch35::SetGroupConvMode(TConv3DInputV2TilingAdv
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
-    TConv3DInputV2TilingAdvance& dxt, const TilingValueDavid& tilingParams)
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams)
 {
-    tilingData_.params.set_batchDim(tilingParams.batchDim);
-    tilingData_.params.set_groupDim(tilingParams.groupDim);
-    tilingData_.params.set_mDim(tilingParams.mDim);
-    tilingData_.params.set_kDim(tilingParams.kDim);
-    tilingData_.params.set_nDim(tilingParams.nDim);
-    tilingData_.params.set_dDim(tilingParams.dDim);
-    tilingData_.params.set_coreNum(tilingParams.coreNum);
+    tilingData_.params.batchDim = tilingParams.batchDim;
+    tilingData_.params.groupDim = tilingParams.groupDim;
+    tilingData_.params.mDim = tilingParams.mDim;
+    tilingData_.params.kDim = tilingParams.kDim;
+    tilingData_.params.nDim = tilingParams.nDim;
+    tilingData_.params.dDim = tilingParams.dDim;
+    tilingData_.params.coreNum = tilingParams.coreNum;
     // singleCore
-    dxt.set_singleCoreBatch(tilingParams.singleCoreBatch);
-    dxt.set_singleCoreGroup(tilingParams.singleCoreGroup);
-    dxt.set_singleCoreM(tilingParams.singleCoreM);
-    dxt.set_singleCoreCout(tilingParams.singleCoreCout);
-    dxt.set_singleCoreCin(tilingParams.singleCoreCin);
-    dxt.set_singleCoreDin(tilingParams.singleCoreDin);
+    dxt.singleCoreBatch = tilingParams.singleCoreBatch;
+    dxt.singleCoreGroup = tilingParams.singleCoreGroup;
+    dxt.singleCoreM = tilingParams.singleCoreM;
+    dxt.singleCoreCout = tilingParams.singleCoreCout;
+    dxt.singleCoreCin = tilingParams.singleCoreCin;
+    dxt.singleCoreDin = tilingParams.singleCoreDin;
 
-    dxt.set_baseM(tilingParams.baseM);
-    dxt.set_baseK(tilingParams.baseK);
-    dxt.set_baseN(tilingParams.baseN);
+    dxt.baseM = tilingParams.baseM;
+    dxt.baseK = tilingParams.baseK;
+    dxt.baseN = tilingParams.baseN;
 
-    dxt.set_stepM(tilingParams.stepM);
-    dxt.set_stepN(tilingParams.stepN);
+    dxt.stepM = tilingParams.stepM;
+    dxt.stepN = tilingParams.stepN;
 
-    dxt.set_stepKa(tilingParams.stepKa);
-    dxt.set_stepKb(tilingParams.stepKb);
+    dxt.stepKa = tilingParams.stepKa;
+    dxt.stepKb = tilingParams.stepKb;
 
-    dxt.set_al0Pbuffer(tilingParams.al0Pbuffer); // 默认开
-    dxt.set_bl0Pbuffer(tilingParams.bl0Pbuffer); // 默认开
-    dxt.set_cl0Pbuffer(tilingParams.cl0Pbuffer);
-    dxt.set_al1Pbuffer(tilingParams.al1Pbuffer);
-    dxt.set_bl1Pbuffer(tilingParams.bl1Pbuffer);
+    dxt.al0Pbuffer = tilingParams.al0Pbuffer; // 默认开
+    dxt.bl0Pbuffer = tilingParams.bl0Pbuffer; // 默认开
+    dxt.cl0Pbuffer = tilingParams.cl0Pbuffer;
+    dxt.al1Pbuffer = tilingParams.al1Pbuffer;
+    dxt.bl1Pbuffer = tilingParams.bl1Pbuffer;
 
-    dxt.set_iterateOrder(tilingParams.iterateOrder);
+    dxt.iterateOrder = tilingParams.iterateOrder;
     // 仅支持基本块，默认为0
-    dxt.set_enableVecTrans(0);
-    tilingData_.conv3DDxKSTiling.set_kSCoutFullLoad(0);
-    tilingData_.conv3DDxKSTiling.set_kSUseWorkSpace(0);
+    dxt.enableVecTrans = 0;
+    tilingData_.conv3DDxKSTiling.kSCoutFullLoad = 0;
+    tilingData_.conv3DDxKSTiling.kSUseWorkSpace = 0;
 
     a1DbFlag_ = tilingParams.al1Pbuffer == DB_ON;
     b1DbFlag_ = tilingParams.bl1Pbuffer == DB_ON;
@@ -863,100 +872,100 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
     SetLoadB2Condition(tilingParams);
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetBackpropPadInfo(TConv3DInputV2TilingAdvance& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
 {
     int64_t bpPadTail = runInfo_.dedx_d - (static_cast<int64_t>(runInfo_.dedy_d - 1) * runInfo_.stride_d + 1) +
                         (runInfo_.kernel_d - 1) * runInfo_.dilation_d - runInfo_.backprop_pad_h;
     if (bpPadTail < PAD_DIM_LOW || bpPadTail > PAD_DIM_UP) {
-        dxt.set_backpropPadTail(runInfo_.backprop_pad_t);
+        dxt.backpropPadTail = runInfo_.backprop_pad_t;
     } else {
-        dxt.set_backpropPadTail(static_cast<uint32_t>(bpPadTail));
+        dxt.backpropPadTail = static_cast<uint32_t>(bpPadTail);
     }
     OP_LOGD(opName_, "backprop tail pad: %ld, origin backprop_pad_t: %d", bpPadTail, runInfo_.backprop_pad_t);
 
-    dxt.set_backpropPadUp(runInfo_.backprop_pad_u);
+    dxt.backpropPadUp = runInfo_.backprop_pad_u;
     int64_t bpPadDown = runInfo_.dedx_h - (static_cast<int64_t>(runInfo_.dedy_h - 1) * runInfo_.stride_h + 1) +
                         (runInfo_.kernel_h - 1) * runInfo_.dilation_h - runInfo_.backprop_pad_u;
     if (bpPadDown < PAD_DIM_LOW || bpPadDown > PAD_DIM_UP) {
-        dxt.set_backpropPadDown(runInfo_.backprop_pad_d);
+        dxt.backpropPadDown = runInfo_.backprop_pad_d;
     } else {
-        dxt.set_backpropPadDown(static_cast<uint32_t>(bpPadDown));
+        dxt.backpropPadDown = static_cast<uint32_t>(bpPadDown);
     }
     OP_LOGD(opName_, "backprop down pad: %ld, origin backprop_pad_d: %d", bpPadDown, runInfo_.backprop_pad_d);
 
-    dxt.set_backpropPadLeft(runInfo_.backprop_pad_l);
+    dxt.backpropPadLeft = runInfo_.backprop_pad_l;
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
                          (runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
     if (bpPadRight < PAD_DIM_LOW || bpPadRight > PAD_DIM_UP) {
-        dxt.set_backpropPadRight(runInfo_.backprop_pad_r);
+        dxt.backpropPadRight = runInfo_.backprop_pad_r;
     } else {
-        dxt.set_backpropPadRight(static_cast<uint32_t>(bpPadRight));
+        dxt.backpropPadRight = static_cast<uint32_t>(bpPadRight);
     }
     OP_LOGD(opName_, "backprop right pad: %ld, origin backprop_pad_r: %d", bpPadRight, runInfo_.backprop_pad_r);
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(TConv3DInputV2TilingAdvance& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
 {
-    dxt.set_batch(runInfo_.batch_n);
-    dxt.set_cin(runInfo_.dedx_cin);
-    dxt.set_cout(runInfo_.dedy_cout);
-    dxt.set_cinG(runInfo_.dedx_cin_g);
-    dxt.set_coutG(runInfo_.dedy_cout_g);
-    dxt.set_cin1(runInfo_.dedx_cin1);
-    dxt.set_cout1(runInfo_.dedy_cout1);
-    dxt.set_cin1G(runInfo_.dedx_cin1_g);
-    dxt.set_cout1G(runInfo_.dedy_cout1_g);
-    dxt.set_c0(blockSize_);
+    dxt.batch = runInfo_.batch_n;
+    dxt.cin = runInfo_.dedx_cin;
+    dxt.cout = runInfo_.dedy_cout;
+    dxt.cinG = runInfo_.dedx_cin_g;
+    dxt.coutG = runInfo_.dedy_cout_g;
+    dxt.cin1 = runInfo_.dedx_cin1;
+    dxt.cout1 = runInfo_.dedy_cout1;
+    dxt.cin1G = runInfo_.dedx_cin1_g;
+    dxt.cout1G = runInfo_.dedy_cout1_g;
+    dxt.c0 = blockSize_;
 
     if (dtypeByte_ == BIT8_DATA_SIZE) {
-        dxt.set_c0Bits(F8_C0_BITS);
+        dxt.c0Bits = F8_C0_BITS;
     } else if (dtypeByte_ == FP32_DATA_SIZE) {
-        dxt.set_c0Bits(F32_C0_BITS);
+        dxt.c0Bits = F32_C0_BITS;
     } else {
-        dxt.set_c0Bits(F16_C0_BITS);
+        dxt.c0Bits = F16_C0_BITS;
     }
 
-    dxt.set_ho(runInfo_.dedy_h);
-    dxt.set_wo(runInfo_.dedy_w);
-    dxt.set_dout(runInfo_.dedy_d);
-    dxt.set_di(runInfo_.dedx_d);
-    dxt.set_hi(runInfo_.dedx_h);
-    dxt.set_wi(runInfo_.dedx_w);
-    dxt.set_hk(runInfo_.kernel_h);
-    dxt.set_wk(runInfo_.kernel_w);
-    dxt.set_dk(runInfo_.kernel_d);
+    dxt.ho = runInfo_.dedy_h;
+    dxt.wo = runInfo_.dedy_w;
+    dxt.dout = runInfo_.dedy_d;
+    dxt.di = runInfo_.dedx_d;
+    dxt.hi = runInfo_.dedx_h;
+    dxt.wi = runInfo_.dedx_w;
+    dxt.hk = runInfo_.kernel_h;
+    dxt.wk = runInfo_.kernel_w;
+    dxt.dk = runInfo_.kernel_d;
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(TConv3DInputV2TilingAdvance& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
 {
     // shape
     SetRunBaseShapeInfoTiling(dxt);
-    dxt.set_enlarge(runInfo_.enlarge);
-    dxt.set_group(runInfo_.real_g);
-    dxt.set_oriGroup(runInfo_.groups);
-    dxt.set_strideH(runInfo_.stride_h);
-    dxt.set_strideW(runInfo_.stride_w);
-    dxt.set_strideD(runInfo_.stride_d);
-    dxt.set_padFront(runInfo_.pad_h);
-    dxt.set_padBack(runInfo_.pad_t);
-    dxt.set_padUp(runInfo_.pad_u);
-    dxt.set_padDown(runInfo_.pad_d);
-    dxt.set_padLeft(runInfo_.pad_l);
-    dxt.set_padRight(runInfo_.pad_r);
+    dxt.enlarge = runInfo_.enlarge;
+    dxt.group = runInfo_.real_g;
+    dxt.oriGroup = runInfo_.groups;
+    dxt.strideH = runInfo_.stride_h;
+    dxt.strideW = runInfo_.stride_w;
+    dxt.strideD = runInfo_.stride_d;
+    dxt.padFront = runInfo_.pad_h;
+    dxt.padBack = runInfo_.pad_t;
+    dxt.padUp = runInfo_.pad_u;
+    dxt.padDown = runInfo_.pad_d;
+    dxt.padLeft = runInfo_.pad_l;
+    dxt.padRight = runInfo_.pad_r;
     SetBackpropPadInfo(dxt);
 
-    dxt.set_dilationH(runInfo_.dilation_h);
-    dxt.set_dilationW(runInfo_.dilation_w);
-    dxt.set_dilationD(runInfo_.dilation_d);
-    dxt.set_hf32Flag(runInfo_.hf32_flag);
-    dxt.set_initOutputFlag(runInfo_.initOutputFlag);
-    dxt.set_isBiasFullLoad(isBiasFullLoad_);
-    dxt.set_singleIterateDk(singleIterateDk_);
+    dxt.dilationH = runInfo_.dilation_h;
+    dxt.dilationW = runInfo_.dilation_w;
+    dxt.dilationD = runInfo_.dilation_d;
+    dxt.hf32Flag = runInfo_.hf32_flag;
+    dxt.initOutputFlag = runInfo_.initOutputFlag;
+    dxt.isBiasFullLoad = isBiasFullLoad_;
+    dxt.singleIterateDk = singleIterateDk_;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
 {
-    TConv3DInputV2TilingAdvance& dxt = tilingData_.conv3DDxTiling;
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     TilingValueDavid tilingParams;
     // key:
     // "N_Do_Co1_Ho_Wo_Di_Ci1_Hi_Wi_Dk_Hk_Wk_strideD_strideH_strideW_
@@ -981,47 +990,47 @@ void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
 
 void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
 {
-    TConv3DInputV2TilingAdvance& tiling = tilingData_.conv3DDxTiling;
-    Conv3DBackpropInputV2ParamsAdvance& params = tilingData_.params;
-    TConv3DInputV2KSTilingAdvance& ksTiling = tilingData_.conv3DDxKSTiling;
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
+    conv_bp_v2_kernel::Conv3DBackpropInputV2Params& params = tilingData_.params;
+    conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
-    ss << "batchDim: " << params.get_batchDim() << " groupDim: " << params.get_groupDim()
-       << " mDim: " << params.get_mDim() << " kDim: " << params.get_kDim() << " nDim: " << params.get_nDim()
-       << " dDim: " << params.get_dDim() << " coreNum: " << params.get_coreNum()
-       << " al0Pbuffer: " << static_cast<uint32_t>(tiling.get_al0Pbuffer())
-       << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.get_bl0Pbuffer())
-       << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.get_cl0Pbuffer())
-       << " al1Pbuffer: " << static_cast<uint32_t>(tiling.get_al1Pbuffer())
-       << " bl1Pbuffer: " << static_cast<uint32_t>(tiling.get_bl1Pbuffer())
-       << " iterateOrder: " << static_cast<uint32_t>(tiling.get_iterateOrder())
-       << " c0: " << static_cast<uint32_t>(tiling.get_c0()) << " c0Bits: " << static_cast<uint32_t>(tiling.get_c0Bits())
-       << " enlarge: " << static_cast<uint32_t>(tiling.get_enlarge())
-       << " hf32Flag: " << static_cast<uint32_t>(tiling.get_hf32Flag())
-       << " initOutputFlag: " << static_cast<uint32_t>(tiling.get_initOutputFlag())
-       << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.get_isBiasFullLoad()) << " batch: " << tiling.get_batch()
-       << " cin: " << tiling.get_cin() << " cout: " << tiling.get_cout() << " cinG: " << tiling.get_cinG()
-       << " coutG: " << tiling.get_coutG() << " cout1: " << tiling.get_cout1() << " cin1: " << tiling.get_cin1()
-       << " cout1G: " << tiling.get_cout1G() << " cin1G: " << tiling.get_cin1G() << " dout: " << tiling.get_dout()
-       << " ho: " << tiling.get_ho() << " wo: " << tiling.get_wo() << " di: " << tiling.get_di()
-       << " hi: " << tiling.get_hi() << " wi: " << tiling.get_wi() << " dk: " << tiling.get_dk()
-       << " hk: " << tiling.get_hk() << " wk: " << tiling.get_wk() << " group: " << tiling.get_group()
-       << " oriGroup: " << tiling.get_oriGroup() << " strideD: " << tiling.get_strideD()
-       << " strideH: " << tiling.get_strideH() << " strideW: " << tiling.get_strideW()
-       << " padFront: " << tiling.get_padFront() << " padBack: " << tiling.get_padBack()
-       << " padUp: " << tiling.get_padUp() << " padDown: " << tiling.get_padDown()
-       << " padLeft: " << tiling.get_padLeft() << " padRight: " << tiling.get_padRight()
-       << " backpropPadTail: " << tiling.get_backpropPadTail() << " backpropPadUp: " << tiling.get_backpropPadUp()
-       << " backpropPadDown: " << tiling.get_backpropPadDown() << " backpropPadLeft: " << tiling.get_backpropPadLeft()
-       << " backpropPadRight: " << tiling.get_backpropPadRight() << " dilationD: " << tiling.get_dilationD()
-       << " dilationH: " << tiling.get_dilationH() << " dilationW: " << tiling.get_dilationW()
-       << " singleCoreGroup: " << tiling.get_singleCoreGroup() << " singleCoreCout: " << tiling.get_singleCoreCout()
-       << " singleCoreCin: " << tiling.get_singleCoreCin() << " singleCoreDin: " << tiling.get_singleCoreDin()
-       << " baseM: " << tiling.get_baseM() << " baseK: " << tiling.get_baseK() << " baseN: " << tiling.get_baseN()
-       << " stepM: " << tiling.get_stepM() << " stepN: " << tiling.get_stepN() << " stepKa: " << tiling.get_stepKa()
-       << " stepKb: " << tiling.get_stepKb() << " singleIterateDk: " << tiling.get_singleIterateDk()
-       << " singleCoreBatch: " << tiling.get_singleCoreBatch() << " singleCoreM: " << tiling.get_singleCoreM()
-       << " enableVecTrans: " << static_cast<uint32_t>(tiling.get_enableVecTrans())
-       << " kSCoutFullLoad: " << ksTiling.get_kSCoutFullLoad() << " kSUseWorkSpace: " << ksTiling.get_kSUseWorkSpace();
+    ss << "batchDim: " << params.batchDim << " groupDim: " << params.groupDim
+       << " mDim: " << params.mDim << " kDim: " << params.kDim << " nDim: " << params.nDim
+       << " dDim: " << params.dDim << " coreNum: " << params.coreNum
+       << " al0Pbuffer: " << static_cast<uint32_t>(tiling.al0Pbuffer)
+       << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.bl0Pbuffer)
+       << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.cl0Pbuffer)
+       << " al1Pbuffer: " << static_cast<uint32_t>(tiling.al1Pbuffer)
+       << " bl1Pbuffer: " << static_cast<uint32_t>(tiling.bl1Pbuffer)
+       << " iterateOrder: " << static_cast<uint32_t>(tiling.iterateOrder)
+       << " c0: " << static_cast<uint32_t>(tiling.c0) << " c0Bits: " << static_cast<uint32_t>(tiling.c0Bits)
+       << " enlarge: " << static_cast<uint32_t>(tiling.enlarge)
+       << " hf32Flag: " << static_cast<uint32_t>(tiling.hf32Flag)
+       << " initOutputFlag: " << static_cast<uint32_t>(tiling.initOutputFlag)
+       << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.isBiasFullLoad) << " batch: " << tiling.batch
+       << " cin: " << tiling.cin << " cout: " << tiling.cout << " cinG: " << tiling.cinG
+       << " coutG: " << tiling.coutG << " cout1: " << tiling.cout1 << " cin1: " << tiling.cin1
+       << " cout1G: " << tiling.cout1G << " cin1G: " << tiling.cin1G << " dout: " << tiling.dout
+       << " ho: " << tiling.ho << " wo: " << tiling.wo << " di: " << tiling.di
+       << " hi: " << tiling.hi << " wi: " << tiling.wi << " dk: " << tiling.dk
+       << " hk: " << tiling.hk << " wk: " << tiling.wk << " group: " << tiling.group
+       << " oriGroup: " << tiling.oriGroup << " strideD: " << tiling.strideD
+       << " strideH: " << tiling.strideH << " strideW: " << tiling.strideW
+       << " padFront: " << tiling.padFront << " padBack: " << tiling.padBack
+       << " padUp: " << tiling.padUp << " padDown: " << tiling.padDown
+       << " padLeft: " << tiling.padLeft << " padRight: " << tiling.padRight
+       << " backpropPadTail: " << tiling.backpropPadTail << " backpropPadUp: " << tiling.backpropPadUp
+       << " backpropPadDown: " << tiling.backpropPadDown << " backpropPadLeft: " << tiling.backpropPadLeft
+       << " backpropPadRight: " << tiling.backpropPadRight << " dilationD: " << tiling.dilationD
+       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
+       << " singleCoreGroup: " << tiling.singleCoreGroup << " singleCoreCout: " << tiling.singleCoreCout
+       << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreDin: " << tiling.singleCoreDin
+       << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN
+       << " stepM: " << tiling.stepM << " stepN: " << tiling.stepN << " stepKa: " << tiling.stepKa
+       << " stepKb: " << tiling.stepKb << " singleIterateDk: " << tiling.singleIterateDk
+       << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreM: " << tiling.singleCoreM
+       << " enableVecTrans: " << static_cast<uint32_t>(tiling.enableVecTrans)
+       << " kSCoutFullLoad: " << ksTiling.kSCoutFullLoad << " kSUseWorkSpace: " << ksTiling.kSUseWorkSpace;
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
 }
 

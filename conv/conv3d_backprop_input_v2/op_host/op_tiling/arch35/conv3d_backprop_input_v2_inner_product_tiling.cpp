@@ -348,41 +348,41 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    TConv3DInputV2TilingAdvance& dxt = tilingData_.conv3DDxTiling;
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     // singleCore
-    dxt.set_singleCoreBatch(1);
-    dxt.set_singleCoreGroup(1);
-    dxt.set_singleCoreDin(coreParams.singleCoreDin);
+    dxt.singleCoreBatch = 1;
+    dxt.singleCoreGroup = 1;
+    dxt.singleCoreDin = coreParams.singleCoreDin;
 
-    tilingData_.params.set_batchDim(1);
-    tilingData_.params.set_groupDim(1);
-    tilingData_.params.set_mDim(1);
-    tilingData_.params.set_kDim(1);
-    tilingData_.params.set_nDim(1);
-    tilingData_.params.set_dDim(1);
+    tilingData_.params.batchDim = 1;
+    tilingData_.params.groupDim = 1;
+    tilingData_.params.mDim = 1;
+    tilingData_.params.kDim = 1;
+    tilingData_.params.nDim = 1;
+    tilingData_.params.dDim = 1;
 
-    dxt.set_singleCoreM(coreParams.singleCoreM);
-    dxt.set_singleCoreCout(coreParams.singleCoreCout);
-    dxt.set_singleCoreCin(coreParams.singleCoreCin);
-    dxt.set_singleIterateDk(runInfo_.kernel_d);
+    dxt.singleCoreM = coreParams.singleCoreM;
+    dxt.singleCoreCout = coreParams.singleCoreCout;
+    dxt.singleCoreCin = coreParams.singleCoreCin;
+    dxt.singleIterateDk = runInfo_.kernel_d;
 
-    dxt.set_baseM(l0Params.baseM);
-    dxt.set_baseK(l0Params.baseK);
-    dxt.set_baseN(l0Params.baseN);
-    dxt.set_stepM(l1Params.stepM);
-    dxt.set_stepN(l1Params.stepN);
-    dxt.set_stepKa(l1Params.stepKa);
-    dxt.set_stepKb(l1Params.stepKb);
+    dxt.baseM = l0Params.baseM;
+    dxt.baseK = l0Params.baseK;
+    dxt.baseN = l0Params.baseN;
+    dxt.stepM = l1Params.stepM;
+    dxt.stepN = l1Params.stepN;
+    dxt.stepKa = l1Params.stepKa;
+    dxt.stepKb = l1Params.stepKb;
 
-    dxt.set_al0Pbuffer(l0Params.al0Pbuffer); // 默认开
-    dxt.set_bl0Pbuffer(l0Params.bl0Pbuffer); // 默认开
-    dxt.set_cl0Pbuffer(l0Params.cl0Pbuffer);
-    dxt.set_al1Pbuffer(l1Params.al1Pbuffer);
-    dxt.set_bl1Pbuffer(l1Params.bl1Pbuffer);
-    dxt.set_iterateOrder(l1Params.iterateOrder);
-    dxt.set_enableVecTrans(tilingRunInfo_.enableVecTransFlag);
+    dxt.al0Pbuffer = l0Params.al0Pbuffer; // 默认开
+    dxt.bl0Pbuffer = l0Params.bl0Pbuffer; // 默认开
+    dxt.cl0Pbuffer = l0Params.cl0Pbuffer;
+    dxt.al1Pbuffer = l1Params.al1Pbuffer;
+    dxt.bl1Pbuffer = l1Params.bl1Pbuffer;
+    dxt.iterateOrder = l1Params.iterateOrder;
+    dxt.enableVecTrans = tilingRunInfo_.enableVecTransFlag;
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
-        dxt.set_initOutputFlag(runInfo_.initOutputFlag);
+        dxt.initOutputFlag = runInfo_.initOutputFlag;
     }
 }
 
@@ -390,8 +390,8 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     SetCommonTilingData(coreParams, l1Params, l0Params);
-    tilingData_.conv3DDxKSTiling.set_kSCoutFullLoad(0);
-    tilingData_.conv3DDxKSTiling.set_kSUseWorkSpace(0);
+    tilingData_.conv3DDxKSTiling.kSCoutFullLoad = 0;
+    tilingData_.conv3DDxKSTiling.kSUseWorkSpace = 0;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) *
@@ -405,7 +405,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
         uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, GetCVRation()); // v100, v120 C:V=1:2
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
-    tilingData_.params.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
+    tilingData_.params.coreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()

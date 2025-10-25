@@ -19,6 +19,7 @@
 #include <tiling/tiling_api.h>
 #include "tiling_base/tiling_base.h"
 #include "../common/conv_backprop_input_context_utils.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 
 namespace Ops {
 namespace NN {
@@ -52,96 +53,6 @@ const size_t BAIS_INDEX = 3;
 const size_t OFFSET_W_INDEX = 4;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
-
-// TConv3DInputV2TilingAdvance对齐到第56行
-// TConv3DInputV2TilingAdvance对齐到第56行
-BEGIN_TILING_DATA_DEF(TConv3DInputV2TilingAdvance)
-    TILING_DATA_FIELD_DEF(uint8_t, al0Pbuffer);
-    TILING_DATA_FIELD_DEF(uint8_t, bl0Pbuffer);
-    TILING_DATA_FIELD_DEF(uint8_t, cl0Pbuffer);
-    TILING_DATA_FIELD_DEF(uint8_t, al1Pbuffer);
-    TILING_DATA_FIELD_DEF(uint8_t, bl1Pbuffer);
-    TILING_DATA_FIELD_DEF(uint8_t, iterateOrder);
-    TILING_DATA_FIELD_DEF(uint8_t, c0);
-    TILING_DATA_FIELD_DEF(uint8_t, c0Bits);
-    TILING_DATA_FIELD_DEF(uint8_t, enlarge);
-    TILING_DATA_FIELD_DEF(uint8_t, hf32Flag);
-    TILING_DATA_FIELD_DEF(uint8_t, initOutputFlag);
-    TILING_DATA_FIELD_DEF(uint8_t, isBiasFullLoad);
-    TILING_DATA_FIELD_DEF(uint8_t, enableVecTrans);
-    TILING_DATA_FIELD_DEF(uint32_t, batch);
-    TILING_DATA_FIELD_DEF(uint32_t, cin);
-    TILING_DATA_FIELD_DEF(uint32_t, cout);
-    TILING_DATA_FIELD_DEF(uint32_t, cinG);
-    TILING_DATA_FIELD_DEF(uint32_t, coutG);
-    TILING_DATA_FIELD_DEF(uint32_t, cout1);
-    TILING_DATA_FIELD_DEF(uint32_t, cin1);
-    TILING_DATA_FIELD_DEF(uint32_t, cout1G);
-    TILING_DATA_FIELD_DEF(uint32_t, cin1G);
-    TILING_DATA_FIELD_DEF(uint32_t, dout);
-    TILING_DATA_FIELD_DEF(uint32_t, ho);
-    TILING_DATA_FIELD_DEF(uint32_t, wo);
-    TILING_DATA_FIELD_DEF(uint32_t, di);
-    TILING_DATA_FIELD_DEF(uint32_t, hi);
-    TILING_DATA_FIELD_DEF(uint32_t, wi);
-    TILING_DATA_FIELD_DEF(uint32_t, dk);
-    TILING_DATA_FIELD_DEF(uint32_t, hk);
-    TILING_DATA_FIELD_DEF(uint32_t, wk);
-    TILING_DATA_FIELD_DEF(uint32_t, group);
-    TILING_DATA_FIELD_DEF(uint32_t, oriGroup);
-    TILING_DATA_FIELD_DEF(uint32_t, strideD);
-    TILING_DATA_FIELD_DEF(uint32_t, strideH);
-    TILING_DATA_FIELD_DEF(uint32_t, strideW);
-    TILING_DATA_FIELD_DEF(uint32_t, padFront);
-    TILING_DATA_FIELD_DEF(uint32_t, padBack);
-    TILING_DATA_FIELD_DEF(uint32_t, padUp);
-    TILING_DATA_FIELD_DEF(uint32_t, padDown);
-    TILING_DATA_FIELD_DEF(uint32_t, padLeft);
-    TILING_DATA_FIELD_DEF(uint32_t, padRight);
-    TILING_DATA_FIELD_DEF(uint32_t, backpropPadTail);
-    TILING_DATA_FIELD_DEF(uint32_t, backpropPadUp);
-    TILING_DATA_FIELD_DEF(uint32_t, backpropPadDown);
-    TILING_DATA_FIELD_DEF(uint32_t, backpropPadLeft);
-    TILING_DATA_FIELD_DEF(uint32_t, backpropPadRight);
-    TILING_DATA_FIELD_DEF(uint32_t, dilationD);
-    TILING_DATA_FIELD_DEF(uint32_t, dilationH);
-    TILING_DATA_FIELD_DEF(uint32_t, dilationW);
-    TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
-    TILING_DATA_FIELD_DEF(uint32_t, singleCoreCout);
-    TILING_DATA_FIELD_DEF(uint32_t, singleCoreCin);
-    TILING_DATA_FIELD_DEF(uint32_t, singleCoreDin);
-    TILING_DATA_FIELD_DEF(uint32_t, baseM);
-    TILING_DATA_FIELD_DEF(uint32_t, baseK);
-    TILING_DATA_FIELD_DEF(uint32_t, baseN);
-    TILING_DATA_FIELD_DEF(uint32_t, stepM);
-    TILING_DATA_FIELD_DEF(uint32_t, stepN);
-    TILING_DATA_FIELD_DEF(uint32_t, stepKa);
-    TILING_DATA_FIELD_DEF(uint32_t, stepKb);
-    TILING_DATA_FIELD_DEF(uint32_t, singleIterateDk);
-    TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatch);
-    TILING_DATA_FIELD_DEF(uint64_t, singleCoreM);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(Conv3DBackpropInputV2ParamsAdvance)
-    TILING_DATA_FIELD_DEF(uint32_t, batchDim);
-    TILING_DATA_FIELD_DEF(uint32_t, groupDim);
-    TILING_DATA_FIELD_DEF(uint32_t, mDim);
-    TILING_DATA_FIELD_DEF(uint32_t, kDim);
-    TILING_DATA_FIELD_DEF(uint32_t, nDim);
-    TILING_DATA_FIELD_DEF(uint32_t, dDim);
-    TILING_DATA_FIELD_DEF(uint64_t, coreNum);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(TConv3DInputV2KSTilingAdvance)
-    TILING_DATA_FIELD_DEF(uint32_t, kSCoutFullLoad);
-    TILING_DATA_FIELD_DEF(uint32_t, kSUseWorkSpace);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(Conv3DBackpropInputV2TilingDataAdvance)
-    TILING_DATA_FIELD_DEF_STRUCT(Conv3DBackpropInputV2ParamsAdvance, params);
-    TILING_DATA_FIELD_DEF_STRUCT(TConv3DInputV2TilingAdvance, conv3DDxTiling);
-    TILING_DATA_FIELD_DEF_STRUCT(TConv3DInputV2KSTilingAdvance, conv3DDxKSTiling);
-END_TILING_DATA_DEF;
 
 struct TilingValueDavid {
     uint64_t coreNum;
@@ -338,12 +249,12 @@ protected:
     bool CalBaseBlockTiling(TilingValueDavid& tilingParams, const TilingBestBaseBlock& baseBlock);
     void CalTbeBlockTiling(TilingValueDavid& tilingParams);
     void InitTilingValue(TilingValueDavid& tilingParams, const uint32_t coreNum);
-    void SetRunBaseShapeInfoTiling(TConv3DInputV2TilingAdvance& dxt);
-    void SetRunInfoTiling(TConv3DInputV2TilingAdvance& dxt);
+    void SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
     void SetLoadB2Condition(const TilingValueDavid& tilingParams);
-    void SetGroupConvMode(TConv3DInputV2TilingAdvance& dxt);
-    void SetBackpropPadInfo(TConv3DInputV2TilingAdvance& dxt);
-    void SetTilingValue(TConv3DInputV2TilingAdvance& dxt, const TilingValueDavid& tilingParams);
+    void SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
@@ -364,7 +275,7 @@ protected:
     const char* opName_ = "";
     uint64_t usrSpaceSizeForSplitDk_ = 0;
     optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
-    Conv3DBackpropInputV2TilingDataAdvance tilingData_ = {};
+    conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
 
 private:

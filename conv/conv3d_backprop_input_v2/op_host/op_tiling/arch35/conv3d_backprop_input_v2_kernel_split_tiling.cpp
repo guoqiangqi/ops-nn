@@ -314,8 +314,8 @@ void Conv3DDXV2KernelSplitTiling::SetTilingData(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     SetCommonTilingData(coreParams, l1Params, l0Params);
-    tilingData_.conv3DDxKSTiling.set_kSCoutFullLoad(kSCoutFullLoad_);
-    tilingData_.conv3DDxKSTiling.set_kSUseWorkSpace(kSUseWorkSpace_);
+    tilingData_.conv3DDxKSTiling.kSCoutFullLoad = kSCoutFullLoad_;
+    tilingData_.conv3DDxKSTiling.kSUseWorkSpace = kSUseWorkSpace_;
     uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) *
                         Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
                         Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, coreParams.singleCoreM) *
@@ -330,7 +330,7 @@ void Conv3DDXV2KernelSplitTiling::SetTilingData(
         uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, GetCVRation()); // v100, v120 C:V=1:2
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
-    tilingData_.params.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
+    tilingData_.params.coreNum = std::min(totalCnt, static_cast<uint64_t>(coreNum_));
 
     SetTilingCondition(coreParams, l1Params, l0Params);
 }
