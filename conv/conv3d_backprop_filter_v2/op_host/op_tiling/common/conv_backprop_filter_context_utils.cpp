@@ -388,12 +388,12 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo &runInfoV2, const char *padding)
 
 bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
-    // set strides
-    SetStridesAttr(context, runInfoV2);
-    // set dilation
-    SetDilationsAttr(context, runInfoV2);
-    // set pads
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    // set strides
+    OP_CHECK_IF(!SetStridesAttr(context, runInfoV2), OP_LOGE(op_name, "failed to set strides attrs."), return false);
+    // set dilation
+    OP_CHECK_IF(!SetDilationsAttr(context, runInfoV2), OP_LOGE(op_name, "failed to set dilation attrs."), return false);
+    // set pads
     const auto attrs = context->GetAttrs();
     OP_CHECK_IF(attrs == nullptr, OP_LOGE(op_name, "failed to get attrs from context."), return false);
 

@@ -82,9 +82,9 @@ BEGIN_TILING_DATA_DEF(TConv3DDwTilingAdvance)
     TILING_DATA_FIELD_DEF(uint32_t, singleCoreCout);
     TILING_DATA_FIELD_DEF(uint32_t, singleCoreHo);
     TILING_DATA_FIELD_DEF(int32_t, splitWo);
+    TILING_DATA_FIELD_DEF(int32_t, isSplitKernelHW);
     TILING_DATA_FIELD_DEF(uint64_t, singleCoreBatch);
     TILING_DATA_FIELD_DEF(uint64_t, singleCoreCin);
-    TILING_DATA_FIELD_DEF(bool, isSplitKernelHW);
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(Conv3DBackpropFilterV2ParamsAdvance)
