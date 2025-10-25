@@ -39,6 +39,8 @@ using WeightQuantBatchMatmulV2Msd::WeightQuantBatchMatmulV2MsdMultiCoreKernel;
 #else
 #include "weight_quant_batch_matmul_v2_weight_nz_performance.h"
 #endif
+
+#include "weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 using namespace WeightQuantBatchMatmulV2;
 
 // if run with ttk without bias, can't get DTYPE_BIAS macro
@@ -63,8 +65,6 @@ using namespace WeightQuantBatchMatmulV2;
 #undef DTYPE_WEIGHT
 #define DTYPE_WEIGHT AscendC::int4b_t
 #endif
-
-#include "weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 
 #if !defined(__DAV_C310__)
 #define INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(templateClass, ...)                                                      \
