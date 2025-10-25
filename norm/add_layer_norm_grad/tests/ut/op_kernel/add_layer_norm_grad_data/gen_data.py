@@ -1,0 +1,35 @@
+#!/usr/bin/python3
+# -*- coding:utf-8 -*-
+# Copyright 2022-2023 Huawei Technologies Co., Ltd
+import sys
+import numpy as np
+import torch
+
+def gen_golden_data_simple(n, l, dtype):
+    # np.random.seed(1)
+    data_dy = np.random.uniform(-2, 2, [int(n), int(l)]).astype(dtype)
+    data_x1 = np.random.uniform(-2, 2, [int(n), int(l)]).astype(dtype)
+    data_x2 = np.random.uniform(-2, 2, [int(n), int(l)]).astype(dtype)
+    data_rstd = np.random.uniform(-2, 2, [int(n)]).astype(dtype)
+    data_mean = np.random.uniform(-2, 2, [int(n)]).astype(dtype)
+    data_gamma = np.random.uniform(-2, 2, [int(l)]).astype(dtype)
+    data_dsum = np.random.uniform(-2, 2, [int(l)]).astype(dtype)
+
+    dx = data_x1
+    dgamma = data_gamma
+    dbeta = data_gamma
+    data_dy.tofile("./input_dy.bin")
+    data_x1.tofile("./input_x1.bin")
+    data_x2.tofile("./input_x2.bin")
+    data_rstd.tofile("./input_rstd.bin")
+    data_mean.tofile("./input_mean.bin")
+    data_gamma.tofile("./input_gamma.bin")
+    data_dsum.tofile("./input_dsum.bin")
+
+    dx.tofile("./output_dx_golden.bin")
+    dgamma.tofile("./output_dgamma_golden.bin")
+    dbeta.tofile("./output_dbeta_golden.bin")
+
+
+if __name__ == "__main__":
+    gen_golden_data_simple(sys.argv[1], sys.argv[2], sys.argv[3])
