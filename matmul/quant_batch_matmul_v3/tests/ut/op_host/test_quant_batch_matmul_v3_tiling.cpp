@@ -80,7 +80,7 @@ public:
     bool tilingStub; // 是否tililg打桩，只给kernel的用例，此时tiling ut里不校验tiling出参
 };
 
-#define GET_API_TILING_VALUE(obj, fieldName) *(int32_t *)(obj.data_ptr_ + obj.fieldName##_offset_)
+#define GET_TILING_VALUE(obj, fieldName) *(int32_t *)(obj.data_ptr_ + obj.fieldName##_offset_)
 
 static string TilingData2Str(const void *tilingData, size_t tilingSize)
 {
@@ -641,8 +641,12 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         QuantBatchMatmulV3TilingData expectTilingData;
         actualTilingData.SetDataPtr(tilingContext->GetRawTilingData()->GetData());
         expectTilingData.SetDataPtr(tilingDataInt.data());
-        // 这里通过重置预期结果里的部分字段来忽略不关心的api tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
-        expectTilingData.matmulTiling.set_shareL1Size(GET_API_TILING_VALUE(actualTilingData.matmulTiling, shareL1Size));
+        // 这里通过重置预期结果里的部分字段来忽略不关心的tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
+        expectTilingData.matmulTiling.set_shareL1Size(GET_TILING_VALUE(actualTilingData.matmulTiling, shareL1Size));
+        // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
+        if (biasFlag == false) {
+            expectTilingData.params.set_biasDtype(GET_TILING_VALUE(actualTilingData.params, biasDtype));
+        }
         string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
                                                     tilingContext->GetRawTilingData()->GetDataSize());
         string expectTilingDataStr = TilingData2Str(tilingDataInt.data(), tilingDataInt.size() * sizeof(int32_t));
