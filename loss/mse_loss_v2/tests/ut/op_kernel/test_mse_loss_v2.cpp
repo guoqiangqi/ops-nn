@@ -78,6 +78,7 @@ TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
     tilingDatafromBin->tailTileLengthForLastCore = 3840;
 
     ICPU_SET_TILING_KEY(32);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE)
     ICPU_RUN_KF(mse_loss_v2, blockDim, input, target, output, workspace, (uint8_t*)(tilingDatafromBin));
 
     WriteFile(path + "/gen_data/out.bin", output, outputByteSize);
