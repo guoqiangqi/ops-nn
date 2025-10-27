@@ -26,21 +26,21 @@
 
 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGeluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGelu”接口执行计算。
 
+
 ```Cpp
-aclnnStatus aclnnFastGeluBackwardGetWorkspaceSize(
-  const aclTensor *gradOutput,
-  const aclTensor *self,
-  aclTensor       *gradInput,
-  uint64_t        *workspaceSize,
-  aclOpExecutor  **executor)
+aclnnStatus aclnnGeluGetWorkspaceSize(
+  const aclTensor  *self,
+  aclTensor        *out,
+  uint64_t         *workspaceSize,
+  aclOpExecutor   **executor)
 ```
 
 ```Cpp
-aclnnStatus aclnnFastGeluBackward(
-  void           *workspace,
-  uint64_t        workspaceSize,
-  aclOpExecutor  *executor,
-  aclrtStream     stream)
+aclnnStatus aclnnGelu(
+  void*             workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor*    executor,
+  const aclrtStream stream)
 ```
 
 

@@ -81,7 +81,6 @@ aclnnStatus aclnnFastGelu(
       <td>out</td>
       <td>输出</td>
       <td>表示输出张量，公式中的FastGelu(x_i)。</td>
-      <td>数据格式需要与self一致。</td>
       <td><ul><li>数据格式需要与self一致。</li><li>shape需要与self一致。</li><li>数据格式需要与self一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
