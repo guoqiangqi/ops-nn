@@ -196,7 +196,8 @@ main() {
   if [ -f ${simplified_key_file} ]; then
     if file "$simplified_key_file" | grep -q "CRLF"; then
       if ! command -vv dos2unix &> /dev/null; then
-        echo "[ERROR] dos2unix is not installed, can not turn simplified_key_file into unix format !"
+        echo "[ERROR] dos2unix is not installed. Cannot convert simplified_key_file to unix line endings !"
+        exit 1
       fi
       dos2unix $simplified_key_file
     fi
