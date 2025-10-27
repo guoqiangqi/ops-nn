@@ -111,8 +111,8 @@ static const std::string& GetReduceStr(int64_t reduce)
 // 除了dim维度以外的每个维度 a <= b 返回true, 否则返回false。 a, b的维度数一样
 static bool CompareTensorShape(const aclTensor* a, const aclTensor* b, int64_t dim = -1)
 {
-    auto aDimSize = a->GetViewShape().GetDimNum();
-    auto bDimSize = b->GetViewShape().GetDimNum();
+    int64_t aDimSize = a->GetViewShape().GetDimNum();
+    int64_t bDimSize = b->GetViewShape().GetDimNum();
     aDimSize = aDimSize < bDimSize ? aDimSize : bDimSize;
     for (int64_t i = 0; i < aDimSize; i++) {
         if (i != dim) {
