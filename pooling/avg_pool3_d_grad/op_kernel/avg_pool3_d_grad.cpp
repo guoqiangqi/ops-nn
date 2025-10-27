@@ -26,6 +26,7 @@ extern "C" __global__ __aicore__ void avg_pool3_d_grad(
 {
     GM_ADDR userWorkspace = GetUserWorkspace(workspace);
     GET_TILING_DATA(tiling_data, tiling);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 #define INIT_AND_PROCESS                                \
     op.Init(grads, output, tiling_data, userWorkspace); \
     op.Process()

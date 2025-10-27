@@ -68,6 +68,7 @@ constexpr size_t DIM4 = 4;
 constexpr uint64_t DTYPE_LEN_B16 = 2;
 constexpr uint64_t DTYPE_LEN_B32 = 4;
 constexpr uint64_t FRACTOR_TWO = 2;
+constexpr int64_t BATCH_MODE = 1;
 
 struct DHWParam {
     int64_t n = 0;
@@ -713,6 +714,7 @@ ge::graphStatus AvgPool3dGradTiling::SetKernelTiling()
     tilingData_.SaveToBuffer(
         tilingContext_->GetRawTilingData()->GetData(), tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    tilingContext_->SetScheduleMode(BATCH_MODE);
     TilingDataPrint();
     return ge::GRAPH_SUCCESS;
 }
