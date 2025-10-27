@@ -749,7 +749,7 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
             "When the quantization mode is not mx, when scale's dimension 0 size equal to 1, pertokenScale \
-dimension 0 size must be equal to m[%lu] or 1, actual is [%zu].",
+dimension 0 size must be equal to m[%lu] or 1, actual is [%ld].",
             inputParams_.mSize, pertoken.GetDim(0)), return false);
     OP_TILING_CHECK(
         isFp8HiF8 && !inputParams_.isMxPerGroup && inputParams_.mSize != 1 && perTokenDim0 == 1 &&
