@@ -415,8 +415,8 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       }
       if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
         const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
-        OP_LOGE_IF(y_quant_mode == nullptr, false, context, "failed to get fusion_mode attrs");
-        OP_LOGE_IF(*y_quant_mode != 0, false, context, "fusion_mode:%d is invalid, it should be 0", *y_quant_mode);
+        OP_LOGE_IF(y_quant_mode == nullptr, false, context, "failed to get quant_mode attrs");
+        OP_LOGE_IF(*y_quant_mode != 0, false, context, "quant_mode:%d is invalid, it should be 0", *y_quant_mode);
       }
     }
     return true;

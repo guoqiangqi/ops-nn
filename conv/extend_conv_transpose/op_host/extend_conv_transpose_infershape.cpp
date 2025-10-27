@@ -174,8 +174,7 @@ static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Forma
 }
 
 static bool GetConv3DPads(
-    const InferShapeContext* context, const Conv3DInputShapes& shapes, size_t pads_idx,
-    Conv3DAttrs& attrs)
+    const InferShapeContext* context, size_t pads_idx, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
     OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
@@ -231,7 +230,7 @@ static bool GetConv3DTransposeOutputPadding(const gert::InferShapeContext* const
                                             size_t output_padding_length)
 {   
     constexpr size_t output_padding_length_limit = 3;
-    OP_LOGE_IF(output_padding == nullptr, false, context->GetNodeName(), "utput_padding is nullptr");
+    OP_LOGE_IF(output_padding == nullptr, false, context->GetNodeName(), "output_padding is nullptr");
     OP_LOGE_IF(output_padding_length < output_padding_length_limit, false, context->GetNodeName(),
               "output_padding_length is less 3");
     // 3: DHW
@@ -260,8 +259,13 @@ static bool GetConv3DTransposeOutputPadding(const gert::InferShapeContext* const
 }
 
 static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputShapes shapes, const Conv3DAttrs& attrs,
-    const int64_t output_padding[3])
+    const int64_t output_padding[3], size_t output_padding_length)
 {
+    constexpr size_t output_padding_length_limit = 3;
+    OP_LOGE_IF(output_padding == nullptr, false, context->GetNodeName(), "output_padding is nullptr");
+    OP_LOGE_IF(output_padding_length < output_padding_length_limit, false, context->GetNodeName(),
+              "output_padding_length is less 3");
+    
     const auto x_desc = context->GetInputDesc(0);
     const auto x_format = x_desc->GetOriginFormat();
     auto y_shape = context->GetOutputShape(0);
@@ -331,9 +335,9 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
             GetConv3DFilterShape(context, kConv3DTransposeFilterIdx, shapes) &&
             GetConv3DStridesAndDilations(context, x_format, attrs) &&
             GetConvGroups(context, kConv3DTransposeGroupsIdx, attrs) &&
-            GetConv3DPads(context, shapes, kConv3DTransposePadsIdx, attrs) &&
-            GetConv3DTransposeOutputPadding(context, x_format, output_padding, sizeof(output_padding)/sizeof(int64_t))) {
-            if (!SetOutputShape(context, shapes, attrs, output_padding)) {
+            GetConv3DPads(context, kConv3DTransposePadsIdx, attrs) &&
+            GetConv3DTransposeOutputPadding(context, x_format, output_padding, sizeof(output_padding) / sizeof(int64_t))) {
+            if (!SetOutputShape(context, shapes, attrs, output_padding, sizeof(output_padding) / sizeof(int64_t))) {
                 return false;
             }
 
