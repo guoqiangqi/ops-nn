@@ -141,25 +141,6 @@ static bool CheckDtypeValid(const aclTensor *self,
   return true;
 }
 
-static bool isSupportIdxSort(const aclTensor *selfRef, const FVector<const aclTensor*, 8> &indices,
-                            const aclTensor *values)
-{
-  auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
-    return false;
-  }
-  if (indices[0]->GetDataType() != op::DataType::DT_INT32 && indices[0]->GetDataType() != op::DataType::DT_INT64) {
-    return false;
-  }
-  if (!CheckType(selfRef->GetDataType(), DTYPE_SUPPORT_LIST_SORT)) {
-    return false;
-  }
-  if (!CheckType(values->GetDataType(), DTYPE_SUPPORT_LIST_SORT)) {
-    return false;
-  }
-  return true;
-}
-
 static bool IsAiCPUSupportCheckIndices910_95(const aclTensor *selfRef, const FVector<const aclTensor*, 8> &indices,
                                 const aclTensor *value) {
   /**
