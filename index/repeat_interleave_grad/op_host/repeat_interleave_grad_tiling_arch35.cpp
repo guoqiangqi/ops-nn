@@ -48,7 +48,7 @@ using namespace Ops::Base;
 inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
     if (inShape.IsScalar()) {
-        return gert::Shape{1};
+        return gert::Shape({1});
     }
     return inShape;
 }

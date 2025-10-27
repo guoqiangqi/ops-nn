@@ -55,8 +55,7 @@ static bool CheckNotNull(const aclTensor *self, const aclIntArray *index,
   return true;
 }
 
-static bool CheckShape(const aclTensor *self, const aclIntArray *index, const aclScalar *value,
-                       int64_t dim, const aclTensor *out) {
+static bool CheckShape(const aclTensor *self, const aclIntArray *index, int64_t dim, const aclTensor *out) {
   if (self->IsEmpty()) {
     return true;
   }
@@ -175,7 +174,7 @@ static const aclTensor *GenerateAssistMatrix(const aclTensor *self, const aclInt
     uint64_t start = 0, end = 0;
     uint64_t idx = (*index)[i];
     uint64_t k = idx, count = 0;
-    while (k < blocknum) {
+    while (k < static_cast<uint64_t>(blocknum)) {
       start = blocksize * k;
       end = start + blocksize;
       for (uint64_t j = start; j < end; j++) {

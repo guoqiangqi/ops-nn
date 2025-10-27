@@ -422,7 +422,7 @@ ge::graphStatus TilingPrepareForGatherElementsV2(gert::TilingParseContext* conte
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
+        (compileInfo->ubSizePlatForm == 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
         return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ubSizePlatForm);
     uint64_t totalUbSize = 0;
