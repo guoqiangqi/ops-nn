@@ -261,14 +261,22 @@ aclnnStatus aclnnNormGetWorkspaceSize(
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // On 910B or later chips: self (-> cast) -> LpNormV2 -> out
-    if (CheckSocVersionIsSupportBf16()) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+        // [LpNormV2] 调用LpNormV2算子kernel function(AI core算子)
+        auto normOut = l0op::LpNormV2(selfContiguous, out, p, dim, keepdim, ops, uniqueExecutor.get());
+        CHECK_RET(normOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // [ViewCopy] 将计算结果拷贝到输出out上，可能是非连续的tensor
+        auto viewCopyResult = l0op::ViewCopy(normOut, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if (CheckSocVersionIsSupportBf16()) {
         // [Cast] 将计算结果转化为out的数据类型
         op::DataType promoteType = op::PromoteType(self->GetDataType(), out->GetDataType());
         auto selfContiguousCast = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
         CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // [LpNormV2] 调用LpNormV2算子kernel function(AI core算子)
-        auto normOut = l0op::LpNormV2(selfContiguousCast, p, dim, keepdim, ops, uniqueExecutor.get());
+        auto normOut = l0op::LpNormV2(selfContiguousCast, selfContiguousCast, p, dim, keepdim, ops, uniqueExecutor.get());
         CHECK_RET(normOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // [ViewCopy] 将计算结果拷贝到输出out上，可能是非连续的tensor
