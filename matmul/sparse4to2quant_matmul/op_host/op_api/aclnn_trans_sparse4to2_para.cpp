@@ -28,6 +28,8 @@ using Ops::Base::CeilDiv;
 using std::map;
 using std::vector;
 
+// TODO: fix compile warning
+
 namespace {
 static const size_t SHAPE_DIM = 2;
 static const int64_t SPARSE_MULTI = 2;
@@ -104,6 +106,19 @@ void ReleaseMalloc(int8_t** sparseWeight, uint8_t** index, int64_t** sparseWeigh
         *indexShape = nullptr;
     }
 }
+
+// TODO:
+// bool SetPadWeightAndIndex(bool isMultiBlock, uint64_t dataLength, int8_t* sparseWeight, uint8_t* index)
+// {
+//     if (isMultiBlock) {
+//         for (uint64_t indexOut = 0; indexOut < dataLength; indexOut++) {
+//             index[indexOut] = 0;
+//             for (uint64_t indexIn = 0; indexIn < SPARSE_INDEX_MULTI; indexIn++) {
+//                 sparseWeight[indexOut * SPARSE_INDEX_MULTI + indexIn] = 0;
+//             }
+//         }
+//     }
+// }
 
 bool ProcessWeightBlock(
     std::vector<int8_t>& sparseWeightBlock, std::vector<int8_t>& denseWeightBlock, uint8_t& weightIndexBlock)
@@ -248,8 +263,8 @@ aclnnStatus aclnnTransSparse4to2Para(
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The *indexDims is nullptr.");
         return ACLNN_ERR_INNER_NULLPTR;
     }
-
-
+    SetOutputDims(sparseWShape, *sparseWeightDims);
+    SetOutputDims(idxShape, *indexDims);
     if (!CalParseWeightAndIndex(weight, shape, *sparseWeight, *index, *sparseWeightDims)) {
         ReleaseMalloc(sparseWeight, index, sparseWeightDims, indexDims);
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Calculate sparseWeight and index failed");
@@ -258,7 +273,5 @@ aclnnStatus aclnnTransSparse4to2Para(
 
     *sparseWeightDimsNum = sparseWShape.size();
     *indexDimsNum = idxShape.size();
-    SetOutputDims(sparseWShape, *sparseWeightDims);
-    SetOutputDims(sparseWShape, *indexDims);
     return ACLNN_SUCCESS;
 }
