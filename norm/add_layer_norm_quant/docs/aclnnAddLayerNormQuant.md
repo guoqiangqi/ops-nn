@@ -480,17 +480,17 @@ aclnnStatus aclnnAddLayerNormQuant(
   - 当`quantMode`为"static"时：
     | x1 数据类型 | x2 数据类型 | gamma 数据类型 | beta 数据类型 | bias 数据类型 | scale1 数据类型 | scale2 数据类型 | zeroPoints1 数据类型 | zeroPoints2 数据类型 | y1 数据类型 | y2 数据类型 | x 数据类型 | outScale1 数据类型 | outScale2 数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
-    | float16    | float16   | float16       | float16     | float16      | float16        | float16        | float16            | float16             | int8      | int8       | float16   | float32           | float32          |
-    | bfloat16   | bfloat16  | bfloat16      | bfloat16    | bfloat16     | bfloat16       | bfloat16       | bfloat16           | bfloat16            | int8      | int8       | bfloat16  | float32           | float32          |
-    | float32    | float32   | float32       | float32     | float32      | float32        | float32        | float32            | float32             | int8      | int8       | float32   | float32           | float32          |
-    | float16    | float16   | float16       | float16     | float16      | float32        | float32        | float32            | float32             | int8      | int8       | float16   | float32           | float32          |
-    | bfloat16   | bfloat16  | bfloat16      | bfloat16    | bfloat16     | float32        | float32        | float32            | float32             | int8      | int8       | bfloat16  | float32           | float32          |
+    | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
+    | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | BFLOAT16           | BFLOAT16            | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
+    | FLOAT32    | FLOAT32   | FLOAT32       | FLOAT32     | FLOAT32      | FLOAT32        | FLOAT32        | FLOAT32            | FLOAT32             | INT8      | INT8       | FLOAT32   | FLOAT32           | FLOAT32          |
+    | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT32        | FLOAT32        | FLOAT32            | FLOAT32             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
+    | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | FLOAT32        | FLOAT32        | FLOAT32            | FLOAT32             | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
 
   - 当`quantMode`为"dynamic"时：
     | x1 数据类型 | x2 数据类型 | gamma 数据类型 | beta 数据类型 | bias 数据类型 | scale1 数据类型 | scale2 数据类型 | zeroPoints1 数据类型 | zeroPoints2 数据类型 | y1 数据类型 | y2 数据类型 | x 数据类型 | outScale1 数据类型 | outScale2 数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
-    | float16    | float16   | float16       | float16     | float16      | float16        | float16        | float16            | float16             | int8      | int8       | float16   | float32           | float32          |
-    | bfloat16   | bfloat16  | bfloat16      | bfloat16    | bfloat16     | bfloat16       | bfloat16       | bfloat16           | bfloat16            | int8      | int8       | bfloat16  | float32           | float32          |
+    | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
+    | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | BFLOAT16           | BFLOAT16            | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
 
 ## 调用示例
 

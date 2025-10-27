@@ -28,9 +28,9 @@
 
 - 示例
 
-  输入`x`为: [-1, -2]，dtype为`float32`；
+  输入`x`为: [-1, -2]，dtype为`FLOAT32`；
   调用`aclnnForeachCos`算子后；
-  输出`out`为[0.5403, -0.4161]，dtype为`float32`。
+  输出`out`为[0.5403, -0.4161]，dtype为`FLOAT32`。
 
 ## 函数原型
 

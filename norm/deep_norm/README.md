@@ -75,14 +75,14 @@
       <td>alpha</td>
       <td>可选属性</td>
       <td><ul><li>权重参数，用于调整输入x的权重，公式中的输入`alpha`。</li><li>默认值为0.3f。</li></ul></td>
-      <td>FLOAT</td>
+      <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
       <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的eps。</li><li>默认值为1e-06f。</li></ul></td>
-      <td>FLOAT</td>
+      <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>

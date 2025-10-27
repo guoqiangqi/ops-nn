@@ -106,9 +106,9 @@ aclnnStatus aclnnGroupQuant(
       <td>可选参数，表示量化中的offset值，对应公式中的`offsetOptional`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型与`scale`一致。</li><li>`offsetOptional`为1个数。</li></ul></td>
       <td>FLOAT32，FLOAT16，BFLOAT16</td>
-      <td>-</td>
+      <td>ND</td>
       <td>1</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>dstType</td>

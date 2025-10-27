@@ -49,14 +49,14 @@
       <td>x</td>
       <td>输入</td>
       <td>表示进行内容复制的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT、FLOAT16、INT32、BFLOAT16、INT8、UINT8、INT16、UINT16、UINT32、INT64、DOUBLE、BOOL</td>
+      <td>FLOAT32、FLOAT16、INT32、BFLOAT16、INT8、UINT8、INT16、UINT16、UINT32、INT64、DOUBLE、BOOL</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
       <td>表示进行内容复制的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT、FLOAT16、INT32、BFLOAT16、INT8、UINT8、INT16、UINT16、UINT32、INT64、DOUBLE、BOOL</td>
+      <td>FLOAT32、FLOAT16、INT32、BFLOAT16、INT8、UINT8、INT16、UINT16、UINT32、INT64、DOUBLE、BOOL</td>
       <td>ND</td>
     </tr>
   </tbody></table>
