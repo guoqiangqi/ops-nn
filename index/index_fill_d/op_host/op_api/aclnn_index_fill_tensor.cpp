@@ -117,7 +117,7 @@ static aclnnStatus CheckParams(const aclTensor *self, int64_t dim, const aclIntA
   // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
   CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
   // 3. 检查输入的shape是否满足要求
-  CHECK_RET(CheckShape(self, index dim, out), ACLNN_ERR_PARAM_INVALID);
+  CHECK_RET(CheckShape(self, index, dim, out), ACLNN_ERR_PARAM_INVALID);
   // 4. 检查value的类型
   CHECK_RET(CheckPromoteType(value), ACLNN_ERR_PARAM_INVALID);
 
