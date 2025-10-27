@@ -114,7 +114,7 @@ static bool CompareTensorShape(const aclTensor* a, const aclTensor* b, int64_t d
     auto aDimSize = a->GetViewShape().GetDimNum();
     auto bDimSize = b->GetViewShape().GetDimNum();
     aDimSize = aDimSize < bDimSize ? aDimSize : bDimSize;
-    for (uint64_t i = 0; i < aDimSize; i++) {
+    for (int64_t i = 0; i < aDimSize; i++) {
         if (i != dim) {
             auto aDim = (a->GetViewShape())[i];
             auto bDim = (b->GetViewShape())[i];
