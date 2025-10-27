@@ -560,7 +560,7 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthANotfullload(uint64_t leftL1Si
             basicTiling_.depthB1 = depthASec < depthBSec ? depthBSec : depthInit;
         }
         CalStepKs();
-        CalScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize, leftL1Size);
+        CalScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize);
     } else {
         basicTiling_.depthA1 =
             GetShapeWithDataType(leftL1Size / NUM_HALF / basicTiling_.baseM / basicTiling_.baseK, inputParams_.aDtype);
