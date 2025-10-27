@@ -423,7 +423,7 @@ static void SetTiling(const TilingParams& params, AvgPool3DTilingData& tiling) {
 }
 
 static void PrintTiling(const gert::TilingContext* context, AvgPool3DTilingData& tiling,
-                        uint32_t tilingKey, int32_t usedCoreNum) {
+                        uint32_t tilingKey, [[maybe_unused]] int32_t usedCoreNum) {
     auto nodeName = context->GetNodeName();
     OP_LOGD(nodeName, "tilingKey:          %d.", tilingKey);
     OP_LOGD(nodeName, "usedCoreNum:        %ld.", tiling.get_usedCoreNum());
