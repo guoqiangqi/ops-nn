@@ -306,7 +306,8 @@ ge::graphStatus DynamicQuantUpdateScatterV2Tiling::GetCompileInfo(gert::TilingCo
     ubSize = compileInfo->ubSize;
     OP_CHECK_IF(
         (vectorCoreNum <= 0 || ubSize <= 0),
-        OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo Failed, coreNum:%d, ubSize:%ld.", vectorCoreNum, ubSize),
+        OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo Failed, coreNum:%llu, ubSize:%llu.", 
+                static_cast<uint64_t>(vectorCoreNum), static_cast<uint64_t>(ubSize)),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -385,8 +386,8 @@ static ge::graphStatus TilingPrepareForDynamicQuantUpdateScatterV2(gert::TilingP
     OP_CHECK_IF(
         (compileInfo->vectorCoreNum <= 0 || compileInfo->ubSize <= 0),
         OP_LOGE(
-            context, "DynamicQuantUpdateScatterV2 GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%ld.",
-            compileInfo->vectorCoreNum, compileInfo->ubSize),
+            context, "DynamicQuantUpdateScatterV2 GetHardwareInfo Failed, vectorCoreNum:%llu, ubSize:%llu.",
+            static_cast<uint64_t>(compileInfo->vectorCoreNum), static_cast<uint64_t>(compileInfo->ubSize)),
         return ge::GRAPH_FAILED);
     OP_LOGD(context, "GetCoreNum:%d, ubSize:%lu", compileInfo->vectorCoreNum, compileInfo->ubSize);
 
