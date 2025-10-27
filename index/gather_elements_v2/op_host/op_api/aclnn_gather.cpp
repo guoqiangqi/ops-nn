@@ -176,7 +176,7 @@ static bool SpecialCheck(const aclTensor* selfContiguous, const aclTensor* index
     bool socVersionCheck = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P;
     auto indexShape = indexContiguous->GetViewShape();
     int64_t indexShapeProduct = 1;
-    for (size_t i = 0; i < dimSize - 1; i++) {
+    for (int64_t i = 0; i < dimSize - 1; i++) {
         indexShapeProduct *= static_cast<int64_t>(indexShape.GetDim(i));
     }
     auto lastDim = indexShape.GetDim(dimSize - 1);

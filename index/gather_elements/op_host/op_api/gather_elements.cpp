@@ -113,8 +113,8 @@ static int64_t GetTensorSize(const aclTensor *input) {
 }
 
 static bool IsSameDimValueExceptAxis(const op::Shape x_shape, const op::Shape index_shape, const int64_t axis, const size_t dims) {
-  for (int64_t i = 0; i < dims; i++) {
-    if (i != axis) && (x_shape[i] != index_shape[i])) {
+  for (size_t i = 0; i < dims; i++) {
+    if (static_cast<int64_t>(i) != axis && (x_shape[i] != index_shape[i])) {
       return false;
     }
   }
