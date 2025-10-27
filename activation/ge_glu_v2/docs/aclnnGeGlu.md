@@ -78,7 +78,7 @@ aclnnStatus aclnnGeGlu(
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
@@ -108,7 +108,7 @@ aclnnStatus aclnnGeGlu(
       <td><ul><li>out的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -118,7 +118,7 @@ aclnnStatus aclnnGeGlu(
       <td><ul><li>out的shape跟self的shape除了dim指定的轴外需要保持一致，dim指定的轴为self的shape对应轴的一半。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
       <tr>
@@ -181,7 +181,7 @@ aclnnStatus aclnnGeGlu(
       <td>self、out、outGelu的维数大于8。</td>
     </tr>
     <tr>
-      <td>当self.dim()=0时，dim的取值不在[-1, 0]范围内；当self.dim()>0时，dim取值不在[-self.dim, self.dim()-1]范围内。</td>
+      <td>当self.dim()=0时，dim的取值不在[-1, 0]范围内或者out、outGelu不为标量Tensor；当self.dim()>0时，dim取值不在[-self.dim, self.dim()-1]范围内。</td>
     </tr>
     <tr>
       <td>out、outGelu在dim维的size不等于self在dim维size的1/2。</td>

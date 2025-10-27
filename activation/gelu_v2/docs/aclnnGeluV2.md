@@ -85,7 +85,7 @@ aclnnStatus aclnnGeluV2(
       <td>属性</td>
       <td>表示GELU近似计算的算法。</td>
       <td>可选参数，取值0或1，默认0（0表示：none，1表示：tanh）。</td>
-      <td>-</td>
+      <td>INT</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

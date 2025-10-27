@@ -193,6 +193,9 @@ aclnnStatus aclnnGeluBackwardV2(
       <tr>
       <td>approximate的数值不在支持的范围之内。</td>
     </tr>
+       <tr>
+      <td>shape与gradOutput和self进行broadcast后的shape不一致。</td>
+    </tr>
   </tbody></table>
 
 
