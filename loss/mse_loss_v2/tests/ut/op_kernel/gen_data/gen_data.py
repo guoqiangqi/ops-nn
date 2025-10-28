@@ -12,7 +12,6 @@ import sys
 import numpy as np
 import torch
 import ast
-from bfloat16 import bfloat16
 
 def get_cpu_data(data_shape, input_predict, input_target, reduction):
     ori_type = input_predict.dtype
