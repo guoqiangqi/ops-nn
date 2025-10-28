@@ -56,7 +56,7 @@ static inline bool CheckNotNull(const aclTensor *gradOutput, const aclTensor *se
 }
 
 static inline bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *self,
-                                   [[maybe_unused]] const aclScalar *lambd,
+                                   const aclScalar *lambd,
                                    const aclTensor *gradInput) {
   auto supportList = GetDtypeSupportList();
 
@@ -68,6 +68,10 @@ static inline bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor 
 
   // 检查gradInput的数据类型是否在支持列表内
   OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, supportList, return false);
+
+  // 检查lambd的数据类型是否在支持列表内
+  std::initializer_list<DataType> lambdDtypeSupportList = {DataType::DT_FLOAT};
+  OP_CHECK_DTYPE_NOT_SUPPORT(lambd, lambdDtypeSupportList, return false);
 
   return true;
 }
@@ -97,6 +101,13 @@ static inline aclnnStatus CheckParams(const aclTensor *gradOutput, const aclTens
 
   // 3. 检查是否shape一致
   CHECK_RET(CheckShapeValid(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
+
+  // 4. 检查输入的lambd的值是否大于等于0
+  if (lambd->ToFloat() < 0.0f) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "lambd should be greater or equal to 0, but found to be [%f].", lambd->ToFloat());
+    return ACLNN_ERR_PARAM_INVALID;
+  }
 
   return ACLNN_SUCCESS;
 }
