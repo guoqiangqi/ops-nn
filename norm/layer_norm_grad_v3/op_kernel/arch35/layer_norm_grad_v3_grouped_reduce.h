@@ -216,7 +216,7 @@ private:
     TBuf<> cacheBuffer1;
 }; // LayerNormGradV3GroupedReduceBigMBackward
 
-template <typename T>
+template <typename T, typename PD_GAMMA_TYPE>
 class LayerNormGradV3GroupedReduceBigNGammaBeta : public LayerNormGradV3Base {
 public:
     __aicore__ inline LayerNormGradV3GroupedReduceBigNGammaBeta() : LayerNormGradV3Base(){};
@@ -248,45 +248,17 @@ private:
 
 private:
     const LayerNormGradV3TilingDataGroupedReduceBigN* __restrict td_;
-    constexpr static int64_t CORE_NUM = 64;
-    int64_t gammaBetaBlockDim = 0;
-    int64_t gammaBetaMainBlockFactor = 64;
-    constexpr static int64_t gammaBetaMfactor = 64;
-    constexpr static int64_t gammaBetaNfactor = 64;
 
-    int64_t M = 0;
-    int64_t N = 0;
-
-    int64_t MainBlockCount = 0;
-    int64_t TailBlockCount = 0;
-    int64_t TailBlockFactor = 0;
-
-    int64_t BlockIdx = 0;
-    int64_t Nfactor = 0;
-    int64_t Mfactor = 0;
-
-    int64_t Nloop = 0;
+    int64_t NTotalloop = 0;
     int64_t Ntail = 0;
-    int64_t Mloop = 0;
-    int64_t Mtail = 0;
-    int64_t MTotalLoop = 0;
-
-    int64_t BasicBlockLoop = 0;
-    int64_t MainFoldCount = 0;
-    int64_t TailFoldCount = 0;
-    int64_t CacheBufferCount = 0;
-    int64_t ResultCacheID = 0;
-
-    int64_t NfactorBlockAligned = 0;
-    int64_t MfactorBlockAligned = 0;
 
     // Global Tensor
     GlobalTensor<T> dyInTensorGM;
     GlobalTensor<T> xInTensorGM;
     GlobalTensor<float> rstdInTensorGM;
     GlobalTensor<float> meanInTensorGM;
-    GlobalTensor<float> pdGammaOutTensorGM;
-    GlobalTensor<float> pdBetaOutTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdGammaOutTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdBetaOutTensorGM;
     GlobalTensor<float> postDyInTensorGM;
     GlobalTensor<float> postXInTensorGM;
     GM_ADDR savedPdGammaAddr = nullptr;
@@ -297,9 +269,8 @@ private:
     LocalTensor<float> tempTensor;
     LocalTensor<float> cacheTensor0;
     LocalTensor<float> cacheTensor1;
-    LocalTensor<float> reduceSumTempTensor;
-    LocalTensor<float> beta_;
-    LocalTensor<float> gamma_;
+    LocalTensor<PD_GAMMA_TYPE> beta_;
+    LocalTensor<PD_GAMMA_TYPE> gamma_;
 
     LocalTensor<float> dyMain_;
     LocalTensor<float> xMain_;
@@ -314,7 +285,6 @@ private:
     TBuf<> cacheBuffer0;
     TBuf<> cacheBuffer1;
     TBuf<> tempBuffer;
-    TBuf<> reduceSumTempBuffer;
 }; // LayerNormGradV3GroupedReduceBigNGammaBeta
 
 template <typename T, typename U>
@@ -345,40 +315,14 @@ private:
 
 private:
     const LayerNormGradV3TilingDataGroupedReduceBigN* __restrict td_;
-    constexpr static int64_t CORE_NUM = 64;
 
-    int64_t startM_ = 0;
-    int64_t mToProcess_ = 0;
-    int64_t usableBlocks_ = 0;
-    int64_t backwardMainBlockFactor = 64;
-    int64_t backwardBlockDim = 0;
-    constexpr static int64_t backwardMfactor = 64;
-    constexpr static int64_t backwardNfactor = 64;
     int64_t startN_ = 0;
     int64_t nToProcess_ = 0;
 
-    int64_t M = 0;
-    int64_t N = 0;
-    int64_t MainBlockCount = 0;
-    int64_t TailBlockCount = 0;
-    int64_t TailBlockFactor = 0;
-    int64_t CurrentBlockFactor = 0;
-
-    int64_t BlockIdx = 0;
-    int64_t Nfactor = 0;
-    int64_t Mfactor = 0;
-
     int64_t Nloop = 0;
     int64_t Ntail = 0;
-    int64_t Mloop = 0;
-    int64_t Mtail = 0;
-
-    int64_t NTotalLoop = 0;
     int64_t BasicBlockLoop = 0;
     int64_t MainFoldCount = 0;
-
-    int64_t NfactorBlockAligned = 0;
-    int64_t MfactorBlockAligned = 0;
 
     // Cache
     int64_t CacheBufferCount = 0;
@@ -411,6 +355,8 @@ private:
     TQue<QuePosition::VECIN, 1> inQueueParam;
     TQue<QuePosition::VECIN, 1> inQueueGamma;
     TQue<QuePosition::VECOUT, 1> outQueueDx;
+    TQue<QuePosition::VECOUT, 1> outTmpQueue0;
+    TQue<QuePosition::VECOUT, 1> outTmpQueue1;
     TBuf<> reduceSumTempBuffer;
     TBuf<> tempBuffer;
     TBuf<> cacheBuffer0;

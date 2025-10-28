@@ -28,6 +28,10 @@ static ge::graphStatus TilingPrepare4LayerNormGradV3(gert::TilingParseContext *c
 
     auto compileInfo = context->GetCompiledInfo<LayerNormGradV3CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+
+    compileInfo->blockSize = Ops::Base::GetUbBlockSize(context);
+    compileInfo->vlFp32 = Ops::Base::GetVRegSize(context) / FLOAT_SIZE;
+
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -46,7 +50,9 @@ static ge::graphStatus TilingPrepare4LayerNormGradV3(gert::TilingParseContext *c
         return ge::GRAPH_FAILED);
     compileInfo->isRegBase = ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
 
-    OP_LOGD(context->GetNodeName(), "TilingPrepare4LayerNormGradV3 exit.");
+    OP_LOGD(context->GetNodeName(),
+            "TilingPrepare4LayerNormGradV3 exit, coreNum: %u, blockSize: %ld, ubSize: %ld, vlFp32: %ld.",
+            compileInfo->coreNum, compileInfo->blockSize, compileInfo->ubSizePlatForm, compileInfo->vlFp32);
     return ge::GRAPH_SUCCESS;
 }
 

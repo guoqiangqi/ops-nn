@@ -1054,7 +1054,7 @@ TEST_F(LayerNormGradV3Tiling, layer_norm_grad_v3_tiling_010)
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 702);
+    ASSERT_EQ(tiling_key, 212);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
     // dlog_setlevel(static_cast<int>(OP), 0, 1);
@@ -1150,7 +1150,7 @@ TEST_F(LayerNormGradV3Tiling, layer_norm_grad_v3_tiling_011)
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 602);
+    ASSERT_EQ(tiling_key, 312);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
     // dlog_setlevel(static_cast<int>(OP), 0, 1);

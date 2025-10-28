@@ -175,6 +175,8 @@ ge::graphStatus LayerNormGradV3TilingBase::GetPlatformInfo()
     commonParams.coreNum = compileInfo->coreNum;
     commonParams.ubSizePlatForm = compileInfo->ubSizePlatForm;
     commonParams.isRegBase = compileInfo->isRegBase;
+    commonParams.blockSize = compileInfo->blockSize;
+    commonParams.vlFp32 = compileInfo->vlFp32;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -210,4 +212,31 @@ uint64_t LayerNormGradV3TilingBase::GetTilingKey() const
 {
     return 0;
 }
+
+constexpr static int64_t CONST_ZERO = 0;
+constexpr static int64_t CONST_ONE = 1;
+constexpr static int64_t CONST_TWO = 2;
+constexpr static int64_t CONST_FOUR = 4;
+constexpr static int64_t CONST_SIXTY_THREE = 63;
+
+int64_t LayerNormGradV3TilingBase::FindNearestPower2(const int64_t value)
+{
+    if (value <= CONST_ONE) {
+        return CONST_ZERO;
+    } else if (value <= CONST_TWO) {
+        return CONST_ONE;
+    } else if (value <= CONST_FOUR) {
+        return CONST_TWO;
+    } else {
+        const int64_t num = value - CONST_ONE;
+        const int64_t pow = CONST_SIXTY_THREE - __builtin_clzl(num);
+        return (CONST_ONE << pow);
+    }
+}
+
+int64_t LayerNormGradV3TilingBase::GetCacheID(const int64_t idx)
+{
+    return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
+}
+
 } // namespace optiling

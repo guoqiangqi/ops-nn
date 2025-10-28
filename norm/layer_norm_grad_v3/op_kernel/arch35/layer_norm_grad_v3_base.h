@@ -99,6 +99,9 @@ public:
         const int64_t dstStride, const int64_t srcStride);
     __aicore__ inline static void CopyUB2UB(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
+    template <typename T>
+    __aicore__ inline static void CopyUB2UBWithCast(
+            const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
     __aicore__ inline static void VectorAdd(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
         const int64_t count);
@@ -117,17 +120,6 @@ public:
     __aicore__ inline static void LastReduceSum(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
         const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
-    template <uint32_t RSize>
-    __aicore__ inline static void NlastReduceSumSmallR(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize,
-        const int64_t stride);
-    __aicore__ inline static void NlastReduceSumSmallR(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t rSize,
-        const int64_t aSize, const int64_t stride);
-    template <int32_t TailCount>
-    __aicore__ inline static void NlastReduceSumLargeR(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-        const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize, const int64_t aSize, const int64_t stride);
     __aicore__ inline static void NlastReduceSum(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
         const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize, const int64_t aSize, const int64_t stride);
@@ -355,6 +347,36 @@ __aicore__ inline void LayerNormGradV3Base::CopyUB2UB(
     DataCopy(
         dstTensor, srcTensor,
         Aligned(static_cast<int64_t>(count), static_cast<int64_t>(GetUbBlockSize() / sizeof(float))));
+}
+
+template <typename T>
+__aicore__ inline void LayerNormGradV3Base::CopyUB2UBWithCast(const LocalTensor<T>& dstTensor,
+                                                              const LocalTensor<float>& srcTensor, const int64_t count)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        CopyUB2UB(dstTensor, srcTensor, count);
+    } else {
+        __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
+        __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
+
+        uint32_t cnt = count;
+        uint16_t loopNum = CeilDiv(cnt, VL_FP32);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> srcReg;
+            RegTensor<T> xFp16;
+            MaskReg pregMask;
+            uint32_t sreg = cnt;
+            for (uint16_t k = 0; k < loopNum; k++) {
+                pregMask = UpdateMask<float>(sreg);
+                uint32_t offset = k * VL_FP32;
+                DataCopy<float, LoadDist::DIST_NORM>(srcReg, (__local_mem__ float*)src + offset);
+
+                Cast<T, float, castTraitB322B16>(xFp16, srcReg, pregMask);
+                DataCopy<T, StoreDist::DIST_PACK_B32>(((__local_mem__ T*)dst) + offset, xFp16, pregMask);
+            }
+        }
+    }
 }
 
 __aicore__ inline void LayerNormGradV3Base::VectorAdd(
@@ -777,138 +799,6 @@ struct NlastDichotomyAdd<1> {
         DataCopy(acc, (__local_mem__ float*)srcA);
     }
 };
-
-template <uint32_t RSize>
-__aicore__ inline void LayerNormGradV3Base::NlastReduceSumSmallR(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize, const int64_t stride)
-{
-    // NlastReduceSumSmallR
-    uint16_t loopTimes = CeilDiv(static_cast<int64_t>(aSize * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
-    if constexpr (RSize == 1) {
-        __VEC_SCOPE__
-        {
-            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-            __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
-            uint32_t count = static_cast<uint32_t>(aSize);
-            AscendC::MicroAPI::RegTensor<float> aReg;
-            AscendC::MicroAPI::MaskReg pMask;
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                DataCopy(aReg, (__local_mem__ float*)src + i * VL_FP32);
-                DataCopy((__local_mem__ float*)dst + i * VL_FP32, aReg, pMask);
-            }
-        }
-    } else {
-        __VEC_SCOPE__
-        {
-            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-            __local_mem__ float* srcA = (__local_mem__ float*)srcTensor.GetPhyAddr();
-            __local_mem__ float* srcB = (__local_mem__ float*)srcTensor.GetPhyAddr() + stride;
-            uint32_t count = static_cast<uint32_t>(aSize);
-            AscendC::MicroAPI::RegTensor<float> aReg;
-            AscendC::MicroAPI::MaskReg pMask;
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                NlastDichotomyAdd<RSize>::LoadAndAccumulate(aReg, srcA, srcB, pMask, stride);
-                DataCopy((__local_mem__ float*)dst + i * VL_FP32, aReg, pMask);
-            }
-        }
-    }
-}
-
-__aicore__ inline void LayerNormGradV3Base::NlastReduceSumSmallR(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t rSize, const int64_t aSize,
-    const int64_t stride)
-{
-    // NlastReduceSumSmallR
-    if (aSize <= CONST_ZERO) {
-        return;
-    }
-    if (rSize == CONST_ONE) {
-        NlastReduceSumSmallR<CONST_ONE>(dstTensor, srcTensor, aSize, stride);
-    } else if (rSize == CONST_TWO) {
-        NlastReduceSumSmallR<CONST_TWO>(dstTensor, srcTensor, aSize, stride);
-    } else if (rSize == CONST_THREE) {
-        NlastReduceSumSmallR<CONST_THREE>(dstTensor, srcTensor, aSize, stride);
-    } else if (rSize == CONST_FOUR) {
-        NlastReduceSumSmallR<CONST_FOUR>(dstTensor, srcTensor, aSize, stride);
-    } else if (rSize == CONST_FIVE) {
-        NlastReduceSumSmallR<CONST_FIVE>(dstTensor, srcTensor, aSize, stride);
-    } else if (rSize == CONST_SIX) {
-        NlastReduceSumSmallR<CONST_SIX>(dstTensor, srcTensor, aSize, stride);
-    } else if (rSize == CONST_SEVEN) {
-        NlastReduceSumSmallR<CONST_SEVEN>(dstTensor, srcTensor, aSize, stride);
-    } else if (rSize == CONST_EIGHT) {
-        NlastReduceSumSmallR<CONST_EIGHT>(dstTensor, srcTensor, aSize, stride);
-    }
-}
-
-template <int32_t TailCount>
-__aicore__ inline void LayerNormGradV3Base::NlastReduceSumLargeR(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-    const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize, const int64_t aSize, const int64_t stride)
-{
-    // NlastReduceSumLargeR
-    constexpr static uint32_t COMPRESSION = 8;
-    int64_t foldPoint = FindNearestPower2(rSize);
-    uint16_t outerLoopTimes = CeilDiv(static_cast<int64_t>(aSize * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
-    uint16_t mainFoldLoopTimes = FloorDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION));
-    uint16_t tailFoldLoopTimes =
-        CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) - mainFoldLoopTimes;
-    uint16_t unFoldLoopTimes =
-        (foldPoint / COMPRESSION) - CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION));
-    uint32_t foldOffset = foldPoint * stride;
-    uint32_t srcStride = COMPRESSION * stride;
-    uint32_t unFoldSrcOffset =
-        CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) * COMPRESSION * stride;
-    uint32_t unFoldDstOffset =
-        CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) * stride;
-    uint32_t outerLoopStride = VL_FP32;
-    uint32_t innerLoopStride = stride;
-    uint32_t tailFoldVLCount =
-        rSize - FloorDiv(static_cast<int64_t>(rSize), static_cast<int64_t>(COMPRESSION)) * COMPRESSION;
-    __VEC_SCOPE__
-    {
-        uint32_t count = static_cast<uint32_t>(aSize);
-        AscendC::MicroAPI::RegTensor<float> aReg;
-        AscendC::MicroAPI::MaskReg pMask;
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = plt_b32(count, POST_UPDATE);
-            for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
-                __local_mem__ float* dst =
-                    (__local_mem__ float*)reduceSumTempTensor.GetPhyAddr() + i * outerLoopStride + j * innerLoopStride;
-                __local_mem__ float* srcA =
-                    (__local_mem__ float*)srcTensor.GetPhyAddr() + i * outerLoopStride + j * srcStride;
-                __local_mem__ float* srcB =
-                    (__local_mem__ float*)srcTensor.GetPhyAddr() + stride + i * outerLoopStride + j * srcStride;
-                NlastDichotomyAdd<COMPRESSION>::LoadAndAccumulate(aReg, srcA, srcB, pMask, stride, foldOffset);
-                DataCopy((__local_mem__ float*)dst, aReg, pMask);
-            }
-            for (uint16_t j = 0; j < tailFoldLoopTimes; ++j) {
-                __local_mem__ float* dst = (__local_mem__ float*)reduceSumTempTensor.GetPhyAddr() +
-                                           i * outerLoopStride + mainFoldLoopTimes * innerLoopStride;
-                __local_mem__ float* srcA =
-                    (__local_mem__ float*)srcTensor.GetPhyAddr() + i * outerLoopStride + mainFoldLoopTimes * srcStride;
-                __local_mem__ float* srcB = (__local_mem__ float*)srcTensor.GetPhyAddr() + stride +
-                                            i * outerLoopStride + mainFoldLoopTimes * srcStride;
-                NlastDichotomyAdd<COMPRESSION, TailCount>::LoadAndAccumulate(
-                    aReg, srcA, srcB, pMask, stride, foldOffset);
-                DataCopy((__local_mem__ float*)dst, aReg, pMask);
-            }
-            for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
-                __local_mem__ float* dst = (__local_mem__ float*)reduceSumTempTensor.GetPhyAddr() + unFoldDstOffset +
-                                           i * outerLoopStride + j * innerLoopStride;
-                __local_mem__ float* srcA = (__local_mem__ float*)srcTensor.GetPhyAddr() + unFoldSrcOffset +
-                                            i * outerLoopStride + j * srcStride;
-                __local_mem__ float* srcB = (__local_mem__ float*)srcTensor.GetPhyAddr() + unFoldSrcOffset + stride +
-                                            i * outerLoopStride + j * srcStride;
-                NlastDichotomyAdd<COMPRESSION>::LoadAndAccumulate(aReg, srcA, srcB, pMask, stride);
-                DataCopy((__local_mem__ float*)dst, aReg, pMask);
-            }
-        }
-    }
-    NlastReduceSumSmallR(dstTensor, reduceSumTempTensor, (foldPoint / COMPRESSION), aSize, stride);
-}
 
 __aicore__ inline void LayerNormGradV3Base::NlastReduceSum(
     const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
