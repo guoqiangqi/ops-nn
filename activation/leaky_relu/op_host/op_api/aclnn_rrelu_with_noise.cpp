@@ -90,7 +90,7 @@ static bool CheckDtypeValid(const aclTensor *self, const aclTensor *noise, const
 }
 
 static bool CheckFormatValid(const aclTensor *self, const aclTensor *noise, const aclTensor *out) {
-  const size_t max_support_dim = 1024;
+  const size_t max_support_dim = 32;
 
   OP_CHECK_MAX_DIM(self, max_support_dim, return false);
   OP_CHECK_MAX_DIM(noise, max_support_dim, return false);
