@@ -73,6 +73,8 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         platform
         register
         opp_registry
+        c_sec
+        mmpa
 #[[
         opsbase
 ]]
@@ -102,7 +104,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
                 COMMENT "Run ops op_host utest with asan"
             )
         else()
-            message("zxx custome comand ${CMAKE_PREFIX_PATH}")
+            message("zxx custome comand ${ASCEND_DIR}")
             add_custom_command(
                 TARGET ${OP_GRAPH_UT_EXE} POST_BUILD
                 COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH}:${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64 && ./${OP_GRAPH_UT_EXE}

@@ -185,6 +185,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
             ${OPBASE_INC_DIRS}
             ${PROJECT_SOURCE_DIR}/common/inc
             ${ASCEND_DIR}/include
+            ${ASCEND_DIR}/include/external
             ${ASCEND_DIR}/include/exe_graph
             ${ASCEND_DIR}/include/base/context_builder
             ${ASCEND_DIR}/include/ge/
@@ -195,6 +196,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
             metadef
             graph
             gtest
+            register
             # todo esb shared so
     )
 

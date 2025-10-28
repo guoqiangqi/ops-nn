@@ -96,4 +96,16 @@ std::string Shape2String(const T& shape) {
         }                                                                                                        \
     } while (0)
 
+#define FUSION_PASS_CHECK(cond, log_func, return_expr) \
+do {                                                \
+if(cond) {                                     \
+log_func;                                       \
+return_expr;                                    \
+}                                                \
+} while (0)
+
+#define OP_LOGW(opname, ...)
+#define OP_LOGI(opname, ...)
+#define OP_LOGE(opname, ...)
+
 #endif  // COMMON_INC_ERROR_UTIL_H_
