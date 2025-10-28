@@ -74,6 +74,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(3100);
@@ -136,6 +137,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_channel)
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(2100);
@@ -198,6 +200,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_channel)
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(1100);
@@ -259,6 +262,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp16_per_tensor)
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(1101);
@@ -316,6 +320,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_tensor)
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(3101);
@@ -373,6 +378,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_tensor)
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(2101);
@@ -404,7 +410,7 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 2;
+    uint32_t blockDim = 8;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -425,11 +431,12 @@ TEST_F(quantize_add_layer_norm_test, test_case_bf16_fp16_per_channel_v2)
     tilingDatafromBin->numCore = blockDim;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
-    tilingDatafromBin->firstDimPerCore = 5;
-    tilingDatafromBin->firstDimPerCoreTail = 3;
+    tilingDatafromBin->firstDimPerCore = 1;
+    tilingDatafromBin->firstDimPerCoreTail = 1;
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(3002);
@@ -467,13 +474,13 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_channel_v2)
 {
     int N = 8;
     int D = 1024;
-    size_t inputByteSize = N * D * sizeof(short);
-    size_t gammaBetaByteSize = D * sizeof(short);
-    size_t xOutByteSize = N * D * sizeof(short);
+    size_t inputByteSize = N * D * sizeof(float);
+    size_t gammaBetaByteSize = D * sizeof(float);
+    size_t xOutByteSize = N * D * sizeof(float);
     size_t yOutByteSize = N * D * sizeof(char);
     size_t tiling_data_size = sizeof(QuantizeAddLayerNormTilingData);
 
-    uint32_t blockDim = 2;
+    uint32_t blockDim = 8;
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaBetaByteSize);
@@ -494,11 +501,12 @@ TEST_F(quantize_add_layer_norm_test, test_case_fp32_per_channel_v2)
     tilingDatafromBin->numCore = blockDim;
     tilingDatafromBin->numLastDim = D;
     tilingDatafromBin->numFirstDim = N;
-    tilingDatafromBin->firstDimPerCore = 5;
-    tilingDatafromBin->firstDimPerCoreTail = 3;
+    tilingDatafromBin->firstDimPerCore = 1;
+    tilingDatafromBin->firstDimPerCoreTail = 1;
     tilingDatafromBin->firstDimPerTime = 1;
     tilingDatafromBin->aveFactor = 1.0 / D;
     tilingDatafromBin->eps = 0.00001;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // single row bf16 per channel
     ICPU_SET_TILING_KEY(2002);
