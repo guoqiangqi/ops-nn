@@ -157,10 +157,10 @@ aclnnStatus aclnnInplaceRelu(
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>self和out的数据类型和数据格式不在支持的范围之内。</td>
+      <td>self和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self和out的数据类型和数据格式不相同。</td>
+      <td>self和out的数据类型不相同。</td>
     </tr>
     <tr>
       <td>self和out的shape超过8维，或者两者shape不一致。</td>
@@ -300,7 +300,7 @@ aclnnStatus aclnnInplaceRelu(
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>self的数据类型和数据格式不在支持的范围之内。</td>
+      <td>self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>self的shape超过8维。</td>
