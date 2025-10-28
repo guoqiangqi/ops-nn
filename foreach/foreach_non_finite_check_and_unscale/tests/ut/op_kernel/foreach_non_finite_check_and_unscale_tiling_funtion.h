@@ -14,7 +14,7 @@
 #include <string>
 #include <cstdint>
 #include <vector>
-#include "f_n_f_c_a_u_tiling_def.h"
+#include "foreach_non_finite_check_and_unscale_tiling_def.h"
 
 namespace ForeachNonFiniteCheckAndUnscaleTest {
 
@@ -32,7 +32,7 @@ public:
     ForeachNonFiniteCheckAndUnscaleTiling() = default;
     void Init(const std::vector<std::vector<uint64_t>>& shapeInfos, const int32_t dTypeSize = 4);
     uint32_t RunBigKernelTiling(uint32_t coreNumPlatform = 48, uint64_t ubSizePlatForm = 196608);
-    void FillTilingData(ForeachNonFiniteCheckAndUnscaleTilingDataUT* tilingDataPtr);
+    void FillTilingData(ForeachNonFiniteCheckAndUnscaleTilingData* tilingDataPtr);
 
 private:
     template <typename T1, typename T2>
@@ -49,7 +49,7 @@ private:
     uint32_t GetReduceRetValSize(uint32_t srcDataSize);
 
 private:
-    ForeachNonFiniteCheckAndUnscaleTilingDataUT tilingData;
+    ForeachNonFiniteCheckAndUnscaleTilingData tilingData;
 
     uint32_t scaledGradsUbSize = 0;
     uint32_t reduceTempValUbSize = 0;
@@ -193,11 +193,11 @@ uint32_t ForeachNonFiniteCheckAndUnscaleTiling::GetReduceRetValSize(uint32_t src
     return iter1AlignEnd * DTYPE_SIZE_FLOAT;
 }
 
-void ForeachNonFiniteCheckAndUnscaleTiling::FillTilingData(ForeachNonFiniteCheckAndUnscaleTilingDataUT* tilingDataPtr)
+void ForeachNonFiniteCheckAndUnscaleTiling::FillTilingData(ForeachNonFiniteCheckAndUnscaleTilingData* tilingDataPtr)
 {
     tilingData.scaledGradsUbSize = scaledGradsUbSize;
     tilingData.reduceTempValUbSize = reduceTempValUbSize;
-    memcpy(tilingDataPtr, &tilingData, sizeof(ForeachNonFiniteCheckAndUnscaleTilingDataUT));
+    memcpy(tilingDataPtr, &tilingData, sizeof(ForeachNonFiniteCheckAndUnscaleTilingData));
 }
 
 } // namespace ForeachNonFiniteCheckAndUnscaleTest

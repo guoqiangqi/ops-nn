@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "foreach_erf_tiling_function.h"
+#include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
 #include "tensor_list_operate.h"
 
 extern "C" __global__ __aicore__ void foreach_erf(GM_ADDR inputs,
@@ -40,7 +40,7 @@ TEST_F(foreach_erf_test, test_case_float_1) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
     system(
         "cp -rf "
-        "../../../../foreach/foreach_erf/tests/ut/op_kernel/foreach_erf ./");
+        "../../../../foreach/foreach_erf/tests/ut/op_kernel/erf_data ./");
     system("chmod -R 755 ./erf_data/");
     system("cd ./erf_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -72,7 +72,7 @@ TEST_F(foreach_erf_test, test_case_float16_2) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
      system(
         "cp -rf "
-        "../../../../foreach/foreach_erf/tests/ut/op_kernel/foreach_erf ./");
+        "../../../../foreach/foreach_erf/tests/ut/op_kernel/erf_data ./");
     system("chmod -R 755 ./erf_data/");
     system("cd ./erf_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -104,7 +104,7 @@ TEST_F(foreach_erf_test, test_case_bfloat16_3) {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
      system(
         "cp -rf "
-        "../../../../foreach/foreach_erf/tests/ut/op_kernel/foreach_erf ./");
+        "../../../../foreach/foreach_erf/tests/ut/op_kernel/erf_data ./");
     system("chmod -R 755 ./erf_data/");
     system("cd ./erf_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

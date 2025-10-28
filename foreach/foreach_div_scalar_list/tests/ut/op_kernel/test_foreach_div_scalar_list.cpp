@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "foreach_div_scalar_list_tiling_function.h"
+#include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
 #include "tensor_list_operate.h"
 
 extern "C" __global__ __aicore__ void foreach_div_scalar_list(GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs,
@@ -61,7 +61,7 @@ TEST_F(foreach_div_scalar_list_test, test_case_float_1) {
     float* scalar = (float*)AscendC::GmAlloc(sizeof(float)*3);
 
     for (int i = 0; i < 3; i++) {
-        scalar[i] = i;
+        scalar[i] = i + 1;
     }
 
     ICPU_SET_TILING_KEY(2);

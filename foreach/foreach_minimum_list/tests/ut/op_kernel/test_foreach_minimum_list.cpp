@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "foreach_minimum_list_tiling_function.h"
+#include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
 #include "foreach_minimum_list_tensorlist.h"
 
 extern "C" __global__ __aicore__ void foreach_minimum_list(

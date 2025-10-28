@@ -20,7 +20,7 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "f_n_f_c_a_u_tiling_funtion.h"
+#include "foreach_non_finite_check_and_unscale_tiling_funtion.h"
 #include "tensor_list_operate.h"
 
 using namespace ForeachNonFiniteCheckAndUnscaleTest;
@@ -53,13 +53,13 @@ TEST_F(foreach_non_finite_check_and_unscale_test, test_case_half_1)
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingDataUT);
+    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingData);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     ForeachNonFiniteCheckAndUnscaleTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, sizeof(half));
     uint32_t needBlockNum = tilingFuncObj.RunBigKernelTiling();
-    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingDataUT*>(tiling));
+    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorList<half>(shapeInfos);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(sizeof(float));
@@ -91,13 +91,13 @@ TEST_F(foreach_non_finite_check_and_unscale_test, test_case_bfloat16_1)
 
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
-    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingDataUT);
+    size_t tilingSize = sizeof(ForeachNonFiniteCheckAndUnscaleTilingData);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
     ForeachNonFiniteCheckAndUnscaleTiling tilingFuncObj;
     tilingFuncObj.Init(shapeInfos, sizeof(bfloat16_t));
     uint32_t needBlockNum = tilingFuncObj.RunBigKernelTiling();
-    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingDataUT*>(tiling));
+    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachNonFiniteCheckAndUnscaleTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorList<bfloat16_t>(shapeInfos);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(sizeof(float));

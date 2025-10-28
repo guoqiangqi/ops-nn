@@ -14,7 +14,6 @@ import sys
 import numpy as np
 import glob
 import os
-import tensorflow as tf
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
