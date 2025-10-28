@@ -84,6 +84,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_1)
     tilingDatafromBin->bufferElemNums = 1024;
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(101);
     ICPU_RUN_KF(
@@ -169,6 +170,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_2)
     tilingDatafromBin->ubTailOfFormerBlock = 1;
     tilingDatafromBin->ubTailOfTailBlock = 1;
     tilingDatafromBin->bufferElemNums = 1024;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -233,6 +235,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_workspace_201)
     tilingDatafromBin->ubTail = 1;
     tilingDatafromBin->colAlignM = 1;
     tilingDatafromBin->colAlignV = 1;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -258,7 +261,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_transpose_301)
 {
     size_t row = 18;
     size_t col = 20;
-    size_t deterministicWspSize = 9216;
+    size_t deterministicWspSize = 0;
     size_t dyByteSize = row * col * sizeof(float);
     size_t xByteSize = row * col * sizeof(float);
     size_t rstdByteSize = row * sizeof(float);
@@ -300,9 +303,10 @@ TEST_F(layer_norm_grad_v3_test, test_case_transpose_301)
     tilingDatafromBin->ubTailOfTailBlock = 1;
     tilingDatafromBin->bFormer = 1;
     tilingDatafromBin->dichotomizeAddDiffSize = 4;
-    tilingDatafromBin->deterministicComputeWspSize = 9216;
+    tilingDatafromBin->deterministicComputeWspSize = 0;
     tilingDatafromBin->coefficient = 0.05;
     tilingDatafromBin->placeHolder = 0.0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockDim;
 
@@ -373,6 +377,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_transpose_302)
     tilingDatafromBin->deterministicComputeWspSize = 9216;
     tilingDatafromBin->coefficient = 0.05;
     tilingDatafromBin->placeHolder = 0.0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockDim;
 
@@ -443,6 +448,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_transpose_303)
     tilingDatafromBin->deterministicComputeWspSize = 9216;
     tilingDatafromBin->coefficient = 0.05;
     tilingDatafromBin->placeHolder = 0.0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockDim;
 
@@ -513,6 +519,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_transpose_304)
     tilingDatafromBin->deterministicComputeWspSize = 9216;
     tilingDatafromBin->coefficient = 0.05;
     tilingDatafromBin->placeHolder = 0.0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockDim;
 
@@ -583,6 +590,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_transpose_305)
     tilingDatafromBin->deterministicComputeWspSize = 9216;
     tilingDatafromBin->coefficient = 0.05;
     tilingDatafromBin->placeHolder = 0.0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockDim;
 
@@ -653,6 +661,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_401)
     tilingDatafromBin->nlastRBufferBytes = 512 * 4;
     tilingDatafromBin->lastBrcbBufferBytes = 512 * 4;
     tilingDatafromBin->wholeBufferElemNums = 512 * 4;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -676,8 +685,8 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_401)
 
 TEST_F(layer_norm_grad_v3_test, test_case_common_402)
 {
-    size_t row = 1;
-    size_t col = 512;
+    size_t row = 48;
+    size_t col = 16;
     size_t dyByteSize = row * col * sizeof(float);
     size_t xByteSize = row * col * sizeof(float);
     size_t rstdByteSize = row * sizeof(float);
@@ -706,23 +715,24 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_402)
 
     LayerNormGradV3TilingDataCommon* tilingDatafromBin = reinterpret_cast<LayerNormGradV3TilingDataCommon*>(tiling);
 
-    tilingDatafromBin->row = 1;
-    tilingDatafromBin->col = 512;
-    tilingDatafromBin->colAlignM = 512;
-    tilingDatafromBin->colAlignV = 512;
-    tilingDatafromBin->blockNum = 1;
+    tilingDatafromBin->row = 48;
+    tilingDatafromBin->col = 16;
+    tilingDatafromBin->colAlignM = 16;
+    tilingDatafromBin->colAlignV = 16;
+    tilingDatafromBin->blockNum = 48;
     tilingDatafromBin->blockFormer = 1;
     tilingDatafromBin->blockTail = 1;
-    tilingDatafromBin->ubFormer = 1;
+    tilingDatafromBin->ubFormer = 654;
     tilingDatafromBin->ubLoopOfFormerBlock = 1;
     tilingDatafromBin->ubLoopOfTailBlock = 1;
     tilingDatafromBin->ubTailOfFormerBlock = 1;
     tilingDatafromBin->ubTailOfTailBlock = 1;
-    tilingDatafromBin->wholeBufferBytes = 512 * 4;
-    tilingDatafromBin->lastRBufferBytes = 512 * 4;
-    tilingDatafromBin->nlastRBufferBytes = 512 * 4;
-    tilingDatafromBin->lastBrcbBufferBytes = 512 * 4;
-    tilingDatafromBin->wholeBufferElemNums = 512 * 4;
+    tilingDatafromBin->wholeBufferBytes = 41856;
+    tilingDatafromBin->lastRBufferBytes = 2624;
+    tilingDatafromBin->nlastRBufferBytes = 64;
+    tilingDatafromBin->lastBrcbBufferBytes = 20992;
+    tilingDatafromBin->wholeBufferElemNums = 0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -746,8 +756,8 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_402)
 
 TEST_F(layer_norm_grad_v3_test, test_case_common_403)
 {
-    size_t row = 1;
-    size_t col = 512;
+    size_t row = 48;
+    size_t col = 16;
     size_t dyByteSize = row * col * sizeof(float);
     size_t xByteSize = row * col * sizeof(float);
     size_t rstdByteSize = row * sizeof(float);
@@ -776,23 +786,24 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_403)
 
     LayerNormGradV3TilingDataCommon* tilingDatafromBin = reinterpret_cast<LayerNormGradV3TilingDataCommon*>(tiling);
 
-    tilingDatafromBin->row = 1;
-    tilingDatafromBin->col = 512;
-    tilingDatafromBin->colAlignM = 512;
-    tilingDatafromBin->colAlignV = 512;
-    tilingDatafromBin->blockNum = 1;
+    tilingDatafromBin->row = 48;
+    tilingDatafromBin->col = 16;
+    tilingDatafromBin->colAlignM = 16;
+    tilingDatafromBin->colAlignV = 16;
+    tilingDatafromBin->blockNum = 48;
     tilingDatafromBin->blockFormer = 1;
     tilingDatafromBin->blockTail = 1;
-    tilingDatafromBin->ubFormer = 1;
+    tilingDatafromBin->ubFormer = 654;
     tilingDatafromBin->ubLoopOfFormerBlock = 1;
     tilingDatafromBin->ubLoopOfTailBlock = 1;
     tilingDatafromBin->ubTailOfFormerBlock = 1;
     tilingDatafromBin->ubTailOfTailBlock = 1;
-    tilingDatafromBin->wholeBufferBytes = 512 * 4;
-    tilingDatafromBin->lastRBufferBytes = 512 * 4;
-    tilingDatafromBin->nlastRBufferBytes = 512 * 4;
-    tilingDatafromBin->lastBrcbBufferBytes = 512 * 4;
-    tilingDatafromBin->wholeBufferElemNums = 512 * 4;
+    tilingDatafromBin->wholeBufferBytes = 41856;
+    tilingDatafromBin->lastRBufferBytes = 2624;
+    tilingDatafromBin->nlastRBufferBytes = 64;
+    tilingDatafromBin->lastBrcbBufferBytes = 20992;
+    tilingDatafromBin->wholeBufferElemNums = 0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -816,8 +827,8 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_403)
 
 TEST_F(layer_norm_grad_v3_test, test_case_common_404)
 {
-    size_t row = 1;
-    size_t col = 512;
+    size_t row = 48;
+    size_t col = 16;
     size_t dyByteSize = row * col * sizeof(float);
     size_t xByteSize = row * col * sizeof(float);
     size_t rstdByteSize = row * sizeof(float);
@@ -846,23 +857,24 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_404)
 
     LayerNormGradV3TilingDataCommon* tilingDatafromBin = reinterpret_cast<LayerNormGradV3TilingDataCommon*>(tiling);
 
-    tilingDatafromBin->row = 1;
-    tilingDatafromBin->col = 512;
-    tilingDatafromBin->colAlignM = 512;
-    tilingDatafromBin->colAlignV = 512;
-    tilingDatafromBin->blockNum = 1;
+    tilingDatafromBin->row = 48;
+    tilingDatafromBin->col = 16;
+    tilingDatafromBin->colAlignM = 16;
+    tilingDatafromBin->colAlignV = 16;
+    tilingDatafromBin->blockNum = 48;
     tilingDatafromBin->blockFormer = 1;
     tilingDatafromBin->blockTail = 1;
-    tilingDatafromBin->ubFormer = 1;
+    tilingDatafromBin->ubFormer = 654;
     tilingDatafromBin->ubLoopOfFormerBlock = 1;
     tilingDatafromBin->ubLoopOfTailBlock = 1;
     tilingDatafromBin->ubTailOfFormerBlock = 1;
     tilingDatafromBin->ubTailOfTailBlock = 1;
-    tilingDatafromBin->wholeBufferBytes = 512 * 4;
-    tilingDatafromBin->lastRBufferBytes = 512 * 4;
-    tilingDatafromBin->nlastRBufferBytes = 512 * 4;
-    tilingDatafromBin->lastBrcbBufferBytes = 512 * 4;
-    tilingDatafromBin->wholeBufferElemNums = 512 * 4;
+    tilingDatafromBin->wholeBufferBytes = 41856;
+    tilingDatafromBin->lastRBufferBytes = 2624;
+    tilingDatafromBin->nlastRBufferBytes = 64;
+    tilingDatafromBin->lastBrcbBufferBytes = 20992;
+    tilingDatafromBin->wholeBufferElemNums = 0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -886,8 +898,8 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_404)
 
 TEST_F(layer_norm_grad_v3_test, test_case_common_405)
 {
-    size_t row = 1;
-    size_t col = 512;
+    size_t row = 48;
+    size_t col = 16;
     size_t dyByteSize = row * col * sizeof(float);
     size_t xByteSize = row * col * sizeof(float);
     size_t rstdByteSize = row * sizeof(float);
@@ -916,23 +928,24 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_405)
 
     LayerNormGradV3TilingDataCommon* tilingDatafromBin = reinterpret_cast<LayerNormGradV3TilingDataCommon*>(tiling);
 
-    tilingDatafromBin->row = 1;
-    tilingDatafromBin->col = 512;
-    tilingDatafromBin->colAlignM = 512;
-    tilingDatafromBin->colAlignV = 512;
-    tilingDatafromBin->blockNum = 1;
+    tilingDatafromBin->row = 48;
+    tilingDatafromBin->col = 16;
+    tilingDatafromBin->colAlignM = 16;
+    tilingDatafromBin->colAlignV = 16;
+    tilingDatafromBin->blockNum = 48;
     tilingDatafromBin->blockFormer = 1;
     tilingDatafromBin->blockTail = 1;
-    tilingDatafromBin->ubFormer = 1;
+    tilingDatafromBin->ubFormer = 654;
     tilingDatafromBin->ubLoopOfFormerBlock = 1;
     tilingDatafromBin->ubLoopOfTailBlock = 1;
     tilingDatafromBin->ubTailOfFormerBlock = 1;
     tilingDatafromBin->ubTailOfTailBlock = 1;
-    tilingDatafromBin->wholeBufferBytes = 512 * 4;
-    tilingDatafromBin->lastRBufferBytes = 512 * 4;
-    tilingDatafromBin->nlastRBufferBytes = 512 * 4;
-    tilingDatafromBin->lastBrcbBufferBytes = 512 * 4;
-    tilingDatafromBin->wholeBufferElemNums = 512 * 4;
+    tilingDatafromBin->wholeBufferBytes = 41856;
+    tilingDatafromBin->lastRBufferBytes = 2624;
+    tilingDatafromBin->nlastRBufferBytes = 64;
+    tilingDatafromBin->lastBrcbBufferBytes = 20992;
+    tilingDatafromBin->wholeBufferElemNums = 0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
