@@ -1659,6 +1659,116 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
   return ACLNN_SUCCESS;
 }
 
+static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor &inputTensor,
+                      const ConvolutionBackwardParams &params)
+{
+  OP_LOGD("Enter IsW1B1FmNDxTransToMm");
+  // only support  ASCEND910_95
+  if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    return false;
+  }
+  // do not support 8bit
+  if (inputTensor.input->GetDataType() == DataType::DT_HIFLOAT8 ||
+      inputTensor.input->GetDataType() == DataType::DT_FLOAT8_E4M3FN) {
+    return false;
+  }
+  // only support NCDHW
+  if (inputTensor.gradOutput->GetStorageFormat() != op::Format::FORMAT_NCDHW ||
+      inputTensor.input->GetStorageFormat() != op::Format::FORMAT_NCDHW ||
+      inputTensor.weight->GetStorageFormat() != op::Format::FORMAT_NCDHW) {
+    return false;
+  }
+  // group=1
+  if (params.groups != 1) {
+    return false;
+  }
+  // pad=0
+  if ((*params.padding)[CONV3D_ATTR_D_IDX] != 0 || (*params.padding)[CONV3D_ATTR_H_IDX] != 0 ||
+      (*params.padding)[CONV3D_ATTR_W_IDX] != 0) {
+    return false;
+  }
+  // dilation=1
+  if ((*params.dilation)[CONV3D_ATTR_D_IDX] != 1 || (*params.dilation)[CONV3D_ATTR_H_IDX] != 1 ||
+      (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
+      return false;
+  }
+  // stride=1
+  if ((*params.stride)[CONV3D_ATTR_D_IDX] != 1 || (*params.stride)[CONV3D_ATTR_H_IDX] != 1 ||
+      (*params.stride)[CONV3D_ATTR_W_IDX] != 1) {
+      return false;
+  }
+  // kernel=1
+  op::Shape weightShape = inputTensor.weight->GetViewShape();
+  if (weightShape.GetDim(NCDHW_D_DIM) != 1 || weightShape.GetDim(NCDHW_H_DIM) != 1 ||
+      weightShape.GetDim(NCDHW_W_DIM) != 1) {
+    return false;
+  }
+
+  op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() : inputTensor.input->GetViewShape();
+  // 本规格仅限batch = 1
+  if (inputShape.GetDim(NCDHW_N_DIM) != 1) {
+      return false;
+  }
+  // Din, Hin, Win不能同时为1
+  if (inputShape.GetDim(NCDHW_D_DIM) == 1 && inputShape.GetDim(NCDHW_H_DIM) == 1 &&
+      inputShape.GetDim(NCDHW_W_DIM) == 1) {
+      return false;
+  }
+  OP_LOGD("Original ConvBackpropInput can convert to Matmul, "
+          "from [w.shape(Cout, Cin, 1, 1, 1), Dy.shape(1, Cout, Dout=Din, Hout=Hin, Wout=Win), Dx.shape(1, Cin, Din, Hin, Win)] "
+          "to [a.shape(Cout, Cin), b.shape(Cout, Din*Hin*Win), c.shape(Cin, Din*Win*Hin)].");
+  return true;
+}
+
+static aclnnStatus CalculateW1B1FmNDxByMm(ConvolutionBackwardInputTensor &inputTensor, ConvolutionBackwardResult &outputTensor,
+                                          ConvolutionBackwardParams &params, aclOpExecutor *executor)
+{
+  OP_LOGD("Enter CalculateW1B1FmNDxByMm");
+  auto wTensor = inputTensor.weight;
+  op::Shape weightShape = wTensor->GetViewShape();
+  auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
+  op::Shape gradOutShape = gradOutTensor->GetViewShape();
+  OP_LOGD("wTensor is: %s", wTensor->ToString().GetString());
+  OP_LOGD("gradOutTensor is: %s", gradOutTensor->ToString().GetString());
+  int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
+  int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+  int64_t dOutDim = gradOutShape.GetDim(NCDHW_D_DIM);
+  int64_t hOutDim = gradOutShape.GetDim(NCDHW_H_DIM);
+  int64_t wOutDim = gradOutShape.GetDim(NCDHW_W_DIM);
+  // Weight: reshape from(Cout, Cin, 1, 1, 1) to(Cout, Cin)
+  op::Shape tmpShape = op::Shape({cOutDim, cInDim});
+  auto mat1ForMm = executor->CreateView(wTensor, tmpShape, wTensor->GetViewOffset());
+  OP_CHECK_NULL(mat1ForMm, return ACLNN_ERR_INNER_NULLPTR);
+  op::Strides mat1ViewStride = op::Strides({mat1ForMm->GetViewStrides()[1], mat1ForMm->GetViewStrides()[0]});
+  mat1ForMm->SetStorageFormat(Format::FORMAT_ND);
+  mat1ForMm->SetOriginalFormat(Format::FORMAT_ND);
+  tmpShape = op::Shape({cInDim, cOutDim});
+  mat1ForMm->SetViewShape(tmpShape);
+  mat1ForMm->SetViewFormat(Format::FORMAT_ND);
+  mat1ForMm->SetViewStrides(mat1ViewStride);
+  OP_LOGD("mat1ForMm is: %s", mat1ForMm->ToString().GetString());
+
+  // Dy: reshape from(1, Cout, Dout, Hout, Wout) to(Cout, Dout*Hout*Wout)
+  FVector<int64_t> mat2ShapeVec = {cOutDim, dOutDim * hOutDim * wOutDim};
+  aclIntArray *mat2ShapeArray = executor->AllocIntArray(mat2ShapeVec.data(), mat2ShapeVec.size());
+  OP_CHECK_NULL(mat2ShapeArray, return ACLNN_ERR_INNER_NULLPTR);
+  auto mat2ForMm = l0op::Reshape(gradOutTensor, mat2ShapeArray, executor);
+  OP_CHECK_NULL(mat2ForMm, return ACLNN_ERR_INNER_NULLPTR);
+  OP_LOGD("mat2ForMm is: %s", mat2ForMm->ToString().GetString());
+
+  auto matmulOut = ExecMmOp(mat1ForMm, mat2ForMm, params.cubeMathType, executor);
+  OP_CHECK_NULL(matmulOut, return ACLNN_ERR_INNER_NULLPTR);
+  OP_LOGD("matmulOut is: %s", matmulOut->ToString().GetString());
+  // Dx: reshape from(Cin, Din*Win*Hin) to(1, Cin, Din=Dout, Hin=Hout, Win=Wout)
+  tmpShape = op::Shape({1, cInDim, dOutDim, hOutDim, wOutDim});
+  auto *gradInputND = ViewWithShape(matmulOut, tmpShape, executor);
+  OP_CHECK_NULL(gradInputND, return ACLNN_ERR_INNER_NULLPTR);
+  OP_LOGD("gradInputND is: %s", gradInputND->ToString().GetString());
+  auto status = OutputPostProcessWithoutTransdata(outputTensor.gradInput, gradInputND, "gradInput", executor);
+  CHECK_RET(status == ACLNN_SUCCESS, status);
+  return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputTensor &inputTensor,
                                                        ConvolutionBackwardResult &outputTensor,
                                                        ConvolutionBackwardParams &params,
@@ -1666,26 +1776,35 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
                                                        vector<bool> &conv3DBp2MatmulMask)
 {
   OP_LOGD("Enter CalculateConv3DBackwardByMatmulImpl");
+  // 是否满足新的条件
+  bool w1B1FmNDxTransToMmFlag = IsW1B1FmNDxTransToMm(inputTensor, params); // 判定条件函数
   auto conv2MmMode = GetConv3DBp2MmMode(inputTensor, params);
-  if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM) {
+  if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1B1FmNDxTransToMmFlag) {
     return ACLNN_SUCCESS;
   }
   if ((*params.outputMask)[0]) {
-    BatchMatmulInput batchMmInput;
-    auto status = GenDxInOutByConvBp2MmMode(batchMmInput, inputTensor, outputTensor, executor, conv2MmMode);
-    CHECK_RET(status == ACLNN_SUCCESS, status);
-    OP_LOGD("Enter Conv3DBackpropInput Calculation By Matmul Implementation.");
-    auto gradInputND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, batchMmInput.outputData,
-      batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose, params.cubeMathType, executor);
-    OP_CHECK(
-        gradInputND != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Mamtul In Conv3DBackpropInput Return Nullptr."),
-        return ACLNN_ERR_INNER_NULLPTR);
-    auto gradInputNCDHW = DoPostMatmulForConv3dBpInput(gradInputND, inputTensor, outputTensor, executor, conv2MmMode);
-    CHECK_RET(gradInputNCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    status = OutputPostProcess(outputTensor.gradInput, gradInputNCDHW, "gradInput", params.groups, executor);
-    CHECK_RET(status == ACLNN_SUCCESS, status);
-    conv3DBp2MatmulMask[0] = true;
+    if (w1B1FmNDxTransToMmFlag) {
+      // 新的adapt逻辑
+      auto status = CalculateW1B1FmNDxByMm(inputTensor, outputTensor, params,executor);
+      CHECK_RET(status == ACLNN_SUCCESS, status);
+      conv3DBp2MatmulMask[0] = true;
+    } else {
+      BatchMatmulInput batchMmInput;
+      auto status = GenDxInOutByConvBp2MmMode(batchMmInput, inputTensor, outputTensor, executor, conv2MmMode);
+      CHECK_RET(status == ACLNN_SUCCESS, status);
+      OP_LOGD("Enter Conv3DBackpropInput Calculation By Matmul Implementation.");
+      auto gradInputND = ExecBatchMatmulOp(batchMmInput.leftData, batchMmInput.rightData, batchMmInput.outputData,
+        batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose, params.cubeMathType, executor);
+      OP_CHECK(
+          gradInputND != nullptr,
+          OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Mamtul In Conv3DBackpropInput Return Nullptr."),
+          return ACLNN_ERR_INNER_NULLPTR);
+      auto gradInputNCDHW = DoPostMatmulForConv3dBpInput(gradInputND, inputTensor, outputTensor, executor, conv2MmMode);
+      CHECK_RET(gradInputNCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      status = OutputPostProcess(outputTensor.gradInput, gradInputNCDHW, "gradInput", params.groups, executor);
+      CHECK_RET(status == ACLNN_SUCCESS, status);
+      conv3DBp2MatmulMask[0] = true;
+    }
   }
   // 当前dw的实现仅支持FM等于Kernel场景
   if ((*params.outputMask)[1] && conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL) {
