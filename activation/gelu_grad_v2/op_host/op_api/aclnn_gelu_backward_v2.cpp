@@ -35,6 +35,7 @@ static bool CheckNotNull(
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(gradInput, return false);
     if (!approximate) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "approximate only supports to set none or tanh, but got null.");
         return false;
     }
     return true;
