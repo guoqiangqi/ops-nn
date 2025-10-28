@@ -35,7 +35,7 @@ def gen_input_data(dtype):
     return grad, var, m, v, s, step
 
 
-def gen_golden_data_simple(dtype, shape):
+def gen_golden_data_simple(dtype):
     grad, var, m, v, s, step = gen_input_data(dtype)
     grad.tofile(f"grad.bin")
     var.tofile(f"var.bin")
