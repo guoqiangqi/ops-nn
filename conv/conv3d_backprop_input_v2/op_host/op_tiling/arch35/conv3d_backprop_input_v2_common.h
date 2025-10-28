@@ -60,6 +60,7 @@ struct L1TilingParams {
     uint32_t stepKa = 1;
     uint32_t stepKb = 1;
     uint8_t iterateOrder = 1;
+    uint8_t isBiasFullLoad = 0;
 };
 
 struct CoreTilingParams {

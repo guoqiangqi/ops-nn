@@ -384,6 +384,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
         dxt.initOutputFlag = runInfo_.initOutputFlag;
     }
+    dxt.isBiasFullLoad = l1Params.isBiasFullLoad;
 }
 
 void Conv3DDXV2InnerProductTiling::SetTilingData(
@@ -418,7 +419,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    InitStepMN(l1Params);
+    InitL1Params(l1Params);
 
     // 设置MN和循环轴的核间切分策略，只允许调小baseMN
     CoreTilingParams coreParams;
@@ -519,6 +520,12 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
     uint64_t aL1Size = a1PixelNum * dtypeByte_ * l1Params.al1Pbuffer;
 
+    if (IsSocVersionFuse(context_)) {
+        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+        uint64_t dtypeByteFPBuffer = ge::GetSizeByDataType(ge::DT_INT64);
+        return L1_SIZE - BT_BUFFER_SIZE * dtypeByteBtBuffer - FB_BUFFER_SIZE * dtypeByteFPBuffer >= aL1Size + bL1Size;
+    }
     return aL1Size + bL1Size <= L1_SIZE;
 }
 
@@ -618,11 +625,29 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     }
 }
 
-void Conv3DDXV2InnerProductTiling::InitStepMN(L1TilingParams& l1Params)
+void Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params)
 {
-    l1Params.iterateOrder = 1; // 默认orderN, 暂无左矩阵全载逻辑
+    if (!IsSocVersionFuse(context_)) {
+        l1Params.isBiasFullLoad = 0U;
+        return;
+    }
+    uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+        ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+    if (runInfo_.dedx_cin * dtypeByteBtBuffer > BT_BUFFER_SIZE) {
+        l1Params.isBiasFullLoad = 0U;
+        OP_LOGD(opName_, "Bias too big, disable bias full load");
+    } else {
+        l1Params.isBiasFullLoad = 1U;
+        OP_LOGD(opName_, "Enable bias full load");
+    }
+}
+
+void Conv3DDXV2InnerProductTiling::InitL1Params(L1TilingParams& l1Params)
+{
+    l1Params.iterateOrder = 1U; // 默认orderN, 暂无左矩阵全载逻辑
     l1Params.stepM = ONE_U32;
     l1Params.stepN = ONE_U32; // 固定1, 暂不支持其他场景
+    UpdateIsBiasFullLoad(l1Params);
 }
 
 static inline uint32_t GetMaxDivisor(uint32_t a, uint32_t b, uint32_t step)

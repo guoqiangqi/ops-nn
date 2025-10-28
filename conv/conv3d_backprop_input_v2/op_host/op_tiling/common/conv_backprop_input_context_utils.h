@@ -23,6 +23,10 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 using namespace optiling;
+
+constexpr uint64_t BT_BUFFER_SIZE = static_cast<uint64_t>(4 * 1024);    // Bias Buffer size
+constexpr uint64_t FB_BUFFER_SIZE = static_cast<uint64_t>(6 * 1024);    // Scale Buffer size
+
 struct Conv3dBpInputV2RunInfo {
     // Batch and group related
     int32_t batch_n;           // Batch size
@@ -84,6 +88,8 @@ struct Conv3dBpInputV2RunInfo {
     int32_t a_dtype_bytes = 2;
     int32_t b_dtype_bytes = 2;
     int32_t c_dtype_bytes = 2;
+    int32_t bias_dtype_bytes = 2;
+    int32_t scale_dtype_bytes = 2;
     int32_t initOutputFlag = 0;
     uint8_t enRelu = 0;
 

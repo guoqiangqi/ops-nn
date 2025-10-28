@@ -344,7 +344,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    InitStepMN(l1Params);
+    InitL1Params(l1Params);
 
     // 设置MN和循环轴的核间切分策略, 允许重写BaseMNK
     CoreTilingParams coreParams;
@@ -468,6 +468,12 @@ bool Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(const L1TilingParams& l1Params
                           runInfo_.dedy_w * kernelSplitPara_.curStrideW * coutNum;
     uint64_t aL1Size = a1PixelNum * dtypeByte_ * l1Params.al1Pbuffer;
 
+    if (IsSocVersionFuse(context_)) {
+        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+        uint64_t dtypeByteFPBuffer = ge::GetSizeByDataType(ge::DT_INT64);
+        return L1_SIZE - BT_BUFFER_SIZE * dtypeByteBtBuffer - FB_BUFFER_SIZE * dtypeByteFPBuffer >= aL1Size + bL1Size;
+    }
     return aL1Size + bL1Size <= L1_SIZE;
 }
 

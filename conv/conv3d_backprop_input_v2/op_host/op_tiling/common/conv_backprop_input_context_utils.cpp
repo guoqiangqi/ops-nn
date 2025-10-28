@@ -1370,6 +1370,18 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
     return true;
 }
 
+static bool CalScale(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInfoV2, OtherParams& otherParams) {
+	if (!IsSocVersionFuse(context)) {
+		return true;
+	}
+    if (otherParams.a_dtype == ge::DT_INT8) {
+        if (runInfoV2.dedx_cin > FB_BUFFER_SIZE / ge::GetSizeByDataType(ge::DT_INT64)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool Conv3DBackpropInputParseFunc(gert::TilingContext *context, optiling::OpTypeV2 opType,
                                   Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams, bool isV2Impl) {
     const auto op_name = context->GetNodeName();
@@ -1382,6 +1394,7 @@ bool Conv3DBackpropInputParseFunc(gert::TilingContext *context, optiling::OpType
     OP_CHECK_IF(!CalPads(context, runInfoV2, opType, otherParams), OP_LOGE(op_name, "Calc pads failed."), return false);
     OP_CHECK_IF(!CalRealG(context, runInfoV2, otherParams), OP_LOGE(op_name, "Calc real_g failed."), return false);
     OP_CHECK_IF(!CalModify(context, runInfoV2, otherParams), OP_LOGE(op_name, "Modify pad failed."), return false);
+    OP_CHECK_IF(!CalScale(context, runInfoV2, otherParams), OP_LOGE(op_name, "Sacle size too big, not support."), return false);
     return true;
 }
 
