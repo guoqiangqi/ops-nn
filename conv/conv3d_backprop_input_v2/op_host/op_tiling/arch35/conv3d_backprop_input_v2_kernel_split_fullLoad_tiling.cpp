@@ -85,6 +85,9 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
     l0Params.al0Pbuffer = DB_ON;
     l0Params.bl0Pbuffer = DB_ON;
     l0Params.cl0Pbuffer = DB_OFF;
+    if (IsSocVersionFuse(context_)) {
+        CloseL0PingPong(l0Params);  // 耦合架构scalar bound严重，pingpong性能无收益，关闭pingpong可以掩盖scalar时间
+    }
 
     l0Params.baseM = BASIC_BLOCK_SIZE_256;
     l0Params.baseN = BASIC_BLOCK_SIZE_256;

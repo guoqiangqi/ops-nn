@@ -73,7 +73,6 @@ protected:
     // 确保L1参数在合法范围内，并进行必要的调整以避免越界或资源超限
     virtual void LegalProtection(L1TilingParams& l1Params, L0TilingParams& l0Params);
     virtual void EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
-    void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     virtual void LadderMatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     virtual void SetTilingCondition(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
@@ -81,6 +80,8 @@ protected:
     void SetCommonTilingData(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
+    void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    void CloseL0PingPong(L0TilingParams& l0Params);
     TilingRunInfo tilingRunInfo_;
     uint64_t GetCVRation();
 

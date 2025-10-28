@@ -118,6 +118,9 @@ void Conv3DDXV2FullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
     uint32_t bestBaseM = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseN = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseK = BASIC_BLOCK_SIZE_128 / dtypeByte_;
+    if (IsSocVersionFuse(context_)) {
+        CloseL0PingPong(l0Params); // 耦合架构scalar bound严重，pingpong性能无收益，关闭pingpong可以掩盖scalar时间
+    }
     if (tilingRunInfo_.kValue > MAX_BASE_MN) {
         bestBaseN = (BASIC_BLOCK_SIZE_64 * TWO_U32) / dtypeByte_;
     } else if (tilingRunInfo_.kValue > BASIC_BLOCK_SIZE_512) {

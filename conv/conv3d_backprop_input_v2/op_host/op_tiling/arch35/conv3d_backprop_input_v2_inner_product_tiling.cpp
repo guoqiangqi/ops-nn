@@ -522,11 +522,21 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     return aL1Size + bL1Size <= L1_SIZE;
 }
 
+void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
+{
+    l0Params.al0Pbuffer = DB_OFF;
+    l0Params.bl0Pbuffer = DB_OFF;
+    l0Params.cl0Pbuffer = DB_OFF;
+}
+
 void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
 {
     l0Params.al0Pbuffer = DB_ON;
     l0Params.bl0Pbuffer = DB_ON;
     l0Params.cl0Pbuffer = DB_OFF;
+    if (IsSocVersionFuse(context_)) {
+        CloseL0PingPong(l0Params); // 耦合架构scalar bound严重，pingpong性能无收益，关闭pingpong可以掩盖scalar时间
+    }
 
     // Kernel大于1时格式转换Bound, baseM大，baseN小, 方便掩盖右矩阵转换
     // Kernel为1时带宽需求高使用计算访存比最高的256*256基本块
@@ -561,7 +571,6 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     baseK = std::min(static_cast<uint64_t>(baseK), tilingRunInfo.kValue);
     baseN = std::min(static_cast<uint64_t>(baseN), tilingRunInfo.nValue);
     baseM = std::min(static_cast<uint64_t>(baseM), alingedMValue);
-
     // N和K方向如果都比较小，M方向优化满足搬运对齐，而且做边界保护
     if (baseN < l0Params.baseN) {
         // 基本块太小时计算无法掩盖scalar, 限制baseM, 避免baseK变成16
