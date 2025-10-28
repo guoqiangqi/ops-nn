@@ -7,19 +7,8 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-/**
- * @brief 编译运行流程说明
- *
- * 参照 docs/context/op_invocation.md 内 [编译与运行] 章节调用
- *
- * 调用流程示例：
- * 1. 安装nn包:
- *  ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=/usr/local/Ascend/ascend-toolkit
- *  export ASCEND_OPS_NN_PATH=/usr/local/Ascend/ascend-toolkit/latest/ops_nn
- * 2. 执行example:
- *  bash build.sh --run_example convolution_forward eager --example_name=quant_convolution
- */
- #include <iostream>
+
+#include <iostream>
 #include <memory>
 #include <vector>
 #include "acl/acl.h"
@@ -233,7 +222,8 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), deviceDataResult,
                     size * sizeof(uint16_t), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-  for (int64_t i = 0; i < size; i++) {
+  int64_t printSize = size > 10 ? 10 : size;
+  for (int64_t i = 0; i < printSize; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
   }
 
