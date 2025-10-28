@@ -20,7 +20,7 @@
 #include "log/log.h" 
 
 namespace optiling {
-constexpr int64_t UB_DIVIDE_NUM_EACH_CORE = 6;
+constexpr int64_t UB_DIVIDE_NUM_EACH_CORE = 10;
 
 constexpr int64_t UB_MEMORY_ALIGN = 256;
 
