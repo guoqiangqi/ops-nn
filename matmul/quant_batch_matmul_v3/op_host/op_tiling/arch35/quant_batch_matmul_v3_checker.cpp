@@ -27,7 +27,7 @@ constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t DIM_NUM_TWO = 2;
 constexpr size_t SCALE_THREE_DIM = 3;
 constexpr size_t BIAS_THREE_DIM = 3;
-constexpr int64_t LAST_AXIS_LIMIT = 65535;
+constexpr int64_t LAST_AXIS_LIMIT = 0x1fffff;
 
 // input index
 constexpr uint32_t X1_INDEX = 0;
@@ -654,8 +654,8 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape &shape, u
         OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                               "The last dimension size of %s should not be \
-larger than 65535 but actual is %ld",
-                                              dimName, curDim),
+larger than %ld but actual is %ld",
+                                              dimName, LAST_AXIS_LIMIT, curDim),
                         return false);
 
         OP_TILING_CHECK(curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),

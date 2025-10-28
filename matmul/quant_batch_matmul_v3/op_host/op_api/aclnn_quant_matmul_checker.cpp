@@ -41,7 +41,7 @@ static const size_t NZ_K1_INDEX_TRANS = 4;
 static const int64_t NZ_K0_VALUE_INT8 = 16;
 static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
-static const int64_t LAST_AXIS_LIMIT = 65535;
+static const int64_t LAST_AXIS_LIMIT = 0x1fffff;
 static const int64_t PERGROUP_GROUP_SIZE = 32;
 static const int64_t PERGROUP_GROUPSIZEK_SIZE = 256;
 static const int64_t MXFP_DIVISOR_SIZE = 64;
@@ -345,14 +345,17 @@ void QuantMatmulChecker::GetX1X2DimValue()
     }
 }
 
-bool QuantMatmulChecker::InputMaxDimCheck(int64_t x1DimNum, int64_t x2DimNum, const op::Shape &x1Shape,
-                                          const op::Shape &x2Shape) const {
-    OP_CHECK(x1Shape[x1DimNum - 1] <= LAST_AXIS_LIMIT && x2Shape[x2DimNum - 1] <= LAST_AXIS_LIMIT,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "The size of x1's last dimension and the size of x2's last dimension cannot be larger than 65535, \
-actual they are %ld and %ld.",
-                     x1Shape[x1DimNum - 1], x2Shape[x2DimNum - 1]),
-             return false);
+bool QuantMatmulChecker::InputMaxDimCheck(
+    int64_t x1DimNum, int64_t x2DimNum, const op::Shape& x1Shape, const op::Shape& x2Shape) const
+{
+    OP_CHECK(
+        x1Shape[x1DimNum - 1] <= LAST_AXIS_LIMIT && x2Shape[x2DimNum - 1] <= LAST_AXIS_LIMIT,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The size of x1's last dimension and the size of x2's last dimension cannot be larger \
+than %ld, actual they are %ld and %ld.",
+            LAST_AXIS_LIMIT, x1Shape[x1DimNum - 1], x2Shape[x2DimNum - 1]),
+        return false);
     return true;
 }
 
@@ -568,7 +571,9 @@ bool QuantMatmulChecker::CheckDimValue() const
         }
     }
     if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ && (x2KDim_ == 1 || x2NDim_ == 1)) {
-        OP_LOGW("It is not recommended to convert x2 to private format when the last two dimension of x2 exist 1");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
+                "It is not supported to convert x2 to private format(FRACTAL_NZ) when the last two dimensions of x2 have 1");
+        return false;
     }
 
     const uint64_t groupSizeK = static_cast<uint64_t>(groupSize_ & GROUP_MNK_BIT_SIZE);
