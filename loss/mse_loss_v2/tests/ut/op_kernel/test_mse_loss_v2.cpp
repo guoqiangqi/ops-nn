@@ -60,10 +60,10 @@ TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
     char* path_ = get_current_dir_name();
     string path(path_);
 
-    auto read_file_0 = ReadFile(path + "/gen_data/input_input.bin", inputByteSize, input, inputByteSize);
-    auto read_file_1 = ReadFile(path + "/gen_data/input_target.bin", targetByteSize, target, targetByteSize);
-    cout << read_file_0 << " read_file_0 SetUp\n" << endl;
-    cout << read_file_1 << " read_file_1 SetUp\n" << endl;
+    // auto read_file_0 = ReadFile(path + "/gen_data/input_input.bin", inputByteSize, input, inputByteSize);
+    // auto read_file_1 = ReadFile(path + "/gen_data/input_target.bin", targetByteSize, target, targetByteSize);
+    // cout << read_file_0 << " read_file_0 SetUp\n" << endl;
+    // cout << read_file_1 << " read_file_1 SetUp\n" << endl;
     MSELossV2TilingDataTest* tilingDatafromBin = reinterpret_cast<MSELossV2TilingDataTest*>(tiling);
 
     tilingDatafromBin->coreNum = 8;
