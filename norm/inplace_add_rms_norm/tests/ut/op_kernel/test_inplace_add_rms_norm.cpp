@@ -72,6 +72,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_10)
     tilingDatafromBin->ub_factor = 12288;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(10);
@@ -120,9 +121,10 @@ TEST_F(inplace_add_rms_norm_test, test_case_20)
     tilingDatafromBin->num_col = 256;
     tilingDatafromBin->block_factor = 1;
     tilingDatafromBin->row_factor = 64;
-    tilingDatafromBin->ub_factor = 12288;
+    tilingDatafromBin->ub_factor = 10240;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(20);
@@ -174,6 +176,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_30)
     tilingDatafromBin->ub_factor = 12288;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(30);
@@ -192,9 +195,9 @@ TEST_F(inplace_add_rms_norm_test, test_case_30)
 
 TEST_F(inplace_add_rms_norm_test, test_case_11)
 {
-    size_t inputByteSize = 2 * 256 * sizeof(int16_t);
-    size_t gammaByteSize = 256 * sizeof(int16_t);
-    size_t outputByteSize = 2 * 256 * sizeof(int16_t);
+    size_t inputByteSize = 2 * 25600 * sizeof(int16_t);
+    size_t gammaByteSize = 25600 * sizeof(int16_t);
+    size_t outputByteSize = 2 * 25600 * sizeof(int16_t);
     size_t rstdByteSize = 2 * sizeof(float);
     size_t tiling_data_size = sizeof(AddRMSNormTilingData);
 
@@ -219,12 +222,13 @@ TEST_F(inplace_add_rms_norm_test, test_case_11)
     AddRMSNormTilingData* tilingDatafromBin = reinterpret_cast<AddRMSNormTilingData*>(tiling);
 
     tilingDatafromBin->num_row = 2;
-    tilingDatafromBin->num_col = 256;
+    tilingDatafromBin->num_col = 25600;
     tilingDatafromBin->block_factor = 1;
     tilingDatafromBin->row_factor = 64;
-    tilingDatafromBin->ub_factor = 12288;
+    tilingDatafromBin->ub_factor = 8544;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(11);
@@ -243,9 +247,9 @@ TEST_F(inplace_add_rms_norm_test, test_case_11)
 
 TEST_F(inplace_add_rms_norm_test, test_case_21)
 {
-    size_t inputByteSize = 2 * 256 * sizeof(float);
-    size_t gammaByteSize = 256 * sizeof(float);
-    size_t outputByteSize = 2 * 256 * sizeof(float);
+    size_t inputByteSize = 2 * 25600 * sizeof(float);
+    size_t gammaByteSize = 25600 * sizeof(float);
+    size_t outputByteSize = 2 * 25600 * sizeof(float);
     size_t rstdByteSize = 2 * sizeof(float);
     size_t tiling_data_size = sizeof(AddRMSNormTilingData);
 
@@ -270,12 +274,13 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
     AddRMSNormTilingData* tilingDatafromBin = reinterpret_cast<AddRMSNormTilingData*>(tiling);
 
     tilingDatafromBin->num_row = 2;
-    tilingDatafromBin->num_col = 256;
+    tilingDatafromBin->num_col = 25600;
     tilingDatafromBin->block_factor = 1;
     tilingDatafromBin->row_factor = 64;
-    tilingDatafromBin->ub_factor = 12288;
+    tilingDatafromBin->ub_factor = 8544;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(21);
@@ -294,9 +299,9 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 TEST_F(inplace_add_rms_norm_test, test_case_31)
 {
-    size_t inputByteSize = 2 * 256 * sizeof(int16_t);
-    size_t gammaByteSize = 256 * sizeof(int16_t);
-    size_t outputByteSize = 2 * 256 * sizeof(int16_t);
+    size_t inputByteSize = 2 * 25600 * sizeof(int16_t);
+    size_t gammaByteSize = 25600 * sizeof(int16_t);
+    size_t outputByteSize = 2 * 25600 * sizeof(int16_t);
     size_t rstdByteSize = 2 * sizeof(float);
     size_t tiling_data_size = sizeof(AddRMSNormTilingData);
 
@@ -321,12 +326,13 @@ TEST_F(inplace_add_rms_norm_test, test_case_31)
     AddRMSNormTilingData* tilingDatafromBin = reinterpret_cast<AddRMSNormTilingData*>(tiling);
 
     tilingDatafromBin->num_row = 2;
-    tilingDatafromBin->num_col = 256;
+    tilingDatafromBin->num_col = 25600;
     tilingDatafromBin->block_factor = 1;
     tilingDatafromBin->row_factor = 64;
-    tilingDatafromBin->ub_factor = 12288;
+    tilingDatafromBin->ub_factor = 8544;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(31);
@@ -378,6 +384,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_12)
     tilingDatafromBin->ub_factor = 2048;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(12);
@@ -429,6 +436,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_22)
     tilingDatafromBin->ub_factor = 2048;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(22);
@@ -480,6 +488,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_32)
     tilingDatafromBin->ub_factor = 2048;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(32);
@@ -531,6 +540,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_13)
     tilingDatafromBin->ub_factor = 2048;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(13);
@@ -582,6 +592,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_23)
     tilingDatafromBin->ub_factor = 2048;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(23);
@@ -633,6 +644,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_33)
     tilingDatafromBin->ub_factor = 2048;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(33);
@@ -684,6 +696,7 @@ TEST_F(inplace_add_rms_norm_test, test_case_14)
     tilingDatafromBin->ub_factor = 2048;
     tilingDatafromBin->epsilon = 0.01;
     tilingDatafromBin->avg_factor = 0.01;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
     ICPU_SET_TILING_KEY(14);
