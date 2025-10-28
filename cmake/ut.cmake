@@ -170,6 +170,50 @@ function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
     endforeach()
 endfunction()
 
+function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
+    # set variables
+    set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
+
+    message("zxx add_op_graph_ut_modules")
+    # add op graph ut test cases obj
+    add_library(${OP_GRAPH_MODULE_NAME}_cases_obj OBJECT)
+    add_dependencies(${OP_GRAPH_MODULE_NAME}_cases_obj json)
+    target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+            ${UT_COMMON_INC}
+            ${JSON_INCLUDE}
+            ${GTEST_INCLUDE}
+            ${OPBASE_INC_DIRS}
+            ${PROJECT_SOURCE_DIR}/common/inc
+            ${ASCEND_DIR}/include
+            ${ASCEND_DIR}/include/exe_graph
+            ${ASCEND_DIR}/include/base/context_builder
+            ${ASCEND_DIR}/include/ge/
+    )
+    target_link_libraries(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+            $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+            $<BUILD_INTERFACE:dlog_headers>
+            metadef
+            graph
+            gtest
+            # todo esb shared so
+    )
+
+    target_compile_options(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+            -fno-access-control
+    )
+
+  #[[  target_compile_options(${OP_GRAPH_MODULE_NAME}_common_obj PRIVATE
+            -fno-access-control
+    )
+]]
+    # add infershape ut static lib
+    add_library(${OP_GRAPH_MODULE_NAME}_static_lib STATIC)
+    target_link_libraries(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE
+            #${OP_GRAPH_MODULE_NAME}_common_obj
+            ${OP_GRAPH_MODULE_NAME}_cases_obj
+    )
+endfunction()
+
 function(add_modules_llt_sources)
     add_modules_ut_sources(${ARGN})
 endfunction()
@@ -181,7 +225,7 @@ function(add_modules_ut_sources)
 
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    set(supportedCategory "matmul" "conv" "control" "index" "rnn" "vfusion")
+    set(supportedCategory "matmul" "conv" "control" "index" "rnn" "vfusion" "norm")
     string(REPLACE "${OPS_NN_DIR}/" "" opCategoryDir ${CMAKE_CURRENT_SOURCE_DIR})
     string(FIND "${opCategoryDir}" "/" firstSlashPos)
     string(SUBSTRING "${opCategoryDir}" 0 ${firstSlashPos} opCategory)
@@ -218,6 +262,16 @@ function(add_modules_ut_sources)
             endif()
             target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
             message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
+        endif()
+
+        string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_graph" OPGRAPH_FOUND_INDEX)
+        if(${OPGRAPH_FOUND_INDEX} GREATER_EQUAL 0)
+            file(GLOB OPHOST_OPGRAPH_SRCS ${MODULE_DIR}/test_*_pass.cpp)
+            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+                add_op_graph_ut_modules(${OP_GRAPH_MODULE_NAME})
+            endif()
+            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPGRAPH_SRCS})
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPGRAPH_SRCS}")
         endif()
     endif()
 endfunction()
