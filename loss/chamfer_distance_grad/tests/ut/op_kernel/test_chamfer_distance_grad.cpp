@@ -50,7 +50,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp32)
     size_t grad_size = batch_size * num * sizeof(float);
     size_t idx_size = batch_size * num * sizeof(int32_t);
     size_t grad_xyz_size = batch_size * num * sizeof(float) * 2;
-    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingDataTest);
+    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingDataTest) + 1024;
 
     uint8_t* xyz1 = (uint8_t*)AscendC::GmAlloc(xyz_size);
     uint8_t* xyz2 = (uint8_t*)AscendC::GmAlloc(xyz_size);
@@ -114,7 +114,7 @@ TEST_F(chamfer_distance_grad_test, test_case_fp16)
     size_t grad_size = batch_size * num * sizeof(half);
     size_t idx_size = batch_size * num * sizeof(int32_t);
     size_t grad_xyz_size = batch_size * num * sizeof(half) * 2;
-    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingDataTest);
+    size_t tiling_data_size = sizeof(ChamferDistanceGradTilingDataTest) + 1024;
 
     uint8_t* xyz1 = (uint8_t*)AscendC::GmAlloc(xyz_size);
     uint8_t* xyz2 = (uint8_t*)AscendC::GmAlloc(xyz_size);
