@@ -70,6 +70,7 @@ TEST_F(GroupQuantTest, op_demo_case)
     tilingDatafromBin->xRowNumPostCore = 1;
 
     ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(group_quant, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
