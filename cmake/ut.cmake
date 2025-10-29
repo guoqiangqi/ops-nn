@@ -193,11 +193,17 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
             $<BUILD_INTERFACE:dlog_headers>
+            -Wl,-rpath,/home/s00937318/cannwithops/ascend-toolkit/latest/lib64
+            -Wl,-rpath,/home/s00937318/cannwithops/ascend-toolkit/latest/runtime/lib64/stub/
+            -Wl,--no-as-needed
             metadef
             graph
             gtest
             register
+            ge_compiler
+            eager_style_graph_builder_base
             # todo esb shared so
+            esb_generated_shared
     )
 
     target_compile_options(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
