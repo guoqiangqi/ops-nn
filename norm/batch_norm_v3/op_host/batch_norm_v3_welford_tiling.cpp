@@ -50,7 +50,8 @@ uint32_t BatchNormV3WelfordTiling::FindDichotomizeAddDiffSize(uint32_t parallelN
 
 bool BatchNormV3WelfordTiling::IsCapable()
 {
-    if (socVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (socVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
+        socVersion == platform_ascendc::SocVersion::MC62CM12A) {
         return false;
     }
     return true;

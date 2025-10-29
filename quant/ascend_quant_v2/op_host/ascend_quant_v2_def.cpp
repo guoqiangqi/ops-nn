@@ -139,6 +139,7 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "ascend_quant_v2_apt");
         this->AICore().AddConfig("ascend910_95", config_910_95);
+        this->AICore().AddConfig("mc62cm12a", config_910_95);
     }
 };
 

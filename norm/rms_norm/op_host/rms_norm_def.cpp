@@ -46,6 +46,7 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910_95");
+        this->AICore().AddConfig("mc62cm12a");
 
         OpAICoreConfig config_without_bf16;
         config_without_bf16.Input("x")

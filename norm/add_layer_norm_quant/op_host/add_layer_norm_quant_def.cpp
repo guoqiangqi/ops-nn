@@ -187,6 +187,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "add_layer_norm_quant_apt");
         this->AICore().AddConfig("ascend910_95", config_910_95);
+        this->AICore().AddConfig("mc62cm12a", config_910_95);
     }
 };
 

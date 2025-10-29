@@ -356,7 +356,8 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
 
     numColAlign = CeilDiv(numCol, static_cast<uint64_t>(dataPerBlock)) * dataPerBlock;
 
-    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
+        curSocVersion == platform_ascendc::SocVersion::MC62CM12A) {
         SocVersion = SOC_FACTOR_910_95;
         rowFactor = FLOAT_PER_REAPEAT;
 
@@ -534,7 +535,8 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     if ((curSocVersion == platform_ascendc::SocVersion::ASCEND910) && (modeKey == 0)) {
         tilingKey = tilingKey + xDtypeKey * DTYPE_WEIGHT;
     }
-    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95) {
+    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910_95 ||
+        curSocVersion == platform_ascendc::SocVersion::MC62CM12A) {
         tilingKey = SocVersion * SOC_WEIGHT + modeKey;
     }
     context->SetTilingKey(tilingKey);

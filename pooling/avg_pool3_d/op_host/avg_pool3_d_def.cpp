@@ -83,6 +83,7 @@ public:
              .PrecisionReduceFlag(true)
              .ExtendCfgInfo("opFile.value", "avg_pool3_d_apt");
         this->AICore().AddConfig("ascend910_95", aiCoreConfig);
+        this->AICore().AddConfig("mc62cm12a", aiCoreConfig);
     }
 };
 

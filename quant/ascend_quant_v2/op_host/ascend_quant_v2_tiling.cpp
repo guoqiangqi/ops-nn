@@ -750,7 +750,8 @@ static ge::graphStatus Tiling4AscendQuantV2(gert::TilingContext* context)
 {
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    bool isRegBase = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ? true : false);
+    bool isRegBase = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ||
+                      ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::MC62CM12A) ? true : false;
     if (isRegBase) {
         ascendquantv2regbase::AscendQuantV2Regbase tiling(context);
         ge::graphStatus status = tiling.DoAscendQuantV2Tiling();
