@@ -105,7 +105,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test1) {
   auto mean_dtype = op.GetOutputDesc("mean").GetDataType();
   auto rstd_dtype = op.GetOutputDesc("rstd").GetDataType();
 
-  EXPECT_EQ(output_dtype, ge::DT_FLOAT);
+  EXPECT_EQ(output_dtype, ge::DT_FLOAT16);
   EXPECT_EQ(mean_dtype, ge::DT_FLOAT);
   EXPECT_EQ(rstd_dtype, ge::DT_FLOAT);
 }
@@ -131,7 +131,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test2) {
   auto mean_dtype = op.GetOutputDesc("mean").GetDataType();
   auto rstd_dtype = op.GetOutputDesc("rstd").GetDataType();
 
-  EXPECT_EQ(output_dtype, ge::DT_FLOAT);
+  EXPECT_EQ(output_dtype, ge::DT_FLOAT16);
   EXPECT_EQ(mean_dtype, ge::DT_FLOAT);
   EXPECT_EQ(rstd_dtype, ge::DT_FLOAT);
 }
@@ -157,7 +157,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test3) {
   auto mean_dtype = op.GetOutputDesc("mean").GetDataType();
   auto rstd_dtype = op.GetOutputDesc("rstd").GetDataType();
 
-  EXPECT_EQ(output_dtype, ge::DT_FLOAT);
-  EXPECT_EQ(mean_dtype, ge::DT_FLOAT);
-  EXPECT_EQ(rstd_dtype, ge::DT_FLOAT);
+  EXPECT_EQ(output_dtype, ge::DT_FLOAT16);
+  EXPECT_EQ(mean_dtype, ge::DT_FLOAT16);
+  EXPECT_EQ(rstd_dtype, ge::DT_FLOAT16);
 }
