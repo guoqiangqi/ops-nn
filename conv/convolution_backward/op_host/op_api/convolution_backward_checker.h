@@ -93,6 +93,18 @@ const int32_t NCDHW_C_DIM = 1;
 const int32_t NCDHW_D_DIM = 2;
 const int32_t NCDHW_H_DIM = 3;
 const int32_t NCDHW_W_DIM = 4;
+static std::map<ge::Format, std::string> g_formatToStrTab = {
+    {ge::FORMAT_NCHW, "NCHW"},
+    {ge::FORMAT_NHWC, "NHWC"},
+    {ge::FORMAT_HWCN, "HWCN"},
+    {ge::FORMAT_DHWNC, "DHWNC"},
+    {ge::FORMAT_DHWCN, "DHWCN"},
+    {ge::FORMAT_NDHWC, "NDHWC"},
+    {ge::FORMAT_NCDHW, "NCDHW"},
+    {ge::FORMAT_NC1HWC0, "NC1HWC0"},
+    {ge::FORMAT_ND, "ND"},
+    {ge::FORMAT_NDC1HWC0, "NDC1HWC0"},
+    {ge::FORMAT_FRACTAL_Z_3D, "FRACTAL_Z_3D"}};
 }
 
 struct ConvolutionBackwardOutput {

@@ -150,31 +150,35 @@ template <class Intf>
 static __aicore__ inline void LoadToA1Fp32Nd2Nz(Intf *self, uint64_t kaIdx,
     const Out2L1ScalarParams& params, uint64_t kaStepIdx, Nd2NzParams& nd2NzParams)
 {
-    // fp32 时，使用nd2nz实现DN规格，主要是将D轴变为HoWo，N轴变为Cout
-    /* B N D ==> D1 N B D0 */
-    /* (HoWo), Cout ==> (HoWo)/C8, (Cout1, Cout0), C8 */
-    nd2NzParams.ndNum = 1;
-    if (params.isLastMAL1) {
-        // 最后一块mAL1，需要考虑tailM
-        nd2NzParams.nValue = (self->ctx.curStepM_ - 1) * self->ctx.tiling_->baseM + self->ctx.tailM_;
-    } else {
-        nd2NzParams.nValue = self->ctx.curStepM_ * self->ctx.tiling_->baseM; // N:Cout
+    if (!self->ctx.isSplitWo_) {
+        // fp32 时，使用nd2nz实现DN规格，主要是将D轴变为HoWo，N轴变为Cout
+        /* B N D ==> D1 N B D0 */
+        /* (HoWo), Cout ==> (HoWo)/C8, (Cout1, Cout0), C8 */
+        nd2NzParams.ndNum = 1;
+        if (params.isLastMAL1) {
+            // 最后一块mAL1，需要考虑tailM
+            nd2NzParams.nValue = (self->ctx.curStepM_ - 1) * self->ctx.tiling_->baseM + self->ctx.tailM_;
+        } else {
+            nd2NzParams.nValue = self->ctx.curStepM_ * self->ctx.tiling_->baseM; // N:Cout
+        }
+
+        if (self->ctx.stepKaRound == (kaStepIdx + 1)) {
+            // 最后一块kAL1，考虑tailK
+            nd2NzParams.dValue = self->ctx.singleShapeHo_ * self->ctx.tiling_->wo - kaIdx * self->ctx.tiling_->baseK;
+        } else {
+            nd2NzParams.dValue = self->ctx.kal1_; // D
+        }
+
+        nd2NzParams.srcDValue = self->ctx.dhwO_; // D_src_stride(loop1_src_stride)
+        nd2NzParams.srcNdMatrixStride = 1; // B_src_stride(loop4_src_stride)
+        nd2NzParams.dstNzMatrixStride = 1; // B_dst_stride(loop4_dst_stride)
+        // D1_dst_stride(loop3_dst_stride)
+        nd2NzParams.dstNzC0Stride = ShiftMulM0(ShiftCeilM0(nd2NzParams.nValue, self->ctx.tiling_->m0),  self->ctx.tiling_->m0);
+        nd2NzParams.dstNzNStride = 1; // N_dst_stride(loop2_dst_stride)
+        return;
     }
 
-    if (self->ctx.stepKaRound == (kaStepIdx + 1)) {
-        // 最后一块kAL1，考虑tailK, 32表示32Byte
-        nd2NzParams.dValue = self->ctx.singleShapeHo_ * self->ctx.tiling_->wo - kaIdx * self->ctx.tiling_->baseK;
-    } else {
-        nd2NzParams.dValue = self->ctx.kal1_; // D
-    }
-
-    nd2NzParams.srcDValue = self->ctx.dhwO_; // D_src_stride(loop1_src_stride)
-    nd2NzParams.srcNdMatrixStride = 1; // B_src_stride(loop4_src_stride)
-    nd2NzParams.dstNzMatrixStride = 1; // B_dst_stride(loop4_dst_stride)
-    // D1_dst_stride(loop3_dst_stride)
-    nd2NzParams.dstNzC0Stride = ShiftCeilM0(nd2NzParams.nValue, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-    nd2NzParams.dstNzNStride = 1; // N_dst_stride(loop2_dst_stride)
-    return;
+    SplitWLoadToA1Nd2Nz(self, kaIdx, params, kaStepIdx, nd2NzParams);
 }
 
 template <class Intf>
@@ -274,7 +278,7 @@ static __aicore__ inline void LoadToA1Fp32Dn2Nz(Intf *self, uint64_t kaIdx,
 }
 
 template <class Intf>
-static __aicore__ inline void LoadToA1Fp16Nd2Nz(Intf *self, uint64_t kaIdx,
+static __aicore__ inline void LoadToA1Nd2NzNormal(Intf *self, uint64_t kaIdx,
     const Out2L1ScalarParams& params, uint64_t kaStepIdx, Nd2NzParams& nd2NzParams)
 {
     nd2NzParams.ndNum = 1;
@@ -293,10 +297,51 @@ static __aicore__ inline void LoadToA1Fp16Nd2Nz(Intf *self, uint64_t kaIdx,
     }
 
     nd2NzParams.srcDValue = self->ctx.tiling_->cout;
-    nd2NzParams.dstNzC0Stride = ShiftCeilChannelSize<Intf>(nd2NzParams.nValue, self->ctx.tiling_->k0) * self->ctx.tiling_->k0;
+    nd2NzParams.dstNzC0Stride = ShiftCeilChannelSize<Intf>(nd2NzParams.nValue, self->ctx.tiling_->k0) *
+        self->ctx.tiling_->k0;
     nd2NzParams.dstNzNStride = 1;
-    // 由于dnNum为1，可以不配置// B_dst_stride(loop4_dst_stride)
     nd2NzParams.dstNzMatrixStride = 1;
+}
+
+template <class Intf>
+static __aicore__ inline void SplitWLoadToA1Nd2Nz(Intf *self, uint64_t kaIdx,
+    const Out2L1ScalarParams& params, uint64_t kaStepIdx, Nd2NzParams& nd2NzParams) {
+    uint32_t hoStartIdx = kaStepIdx * self->ctx.kal1_ / self->ctx.singleShapeWo_;
+    uint32_t kal1Use = (self->ctx.stepKaRound == (kaStepIdx + 1)) ?
+        (self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ - kaIdx * self->ctx.tiling_->baseK) : (self->ctx.kal1_);
+    uint32_t hoEndIdx = Ceil(kaIdx * self->ctx.tiling_->baseK + kal1Use, self->ctx.singleShapeWo_);
+    uint32_t hoCopyLen = hoEndIdx - hoStartIdx;
+
+    nd2NzParams.ndNum = hoCopyLen;
+    nd2NzParams.nValue = self->ctx.singleShapeWo_;
+    if (params.isLastMAL1) {
+        // 最后一块mAL1，需要考虑tailM
+        nd2NzParams.dValue = (self->ctx.curStepM_ - 1) * self->ctx.tiling_->baseM + self->ctx.tailM_;
+    } else {
+        nd2NzParams.dValue = self->ctx.curStepM_ * self->ctx.tiling_->baseM;
+    }
+    nd2NzParams.srcDValue = self->ctx.tiling_->cout;
+    nd2NzParams.srcNdMatrixStride = self->ctx.tiling_->wo * self->ctx.tiling_->cout;
+
+    // dstNzC0Stride需要用nValue * dnNum 对齐m0
+    nd2NzParams.dstNzC0Stride = ShiftCeilM0(nd2NzParams.nValue * nd2NzParams.ndNum, self->ctx.tiling_->m0) * 
+                            self->ctx.tiling_->m0;
+    nd2NzParams.dstNzNStride = 1;
+    // NDC1HWC0排布，Matrix数量配置的是H轴，目的Matrix间隔为W*C0，即nValue * k0;
+    nd2NzParams.dstNzMatrixStride = nd2NzParams.nValue * self->ctx.tiling_->k0;
+    // 由于切wo存在多搬情况，需要修正alignedL1UseKa_,防止load2d时计算的src_stride错误
+    self->ctx.alignedL1UseKa_ = nd2NzParams.dstNzC0Stride;
+}
+
+template <class Intf>
+static __aicore__ inline void LoadToA1Fp16Nd2Nz(Intf *self, uint64_t kaIdx,
+    const Out2L1ScalarParams& params, uint64_t kaStepIdx, Nd2NzParams& nd2NzParams)
+{
+    if (!self->ctx.isSplitWo_) {
+        LoadToA1Nd2NzNormal(self, kaIdx, params, kaStepIdx, nd2NzParams);
+    } else {
+        SplitWLoadToA1Nd2Nz(self, kaIdx, params, kaStepIdx, nd2NzParams);
+    }
 }
 
 template <class Intf>
@@ -396,14 +441,25 @@ static __aicore__ inline void LoadToA1ForTransFormat(Intf *self, uint64_t kaIdx,
                 DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
             }
         } else {
-            uint64_t out2A1SrcAddrOffset = params.out2A1SrcAddr +
-                kaStepIdx * self->ctx.kal1_ * self->ctx.tiling_->cout;
+            uint64_t offset = kaStepIdx * self->ctx.kal1_ * self->ctx.tiling_->cout;
+            if (self->ctx.isSplitWo_) {
+                offset = (kaStepIdx * self->ctx.kal1_ / self->ctx.singleShapeWo_ * self->ctx.tiling_->wo) * 
+                            self->ctx.tiling_->cout;
+            }
+            uint64_t out2A1SrcAddrOffset = params.out2A1SrcAddr + offset;
             if constexpr (IsSameType<typename Intf::SrcT, float>::value ||
                 IsSameType<typename Intf::SrcT, hifloat8_t>::value) {
-                // fp32 时，使用dn2nz实现ND规格，主要是将D轴变为HoWo，N轴变为Cout
-                Dn2NzParams dn2NzParams;
-                LoadToA1Fp32Dn2Nz<Intf>(self, kaIdx, params, kaStepIdx, dn2NzParams);
-                DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
+                if (!self->ctx.isSplitWo_) {
+                    // fp32 时，使用dn2nz实现ND规格，主要是将D轴变为HoWo，N轴变为Cout
+                    Dn2NzParams dn2NzParams;
+                    LoadToA1Fp32Dn2Nz<Intf>(self, kaIdx, params, kaStepIdx, dn2NzParams);
+                    DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
+                } else {
+                    Nd2NzParams nd2NzParams;
+                    LoadToA1Fp32Nd2Nz<Intf>(self, kaIdx, params, kaStepIdx, nd2NzParams);
+                    DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams);
+                }
+
             } else {
                 Nd2NzParams nd2NzParams;
                 LoadToA1Fp16Nd2Nz<Intf>(self, kaIdx, params, kaStepIdx, nd2NzParams);
@@ -495,26 +551,42 @@ static __aicore__ inline void LoadToB1Dn2Nz(Intf *self, const uint32_t hiCopyLen
 
 template <class Intf>
 static __aicore__ inline void LoadToB1Nd2Nz(Intf *self, const uint32_t hiCopyLen,
-    const uint64_t out2B1SrcAddrOffset, LocalTensor<typename Intf::SrcT> &useB1Buf)
+    const uint64_t out2B1SrcAddrOffset, const Out2L1ScalarParams &params, LocalTensor<typename Intf::SrcT> &useB1Buf)
 {
-    Nd2NzParams nd2NzParams;
-    nd2NzParams.ndNum = self->ctx.curSingleCoreDk_;
-    // 若curStepN_大于cinHkWkLoop_，则说明StepN上包含dk，因此在加载L1时，需要加载stepN/cinHkWkLoop_个dk
-    if (self->ctx.curStepN_ > self->ctx.cinHkWkLoop_) {
-        nd2NzParams.ndNum *= (self->ctx.curStepN_ / self->ctx.cinHkWkLoop_);
+    if (!self->ctx.isSplitWo_) {
+        Nd2NzParams nd2NzParams;
+        nd2NzParams.ndNum = self->ctx.curSingleCoreDk_;
+        // 若curStepN_大于cinHkWkLoop_，则说明StepN上包含dk，因此在加载L1时，需要加载stepN/cinHkWkLoop_个dk
+        if (self->ctx.curStepN_ > self->ctx.cinHkWkLoop_) {
+            nd2NzParams.ndNum *= (self->ctx.curStepN_ / self->ctx.cinHkWkLoop_);
+        }
+        nd2NzParams.srcNdMatrixStride = self->ctx.hwI_ * self->ctx.tiling_->cin;
+
+        nd2NzParams.nValue = static_cast<uint64_t>(hiCopyLen) * self->ctx.tiling_->wi;
+        nd2NzParams.dValue = self->ctx.bL1cin1CopyLen;
+
+        nd2NzParams.srcDValue = self->ctx.tiling_->cin;
+        nd2NzParams.dstNzC0Stride = nd2NzParams.nValue;
+        nd2NzParams.dstNzNStride = 1;
+        nd2NzParams.dstNzMatrixStride = ShiftCeilChannelSize<Intf>(nd2NzParams.dValue, self->ctx.tiling_->k0) *
+            nd2NzParams.nValue * self->ctx.tiling_->k0;
+
+        DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams);
+    } else {
+        Nd2NzParams nd2NzParams;
+        nd2NzParams.ndNum = hiCopyLen;
+        //需要考虑左右边pad的情况，不能直接等于singleshapewi
+        nd2NzParams.nValue = params.singleShapeWi - self->ctx.load3d_.padList[0] - self->ctx.load3d_.padList[1];
+        nd2NzParams.dValue = self->ctx.bL1cin1CopyLen;
+        nd2NzParams.srcDValue = self->ctx.tiling_->cin;
+        nd2NzParams.srcNdMatrixStride = self->ctx.tiling_->wi * self->ctx.tiling_->cin;
+
+        nd2NzParams.dstNzC0Stride = nd2NzParams.nValue * nd2NzParams.ndNum;
+        nd2NzParams.dstNzNStride = 1;
+        nd2NzParams.dstNzMatrixStride = nd2NzParams.nValue * self->ctx.tiling_->k0;
+
+        DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams);        
     }
-    nd2NzParams.srcNdMatrixStride = self->ctx.hwI_ * self->ctx.tiling_->cin;
-
-    nd2NzParams.nValue = static_cast<uint64_t>(hiCopyLen) * self->ctx.tiling_->wi;
-    nd2NzParams.dValue = self->ctx.bL1cin1CopyLen;
-
-    nd2NzParams.srcDValue = self->ctx.tiling_->cin;
-    nd2NzParams.dstNzC0Stride = nd2NzParams.nValue;
-    nd2NzParams.dstNzNStride = 1;
-    nd2NzParams.dstNzMatrixStride = ShiftCeilChannelSize<Intf>(nd2NzParams.dValue, self->ctx.tiling_->k0) *
-        nd2NzParams.nValue * self->ctx.tiling_->k0;
-
-    DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams);
 }
 
 template <class Intf, class src1_T>
@@ -592,7 +664,7 @@ __aicore__ inline void LoadToB1(Intf *self, bool cachePosB1, const Out2L1ScalarP
         if constexpr (Intf::Config::xType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
             LoadToB1Dn2Nz(self, hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
         } else {
-            LoadToB1Nd2Nz(self, hiCopyLen, out2B1SrcAddrOffset, useB1Buf);
+            LoadToB1Nd2Nz(self, hiCopyLen, out2B1SrcAddrOffset, params, useB1Buf);
         }
 
         if (cachePosB1) {
@@ -645,8 +717,8 @@ __aicore__ inline void UpdateSrcAddrBaseOnBatchDoutIdx(Intf *self, uint64_t curL
 
     int64_t batchOffsetBIncre = static_cast<int64_t>(curBatchIdx - preBatchIdx) *
         self->ctx.tiling_->cin * self->ctx.tiling_->di * self->ctx.tiling_->hi * self->ctx.tiling_->wi;
-    int64_t doutOffsetBIncre = (curDoutIdx - preDoutIdx) *
-        static_cast<int64_t>(self->ctx.tiling_->strideD * self->ctx.tiling_->hi * self->ctx.tiling_->wi);
+    int64_t doutOffsetBIncre = static_cast<int64_t>(curDoutIdx - preDoutIdx) *
+        self->ctx.tiling_->strideD * self->ctx.tiling_->hi * self->ctx.tiling_->wi;
     if constexpr (Intf::Config::cType::format == ConvolutionBackprop::CubeFormat::NDHWC) {
         doutOffsetBIncre = doutOffsetBIncre * self->ctx.tiling_->cin;
     }

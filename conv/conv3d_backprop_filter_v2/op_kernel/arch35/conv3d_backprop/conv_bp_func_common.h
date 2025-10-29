@@ -95,7 +95,11 @@ __aicore__ inline void updateParasForSplitW(Intf *self, Out2L1ScalarParams& out2
         }
     }
 
-    self->ctx.load3d_.l1W = out2L1Params.singleShapeWi - self->ctx.load3d_.padList[0] - self->ctx.load3d_.padList[1];
+    if (out2L1Params.singleShapeWi > (self->ctx.load3d_.padList[0] + self->ctx.load3d_.padList[1])) {
+        self->ctx.load3d_.l1W = out2L1Params.singleShapeWi - self->ctx.load3d_.padList[0] - self->ctx.load3d_.padList[1];
+    } else {
+        self->ctx.load3d_.l1W = 0;
+    }
 
     return ;
 }
@@ -121,7 +125,7 @@ __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2
         } else {
             self->ctx.singleShapeWo_ = splitWo;
         }
-        //关注特殊case，当singleShapeWi > wi时是否能够正常运行；
+        // 包含pad等在内，所以singleShapeWi可能大于wi。关注特殊case，当singleShapeWi > wi时是否能够正常运行；
         out2L1Params.singleShapeWi = self->ctx.singleShapeWo_ * self->ctx.tiling_->strideW +
                             self->ctx.strideKernelDilationW;
 

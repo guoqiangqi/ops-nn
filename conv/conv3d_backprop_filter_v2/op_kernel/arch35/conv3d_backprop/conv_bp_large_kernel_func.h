@@ -61,7 +61,11 @@ __aicore__ inline void updateParasForSplitKernelHW(Intf *self, Out2L1ScalarParam
     }
 
     out2L1Params.singleShapeWi = (self->ctx.singleShapeWo_ - 1) * self->ctx.tiling_->strideW + 1;
-    self->ctx.load3d_.l1W = out2L1Params.singleShapeWi - self->ctx.load3d_.padList[0] - self->ctx.load3d_.padList[1];
+    if (out2L1Params.singleShapeWi > (self->ctx.load3d_.padList[0] + self->ctx.load3d_.padList[1])) {
+        self->ctx.load3d_.l1W = out2L1Params.singleShapeWi - self->ctx.load3d_.padList[0] - self->ctx.load3d_.padList[1];
+    } else {
+        self->ctx.load3d_.l1W = 0;
+    }
 }
 
 template <class Intf>
@@ -113,7 +117,7 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
     load3d_.kStartPt = 0;
     load3d_.mStartPt = 0;
     load3d_.kExtension = self->ctx.tiling_->baseN;
-    load3d_.mExtension = 1;
+    load3d_.mExtension = 16;
     load3d_.strideW = 1;
     load3d_.strideH = 1;
     load3d_.filterH = 1;
@@ -129,20 +133,22 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
     LoadData2DParamsV2 load2dv2_;
     load2dv2_.mStartPosition = 0;
     load2dv2_.kStartPosition = 0;
-    load2dv2_.mStep = Ceil(self->ctx.tiling_->baseM, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-    load2dv2_.kStep = 2;        //fp32类型，kstep一定是2的倍数
+    load2dv2_.mStep = Ceil(self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
+    if (IsSameType<typename Intf::SrcT, float>::value) {
+        load2dv2_.kStep = 2;    //fp32类型，kstep一定是2的倍数
+    } else {
+        load2dv2_.kStep = 1;
+    }
     load2dv2_.srcStride = load2dv2_.mStep;
     load2dv2_.dstStride = load2dv2_.kStep;
     load2dv2_.ifTranspose = 1;
     LoadData(l0a[0], self->ctx.cacheA1BufPing_, load2dv2_);
-
     FreeB1Tensor(self, 1);
     FreeA1Tensor(self, 1);
-
     MmadParams mmad_;
     mmad_.m = self->ctx.tiling_->baseM;
     mmad_.n = self->ctx.tiling_->baseN;
-    mmad_.k = 1;
+    mmad_.k = 16;
     mmad_.cmatrixInitVal = true;
 
     TEventID eventId = GetTPipePtr()->FetchEventID<HardEvent::MTE1_M>();
@@ -379,6 +385,10 @@ __aicore__ inline void ComputeSplitKernelHW(Intf *self, Out2L1ScalarParams& out2
                     updateParasForSplitW(self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
                 }
                 updateParasForSplitKernelHW(self, out2L1Params, splitWoIdx * splitWo, out2B1SrcAddrStart, wkIdx);
+                if (!self->ctx.load3d_.l1W) {
+                    PipeBarrier<PIPE_ALL>();
+                    continue ;
+                }
                 bool a1PingPongFlag = true;
                 bool b1PingPongFlag = true;
                 bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;

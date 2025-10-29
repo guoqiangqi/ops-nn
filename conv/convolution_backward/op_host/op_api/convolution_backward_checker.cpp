@@ -43,22 +43,24 @@ bool CheckParamsValueAllZero(const aclIntArray *params) {
 bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName) {
     // API在输入Tensor的Format为ND时, 仅支持输入Tensor的维度是3, 并当做NCL格式处理
     op::Format inputFormat = inputTensor->GetStorageFormat();
+    std::string inputFormatStr = g_formatToStrTab[inputFormat];
     auto inputDim = inputTensor->GetViewShape().GetDimNum();
     if (inputDim == CONV1DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_ND || inputFormat == op::Format::FORMAT_NCL,
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 1D scenes, the %s format only supports ND and NCL.",
-                        tensorName.c_str()), return false);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 1D scenes, the %s format only supports ND and NCL, but received %s.",
+              tensorName.c_str(), inputFormatStr.c_str()), return false);
     } else if (inputDim == CONV2DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_NCHW,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 2D scenes, the %s format only supports NCHW.",
-              tensorName.c_str()), return false);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 2D scenes, the %s format only supports NCHW, but received %s.",
+              tensorName.c_str(), inputFormatStr.c_str()), return false);
     } else if (inputDim == CONV3DINPUTDIM) {
         OP_CHECK(inputFormat == op::Format::FORMAT_NCDHW,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 3D scenes, the %s format only supports NCDHW.",
-              tensorName.c_str()), return false);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In 3D scenes, the %s format only supports NCDHW, but received %s.",
+              tensorName.c_str(), inputFormatStr.c_str()), return false);
     } else {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The %s tensor dimension of this API only supports 3~5 dimensions.",
-                tensorName.c_str());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The %s tensor dimension of this API only supports 3~5 dimensions.",
+              tensorName.c_str());
         return false;
     }
     return true;

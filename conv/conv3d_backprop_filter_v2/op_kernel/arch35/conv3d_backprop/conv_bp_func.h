@@ -344,7 +344,9 @@ __aicore__ inline void Compute(Intf *self, Out2L1ScalarParams& out2L1Params)
             if (self->ctx.isSplitWo_) {
                 updateParasForSplitW(self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
             }
-
+            if (!self->ctx.load3d_.l1W) {
+                    continue ;
+            }
             bool a1PingPongFlag = true;
             bool b1PingPongFlag = true;
             bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;

@@ -816,7 +816,8 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
     deterNotSupportFormat_ = fmapFormat != ge::FORMAT_NCDHW || filter_format != ge::FORMAT_NCDHW ||
         dedyFormat != ge::FORMAT_NCDHW;
 
-    enableSplitW = fmapFormat == ge::FORMAT_NCDHW && dedyFormat == ge::FORMAT_NCDHW;
+    enableSplitW = (fmapFormat == ge::FORMAT_NCDHW && dedyFormat == ge::FORMAT_NCDHW) ||
+                    (fmapFormat == ge::FORMAT_NDHWC && dedyFormat == ge::FORMAT_NDHWC);
 
     OP_LOGE_IF(isHiF8Flag_ && deterNotSupportFormat_, false, opName_,
         "When datatype is HiF8, fmapFormat[%s], dedyFormat[%s] and filter_format[%s] is only support format NCDHW for now",
