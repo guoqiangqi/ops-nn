@@ -363,7 +363,7 @@ aclnnStatus aclnnConvolution(
         <ul>
            input、weight 数据类型支持 FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。
            <ul>
-              <li>transposed=true 时：input 数据类型额外支持 FLOAT8_E4M3FN，支持 N 维度大于等于0，其他各个维度的大小应该大于等于1。weight数据类型额外支持 FLOAT8_E4M3FN，H、W的大小应该在[0,511]的范围内，C、D维度大于等于0，其他维度的大小应该大于等于1（当D、H 或 W 维度为0时，要求推导出的output对应维度也为0）。</li>
+              <li>transposed=true 时：input 数据类型额外支持 FLOAT8_E4M3FN，支持 N 维度大于等于0，其他各个维度的大小应该大于等于1。weight数据类型额外支持 FLOAT8_E4M3FN，所有维度的大小应该大于等于0（当D、H 或 W 维度为0时，要求推导出的output对应维度也为0）。</li>
               <li>transposed=false 时：当 input 数据类型为 HIFLOAT8 时，weight 的数据类型必须与 input 一致。支持 N 维度大于等于0，支持 D、H、W 维度大于等于0（等于0的场景仅在 output 推导的 D、H、W 维度也等于0时支持），支持 C 维度大于等于0（等于0的场景仅在 output 推导的 N、C、D、H、W 其中某一维度等于0时支持）。weight的H、W的大小应该在[1,255]的范围内。N维度大小应该大于等于0（等于0的场景仅在bias、output的N维度也等于0时支持）。C维度大小的支持情况与input的C维度一致。</li>
             </ul>
         </ul>
@@ -407,7 +407,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          strideH、strideW应该在[1,63]的范围内。conv3d transposed=true场景，strideD应该大于等于1。conv3d transposed=false场景，strideD应该在[1, 1000000]的范围内。
+          conv3d transposed=true场景，strideD、strideH、strideW应该大于等于1。conv3d transposed=false场景，strideH、strideW应该在[1,63]的范围内，strideD应该在[1, 1000000]的范围内。
         </ul>
      </td>
    </tr>
@@ -420,7 +420,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          paddingH、paddingW应该在[0,255]的范围内。conv3d transposed=true场景，paddingD应该大于等于0。conv3d transpose=false场景，paddingD应该在[0, 1000000]的范围内。
+          conv3d transposed=true场景，paddingD、paddingH、paddingW应该大于等于0。conv3d transposed=false场景，paddingH、paddingW应该在[0,255]范围内，paddingD应该在[0, 1000000]的范围内。
         </ul>
      </td>
    </tr>
@@ -433,7 +433,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          dilationH、dilationW应该在[1,255]的范围内。conv3d transposed=true场景，dialtionD应该在[1,255]的范围内。conv3d transposed=false场景，dialtionD应该在[1, 1000000]的范围内。
+          conv3d transposed=true场景，dialtionD、dilationH、dilationW应该大于等于1。conv3d transposed=false场景，dilationH、dilationW应该在[1,255]范围内，dialtionD应该在[1, 1000000]的范围内。
         </ul>
      </td>
    </tr>

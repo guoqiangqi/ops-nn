@@ -496,7 +496,7 @@ aclnnStatus aclnnConvolutionBackward(
      <th scope="row">weight约束</th>
      <td>
         <ul><li>transposed=true：H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持C、D、H、W轴为0。</li>
-        <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），H、W的大小应该在[1,511]的范围内，其他维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li></ul>
+        <li>transposed=false：支持C维度等于0（C为0时要求input C维度也为0），所有维度的大小应该大于等于1。当input为空Tensor且满足空Tensor约束时，此时支持D、H、W轴为0。</li></ul>
      </td>
      <td>
         <ul><li>2d和3d transposed=false场景，H、W的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。1d transposed=false场景，L的大小应该在[1,255]的范围内，其他维度的大小应该大于等于1。</li>
@@ -511,7 +511,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">stride约束</th>
      <td>
-        <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，strideD应该在[1,1000000]的范围内，strideH、strideW应该在[1,63]的范围内。</li></ul>
+        <ul><li>1d、2d和3d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，strideD应该在[1,1000000]的范围内，strideH、strideW应该在[1,63]的范围内。</li></ul>
      </td>
      <td>
         <ul><li>3d transposed=false场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。1d和2d transposed=false场景，各个值都应该大于等于1。</li></ul>
@@ -521,7 +521,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">padding约束</th>
      <td>
-        <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。1d、2d和3d transposed=true场景，paddingD应该在[0,1000000]的范围内，paddingH、paddingW应该在[0,255]的范围内。</li></ul>
+        <ul><li>1d、2d和3d transposed=false场景，各个值都应该大于等于0。1d、2d和3d transposed=true场景，paddingD应该在[0,1000000]的范围内，paddingH、paddingW应该在[0,255]的范围内。</li></ul>
      </td>
      <td>
         <ul><li>3d transposed=false场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。1d和2d transposed=false场景，各个值都应该在[0,255]的范围内。</li></ul>
@@ -531,7 +531,7 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <th scope="row">dilation约束</th>
      <td>
-        <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。1d、2d和3d transposed=true场景，dilationD应该在[1,1000000]的范围内，dilationH、dilationW应该在[1,255]的范围内。</li></ul>
+        <ul><li>1d、2d和3d transposed=false场景，各个值都应该大于等于1。1d、2d和3d transposed=true场景，dilationD应该在[1,1000000]的范围内，dilationH、dilationW应该在[1,255]的范围内。</li></ul>
      </td>
      <td>
         <ul><li>1d、2d和3d transposed=false场景，各个值都应该在[1,255]的范围内。</li></ul>
