@@ -607,7 +607,8 @@ static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8
 }
 
 static bool CheckSpecialCase(const aclTensor *tensor, int64_t firstLastDim, int64_t secondLastDim) {
-    if (tensor->GetViewShape().GetDim(firstLastDim) == tensor->GetViewShape().GetDim(secondLastDim)) {
+    if (tensor->GetViewShape().GetDim(firstLastDim) == tensor->GetViewShape().GetDim(secondLastDim) &&
+        tensor->GetViewShape().GetDim(secondLastDim) == 1) {
         OP_LOGD("QuantMatmul special case, no need to set transpose attr value.");
         return true;
     }
