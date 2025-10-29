@@ -229,6 +229,7 @@ endif()
 function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     set(DEPENDENCY_OPS ${ARGN})
 
+
     get_filename_component(UT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
     get_filename_component(TESTS_DIR ${UT_DIR} DIRECTORY)
     get_filename_component(OP_NAME_DIR ${TESTS_DIR} DIRECTORY)
@@ -420,6 +421,10 @@ endfunction()
 function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOptions)
     set(DEPENDENCY_OPS ${ARGN})
 
+    string(REPLACE "${OPS_NN_DIR}/" "" opCategoryDir ${CMAKE_CURRENT_SOURCE_DIR})
+    string(FIND "${opCategoryDir}" "/" firstSlashPos)
+    string(SUBSTRING "${opCategoryDir}" 0 ${firstSlashPos} opCategory)
+
     get_filename_component(UT_DIR ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
     get_filename_component(TESTS_DIR ${UT_DIR} DIRECTORY)
     get_filename_component(OP_NAME_DIR ${TESTS_DIR} DIRECTORY)
@@ -525,10 +530,15 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
 
         ## gen ascendc tiling head files
         set(tilingFile ${CMAKE_CURRENT_BINARY_DIR}/${opName}_tiling_data.h)
+        set(foreachTilingFile ${OPS_NN_DIR}/foreach/foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_def.h)
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${opName}_tiling_def.h")
             set(compileOptions -include "${CMAKE_CURRENT_SOURCE_DIR}/${opName}_tiling_def.h")
         else()
-            set(compileOptions -include ${tilingFile})
+            if(${opCategory} STREQUAL "foreach")
+                set(compileOptions -include ${foreachTilingFile})
+            else()
+                set(compileOptions -include ${tilingFile})
+            endif()
         endif()
         set(CUSTOM_TILING_DATA_KEYS "")
         string(REGEX MATCH "-DUT_CUSTOM_TILING_DATA_KEYS=([^ ]+)" matchedPart "${otherCompileOptions}")
