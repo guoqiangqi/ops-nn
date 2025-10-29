@@ -301,15 +301,17 @@ aclnnStatus aclnnConvDepthwise2d(
    </thead>
    <tbody>
    <tr>
-     <th scope="row">input、weight</th>
+     <th scope="row">self、weight</th>
      <td>
         <ul>
-          self、weight 数据类型不支持 HIFLOAT8。
+          <li>self、weight 数据类型不支持 HIFLOAT8。</li>
+          <li>self 通道数应小于等于 65535。</li>
         </ul>
      </td>
      <td colspan="2">
         <ul>
-          self、weight 数据类型不支持 BFLOAT16、HIFLOAT8。
+          <li>self、weight 数据类型不支持 BFLOAT16、HIFLOAT8。</li>
+          <li>self 通道数应小于等于 65535。</li>
         </ul>
      </td>
      <td> - </td>
@@ -359,6 +361,22 @@ aclnnStatus aclnnConvDepthwise2d(
           <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 HFLOAT32 计算。</li>
           <li>为 2(USE_FP16) 时，当输入是 BFLOAT16 不支持该选项。</li>
           <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">kernelSize 约束</th>
+     <td colspan="4">
+        <ul>
+          kernelSize 数值为 weight 的 H、W 两维的大小。
+        </ul>
+     </td>
+   </tr>
+   <tr>
+     <th scope="row">其他约束</th>
+     <td colspan="4">
+        <ul>
+          self, weight, bias 中每一组 tensor 的每一维大小都应不大于 1000000。
         </ul>
      </td>
    </tr>

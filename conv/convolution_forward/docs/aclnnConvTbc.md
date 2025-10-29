@@ -91,7 +91,7 @@ aclnnStatus aclnnConvTbc(
   <tr>
   <td>self</td>
   <td>输入</td>
-  <td>公式中的 input，表示卷积输入。</td>
+  <td>公式中的 self，表示卷积输入。</td>
   <td><ul><li>shape 为 (N,C<sub>in</sub>,H<sub>in</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，H≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
@@ -269,7 +269,7 @@ aclnnStatus aclnnConvTbc(
    </thead>
    <tbody>
    <tr>
-     <th scope="row">input、weight</th>
+     <th scope="row">self、weight</th>
      <td>
         <ul>
           <li>self、weight 数据类型不支持 HIFLOAT8。支持 N、C、L 维度大于等于 0。</li>
