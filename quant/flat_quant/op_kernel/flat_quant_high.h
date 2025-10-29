@@ -35,8 +35,8 @@ public:
         p2GM.SetGlobalBuffer((__gm__ T *)p2mtx_);
         outGM.SetGlobalBuffer((__gm__ int4b_t *)out_);
         qscaleGM.SetGlobalBuffer((__gm__ float *)qscale_);
-        x1GM.SetGlobalBuffer((__gm__ T *)workspace_);
-        x2GM.SetGlobalBuffer((__gm__ float *)workspace_ + useAivNum * K_PER_VEC * shape.Mceil * shape.N * sizeof(T) / sizeof(float));
+        x1GM.SetGlobalBuffer((__gm__ T *)workspace_ + useAivNum * K_DOUBLE_VEC * shape.Mceil * shape.N * sizeof(float) / sizeof(T));
+        x2GM.SetGlobalBuffer((__gm__ float *)workspace_);
 
         pipe.InitBuffer(bufQueue, UB_SIZE);
         xTensor = bufQueue.Get<float>();
