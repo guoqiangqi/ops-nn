@@ -44,6 +44,11 @@ private:
     uint64_t alignNValue_{0};
     uint64_t alignKaValue_{0};
     uint64_t alignKbValue_{0};
+    uint64_t iterBatchL0A_{0};
+    uint64_t iterBatchL0B_{0};
+    uint64_t iterBatchL0C_{0};
+    uint64_t iterBatchL1_{0};
+    bool l0CanLoadBatch_{false};
 };
 }
 }

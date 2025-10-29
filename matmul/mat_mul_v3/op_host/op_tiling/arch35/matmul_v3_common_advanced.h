@@ -134,7 +134,7 @@ struct MatMulV3RunInfo {
     MatMulV3MixInfo mixInfo;
 };
 
-// 基本块维度表（X1,X2,X3,X4,X5），按X1,X2,X3从大到小排序, 
+// 基本块维度表（X1,X2,X3,X4,X5），按X1,X2,X3从大到小排序,
 // X4输入折算系数(由于base块调整后需求带宽变高，因此一些base块需要折算系数)，X5输出折算系数(当前未使用，等待fixp优化)
 const std::vector<std::tuple<uint64_t, uint64_t, uint64_t, double, double>> BLOCK_TABLE = {
     {336, 192, 48, 1, 1.126},

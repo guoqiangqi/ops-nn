@@ -50,6 +50,24 @@ bool BatchMatMulV3IterBatchTiling::IsCapable()
     if (iterBatch_ <= 1UL) {
         return false;
     }
+
+    uint64_t iterBatchL0A = ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE, alignMValue * alignKValue * args_.aDtypeSize);
+    uint64_t iterBatchL0B = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, alignKValue * alignNValue * args_.aDtypeSize);
+    uint64_t iterBatchL0C = ops::FloorDiv(compileInfo_.l0CSize / DB_SIZE, alignMValue * alignNValue * DATA_SIZE_FP32);
+    uint64_t iterBatchL1 = ops::FloorDiv(compileInfo_.l1Size / DB_SIZE, (alignMValue * alignKValue + alignKValue *
+                                         alignNValue) * args_.aDtypeSize);
+    constexpr static double defaultBalanceOfBatch = 0.8;
+    if (std::min({iterBatchL0A, iterBatchL0B, iterBatchL0C}) < 1UL) {
+        // if l0 can not load multi part of batch, calculate to avoid formulate unbalance issue.
+        double avgIterBatch = static_cast<double>(batchInfo_->batchC) / static_cast<double>(compileInfo_.aicNum);
+        double actualMaxIterBatch = static_cast<double>(ops::CeilDiv(ops::CeilDiv(batchInfo_->batchC, iterBatchL1),
+                                    compileInfo_.aicNum) * iterBatchL1);
+        double formulateBalanceRateOfBatch = avgIterBatch / actualMaxIterBatch; // calculate fb rate of batch
+        if (formulateBalanceRateOfBatch < defaultBalanceOfBatch) {
+            OP_LOGI(args_.opName, "FormulteBalanceRate lower than 0.8, unable to enter in bmm iterbatch module");
+            return false;
+        }
+    }
     return true;
 }
 
