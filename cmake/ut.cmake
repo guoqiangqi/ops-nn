@@ -204,6 +204,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
             eager_style_graph_builder_base
             # todo esb shared so
             esb_generated_shared
+            unified_dlog
     )
 
     target_compile_options(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
