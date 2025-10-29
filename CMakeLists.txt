@@ -151,3 +151,7 @@ if(ENABLE_PACKAGE)
     pack_built_in()
   endif()
 endif()
+
+install(DIRECTORY ${OPS_ADV_ACT}/
+        DESTINATION ${IMPL_INSTALL_DIR}/common/act
+)
