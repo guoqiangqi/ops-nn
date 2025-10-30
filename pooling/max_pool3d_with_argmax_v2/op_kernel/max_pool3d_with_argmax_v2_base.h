@@ -742,7 +742,7 @@ protected:
         for (uint32_t curWidthOut = 0, srcOff = 0; curWidthOut < wholeRow;
              curWidthOut += blockKernelDHW, srcOff += alInt8Offset) {
             Select<T>(
-                srcDst[curWidthOut], masks[srcOff], kernelIndexes, (T)(1.f * kernelDHW), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                srcDst[curWidthOut], masks[srcOff], kernelIndexes, static_cast<T>(1.f * kernelDHW), SELMODE::VSEL_TENSOR_SCALAR_MODE,
                 blockKernelDHW);
         }
         PipeBarrier<PIPE_V>();
@@ -798,11 +798,11 @@ protected:
         for (maxRep = 0; maxRep < rowLen / MAX_REPEAT_TIMES; maxRep++) {
             Select<T>(
                 srcDst[MAX_REPEAT_TIMES * maxRep * blockKernelDHW], masks[maskOff * maxRep], kernelIndexes,
-                (T)(1.f * kernelDHW), SELMODE::VSEL_TENSOR_SCALAR_MODE, blockKernelDHW, MAX_REPEAT_TIMES,
+                static_cast<T>(1.f * kernelDHW), SELMODE::VSEL_TENSOR_SCALAR_MODE, blockKernelDHW, MAX_REPEAT_TIMES,
                 {1, 1, 1, static_cast<uint8_t>(kernelDHW), 0, 0});
         }
         Select<T>(
-            srcDst[MAX_REPEAT_TIMES * maxRep * blockKernelDHW], masks[maskOff * maxRep], kernelIndexes, (T)(1.f * kernelDHW),
+            srcDst[MAX_REPEAT_TIMES * maxRep * blockKernelDHW], masks[maskOff * maxRep], kernelIndexes, static_cast<T>(1.f * kernelDHW),
             SELMODE::VSEL_TENSOR_SCALAR_MODE, blockKernelDHW, rowLen % MAX_REPEAT_TIMES,
             {1, 1, 1, static_cast<uint8_t>(kernelDHW), 0, 0});
         PipeBarrier<PIPE_V>();

@@ -24,8 +24,10 @@
 #include "max_pool3d_with_argmax_v2_no_expand_indices.h"
 #include "max_pool3d_with_argmax_big_kernel.h"
 
+
 constexpr uint32_t PAD_DISABLE = 0;
 constexpr uint32_t PAD_ENABLE = 1;
+
 
 extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR workspace, GM_ADDR tiling)
@@ -45,6 +47,11 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     // 111110 = 1, splitD=1 splitH=1 splitW=1 splitKernel=1 type=float(0)
     // 111111 = 1, splitD=1 splitH=1 splitW=1 splitKernel=1 type=half(1)
     // 111112 = 1, splitD=1 splitH=1 splitW=1 splitKernel=1 type=bfloat(2)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+    using mask_type = uint8_t;
+#else
+    using mask_type = uint16_t;
+#endif
     TPipe pipe;
     if (TILING_KEY_IS(100000)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2NoSplitTilingData, tilingDataIn, tiling);
@@ -159,19 +166,19 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     } else if (TILING_KEY_IS(311110)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2BigKernelTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2BigKernelTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxBigKernel<float, float, false> op;
+        MaxPool3DWithArgmaxBigKernel<float, float, false, mask_type> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipe, tilingData, 0);
         op.Process();
     } else if (TILING_KEY_IS(311111)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2BigKernelTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2BigKernelTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxBigKernel<half, half, false> op;
+        MaxPool3DWithArgmaxBigKernel<half, half, false, mask_type> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipe, tilingData, 1);
         op.Process();
     } else if (TILING_KEY_IS(311112)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2BigKernelTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2BigKernelTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxBigKernel<bfloat16_t, float, false> op;
+        MaxPool3DWithArgmaxBigKernel<bfloat16_t, float, false, mask_type> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipe, tilingData, 2);
         op.Process();
     }

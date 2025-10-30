@@ -283,7 +283,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2NoSplit<T, S>::Img2ColC0(
             Compare<T>(maskIndex, reduceMaxResult[dhVal], reduceMaxResult[dhVal], CMPMODE::EQ, alignedRowlen);
             PipeBarrier<PIPE_V>();
 
-            Select<T>(idxsT, maskIndex, idxsT, (T)-1.f, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
+            Select<T>(idxsT, maskIndex, idxsT, static_cast<T>(-1.f), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
             PipeBarrier<PIPE_V>();
 
             this->FindMinRowPerKernel(curBuf, maxTmp, this->partOutW);

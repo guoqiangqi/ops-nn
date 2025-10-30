@@ -37,7 +37,8 @@ static const int64_t NCDHW_DIMS = 5;
 static const std::initializer_list<DataType> GetDtypeSupportListBySocVersion()
 {
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
         return SELF_DTYPE_SUPPORT_LIST;
     } else {
         return NULL_SUPPORT_LIST;
