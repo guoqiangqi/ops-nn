@@ -77,11 +77,9 @@ static void GatherV2WithImplModeAiCore(const aclTensor *self, const aclTensor *i
 
   OpImplMode mode[MODE_GatherV2_NUM] = {OpImplMode::IMPL_MODE_HIGH_PRECISION, OpImplMode::IMPL_MODE_HIGH_PERFORMANCE,
                                         OpImplMode::IMPL_MODE_SUPPORT_OUT_OF_BOUND_INDEX};
-  auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(GatherV2,
-                                               OP_INPUT(self, indices, axis),
-                                               OP_OUTPUT(gatherV2Out),
-                                               OP_ATTR(batchDims, negativeIndexSupport),
-                                               OP_OPTION(mode[static_cast<size_t>(implMode)]));
+  auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(EmbeddingGatherV2,
+                                               OP_INPUT(self, indices),
+                                               OP_OUTPUT(gatherV2Out));
   OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return,
                                        "GatherV2WithImplMode add to aicore launch list failed.");
 }
