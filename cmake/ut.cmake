@@ -201,9 +201,10 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
             gtest
             register
             ge_compiler
-            eager_style_graph_builder_base
             # todo esb shared so
             esb_generated_shared
+            eager_style_graph_builder_base
+            ascendalog
             unified_dlog
     )
 
@@ -220,6 +221,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE
             #${OP_GRAPH_MODULE_NAME}_common_obj
             ${OP_GRAPH_MODULE_NAME}_cases_obj
+            ${GRAPH_PLUGIN_NAME}_obj
     )
 endfunction()
 
@@ -374,7 +376,6 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         )
 
         target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
-                LOG_CPP
                 _GLIBCXX_USE_CXX11_ABI=0
                 )
         target_link_libraries(${opName}_${socVersion}_tiling_tmp PRIVATE
