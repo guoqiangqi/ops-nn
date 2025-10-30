@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>昇腾910_95 AI处理器</term>   |     ×    |
+|  <term>昇腾910_95 AI处理器</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -77,7 +77,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>gradOut</td>
       <td>输入</td>
       <td>表示正向输出的微分，对应公式中的`gradOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape、数据类型与`input`的shape、数据类型保持一致。</li><li>第2维固定为channel轴。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`input`的shape保持一致。</li><li>第2维固定为channel轴。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>mean</td>
       <td>输入</td>
       <td>表示输入数据均值，对应公式中的`mean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>invstd</td>
       <td>输入</td>
       <td>表示输入数据标准差倒数，对应公式中的`invstd`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -117,7 +117,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>weight</td>
       <td>输入</td>
       <td>表示权重Tensor，对应公式中的`weight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>sumDy</td>
       <td>输入</td>
       <td>表示输出梯度的样本均值和的平均值，对应公式中的`sumDy`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>sumDyXmu</td>
       <td>输入</td>
       <td>表示样本均值和与输入梯度乘积的平均值，对应公式中的`sumDyXmu`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`input`的数据类型保持一致。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnBatchNormElemtBackward(
       <td>gradInput</td>
       <td>输出</td>
       <td>表示输入Tensor的梯度，对应公式中的`gradInput`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape和数据类型与`input`的shape和数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`input`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
