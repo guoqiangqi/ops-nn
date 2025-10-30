@@ -248,31 +248,13 @@ function(gen_aicpu_kernel_symbol enable_built_in)
     COMMENT "Linking aicpu_kernels.so using ARM toolchain"
   )
 
-  if(enable_built_in)
-    set(TAR_OUTPUT ${CMAKE_BINARY_DIR}/libaicpu_nn.tar.gz)
-    add_custom_command(
-      OUTPUT ${TAR_OUTPUT}
-      COMMAND tar -czf ${TAR_OUTPUT} -C ${CMAKE_BINARY_DIR} libnn_aicpu_kernels.so
-      DEPENDS ${ARM_SO_OUTPUT}
-      COMMENT "Packaging libnn_aicpu_kernels.so into libaicpu_nn.tar.gz"
-    )
+  add_custom_target(aicpu_kernels ALL DEPENDS ${ARM_SO_OUTPUT})
 
-    add_custom_target(aicpu_kernels ALL DEPENDS ${TAR_OUTPUT})
-
-    install(
-      FILES ${TAR_OUTPUT}
-      DESTINATION ${AICPU_KERNEL_IMPL}
-      OPTIONAL
-    )
-  else()
-    add_custom_target(aicpu_kernels ALL DEPENDS ${ARM_SO_OUTPUT})
-
-    install(
-      FILES ${ARM_SO_OUTPUT}
-      DESTINATION ${CUST_AICPU_KERNEL_IMPL}
-      OPTIONAL
-    )
-  endif()
+  install(
+    FILES ${ARM_SO_OUTPUT}
+    DESTINATION ${AICPU_KERNEL_IMPL}
+    OPTIONAL
+  )
 endfunction()
 
 function(gen_norm_symbol)
