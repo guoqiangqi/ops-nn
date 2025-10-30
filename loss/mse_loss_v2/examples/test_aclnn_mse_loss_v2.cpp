@@ -12,7 +12,7 @@
 #include <vector>
 #include <unistd.h>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_mse_loss_v2.h"
+#include "aclnnop/aclnn_mse_loss.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -105,7 +105,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMseLoss第一段接口
-  ret = aclnnMSELossV2GetWorkspaceSize(self, target, reduction, out, &workspaceSize, &executor);
+  ret = aclnnMseLossGetWorkspaceSize(self, target, reduction, out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMseLossGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -114,7 +114,7 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnMseLoss第二段接口
-  ret = aclnnMSELossV2(workspaceAddr, workspaceSize, executor, stream);
+  ret = aclnnMseLoss(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMseLoss failed. ERROR: %d\n", ret); return ret);
 
   // 4. （固定写法）同步等待任务执行结束
