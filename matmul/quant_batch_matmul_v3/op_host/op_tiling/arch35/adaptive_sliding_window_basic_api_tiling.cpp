@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
 #include "common/inc/error_util.h"
 #include "adaptive_sliding_window_basic_api_tiling.h"
@@ -26,9 +27,6 @@ constexpr uint64_t WINDOW_LEN = 4;
 constexpr uint32_t SCALER_FACTOR_MAX = 127;
 constexpr uint32_t SCALER_FACTOR_MIN = 1;
 constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
-constexpr uint32_t SCALER_FACTOR_B_BIT = 8;
-constexpr uint32_t SCALER_FACTOR_M_BIT = 16;
-constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
 
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
@@ -49,8 +47,8 @@ AdaptiveSlidingWindowBasicAPITiling::AdaptiveSlidingWindowBasicAPITiling(gert::T
     Reset();
 }
 
-AdaptiveSlidingWindowBasicAPITiling::AdaptiveSlidingWindowBasicAPITiling(
-    gert::TilingContext *context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out)
+AdaptiveSlidingWindowBasicAPITiling::AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context,
+                                                                         QuantBatchMatmulV3BasicAPITilingData *out)
     : AdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
 {
     Reset();
@@ -61,7 +59,7 @@ AdaptiveSlidingWindowBasicAPITiling::AdaptiveSlidingWindowBasicAPITiling(
 void AdaptiveSlidingWindowBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
-        tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
+        tilingData_ = QuantBatchMatmulV3BasicAPITilingData();
         OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                  0, context_->GetRawTilingData()->GetCapacity()) != EOK,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
@@ -71,7 +69,7 @@ void AdaptiveSlidingWindowBasicAPITiling::Reset()
 ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    tilingDataSize_ = sizeof(QuantBatchMatmulV3BasicAPITilingData);
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
@@ -140,6 +138,12 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+uint64_t AdaptiveSlidingWindowBasicAPITiling::GetTilingKey() const
+{
+    return RecursiveSum(inputParams_.transB, inputParams_.transA, GetBiasMode(), GetKernelType(),
+                        false, false, false, false);
+}
+
 ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::PostTiling()
 {
     if (AdaptiveSlidingWindowTiling::PostTiling() != ge::GRAPH_SUCCESS) {
@@ -163,11 +167,11 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     }
     adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    adaptiveWin_.totalBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
+    adaptiveWin_.tatolBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
     adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
-    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
-    adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.totalBlockCnt) % aicoreParams_.aicNum;
+    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.tatolBlockCnt, aicoreParams_.aicNum);
+    adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.tatolBlockCnt) % aicoreParams_.aicNum;
     IsAFullLoad();
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
@@ -185,7 +189,7 @@ void AdaptiveSlidingWindowBasicAPITiling::IsAFullLoad()
         GetSizeWithDataType(static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize, inputParams_.aDtype);
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
-                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum;
+                   adaptiveWin_.tatolBlockCnt > aicoreParams_.aicNum;
 }
 
 void AdaptiveSlidingWindowBasicAPITiling::SetTilingData()

@@ -20,13 +20,13 @@
 
 namespace optiling {
 
-struct AdaptiveSlidingWindow {
+struct AdaptiveSlidingWinow {
     uint64_t baseM = 0;            // 主窗口基本块大小
     uint64_t baseN = 0;            // 主窗口基本块大小
     uint64_t baseK = 0;
     uint64_t mBlockCnt = 0;        // m方向基本块数量
     uint64_t nBlockCnt = 0;        // n方向基本块数量
-    uint64_t totalBlockCnt = 0;    // 基本块总数
+    uint64_t tatolBlockCnt = 0;    // 基本块总数
     uint64_t mTail = 0;            // m方向尾块的有效行数
     uint64_t nTail = 0;            // n方向尾块的有效列数
     uint64_t singleWinM = 0;       // 主窗口的m边长
@@ -104,10 +104,10 @@ protected:
                     const std::vector<int64_t> &dimValueOfMKN) const override;
     void CalL1Tiling();
     bool CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const;
-    virtual bool AnalyseSlidingWinInfo();
+    bool AnalyseSlidingWinInfo();
     void AdjustBasicBlock();
     void SetBf16Compat();
-    virtual void SetTilingData();
+    void SetTilingData();
     uint32_t CalUsedCoreNum();
     bool CalcBasicBlock();
     void CalcTailBasicBlock();
@@ -120,20 +120,19 @@ protected:
     void CalStepKs();
     bool IsMxKOdd() const;
     bool IsMxBackwardTrans() const;
-    virtual void IsAFullLoad();
+    void IsAFullLoad();
     void CalL1TilingDepthAfullload(uint64_t leftL1Size);
     void CalL1TilingDepthANotfullload(uint64_t leftL1Size);
     uint64_t GetBiasMode() const;
     uint64_t GetKernelType() const;
-    bool UseBasicAPI() const;
 
     bool IsInValidPerblockTailSplit(uint64_t splitCnt) const;
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
-    virtual void Reset();
+    void Reset();
 
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData_;
-    AdaptiveSlidingWindow adaptiveWin_;
+    AdaptiveSlidingWinow adaptiveWin_;
     BasicRunInfoTiling basicTiling_;
     bool isAFullLoad_ = false;
     bool isBf16Mix_ = false;

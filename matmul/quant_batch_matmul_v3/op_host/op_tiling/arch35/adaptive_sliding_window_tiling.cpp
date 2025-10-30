@@ -48,17 +48,15 @@ constexpr uint32_t UB_ALIGN_SIZE = 32;
 constexpr uint64_t MTE2_MIN_LOAD_SIZE_V100 = 32768;
 constexpr uint64_t L2_ALIGN_SIZE = 128;
 
-constexpr uint32_t SCALER_FACTOR_MAX = 127;
-constexpr uint32_t SCALER_FACTOR_MIN = 1;
-constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
-constexpr uint32_t SCALER_FACTOR_B_BIT = 8;
-constexpr uint32_t SCALER_FACTOR_M_BIT = 16;
-constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
+constexpr uint32_t SCALER_FACTOR_MAX=127;
+constexpr uint32_t SCALER_FACTOR_MIN=1;
+constexpr uint32_t SCALER_FACTOR_DEFAULT=1;
+constexpr uint32_t SCALER_FACTOR_B_BIT=8;
 
 constexpr uint64_t BASEM_BASEN_RATIO = 2;
 constexpr uint64_t BASEK_LIMIT = 4095;
 
-constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2;
+constexpr uint64_t AFULLLOAD_SINGBLE_CORE_A_SCALER = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 }
@@ -224,13 +222,6 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
     return kernelType;
 }
 
-bool AdaptiveSlidingWindowTiling::UseBasicAPI() const
-{
-    return inputParams_.isMxPerGroup && inputParams_.bFormat == ge::FORMAT_ND &&
-           (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
-           compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910_95;
-}
-
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 {
     return RecursiveSum(inputParams_.transB, inputParams_.transA, GetBiasMode(), GetKernelType(),
@@ -295,11 +286,11 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
     }
     adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    adaptiveWin_.totalBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
+    adaptiveWin_.tatolBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
     adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
-    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
-    adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.totalBlockCnt) % aicoreParams_.aicNum;
+    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.tatolBlockCnt, aicoreParams_.aicNum);
+    adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.tatolBlockCnt) % aicoreParams_.aicNum;
     IsAFullLoad();
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
@@ -459,7 +450,7 @@ void AdaptiveSlidingWindowTiling::IsAFullLoad()
         GetSizeWithDataType(static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize, inputParams_.aDtype);
 
     //  mcnt为1 or 2 or 4时，ASW可保证所有核上的计算对M的依赖不换行，可做A(分核/不分核)全载
-    isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
+    isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGBLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt <= adaptiveWin_.nBlockCnt &&
                    (adaptiveWin_.mBlockCnt == 1UL || adaptiveWin_.mBlockCnt == 2UL || adaptiveWin_.mBlockCnt == 4UL ||
                     adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt <= aicoreParams_.aicNum);
