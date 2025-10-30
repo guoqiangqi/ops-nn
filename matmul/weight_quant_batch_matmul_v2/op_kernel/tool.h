@@ -47,7 +47,7 @@ using matmul::MatmulType;
 using AscendC::VECTOR_REG_WIDTH;
 #endif
 
-#if defined(__CCE_KT_TEST__)
+#if defined(__CCE_KT_TEST__) && !defined(WQBMMV2_KERNEL_TEST)
 #include <sys/types.h>
 #include <unistd.h>
 
