@@ -17,8 +17,8 @@
 #include "../../mat_mul_v3/op_kernel/mat_mul_v3_tiling_key.h"
 #else
 #include "../mat_mul_v3/mat_mul_base_kernel.h"
-#endif
 #include "../mat_mul_v3/mat_mul_v3_tiling_key.h"
+#endif
 using namespace AscendC;
 using namespace matmul;
 #ifndef DTYPE_BIAS
