@@ -171,7 +171,8 @@ aclnnStatus aclnnEmbeddingGetWorkspaceSize(const aclTensor *weight, const aclTen
     embeddingResult = l0op::GatherV2WithImplMode(weightContiguous, EMBEDDING_DIM, indicesContiguous, implMode,
                                                  uniqueExecutor.get());
   } else {
-    embeddingResult = l0op::GatherV2(weightContiguous, EMBEDDING_DIM, indicesContiguous, uniqueExecutor.get());
+    // embeddingResult = l0op::GatherV2(weightContiguous, EMBEDDING_DIM, indicesContiguous, uniqueExecutor.get());
+    embeddingResult = l0op::EmbeddingGatherV2(weightContiguous, indicesContiguous, uniqueExecutor.get());
   }
   CHECK_RET(embeddingResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
