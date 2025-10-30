@@ -25,6 +25,7 @@ extern "C" {
 namespace op
 {
 // 针对reduction!='none'且self为空tensor场景，对out按照给定值进行填充
+[[maybe_unused]]
 static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor* executor)
 {
     FVector<int64_t> tmp = {1};
@@ -41,6 +42,7 @@ static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor*
     return ACLNN_SUCCESS;
 }
 
+[[maybe_unused]]
 static aclIntArray* GetBroadcastShapeLossBackward(const op::Shape broadcastShape, aclOpExecutor* executor)
 {
     int64_t tensorSize = (int64_t)(broadcastShape.GetDimNum());
