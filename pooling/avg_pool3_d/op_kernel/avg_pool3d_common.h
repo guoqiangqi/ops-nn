@@ -42,6 +42,10 @@ __aicore__ inline int64_t CeilDiv(uint64_t a, uint64_t b) {
     return b == 0 ? a : (a + b -1) / b;
 }
 
+__aicore__ inline int64_t CeilValue(int64_t a, int64_t b) {
+    return b == 0 ? a : (a + b - 1) / b * b;
+}
+
 struct PoolShape {
     int64_t N, C, D, H, W;
     int64_t strideN, strideC, strideD, strideH, strideW;
@@ -261,6 +265,13 @@ __aicore__ inline void VToMTE3Sync() {
     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+}
+
+__aicore__ inline void MTE3ToMTE2Sync()
+{
+    event_t eventIDMTE3ToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+    SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
 }
 
 } // namespace AvgPool3d

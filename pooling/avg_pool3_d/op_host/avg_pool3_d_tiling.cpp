@@ -70,6 +70,7 @@ constexpr int32_t MODE_SPLIT_W = 2;
 constexpr int32_t MODE_MULTI_W = 3;
 constexpr int32_t MODE_REDUCE_D = 4;
 constexpr int32_t MODE_NORMAL = 5;
+constexpr int32_t MODE_BIG_KERNEL = 6;
 
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t MAX_TILE_NUM = 4095;
@@ -77,6 +78,11 @@ constexpr int64_t MAX_TILE_NUM = 4095;
 constexpr uint64_t KERNEL_SIZE_LIMIT = 128;
 constexpr uint64_t BLOCK_LEN = 256;
 constexpr uint64_t KERNEL_W_LIMIT = 16;
+
+constexpr uint64_t BIG_KERNEL_SUM_LIMIT = 10240;
+constexpr uint64_t BIG_KERNEL_SINGLE_LIMIT = 1024;
+constexpr uint64_t BIG_KERNEL_CALC_LIMIT = 1.0e+10;
+constexpr uint64_t BIG_KERNEL_CHANNEL_LIMIT = 64;
 
 struct TilingParams {
     uint64_t inN = 0;
@@ -296,6 +302,20 @@ static void Tilling4NCDHWNormal(TilingParams& params)
     SetNormalTilingParams(params);
 }
 
+static bool CheckBigKernel(TilingParams& params)
+{
+    uint64_t sumK = params.kD * params.kH * params.kW;
+    bool bigKernel = (params.kD > BIG_KERNEL_SINGLE_LIMIT || params.kH > BIG_KERNEL_SINGLE_LIMIT || 
+                        params.kW > BIG_KERNEL_SINGLE_LIMIT) && sumK > BIG_KERNEL_SUM_LIMIT;
+
+    uint64_t windowsCalc = params.outD * params.outH * params.outW * sumK;
+    // 非全局平均池化下，kernel较大，C通道小于64，且达到一定计算数据量时走Big Kernel分支
+    if (bigKernel && windowsCalc > BIG_KERNEL_CALC_LIMIT && params.inC < BIG_KERNEL_CHANNEL_LIMIT){
+        return true;
+    }
+    return false;
+}
+
 static void ComputeUBTilingStrategy(TilingParams& params, int32_t& mode) {
     int32_t dataTypeSize = params.dataTypeKey == FP32_DTYPE_KEY ? 4 : 2;
 
@@ -309,6 +329,9 @@ static void ComputeUBTilingStrategy(TilingParams& params, int32_t& mode) {
         params.tileHW = alignHW > tileLen ? tileLen : alignHW;
         uint64_t tileTailLen = (params.inH * params.inW) % params.tileHW;
         params.atomicAddNum = (tileTailLen < alignNum) && (tileTailLen != 0UL) ? 1UL : 0UL;
+        return;
+    }else if(params.dataFormat == "NCDHW" && (CheckBigKernel(params))){
+        mode = MODE_BIG_KERNEL;
         return;
     } else if (params.dataFormat == "NCDHW") {
         //走Nornal模板
