@@ -12,7 +12,12 @@
  * \file gemm_v2.cpp
  * \brief
  */
+#if defined(GEMMV2_KERNEL_TEST)
+#include "../../mat_mul_v3/op_kernel/mat_mul_base_kernel.h"
+#include "../../mat_mul_v3/op_kernel/mat_mul_v3_tiling_key.h"
+#else
 #include "../mat_mul_v3/mat_mul_base_kernel.h"
+#endif
 #include "../mat_mul_v3/mat_mul_v3_tiling_key.h"
 using namespace AscendC;
 using namespace matmul;
