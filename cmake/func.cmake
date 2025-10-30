@@ -166,7 +166,13 @@ function(add_graph_plugin_modules)
     else()
       add_library(${GRAPH_PLUGIN_NAME}_obj OBJECT)
     endif()
-    target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${OP_PROTO_INCLUDE})
+    target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${OP_PROTO_INCLUDE}
+            ${PROJECT_SOURCE_DIR}/common/inc
+            ${ASCEND_DIR}/include
+            ${ASCEND_DIR}/include/external
+            ${ASCEND_DIR}/include/exe_graph
+            ${ASCEND_DIR}/include/base/context_builder
+            ${ASCEND_DIR}/include/ge/)
     target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
     target_compile_options(
       ${GRAPH_PLUGIN_NAME}_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
@@ -178,6 +184,16 @@ function(add_graph_plugin_modules)
               $<BUILD_INTERFACE:dlog_headers>
               $<$<TARGET_EXISTS:ops_base_util_objs>:$<TARGET_OBJECTS:ops_base_util_objs>>
               $<$<TARGET_EXISTS:ops_base_infer_objs>:$<TARGET_OBJECTS:ops_base_infer_objs>>
+            metadef
+            graph
+            gtest
+            register
+            ge_compiler
+            # todo esb shared so
+            esb_generated_shared
+            eager_style_graph_builder_base
+            unified_dlog
+
       )
   endif()
 endfunction()
