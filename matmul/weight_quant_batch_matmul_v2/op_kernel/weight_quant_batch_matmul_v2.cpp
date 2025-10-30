@@ -375,7 +375,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
 #endif
 #else
     if constexpr (BATCH == WQBMMV2_BATCH_ZERO && SUB_ALGORITHM_CUSTOM == WQBMMV2_SUB_ALGO_WEIGHT_NZ &&
-        FULL_LOAD_MODE == WQBMMV2_FULL_LOAD_MODE_NONE_AB_K && HAS_ANTIQUANT_OFFSET == 0 &&
+        FULL_LOAD_MODE == WQBMMV2_FULL_LOAD_MODE_NONE_AB_K &&
         ALGORITHM == WQBMMV2_ALGO_CUSTOM && TEMPLATE_EXTRA == WQBMMV2_TEMPLATE_EXTRA_NOT_USED) {
         // 模板参数为aTrans bTrans antiQuantType hasAntiQuantOffset
         static constexpr QuantType antiQuantType = static_cast<QuantType>(ANTIQUANT_TYPE);
