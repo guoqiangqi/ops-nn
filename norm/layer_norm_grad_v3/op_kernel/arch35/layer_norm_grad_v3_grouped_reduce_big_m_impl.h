@@ -67,8 +67,8 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
     xInTensorGM.SetGlobalBuffer((__gm__ T*)x + startM * td_->col);
     rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd + startM);
     meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean + startM);
-    pdGammaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)workspace + colOffset);
-    pdBetaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)workspace + td_->gammaBetaUsableBlocks * td_->col +
+    pdGammaOutTensorGMStag1.SetGlobalBuffer((__gm__ float*)workspace + colOffset);
+    pdBetaOutTensorGMStag1.SetGlobalBuffer((__gm__ float*)workspace + td_->gammaBetaUsableBlocks * td_->col +
                                       colOffset);
 
     // Init Pipe
@@ -107,7 +107,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
         int64_t ni = (round < td_->gammaBetaNloop) ? round : td_->gammaBetaNloop;
         int64_t nfactor = (round < td_->gammaBetaNloop) ? td_->gammaBetaNfactorBlockAligned : td_->gammaBetaNtail;
 
-        Prologue();
+        PrologueStag1();
 
         for (int64_t i = 0; i < loopCnt; ++i) {
             ProcessMainBlock(ni, i, mfactor, nfactor);
@@ -120,7 +120,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
         int64_t epilogueBase = (round < td_->gammaBetaNloop)
                                    ? (round * td_->gammaBetaNfactorBlockAligned)
                                    : (td_->gammaBetaNloop * td_->gammaBetaNfactorBlockAligned);
-        Epilogue(epilogueBase, nfactor);
+        EpilogueStag1(epilogueBase, nfactor);
     }
 
     SyncAll();
@@ -134,8 +134,8 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
     postXInTensorGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + GetBlockIdx() * td_->col);
     postDyInTensorGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + td_->gammaBetaUsableBlocks * td_->col +
                                      GetBlockIdx() * td_->col);
-    pdGammaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdGammaAddr);
-    pdBetaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdBetaAddr);
+    pdGammaOutTensorGMStag2.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdGammaAddr);
+    pdBetaOutTensorGMStag2.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdBetaAddr);
 
     M = td_->gammaBetaUsableBlocks;
     Mtail = td_->gammaBetaMTailStg2;
@@ -153,7 +153,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
         int64_t ni = (round < td_->gammaBetaNloop) ? round : td_->gammaBetaNloop;
         int64_t nfactor = (round < td_->gammaBetaNloop) ? td_->gammaBetaNfactorBlockAligned : td_->gammaBetaNtail;
 
-        Prologue();
+        PrologueStag2();
 
         for (int64_t i = 0; i < loopCnt; ++i) {
             PostProcessMainBlock(ni, i, mfactor, nfactor);
@@ -164,44 +164,77 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
             ProcessSummation(ni, i, mfactor, td_->gammaBetaNfactorBlockAligned);
         }
 
-        Epilogue(ni * td_->gammaBetaNfactorBlockAligned, nfactor);
+        EpilogueStag2(ni * td_->gammaBetaNfactorBlockAligned, nfactor);
     }
 }
 
 template <typename T, typename PD_GAMMA_TYPE>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::Prologue()
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::PrologueStag1()
 {
-    // Prologue
     if (td_->pdbetaIsRequire) {
-        beta_ = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
+        betaStag1 = outQueueSum.template AllocTensor<float>();
     }
 
     if (td_->pdgammaIsRequire) {
-        gamma_ = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
+        gammaStag1 = outQueueSum.template AllocTensor<float>();
     }
 }
 
 template <typename T, typename PD_GAMMA_TYPE>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::Epilogue(const int64_t offset,
-                                                                                             const int64_t extent)
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::PrologueStag2()
 {
-    // Epilogue
     if (td_->pdbetaIsRequire) {
-        CopyUB2UBWithCast<PD_GAMMA_TYPE>(beta_, cacheTensor0[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
-                                         extent);
-        outQueueSum.EnQue(beta_);
-        beta_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
-        CopyOut<PD_GAMMA_TYPE>(pdBetaOutTensorGM[offset], beta_, extent);
-        outQueueSum.FreeTensor(beta_);
+        betaStag2 = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
     }
 
     if (td_->pdgammaIsRequire) {
-        CopyUB2UBWithCast<PD_GAMMA_TYPE>(gamma_, cacheTensor1[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
+        gammaStag2 = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
+    }
+}
+
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::EpilogueStag1(const int64_t offset,
+                                                                                                    const int64_t extent)
+{
+    if (td_->pdbetaIsRequire) {
+        CopyUB2UBWithCast<float>(betaStag1, cacheTensor0[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
                                          extent);
-        outQueueSum.EnQue(gamma_);
-        gamma_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
-        CopyOut<PD_GAMMA_TYPE>(pdGammaOutTensorGM[offset], gamma_, extent);
-        outQueueSum.FreeTensor(gamma_);
+        outQueueSum.EnQue(betaStag1);
+        betaStag1 = outQueueSum.template DeQue<float>();
+        CopyOut<float>(pdBetaOutTensorGMStag1[offset], betaStag1, extent);
+        outQueueSum.FreeTensor(betaStag1);
+    }
+
+    if (td_->pdgammaIsRequire) {
+        CopyUB2UBWithCast<float>(gammaStag1, cacheTensor1[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
+                                         extent);
+        outQueueSum.EnQue(gammaStag1);
+        gammaStag1 = outQueueSum.template DeQue<float>();
+        CopyOut<float>(pdGammaOutTensorGMStag1[offset], gammaStag1, extent);
+        outQueueSum.FreeTensor(gammaStag1);
+    }
+}
+
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::EpilogueStag2(const int64_t offset,
+                                                                                                    const int64_t extent)
+{
+    if (td_->pdbetaIsRequire) {
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(betaStag2, cacheTensor0[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
+                                         extent);
+        outQueueSum.EnQue(betaStag2);
+        betaStag2 = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+        CopyOut<PD_GAMMA_TYPE>(pdBetaOutTensorGMStag2[offset], betaStag2, extent);
+        outQueueSum.FreeTensor(betaStag2);
+    }
+
+    if (td_->pdgammaIsRequire) {
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(gammaStag2, cacheTensor1[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
+                                         extent);
+        outQueueSum.EnQue(gammaStag2);
+        gammaStag2 = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+        CopyOut<PD_GAMMA_TYPE>(pdGammaOutTensorGMStag2[offset], gammaStag2, extent);
+        outQueueSum.FreeTensor(gammaStag2);
     }
 }
 

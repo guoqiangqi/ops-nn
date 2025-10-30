@@ -32,8 +32,10 @@ public:
 
 private:
     __aicore__ inline void DoTiling();
-    __aicore__ inline void Prologue();
-    __aicore__ inline void Epilogue(const int64_t offset, const int64_t extent);
+    __aicore__ inline void PrologueStag1();
+    __aicore__ inline void EpilogueStag1(const int64_t offset, const int64_t extent);
+    __aicore__ inline void PrologueStag2();
+    __aicore__ inline void EpilogueStag2(const int64_t offset, const int64_t extent);
     __aicore__ inline void ProcessMainBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
                                             const int64_t nfactor);
     __aicore__ inline void ProcessFoldBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
@@ -70,8 +72,10 @@ private:
     GlobalTensor<T> xInTensorGM;
     GlobalTensor<float> rstdInTensorGM;
     GlobalTensor<float> meanInTensorGM;
-    GlobalTensor<PD_GAMMA_TYPE> pdGammaOutTensorGM;
-    GlobalTensor<PD_GAMMA_TYPE> pdBetaOutTensorGM;
+    GlobalTensor<float> pdGammaOutTensorGMStag1;
+    GlobalTensor<float> pdBetaOutTensorGMStag1;
+    GlobalTensor<PD_GAMMA_TYPE> pdGammaOutTensorGMStag2;
+    GlobalTensor<PD_GAMMA_TYPE> pdBetaOutTensorGMStag2;
     GlobalTensor<float> postDyInTensorGM;
     GlobalTensor<float> postXInTensorGM;
     GM_ADDR savedPdGammaAddr = nullptr;
@@ -82,8 +86,10 @@ private:
     LocalTensor<float> tempTensor;
     LocalTensor<float> cacheTensor0;
     LocalTensor<float> cacheTensor1;
-    LocalTensor<PD_GAMMA_TYPE> beta_;
-    LocalTensor<PD_GAMMA_TYPE> gamma_;
+    LocalTensor<float> betaStag1;
+    LocalTensor<float> gammaStag1;
+    LocalTensor<PD_GAMMA_TYPE> betaStag2;
+    LocalTensor<PD_GAMMA_TYPE> gammaStag2;
 
     LocalTensor<float> dyMain_;
     LocalTensor<float> xMain_;
