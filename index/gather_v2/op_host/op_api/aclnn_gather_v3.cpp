@@ -34,6 +34,7 @@ static const int64_t HIGH_PRECISION = 0;
 static const int64_t HIGH_PERFORMANCE = 1;
 static const int64_t SUPPORT_OUT_OF_BOUND_INDEX = 2;
 static const int64_t MIN_SELF_SIZE = 102400;
+static const int64_t MIN_INDEX_SIZE = 48 * 32;
 
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
   DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_INT64, DataType::DT_FLOAT16, DataType::DT_INT16,
@@ -137,7 +138,13 @@ static aclnnStatus CheckParams(const aclTensor *self, int64_t dim, const aclTens
     xsize *= self->GetViewShape().GetDim(i);
   }
 
-  if (xsize < MIN_SELF_SIZE) {
+  auto indexSize = ge::GetSizeByDataType(index->GetDataType());
+  auto indexDimNum = index->GetViewShape().GetDimNum();
+  for (int i = 0; i < indexDimNum ; i++) {
+    indexSize *= index->GetViewShape().GetDim(i);
+  }
+
+  if (xsize < MIN_SELF_SIZE || indexSize < MIN_INDEX_SIZE) {
     mode = HIGH_PRECISION;
   }
   return ACLNN_SUCCESS;
