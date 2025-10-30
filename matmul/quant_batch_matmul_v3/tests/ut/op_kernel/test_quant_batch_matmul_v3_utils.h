@@ -83,7 +83,7 @@ struct QuantBatchMatmulV3TestParam {
     uint64_t trans;
     uint64_t kernel_template_type;
     uint64_t pertoken;
-    uint64_t option_attr
+    uint64_t option_attr;
     std::string tilingData;
 };
 
