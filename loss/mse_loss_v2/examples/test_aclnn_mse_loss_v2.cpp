@@ -12,7 +12,7 @@
 #include <vector>
 #include <unistd.h>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_mse_loss.h"
+#include "aclnnop/aclnn_mse_loss_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
