@@ -23,7 +23,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../op_host/cube_tiling_runtime.h"
+#include "../../../op_host/avg_pool_cube_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -82,7 +82,7 @@ TEST_P(AvgPool3DTilingTest, general_cases) {
     }
 
     fe::PlatFormInfos platform_info;
-    optiling::avg_pool3_d_tiling_compile_info::Conv3DCompileInfo compile_info;
+    optiling::avgPool3DTilingCompileInfo::AvgPool3DCubeCompileInfo compile_info;
     auto kernel_holder = gert::KernelRunContextFaker()
                       .KernelIONum(2, 1)
                       .Inputs({const_cast<char *>(param.compile_info.c_str()), reinterpret_cast<void *>(&platform_info)})

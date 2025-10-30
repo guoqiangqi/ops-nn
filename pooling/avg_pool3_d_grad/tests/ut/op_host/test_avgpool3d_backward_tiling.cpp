@@ -26,7 +26,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../../avg_pool3_d/op_host/cube_tiling_runtime.h"
+#include "../../../../avg_pool3_d/op_host/avg_pool_cube_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -98,7 +98,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_0)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::avg_pool3_d_tiling_compile_info::Conv3DBackPropInputCompileInfo compile_info;
+    optiling::avgPool3DTilingCompileInfo::AvgPool3DGradCubeCompileInfo compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
@@ -184,7 +184,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_1)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::avg_pool3_d_tiling_compile_info::Conv3DBackPropInputCompileInfo compile_info;
+    optiling::avgPool3DTilingCompileInfo::Conv3DBackPropInputCompileInfo compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
@@ -271,7 +271,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_3)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::avg_pool3_d_tiling_compile_info::Conv3DBackPropInputCompileInfo compile_info;
+    optiling::avgPool3DTilingCompileInfo::Conv3DBackPropInputCompileInfo compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
@@ -359,7 +359,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_4)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::avg_pool3_d_tiling_compile_info::Conv3DBackPropInputCompileInfo compile_info;
+    optiling::avgPool3DTilingCompileInfo::Conv3DBackPropInputCompileInfo compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
@@ -446,7 +446,7 @@ TEST_F(AvgPool3DBackwardTiling, avgpool3d_backward_tiling_5)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::avg_pool3_d_tiling_compile_info::Conv3DBackPropInputCompileInfo compile_info;
+    optiling::avgPool3DTilingCompileInfo::Conv3DBackPropInputCompileInfo compile_info;
     // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()

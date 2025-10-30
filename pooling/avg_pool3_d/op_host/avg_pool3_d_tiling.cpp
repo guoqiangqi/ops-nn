@@ -22,7 +22,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
 #include "log/log.h"
-#include "cube_tiling_runtime.h"
+#include "avg_pool_cube_tiling.h"
 #include "error_util.h"
 
 #include "platform/platform_infos_def.h"
@@ -162,8 +162,8 @@ static inline uint64_t FindDivisorWindowNum(uint64_t len, uint64_t initWindowNum
 } // namespace
 
 namespace optiling {
-namespace avg_pool3_d {
-using namespace avg_pool3_d_tiling_compile_info;
+namespace avgPool3DTiling {
+using namespace avgPool3DTilingCompileInfo;
 static bool IsRegbaseSocVersion(platform_ascendc::SocVersion version)
 {
     const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
@@ -530,7 +530,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     auto nodeName = context->GetNodeName();
     OP_LOGD(nodeName, "Tiling4AvgPool3D start.");
 
-    auto compileInfo = static_cast<const Conv3DCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const AvgPool3DCubeCompileInfo*>(context->GetCompileInfo());
 
     const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
     OP_CHECK_IF(
@@ -664,7 +664,7 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
 {
     auto nodeName = context->GetNodeName();
     OP_LOGD(nodeName, "TilingPrepare4AvgPool3D Vector start.");
-    auto compileInfo = context->GetCompiledInfo<Conv3DCompileInfo>();
+    auto compileInfo = context->GetCompiledInfo<AvgPool3DCubeCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -688,7 +688,7 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
 ge::graphStatus Tiling4AvgPool3D(gert::TilingContext *context)
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3D", "context is null"), return ge::GRAPH_FAILED);
-    auto compileInfo = static_cast<const Conv3DCompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const AvgPool3DCubeCompileInfo *>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     if (compileInfo->is_regbase) {
         return Tiling4AvgPool3DNNRegBase(context);
@@ -697,7 +697,7 @@ ge::graphStatus Tiling4AvgPool3D(gert::TilingContext *context)
     } else {
         const auto x_shape = context->GetInputShape(0);
         const auto y_shape = context->GetOutputShape(0);
-        return TilingForConv3D(context, x_shape, y_shape, false);
+        return Tiling4AvgPool3DCube(context, x_shape, y_shape);
     }
 }
 
@@ -709,16 +709,16 @@ static ge::graphStatus TilingPrepare4AvgPool3D(gert::TilingParseContext* context
     if (isAscendC) {
         return TilingPrepare4AvgPool3DVec(context);
     } else {
-        return ParseCubeCompileInfo<Conv3DCompileInfo, 4>(context);  // 4: ndhw
+        return ParseCubeCompileInfo<AvgPool3DCubeCompileInfo, 4>(context);  // 4: ndhw
     }
 }
 
 IMPL_OP_OPTILING(AvgPool3D)
     .Tiling(Tiling4AvgPool3D)
-    .TilingParse<Conv3DCompileInfo>(TilingPrepare4AvgPool3D);
+    .TilingParse<AvgPool3DCubeCompileInfo>(TilingPrepare4AvgPool3D);
 
 IMPL_OP_OPTILING(AvgPool3DV2)
 .Tiling(Tiling4AvgPool3D)
-.TilingParse<Conv3DCompileInfo>(TilingPrepare4AvgPool3D);
-} // namespace avg_pool3_d
+.TilingParse<AvgPool3DCubeCompileInfo>(TilingPrepare4AvgPool3D);
+} // namespace avgPool3DTiling
 } // namespace optiling

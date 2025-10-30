@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file cube_tiling_runtime.cc
+ * \file avg_pool_cube_tiling.cc
  * \brief
  */
-#include "cube_tiling_runtime.h"
+#include "avg_pool_cube_tiling.h"
 #include "error_util.h"
 
 #include "graph/utils/type_utils.h"
@@ -23,57 +23,42 @@ using std::map;
 using std::string;
 using std::vector;
 
-constexpr size_t kConv2dDimNumLimit = 4;
-constexpr size_t kConv2dNDim = 0;
-constexpr size_t kConv2dHDim = 2;
-constexpr size_t kConv2dWDim = 3;
 constexpr size_t kShapeSize6HD = 6;
-constexpr size_t kConv3dNDim = 0;
-constexpr size_t kConv3dDDim = 1;
-constexpr size_t kConv3dC1Dim = 2;
-constexpr size_t kConv3dHDim = 3;
-constexpr size_t kConv3dWDim = 4;
+constexpr size_t kNDim = 0;
+constexpr size_t kDDim = 1;
+constexpr size_t kHDim = 3;
+constexpr size_t kWDim = 4;
 
 // dynamic batch
 const auto kIsShapeInRange1 = [](const int64_t* shape, const vector<int64_t>& range) -> bool {
     return shape[0] >= range[0] && shape[0] <= range[1];
 };
 
-// batchmatmul/matmul mkn, dx/dw nhw
+// nhw
 const auto kIsShapeInRange3 = [](const int64_t* shape, const vector<int64_t>& range) -> bool {
     return shape[0] >= range[0] && shape[0] <= range[1] && shape[1] >= range[2] && shape[1] <= range[3] &&
            shape[2] >= range[4] && shape[2] <= range[5];
 };
 
-// batchmatmul mkn batch, conv3d ndhw
+// ndhw
 const auto kIsShapeInRange4 = [](const int64_t* shape, const vector<int64_t>& range) -> bool {
     return shape[0] >= range[0] && shape[0] <= range[1] && shape[1] >= range[2] && shape[1] <= range[3] &&
            shape[2] >= range[4] && shape[2] <= range[5] && shape[3] >= range[6] && shape[3] <= range[7];
 };
 
-// batchmatmul/matmul mkn, dx/dw nhw
+// skip batch
 const auto kCalcDist3 = [](const int64_t* shape, const vector<int64_t>& seeds) -> int64_t {
-    return abs(shape[0] - seeds[0]) + abs(shape[1] - seeds[1]) + abs(shape[2] - seeds[2]);
-};
-
-// skip batch for conv
-const auto kConvCalcDist3 = [](const int64_t* shape, const vector<int64_t>& seeds) -> int64_t {
     return abs(shape[1] - seeds[1]) + abs(shape[2] - seeds[2]);
 };
 
-// batchmatmul mkn batch, conv3d ndhw
+// skip batch
 const auto kCalcDist4 = [](const int64_t* shape, const vector<int64_t>& seeds) -> int64_t {
-    return abs(shape[0] - seeds[0]) + abs(shape[1] - seeds[1]) + abs(shape[2] - seeds[2]) + abs(shape[3] - seeds[3]);
-};
-
-// skip batch for conv
-const auto kConvCalcDist4 = [](const int64_t* shape, const vector<int64_t>& seeds) -> int64_t {
     return abs(shape[1] - seeds[1]) + abs(shape[2] - seeds[2]) + abs(shape[3] - seeds[3]);
 };
 } // namespace
 
 namespace optiling {
-namespace avg_pool3_d_tiling_compile_info {
+namespace avgPool3DTilingCompileInfo {
 template <class IsShapeInRange, class CalcDist>
 uint64_t MatchRepoTiling(
     const int64_t* shape, const vector<vector<int64_t>>& repo_seeds, const vector<vector<int64_t>>& repo_range,
@@ -163,18 +148,14 @@ bool CubeCompileInfo::AnalyzeCompileInfo(const char* op_name, const char* compil
     return true;
 }
 
-bool CubeCompileInfo::AnalyzeCommonCompileInfo(const json& compile_info)
+void CubeCompileInfo::AnalyzeCompileInfoBlockDim(const json& compile_info)
 {
-    // json structure: {"repo_seeds": {"10114": [..]}, "repo_range": {"10114": [...]}, "cost_range": {"10115": [...]},
-    //                  "block_dim": {"10114": 32, "10115": 32}}
-    correct_range_flag = compile_info.contains("correct_range_flag") &&
-                         compile_info["correct_range_flag"].is_boolean() && compile_info["correct_range_flag"];
-    tiling_type = ParseTilingType(compile_info);
-
     if (compile_info.contains("block_dim")) {
         const auto& tmp_block_dim = compile_info["block_dim"].get<map<string, uint32_t>>();
         bool is_digit = true;
-        auto is_digit_func = [&is_digit](char element) { is_digit = is_digit && isdigit(element) != 0; };
+        auto is_digit_func = [&is_digit](char element) {
+            is_digit = is_digit && isdigit(element) != 0;
+        };
         for (auto it = tmp_block_dim.begin(); it != tmp_block_dim.end(); ++it) {
             is_digit = true;
             std::for_each(it->first.begin(), it->first.end(), is_digit_func);
@@ -183,6 +164,17 @@ bool CubeCompileInfo::AnalyzeCommonCompileInfo(const json& compile_info)
             }
         }
     }
+}
+
+bool CubeCompileInfo::AnalyzeCommonCompileInfo(const json& compile_info)
+{
+    // json structure: {"repo_seeds": {"10114": [..]}, "repo_range": {"10114": [...]}, "cost_range": {"10115": [...]},
+    //                  "block_dim": {"10114": 32, "10115": 32}}
+    correct_range_flag = compile_info.contains("correct_range_flag") &&
+                         compile_info["correct_range_flag"].is_boolean() && compile_info["correct_range_flag"];
+    tiling_type = ParseTilingType(compile_info);
+
+    AnalyzeCompileInfoBlockDim(compile_info);
 
     if (compile_info.contains("repo_seeds") && compile_info.contains("repo_range")) {
         const auto& tmp_repo_seeds = compile_info["repo_seeds"].get<map<string, vector<int64_t>>>();
@@ -326,26 +318,18 @@ bool CubeCompileInfo::CheckRangeSize(size_t shape_dim_num) const
            std::find_if(batch_range.begin(), batch_range.end(), check_batch_range) == batch_range.end();
 }
 
-uint64_t CubeCompileInfo::CheckTilingInRepo(const char* op_name, const int64_t* shape, size_t dim_num, bool conv) const
+uint64_t CubeCompileInfo::CheckTilingInRepo(const char* op_name, const int64_t* shape, size_t dim_num) const
 {
     uint64_t tiling_id_idx = kInvalidTilingId;
     switch (dim_num) {
         case 3: { // shape size 3
-            // batchmatmul/matmul mkn, dx/dw nhw
-            if (conv) {
-                tiling_id_idx = MatchRepoTiling(shape, repo_seeds, repo_range, kIsShapeInRange3, kConvCalcDist3);
-            } else {
-                tiling_id_idx = MatchRepoTiling(shape, repo_seeds, repo_range, kIsShapeInRange3, kCalcDist3);
-            }
+            // nhw
+            tiling_id_idx = MatchRepoTiling(shape, repo_seeds, repo_range, kIsShapeInRange3, kCalcDist3);
             break;
         }
         case 4: { // shape size 4
-            // batchmatmul mkn batch, conv3d ndhw
-            if (conv) {
-                tiling_id_idx = MatchRepoTiling(shape, repo_seeds, repo_range, kIsShapeInRange4, kConvCalcDist4);
-            } else {
-                tiling_id_idx = MatchRepoTiling(shape, repo_seeds, repo_range, kIsShapeInRange4, kCalcDist4);
-            }
+            // ndhw
+            tiling_id_idx = MatchRepoTiling(shape, repo_seeds, repo_range, kIsShapeInRange4, kCalcDist4);
             break;
         }
         default:
@@ -363,12 +347,12 @@ uint64_t CubeCompileInfo::CheckTilingInCostModel(const char* op_name, const int6
     uint64_t tiling_id = kInvalidTilingId;
     switch (dim_num) {
         case 3: { // shape size 3
-            // batchmatmul/matmul mkn, dx/dw nhw
+            // nhw
             tiling_id = MatchCostModelTiling(shape, cost_range, cost_tiling_ids, kIsShapeInRange3);
             break;
         }
         case 4: { // shape size 4
-            // batchmatmul mkn batch, conv3d ndhw
+            // ndhw
             tiling_id = MatchCostModelTiling(shape, cost_range, cost_tiling_ids, kIsShapeInRange4);
             break;
         }
@@ -386,19 +370,19 @@ uint64_t CubeCompileInfo::CheckDefaultTiling(const char* op_name, const int64_t*
     uint64_t tiling_id = kInvalidTilingId;
     switch (dim_num) {
         case 1:
-            // dynamic batch for dx/dw
+            // dynamic batch
             if (kIsShapeInRange1(shape, default_range)) {
                 tiling_id = default_tiling_id;
             }
             break;
         case 3: // shape size 3
-            // batchmatmul/matmul mkn, dx/dw nhw
+            // nhw
             if (kIsShapeInRange3(shape, default_range)) {
                 tiling_id = default_tiling_id;
             }
             break;
         case 4: // shape size 4
-            // batchmatmul mkn batch, conv3d ndhw
+            // ndhw
             if (kIsShapeInRange4(shape, default_range)) {
                 tiling_id = default_tiling_id;
             }
@@ -425,7 +409,7 @@ uint64_t CubeCompileInfo::CubeTilingBatch(const char* op_name, const int64_t* sh
     return tiling_id;
 }
 
-bool Conv3DCompileInfo::AnalyzeExtendInfo(const json& compile_info)
+bool AvgPool3DCubeCompileInfo::AnalyzeExtendInfo(const json& compile_info)
 {
     if (compile_info.contains("fmap_c1")) {
         fmap_c1 = compile_info["fmap_c1"];
@@ -443,7 +427,7 @@ bool Conv3DCompileInfo::AnalyzeExtendInfo(const json& compile_info)
     return true;
 }
 
-bool Conv3DBackPropInputCompileInfo::AnalyzeExtendInfo(const json& compile_info)
+bool AvgPool3DGradCubeCompileInfo::AnalyzeExtendInfo(const json& compile_info)
 {
     if (compile_info.contains("dedy_c1")) {
         dedy_c1 = compile_info["dedy_c1"];
@@ -476,7 +460,7 @@ ge::graphStatus CubeTiling(
     if (compile_info.tiling_type == CubeTilingType::CUBE_DEFAULT_TILING) {
         tiling_id = compile_info.CheckDefaultTiling(op_name, input_shape, intput_shape_dim_num);
     } else if (var_value.GetDimNum() != 1) {
-        tiling_id = compile_info.CheckTilingInRepo(op_name, input_shape, intput_shape_dim_num, true);
+        tiling_id = compile_info.CheckTilingInRepo(op_name, input_shape, intput_shape_dim_num);
         if (tiling_id == kInvalidTilingId) {
             tiling_id = compile_info.CheckTilingInCostModel(op_name, input_shape, intput_shape_dim_num);
         }
@@ -546,95 +530,75 @@ string DebugTilingContext(const gert::TilingContext* context)
     return oss.str();
 }
 
-std::string DebugTilingData(gert::TilingContext* context)
+static size_t InitVarsValuesGetIdx(const gert::Shape& in_shape, gert::Shape& var_value, int64_t* shape_for_range_match)
 {
-    auto tiling_data = context->GetRawTilingData();
-    auto data_size = tiling_data->GetDataSize();
-    auto data = static_cast<const int32_t*>(tiling_data->GetData());
-    size_t len = data_size / sizeof(int32_t);
-    std::ostringstream oss;
-    for (size_t i = 0; i < len; i++) {
-        oss << data[i] << ", ";
-    }
-
-    return oss.str();
-}
-
-static size_t InitVarsValuesForConv3DBpInput(
-    uint32_t var_bit_flags, const gert::Shape& in_shape, const gert::Shape& out_shape, gert::Shape& var_value,
-    int64_t* shape_for_range_match)
-{
-    if ((var_bit_flags & kVarBatchN) != 0) {
-        var_value.AppendDim(out_shape.GetDim(kConv3dNDim));
-    }
-
-    if ((var_bit_flags & kVarDedyD) != 0) {
-        var_value.AppendDim(in_shape.GetDim(kConv3dDDim));
-        var_value.AppendDim(out_shape.GetDim(kConv3dDDim));
-    }
-
-    if ((var_bit_flags & kVarDedyH) != 0) {
-        var_value.AppendDim(in_shape.GetDim(kConv3dHDim));
-        var_value.AppendDim(out_shape.GetDim(kConv3dHDim));
-    }
-
-    if ((var_bit_flags & kVarDedyW) != 0) {
-        var_value.AppendDim(in_shape.GetDim(kConv3dWDim));
-        var_value.AppendDim(out_shape.GetDim(kConv3dWDim));
-    }
-
     size_t idx = 0;
-    shape_for_range_match[idx++] = in_shape.GetDim(kConv3dNDim);
+    shape_for_range_match[idx++] = in_shape.GetDim(kNDim);
     if (var_value.GetDimNum() > 1) { // not only dynamic batch
-        shape_for_range_match[idx++] = in_shape.GetDim(kConv3dDDim);
-        shape_for_range_match[idx++] = in_shape.GetDim(kConv3dHDim);
-        shape_for_range_match[idx++] = in_shape.GetDim(kConv3dWDim);
+        shape_for_range_match[idx++] = in_shape.GetDim(kDDim);
+        shape_for_range_match[idx++] = in_shape.GetDim(kHDim);
+        shape_for_range_match[idx++] = in_shape.GetDim(kWDim);
     }
-
     return idx;
 }
 
-// for Conv3D/Conv3DbackpropFilter
-static size_t InitVarsValuesForConv3D(
+static size_t InitVarsValuesForAvgPool3DGradCube(
     uint32_t var_bit_flags, const gert::Shape& in_shape, const gert::Shape& out_shape, gert::Shape& var_value,
     int64_t* shape_for_range_match)
 {
     if ((var_bit_flags & kVarBatchN) != static_cast<uint32_t>(0)) {
-        var_value.AppendDim(out_shape.GetDim(kConv3dNDim));
+        var_value.AppendDim(out_shape.GetDim(kNDim));
+    }
+
+    if ((var_bit_flags & kVarDedyD) != static_cast<uint32_t>(0)) {
+        var_value.AppendDim(in_shape.GetDim(kDDim));
+        var_value.AppendDim(out_shape.GetDim(kDDim));
+    }
+
+    if ((var_bit_flags & kVarDedyH) != static_cast<uint32_t>(0)) {
+        var_value.AppendDim(in_shape.GetDim(kHDim));
+        var_value.AppendDim(out_shape.GetDim(kHDim));
+    }
+
+    if ((var_bit_flags & kVarDedyW) != static_cast<uint32_t>(0)) {
+        var_value.AppendDim(in_shape.GetDim(kWDim));
+        var_value.AppendDim(out_shape.GetDim(kWDim));
+    }
+
+    return InitVarsValuesGetIdx(in_shape, var_value, shape_for_range_match);
+}
+
+static size_t InitVarsValuesForAvgPool3DCube(
+    uint32_t var_bit_flags, const gert::Shape& in_shape, const gert::Shape& out_shape, gert::Shape& var_value,
+    int64_t* shape_for_range_match)
+{
+    if ((var_bit_flags & kVarBatchN) != static_cast<uint32_t>(0)) {
+        var_value.AppendDim(out_shape.GetDim(kNDim));
     }
 
     if ((var_bit_flags & kVarFmapD) != static_cast<uint32_t>(0)) {
-        var_value.AppendDim(in_shape.GetDim(kConv3dDDim));
-        var_value.AppendDim(out_shape.GetDim(kConv3dDDim));
+        var_value.AppendDim(in_shape.GetDim(kDDim));
+        var_value.AppendDim(out_shape.GetDim(kDDim));
     }
 
     if ((var_bit_flags & kVarFmapH) != static_cast<uint32_t>(0)) {
-        var_value.AppendDim(in_shape.GetDim(kConv3dHDim));
-        var_value.AppendDim(out_shape.GetDim(kConv3dHDim));
+        var_value.AppendDim(in_shape.GetDim(kHDim));
+        var_value.AppendDim(out_shape.GetDim(kHDim));
     }
 
     if ((var_bit_flags & kVarFmapW) != static_cast<uint32_t>(0)) {
-        var_value.AppendDim(in_shape.GetDim(kConv3dWDim));
-        var_value.AppendDim(out_shape.GetDim(kConv3dWDim));
+        var_value.AppendDim(in_shape.GetDim(kWDim));
+        var_value.AppendDim(out_shape.GetDim(kWDim));
     }
 
-    size_t idx = 0;
-    shape_for_range_match[idx++] = in_shape.GetDim(kConv3dNDim);
-    if (var_value.GetDimNum() > 1) { // not only dynamic batch
-        shape_for_range_match[idx++] = in_shape.GetDim(kConv3dDDim);
-        shape_for_range_match[idx++] = in_shape.GetDim(kConv3dHDim);
-        shape_for_range_match[idx++] = in_shape.GetDim(kConv3dWDim);
-    }
-
-    return idx;
+    return InitVarsValuesGetIdx(in_shape, var_value, shape_for_range_match);
 }
 
-ge::graphStatus TilingForConv3D(
-    gert::TilingContext* context, const gert::StorageShape* fmap_shape, const gert::StorageShape* out_shape,
-    bool check_c1)
+ge::graphStatus Tiling4AvgPool3DCube(
+    gert::TilingContext* context, const gert::StorageShape* fmap_shape, const gert::StorageShape* out_shape)
 {
     const auto op_name = context->GetNodeName();
-    const auto compile_info = reinterpret_cast<const Conv3DCompileInfo*>(context->GetCompileInfo());
+    const auto compile_info = reinterpret_cast<const AvgPool3DCubeCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_IF(compile_info == nullptr, OP_LOGE(op_name, "compile_info is null"), return ge::GRAPH_FAILED);
 
     OP_LOGD(op_name, "%s", DebugTilingContext(context).c_str());
@@ -649,32 +613,18 @@ ge::graphStatus TilingForConv3D(
         (fmap_storage_shape.GetDimNum() < kShapeSize6HD) || (out_storage_shape.GetDimNum() < kShapeSize6HD),
         OP_LOGE(op_name, "invalid fmap/out dim size"), return ge::GRAPH_FAILED);
 
-    if (check_c1) {
-        int64_t input_channel_dim = fmap_storage_shape.GetDim(kConv3dC1Dim);
-        if (compile_info->fmap_c1 != -1) {
-            OP_CHECK_IF(
-                input_channel_dim != compile_info->fmap_c1,
-                OP_LOGE(
-                    op_name, "unsupported input, fmap channel [%ld] should be equal to filter * groups [%ld]",
-                    input_channel_dim, compile_info->fmap_c1),
-                return ge::GRAPH_FAILED);
-        } else {
-            OP_LOGW(op_name, "compile_info does not contain the key value of the fmap_c1");
-        }
-    }
-
     gert::Shape var_value;
     int64_t shape_for_range_match[4]; // 4: ndhw
-    size_t dim_num = InitVarsValuesForConv3D(
+    size_t dim_num = InitVarsValuesForAvgPool3DCube(
         compile_info->var_bit_flags, fmap_storage_shape, out_storage_shape, var_value, shape_for_range_match);
     return CubeTiling(shape_for_range_match, dim_num, var_value, *compile_info, context);
 }
 
-ge::graphStatus TilingForConv3DBpInput(gert::TilingContext* context, size_t dedy_idx, bool check_c1)
+ge::graphStatus TilingForAvgPool3dGrad(gert::TilingContext* context, size_t dedy_idx)
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("nil", "context is null"), return ge::GRAPH_FAILED);
     const auto op_name = context->GetNodeName();
-    const auto compile_info = reinterpret_cast<const Conv3DBackPropInputCompileInfo*>(context->GetCompileInfo());
+    const auto compile_info = reinterpret_cast<const AvgPool3DGradCubeCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_IF(
         compile_info == nullptr, CUBE_INNER_ERR_REPORT(op_name, "compile_info is null"), return ge::GRAPH_FAILED);
 
@@ -693,26 +643,12 @@ ge::graphStatus TilingForConv3DBpInput(gert::TilingContext* context, size_t dedy
         (fmap_storage_shape.GetDimNum() < kShapeSize6HD) || (dedy_storage_shape.GetDimNum() < kShapeSize6HD),
         CUBE_INNER_ERR_REPORT(op_name, "invalid fmap/out_backprop dim size"), return ge::GRAPH_FAILED);
 
-    if (check_c1) {
-        int64_t dedy_channel_dim = dedy_storage_shape.GetDim(kConv3dC1Dim);
-        if (compile_info->dedy_c1 != -1) {
-            OP_CHECK_IF(
-                dedy_channel_dim != compile_info->dedy_c1,
-                CUBE_INNER_ERR_REPORT(
-                    op_name, "unsupported input, input out_backprop channel [%ld] should be equal to filter [%ld]",
-                    dedy_channel_dim, compile_info->dedy_c1),
-                return ge::GRAPH_FAILED);
-        } else {
-            OP_LOGW(op_name, "compile_info does not contain the key value of the out_backprop_c1");
-        }
-    }
-
     gert::Shape var_value;
     int64_t shape_for_range_match[4]; // 4: ndhw
-    size_t dim_num = InitVarsValuesForConv3DBpInput(
+    size_t dim_num = InitVarsValuesForAvgPool3DGradCube(
         compile_info->var_bit_flags, fmap_storage_shape, dedy_storage_shape, var_value, shape_for_range_match);
     return CubeTiling(shape_for_range_match, dim_num, var_value, *compile_info, context);
 }
 
-} // namespace avg_pool3_d_tiling_compile_info
+} // namespace avgPool3DTilingCompileInfo
 } // namespace optiling
