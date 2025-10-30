@@ -18,7 +18,7 @@
 #include "layer_norm_grad_v3_base.h"
 
 namespace LayerNormGradV3 {
-template <typename T>
+template <typename T, typename PD_GAMMA_TYPE>
 class LayerNormGradV3RecomputeGammaBeta : public LayerNormGradV3Base {
 public:
     __aicore__ inline LayerNormGradV3RecomputeGammaBeta() : LayerNormGradV3Base(){};
@@ -46,48 +46,23 @@ private:
 
 private:
     const LayerNormGradV3TilingDataRecompute* __restrict td_;
-    constexpr static int64_t CORE_NUM = 64;
-    int64_t M = 0;
-    int64_t N = 0;
-
-    int64_t MainBlockCount = 0;
-    int64_t TailBlockCount = 0;
-    int64_t TailBlockFactor = 0;
-
-    int64_t BlockIdx = 0;
-    int64_t Nfactor = 0;
-    int64_t Mfactor = 0;
-
-    int64_t Nloop = 0;
     int64_t Ntail = 0;
-    int64_t Mloop = 0;
-    int64_t Mtail = 0;
-    int64_t MTotalLoop = 0;
-
-    int64_t BasicBlockLoop = 0;
-    int64_t MainFoldCount = 0;
-    int64_t TailFoldCount = 0;
-    int64_t CacheBufferCount = 0;
-    int64_t ResultCacheID = 0;
-
-    int64_t NfactorBlockAligned = 0;
-    int64_t MfactorBlockAligned = 0;
+    int64_t NTotalloop = 0;
 
     // Global Tensor
     GlobalTensor<T> dyInTensorGM;
     GlobalTensor<T> xInTensorGM;
     GlobalTensor<float> rstdInTensorGM;
     GlobalTensor<float> meanInTensorGM;
-    GlobalTensor<float> pdGammaOutTensorGM;
-    GlobalTensor<float> pdBetaOutTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdGammaOutTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdBetaOutTensorGM;
 
     // Local Tensor
     LocalTensor<float> tempTensor;
     LocalTensor<float> cacheTensor0;
     LocalTensor<float> cacheTensor1;
-    LocalTensor<float> reduceSumTempTensor;
-    LocalTensor<float> beta_;
-    LocalTensor<float> gamma_;
+    LocalTensor<PD_GAMMA_TYPE> beta_;
+    LocalTensor<PD_GAMMA_TYPE> gamma_;
 
     LocalTensor<float> dyMain_;
     LocalTensor<float> xMain_;
@@ -102,7 +77,6 @@ private:
     TBuf<> cacheBuffer0;
     TBuf<> cacheBuffer1;
     TBuf<> tempBuffer;
-    TBuf<> reduceSumTempBuffer;
 }; // LayerNormGradV3RecomputeGammaBeta
 
 template <typename T, typename U>
@@ -132,33 +106,9 @@ private:
 
 private:
     const LayerNormGradV3TilingDataRecompute* __restrict td_;
-    constexpr static int64_t CORE_NUM = 64;
-    int64_t M = 0;
-    int64_t N = 0;
-    int64_t MainBlockCount = 0;
-    int64_t TailBlockCount = 0;
-    int64_t TailBlockFactor = 0;
-    int64_t CurrentBlockFactor = 0;
-
-    int64_t BlockIdx = 0;
-    int64_t Nfactor = 0;
-    int64_t Mfactor = 0;
-
-    int64_t Nloop = 0;
-    int64_t Ntail = 0;
+    
     int64_t Mloop = 0;
     int64_t Mtail = 0;
-
-    int64_t NTotalLoop = 0;
-    int64_t BasicBlockLoop = 0;
-    int64_t MainFoldCount = 0;
-
-    int64_t NfactorBlockAligned = 0;
-    int64_t MfactorBlockAligned = 0;
-
-    // Cache
-    int64_t CacheBufferCount = 0;
-    int64_t ResultCacheID = 0;
 
     // GM Tensor
     GlobalTensor<T> dyInTensorGM;

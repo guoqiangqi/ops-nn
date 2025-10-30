@@ -164,36 +164,48 @@ REGISTER_TILING_DATA_CLASS(LayerNormGradV3_415, LayerNormGradV3TilingDataCommon)
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataRecompute)
 TILING_DATA_FIELD_DEF(int64_t, row);
 TILING_DATA_FIELD_DEF(int64_t, col);
-
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMfactor);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaNfactor);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainBlockFactor);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaBlockDim);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainBlockCount);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailBlockCount);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailBlockFactor);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMloop);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTotalLoop);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtailTailBlock);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMtail);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaBasicBlockLoop);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainFoldCount);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaNfactorBlockAligned);
-TILING_DATA_FIELD_DEF(int64_t, gammaBetaMfactorBlockAligned);
-
-TILING_DATA_FIELD_DEF(int64_t, backwardMfactor);
-TILING_DATA_FIELD_DEF(int64_t, backwardNfactor);
 TILING_DATA_FIELD_DEF(int64_t, backwardMainBlockFactor);
-TILING_DATA_FIELD_DEF(int64_t, backwardBlockDim);
+TILING_DATA_FIELD_DEF(int64_t, backwardMainBlockCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardTailBlockCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardTailBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, backwardMLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardMLoopTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardMLoopTailTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardMTailTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardNLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardNTotalLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, backwardNLoopTail);
+TILING_DATA_FIELD_DEF(int64_t, backwardBasicBlockLoop);
+TILING_DATA_FIELD_DEF(int64_t, backwardMainFoldCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardNfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, backwardMfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, backwardCeilVLCount);
+TILING_DATA_FIELD_DEF(int64_t, backwardFoldPoint);
+TILING_DATA_FIELD_DEF(int64_t, backwardFoldSize);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaBlockDim);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaCacheBufferCount);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaResultCacheID);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaNfactor);
+TILING_DATA_FIELD_DEF(int32_t, gammaBetaMfactor);
+TILING_DATA_FIELD_DEF(int32_t, backwardBlockDim);
+TILING_DATA_FIELD_DEF(int32_t, backwardMfactor);
+TILING_DATA_FIELD_DEF(int32_t, backwardNfactor);
+TILING_DATA_FIELD_DEF(int32_t, backwardCacheBufferCountMain);
+TILING_DATA_FIELD_DEF(int32_t, backwardResultCacheIDMain);
 TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(LayerNormGradV3_500, LayerNormGradV3TilingDataRecompute)
 
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_501, LayerNormGradV3TilingDataRecompute)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_502, LayerNormGradV3TilingDataRecompute)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_503, LayerNormGradV3TilingDataRecompute)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_504, LayerNormGradV3TilingDataRecompute)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_505, LayerNormGradV3TilingDataRecompute)
 
 // LayerNormGradV3TilingDataGroupedReduceBigM
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataGroupedReduceBigM)

@@ -73,7 +73,7 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GammaBetaKernelTiling()
                     OP_LOGI(context_->GetNodeName(),
                             "Big N template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
                             "nFactorMax: %ld.",
-                            commonParams.rowSize, commonParams.colSize, aicoreParams_.ubSize, nFactorMax),
+                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, nFactorMax),
                     return ge::GRAPH_PARAM_INVALID);
 
     int64_t nFactor = ops::FloorAlign(nFactorMax, nFactorBase);
@@ -155,7 +155,7 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::BackwardKernelTiling()
                     OP_LOGI(context_->GetNodeName(),
                             "Big N template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
                             "backwardMfactorAlignedMax: %ld.",
-                            commonParams.rowSize, commonParams.colSize, aicoreParams_.ubSize, mFactorAlignedMax),
+                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, mFactorAlignedMax),
                     return ge::GRAPH_PARAM_INVALID);
 
     int64_t mFactor = (rowSize < mFactorAlignedMax) ? rowSize : mFactorAlignedMax;
@@ -198,8 +198,10 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::DoOpTiling()
     td_.set_pdgammaIsRequire(static_cast<int32_t>(commonParams.pdgammaIsRequire));
     td_.set_pdbetaIsRequire(static_cast<int32_t>(commonParams.pdbetaIsRequire));
     ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
+    OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
     ge::graphStatus statusBackward = BackwardKernelTiling();
-    return (statusGammaBeta && statusBackward);
+    OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS, , return statusBackward);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GetWorkspaceSize()
