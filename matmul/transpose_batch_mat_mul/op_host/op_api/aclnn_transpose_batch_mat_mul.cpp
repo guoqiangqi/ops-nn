@@ -111,25 +111,32 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
     return false;
   }
-
+  
   auto x1_need_transpose = ((*perm_x1)[0] == 1 && (*perm_x1)[1] == 0 && (*perm_x1)[2] == 2);
-  if (x1_need_transpose && x1->GetViewShape().GetDim(1) * x1KDim >= SUPPORTED_INNER_AXIS) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch mul k should be less than 65536.");
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && !x1_need_transpose) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ASCEND910_95 not support the left matrix without trans.");
     return false;
   }
-  if (!x1_need_transpose && x1KDim >= SUPPORTED_INNER_AXIS) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K should be less than 65536.");
-    return false;
-  }
-  if (N >= SUPPORTED_INNER_AXIS || batchNum >= SUPPORTED_INNER_AXIS) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch and n should be less than 65536.");
-    return false;
-  }
+  
+  if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    if (x1_need_transpose && x1->GetViewShape().GetDim(1) * x1KDim >= SUPPORTED_INNER_AXIS) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch mul k should be less than 65536.");
+      return false;
+    }
+    if (!x1_need_transpose && x1KDim >= SUPPORTED_INNER_AXIS) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K should be less than 65536.");
+      return false;
+    }
+    if (N >= SUPPORTED_INNER_AXIS || batchNum >= SUPPORTED_INNER_AXIS) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch and n should be less than 65536.");
+      return false;
+    }
 
-  if ((K % BLOCK_SIZE != 0) || (N % BLOCK_SIZE != 0)) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-           "The shape of the x2 is not supported, now they are %ld, %ld and %ld", batchNum, K, N);
-    return false;
+    if ((K % BLOCK_SIZE != 0) || (N % BLOCK_SIZE != 0)) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "The shape of the x2 is not supported, now they are %ld, %ld and %ld", batchNum, K, N);
+      return false;
+    }
   }
 
   return CheckScaleValid(scale, batchNum * N);
@@ -163,6 +170,12 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2,
   if (batch_split_factor > 1 && x1->GetViewShape().GetDim((*perm_x1)[0]) % batch_split_factor != 0) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch_split_factor[%d] should be factor of batch[%ld]",
       batch_split_factor, x1->GetViewShape().GetDim((*perm_x1)[0]));
+    return ACLNN_ERR_PARAM_INVALID;
+  }
+  
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && batch_split_factor != 1) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch_split_factor[%d] can only be 1 for ASCEND910_95",
+      batch_split_factor);
     return ACLNN_ERR_PARAM_INVALID;
   }
 
@@ -219,7 +232,7 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
 {
   L2_DFX_PHASE_1(aclnnTransposeBatchMatMul,
     DFX_IN(x1, x2, bias, scale, permX1, permX2, permY, cubeMathType, batchSplitFactor), DFX_OUT(out));
-
+  
   // 固定写法, 创建OpExecutor
   auto unique_executor = CREATE_EXECUTOR();
   CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -227,7 +240,7 @@ aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const
   // 入参检查
   auto ret = CheckParams(x1, x2, scale, out, permX1, permX2, cubeMathType, batchSplitFactor);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-
+  
   // 空tensor 处理
   if (x1->IsEmpty() || x2->IsEmpty()) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnTransposeBatchMatMul do not support empty tensor!");
