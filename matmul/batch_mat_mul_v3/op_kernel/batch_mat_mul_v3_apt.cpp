@@ -156,8 +156,10 @@ __global__ __aicore__ void batch_mat_mul_v3(
     constexpr bool aTran = (BATCH_A_TRANS == 1);
     constexpr bool bTran = (BATCH_B_TRANS == 1);
 
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
+#endif
 
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
