@@ -18,78 +18,60 @@
 #include "layer_norm_grad_v3_base.h"
 #include "layer_norm_grad_v3_api.h"
 
-namespace LayerNormGradV3 {
-template <typename T>
-class LayerNormGradV3GroupedReduceBigMGammaBeta : public LayerNormGradV3Base {
+namespace LayerNormGradV3
+{
+template <typename T, typename PD_GAMMA_TYPE>
+class LayerNormGradV3GroupedReduceBigMGammaBeta : public LayerNormGradV3Base
+{
 public:
     __aicore__ inline LayerNormGradV3GroupedReduceBigMGammaBeta() : LayerNormGradV3Base(){};
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace,
-        const LayerNormGradV3TilingDataGroupedReduceBigM* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta,
+                                GM_ADDR workspace, const LayerNormGradV3TilingDataGroupedReduceBigM* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void DoTiling();
     __aicore__ inline void Prologue();
     __aicore__ inline void Epilogue(const int64_t offset, const int64_t extent);
-    __aicore__ inline void ProcessMainBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessFoldBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void PostProcessMainBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void PostProcessFoldBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessSummation(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
+    __aicore__ inline void ProcessMainBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
+    __aicore__ inline void ProcessFoldBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
+    __aicore__ inline void PostProcessMainBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+                                                const int64_t nfactor);
+    __aicore__ inline void PostProcessFoldBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+                                                const int64_t nfactor);
+    __aicore__ inline void ProcessSummation(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
 
 private:
-    __aicore__ inline void ComputeGamma(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor, const int64_t rowSize,
-        const int64_t colSize);
+    __aicore__ inline void ComputeGamma(const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor,
+                                        const LocalTensor<float>& xTensor, const LocalTensor<float>& rstdTensor,
+                                        const LocalTensor<float>& meanTensor, const int64_t rowSize,
+                                        const int64_t colSize);
 
 private:
     const LayerNormGradV3TilingDataGroupedReduceBigM* __restrict td_;
-    constexpr static int64_t CORE_NUM = 64;
-    int64_t gammaBetaBlockDim = 0;
-    int64_t gammaBetaMainBlockFactor = 64;
-    constexpr static int64_t gammaBetaMfactor = 64;
-    constexpr static int64_t gammaBetaNfactor = 64;
 
     int64_t M = 0;
-    int64_t N = 0;
 
-    int64_t MainBlockCount = 0;
-    int64_t TailBlockCount = 0;
-    int64_t TailBlockFactor = 0;
-
-    int64_t BlockIdx = 0;
-    int64_t Nfactor = 0;
-    int64_t Mfactor = 0;
-
-    int64_t Nloop = 0;
-    int64_t Ntail = 0;
     int64_t Mloop = 0;
     int64_t Mtail = 0;
     int64_t MTotalLoop = 0;
 
     int64_t BasicBlockLoop = 0;
     int64_t MainFoldCount = 0;
-    int64_t TailFoldCount = 0;
     int64_t CacheBufferCount = 0;
     int64_t ResultCacheID = 0;
-
-    int64_t NfactorBlockAligned = 0;
-    int64_t MfactorBlockAligned = 0;
 
     // Global Tensor
     GlobalTensor<T> dyInTensorGM;
     GlobalTensor<T> xInTensorGM;
     GlobalTensor<float> rstdInTensorGM;
     GlobalTensor<float> meanInTensorGM;
-    GlobalTensor<float> pdGammaOutTensorGM;
-    GlobalTensor<float> pdBetaOutTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdGammaOutTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdBetaOutTensorGM;
     GlobalTensor<float> postDyInTensorGM;
     GlobalTensor<float> postXInTensorGM;
     GM_ADDR savedPdGammaAddr = nullptr;
@@ -100,9 +82,8 @@ private:
     LocalTensor<float> tempTensor;
     LocalTensor<float> cacheTensor0;
     LocalTensor<float> cacheTensor1;
-    LocalTensor<float> reduceSumTempTensor;
-    LocalTensor<float> beta_;
-    LocalTensor<float> gamma_;
+    LocalTensor<PD_GAMMA_TYPE> beta_;
+    LocalTensor<PD_GAMMA_TYPE> gamma_;
 
     LocalTensor<float> dyMain_;
     LocalTensor<float> xMain_;
@@ -117,36 +98,37 @@ private:
     TBuf<> cacheBuffer0;
     TBuf<> cacheBuffer1;
     TBuf<> tempBuffer;
-    TBuf<> reduceSumTempBuffer;
-}; // LayerNormGradV3GroupedReduceBigMGammaBeta
+};  // LayerNormGradV3GroupedReduceBigMGammaBeta
 
 template <typename T, typename U>
-class LayerNormGradV3GroupedReduceBigMBackward : public LayerNormGradV3Base {
+class LayerNormGradV3GroupedReduceBigMBackward : public LayerNormGradV3Base
+{
 public:
     __aicore__ inline LayerNormGradV3GroupedReduceBigMBackward() : LayerNormGradV3Base(){};
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX, GM_ADDR workspace,
-        const LayerNormGradV3TilingDataGroupedReduceBigM* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX,
+                                GM_ADDR workspace, const LayerNormGradV3TilingDataGroupedReduceBigM* tilingData,
+                                TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void Prologue(const int64_t mi, const int64_t mfactor);
-    __aicore__ inline void ProcessMainBlock(
-        const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessFoldBlock(
-        const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessSummation(
-        const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
+    __aicore__ inline void ProcessMainBlock(const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
+    __aicore__ inline void ProcessFoldBlock(const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
+    __aicore__ inline void ProcessSummation(const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
     __aicore__ inline void ProcessX(const int64_t mi, const int64_t ni, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ComputeDx(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& gammaTensor, const LocalTensor<float>& sum1Tensor,
-        const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
-        const int64_t colSize, const int64_t stride);
+    __aicore__ inline void ComputeDx(const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor,
+                                     const LocalTensor<float>& xTensor, const LocalTensor<float>& gammaTensor,
+                                     const LocalTensor<float>& sum1Tensor, const LocalTensor<float>& sum2Tensor,
+                                     const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize,
+                                     const int64_t stride);
     __aicore__ inline void Epilogue();
 
 private:
     const LayerNormGradV3TilingDataGroupedReduceBigM* __restrict td_;
+
     constexpr static int64_t CORE_NUM = 64;
 
     int64_t startM_ = 0;
@@ -214,7 +196,7 @@ private:
     TBuf<> tempBuffer;
     TBuf<> cacheBuffer0;
     TBuf<> cacheBuffer1;
-}; // LayerNormGradV3GroupedReduceBigMBackward
+};  // LayerNormGradV3GroupedReduceBigMBackward
 
 template <typename T, typename PD_GAMMA_TYPE>
 class LayerNormGradV3GroupedReduceBigNGammaBeta : public LayerNormGradV3Base {
@@ -363,6 +345,6 @@ private:
     TBuf<> cacheBuffer1;
 }; // LayerNormGradV3GroupedReduceBigNBackward
 
-} // namespace LayerNormGradV3
+}  // namespace LayerNormGradV3
 
 #endif

@@ -27,8 +27,13 @@ const std::array<aclTensor*, GRAD_V3_OUT_NUM> LayerNormGradV3(
 {
     L0_DFX(LayerNormGradV3, gradOut, input, rstd, mean, weight, outputMask);
     auto gradInputOut = executor->AllocTensor(input->GetViewShape(), input->GetDataType(), Format::FORMAT_ND);
-    auto gradWeight = executor->AllocTensor(weight->GetViewShape(), DataType::DT_FLOAT, Format::FORMAT_ND);
-    auto gradBias = executor->AllocTensor(weight->GetViewShape(), DataType::DT_FLOAT, Format::FORMAT_ND);
+
+    DataType gradWeightType= DataType::DT_FLOAT;
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
+        gradWeightType = weight->GetDataType();
+    }
+    auto gradWeight = executor->AllocTensor(weight->GetViewShape(), gradWeightType, Format::FORMAT_ND);
+    auto gradBias = executor->AllocTensor(weight->GetViewShape(), gradWeightType, Format::FORMAT_ND);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         LayerNormGradV3, OP_INPUT(gradOut, input, rstd, mean, weight), OP_OUTPUT(gradInputOut, gradWeight, gradBias),

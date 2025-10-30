@@ -199,16 +199,42 @@ REGISTER_TILING_DATA_CLASS(LayerNormGradV3_505, LayerNormGradV3TilingDataRecompu
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataGroupedReduceBigM)
 TILING_DATA_FIELD_DEF(int64_t, row);
 TILING_DATA_FIELD_DEF(int64_t, col);
+
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaUsableBlocks);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMReminder);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNloop);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNtail);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMToProcessMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMLoopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTotalLoopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTailMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaBasicBlockLoopMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMainFoldCountMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaCacheBufferCountMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaResultCacheIDMainBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMToProcessTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMLoopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTotalLoopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMTailTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaBasicBlockLoopTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaMainFoldCountTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaCacheBufferCountTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammabetaResultCacheIDTailBlock);
+
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTailStg2);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMBasicBlockLoopStg2);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMMainFoldCountStg2);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMResultCacheIDStg2);
+
 TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_601, LayerNormGradV3TilingDataGroupedReduceBigM)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_602, LayerNormGradV3TilingDataGroupedReduceBigM)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_603, LayerNormGradV3TilingDataGroupedReduceBigM)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_604, LayerNormGradV3TilingDataGroupedReduceBigM)
-REGISTER_TILING_DATA_CLASS(LayerNormGradV3_605, LayerNormGradV3TilingDataGroupedReduceBigM)
+REGISTER_TILING_DATA_CLASS(LayerNormGradV3_600, LayerNormGradV3TilingDataGroupedReduceBigM)
 
 // LayerNormGradV3TilingDataGroupedReduceBigN
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataGroupedReduceBigN)
@@ -288,7 +314,13 @@ struct ParamsLayerNormGradV3 {
     uint64_t rowSize = 1;
     uint64_t colAlign = 1;
     ge::DataType dyDtype;
+    ge::DataType xDtype;
+    ge::DataType rstdDtype;
+    ge::DataType meanDtype;
     ge::DataType gammaDtype;
+    ge::DataType dxDtype;
+    ge::DataType dgammaDtype;
+    ge::DataType dbetaDtype;
     uint64_t isDeterministicKey;
     LNGDtypeKey dtypeKey;
     bool isRegBase = false;

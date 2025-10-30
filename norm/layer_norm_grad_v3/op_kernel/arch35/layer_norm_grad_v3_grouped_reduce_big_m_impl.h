@@ -19,304 +19,229 @@
 #include "layer_norm_grad_v3_base.h"
 #include "layer_norm_grad_v3_grouped_reduce.h"
 
-namespace LayerNormGradV3 {
+namespace LayerNormGradV3
+{
 using namespace AscendC;
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::Init(
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::Init(
     GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace,
     const LayerNormGradV3TilingDataGroupedReduceBigM* tilingData, TPipe* pipeIn)
 {
-    constexpr static int64_t SINGLE_CORE_REDUCE_THRESHOLD = 64;
     td_ = tilingData;
-    M = td_->row;
-    N = td_->col;
+
+    if (GetBlockIdx() >= td_->gammaBetaUsableBlocks) {
+        return;
+    }
 
     savedWorkspaceAddr = workspace;
     savedPdGammaAddr = pdGamma;
     savedPdBetaAddr = pdBeta;
 
-    // 1. Calculate usable blocks (avoid under-utilizing cores)
-    const int64_t minBlocks = 1;             // Always use at least 1 block
-    const int64_t maxBlocks = GetBlockNum(); // Hardware max blocks
-    const int64_t blocksNeeded = Arith::CeilDiv(M, SINGLE_CORE_REDUCE_THRESHOLD);
-    const int64_t usableBlocks = Arith::Max(minBlocks, Arith::Min(blocksNeeded, maxBlocks));
-    gammaBetaBlockDim = usableBlocks;
+    const int64_t startM =
+        (GetBlockIdx() * td_->gammaBetaMPerBlock) + Arith::Min(GetBlockIdx(), td_->gammaBetaMReminder);
 
-    if (GetBlockIdx() >= gammaBetaBlockDim) {
-        return;
-    }
-
-    // 2. Calculate m-per-block (round-robin distribution)
-    const int64_t mPerBlock = M / usableBlocks;
-    const int64_t remainder = M % usableBlocks;
-
-    // 3. Assign to current block (core)
-    const int64_t startM = (GetBlockIdx() * mPerBlock) + Arith::Min(GetBlockIdx(), remainder);
-    const int64_t mToProcess = mPerBlock + (GetBlockIdx() < remainder ? 1 : 0);
-
-    M = mToProcess;
-
-    MainBlockCount = 1;
-    TailBlockCount = 0;
-    TailBlockFactor = 0;
-    Nloop = Arith::FloorDiv(N, gammaBetaNfactor);
-    Ntail = N - Nloop * gammaBetaNfactor;
-
-    Mloop = FloorDiv(M, gammaBetaMfactor);
-    MTotalLoop = CeilDiv(M, gammaBetaMfactor);
-    Mtail = M - Mloop * gammaBetaMfactor;
-    BasicBlockLoop = FindNearestPower2(MTotalLoop);
-    MainFoldCount = Mloop - BasicBlockLoop;
-
-    if (BasicBlockLoop == 0) {
-        CacheBufferCount = 1;
-        ResultCacheID = 0;
+    if (GetBlockIdx() < td_->gammaBetaMReminder) {
+        M = td_->gammabetaMToProcessMainBlock;
+        Mloop = td_->gammabetaMLoopMainBlock;
+        MTotalLoop = td_->gammabetaMTotalLoopMainBlock;
+        Mtail = td_->gammabetaMTailMainBlock;
+        BasicBlockLoop = td_->gammabetaBasicBlockLoopMainBlock;
+        MainFoldCount = td_->gammabetaMainFoldCountMainBlock;
+        CacheBufferCount = td_->gammabetaCacheBufferCountMainBlock;
+        ResultCacheID = td_->gammabetaResultCacheIDMainBlock;
     } else {
-        CacheBufferCount = 64 - clz(BasicBlockLoop);
-        ResultCacheID = GetCacheID(BasicBlockLoop - 1);
+        M = td_->gammabetaMToProcessTailBlock;
+        Mloop = td_->gammabetaMLoopTailBlock;
+        MTotalLoop = td_->gammabetaMTotalLoopTailBlock;
+        Mtail = td_->gammabetaMTailTailBlock;
+        BasicBlockLoop = td_->gammabetaBasicBlockLoopTailBlock;
+        MainFoldCount = td_->gammabetaMainFoldCountTailBlock;
+        CacheBufferCount = td_->gammabetaCacheBufferCountTailBlock;
+        ResultCacheID = td_->gammabetaResultCacheIDTailBlock;
     }
-
-    NfactorBlockAligned =
-        Aligned(static_cast<int64_t>(gammaBetaNfactor * sizeof(float)), static_cast<int64_t>(GetUbBlockSize())) /
-        sizeof(float);
-    MfactorBlockAligned =
-        Aligned(static_cast<int64_t>(gammaBetaMfactor * sizeof(float)), static_cast<int64_t>(GetUbBlockSize())) /
-        sizeof(float);
 
     // Init GM Tensor
-    dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy + startM * N);
-    xInTensorGM.SetGlobalBuffer((__gm__ T*)x + startM * N);
+    int64_t colOffset = GetBlockIdx() * td_->col;
+    dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy + startM * td_->col);
+    xInTensorGM.SetGlobalBuffer((__gm__ T*)x + startM * td_->col);
     rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd + startM);
     meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean + startM);
-    pdGammaOutTensorGM.SetGlobalBuffer((__gm__ float*)workspace + GetBlockIdx() * N);
-    pdBetaOutTensorGM.SetGlobalBuffer((__gm__ float*)workspace + gammaBetaBlockDim * N + GetBlockIdx() * N);
+    pdGammaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)workspace + colOffset);
+    pdBetaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)workspace + td_->gammaBetaUsableBlocks * td_->col +
+                                      colOffset);
 
     // Init Pipe
     pipe_ = pipeIn;
-    pipe_->InitBuffer(inQueueDy, 3, gammaBetaMfactor * NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(inQueueX, 3, gammaBetaMfactor * NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(inQueueParam, 2, MfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(outQueueSum, 2, NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(cacheBuffer0, CacheBufferCount * NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(cacheBuffer1, CacheBufferCount * NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(tempBuffer, NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(reduceSumTempBuffer, 8 * NfactorBlockAligned * sizeof(float));
+    int64_t dyBufSize = td_->gammaBetaMfactorBlockAligned * td_->gammaBetaNfactorBlockAligned * sizeof(float);
+    pipe_->InitBuffer(inQueueDy, 3, dyBufSize);
+    pipe_->InitBuffer(inQueueX, 3, dyBufSize);
+    pipe_->InitBuffer(inQueueParam, 2, td_->gammaBetaMfactorBlockAligned * sizeof(float));
+    int64_t nFactorAlignedBufSize = td_->gammaBetaNfactorBlockAligned * sizeof(float);
+    pipe_->InitBuffer(outQueueSum, 2, nFactorAlignedBufSize);
+    pipe_->InitBuffer(tempBuffer, nFactorAlignedBufSize);
+    int64_t cacheBufSize = CacheBufferCount * nFactorAlignedBufSize;
+    pipe_->InitBuffer(cacheBuffer0, cacheBufSize);
+    pipe_->InitBuffer(cacheBuffer1, cacheBufSize);
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::Process()
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::Process()
 {
-    if (!td_->pdbetaIsRequire && !td_->pdgammaIsRequire) {
+    if (GetBlockIdx() >= td_->gammaBetaUsableBlocks) {
         return;
     }
+    // stage 1: 计算核内累加
+    tempTensor = tempBuffer.Get<float>();
+    cacheTensor0 = cacheBuffer0.Get<float>();
+    cacheTensor1 = cacheBuffer1.Get<float>();
 
-    if (GetBlockIdx() < gammaBetaBlockDim) {
-        tempTensor = tempBuffer.Get<float>();
-        cacheTensor0 = cacheBuffer0.Get<float>();
-        cacheTensor1 = cacheBuffer1.Get<float>();
-        reduceSumTempTensor = reduceSumTempBuffer.Get<float>();
+    int64_t totalRounds = td_->gammaBetaNloop + (td_->gammaBetaNtail > 0 ? 1 : 0);
 
-        // Process Main
-        PipeBarrier<PIPE_ALL>();
-        for (int64_t ni = 0; ni < Nloop; ++ni) {
-            Prologue();
-            for (int64_t basicBlockIdx = 0; basicBlockIdx < BasicBlockLoop; ++basicBlockIdx) {
-                ProcessMainBlock(ni, basicBlockIdx, gammaBetaMfactor, gammaBetaNfactor);
-                if (basicBlockIdx < MainFoldCount) {
-                    ProcessFoldBlock(ni, basicBlockIdx, gammaBetaMfactor, gammaBetaNfactor);
-                } else if (basicBlockIdx == MainFoldCount && Mtail > 0) {
-                    ProcessFoldBlock(ni, basicBlockIdx, Mtail, gammaBetaNfactor);
-                }
-                ProcessSummation(ni, basicBlockIdx, gammaBetaMfactor, gammaBetaNfactor);
+    int64_t mfactor = BasicBlockLoop
+                          ? td_->gammaBetaMfactorBlockAligned
+                          : (M == td_->gammaBetaMfactorBlockAligned ? td_->gammaBetaMfactorBlockAligned : Mtail);
+    int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
+
+    for (int64_t round = 0; round < totalRounds; ++round) {
+        int64_t ni = (round < td_->gammaBetaNloop) ? round : td_->gammaBetaNloop;
+        int64_t nfactor = (round < td_->gammaBetaNloop) ? td_->gammaBetaNfactorBlockAligned : td_->gammaBetaNtail;
+
+        Prologue();
+
+        for (int64_t i = 0; i < loopCnt; ++i) {
+            ProcessMainBlock(ni, i, mfactor, nfactor);
+            if (BasicBlockLoop != 0 && ((i < MainFoldCount) || (i == MainFoldCount && Mtail > 0))) {
+                ProcessFoldBlock(ni, i, (i < MainFoldCount) ? td_->gammaBetaMfactorBlockAligned : Mtail, nfactor);
             }
-            if (BasicBlockLoop == 0) {
-                if (M == gammaBetaMfactor) {
-                    ProcessMainBlock(ni, 0, gammaBetaMfactor, gammaBetaNfactor);
-                    ProcessSummation(ni, 0, gammaBetaMfactor, gammaBetaNfactor);
-                } else {
-                    ProcessMainBlock(ni, 0, Mtail, gammaBetaNfactor);
-                    ProcessSummation(ni, 0, Mtail, gammaBetaNfactor);
-                }
-            }
-            Epilogue(ni * gammaBetaNfactor, gammaBetaNfactor);
+            ProcessSummation(ni, i, mfactor, td_->gammaBetaNfactorBlockAligned);
         }
 
-        // Process Tail
-        if (Ntail > 0) {
-            Prologue();
-            for (int64_t basicBlockIdx = 0; basicBlockIdx < BasicBlockLoop; ++basicBlockIdx) {
-                ProcessMainBlock(Nloop, basicBlockIdx, gammaBetaMfactor, Ntail);
-                if (basicBlockIdx < MainFoldCount) {
-                    ProcessFoldBlock(Nloop, basicBlockIdx, gammaBetaMfactor, Ntail);
-                } else if (basicBlockIdx == MainFoldCount && Mtail > 0) {
-                    ProcessFoldBlock(Nloop, basicBlockIdx, Mtail, Ntail);
-                }
-                ProcessSummation(Nloop, basicBlockIdx, gammaBetaMfactor, Ntail);
-            }
-            if (BasicBlockLoop == 0) {
-                if (M == gammaBetaMfactor) {
-                    ProcessMainBlock(Nloop, 0, gammaBetaMfactor, Ntail);
-                    ProcessSummation(Nloop, 0, gammaBetaMfactor, Ntail);
-                } else {
-                    ProcessMainBlock(Nloop, 0, Mtail, Ntail);
-                    ProcessSummation(Nloop, 0, Mtail, Ntail);
-                }
-            }
-            Epilogue(Nloop * gammaBetaNfactor, Ntail);
-        }
+        int64_t epilogueBase = (round < td_->gammaBetaNloop)
+                                   ? (round * td_->gammaBetaNfactorBlockAligned)
+                                   : (td_->gammaBetaNloop * td_->gammaBetaNfactorBlockAligned);
+        Epilogue(epilogueBase, nfactor);
     }
 
     SyncAll();
 
-    if (GetBlockIdx() == 0) {
-        PipeBarrier<PIPE_ALL>();
-        postXInTensorGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + GetBlockIdx() * N);
-        postDyInTensorGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + gammaBetaBlockDim * N + GetBlockIdx() * N);
-        pdGammaOutTensorGM.SetGlobalBuffer((__gm__ float*)savedPdGammaAddr);
-        pdBetaOutTensorGM.SetGlobalBuffer((__gm__ float*)savedPdBetaAddr);
+    if (GetBlockIdx() != 0) {
+        return;
+    }
 
-        M = gammaBetaBlockDim;
-        Mloop = FloorDiv(M, gammaBetaMfactor);
-        MTotalLoop = CeilDiv(M, gammaBetaMfactor);
-        Mtail = M - Mloop * gammaBetaMfactor;
-        BasicBlockLoop = FindNearestPower2(MTotalLoop);
-        MainFoldCount = Mloop - BasicBlockLoop;
+    // stage 2: 计算核间累加
+    PRELOAD(4);
+    postXInTensorGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + GetBlockIdx() * td_->col);
+    postDyInTensorGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + td_->gammaBetaUsableBlocks * td_->col +
+                                     GetBlockIdx() * td_->col);
+    pdGammaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdGammaAddr);
+    pdBetaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdBetaAddr);
 
-        if (BasicBlockLoop == 0) {
-            CacheBufferCount = 1;
-            ResultCacheID = 0;
-        } else {
-            CacheBufferCount = 64 - clz(BasicBlockLoop);
-            ResultCacheID = GetCacheID(BasicBlockLoop - 1);
+    M = td_->gammaBetaUsableBlocks;
+    Mtail = td_->gammaBetaMTailStg2;
+    BasicBlockLoop = td_->gammaBetaMBasicBlockLoopStg2;
+    MainFoldCount = td_->gammaBetaMMainFoldCountStg2;
+    ResultCacheID = td_->gammaBetaMResultCacheIDStg2;
+
+    totalRounds = td_->gammaBetaNloop + (td_->gammaBetaNtail > 0 ? 1 : 0);
+    mfactor = BasicBlockLoop
+                  ? td_->gammaBetaMfactorBlockAligned
+                  : (td_->gammaBetaUsableBlocks == td_->gammaBetaMfactorBlockAligned ? td_->gammaBetaMfactorBlockAligned
+                                                                                     : Mtail);
+    loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
+    for (int64_t round = 0; round < totalRounds; ++round) {
+        int64_t ni = (round < td_->gammaBetaNloop) ? round : td_->gammaBetaNloop;
+        int64_t nfactor = (round < td_->gammaBetaNloop) ? td_->gammaBetaNfactorBlockAligned : td_->gammaBetaNtail;
+
+        Prologue();
+
+        for (int64_t i = 0; i < loopCnt; ++i) {
+            PostProcessMainBlock(ni, i, mfactor, nfactor);
+            if (BasicBlockLoop && ((i < MainFoldCount) || (i == MainFoldCount && Mtail > 0))) {
+                PostProcessFoldBlock(ni, i, (i < MainFoldCount) ? td_->gammaBetaMfactorBlockAligned : Mtail, nfactor);
+            }
+            PRELOAD(2);
+            ProcessSummation(ni, i, mfactor, td_->gammaBetaNfactorBlockAligned);
         }
 
-        NfactorBlockAligned =
-            Aligned(static_cast<int64_t>(gammaBetaNfactor * sizeof(float)), static_cast<int64_t>(GetUbBlockSize())) /
-            sizeof(float);
-        MfactorBlockAligned =
-            Aligned(static_cast<int64_t>(gammaBetaMfactor * sizeof(float)), static_cast<int64_t>(GetUbBlockSize())) /
-            sizeof(float);
-
-        // Process Main
-        for (int64_t ni = 0; ni < Nloop; ++ni) {
-            Prologue();
-            for (int64_t basicBlockIdx = 0; basicBlockIdx < BasicBlockLoop; ++basicBlockIdx) {
-                PostProcessMainBlock(ni, basicBlockIdx, gammaBetaMfactor, gammaBetaNfactor);
-                if (basicBlockIdx < MainFoldCount) {
-                    PostProcessFoldBlock(ni, basicBlockIdx, gammaBetaMfactor, gammaBetaNfactor);
-                } else if (basicBlockIdx == MainFoldCount && Mtail > 0) {
-                    PostProcessFoldBlock(ni, basicBlockIdx, Mtail, gammaBetaNfactor);
-                }
-                ProcessSummation(ni, basicBlockIdx, gammaBetaMfactor, gammaBetaNfactor);
-            }
-            if (BasicBlockLoop == 0) {
-                if (M == gammaBetaMfactor) {
-                    PostProcessMainBlock(ni, 0, gammaBetaMfactor, gammaBetaNfactor);
-                    ProcessSummation(ni, 0, gammaBetaMfactor, gammaBetaNfactor);
-                } else {
-                    PostProcessMainBlock(ni, 0, Mtail, gammaBetaNfactor);
-                    ProcessSummation(ni, 0, Mtail, gammaBetaNfactor);
-                }
-            }
-            Epilogue(ni * gammaBetaNfactor, gammaBetaNfactor);
-        }
-
-        // Process Tail
-        if (Ntail > 0) {
-            Prologue();
-            for (int64_t basicBlockIdx = 0; basicBlockIdx < BasicBlockLoop; ++basicBlockIdx) {
-                PostProcessMainBlock(Nloop, basicBlockIdx, gammaBetaMfactor, Ntail);
-                if (basicBlockIdx < MainFoldCount) {
-                    PostProcessFoldBlock(Nloop, basicBlockIdx, gammaBetaMfactor, Ntail);
-                } else if (basicBlockIdx == MainFoldCount && Mtail > 0) {
-                    PostProcessFoldBlock(Nloop, basicBlockIdx, Mtail, Ntail);
-                }
-                ProcessSummation(Nloop, basicBlockIdx, gammaBetaMfactor, Ntail);
-            }
-            if (BasicBlockLoop == 0) {
-                if (M == gammaBetaMfactor) {
-                    PostProcessMainBlock(Nloop, 0, gammaBetaMfactor, Ntail);
-                    ProcessSummation(Nloop, 0, gammaBetaMfactor, Ntail);
-                } else {
-                    PostProcessMainBlock(Nloop, 0, Mtail, Ntail);
-                    ProcessSummation(Nloop, 0, Mtail, Ntail);
-                }
-            }
-            Epilogue(Nloop * gammaBetaNfactor, Ntail);
-        }
+        Epilogue(ni * td_->gammaBetaNfactorBlockAligned, nfactor);
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::Prologue()
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::Prologue()
 {
     // Prologue
     if (td_->pdbetaIsRequire) {
-        beta_ = outQueueSum.template AllocTensor<float>();
+        beta_ = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
     }
 
     if (td_->pdgammaIsRequire) {
-        gamma_ = outQueueSum.template AllocTensor<float>();
+        gamma_ = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::Epilogue(
-    const int64_t offset, const int64_t extent)
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::Epilogue(const int64_t offset,
+                                                                                             const int64_t extent)
 {
     // Epilogue
     if (td_->pdbetaIsRequire) {
-        CopyUB2UB(beta_, cacheTensor0[ResultCacheID * NfactorBlockAligned], extent);
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(beta_, cacheTensor0[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
+                                         extent);
         outQueueSum.EnQue(beta_);
-        beta_ = outQueueSum.template DeQue<float>();
-        CopyOut(pdBetaOutTensorGM[offset], beta_, extent);
+        beta_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+        CopyOut<PD_GAMMA_TYPE>(pdBetaOutTensorGM[offset], beta_, extent);
         outQueueSum.FreeTensor(beta_);
     }
 
     if (td_->pdgammaIsRequire) {
-        CopyUB2UB(gamma_, cacheTensor1[ResultCacheID * NfactorBlockAligned], extent);
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(gamma_, cacheTensor1[ResultCacheID * td_->gammaBetaNfactorBlockAligned],
+                                         extent);
         outQueueSum.EnQue(gamma_);
-        gamma_ = outQueueSum.template DeQue<float>();
-        CopyOut(pdGammaOutTensorGM[offset], gamma_, extent);
+        gamma_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+        CopyOut<PD_GAMMA_TYPE>(pdGammaOutTensorGM[offset], gamma_, extent);
         outQueueSum.FreeTensor(gamma_);
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ProcessMainBlock(
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::ProcessMainBlock(
     const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
 {
     // ProcessMainBlock
-    int64_t offset = ni * gammaBetaNfactor + basicBlockIdx * gammaBetaMfactor * N;
+    int64_t offset =
+        ni * td_->gammaBetaNfactorBlockAligned + basicBlockIdx * td_->gammaBetaMfactorBlockAligned * td_->col;
     dyMain_ = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
-        CopyIn(dyMain_, dyInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+        CopyIn(dyMain_, dyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueDy.EnQue(dyMain_);
         dyMain_ = inQueueDy.template DeQue<float>();
     } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = dyMain_.ReinterpretCast<T>()[NfactorBlockAligned];
-        CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * NfactorBlockAligned, N);
+        LocalTensor<T> castTempTensor = dyMain_.ReinterpretCast<T>()[td_->gammaBetaNfactorBlockAligned];
+        CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueDy.EnQue(dyMain_);
         dyMain_ = inQueueDy.template DeQue<float>();
-        CastToFp32From<T>(dyMain_, castTempTensor, mfactor, nfactor, NfactorBlockAligned);
+        CastToFp32From<T>(dyMain_, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
     }
 
     if (td_->pdgammaIsRequire) {
         xMain_ = inQueueX.template AllocTensor<float>();
         if constexpr (IsSameType<T, float>::value) {
-            CopyIn(xMain_.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+            CopyIn(xMain_.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor,
+                   td_->gammaBetaNfactorBlockAligned, td_->col);
             inQueueX.EnQue(xMain_);
             xMain_ = inQueueX.template DeQue<float>();
         } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-            LocalTensor<T> castTempTensor = xMain_.ReinterpretCast<T>()[NfactorBlockAligned];
-            CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * NfactorBlockAligned, N);
+            LocalTensor<T> castTempTensor = xMain_.ReinterpretCast<T>()[td_->gammaBetaNfactorBlockAligned];
+            CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactorBlockAligned,
+                   td_->col);
             inQueueX.EnQue(xMain_);
             xMain_ = inQueueX.template DeQue<float>();
-            CastToFp32From<T>(xMain_, castTempTensor, mfactor, nfactor, NfactorBlockAligned);
+            CastToFp32From<T>(xMain_, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
         }
 
-        offset = basicBlockIdx * gammaBetaMfactor;
+        offset = basicBlockIdx * td_->gammaBetaMfactorBlockAligned;
         rstd_ = inQueueParam.template AllocTensor<float>();
         CopyIn(rstd_, rstdInTensorGM[offset], mfactor);
         inQueueParam.EnQue(rstd_);
@@ -327,7 +252,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ProcessMain
         inQueueParam.EnQue(mean_);
         mean_ = inQueueParam.template DeQue<float>();
 
-        ComputeGamma(xMain_, dyMain_, xMain_, rstd_, mean_, mfactor, NfactorBlockAligned);
+        ComputeGamma(xMain_, dyMain_, xMain_, rstd_, mean_, mfactor, td_->gammaBetaNfactorBlockAligned);
         inQueueParam.FreeTensor(rstd_);
         inQueueParam.FreeTensor(mean_);
         if (!td_->pdbetaIsRequire) {
@@ -336,43 +261,46 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ProcessMain
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ProcessFoldBlock(
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::ProcessFoldBlock(
     const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
 {
     // ProcessFoldBlock
-    int64_t offset = ni * gammaBetaNfactor + (basicBlockIdx + BasicBlockLoop) * gammaBetaMfactor * N;
+    int64_t offset = ni * td_->gammaBetaNfactorBlockAligned +
+                     (basicBlockIdx + BasicBlockLoop) * td_->gammaBetaMfactorBlockAligned * td_->col;
     LocalTensor<float> dyFold_ = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
-        CopyIn(dyFold_, dyInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+        CopyIn(dyFold_, dyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueDy.EnQue(dyFold_);
         dyFold_ = inQueueDy.template DeQue<float>();
     } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = dyFold_.ReinterpretCast<T>()[NfactorBlockAligned];
-        CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * NfactorBlockAligned, N);
+        LocalTensor<T> castTempTensor = dyFold_.ReinterpretCast<T>()[td_->gammaBetaNfactorBlockAligned];
+        CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueDy.EnQue(dyFold_);
         dyFold_ = inQueueDy.template DeQue<float>();
-        CastToFp32From<T>(dyFold_, castTempTensor, mfactor, nfactor, NfactorBlockAligned);
+        CastToFp32From<T>(dyFold_, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
     }
     if (td_->pdbetaIsRequire) {
-        VectorAdd(dyMain_, dyMain_, dyFold_, mfactor, nfactor, NfactorBlockAligned);
+        VectorAdd(dyMain_, dyMain_, dyFold_, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
     }
 
     if (td_->pdgammaIsRequire) {
         LocalTensor<float> xFold_ = inQueueX.template AllocTensor<float>();
         if constexpr (IsSameType<T, float>::value) {
-            CopyIn(xFold_.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+            CopyIn(xFold_.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor,
+                   td_->gammaBetaNfactorBlockAligned, td_->col);
             inQueueX.EnQue(xFold_);
             xFold_ = inQueueX.template DeQue<float>();
         } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-            LocalTensor<T> castTempTensor = xFold_.ReinterpretCast<T>()[NfactorBlockAligned];
-            CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * NfactorBlockAligned, N);
+            LocalTensor<T> castTempTensor = xFold_.ReinterpretCast<T>()[td_->gammaBetaNfactorBlockAligned];
+            CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactorBlockAligned,
+                   td_->col);
             inQueueX.EnQue(xFold_);
             xFold_ = inQueueX.template DeQue<float>();
-            CastToFp32From<T>(xFold_, castTempTensor, mfactor, nfactor, NfactorBlockAligned);
+            CastToFp32From<T>(xFold_, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
         }
 
-        offset = (basicBlockIdx + BasicBlockLoop) * gammaBetaMfactor;
+        offset = (basicBlockIdx + BasicBlockLoop) * td_->gammaBetaMfactorBlockAligned;
         LocalTensor<float> rstdFold_ = inQueueParam.template AllocTensor<float>();
         CopyIn(rstdFold_, rstdInTensorGM[offset], mfactor);
         inQueueParam.EnQue(rstdFold_);
@@ -383,38 +311,39 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ProcessFold
         inQueueParam.EnQue(meanFold_);
         meanFold_ = inQueueParam.template DeQue<float>();
 
-        ComputeGamma(xFold_, dyFold_, xFold_, rstdFold_, meanFold_, mfactor, NfactorBlockAligned);
+        ComputeGamma(xFold_, dyFold_, xFold_, rstdFold_, meanFold_, mfactor, td_->gammaBetaNfactorBlockAligned);
         inQueueParam.FreeTensor(rstdFold_);
         inQueueParam.FreeTensor(meanFold_);
         inQueueDy.FreeTensor(dyFold_);
-        VectorAdd(xMain_, xMain_, xFold_, mfactor, nfactor, NfactorBlockAligned);
+        VectorAdd(xMain_, xMain_, xFold_, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
         inQueueX.FreeTensor(xFold_);
     } else {
         inQueueDy.FreeTensor(dyFold_);
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ProcessSummation(
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::ProcessSummation(
     const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
 {
     // ProcessSummation
     int64_t cacheID = GetCacheID(basicBlockIdx);
+    uint32_t srcShape[2] = {static_cast<uint32_t>(mfactor), static_cast<uint32_t>(nfactor)};
     if (td_->pdbetaIsRequire) {
-        NlastReduceSum(tempTensor, dyMain_, reduceSumTempTensor, mfactor, NfactorBlockAligned, NfactorBlockAligned);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, dyMain_, srcShape, false);
         inQueueDy.FreeTensor(dyMain_);
-        UpdateCache(cacheTensor0, tempTensor, cacheID, NfactorBlockAligned, nfactor);
+        UpdateCache(cacheTensor0, tempTensor, cacheID, td_->gammaBetaNfactorBlockAligned, nfactor);
     }
 
     if (td_->pdgammaIsRequire) {
-        NlastReduceSum(tempTensor, xMain_, reduceSumTempTensor, mfactor, NfactorBlockAligned, NfactorBlockAligned);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, xMain_, srcShape, false);
         inQueueX.FreeTensor(xMain_);
-        UpdateCache(cacheTensor1, tempTensor, cacheID, NfactorBlockAligned, nfactor);
+        UpdateCache(cacheTensor1, tempTensor, cacheID, td_->gammaBetaNfactorBlockAligned, nfactor);
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ComputeGamma(
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::ComputeGamma(
     const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
     const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor, const int64_t rowSize,
     const int64_t colSize)
@@ -423,7 +352,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ComputeGamm
     int64_t colLength = colSize * sizeof(float);
     uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
     uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(colLength), static_cast<int64_t>(GetVRegSize()));
-    uint32_t outerStride = NfactorBlockAligned;
+    uint32_t outerStride = td_->gammaBetaNfactorBlockAligned;
     uint32_t innerStride = static_cast<uint32_t>(GetVRegSize() / sizeof(float));
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
@@ -484,48 +413,50 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::ComputeGamm
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::PostProcessMainBlock(
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::PostProcessMainBlock(
     const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
 {
     // ProcessMainBlock
-    int64_t offset = ni * gammaBetaNfactor + basicBlockIdx * gammaBetaMfactor * N;
+    int64_t offset =
+        ni * td_->gammaBetaNfactorBlockAligned + basicBlockIdx * td_->gammaBetaMfactorBlockAligned * td_->col;
     if (td_->pdbetaIsRequire) {
         dyMain_ = inQueueDy.template AllocTensor<float>();
-        CopyIn(dyMain_, postDyInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+        CopyIn(dyMain_, postDyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueDy.EnQue(dyMain_);
         dyMain_ = inQueueDy.template DeQue<float>();
     }
 
     if (td_->pdgammaIsRequire) {
         xMain_ = inQueueX.template AllocTensor<float>();
-        CopyIn(xMain_, postXInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+        CopyIn(xMain_, postXInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueX.EnQue(xMain_);
         xMain_ = inQueueX.template DeQue<float>();
     }
 }
 
-template <typename T>
-__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T>::PostProcessFoldBlock(
+template <typename T, typename PD_GAMMA_TYPE>
+__aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::PostProcessFoldBlock(
     const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
 {
     // ProcessFoldBlock
-    int64_t offset = ni * gammaBetaNfactor + (basicBlockIdx + BasicBlockLoop) * gammaBetaMfactor * N;
+    int64_t offset = ni * td_->gammaBetaNfactorBlockAligned +
+                     (basicBlockIdx + BasicBlockLoop) * td_->gammaBetaMfactorBlockAligned * td_->col;
     if (td_->pdbetaIsRequire) {
         LocalTensor<float> dyFold_ = inQueueDy.template AllocTensor<float>();
-        CopyIn(dyFold_, postDyInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+        CopyIn(dyFold_, postDyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueDy.EnQue(dyFold_);
         dyFold_ = inQueueDy.template DeQue<float>();
-        VectorAdd(dyMain_, dyMain_, dyFold_, mfactor, nfactor, NfactorBlockAligned);
+        VectorAdd(dyMain_, dyMain_, dyFold_, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
         inQueueDy.FreeTensor(dyFold_);
     }
 
     if (td_->pdgammaIsRequire) {
         LocalTensor<float> xFold_ = inQueueX.template AllocTensor<float>();
-        CopyIn(xFold_, postXInTensorGM[offset], mfactor, nfactor, NfactorBlockAligned, N);
+        CopyIn(xFold_, postXInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactorBlockAligned, td_->col);
         inQueueX.EnQue(xFold_);
         xFold_ = inQueueX.template DeQue<float>();
-        VectorAdd(xMain_, xMain_, xFold_, mfactor, nfactor, NfactorBlockAligned);
+        VectorAdd(xMain_, xMain_, xFold_, mfactor, nfactor, td_->gammaBetaNfactorBlockAligned);
         inQueueX.FreeTensor(xFold_);
     }
 }
@@ -582,39 +513,36 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMBackward<T, U>::Init(
     }
 
     // Init GM Tensor
-    dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy + GetBlockIdx() * backwardMainBlockFactor * N, CurrentBlockFactor * N);
-    xInTensorGM.SetGlobalBuffer((__gm__ T*)x + GetBlockIdx() * backwardMainBlockFactor * N, CurrentBlockFactor * N);
-    rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * backwardMainBlockFactor, CurrentBlockFactor);
-    meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean + GetBlockIdx() * backwardMainBlockFactor, CurrentBlockFactor);
-    gammaInTensorGM.SetGlobalBuffer((__gm__ U*)gamma, N);
-    pdXOutTensorGM.SetGlobalBuffer(
-        (__gm__ T*)pdX + GetBlockIdx() * backwardMainBlockFactor * N, CurrentBlockFactor * N);
-    // Init Pipe
-    pipe_ = pipeIn;
-    pipe_->InitBuffer(inQueueDy, 3, backwardMfactor * NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(inQueueX, 3, backwardMfactor * NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(inQueueParam, 4, MfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(inQueueGamma, 2, NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(outQueueDx, 1, backwardMfactor * NfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(tempBuffer, MfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(cacheBuffer0, CacheBufferCount * MfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(cacheBuffer1, CacheBufferCount * MfactorBlockAligned * sizeof(float));
+    int64_t colOffset = GetBlockIdx() * backwardMainBlockFactor * N;
+    int64_t dyGmLen = CurrentBlockFactor * N;
+    dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy + colOffset, dyGmLen);
+    xInTensorGM.SetGlobalBuffer((__gm__ T*)x + colOffset, dyGmLen);
+    pdXOutTensorGM.SetGlobalBuffer((__gm__ T*)pdX + colOffset, dyGmLen);
 
-    int64_t ceilVLCount =
-        CeilDiv(static_cast<int64_t>(NfactorBlockAligned * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
-    int64_t foldPoint = FindNearestPower2(ceilVLCount);
-    int64_t foldSize = Aligned(static_cast<int64_t>(foldPoint), static_cast<int64_t>(GetUbBlockSize() / sizeof(float)));
-    pipe_->InitBuffer(reduceSumTempBuffer, MfactorBlockAligned * foldSize * sizeof(float));
+    int64_t rstdOffset = GetBlockIdx() * backwardMainBlockFactor;
+    rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd + rstdOffset, CurrentBlockFactor);
+    meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean + rstdOffset, CurrentBlockFactor);
+    gammaInTensorGM.SetGlobalBuffer((__gm__ U*)gamma, N);
+
+    pipe_ = pipeIn;
+    int64_t dyBufSize = MfactorBlockAligned * NfactorBlockAligned * sizeof(float);
+    pipe_->InitBuffer(inQueueDy, 3, dyBufSize);
+    pipe_->InitBuffer(inQueueX, 3, dyBufSize);
+    pipe_->InitBuffer(outQueueDx, 2, dyBufSize);
+    pipe_->InitBuffer(reduceSumTempBuffer, dyBufSize);
+    int64_t mFactorAlignedSize = MfactorBlockAligned * sizeof(float);
+    pipe_->InitBuffer(inQueueParam, 4, mFactorAlignedSize);
+    pipe_->InitBuffer(tempBuffer, mFactorAlignedSize);
+    int64_t cacheBufSize = CacheBufferCount * MfactorBlockAligned * sizeof(float);
+    pipe_->InitBuffer(cacheBuffer0, cacheBufSize);
+    pipe_->InitBuffer(cacheBuffer1, cacheBufSize);
+    pipe_->InitBuffer(inQueueGamma, 2, NfactorBlockAligned * sizeof(float));
 }
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradV3GroupedReduceBigMBackward<T, U>::Process()
 
 {
-    if (!td_->pdxIsRequire) {
-        return;
-    }
-
     if (GetBlockIdx() >= backwardBlockDim) {
         return;
     }
@@ -625,67 +553,36 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMBackward<T, U>::Process()
     sum1Tensor = cacheTensor0[ResultCacheID * MfactorBlockAligned];
     sum2Tensor = cacheTensor1[ResultCacheID * MfactorBlockAligned];
 
-    // Process Main
-    PipeBarrier<PIPE_ALL>();
-    for (int64_t mi = 0; mi < Mloop; ++mi) {
-        Prologue(mi, backwardMfactor);
-        for (int64_t basicBlockIdx = 0; basicBlockIdx < BasicBlockLoop; ++basicBlockIdx) {
-            ProcessMainBlock(mi, basicBlockIdx, backwardMfactor, backwardNfactor);
-            if (basicBlockIdx < MainFoldCount) {
-                ProcessFoldBlock(mi, basicBlockIdx, backwardMfactor, backwardNfactor);
-            } else if (basicBlockIdx == MainFoldCount && Ntail > 0) {
-                ProcessFoldBlock(mi, basicBlockIdx, backwardMfactor, Ntail);
+    int64_t totalMRounds = Mloop + (Mtail > 0 ? 1 : 0);
+
+    int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
+    int64_t nfactor =
+        BasicBlockLoop
+            ? NfactorBlockAligned
+            : (td_->col == NfactorBlockAligned ? NfactorBlockAligned : Ntail);
+
+    for (int64_t mi = 0; mi < totalMRounds; ++mi) {
+        int64_t mfactor = (mi < Mloop) ? MfactorBlockAligned : Mtail;
+
+        Prologue(mi, mfactor);
+
+        for (int64_t i = 0; i < loopCnt; ++i) {
+            ProcessMainBlock(mi, i, mfactor, nfactor);
+
+            if (BasicBlockLoop &&
+                ((i < MainFoldCount) || (i == MainFoldCount && Ntail > 0))) {
+                int64_t foldNfactor =
+                    (i < MainFoldCount) ? NfactorBlockAligned : Ntail;
+                ProcessFoldBlock(mi, i, mfactor, foldNfactor);
             }
-            ProcessSummation(mi, basicBlockIdx, backwardMfactor, backwardNfactor);
+
+            ProcessSummation(mi, i, mfactor, nfactor);
         }
 
-        if (BasicBlockLoop == 0) {
-            if (N == backwardNfactor) {
-                ProcessMainBlock(mi, 0, backwardMfactor, backwardNfactor);
-                ProcessSummation(mi, 0, backwardMfactor, backwardNfactor);
-            } else {
-                ProcessMainBlock(mi, 0, backwardMfactor, Ntail);
-                ProcessSummation(mi, 0, backwardMfactor, Ntail);
-            }
-        }
-
-        for (int64_t ni = 0; ni < Nloop; ++ni) {
-            ProcessX(mi, ni, backwardMfactor, backwardNfactor);
-        }
-        if (Ntail > 0) {
-            ProcessX(mi, Nloop, backwardMfactor, Ntail);
-        }
-        Epilogue();
-    }
-
-    // Process Tail
-    if (Mtail > 0) {
-        Prologue(Mloop, Mtail);
-        for (int64_t basicBlockIdx = 0; basicBlockIdx < BasicBlockLoop; ++basicBlockIdx) {
-            ProcessMainBlock(Mloop, basicBlockIdx, Mtail, backwardNfactor);
-            if (basicBlockIdx < MainFoldCount) {
-                ProcessFoldBlock(Mloop, basicBlockIdx, Mtail, backwardNfactor);
-            } else if (basicBlockIdx == MainFoldCount && Ntail > 0) {
-                ProcessFoldBlock(Mloop, basicBlockIdx, Mtail, Ntail);
-            }
-            ProcessSummation(Mloop, basicBlockIdx, Mtail, backwardNfactor);
-        }
-
-        if (BasicBlockLoop == 0) {
-            if (N == backwardNfactor) {
-                ProcessMainBlock(Mloop, 0, Mtail, backwardNfactor);
-                ProcessSummation(Mloop, 0, Mtail, backwardNfactor);
-            } else {
-                ProcessMainBlock(Mloop, 0, Mtail, Ntail);
-                ProcessSummation(Mloop, 0, Mtail, Ntail);
-            }
-        }
-
-        for (int64_t ni = 0; ni < Nloop; ++ni) {
-            ProcessX(Mloop, ni, Mtail, backwardNfactor);
-        }
-        if (Ntail > 0) {
-            ProcessX(Mloop, Nloop, Mtail, Ntail);
+        int64_t xTotalLoop = Nloop + (Ntail > 0 ? 1 : 0);
+        for (int64_t ni = 0; ni < xTotalLoop; ++ni) {
+            int64_t xNfactor = (ni < Nloop) ? NfactorBlockAligned : Ntail;
+            ProcessX(mi, ni, mfactor, xNfactor);
         }
         Epilogue();
     }
@@ -999,5 +896,4 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMBackward<T, U>::Epilogue(
 }
 
 } // namespace LayerNormGradV3
-
 #endif // LAYER_NORM_GRAD_V3_GROUPED_REDUCE_BIG_M_IMPL_
