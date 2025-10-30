@@ -15,7 +15,7 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ADVANCE_H
 
-namespace conv_bp_v2_kernel{
+namespace conv_bp_v2_kernel {
 struct TConv3DInputV2Tiling {
     uint8_t al0Pbuffer = 1;
     uint8_t bl0Pbuffer = 1;
@@ -90,7 +90,7 @@ struct Conv3DBackpropInputV2Params {
     uint32_t kDim = 1;
     uint32_t nDim = 1;
     uint32_t dDim = 1;
-    uint32_t coreNum = 1;
+    uint64_t coreNum = 1;
 };
 
 struct TConv3DInputV2KSTiling {
