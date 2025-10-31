@@ -181,7 +181,7 @@ function(add_modules_ut_sources)
 
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    set(supportedCategory "matmul" "conv" "control" "index" "rnn" "vfusion" "pooling")
+    set(supportedCategory "matmul" "conv" "control" "index" "rnn" "vfusion" "pooling" "foreach")
     string(REPLACE "${OPS_NN_DIR}/" "" opCategoryDir ${CMAKE_CURRENT_SOURCE_DIR})
     string(FIND "${opCategoryDir}" "/" firstSlashPos)
     string(SUBSTRING "${opCategoryDir}" 0 ${firstSlashPos} opCategory)
@@ -401,6 +401,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 ${ASCEND_DIR}/include/base/context_builder
                 ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
                 ${PROJECT_SOURCE_DIR}/tests/ut/common
+                ${PROJECT_SOURCE_DIR}/conv/conv3d_backprop_input_v2/op_kernel
                 )
         target_link_libraries(${opName}_${socVersion}_cases_obj PRIVATE
                 $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
