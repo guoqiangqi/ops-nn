@@ -16,6 +16,22 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+static const std::vector<ge::DataType> xDataTypeDavid = {
+ge::DT_FLOAT16,     ge::DT_BF16,        ge::DT_FLOAT16,       ge::DT_BF16,
+ge::DT_FLOAT16,     ge::DT_BF16,        ge::DT_FLOAT16,       ge::DT_BF16
+};
+static const std::vector<ge::DataType> scalesOutDataTypeDavid = {
+ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,         ge::DT_FLOAT,
+ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,         ge::DT_FLOAT
+};
+static const std::vector<ge::DataType> yDataTypeDavid = {
+ge::DT_INT8,        ge::DT_INT8,        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
+ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8
+};
+static const std::vector<ge::Format> formatDavid = {
+ge::FORMAT_ND,      ge::FORMAT_ND,      ge::FORMAT_ND,        ge::FORMAT_ND,
+ge::FORMAT_ND,      ge::FORMAT_ND,      ge::FORMAT_ND,        ge::FORMAT_ND
+};
 class AddRmsNormDynamicQuant : public OpDef {
 public:
     explicit AddRmsNormDynamicQuant(const char* name) : OpDef(name)
@@ -88,8 +104,75 @@ public:
             .AutoContiguous();
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("output_mask").AttrType(OPTIONAL).ListBool({});
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
 
         OpAICoreConfig aicoreConfig;
+        aicoreConfig.Input("x1")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Input("x2")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Input("gamma")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Input("smooth_scale1")
+            .ParamType(OPTIONAL)
+            .DataType(xDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Input("smooth_scale2")
+            .ParamType(OPTIONAL)
+            .DataType(xDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Input("beta")
+            .ParamType(OPTIONAL)
+            .DataType(xDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Output("y1")
+            .ParamType(REQUIRED)
+            .DataType(yDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Output("y2")
+            .ParamType(REQUIRED)
+            .DataType(yDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Output("x")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Output("scale1")
+            .ParamType(REQUIRED)
+            .DataType(scalesOutDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
+        aicoreConfig.Output("scale2")
+            .ParamType(REQUIRED)
+            .DataType(scalesOutDataTypeDavid)
+            .Format(formatDavid)
+            .UnknownShapeFormat(formatDavid)
+            .AutoContiguous();
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)

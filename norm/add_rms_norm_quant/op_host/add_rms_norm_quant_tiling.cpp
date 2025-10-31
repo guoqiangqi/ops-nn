@@ -332,6 +332,9 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* con
     int32_t scales2Dtype = -1;
     int32_t zeroPoints1Dtype = -1;
     int32_t zeroPoints2Dtype = -1;
+
+    int32_t y1Dtype = static_cast<int32_t>(context->GetOutputDesc(Y1_INDEX)->GetDataType());
+
     OP_CHECK_IF(
         context->GetOptionalInputDesc(SCALES2_INDEX) != nullptr,
         OP_LOGW(context, "Optional input scale2 exist"),
@@ -361,6 +364,8 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* con
         .append(std::to_string(zeroPoints1Dtype)) // zeroPoints1
         .append("/")
         .append(std::to_string(zeroPoints2Dtype)) // zeroPoints2
+        .append("/")
+        .append(std::to_string(y1Dtype)) // y1Dtype
         .append("/");
     OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());

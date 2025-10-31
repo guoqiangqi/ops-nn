@@ -19,7 +19,7 @@
 
 namespace AddRmsNormDynamicQuant {
 
-template <typename T_X, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, uint64_t TILING_KEY>
 class KernelAddRmsNormDynamicQuantRegbaseSpiltReduce {
 #define INPUT_KEY ((TILING_KEY % 100) / 10)
 #define HAS_SMOOTH_SCALE1 ((INPUT_KEY >> 1) % 2 == 1)
@@ -82,7 +82,7 @@ public:
         x1Gm_.SetGlobalBuffer((__gm__ T_X*)x1 + gmOffset, gmLen);
         x2Gm_.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
         gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma, numN_);
-        y1Gm_.SetGlobalBuffer((__gm__ int8_t*)y1 + gmOffset, gmLen);
+        y1Gm_.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
         scale1Gm_.SetGlobalBuffer((__gm__ float*)scale1 + scalesGmOffset, mCore_);
         y1TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceOffset, numN_);
@@ -94,7 +94,7 @@ public:
             smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2, numN_);
         }
         if constexpr (HAS_Y2_SCALE2) {
-            y2Gm_.SetGlobalBuffer((__gm__ int8_t*)y2 + gmOffset, gmLen);
+            y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
             scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2 + scalesGmOffset, mCore_);
             y2TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + 2 * workSpaceStart + workSpaceOffset, numN_);
         }
@@ -105,7 +105,7 @@ public:
         pipe_->InitBuffer(inQueueX2_, 1, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(outQueueX_, 1, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(inQueueGamma_, 1, baseNDtypeAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(outQueueY1_, 1, baseNB8Align_ * sizeof(int8_t));
+        pipe_->InitBuffer(outQueueY1_, 1, baseNB8Align_ * sizeof(T_Y));
         pipe_->InitBuffer(outQueueScale1_, 1, ubFactorRstd * sizeof(float));
         if constexpr (HAS_SMOOTH_SCALE1) {
             pipe_->InitBuffer(inQueueSmoothScale1_, 1, ubFactorQuant * sizeof(T_SMOOTH_SCALE));
@@ -114,7 +114,7 @@ public:
             pipe_->InitBuffer(inQueueSmoothScale2_, 1, ubFactorQuant * sizeof(T_SMOOTH_SCALE));
         }
         if constexpr (HAS_Y2_SCALE2) {
-            pipe_->InitBuffer(outQueueY2_, 1, baseNB8Align_ * sizeof(int8_t));
+            pipe_->InitBuffer(outQueueY2_, 1, baseNB8Align_ * sizeof(T_Y));
             pipe_->InitBuffer(outQueueScale2_, 1, ubFactorRstd * sizeof(float));
         }
 
@@ -349,10 +349,10 @@ private:
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
-            ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1>(
+            ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1, T_Y>(
                 scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, smoothScale1Local, 0, baseNDtypeAlign_);
             if constexpr (HAS_Y2_SCALE2) {
-                ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE2>(
+                ComputeReduceMax<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE2, T_Y>(
                     scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal, smoothScale2Local, 0,
                     baseNDtypeAlign_);
             }
@@ -381,9 +381,9 @@ private:
 
     __aicore__ inline void SubProcessScale(LocalTensor<float>& scale1Local, LocalTensor<float>& scale2Local)
     {
-        ComputeScale(scale1Local, 0);
+        ComputeScale<T_Y>(scale1Local, 0);
         if constexpr (HAS_Y2_SCALE2) {
-            ComputeScale(scale2Local, 0);
+            ComputeScale<T_Y>(scale2Local, 0);
         }
     }
 
@@ -401,10 +401,10 @@ private:
             uint64_t gmOffsetXY = mIdx * numN_ + nIdx * baseN_;
             uint64_t gmOffsetYTmp = nIdx * baseN_;
 
-            LocalTensor<int8_t> y1Local = outQueueY1_.AllocTensor<int8_t>();
-            LocalTensor<int8_t> y2Local;
+            LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
+            LocalTensor<T_Y> y2Local;
             if constexpr (HAS_Y2_SCALE2) {
-                y2Local = outQueueY2_.AllocTensor<int8_t>();
+                y2Local = outQueueY2_.AllocTensor<T_Y>();
             }
             // Copy (rmsOut * smooth) from workspace
             DataCopyPadExtParams<float> padParams{
@@ -429,9 +429,9 @@ private:
                 ComputeY(y2Local, scale2Local, y2TmpLocal, 0, baseNDtypeAlign_);
             }
 
-            outQueueY1_.EnQue<int8_t>(y1Local);
+            outQueueY1_.EnQue<T_Y>(y1Local);
             if constexpr (HAS_Y2_SCALE2) {
-                outQueueY2_.EnQue<int8_t>(y2Local);
+                outQueueY2_.EnQue<T_Y>(y2Local);
             }
             CopyOutY(y1Gm_, outQueueY1_, gmOffsetXY, realN);
             if constexpr (HAS_Y2_SCALE2) {
@@ -449,8 +449,8 @@ private:
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_SMOOTH_SCALE> smoothScale1Gm_;
     GlobalTensor<T_SMOOTH_SCALE> smoothScale2Gm_;
-    GlobalTensor<int8_t> y1Gm_;
-    GlobalTensor<int8_t> y2Gm_;
+    GlobalTensor<T_Y> y1Gm_;
+    GlobalTensor<T_Y> y2Gm_;
     GlobalTensor<float> scale1Gm_;
     GlobalTensor<float> scale2Gm_;
     GlobalTensor<float> y1TmpGm_;

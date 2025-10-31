@@ -47,10 +47,10 @@ extern "C" {
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
  * @param [in] y1Out:
- * 公式中的输出`y1`，数据类型支持INT8，shape需要与x1一致。
+ * 公式中的输出`y1`，数据类型支持INT8、HiFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] y2Out:
- * 公式中的输出`y2`，数据类型支持INT8，shape需要与x1一致。
+ * 公式中的输出`y2`，数据类型支持INT8、HiFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。

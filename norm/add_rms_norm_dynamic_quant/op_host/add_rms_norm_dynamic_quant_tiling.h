@@ -192,6 +192,7 @@ public:
     bool CheckInputShapeDim();
     bool CheckInputShapeValue();
     bool CheckInputDtype();
+    bool CheckOutputDtype();
     ge::graphStatus SetInputParams();
     uint64_t CalUBTotalSize(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);
     ge::graphStatus SetTilingParams();

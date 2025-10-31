@@ -68,6 +68,18 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_TRUNC,
 };
+constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp8 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_RINT,
+};
+constexpr AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_ROUND,
+};
 
 template <typename T_X>
 __aicore__ inline void CopyInX(
@@ -94,11 +106,27 @@ __aicore__ inline void CopyOutX(
     outQueueX.FreeTensor(xLocal);
 }
 
-__aicore__ inline void CopyOutY(
-    GlobalTensor<int8_t>& yGm, TQue<QuePosition::VECOUT, 1>& outQueueY, uint64_t gmOffset, uint32_t blockLen)
+template <typename T, typename U, typename R>
+__aicore__ inline void YCopyOutImpl(
+    const U& dstTensor, const R& srcTensor, uint32_t blockCount, uint32_t blockLen, uint32_t srcStride = 0,
+    uint32_t dstStride = 0)
 {
-    LocalTensor<int8_t> yLocal = outQueueY.DeQue<int8_t>();
-    RmsNorm::DataCopyImpl<int8_t>(yGm[gmOffset], yLocal, 1, blockLen);
+    DataCopyExtParams extParams{
+        static_cast<uint16_t>(blockCount),           // blockCount
+        static_cast<uint32_t>(blockLen * sizeof(T)), // blockLen
+        srcStride,                                   // srcStride
+        dstStride,                                   // dstStride
+        0                                            // rsv
+    };
+    DataCopyPad(dstTensor, srcTensor, extParams);
+}
+
+template <typename T_Y>
+__aicore__ inline void CopyOutY(
+    GlobalTensor<T_Y>& yGm, TQue<QuePosition::VECOUT, 1>& outQueueY, uint64_t gmOffset, uint32_t blockLen)
+{
+    LocalTensor<T_Y> yLocal = outQueueY.DeQue<T_Y>();
+    YCopyOutImpl<T_Y>(yGm[gmOffset], yLocal, 1, blockLen);
     outQueueY.FreeTensor(yLocal);
 }
 
@@ -108,10 +136,10 @@ __aicore__ inline void CopyOutY(
  *        Use float32 VL_LENGTH
  */
 template <
-    typename T_X, typename T_SCALES = float, typename T_ZEROPOINTS = float, bool HAS_SCALES = true,
+    typename T_X, typename T_Y, typename T_SCALES = float, typename T_ZEROPOINTS = float, bool HAS_SCALES = true,
     bool HAS_ZEROPOINTS = false, bool DIV_MODE = true>
 __aicore__ inline void ComputeY(
-    LocalTensor<int8_t>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
+    LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
     LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal, uint32_t rstdOffset, uint32_t count)
 {
     uint32_t sreg = (uint32_t)count;
@@ -122,7 +150,7 @@ __aicore__ inline void ComputeY(
     __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
     __local_mem__ T_SCALES* scalesAddr = (__ubuf__ T_SCALES*)scalesLocal.GetPhyAddr();
     __local_mem__ T_ZEROPOINTS* zeroPointsAddr = (__ubuf__ T_ZEROPOINTS*)zeroPointsLocal.GetPhyAddr();
-    __local_mem__ int8_t* yAddr = (__ubuf__ int8_t*)yLocal.GetPhyAddr();
+    __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
 
     if constexpr (IsSameType<T_X, float>::value) {
         __VEC_SCOPE__
@@ -130,7 +158,7 @@ __aicore__ inline void ComputeY(
             RegTensor<float> xReg, rstdReg, gammaReg, scalesReg, zeroPointsReg;
             RegTensor<int32_t> yRegInt32;
             RegTensor<half> yRegFp16;
-            RegTensor<int8_t> yReg;
+            RegTensor<T_Y> yReg;
             MaskReg maskReg;
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
@@ -155,11 +183,20 @@ __aicore__ inline void ComputeY(
                 if constexpr (HAS_ZEROPOINTS) {
                     Add(xReg, xReg, zeroPointsReg, maskReg);
                 }
-                Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xReg, maskReg);
-                Cast<float, int32_t, castTraitInt322Fp32>(xReg, yRegInt32, maskReg);
-                Cast<half, float, castTraitFp322Fp16>(yRegFp16, xReg, maskReg);
-                Cast<int8_t, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
-                DataCopy<int8_t, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
+                if constexpr (IsSameType<T_Y, int8_t>::value) {
+                    Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xReg, maskReg);
+                    Cast<float, int32_t, castTraitInt322Fp32>(xReg, yRegInt32, maskReg);
+                    Cast<half, float, castTraitFp322Fp16>(yRegFp16, xReg, maskReg);
+                    Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
+                } else if constexpr (
+                    IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+                    Cast<T_Y, float, castTraitFp322Fp8>(yReg, xReg, maskReg);
+                } else if constexpr (
+                    IsSameType<T_Y, hifloat8_t>::value) {
+                    Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xReg, maskReg);
+                }
+
+                DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
             }
         }
     } else {
@@ -172,7 +209,7 @@ __aicore__ inline void ComputeY(
             RegTensor<float> xRegFp32, gammaRegFp32, scalesRegFp32, zeroPointsRegFp32;
             RegTensor<int32_t> yRegInt32;
             RegTensor<half> yRegFp16;
-            RegTensor<int8_t> yReg;
+            RegTensor<T_Y> yReg;
             MaskReg maskReg;
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
@@ -220,11 +257,19 @@ __aicore__ inline void ComputeY(
                 if constexpr (HAS_ZEROPOINTS) {
                     Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
                 }
-                Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xRegFp32, maskReg);
-                Cast<float, int32_t, castTraitInt322Fp32>(xRegFp32, yRegInt32, maskReg);
-                Cast<half, float, castTraitFp322Fp16>(yRegFp16, xRegFp32, maskReg);
-                Cast<int8_t, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
-                DataCopy<int8_t, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
+                if constexpr (IsSameType<T_Y, int8_t>::value) {
+                    Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xRegFp32, maskReg);
+                    Cast<float, int32_t, castTraitInt322Fp32>(xRegFp32, yRegInt32, maskReg);
+                    Cast<half, float, castTraitFp322Fp16>(yRegFp16, xRegFp32, maskReg);
+                    Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
+                } else if constexpr (
+                    IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+                    Cast<T_Y, float, castTraitFp322Fp8>(yReg, xRegFp32, maskReg);
+                } else if constexpr (
+                    IsSameType<T_Y, hifloat8_t>::value) {
+                    Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xRegFp32, maskReg);
+                }
+                DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
             }
         }
     }

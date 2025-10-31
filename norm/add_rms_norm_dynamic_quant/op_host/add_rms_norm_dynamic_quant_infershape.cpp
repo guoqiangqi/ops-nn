@@ -26,11 +26,13 @@ static constexpr int Y2_IDX = 1;
 static constexpr int X_IDX = 2;
 static constexpr int OUT_SCALE1_IDX = 3;
 static constexpr int OUT_SCALE2_IDX = 4;
+static constexpr int ATTR_INDEX_OF_DST_TYPE = 3;
 
 using namespace ge;
 
 namespace ops {
-
+static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {
+    DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN};
 static bool InferReduceShape(const gert::Shape* xShape, const gert::Shape* gammaShape, gert::Shape* reduceShape)
 {
     size_t xDimNum = xShape->GetDimNum();
@@ -109,11 +111,27 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
 
 static graphStatus InferDataType4AddRmsNormDynamicQuant(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(Y1_IDX, DT_INT8);
-    context->SetOutputDataType(Y2_IDX, DT_INT8);
+    OP_LOGD(context, "Begin to do InferDataType4AddRmsNormDynamicQuant");
+    ge::DataType yDtype = ge::DT_INT8;
+    auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const int32_t* pDstDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
+        if (pDstDtype != nullptr) {
+            int32_t dstDtype = *pDstDtype;
+            yDtype = static_cast<ge::DataType>(dstDtype);
+            OP_CHECK_IF(
+                std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
+                OP_LOGE(context,
+                    "attr dst_type only support 2(int8), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
+                return ge::GRAPH_FAILED);
+        }
+    }
+    context->SetOutputDataType(Y1_IDX, yDtype);
+    context->SetOutputDataType(Y2_IDX, yDtype);
     context->SetOutputDataType(X_IDX, context->GetInputDataType(X1_IDX));
     context->SetOutputDataType(OUT_SCALE1_IDX, DT_FLOAT);
     context->SetOutputDataType(OUT_SCALE2_IDX, DT_FLOAT);
+    OP_LOGD(context, "End to do InferDataType4AddRmsNormDynamicQuant");
     return GRAPH_SUCCESS;
 }
 

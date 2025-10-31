@@ -208,7 +208,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`/`x2`一致。</li></ul></td>
-      <td>INT8</td>
+      <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -217,8 +217,8 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>y2Out</td>
       <td>输出</td>
       <td>表示量化输出Tensort，对应公式中的`y2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>预留参数，实际未使用，输出为随机值。</li></ul></td>
-      <td>INT8</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与输出`y1out`一致，数据类型需要与`y1out`保持一致。</li></ul></td>
+      <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -261,6 +261,8 @@ aclnnStatus aclnnAddRmsNormQuant(
       - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16。
       - 入参`scales1`、`scales2Optional`仅支持FLOAT32。
       - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32。
+      - 出参`y1out`、`y2out`仅支持INT8。
+    - 出参`y2out`为预留参数，实际未使用，输出为随机值。
     - 入参`divMode`仅支持True。
   
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -268,6 +270,8 @@ aclnnStatus aclnnAddRmsNormQuant(
       - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16、BFLOAT16。
       - 入参`scales1`、`scales2Optional`仅支持FLOAT32、BFLOAT16。
       - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32、BFLOAT16。
+      - 出参`y1out`、`y2out`仅支持INT8。
+    - 出参`y2out`为预留参数，实际未使用，输出为随机值。
     - 入参`divMode`仅支持True。
 
 - **返回值：**
@@ -388,6 +392,27 @@ aclnnStatus aclnnAddRmsNormQuant(
     | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 |     BFLOAT16 | INT8 | INT8 | BFLOAT16 |
     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | INT8 | INT8 | FLOAT16 |
     | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | INT8 | INT8 | BFLOAT16 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 |     HIFLOAT8 | HIFLOAT8 | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | INT32 |     INT32 | HIFLOAT8 | HIFLOAT8 | BFLOAT16 |
+    | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | HIFLOAT8 | HIFLOAT8 | FLOAT32 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 |     FLOAT16 | HIFLOAT8 | HIFLOAT8 | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 |     BFLOAT16 | HIFLOAT8 | HIFLOAT8 | BFLOAT16 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | HIFLOAT8 | HIFLOAT8 | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | HIFLOAT8 | HIFLOAT8 | BFLOAT16 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 |     FLOAT8_E5M2 | FLOAT8_E5M2 | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | INT32 |     INT32 | FLOAT8_E5M2 | FLOAT8_E5M2 | BFLOAT16 |
+    | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | FLOAT8_E5M2 | FLOAT8_E5M2 | FLOAT32 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 |     FLOAT16 | FLOAT8_E5M2 | FLOAT8_E5M2 | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 |     BFLOAT16 | FLOAT8_E5M2 | FLOAT8_E5M2 | BFLOAT16 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | FLOAT8_E5M2 | FLOAT8_E5M2 | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | FLOAT8_E5M2 | FLOAT8_E5M2 | BFLOAT16 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | INT32 | INT32 |     FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | INT32 |     INT32 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | BFLOAT16 |
+    | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT32 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 |     FLOAT16 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 |     BFLOAT16 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | BFLOAT16 |
+    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 |     FLOAT32 | FLOAT8_E4M3FN | FLOAT8_E4M3FN | BFLOAT16 |
 
 ## 调用示例
 

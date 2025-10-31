@@ -57,22 +57,22 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantRegbaseTilingData, tilingDataIn, tiling);
     const AddRmsNormDynamicQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
     if (TILING_KEY_IS(100)) {
-        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, 100> op(&pipe);
+        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 100> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(120)) {
-        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, 120> op(&pipe);
+        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 120> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(130)) {
-        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, 130> op(&pipe);
+        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 130> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(101)) {
-        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, 101> op(&pipe);
+        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 101> op(&pipe);
         INIT_AND_PROCESS_WORKSPACE;
     } else if (TILING_KEY_IS(121)) {
-        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, 121> op(&pipe);
+        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 121> op(&pipe);
         INIT_AND_PROCESS_WORKSPACE;
     } else if (TILING_KEY_IS(131)) {
-        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, 131> op(&pipe);
+        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 131> op(&pipe);
         INIT_AND_PROCESS_WORKSPACE;
     } else if (TILING_KEY_IS(TILING_KEY_UNRUN)) {
         // Do nothing

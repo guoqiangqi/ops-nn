@@ -19,7 +19,7 @@
 
 namespace AddRmsNormQuant {
 
-template <typename T_X, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbase {
 #define DIV_MODE ((TILING_KEY / 100) == 1)
 #define INPUT_KEY ((TILING_KEY % 100) / 10)
@@ -77,8 +77,8 @@ public:
         x2Gm_.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
         gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma, numN_);
         scales1Gm_.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN_);
-        y1Gm_.SetGlobalBuffer((__gm__ int8_t*)y1 + gmOffset, gmLen);
-        y2Gm_.SetGlobalBuffer((__gm__ int8_t*)y2 + gmOffset, gmLen);
+        y1Gm_.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
+        y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
         if constexpr (HAS_SCALE2) {
             scales2Gm_.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN_);
@@ -97,7 +97,7 @@ public:
         pipe_->InitBuffer(outQueueX_, 1, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(inQueueGamma_, 1, baseNDtypeAlign_ * sizeof(T_X));
         pipe_->InitBuffer(inQueueScales1_, 1, ubFactorQuant * sizeof(T_SCALES));
-        pipe_->InitBuffer(outQueueY1_, 1, baseNB8Align_ * sizeof(int8_t));
+        pipe_->InitBuffer(outQueueY1_, 1, baseNB8Align_ * sizeof(T_Y));
         if constexpr (HAS_SCALE2) {
             pipe_->InitBuffer(inQueueScales2_, 1, ubFactorQuant * sizeof(T_SCALES));
         }
@@ -108,7 +108,7 @@ public:
             pipe_->InitBuffer(inQueueZeroPoints2_, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
         }
         if constexpr (HAS_Y2) {
-            pipe_->InitBuffer(outQueueY2_, 1, baseNB8Align_ * sizeof(int8_t));
+            pipe_->InitBuffer(outQueueY2_, 1, baseNB8Align_ * sizeof(T_Y));
         }
 
         pipe_->InitBuffer(rstdBuf_, ubFactorRstd * sizeof(float));
@@ -216,23 +216,23 @@ private:
         inQueueX2_.FreeTensor(x2Local);
         outQueueX_.EnQue<T_X>(xOutLocal);
 
-        LocalTensor<int8_t> y1Local = outQueueY1_.AllocTensor<int8_t>();
-        LocalTensor<int8_t> y2Local;
+        LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
+        LocalTensor<T_Y> y2Local;
         if constexpr (HAS_Y2) {
-            y2Local = outQueueY2_.AllocTensor<int8_t>();
+            y2Local = outQueueY2_.AllocTensor<T_Y>();
         }
 
-        ComputeY<T_X, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, DIV_MODE>(
+        ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, DIV_MODE>(
             y1Local, xOutLocal, rstdLocal, gammaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_);
         if constexpr (HAS_Y2) {
-            ComputeY<T_X, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, DIV_MODE>(
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, DIV_MODE>(
                 y2Local, xOutLocal, rstdLocal, gammaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
         }
         CopyOutX(xGm_, outQueueX_, gmOffset, numN_);
 
-        outQueueY1_.EnQue<int8_t>(y1Local);
+        outQueueY1_.EnQue<T_Y>(y1Local);
         if constexpr (HAS_Y2) {
-            outQueueY2_.EnQue<int8_t>(y2Local);
+            outQueueY2_.EnQue<T_Y>(y2Local);
         }
     }
 
@@ -245,8 +245,8 @@ private:
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_SCALES> scales1Gm_, scales2Gm_;
     GlobalTensor<T_ZEROPOINTS> zeroPoints1Gm_, zeroPoints2Gm_;
-    GlobalTensor<int8_t> y1Gm_;
-    GlobalTensor<int8_t> y2Gm_;
+    GlobalTensor<T_Y> y1Gm_;
+    GlobalTensor<T_Y> y2Gm_;
     // UB Buffer
     TQue<QuePosition::VECIN, 1> inQueueX1_, inQueueX2_, inQueueGamma_;
     TQue<QuePosition::VECIN, 1> inQueueScales1_, inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_;
