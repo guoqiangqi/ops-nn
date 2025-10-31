@@ -109,6 +109,7 @@ ge::graphStatus DynamicBlockQuantI8::CheckDtype()
 
     return ge::GRAPH_SUCCESS;
 }
+
 ge::graphStatus DynamicBlockQuantI8::GetAttr(DynamicBlockQuantTilingParam& tilingParam)
 {
     auto* attrs = context->GetAttrs();
@@ -237,7 +238,7 @@ ge::graphStatus DynamicBlockQuantI8::DoTiling(DynamicBlockQuantTilingParam& tili
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto outDtype = outputYPtr->GetDataType();
-    CalcTilingKey(inDtype, outDtype, tilingParam);
+    CalcTilingKey(inDtype, tilingParam);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -310,8 +311,7 @@ void DynamicBlockQuantI8::CalcTilingData(DynamicBlockQuantTilingParam& tilingPar
     tilingParam.usedCoreNum = tilingParam.totalCoreNum;
 }
 
-void DynamicBlockQuantI8::CalcTilingKey(
-    DataType inputType, DataType outputType, DynamicBlockQuantTilingParam& tilingParam)
+void DynamicBlockQuantI8::CalcTilingKey(DataType inputType, DynamicBlockQuantTilingParam& tilingParam)
 {
     // 十分位为0、1，分别表示输入为float16，bfloat16
     int64_t tenDigit = inputType == DT_FLOAT16 ? 0 : 1;
