@@ -18,7 +18,7 @@
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #include "arch35/qbmm_mix_online_dynamic.h"
 #include "arch35/qbmm_mix_online_dynamic_al1_full_load.h"
-#include "arch35/qbmm_mix_perblock.h"
+#include "arch35/qbmm_mix_perblock_act.h"
 #endif
 #include "kernel_operator.h"
 
@@ -241,28 +241,22 @@ extern "C" __global__ __aicore__ void quant_batch_matmul_v3(
         }
     }
 
+#define QBMM_QUANT_GB_IMPL_CLASS(xLayout, wLayout, yLayout)                                                             \
+    do {                                                                                                               \
+        QbmmActPerTileKernel<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_SCALE, float, DTYPE_Y, xLayout, wLayout, yLayout, \
+                            DTYPE_LOC_LOCAL>(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);  \
+    } while (0)
+
 #if SUPPORT_PERBLOCK
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     if (TILING_KEY_IS(4000)) {
-        QuantBatchMatmulV3::MatMulPerBlockASW<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                                                false, false> op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
+        QBMM_QUANT_GB_IMPL_CLASS(Act::Gemm::layout::RowMajor, Act::Gemm::layout::RowMajor,Act::Gemm::layout::RowMajorAlign);
     } else if (TILING_KEY_IS(4001)) {
-        QuantBatchMatmulV3::MatMulPerBlockASW<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                                                false, true> op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
+        QBMM_QUANT_GB_IMPL_CLASS(Act::Gemm::layout::RowMajor, Act::Gemm::layout::ColumnMajor,Act::Gemm::layout::RowMajorAlign);
     } else if (TILING_KEY_IS(4010)) {
-        QuantBatchMatmulV3::MatMulPerBlockASW<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                                                true, false> op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
+        QBMM_QUANT_GB_IMPL_CLASS(Act::Gemm::layout::ColumnMajor, Act::Gemm::layout::RowMajor,Act::Gemm::layout::RowMajorAlign);
     } else if (TILING_KEY_IS(4011)) {
-        QuantBatchMatmulV3::MatMulPerBlockASW<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                                                true, true> op;
-        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-        op.Process();
+        QBMM_QUANT_GB_IMPL_CLASS(Act::Gemm::layout::ColumnMajor, Act::Gemm::layout::ColumnMajor,Act::Gemm::layout::RowMajorAlign);
     }
 #endif
 }
