@@ -20,10 +20,7 @@
 #include "string.h"
 #include "tikicpulib.h"
 #include "quant_batch_matmul_v4_tiling_def.h"
-#ifndef QBMMV4_KERNEL_TEST
-#define QBMMV4_KERNEL_TEST
 #include "../../../op_kernel/quant_batch_matmul_v4.cpp"
-#endif
 #endif
 
 #include <cstdint>
