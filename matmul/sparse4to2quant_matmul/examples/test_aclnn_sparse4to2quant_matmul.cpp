@@ -180,7 +180,6 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     std::vector<int64_t> weightScaleShape = {n};
     std::vector<int64_t> outShape = {m, n};
     void* xDeviceAddr = nullptr;
-    // void* weightDeviceAddr = nullptr;
     void* sparseWeightDeviceAddr = nullptr;
     void* indexDeviceAddr = nullptr;
     void* biasDeviceAddr = nullptr;
@@ -188,7 +187,6 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     void* weightScaleDeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
     aclTensor* x = nullptr;
-    // aclTensor* weight = nullptr;
     aclTensor* sparseWeight = nullptr;
     aclTensor* index = nullptr;
     aclTensor* bias = nullptr;
@@ -197,11 +195,9 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* out = nullptr;
     std::vector<int8_t> xHostData(GetShapeSize(xShape), 1);
     std::vector<int8_t> weightHostData(GetShapeSize(weightShape), 1);
-    std::vector<uint16_t> biasHostData(GetShapeSize(biasShape), 1);   // 实际上是bfloat16半精度方式
+    std::vector<uint16_t> biasHostData(GetShapeSize(biasShape), 1); // 实际上是bfloat16半精度方式
     std::vector<float> xScaleHostData(GetShapeSize(xScaleShape), 1);
     std::vector<float> weightScaleHostData(GetShapeSize(weightScaleShape), 1);
-    std::vector<uint16_t> outHostData; // 实际上是bfloat16半精度方式
-
     GenRandomSparseData(weightHostData);
 
     int8_t* sparseWeightHostData = nullptr;
@@ -233,7 +229,7 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     CREATE_TENSOR(biasHostData, biasShape, biasDeviceAddr, aclDataType::ACL_BF16, bias);
     CREATE_TENSOR(xScaleHostData, xScaleShape, xScaleDeviceAddr, aclDataType::ACL_FLOAT, xScale);
     CREATE_TENSOR(weightScaleHostData, weightScaleShape, weightScaleDeviceAddr, aclDataType::ACL_FLOAT, weightScale);
-    CREATE_TENSOR(outHostData, outShape, outDeviceAddr, aclDataType::ACL_BF16, out);
+    CREATE_TENSOR(std::vector<uint16_t>(), outShape, outDeviceAddr, aclDataType::ACL_BF16, out);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
@@ -263,8 +259,8 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
-    std::vector<uint16_t> resultData(
-        size, 0); // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
+    // C语言中无法直接打印bf16的数据，需要用uint16读出来，自行通过二进制转成bf16
+    std::vector<uint16_t> resultData(size, 0);
     ret = aclrtMemcpy(
         resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
         ACL_MEMCPY_DEVICE_TO_HOST);
