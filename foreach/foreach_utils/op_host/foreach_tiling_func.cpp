@@ -213,6 +213,7 @@ public:
         tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
 
         uint32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
+        needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
         AssignDataToEachCore(static_cast<int64_t>(needCoreNum));
         DivideUbMemory(ubSizePlatForm);
         FillTilingData();
@@ -248,6 +249,7 @@ public:
             ubSizePlatForm = compileInfoPtr->ubSize;
             needCoreNum = GetNeedCoreNum(compileInfoPtr->aivCoreNum);
         }
+        needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
         tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
         AssignDataToEachCore(static_cast<int64_t>(needCoreNum));
         DivideUbMemory(ubSizePlatForm);

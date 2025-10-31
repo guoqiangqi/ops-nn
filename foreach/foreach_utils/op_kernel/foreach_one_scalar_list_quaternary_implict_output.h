@@ -145,7 +145,7 @@ __aicore__ inline void ForeachOneScalarListQuaternaryImplictOutput<T, op, buffer
     Base::outTensorsPtr = y;
     inScalarGM.SetGlobalBuffer((__gm__ T*)scalar, 1);
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
         uint64_t totalTensorUbSize = Base::Base::inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         Base::Base::pipe.InitBuffer(Base::dataQueue, bufferNum, totalTensorUbSize);
@@ -188,7 +188,7 @@ template <typename T, OneScalarQuaternaryImplictOutputOp<T>* op, int32_t bufferN
 __aicore__ inline void ForeachOneScalarListQuaternaryImplictOutput<T, op, bufferNum, paramsCount>::Process()
 {
     LocalTensor<float> float32Tensor;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same_v<T, bfloat16_t>) {
         float32Tensor = Base::float32Queue.template DeQue<float>();
     }
@@ -214,7 +214,7 @@ __aicore__ inline void ForeachOneScalarListQuaternaryImplictOutput<T, op, buffer
         Base::outTensorsGM.SetGlobalBuffer(Base::Base::GetTensorAddr(i, Base::outTensorsPtr) + cursorStart);
         Base::SingleTensorProcess(dataCount, float32Tensor);
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same_v<T, bfloat16_t>) {
         Base::float32Queue.template FreeTensor(float32Tensor);
     }

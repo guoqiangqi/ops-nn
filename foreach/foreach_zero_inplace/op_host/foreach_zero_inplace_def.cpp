@@ -19,7 +19,7 @@ namespace ops {
 FOREACH_OPDEF_BEGIN(ZeroInplace)
 FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT16, ge::DT_BF16);
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93(ZeroInplace);
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93_AND_A5(ZeroInplace);
 
     OP_ADD(ForeachZeroInplace);
 } // namespace ops

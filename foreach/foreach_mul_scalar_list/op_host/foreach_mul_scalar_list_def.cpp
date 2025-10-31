@@ -16,7 +16,7 @@
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
-// FOREACH_OPDEF(Atlas_A2_AND_910_93, BINARY_SCALARLIST, MulScalarList, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32,
+// FOREACH_OPDEF(Atlas_A2_AND_910_93_AND_A5, BINARY_SCALARLIST, MulScalarList, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32,
 // ge::DT_BF16)
 FOREACH_OPDEF_BEGIN(MulScalarList)
 FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32);
@@ -30,7 +30,7 @@ regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicSh
     "opFile.value", "foreach_mul_scalar_list_apt");
 this->AICore().AddConfig("ascend910_95", regbaseCfg);
 
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93(MulScalarList);
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93_AND_A5(MulScalarList);
 
     OP_ADD(ForeachMulScalarList);
 } // namespace ops

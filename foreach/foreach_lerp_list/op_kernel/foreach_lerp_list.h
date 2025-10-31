@@ -353,7 +353,7 @@ __aicore__ inline void ForeachLerpListND<T>::Init(
     weightTensorGM.SetGlobalBuffer((__gm__ T*)weight, 1);
 
 // Init for bfloat16
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value) {
 #else
     if (std::is_same<T, half>::value) {
@@ -392,7 +392,7 @@ __aicore__ inline void ForeachLerpListND<T>::Process()
 {
     /* 将中间量预留出来 */
     LocalTensor<float> float32Tensor;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same<T, bfloat16_t>::value) {
         float32Tensor = float32Queue.DeQue<float>();
     }
@@ -418,7 +418,7 @@ __aicore__ inline void ForeachLerpListND<T>::Process()
         yTensorGM.SetGlobalBuffer(GetTensorAddr(i, yTensorPtr) + cursorStart);
         SingleTensorProcess(dataCount, float32Tensor);
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same<T, bfloat16_t>::value) {
         float32Queue.FreeTensor(float32Tensor);
     }

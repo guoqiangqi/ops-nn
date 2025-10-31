@@ -153,7 +153,7 @@ private:
     }
 };
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
 template <OneScalarBinaryLevelZeroApiOp<float>* op, uint8_t paramsCount>
 class InnerComputer<bfloat16_t, float, op, paramsCount>
 {
@@ -305,7 +305,7 @@ __aicore__ inline void ForeachOneScalarBinaryLevelZeroApi<T, P, op, bufferNum, p
     GM_ADDR x, GM_ADDR scalar, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData)
 {
     if (
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
         std::is_same_v<T, bfloat16_t> ||
 #endif
         std::is_same_v<T, half>) {
@@ -341,7 +341,7 @@ template <
 __aicore__ inline void ForeachOneScalarBinaryLevelZeroApi<T, P, op, bufferNum, paramsCount, needCopyOut>::Process()
 {
     if (
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
         std::is_same_v<T, bfloat16_t> ||
 #endif
         std::is_same_v<T, half>) {

@@ -69,7 +69,7 @@ __aicore__ inline void KernelForeachBase<T>::Init(const ForeachCommonTilingData*
 
     ParseTilingData(tilingData);
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same_v<T, bfloat16_t>) {
         totalTensorUbSize = inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         maxDataCount = totalTensorUbSize / sizeof(T);

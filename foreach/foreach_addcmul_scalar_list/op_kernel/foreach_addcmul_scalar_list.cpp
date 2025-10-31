@@ -106,7 +106,7 @@ extern "C" __global__ __aicore__ void foreach_addcmul_scalar_list(
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     else if (TILING_KEY_IS(3)) {
         ForeachOneScalarListQuaternaryImplictOutput<int, AddcMulScalarListAdapterForInt<int>, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);

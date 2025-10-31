@@ -40,7 +40,7 @@ public:
     }
 };
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
 template <OneScalarTernaryOp<float>* op>
 class InnerComputer<bfloat16_t, float, op>
 {
@@ -104,7 +104,7 @@ protected:
     GlobalTensor<T> inTensorsGM_2;
     GM_ADDR inTensorsPtr_2 = nullptr;
     GlobalTensor<DTYPE_ALPHA> inScalarGM;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     using TT = std::conditional_t<std::is_same_v<T, bfloat16_t>, float, T>;
     TT scalarVal = 0;
 #else
@@ -167,7 +167,7 @@ __aicore__ inline void ForeachOneScalarTernary<T, P, op, bufferNum, paramsCount,
     inTensorsPtr_2 = x2;
 
     inScalarGM.SetGlobalBuffer((__gm__ DTYPE_ALPHA*)scalar, 1);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same_v<T, bfloat16_t>) {
         scalarVal = inScalarGM.GetValue(0);
         uint64_t totalTensorUbSize = Base::inputsTensorUbSize * COPY_SPACE_MULTIPLE;

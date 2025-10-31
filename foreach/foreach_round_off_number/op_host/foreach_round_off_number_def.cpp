@@ -22,7 +22,7 @@ std::vector<ge::DataType> scalar_tensor_dtype_list{ge::DT_INT8, ge::DT_INT8, ge:
 FOREACH_OPDEF_PARAM_TENSORLIST(Input, x)
 FOREACH_OPDEF_PARAM_SCALAR_TENSOR(Input, roundMode);
 FOREACH_OPDEF_PARAM_TENSORLIST(Output, y)
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93(RoundOffNumber);
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93_AND_A5(RoundOffNumber);
 
     OP_ADD(ForeachRoundOffNumber);
 } // namespace ops

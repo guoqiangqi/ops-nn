@@ -39,7 +39,7 @@ public:
     }
 };
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
 template <TriangleOp<float>* op, uint8_t paramsCount>
 class InnerComputer<bfloat16_t, float, op, paramsCount>
 {

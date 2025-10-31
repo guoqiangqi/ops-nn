@@ -45,7 +45,7 @@ extern "C" __global__ __aicore__ void foreach_mul_scalar(
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     else if (TILING_KEY_IS(3)) {
         ForeachOneScalarBinary<int, int, MulsAdapter<int>, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);

@@ -39,7 +39,7 @@ public:
     }
 };
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
 template <NoScalarBinaryOp<float>* op>
 class InnerComputer<bfloat16_t, float, op>
 {
@@ -152,7 +152,7 @@ __aicore__ inline void ForeachNoScalarBinary<T, P, op, bufferNum, paramsCount, n
 {
     Base::Init(inputs_1, y, workspace, tilingData);
     inTensorsPtr_2 = inputs_2;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same<T, bfloat16_t>::value) {
         uint64_t totalTensorUbSize = Base::inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         Base::pipe.InitBuffer(InQueue_2, bufferNum, totalTensorUbSize);

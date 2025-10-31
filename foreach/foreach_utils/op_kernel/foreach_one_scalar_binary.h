@@ -39,7 +39,7 @@ public:
     }
 };
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
 template <OneScalarBinaryOp<float>* op, uint8_t paramsCount>
 class InnerComputer<bfloat16_t, float, op, paramsCount>
 {
@@ -95,7 +95,7 @@ public:
 
 protected:
     GlobalTensor<DTYPE_SCALAR> inScalarGM;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     using TT = std::conditional_t<std::is_same_v<T, bfloat16_t>, float, T>;
     TT scalarVal = 0;
 #else
@@ -143,7 +143,7 @@ __aicore__ inline void ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, 
     Base::Init(x, y, workspace, tilingData);
 
     inScalarGM.SetGlobalBuffer((__gm__ DTYPE_SCALAR*)scalar, 1);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same_v<T, bfloat16_t>) {
         scalarVal = inScalarGM.GetValue(0);
     } else {

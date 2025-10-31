@@ -17,6 +17,6 @@
 
 namespace ops {
 FOREACH_OPDEF(
-    Atlas_A2_AND_910_93, UNARY, Sign, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, ge::DT_INT64,
+    Atlas_A2_AND_910_93_AND_A5, UNARY, Sign, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, ge::DT_INT64,
     ge::DT_BF16);
 } // namespace ops

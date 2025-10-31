@@ -46,7 +46,7 @@ extern "C" __global__ __aicore__ void foreach_add_scalar_list(
         op.Init(inputs, scalar, outputs, userWS, &tilingData);
         op.Process();
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     else if (TILING_KEY_IS(3)) {
         ForeachOneScalarListBinary<int, int, AddsAdapter<int>, 1, 1> op;
         op.Init(inputs, scalar, outputs, userWS, &tilingData);

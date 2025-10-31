@@ -16,5 +16,5 @@
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
-FOREACH_OPDEF(Atlas_A2_AND_910_93, UNARY, Neg, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16);
+FOREACH_OPDEF(Atlas_A2_AND_910_93_AND_A5, UNARY, Neg, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16);
 } // namespace ops

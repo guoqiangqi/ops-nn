@@ -44,7 +44,7 @@ public:
 
 protected:
     GlobalTensor<DTYPE_SCALARS> inScalarGM;
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     using TT = std::conditional_t<std::is_same_v<T, bfloat16_t>, float, T>;
     TT scalarVal = 0;
 #else
@@ -81,7 +81,7 @@ private:
 
     __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
     {
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
         if (std::is_same_v<T, bfloat16_t>) {
             scalarVal = inScalarGM.GetValue(index);
         } else {

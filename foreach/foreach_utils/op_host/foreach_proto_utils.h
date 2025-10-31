@@ -77,6 +77,10 @@ inline ge::DataType DtypeScalarToTensor2(ge::DataType dtype) {
             this->AICore().AddConfig("ascend910_93");                  \
     FOREACH_OPDEF_END_910B_ONLY(NAME)
 
+#define FOREACH_OPDEF_END_Atlas_A2_AND_910_93_AND_A5(NAME)                       \
+            this->AICore().AddConfig("ascend910_95");                  \
+    FOREACH_OPDEF_END_Atlas_A2_AND_910_93(NAME)
+
 #define FOREACH_TENSOR_DTYPE_AND_FORMAT_PREPARE(...)                \
     std::vector<ge::DataType> tensor_dtype_list = {__VA_ARGS__};    \
     std::vector<ge::Format> format_list(tensor_dtype_list.size(), ge::FORMAT_ND);

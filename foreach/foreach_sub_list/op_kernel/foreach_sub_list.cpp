@@ -68,7 +68,7 @@ extern "C" __global__ __aicore__ void foreach_sub_list(
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
     }
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     else if (TILING_KEY_IS(3)) {
         ForeachOneScalarTernary<int, int, SubListNormalAdapter<int>> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
