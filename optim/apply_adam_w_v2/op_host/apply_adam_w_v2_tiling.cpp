@@ -73,7 +73,7 @@ static void PrintTilingData(ApplyAdamWV2TilingData& tilingData)
     OP_LOGI("ApplyAdamWV2", "eps: %f", tilingData.get_eps());
     OP_LOGI("ApplyAdamWV2", "amsgrad: %ld", tilingData.get_amsgrad());
     OP_LOGI("ApplyAdamWV2", "maximize: %ld", tilingData.get_maximize());
-    OP_LOGI("ApplyAdamWV2", "tilingKey: %ld", tilingData.get_tilingKey());
+    OP_LOGI("ApplyAdamWV2", "KeyofTiling: %ld", tilingData.get_tilingKey());
 }
 
 static inline bool IsInvalidType(const DataType dtype)
@@ -99,8 +99,7 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     auto dtypePtr = context->GetInputDesc(INDEX_IN_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, dtypePtr);
     auto dtype = dtypePtr->GetDataType();
-    OP_CHECK_IF(
-        IsInvalidType(dtype),
+    OP_CHECK_IF(IsInvalidType(dtype),
         OP_LOGE(context, "input var dtype only support fp16, fp32, bf16 currently, please check."),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
@@ -108,8 +107,7 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     dtypePtr = context->GetInputDesc(INDEX_IN_M);
     OP_CHECK_NULL_WITH_CONTEXT(context, dtypePtr);
     dtype = dtypePtr->GetDataType();
-    OP_CHECK_IF(
-        IsInvalidType(dtype),
+    OP_CHECK_IF(IsInvalidType(dtype),
         OP_LOGE(context, "input m dtype only support fp16, fp32, bf16 currently, please check."),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
@@ -117,8 +115,7 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     dtypePtr = context->GetInputDesc(INDEX_IN_V);
     OP_CHECK_NULL_WITH_CONTEXT(context, dtypePtr);
     dtype = dtypePtr->GetDataType();
-    OP_CHECK_IF(
-        IsInvalidType(dtype),
+    OP_CHECK_IF(IsInvalidType(dtype),
         OP_LOGE(context, "input v dtype only support fp16, fp32, bf16 currently, please check."),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
@@ -126,8 +123,7 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     dtypePtr = context->GetInputDesc(INDEX_IN_GRAD);
     OP_CHECK_NULL_WITH_CONTEXT(context, dtypePtr);
     dtype = dtypePtr->GetDataType();
-    OP_CHECK_IF(
-        IsInvalidType(dtype),
+    OP_CHECK_IF(IsInvalidType(dtype),
         OP_LOGE(context, "input grad dtype only support fp16, fp32, bf16 currently, please check."),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
@@ -138,21 +134,17 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     OP_CHECK_NULL_WITH_CONTEXT(context, dtypePtr);
     dtype = dtypePtr->GetDataType();
     bool isInvalidType = dtype != ge::DT_FLOAT && dtype != ge::DT_INT64;
-    OP_CHECK_IF(
-        isInvalidType,
+    OP_CHECK_IF(isInvalidType,
         OP_LOGE(context, "input step dtype only support fp32 and int64 currently, please check."),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
 
     auto inputDesc = context->GetOptionalInputDesc(INDEX_IN_MAX_GRAD_NORM);
-    OP_CHECK_IF(
-        tilingParam.amsgrad == 1 && inputDesc == nullptr,
+    OP_CHECK_IF(tilingParam.amsgrad == 1 && inputDesc == nullptr,
         OP_LOGE(context, "the input max_grad_norm is mandatory when the value of amsgrad is true."),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        inputDesc != nullptr && IsInvalidType(inputDesc->GetDataType()),
-        OP_LOGE(
-            context, "input max_grad_norm dtype only support fp16, fp32, bf16 currently, please check."),
+    OP_CHECK_IF(inputDesc != nullptr && IsInvalidType(inputDesc->GetDataType()),
+        OP_LOGE(context, "input max_grad_norm dtype only support fp16, fp32, bf16 currently, please check."),
         return ge::GRAPH_FAILED);
     if (inputDesc != nullptr) {
         tilingParam.dtypeLst.push_back(inputDesc->GetDataType());
