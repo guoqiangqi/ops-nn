@@ -32,6 +32,8 @@ DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetDeterministicCoreInfo);
 DECLARE_CHECK_SYNC_IMPL(DeterministicReduceKInUb);
+DECLARE_CHECK_SYNC_IMPL(UpdateMNIdx);
+DECLARE_CHECK_SYNC_IMPL(Compute);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
@@ -294,7 +296,7 @@ __aicore__ inline void InitTque(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void Compute(Intf *self, Out2L1ScalarParams& out2L1Params)
+__aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Params)
 {
     if ASCEND_IS_AIV {
         return;
@@ -472,6 +474,24 @@ __aicore__ inline void Compute(Intf *self, Out2L1ScalarParams& out2L1Params)
     }
 }
 
+template <class Intf, bool sync>
+struct Compute {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
+    static __aicore__ inline void call(Intf* self, Out2L1ScalarParams& out2L1Params)
+    {
+        self->ctx.baseUseM_ =
+            (self->ctx.curML0Idx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
+        // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
+        self->ctx.baseUseN_ =
+            ((self->ctx.curNL0Idx_ + 1) % self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
+        if (!self->ctx.tiling_->isSplitKernelHW) {
+            ComputeNormal<Intf>(self, out2L1Params);
+        } else {
+            ComputeSplitKernelHW<Intf>(self, out2L1Params);
+        }
+    }
+};
+
 template <class Intf>
 __aicore__ inline void UpdateIdxAndStep(Intf *self)
 {
@@ -582,9 +602,9 @@ struct SetStartIdx {
 };
 
 template <class Intf, bool sync>
-struct Iterate {
+struct UpdateMNIdx {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
-    static __aicore__ inline bool call(Intf *self, bool enPartialSum)
+    static __aicore__ inline bool call(Intf* self, Out2L1ScalarParams& out2L1Params)
     {
         /*
         |   <---------singleShapeM------->        |
@@ -612,7 +632,7 @@ struct Iterate {
         // 如果循环顺序为MNK时，如果K方向需要两块buffer，M轴最后一次循环时需要释放AL1上的ping pong buffer，第一次循环时载入
         // 如果K方向需要的buffer数量大于bl1Pbuffer，当K循环到stepKa时就需要置换AL1
         // B矩阵计算思路同A矩阵，区别是MN反过来
-        Out2L1ScalarParams out2L1Params;
+
         bool kIterCeilStepKaGreaterAl1Pbuffer =
             self->ctx.kIter_ > self->ctx.tiling_->stepKa * self->ctx.tiling_->al1Pbuffer;
         bool kIterCeilStepKbGreaterBl1Pbuffer =
@@ -627,6 +647,7 @@ struct Iterate {
                                     || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
         out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer || self->ctx.singleShapeBatch_ > 1
                                     || self->ctx.isSplitWo_ == 1 || self->ctx.tiling_->isSplitKernelHW;
+    
         if (unlikely(self->ctx.isFirstIter_)) {
             self->ctx.curML0Idx_ = 0;
             self->ctx.curNL0Idx_ = 0;
@@ -712,17 +733,20 @@ struct Iterate {
                 out2L1Params.isFreeBL1 = true; // OrderM, N轴最后一次循环，需要释放BL1
             }
         }
-        self->ctx.baseUseM_ =
-            (self->ctx.curML0Idx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
-        // 由于N循环可能包含cinhkwk循环和dk循环，因此，self->ctx.baseUseN_的判断条件需改变
-        self->ctx.baseUseN_ = ((self->ctx.curNL0Idx_ + 1) %
-                                self->ctx.cinHkWkLoop_ == 0) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
-        if (!self->ctx.tiling_->isSplitKernelHW) {
-            Compute<Intf>(self, out2L1Params);
-        } else {
-            ComputeSplitKernelHW<Intf>(self, out2L1Params);
-        }
+        return true;
+    }
+};
 
+template <class Intf, bool sync>
+struct Iterate {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
+    static __aicore__ inline bool call(Intf *self, bool enPartialSum)
+    {
+        Out2L1ScalarParams out2L1Params;
+        if(!self->template UpdateMNIdx<sync>(out2L1Params)){
+            return false;
+        }
+        self->template Compute(out2L1Params);
         return true;
     }
 };

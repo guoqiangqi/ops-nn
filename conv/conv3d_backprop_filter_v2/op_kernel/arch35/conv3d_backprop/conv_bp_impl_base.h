@@ -40,6 +40,8 @@ public:
     DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetStartIdx, Intf);
     DECLARE_IMPL(Config_, ConvolutionBackpropFunc, SetDeterministicCoreInfo, Intf);
     DECLARE_SYNC_IMPL(Config_, ConvolutionBackpropFunc, DeterministicReduceKInUb, Intf);
+    DECLARE_SYNC_IMPL(Config_, ConvolutionBackpropFunc, UpdateMNIdx, Intf);
+    DECLARE_SYNC_IMPL(Config_, ConvolutionBackpropFunc, Compute, Intf);
     DECLARE_SYNC_IMPL(Config_, ConvolutionBackpropFunc, Iterate, Intf);
     DECLARE_SYNC_IMPL(Config_, ConvolutionBackpropFunc, IterateAll, Intf);
     DECLARE_SYNC_IMPL(Config_, ConvolutionBackpropFunc, GetTensorC, Intf);

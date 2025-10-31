@@ -682,8 +682,7 @@ protected:
         copyParams.blockLen = Ceil(clearSize * sizeof(float), ONE_BLOCK_SIZE);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        uint64_t l0cPingPongOffset = dw_.ctx.l0cPingPongFlag_ ? 0 : (CUBE_WORKSPACE >> 1);
-        DataCopy(workspace[l0cPingPongOffset], tempBuf, copyParams);
+        DataCopy(workspace[0], tempBuf, copyParams);
         event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);

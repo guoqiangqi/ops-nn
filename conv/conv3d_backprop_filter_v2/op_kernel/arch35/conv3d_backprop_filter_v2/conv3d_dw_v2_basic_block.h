@@ -72,12 +72,6 @@ protected:
         this->totalCnt_ = mnCnt * this->dkCnt_ * this->groupCnt_;
         this->batchDoutNcnt_ = this->nCnt_ * this->dkCnt_ * this->groupCnt_;
 
-        // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分单次计算singleShapeBatchOri_,完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
-        this->singleShapeBatchOri_ = Ceil(SINGLE_BLOCK_ADD_THRESHHOLD, static_cast<uint64_t>(this->ho_) * this->wo_);
-        if (this->singleShapeBatchOri_ > this->batch_ * this->dout_) {
-            this->singleShapeBatchOri_ = this->batch_ * this->dout_;
-        }       
-
         if (this->streamkType_ == NO_STREAMK_CALC) {
             this->calRound_ = Ceil(this->totalCnt_, this->usedCoreNum_);
             this->tailCnt_ = 0;
@@ -162,8 +156,14 @@ protected:
         this->cinCoreIndx_ = this->nCoreIndx_;
         // singleShapeBatch用于表示基本块的batch
         uint64_t batchDoutTail = static_cast<uint64_t>(this->batch_) * this->dout_ - (batchDoutCnt - 1) * this->singleCoreBatch_;
-        this->singleShapeBatch_ = ((batchDoutIdx / this->singleCoreBatch_) == (batchDoutCnt - 1)) ?
+        uint64_t batchdoutCurrentCore = ((batchDoutIdx / this->singleCoreBatch_) == (batchDoutCnt - 1)) ?
             batchDoutTail : this->singleCoreBatch_;
+
+        this->singleShapeBatchOri_ = Ceil(SINGLE_BLOCK_ADD_THRESHHOLD,this->singleShapeK_);
+        if(this->singleShapeBatchOri_ > batchdoutCurrentCore){
+            this->singleShapeBatchOri_ = batchdoutCurrentCore;
+        }
+        this->singleShapeBatch_ = batchdoutCurrentCore;
 
         this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx);
         this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
@@ -180,7 +180,7 @@ protected:
             this->dw_.SetFmap(this->xGm_[this->offsetB_]);
         }
         CalcSingleShape(kCnt, isCompute);
-        CalcIterate(batchDoutIdx, isCompute, isNoDeter);
+        CalcIterate(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx,isCompute, isNoDeter);
     }
 
     __aicore__ inline void CalcSingleShape(uint64_t kCnt, bool isCompute)
@@ -201,7 +201,7 @@ protected:
         this->dw_.SetSingleShape(mCoreUse, nCoreUse, kCoreUse, ciCoreUse, this->singleShapeBatch_);
     }
 
-    __aicore__ inline void CalcIterate(uint64_t batchDoutIdx, bool isCompute, bool isNoDeter) {
+    __aicore__ inline void CalcIterate(uint64_t batchDoutIdx, uint64_t batchdoutCurrentCore, uint32_t groupIdx, uint32_t dkIdx, bool isCompute, bool isNoDeter) {
         // 做STREAM K，有确定性计算
         SetDeterAddCore4StreamK(batchDoutIdx, isNoDeter);
         this->dw_.ctx.l0cPingPongFlag_ = 1;
@@ -215,9 +215,7 @@ protected:
                 if ASCEND_IS_AIC {
                     this->CubeWaitVector();
                     if (isCompute && isCurIter) {
-                        this->dw_.Iterate();
-                        // 0: disable atomic add; true: enable sequential write
-                        this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], 0, true);
+                        CalcIterateCube(batchDoutIdx, batchdoutCurrentCore, groupIdx, dkIdx);
                     } else if (this->dw_.ctx.tiling_->cl0Pbuffer > 1) {
                         this->dw_.ctx.l0cPingPongFlag_ = !this->dw_.ctx.l0cPingPongFlag_;
                     }
@@ -239,6 +237,51 @@ protected:
         }
     }
 
+    __aicore__ inline void CalcIterateCube(uint64_t batchDoutIdx, uint64_t batchdoutCurrentCore, uint32_t groupIdx, uint32_t dkIdx)
+    {
+        // 二叉树模板对单个singleShape进行batchdout核间切分，因此，batchdout循环只需更新一次M,N index
+        this->singleShapeBatch_ = this->singleShapeBatchOri_;
+        this->dw_.ctx.singleShapeBatch_ = this->singleShapeBatch_;
+        ConvolutionBackpropFunc::Out2L1ScalarParams out2L1Params;
+        ConvolutionBackpropFunc::Out2L1ScalarParams out2L1ParamsFollow;
+        out2L1ParamsFollow.isLoad2L1A = true;
+        out2L1ParamsFollow.isFreeAL1 = true;
+        out2L1ParamsFollow.isLoad2L1B = true;
+        out2L1ParamsFollow.isFreeBL1 = true;
+        if(!this->dw_.UpdateMNIdx(out2L1Params)){
+            return;
+        }
+        for (uint64_t batchdout = 0; batchdout < batchdoutCurrentCore; batchdout += this->singleShapeBatchOri_) {
+            uint64_t curbatchDoutIdx = batchDoutIdx + batchdout;
+            uint64_t batchIdx = curbatchDoutIdx / this->dout_;
+            uint64_t doutIdx = curbatchDoutIdx - batchIdx * this->dout_;
+            if (batchdout + this->singleShapeBatchOri_ > batchdoutCurrentCore) {
+                this->singleShapeBatch_ = batchdoutCurrentCore - batchdout;
+                this->dw_.ctx.singleShapeBatch_ = this->singleShapeBatch_;
+            }
+            this->CalcOffset(batchIdx, doutIdx, groupIdx, dkIdx);
+            this->ReCalDkCinSingleCoreShape(doutIdx, groupIdx, dkIdx);
+            // isCompute计算了singleShape的整个dout是否在pad内不需要计算
+            // isComputeInner 计算了当前dout是否在pad内不需要计算
+            bool isComputeInner = true;
+            if (this->singleShapeNInCurrentHo_ == 0 || this->singleShapeMInCurrentHo_ == 0) {
+                isComputeInner = false;
+            } else {
+                // 每次batchIdx，doutIdx改变，都需要重新计算offsetA，offsetB，但不会影响offsetC
+                this->dw_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+                this->dw_.SetStartIdx(curbatchDoutIdx, this->hoStartIdx_, dkIdx);
+                this->dw_.SetFmap(this->xGm_[this->offsetB_]);
+            }
+            if (isComputeInner) {
+                this->dw_.Compute(out2L1Params);
+                // 1: enable atomic add; true: enable sequential write
+                this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], 1, true);
+            }
+            // K方向循环时，L1不驻留，每次都要重新搬入，M,N位置均不变，直接开始计算
+            out2L1Params = out2L1ParamsFollow;
+        }
+    }
+
     __aicore__ inline void CalBasicBlock() {
         uint64_t basicBlockIdx = block_idx;
         // 主轮的基本块为完整的singleShapeM、singleShapeN、singleShapeK， BatchDout内移，在L0C内累加
@@ -257,6 +300,11 @@ protected:
             uint64_t ciCoreUse = (this->nCoreIndx_ == (this->nCnt_ - 1)) ? this->ciCoreTail_ : this->singleCoreCin_;
 
             uint64_t totalBatchdout = static_cast<uint64_t>(this->batch_) * this->dout_;
+            // 由于浮点数累加存在精度丢失，针对累加轴超大场景，对batch*dout做切分，在核内分单次计算singleShapeBatchOri_,完成后fixpip搬出到GM累加，通过多次搬出以降低累加轴
+            this->singleShapeBatchOri_ = Ceil(SINGLE_BLOCK_ADD_THRESHHOLD, static_cast<uint64_t>(this->ho_) * this->wo_);
+            if (this->singleShapeBatchOri_ > this->batch_ * this->dout_) {
+                this->singleShapeBatchOri_ = this->batch_ * this->dout_;
+            }
             this->singleShapeBatch_ = this->singleShapeBatchOri_;
             for (uint64_t batchDoutIdx = 0; batchDoutIdx < totalBatchdout; batchDoutIdx += this->singleShapeBatchOri_) {
                 uint64_t batchIdx = batchDoutIdx / this->dout_;

@@ -84,6 +84,24 @@ public:
     }
 
     template <bool sync = true>
+    __aicore__ inline bool UpdateMNIdx(ConvolutionBackpropFunc::Out2L1ScalarParams& out2L1Params)
+    {
+        using Local = typename Ext::template UpdateMNIdx<sync>;
+        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, out2L1Params)) {
+            return Local::call(this, out2L1Params);
+        }
+    }
+
+    template <bool sync = true>
+    __aicore__ inline void Compute(ConvolutionBackpropFunc::Out2L1ScalarParams& out2L1Params)
+    {
+        using Local = typename Ext::template Compute<sync>;
+        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, out2L1Params)) {
+            Local::call(this, out2L1Params);
+        }
+    }
+
+    template <bool sync = true>
     __aicore__ inline bool Iterate(bool enPartialSum = false)
     {
         using Local = typename Ext::template Iterate<sync>;
