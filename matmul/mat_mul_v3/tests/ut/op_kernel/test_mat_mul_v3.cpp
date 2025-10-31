@@ -18,10 +18,7 @@
 #include "tikicpulib.h"
 
 #include "mat_mul_v3_tiling_def.h"
-#ifndef MMV3_KERNEL_TEST
-#define MMV3_KERNEL_TEST
 #include "../../../op_kernel/mat_mul_v3.cpp"
-#endif
 #include "data_utils.h"
 #include "string.h"
 #include <iostream>
