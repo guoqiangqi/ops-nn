@@ -106,6 +106,19 @@ struct MatMulV3MixInfo {
     uint64_t ubDB = 1UL;
 };
 
+struct BatchMatMulV3ToMulInfo {
+    uint64_t m = 1UL;
+    uint64_t n = 1UL;
+    uint64_t b = 1UL;
+    uint64_t usedCoreNum = 1UL;
+    uint64_t singleCoreBatch = 1UL;
+    uint64_t batchNum = 1UL;
+    uint64_t batchNumLastRound = 1UL;
+    uint64_t batchNumLastRoundTail = 1UL;
+    uint64_t lastCoreNum = 1UL;
+    uint64_t alignNum = 1UL;
+};
+
 struct MatMulV3RunInfo {
     uint64_t usedCoreNum = 1UL;
     uint64_t singleCoreM = 1UL;
@@ -132,6 +145,7 @@ struct MatMulV3RunInfo {
     MatMulV3TailInfo tailInfo;
     BatchMatMulV3RunInfo bmmRunInfo;
     MatMulV3MixInfo mixInfo;
+    BatchMatMulV3ToMulInfo toMulInfo;
 };
 
 // 基本块维度表（X1,X2,X3,X4,X5），按X1,X2,X3从大到小排序,

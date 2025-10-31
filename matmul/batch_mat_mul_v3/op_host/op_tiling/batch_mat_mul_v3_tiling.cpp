@@ -46,6 +46,9 @@ static ge::graphStatus BatchMatMulV3TilingFunc(gert::TilingContext* context)
 }
 
 static ge::graphStatus TilingPrepareForBatchMatMulV3(gert::TilingParseContext *context) {
+    if (IsAdvancedSocVersion(context)) {
+        return matmul_v3_advanced::InitCompileInfo(context);
+    }
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("BatchMatMulV3", "context is null"),
                     return ge::GRAPH_FAILED);
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();

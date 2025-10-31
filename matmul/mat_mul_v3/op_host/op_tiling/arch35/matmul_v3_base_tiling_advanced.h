@@ -90,6 +90,12 @@ protected:
                 MatMulV3TilingKey().GetBatchModel(tilingkey) == MatMulV3BatchModel::MULTI_BATCH_MODEL);
     }
 
+    bool CheckMatMulToMulBasicApi(uint64_t tilingkey) const
+    {
+        return (MatMulV3TilingKey().GetApiLevel(tilingkey) == MatMulV3ApiLevel::BASIC_LEVEL &&
+                MatMulV3TilingKey().GetBatchModel(tilingkey) == MatMulV3BatchModel::BATCH_MATMUL_TO_MUL);
+    }
+
     ge::graphStatus PostTiling() override
     {
         TilingResult tiling;
@@ -101,8 +107,14 @@ protected:
         BatchMatMulV3BasicTilingData batchBasicTilingData;
         MatMulV3BasicTilingData tilingBasicData;
         BatchMatMulV3IterBatchBasicTilingData iterbatchTilingBasicData;
+        BatchMatMulToMulBasicTilingData matmulToMulBasicData;
         ge::graphStatus getTilingRet = ge::GRAPH_SUCCESS;
-        if (CheckBasicApiTilingKey(tiling.tilingKey) && batchInfo_ == nullptr) {
+        if (CheckMatMulToMulBasicApi(tiling.tilingKey)) {
+            OP_LOGI(args_.opName, "Enter matmul2mul tiling getTiling.");
+            getTilingRet = GetTilingData(matmulToMulBasicData);
+            tiling.tilingData = static_cast<void *>(&matmulToMulBasicData);
+            tiling.tilingDataSize = sizeof(BatchMatMulToMulBasicTilingData);
+        } else if (CheckBasicApiTilingKey(tiling.tilingKey) && batchInfo_ == nullptr) {
             getTilingRet = GetTilingData(tilingBasicData);
             tiling.tilingData = static_cast<void *>(&tilingBasicData);
             tiling.tilingDataSize = sizeof(MatMulV3BasicTilingData);
@@ -321,6 +333,21 @@ protected:
         iterbatchTilingBasicData.baseN = runInfo_.baseN;
         iterbatchTilingBasicData.baseK = runInfo_.baseK;
         return ge::GRAPH_SUCCESS;
+    };
+
+    virtual ge::graphStatus GetTilingData(BatchMatMulToMulBasicTilingData &matmulToMulBasicData) const 
+    {
+        matmulToMulBasicData.m = runInfo_.toMulInfo.m;
+        matmulToMulBasicData.n = runInfo_.toMulInfo.n;
+        matmulToMulBasicData.b = runInfo_.toMulInfo.b;
+        matmulToMulBasicData.usedCoreNum = runInfo_.toMulInfo.usedCoreNum;
+        matmulToMulBasicData.singleCoreBatch = runInfo_.toMulInfo.singleCoreBatch;
+        matmulToMulBasicData.batchNum = runInfo_.toMulInfo.batchNum;
+        matmulToMulBasicData.batchNumLastRound = runInfo_.toMulInfo.batchNumLastRound;
+        matmulToMulBasicData.batchNumLastRoundTail = runInfo_.toMulInfo.batchNumLastRoundTail;
+        matmulToMulBasicData.lastCoreNum = runInfo_.toMulInfo.lastCoreNum;
+        matmulToMulBasicData.alignNum = runInfo_.toMulInfo.alignNum;
+        return ge::GRAPH_SUCCESS; 
     };
 
 protected:

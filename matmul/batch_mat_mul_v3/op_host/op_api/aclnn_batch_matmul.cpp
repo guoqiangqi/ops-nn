@@ -63,8 +63,10 @@ static const int32_t PENULTIMATE_DIM = 2;
 static const int32_t LAST_DIM = 1;
 static const uint64_t NUM_TWO = 2UL;
 static const int64_t BLOCK_BYTE_SIZE = 32L;
+static const uint64_t BLOCK_SIZE_256 = 256UL;
 static const uint64_t BLOCK_CUBE = 16UL;
 static const uint64_t KB_SIZE = 1024UL;
+static const uint64_t UB_SIZE = 248UL * 1024UL;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -483,6 +485,24 @@ bool CheckSocIfBatchMatMulToMul910B(const aclTensor* self, const aclTensor* mat2
     return true;
 }
 
+bool CheckShapeEqualToMul(const uint64_t& mDim, const uint64_t& nDim, const uint64_t& batchNum, 
+                          const uint64_t& dataSize, const uint64_t& alignNum) {
+  // 判断batch数是否符合条件(大于等于128)
+  if (batchNum < 128) {
+    return false;
+  }
+  if (nDim > BLOCK_BYTE_SIZE / dataSize && nDim <= BLOCK_SIZE_256 / dataSize) {
+    return false;
+  }
+  uint64_t alignM = CeilAlign(mDim, alignNum);
+  uint64_t alignN = CeilAlign(nDim, alignNum);
+  if ((alignM + alignN + alignM * alignN) * dataSize > UB_SIZE) {
+    return false;
+  }
+  // 判断n是否256B对齐
+  return nDim % (BLOCK_SIZE_256 / dataSize) != 0;
+}
+
 bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
     // now only basic api iterbatch temp not need convert to mul
@@ -502,20 +522,22 @@ bool CheckSocIfBatchMatMulToMul91095(const aclTensor* self, const aclTensor* mat
                            self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
     uint64_t nDim = adjX2 ? mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - NUM_TWO] :
                            mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - 1];
-
+    uint64_t batchNum = GetBatchDimAll(self);
     bool batchEqual = IsBatchEqual(GetBatchDim(self), GetBatchDim(mat2));
-    bool batchLargerThanAicNum = GetBatchDimAll(self) > aicoreNum;
+    bool batchLargerThanAicNum = batchNum > aicoreNum;
     uint64_t alignMValue = CeilAlign(mDim, BLOCK_CUBE);
     uint64_t alignKaValue = adjX1 ? CeilAlign(kDim, BLOCK_CUBE) : CeilAlign(kDim, c0);
     uint64_t alignKbValue = adjX2 ? CeilAlign(kDim, c0) : CeilAlign(kDim, BLOCK_CUBE);
     uint64_t alignNValue = CeilAlign(nDim, BLOCK_CUBE);
     bool lessThanL0a = (alignMValue * alignKaValue * dtypeSize * pingPong <= l0aSize);
     bool lessThanL0b = (alignKbValue * alignNValue * dtypeSize * pingPong <= l0bSize);
-    bool lessThanL0c = alignMValue * alignNValue * floatSize * pingPong <= l0cSize;
+    bool lessThanL0c = (alignMValue * alignNValue * floatSize * pingPong <= l0cSize);
     bool lessThanL1 = (alignMValue * alignKaValue + alignKbValue * alignNValue) * dtypeSize * pingPong <= l1Size;
     OP_LOGI("Checking If IterBatch Template in this socversion: %ld", static_cast<int64_t>(batchEqual &&
             batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1));
-    return !(batchEqual && batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1);
+    bool fitIterBatch = batchEqual && batchLargerThanAicNum && lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1;
+    bool fitBatchMatMulToMul = CheckShapeEqualToMul(mDim, nDim, batchNum, dtypeSize, c0);
+    return !(fitIterBatch || fitBatchMatMulToMul);
 }
 
 using CheckSocIfBatchMatMulToMulFunc = bool (*)(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2);
@@ -600,7 +622,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     // k,m,n=1特殊场景
     auto selfReshape = selfCast;
     auto mat2Reshape = mat2Cast;
-    bool ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
+    bool ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) && 
                      CheckSocIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different soc
     if (ifKEqual1) {
         aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);

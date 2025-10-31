@@ -125,4 +125,19 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t baseK = 16;
 };
 #pragma pack(pop)
+
+#pragma pack(push, 8)
+struct BatchMatMulToMulBasicTilingData{
+    uint32_t m = 1;
+    uint32_t n = 1;
+    uint32_t b = 1;
+    uint32_t usedCoreNum = 1;
+    uint32_t singleCoreBatch = 1;
+    uint32_t batchNum = 1;
+    uint32_t batchNumLastRound = 1;
+    uint32_t batchNumLastRoundTail = 1;
+    uint32_t lastCoreNum = 1;
+    uint32_t alignNum = 1;
+};
+#pragma pack(pop)
 #endif // __OP_KERNEL_MATMUL_TILING_DATA_H__
