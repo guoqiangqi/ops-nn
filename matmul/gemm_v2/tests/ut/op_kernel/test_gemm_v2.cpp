@@ -18,10 +18,7 @@
 #include "tikicpulib.h"
 
 #include "gemm_v2_tiling_def.h"
-#ifndef GEMMV2_KERNEL_TEST
-#define GEMMV2_KERNEL_TEST
 #include "../../../op_kernel/gemm_v2.cpp"
-#endif
 #include "data_utils.h"
 #include "string.h"
 #include <iostream>

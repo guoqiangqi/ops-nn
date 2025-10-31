@@ -24,10 +24,7 @@
 
 #include "data_utils.h"
 #include "batch_mat_mul_v3_tiling_def.h"
-#ifndef BMMV3_KERNEL_TEST
-#define BMMV3_KERNEL_TEST
 #include "../../../op_kernel/batch_mat_mul_v3.cpp"
-#endif
 #include "string.h"
 #endif
 

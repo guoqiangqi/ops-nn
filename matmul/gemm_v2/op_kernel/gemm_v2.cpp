@@ -12,7 +12,7 @@
  * \file gemm_v2.cpp
  * \brief
  */
-#if defined(GEMMV2_KERNEL_TEST)
+#if defined(__CCE_KT_TEST__)
 #include "../../mat_mul_v3/op_kernel/mat_mul_base_kernel.h"
 #include "../../mat_mul_v3/op_kernel/mat_mul_v3_tiling_key.h"
 #else

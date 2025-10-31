@@ -23,10 +23,7 @@
 #include "quant_batch_matmul_v3_tiling_def.h"
 #include "tikicpulib.h"
 #include "gtest/gtest.h"
-#ifndef QBMMV3_KERNEL_TEST
-#define QBMMV3_KERNEL_TEST
 #include "../../../op_kernel/quant_batch_matmul_v3.cpp"
-#endif
 #endif
 
 using namespace std;

@@ -22,10 +22,7 @@
 #include "string.h"
 #include "tikicpulib.h"
 #include "weight_quant_batch_matmul_v2_tiling_def.h"
-#ifndef WQBMMV2_KERNEL_TEST
-#define WQBMMV2_KERNEL_TEST
 #include "../../../op_kernel/weight_quant_batch_matmul_v2.cpp"
-#endif
 #endif
 
 #include <cstdint>
