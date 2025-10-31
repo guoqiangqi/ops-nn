@@ -93,8 +93,8 @@ void TestCTCLossV3Kernel(
     tilingDatafromBin->targetsDimNum = 2;
     tilingDatafromBin->targetsDimLength = S;
     tilingDatafromBin->targetsNum = N * S;
-    tilingDatafromBin->taskPerCore = 1;
-    tilingDatafromBin->taskTailCore = 0;
+    tilingDatafromBin->taskPerCore = 0;
+    tilingDatafromBin->taskTailCore = 1;
     tilingDatafromBin->blank = 0;
     tilingDatafromBin->zeroInfinity = 0;
 
