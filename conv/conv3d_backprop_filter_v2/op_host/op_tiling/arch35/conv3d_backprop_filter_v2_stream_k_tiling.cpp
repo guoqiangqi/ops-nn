@@ -265,7 +265,7 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
     size_t userWorkSpaceSize = 0;
     if (blockTiling_.streamkType != NO_STREAMK_CALC) {
         constexpr uint64_t WORKSPACE_PIECE_NUM = 2; // 2: 1 space for Cube and 1 space for Vector
-        userWorkSpaceSize = WORKSPACE_PIECE_NUM * DB_ON * blockTiling_.usedCoreNum * L0C_SIZE;
+        userWorkSpaceSize = WORKSPACE_PIECE_NUM * blockTiling_.usedCoreNum * L0C_SIZE;
     }
     workspaces[0] = WORKSPACE + userWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
