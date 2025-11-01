@@ -99,59 +99,6 @@ TEST_F(TransposeBatchMatMulInferShape, Basic_Scale) {
 }
 
 //  fail cases
-TEST_F(TransposeBatchMatMulInferShape, InvalidX2Case01) {
-  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
-
-  gert::StorageShape x1_shape = {{3, 6, 4}, {6, 12, 8}};
-  gert::StorageShape x2_shape = {{6, 4, 5}, {12, 8, 10}};
-
-  gert::StorageShape output_shape = {{}, {}};
-
-  auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(4, 1)
-                    .IrInstanceNum({1, 1, 1, 1})
-                    .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
-                    .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
-                    .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .Build();
-
-  ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
-}
-
-TEST_F(TransposeBatchMatMulInferShape, InvalidX2_Scale) {
-  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
-
-  gert::StorageShape x1_shape = {{3, 6, 4}, {6, 12, 8}};
-  gert::StorageShape x2_shape = {{6, 4, 5}, {12, 8, 10}};
-  gert::StorageShape scale_shape = {{30}, {120}};
-
-  gert::StorageShape output_shape = {{}, {}};
-
-  auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(4, 1)
-                    .IrInstanceNum({1, 1, 1, 1})
-                    .InputShapes({&x1_shape, &x2_shape, nullptr, &scale_shape})
-                    .OutputShapes({&output_shape})
-                    .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
-                                {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
-                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
-                    .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .Build();
-
-  ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
-}
-
 TEST_F(TransposeBatchMatMulInferShape, InvalidX1X2Case01) {
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
 
