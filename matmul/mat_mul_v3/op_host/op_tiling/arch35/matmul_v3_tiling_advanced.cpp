@@ -193,10 +193,17 @@ ge::graphStatus GetShape(const gert::TilingContext &context, MatMulV3Args &args)
     args.mValue = static_cast<uint64_t>(m);
     args.kValue = static_cast<uint64_t>(k);
     args.nValue = static_cast<uint64_t>(n);
+    if (args.kValue == 0UL && args.hasBias) {
+        OP_LOGE(args.opName, "Can not support inputShape has bias when kValue equals zero.");
+        return ge::GRAPH_FAILED;
+    }
     auto isValidDimValue = [](int64_t dim) -> bool {
         return (dim > 0) && (dim <= INT32_MAX);
     };
-    if (!isValidDimValue(args.mValue) || !isValidDimValue(args.kValue) || !isValidDimValue(args.nValue)) {
+    auto isValidDimValueK = [](int64_t dim) -> bool {
+        return (dim >= 0) && (dim <= INT32_MAX);
+    };
+    if (!isValidDimValue(args.mValue) || !isValidDimValueK(args.kValue) || !isValidDimValue(args.nValue)) {
         OP_LOGE(args.opName, "illegal value: m[%lu], k[%lu], n[%lu]", args.mValue, args.kValue, args.nValue);
         return ge::GRAPH_FAILED;
     }

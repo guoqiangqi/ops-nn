@@ -36,7 +36,7 @@ public:
           batchInfo_(static_cast<const MatMulV3BatchInfo *>(args_.batchInfo)),
           tilingKeyObj(cfg.tilingKeyObj)
     {}
-    ~MatMulV3BaseTiling() override {}
+    ~MatMulV3BaseTiling() override = default;
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override
@@ -45,10 +45,17 @@ protected:
             OP_LOGE("MatMulV3", "context_ is nullptr");
             return ge::GRAPH_FAILED;
         }
+        if (args_.kValue == 0UL && args_.hasBias) {
+            OP_LOGE(args_.opName, "Can not support inputShape hasBias when kValue equals zero.");
+            return ge::GRAPH_FAILED;
+        }
         auto isValidDimValue = [](int64_t dim) -> bool {
             return (dim > 0) && (dim <= INT32_MAX);
         };
-        if (!isValidDimValue(args_.mValue) || !isValidDimValue(args_.kValue) || !isValidDimValue(args_.nValue)) {
+        auto isValidDimValueK = [](int64_t dim) -> bool {
+            return (dim >= 0) && (dim <= INT32_MAX);
+        };
+        if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
             OP_LOGE(args_.opName, "illegal value: m[%lu], k[%lu], n[%lu]", args_.mValue, args_.kValue, args_.nValue);
             return ge::GRAPH_FAILED;
         }
@@ -96,6 +103,11 @@ protected:
                 MatMulV3TilingKey().GetBatchModel(tilingkey) == MatMulV3BatchModel::BATCH_MATMUL_TO_MUL);
     }
 
+    bool CheckMatMulKEqZero(uint64_t tilingkey) const
+    {
+        return (MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::K_EQUAL_ZERO);
+    }
+
     ge::graphStatus PostTiling() override
     {
         TilingResult tiling;
@@ -108,8 +120,13 @@ protected:
         MatMulV3BasicTilingData tilingBasicData;
         BatchMatMulV3IterBatchBasicTilingData iterbatchTilingBasicData;
         BatchMatMulToMulBasicTilingData matmulToMulBasicData;
+        MatMulV3KEqZeroBasicTilingData kEqZeroBasicTilingData;
         ge::graphStatus getTilingRet = ge::GRAPH_SUCCESS;
-        if (CheckMatMulToMulBasicApi(tiling.tilingKey)) {
+        if (CheckMatMulKEqZero(tiling.tilingKey)) {
+            getTilingRet = GetTilingData(kEqZeroBasicTilingData);
+            tiling.tilingData = static_cast<void *>(&kEqZeroBasicTilingData);
+            tiling.tilingDataSize = sizeof(MatMulV3KEqZeroBasicTilingData);
+        } else if (CheckMatMulToMulBasicApi(tiling.tilingKey)) {
             OP_LOGI(args_.opName, "Enter matmul2mul tiling getTiling.");
             getTilingRet = GetTilingData(matmulToMulBasicData);
             tiling.tilingData = static_cast<void *>(&matmulToMulBasicData);
@@ -335,7 +352,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    virtual ge::graphStatus GetTilingData(BatchMatMulToMulBasicTilingData &matmulToMulBasicData) const 
+    virtual ge::graphStatus GetTilingData(BatchMatMulToMulBasicTilingData &matmulToMulBasicData) const
     {
         matmulToMulBasicData.m = runInfo_.toMulInfo.m;
         matmulToMulBasicData.n = runInfo_.toMulInfo.n;
@@ -347,8 +364,15 @@ protected:
         matmulToMulBasicData.batchNumLastRoundTail = runInfo_.toMulInfo.batchNumLastRoundTail;
         matmulToMulBasicData.lastCoreNum = runInfo_.toMulInfo.lastCoreNum;
         matmulToMulBasicData.alignNum = runInfo_.toMulInfo.alignNum;
-        return ge::GRAPH_SUCCESS; 
+        return ge::GRAPH_SUCCESS;
     };
+
+    virtual ge::graphStatus GetTilingData(MatMulV3KEqZeroBasicTilingData &kEqZeroBasicTilingData) const
+    {
+        kEqZeroBasicTilingData.totalDataAmount = runInfo_.totalDataAmount;
+        kEqZeroBasicTilingData.aivNum = runInfo_.usedCoreNum;
+        return ge::GRAPH_SUCCESS;
+    }
 
 protected:
     const MatmulV3CompileInfo &compileInfo_;
