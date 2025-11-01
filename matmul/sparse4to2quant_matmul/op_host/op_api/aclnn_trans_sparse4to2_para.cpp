@@ -183,8 +183,8 @@ bool CalParseWeightAndIndex(
     uint64_t kDimNdShape = (*shape)[1];
 
     for (int64_t k1Loop = 0; k1Loop < sparseWeightShape[0]; k1Loop++) { // K1循环
-        for (int64_t nLoop = 0; nLoop < nDimNzShape; nLoop++) {            // n1*n0循环
-            if (nLoop >= nDimNdShape) {                                    // N维度的padding
+        for (int64_t nLoop = 0; nLoop < nDimNzShape; nLoop++) {         // n1*n0循环
+            if (nLoop >= nDimNdShape) {                                 // N维度的padding
                 continue;
             }
             for (size_t k0Loop = 0; k0Loop < INDEX_C0_SIZE; k0Loop++) { // 64个数对应稠密矩阵一个C0, 8个数对应一个index

@@ -61,8 +61,8 @@ constexpr uint64_t IDX_L2_LOAD = 2UL;
 constexpr uint64_t ROUND_BIG_SHAPE = 5UL; // 较大shape定义
 constexpr uint64_t SELECT_COL_PARAM = 5UL;
 
-constexpr double L2_SPLIT_RATIO = 100.0 / 192;         // 经验值，与非量化使能l2cache切分条件相同
-constexpr double L2_SPLIT_RATIO_FOR_MIX = 110.0 / 192; // mix场景使能l2cache切分条件
+constexpr uint64_t INIT_DEPTH_A1_B1 = 8UL;
+constexpr uint64_t L2_TILE_M_WINDOW = 4UL;
 constexpr double L2_TILE_TAIL_RATIO = 0.8;             // L2cahe切分，尾块是主块的最小比例，目的是让切分后分区更加均匀
 constexpr uint32_t L2_TILE_TAIL_INDEX = 1;             // 四种切分块之一：列是尾块组成的切分块
 constexpr uint32_t L2_TAIL_TILE_INDEX = 2;             // 四种切分块之一：行是尾块组成的切分块
@@ -260,7 +260,7 @@ ge::graphStatus Sparse4to2QuantMatmulTiling::DoOpTiling()
     }
     tilingData_.params.biasDtype = static_cast<uint32_t>(inputParams_.biasDtype);
     if (isUbQuant_) {
-        return CalcUbTiling(basicTiling_.baseN, basicTiling_.baseM);
+        return CalcUbTiling(basicTiling_.baseM, basicTiling_.baseN);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -371,7 +371,6 @@ int8_t Sparse4to2QuantMatmulTiling::CheckLoadAndCalcSize(
     if (isUpdate) {
         return 1;
     }
-    uint64_t oriBestLoadSize = bestLoadSize;
     bestLoadSize = std::min(bestLoadSize, curLoadSize);
     if (isUpdate) {
         return 1;
@@ -751,10 +750,8 @@ bool Sparse4to2QuantMatmulTiling::CalcL1Tiling()
     basicTiling_.singleCoreK = inputParams_.kaSize;
     uint64_t l1Size = compileInfo_.l1Size;
     uint64_t reserveL1Size = CalcL1SizeForBiasAndScale();
-    basicTiling_.depthA1 =
-        GetShapeWithDataType(l1Size / HALF_FACTOR / basicTiling_.baseM / basicTiling_.baseK, inputParams_.aDtype);
-    basicTiling_.depthB1 =
-        GetShapeWithDataType(l1Size / HALF_FACTOR / basicTiling_.baseN / basicTiling_.baseK, inputParams_.bDtype);
+    basicTiling_.depthA1 = INIT_DEPTH_A1_B1;
+    basicTiling_.depthB1 = INIT_DEPTH_A1_B1;
     uint64_t depthASize =
         GetShapeWithDataType(basicTiling_.depthA1 * basicTiling_.baseM * basicTiling_.baseK, inputParams_.aDtype);
     uint64_t depthBSize = GetShapeWithDataType(
@@ -997,43 +994,11 @@ uint64_t Sparse4to2QuantMatmulTiling::CalcTile(
 
 void Sparse4to2QuantMatmulTiling::DoL2CacheTiling()
 {
-    uint64_t sizeA = GetShapeWithDataType(inputParams_.mSize * inputParams_.kaSize, inputParams_.aDtype);
-    uint64_t sizeB = GetShapeWithDataType(
-        inputParams_.kbSize * ops::CeilAlign(inputParams_.nSize, static_cast<uint64_t>(BLOCK_CUBE)),
-        inputParams_.bDtype);
-    uint64_t sizeC = GetShapeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
-    uint64_t sizeIndex = sizeB / SPARSE_INDEX_MULTI;
-    uint64_t totalSize = sizeA + sizeB + sizeIndex + sizeC;
-    uint64_t tileLimit = BASIC_BLOCK_L2_TILE_MIN;
-    double l2ThreSize = compileInfo_.l2Size * L2_SPLIT_RATIO;
-    if (isUbQuant_) {
-        l2ThreSize = compileInfo_.l2Size * L2_SPLIT_RATIO_FOR_MIX;
-    }
-    if (totalSize < l2ThreSize) {
-        OP_LOGD(inputParams_.opName, "data size is small needn't split L2.");
-        return;
-    }
-    uint64_t mL2Split = GetShapeWithDataType(basicTiling_.baseM, inputParams_.aDtype);
-    uint64_t nL2Split = GetShapeWithDataType(inputParams_.nSize, inputParams_.bDtype);
-    uint64_t mTile = 1;
-    uint64_t nTile = 1;
-
-    basicTiling_.calOrder =
-        CalcTile(mTile, nTile, mL2Split, nL2Split, std::tie(basicTiling_.baseM, basicTiling_.baseN, l2ThreSize));
-
-    uint64_t mTileBlock = ops::CeilDiv(mL2Split, basicTiling_.baseM);
-    uint64_t nTileBlock = ops::CeilDiv(nL2Split, basicTiling_.baseN);
-    mTile = ops::CeilDiv(inputParams_.mSize, (mTileBlock * basicTiling_.baseM));
-    nTile = ops::CeilDiv(inputParams_.nSize, (nTileBlock * basicTiling_.baseN));
-
-    if (mTileBlock >= inputParams_.mSize / basicTiling_.baseM || sizeA <= tileLimit * MB_SIZE) {
-        mTile = 1;
-        mTileBlock = ops::CeilDiv(inputParams_.mSize, basicTiling_.baseM);
-    }
-    if (nTileBlock >= inputParams_.nSize / basicTiling_.baseN || (sizeB + sizeIndex) <= tileLimit * MB_SIZE) {
-        nTile = 1;
-        nTileBlock = ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN);
-    }
+    uint64_t mTileBlock = std::min(L2_TILE_M_WINDOW, ops::CeilDiv(inputParams_.mSize, basicTiling_.baseM));
+    uint64_t nTileBlock = compileInfo_.aicNum / mTileBlock;
+    nTileBlock = std::min(nTileBlock, ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN));
+    uint64_t mTile = ops::CeilDiv(inputParams_.mSize, mTileBlock * basicTiling_.baseM);
+    uint64_t nTile = ops::CeilDiv(inputParams_.nSize, nTileBlock * basicTiling_.baseN);
 
     basicTiling_.mTileCntl2 = mTile;
     basicTiling_.nTileCntl2 = nTile;
