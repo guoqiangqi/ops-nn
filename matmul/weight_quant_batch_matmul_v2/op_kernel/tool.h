@@ -43,7 +43,7 @@ using AscendC::TPosition;
 using AscendC::WaitFlag;
 using matmul::MatmulType;
 
-#if defined(__CCE_KT_TEST__) && !defined(WQBMMV2_KERNEL_TEST)
+#if defined(__CCE_KT_TEST__)
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -58,7 +58,7 @@ constexpr int DEBUG_HALF_WIDTH = 14;
 constexpr int DEBUG_HALF_PRECISION = 4;
 
 template <typename T>
-std::string DoPrintData(
+inline std::string DoPrintData(
     const LocalTensor<T>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
@@ -78,7 +78,7 @@ std::string DoPrintData(
 }
 
 template <>
-std::string DoPrintData(
+inline std::string DoPrintData(
     const LocalTensor<uint8_t>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
@@ -98,7 +98,7 @@ std::string DoPrintData(
 }
 
 template <>
-std::string DoPrintData(
+inline std::string DoPrintData(
     const LocalTensor<int8_t>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
@@ -118,7 +118,7 @@ std::string DoPrintData(
 }
 
 template <>
-std::string DoPrintData(
+inline inline std::string DoPrintData(
     const LocalTensor<half>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
@@ -138,7 +138,7 @@ std::string DoPrintData(
 }
 
 template <typename T>
-std::string DoPrintData(
+inline std::string DoPrintData(
     const GlobalTensor<T>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
@@ -157,7 +157,7 @@ std::string DoPrintData(
     return oss.str();
 }
 
-std::string DoPrintData(
+inline std::string DoPrintData(
     const GlobalTensor<int8_t>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
@@ -177,7 +177,7 @@ std::string DoPrintData(
 }
 
 template <>
-std::string DoPrintData(
+inline std::string DoPrintData(
     const GlobalTensor<half>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
