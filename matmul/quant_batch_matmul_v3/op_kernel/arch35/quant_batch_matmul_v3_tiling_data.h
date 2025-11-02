@@ -73,6 +73,10 @@ struct L2cacheTileParams {
 struct SlidingWindowParams {
     uint32_t mTailTile = 0;
     uint32_t nTailTile = 0;
+    uint32_t mBaseTailSplitCnt = 1;
+    uint32_t nBaseTailSplitCnt = 1;
+    uint32_t mTailMain = 0;
+    uint32_t nTailMain = 0;
 };
 #pragma pack(pop)
 

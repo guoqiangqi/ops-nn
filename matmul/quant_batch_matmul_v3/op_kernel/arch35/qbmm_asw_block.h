@@ -41,6 +41,14 @@ struct ASWTilingParam {
     uint64_t groupSizeM;
     uint64_t groupSizeK;
     uint64_t groupSizeN;
+    uint64_t mBaseTailSplitCnt;
+    uint64_t nBaseTailSplitCnt;
+    uint64_t mBaseNormCnt;
+    uint64_t nBaseNormCnt;
+    uint64_t mBaseTailMain;
+    uint64_t mBaseTailLast;
+    uint64_t nBaseTailMain;
+    uint64_t nBaseTailLast;
 };
 
 struct ASWOffsetParam {
@@ -98,6 +106,7 @@ public:
     __aicore__ inline void UpdatePerBlockUBParam();
     template <bool aTrans, bool bTrans>
     __aicore__ inline void UpdatePerBlockMmParam();
+    __aicore__ inline void LoadBalanceInit();
 
 public:
     ASWTilingParam params_;
@@ -112,6 +121,18 @@ private:
     uint32_t blockIdx_;
 };
 
+__aicore__ inline void QuantBmmAswBlock::LoadBalanceInit()
+{
+    params_.mBaseTailMain = params_.mBaseTailSplitCnt == 1 ?
+                                params_.mBaseTail :
+                                static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.mTailMain);
+    params_.mBaseTailLast = params_.mBaseTail - (params_.mBaseTailSplitCnt - 1) * params_.mBaseTailMain;
+    params_.nBaseTailMain = params_.nBaseTailSplitCnt == 1 ?
+                                params_.nBaseTail :
+                                static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.nTailMain);
+    params_.nBaseTailLast = params_.nBaseTail - (params_.nBaseTailSplitCnt - 1) * params_.nBaseTailMain;
+}
+
 __aicore__ inline void QuantBmmAswBlock::Init(const DequantBmm::QuantBatchMatmulV3TilingDataParams *tilingData,
                                               uint32_t blockIdx)
 {
@@ -122,8 +143,6 @@ __aicore__ inline void QuantBmmAswBlock::Init(const DequantBmm::QuantBatchMatmul
     params_.mCnt = DequantBmm::CeilDiv(tilingData_->matmulTiling.M, tilingData_->matmulTiling.baseM);
     params_.nCnt = DequantBmm::CeilDiv(tilingData_->matmulTiling.N, tilingData_->matmulTiling.baseN);
     params_.totalCnt = params_.mCnt * params_.nCnt;
-    params_.mBaseTail = tilingData_->matmulTiling.M - (params_.mCnt - 1UL) * tilingData_->matmulTiling.baseM;
-    params_.nBaseTail = tilingData_->matmulTiling.N - (params_.nCnt - 1UL) * tilingData_->matmulTiling.baseN;
     params_.totalTailTile = static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.mTailTile) * static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.nTailTile);
     params_.round = DequantBmm::CeilDiv(params_.totalCnt, tilingData_->matmulTiling.usedCoreNum);
     params_.mCoreNum = DequantBmm::Min(WINDOW_LEN, params_.mCnt);
@@ -132,7 +151,13 @@ __aicore__ inline void QuantBmmAswBlock::Init(const DequantBmm::QuantBatchMatmul
     params_.groupSizeM = tilingData_->params.groupSizeM;
     params_.groupSizeK = tilingData_->params.groupSizeK;
     params_.groupSizeN = tilingData_->params.groupSizeN;
-
+    params_.mBaseTailSplitCnt = static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.mBaseTailSplitCnt);
+    params_.nBaseTailSplitCnt = static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.nBaseTailSplitCnt);
+    params_.mBaseNormCnt = params_.mCnt - params_.mBaseTailSplitCnt;
+    params_.nBaseNormCnt = params_.nCnt - params_.nBaseTailSplitCnt;
+    params_.mBaseTail = tilingData_->matmulTiling.M - params_.mBaseNormCnt * tilingData_->matmulTiling.baseM;
+    params_.nBaseTail = tilingData_->matmulTiling.N - params_.nBaseNormCnt * tilingData_->matmulTiling.baseN;
+    LoadBalanceInit();
     offset_.offsetBias = 0UL;
 }
 
@@ -167,8 +192,17 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBasicIndex4AL1FullLoad(uint64_t r
 template <bool bTrans, CubeFormat formatX2>
 __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams(uint64_t roundIdx)
 {
-    params_.singleCoreM = params_.mIndex != (params_.mCnt - 1) ? tilingData_->matmulTiling.baseM : params_.mBaseTail;
-    params_.singleCoreN = params_.nIndex != (params_.nCnt - 1) ? tilingData_->matmulTiling.baseN : params_.nBaseTail;
+    params_.singleCoreM = tilingData_->matmulTiling.baseM;
+    if (params_.mIndex >= params_.mBaseNormCnt) {
+        params_.singleCoreM =
+            (params_.mIndex >= (params_.mCnt - 1UL)) ? params_.mBaseTailLast : params_.mBaseTailMain;
+    }
+
+    params_.singleCoreN = tilingData_->matmulTiling.baseN;
+    if (params_.nIndex >= params_.nBaseNormCnt) {
+        params_.singleCoreN =
+            (params_.nIndex >= (params_.nCnt - 1UL)) ? params_.nBaseTailLast : params_.nBaseTailMain;
+    }
     if (tilingData_->adaptiveSlidingWin.mTailTile == 1 && tilingData_->adaptiveSlidingWin.nTailTile == 1) {
         return;
     }
@@ -257,6 +291,15 @@ __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matmulTiling.baseM + params_.mSplitAddrOffset;
     uint64_t nOffset = params_.nIndex * tilingData_->matmulTiling.baseN + params_.nSplitAddrOffset;
+    if (params_.mIndex > params_.mBaseNormCnt) {
+        mOffset = mOffset -
+                  (params_.mIndex - params_.mBaseNormCnt) * (tilingData_->matmulTiling.baseM - params_.mBaseTailMain);
+    }
+    if (params_.nIndex > params_.nBaseNormCnt) {
+        nOffset = nOffset -
+                  (params_.nIndex - params_.nBaseNormCnt) * (tilingData_->matmulTiling.baseN - params_.nBaseTailMain);
+    }
+    
     if constexpr (aTrans) {
         offset_.offsetA = mOffset;
     } else {

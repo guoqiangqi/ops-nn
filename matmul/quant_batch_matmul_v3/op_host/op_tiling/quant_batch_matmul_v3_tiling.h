@@ -75,6 +75,10 @@ REGISTER_TILING_DATA_CLASS(L2cacheTileParamOp, L2cacheTileParam)
 BEGIN_TILING_DATA_DEF(SlidingWindowParam)
     TILING_DATA_FIELD_DEF(uint32_t, mTailTile);
     TILING_DATA_FIELD_DEF(uint32_t, nTailTile);
+    TILING_DATA_FIELD_DEF(uint32_t, mBaseTailSplitCnt);
+    TILING_DATA_FIELD_DEF(uint32_t, nBaseTailSplitCnt);
+    TILING_DATA_FIELD_DEF(uint32_t, mTailMain);
+    TILING_DATA_FIELD_DEF(uint32_t, nTailMain);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(SlidingWindowParamOp, SlidingWindowParam)
 

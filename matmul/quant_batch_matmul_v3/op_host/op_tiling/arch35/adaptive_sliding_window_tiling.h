@@ -36,6 +36,10 @@ struct AdaptiveSlidingWinow {
     uint64_t tailWinBlockCnt = 0;  // 尾窗口包含的基本快数量
     uint64_t mTailTile = 1;        // 尾部窗口基本块m方向重切粒度
     uint64_t nTailTile = 1;        // 尾部窗口基本块n方向重切粒度
+    uint64_t mBaseTailSplitCnt = 1;
+    uint64_t nBaseTailSplitCnt = 1;
+    uint64_t mTailMain = 0;
+    uint64_t nTailMain = 0;
     bool useTailWinLogic = true;  // 是否使用尾窗口处理逻辑
 };
 
@@ -129,6 +133,14 @@ protected:
     bool IsInValidPerblockTailSplit(uint64_t splitCnt) const;
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
     void Reset();
+
+    bool isLoadBalanceSupportDtype(ge::DataType inputDtype);
+    void LoadBalanceDataReset();
+    bool OptimizeEdgeBasicBlock();
+    uint64_t CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t mCnt, uint64_t nCnt,
+                                  uint64_t& newTailMain);
+    bool GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
+    bool GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
 
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData_;
