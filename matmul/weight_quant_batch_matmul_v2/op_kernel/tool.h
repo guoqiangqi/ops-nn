@@ -118,7 +118,7 @@ inline std::string DoPrintData(
 }
 
 template <>
-inline inline std::string DoPrintData(
+inline std::string DoPrintData(
     const LocalTensor<half>& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
     const std::string& core_type)
 {
