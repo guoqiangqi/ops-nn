@@ -93,6 +93,7 @@
 |	index	|	[scatter_add_with_sorted](../../index/scatter_add_with_sorted/README.md)	|		AI Core	|	将tensor src中的值按指定的轴和方向和对应的位置关系逐个替换/累加/累乘至tensor self中。	|
 |	index	|	[scatter_elements_v2](../../index/scatter_elements_v2/README.md)	|		AI Core	|	将tensor src中的值按指定的轴和方向和对应的位置关系逐个替换/累加/累乘至tensor self中。	|
 |	index	|	[scatter_list](../../index/scatter_list/README.md)	|		AI Core	|	将稀疏矩阵更新应用到变量引用中。	|
+|	index	|	[top_k_top_p_sample](../../index/top_k_top_p_sample/README.md)	|		AI Core	|	返回每个batch的最大词频logitsSelectIdx，以及topK-topP采样后的词频分布logitsTopKPSelect。	|
 |	loss	|	[chamfer_distance_grad](../../loss/chamfer_distance_grad/README.md)	|		AI Core	|	ChamferDistance(倒角距离)的反向算子，根据正向的输入对输出的贡献及初始梯度求出输入对应的梯度。	|
 |	loss	|	[cross_entropy_loss](../../loss/cross_entropy_loss/README.md)	|		AI Core	|	计算输入的交叉熵损失。	|
 |	loss	|	[cross_entropy_loss_grad](../../loss/cross_entropy_loss_grad/README.md)	|		AI Core	|	cross_entropy_loss的反向传播。	|
