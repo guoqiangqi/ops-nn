@@ -136,10 +136,9 @@ aclnnStatus aclnnErfinvGetWorkspaceSize(
 }
 
 aclnnStatus aclnnInplaceErfinvGetWorkspaceSize(
-    const aclTensor* selfRef, uint64_t* workspaceSize, aclOpExecutor** executor)
+    aclTensor* selfRef, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    auto out = const_cast<aclTensor*>(selfRef);
-    return aclnnErfinvGetWorkspaceSize(selfRef, out, workspaceSize, executor);
+    return aclnnErfinvGetWorkspaceSize(selfRef, selfRef, workspaceSize, executor);
 }
 
 aclnnStatus aclnnErfinv(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
