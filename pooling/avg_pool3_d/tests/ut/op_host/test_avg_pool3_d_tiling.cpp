@@ -18,7 +18,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
 #include "log/log.h"
-#include "register/op_impl_registry_base.h"
 #include "register/op_impl_registry.h"
 #include "ut_op_util.h"
 #include "ut_op_common.h"
@@ -110,6 +109,7 @@ TEST_P(AvgPool3DTilingTest, general_cases) {
                       .NodeInputTd(0, ge::DT_FLOAT16, param.x_format, param.x_format)
                       .NodeOutputTd(0, ge::DT_FLOAT16, param.y_format, param.y_format)
                       .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char *>(&platform_info))
                       .TilingData(tiling_data.get())
                       .Build();
 

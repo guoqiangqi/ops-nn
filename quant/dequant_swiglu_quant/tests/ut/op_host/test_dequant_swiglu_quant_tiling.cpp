@@ -25,7 +25,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "../../../op_graph/dequant_swiglu_quant_proto.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "register/op_impl_registry_base.h"
 #include "test_dequant_swiglu_quant_tiling.h"
 
 using namespace ut_util;
@@ -5034,7 +5033,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 
 }
 

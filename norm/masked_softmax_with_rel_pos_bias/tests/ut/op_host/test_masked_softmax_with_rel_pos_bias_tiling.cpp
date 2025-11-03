@@ -98,9 +98,9 @@ void testTiling(gert::StorageShape &x_shape,
               .NodeInputTd(2, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeOutputTd(0, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeAttrs({
-                  {"scale_value", ge::AnyValue::CreateFrom<float>(scaleValue)},
+                  {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(scaleValue)},
                   {"inner_precision_mode",
-                   ge::AnyValue::CreateFrom<int64_t>(0)},
+                   Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
               })
               .TilingData(param.get())
               .Workspace(ws_size)
@@ -120,9 +120,9 @@ void testTiling(gert::StorageShape &x_shape,
               .NodeInputTd(2, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeOutputTd(0, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeAttrs({
-                  {"scale_value", ge::AnyValue::CreateFrom<float>(scaleValue)},
+                  {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(scaleValue)},
                   {"inner_precision_mode",
-                   ge::AnyValue::CreateFrom<int64_t>(0)},
+                   Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
               })
               .TilingData(param.get())
               .Workspace(ws_size)
@@ -202,9 +202,9 @@ void testTilingFailed(gert::StorageShape &x_shape,
             .NodeInputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs({
-                {"scale_value", ge::AnyValue::CreateFrom<float>(scaleValue)},
+                {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(scaleValue)},
                 {"inner_precision_mode",
-                 ge::AnyValue::CreateFrom<int64_t>(0)},
+                 Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
             })
             .TilingData(param.get())
             .Workspace(ws_size)
@@ -224,9 +224,9 @@ void testTilingFailed(gert::StorageShape &x_shape,
             .NodeInputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs({
-                {"scale_value", ge::AnyValue::CreateFrom<float>(scaleValue)},
+                {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(scaleValue)},
                 {"inner_precision_mode",
-                 ge::AnyValue::CreateFrom<int64_t>(0)},
+                 Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
             })
             .TilingData(param.get())
             .Workspace(ws_size)
@@ -298,8 +298,8 @@ void testTilingShapeCheckFailed(gert::StorageShape &x_shape,
           .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
           .NodeAttrs({
-              {"scale_value", ge::AnyValue::CreateFrom<float>(1.0)},
-              {"inner_precision_mode", ge::AnyValue::CreateFrom<int64_t>(0)},
+              {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+              {"inner_precision_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
           })
           .TilingData(param.get())
           .Workspace(ws_size)
@@ -896,9 +896,9 @@ void test310PTiling(gert::StorageShape &x_shape,
               .NodeInputTd(2, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeOutputTd(0, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeAttrs({
-                  {"scale_value", ge::AnyValue::CreateFrom<float>(scaleValue)},
+                  {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(scaleValue)},
                   {"inner_precision_mode",
-                   ge::AnyValue::CreateFrom<int64_t>(0)},
+                   Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
               })
               .TilingData(param.get())
               .Workspace(ws_size)
@@ -918,9 +918,9 @@ void test310PTiling(gert::StorageShape &x_shape,
               .NodeInputTd(2, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeOutputTd(0, testDataType[i], ge::FORMAT_ND, ge::FORMAT_ND)
               .NodeAttrs({
-                  {"scale_value", ge::AnyValue::CreateFrom<float>(scaleValue)},
+                  {"scale_value", Ops::NN::AnyValue::CreateFrom<float>(scaleValue)},
                   {"inner_precision_mode",
-                   ge::AnyValue::CreateFrom<int64_t>(0)},
+                   Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
               })
               .TilingData(param.get())
               .Workspace(ws_size)

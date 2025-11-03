@@ -20,10 +20,8 @@
 #include <iostream>
 #include "infershape_test_util.h"  // NOLINT
 #include "../../../op_graph/group_norm_silu_proto.h"             // NOLINT
-// #include "graph/utils/op_desc_utils.h"
 #include "ut_op_common.h"
 // #include "util/util.h"
-// #include "graph/utils/graph_utils.h"
 #include "platform/platform_info.h"
 
 class GroupNormSiluProto : public testing::Test {

@@ -41,8 +41,8 @@ TEST_F(SHAPE_SHAPEN_UT, TensorShapeRT2) {
                     .Build();
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-  EXPECT_EQ(output_shape_0.GetOriginShape(), gert::Shape({4}));
-  EXPECT_EQ(output_shape_1.GetOriginShape(), gert::Shape({3}));  
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), gert::Shape({4}));
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)), gert::Shape({3}));
 }
 
 TEST_F(SHAPE_SHAPEN_UT, VectorShapeNRT2) {
@@ -62,8 +62,8 @@ TEST_F(SHAPE_SHAPEN_UT, VectorShapeNRT2) {
                     .Build();
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-  EXPECT_EQ(output_shape_0.GetOriginShape(), gert::Shape({1}));
-  EXPECT_EQ(output_shape_1.GetOriginShape(), gert::Shape({1}));    
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), gert::Shape({1}));
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)), gert::Shape({1}));
 }
 
 TEST_F(SHAPE_SHAPEN_UT, ScalarShapeN) {
@@ -83,8 +83,8 @@ TEST_F(SHAPE_SHAPEN_UT, ScalarShapeN) {
                     .Build();
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-  EXPECT_EQ(output_shape_0.GetOriginShape(), gert::Shape({0}));
-  EXPECT_EQ(output_shape_1.GetOriginShape(), gert::Shape({0}));  
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), gert::Shape({0}));
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)), gert::Shape({0}));
 }
 
 TEST_F(SHAPE_SHAPEN_UT, EmptyInput) {

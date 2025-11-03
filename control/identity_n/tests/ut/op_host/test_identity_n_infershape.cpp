@@ -40,6 +40,6 @@ TEST_F(IdentityNRTTest, identityN_infer_shape_known_success) {
                     .Build();
 
   EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-  EXPECT_EQ(output_shape_0.GetOriginShape(), gert::Shape({1, 3, 4, 5}));
-  EXPECT_EQ(output_shape_1.GetOriginShape(), gert::Shape({2, 3, 4, 5})); 
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), gert::Shape({1, 3, 4, 5}));
+  EXPECT_EQ(*(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)), gert::Shape({2, 3, 4, 5}));
 }

@@ -21,26 +21,21 @@
 
 #include "../../../op_host/apply_adam_w_v2_tiling.h"
 #include "../../../op_host/apply_adam_w_v2_tiling_arch35.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
+#include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
-#include "op_log.h"
-#include "op_tiling/op_tiling_util.h"
-#include "register/op_tiling_registry.h"
-#include "test_common.h"
 #include "test_cube_util.h"
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class ApplyAdamWV2RegbaseTiling : public testing::Test {
+class TestApplyAdamWV2RegbaseTiling : public testing::Test {
    protected:
-    static void SetUpTestCase() { std::cout << "ApplyAdamWV2RegbaseTiling SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "TestApplyAdamWV2RegbaseTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "ApplyAdamWV2RegbaseTiling TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "TestApplyAdamWV2RegbaseTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data) {
@@ -127,13 +122,13 @@ static void DoApplyAdamWV2RegbaseAmsGradTilingCase(std::initializer_list<int64_t
                       .NodeOutputTd(1, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, gradDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"lr", ge::AnyValue::CreateFrom<float>(lr)},
-                                  {"beta1", ge::AnyValue::CreateFrom<float>(beta1)},
-                                  {"beta2", ge::AnyValue::CreateFrom<float>(beta2)},
-                                  {"weight_decay", ge::AnyValue::CreateFrom<float>(weightDecay)},
-                                  {"eps", ge::AnyValue::CreateFrom<float>(eps)},
-                                  {"amsgrad", ge::AnyValue::CreateFrom<bool>(amsgrad)},
-                                  {"maximize", ge::AnyValue::CreateFrom<bool>(maximize)}})
+                      .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom<float>(lr)},
+                                  {"beta1", Ops::NN::AnyValue::CreateFrom<float>(beta1)},
+                                  {"beta2", Ops::NN::AnyValue::CreateFrom<float>(beta2)},
+                                  {"weight_decay", Ops::NN::AnyValue::CreateFrom<float>(weightDecay)},
+                                  {"eps", Ops::NN::AnyValue::CreateFrom<float>(eps)},
+                                  {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(amsgrad)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(maximize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -205,13 +200,13 @@ static void DoApplyAdamWV2RegbaseTilingCase(std::initializer_list<int64_t>& inpu
                       .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"lr", ge::AnyValue::CreateFrom<float>(lr)},
-                                  {"beta1", ge::AnyValue::CreateFrom<float>(beta1)},
-                                  {"beta2", ge::AnyValue::CreateFrom<float>(beta2)},
-                                  {"weight_decay", ge::AnyValue::CreateFrom<float>(weightDecay)},
-                                  {"eps", ge::AnyValue::CreateFrom<float>(eps)},
-                                  {"amsgrad", ge::AnyValue::CreateFrom<bool>(amsgrad)},
-                                  {"maximize", ge::AnyValue::CreateFrom<bool>(maximize)}})
+                      .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom<float>(lr)},
+                                  {"beta1", Ops::NN::AnyValue::CreateFrom<float>(beta1)},
+                                  {"beta2", Ops::NN::AnyValue::CreateFrom<float>(beta2)},
+                                  {"weight_decay", Ops::NN::AnyValue::CreateFrom<float>(weightDecay)},
+                                  {"eps", Ops::NN::AnyValue::CreateFrom<float>(eps)},
+                                  {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(amsgrad)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(maximize)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -231,7 +226,7 @@ static void DoApplyAdamWV2RegbaseTilingCase(std::initializer_list<int64_t>& inpu
     EXPECT_EQ(tiling_data_result, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_int64_amsgrad) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float_int64_amsgrad) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -248,7 +243,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_int64_amsgrad) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_int64) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float_int64) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -265,7 +260,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_int64) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_int64_amsgrad) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float16_int64_amsgrad) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -282,7 +277,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_int64_amsgrad) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_int64) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float16_int64) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -299,7 +294,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_int64) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_int64_amsgrad) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_int64_amsgrad) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -316,7 +311,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_int64_amsgrad) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_int64) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_int64) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -333,7 +328,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_int64) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_amsgrad_01) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_amsgrad_01) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -350,7 +345,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_amsgrad_01) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_01) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_01) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -367,7 +362,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_01) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_amsgrad_02) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_amsgrad_02) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -384,7 +379,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_amsgrad_02) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_02) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_02) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -403,7 +398,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_int64_02) {
 
 
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_float_amsgrad) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float_float_amsgrad) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -420,7 +415,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_float_amsgrad) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_float) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float_float) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -437,7 +432,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float_float) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_float_amsgrad) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float16_float_amsgrad) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -454,7 +449,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_float_amsgrad) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_float) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_float16_float) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -471,7 +466,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_float16_float) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_float_amsgrad) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_float_amsgrad) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -488,7 +483,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_float_amsgrad) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_float) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_float) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -505,7 +500,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_bfloat16_float) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_amsgrad_01) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_amsgrad_01) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -522,7 +517,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_amsgrad_01) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_01) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_01) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;
@@ -539,7 +534,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_01) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_amsgrad_02) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_amsgrad_02) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.0;
@@ -556,7 +551,7 @@ TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_amsgrad_02) {
         lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, expectStr);
 }
 
-TEST_F(ApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_02) {
+TEST_F(TestApplyAdamWV2RegbaseTiling, adamw_v2_mixtype_float_02) {
     // FLOAT
     std::initializer_list<int64_t> inputShape = {2048, 16384};
     float lr = 0.1;

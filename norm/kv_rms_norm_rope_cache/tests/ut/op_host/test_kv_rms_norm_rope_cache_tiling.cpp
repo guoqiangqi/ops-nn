@@ -144,9 +144,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_5011)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -266,9 +266,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_5010)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -386,9 +386,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_4011)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -506,9 +506,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_4010)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -624,9 +624,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_5001)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -742,9 +742,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_5000)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -860,9 +860,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_4001)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -978,9 +978,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_4000)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1095,9 +1095,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_tiling_1000)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>("")},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1219,9 +1219,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_tiling)
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(false)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1344,9 +1344,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_is_output_kv
                       .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
                       .NodeAttrs(
-                          {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                           {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                           {"is_output_kv", ge::AnyValue::CreateFrom<bool>(true)}})
+                          {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                           {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                           {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1472,9 +1472,9 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_is_output_kv
             .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
 
             .NodeAttrs(
-                {{"epsilon", ge::AnyValue::CreateFrom<float>(1e-05)},
-                 {"cache_mode", ge::AnyValue::CreateFrom<std::string>(cache_mode)},
-                 {"is_output_kv", ge::AnyValue::CreateFrom<bool>(true)}})
+                {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)},
+                 {"cache_mode", Ops::NN::AnyValue::CreateFrom<std::string>(cache_mode)},
+                 {"is_output_kv", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
             .TilingData(param.get())
             .Workspace(ws_size)
             .Build();

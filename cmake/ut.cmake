@@ -46,6 +46,16 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
         -fno-access-control
     )
 
+    target_compile_definitions(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
+    target_compile_definitions(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
     # add op tiling ut static lib
     add_library(${OP_TILING_MODULE_NAME}_static_lib STATIC
         $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
@@ -89,6 +99,16 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
 
     target_compile_options(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
         -fno-access-control
+    )
+
+    target_compile_definitions(${OP_INFERSHAPE_MODULE_NAME}_cases_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
+    target_compile_definitions(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
     )
 
     # add infershape ut static lib
@@ -234,44 +254,36 @@ function(add_modules_ut_sources)
 
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    set(supportedCategory "matmul" "conv" "control" "index" "vfusion" "norm")
-    string(REPLACE "${OPS_NN_DIR}/" "" opCategoryDir ${CMAKE_CURRENT_SOURCE_DIR})
-    string(FIND "${opCategoryDir}" "/" firstSlashPos)
-    string(SUBSTRING "${opCategoryDir}" 0 ${firstSlashPos} opCategory)
-    list(FIND supportedCategory ${opCategory} opCategoryIndex)
-
     message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME} ${MODULE_MODE} ${MODULE_DIR}")
 
-    if(NOT opCategoryIndex EQUAL -1)
-        string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
-        file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp)
-        if(${TILING_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_TILING_SRCS)
-            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
-                add_optiling_ut_modules(${OP_TILING_MODULE_NAME})
-            endif()
-            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
-            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "tiling" TILING_FOUND_INDEX)
+    file(GLOB OPHOST_TILING_SRCS ${MODULE_DIR}/test_*_tiling.cpp)
+    if(${TILING_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_TILING_SRCS)
+        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+            add_optiling_ut_modules(${OP_TILING_MODULE_NAME})
         endif()
+        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_TILING_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_TILING_SRCS}")
+    endif()
 
-        string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
-        file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
-        if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_INFERSHAPE_SRCS)
-            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
-                add_infershape_ut_modules(${OP_INFERSHAPE_MODULE_NAME})
-            endif()
-            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
-            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "infershape" INFERSHAPE_FOUND_INDEX)
+    file(GLOB OPHOST_INFERSHAPE_SRCS ${MODULE_DIR}/test_*_infershape.cpp)
+    if(${INFERSHAPE_FOUND_INDEX} GREATER_EQUAL 0 AND OPHOST_INFERSHAPE_SRCS)
+        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+            add_infershape_ut_modules(${OP_INFERSHAPE_MODULE_NAME})
         endif()
+        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_INFERSHAPE_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_INFERSHAPE_SRCS}")
+    endif()
 
-        string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
-        if(${OPAPI_FOUND_INDEX} GREATER_EQUAL 0)
-            file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp)
-            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
-                add_opapi_ut_modules(${OP_API_MODULE_NAME})
-            endif()
-            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
-            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
+    if(${OPAPI_FOUND_INDEX} GREATER_EQUAL 0)
+        file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp)
+        if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+            add_opapi_ut_modules(${OP_API_MODULE_NAME})
         endif()
+        target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPAPI_SRCS})
+        message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPAPI_SRCS}")
     endif()
 endfunction()
 
@@ -682,7 +694,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             ${KernelFile}
             ${OPKERNEL_CASES_SRC}
             )
-    target_compile_options(${opName}_cases_obj PRIVATE 
+    target_compile_options(${opName}_cases_obj PRIVATE
             -g
             )
     message(STATUS "111******************** ${AICPU_INCLUDE}")
