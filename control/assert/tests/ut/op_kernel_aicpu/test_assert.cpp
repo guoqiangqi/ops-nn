@@ -50,6 +50,10 @@ TEST_F(TEST_ASSERT_UT, InputString) {
   vector<DataType> data_types = {DT_BOOL, DT_STRING};
   bool input0 = false;
   string input1[4] = {"input","is","string","type"};
+
+
+
+  
   vector<vector<int64_t>> shapes = {{}, {2, 2}};
   vector<void *> datas = {(void *)&input0, (void *)input1};
   CREATE_NODEDEF(shapes, data_types, datas, 3);

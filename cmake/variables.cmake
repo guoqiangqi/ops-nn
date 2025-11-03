@@ -173,6 +173,7 @@ set(AICPU_INCLUDE
   ${HCCL_EXTERNAL_INCLUDE}
   ${OPS_NN_DIR}/common/include/common
   ${METADEF_INCLUDE_DIRS}
+  ${OPS_NN_DIR}/common/inc
 )
 
 set(AICPU_DEFINITIONS
