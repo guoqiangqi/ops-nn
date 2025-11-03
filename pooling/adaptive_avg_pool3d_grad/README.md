@@ -38,14 +38,14 @@
     <tr>
       <td>y_grad</td>
       <td>输入</td>
-      <td>待进行AdaptiveAvgPool3dGrad计算的入参，表示当前节点的梯度。数据类型、数据格式、shape的总维数与入参`x`的保持一致。</td>
+      <td>待进行AdaptiveAvgPool3dGrad计算的入参，表示当前节点的梯度。数据类型、数据格式、shape的总维数与入参`x`保持一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>待进行AdaptiveAvgPool3dGrad计算的入参。数据类型、数据格式、shape的总维数与入参`y_grad`的保持一致。</td>
+      <td>待进行AdaptiveAvgPool3dGrad计算的入参。数据类型、数据格式、shape的总维数与入参`y_grad`保持一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -61,7 +61,7 @@
 
 ## 约束说明
 
-无。
+无
 
 ## 调用说明
 

@@ -126,7 +126,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
       <td>-</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>(bs, num_quiries, num_heads, channels)</td>
+      <td>(bs, num_queries, num_heads, channels)</td>
       <td>√</td>
     </tr>
     <tr>

@@ -104,7 +104,7 @@
   </tbody>
 </table>
 
-- Atlas推理系列产品:不支持BFLOAT16
+- Atlas推理系列产品：不支持BFLOAT16
 
 ## 约束说明
 - <term>Atlas 推理系列产品</term>：

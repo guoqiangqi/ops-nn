@@ -193,7 +193,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
     </tr>
   </tbody></table>
   
-  - Atlas推理系列产品:不支持BFLOAT16
+  - Atlas推理系列产品：不支持BFLOAT16
 - **返回值**：
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。

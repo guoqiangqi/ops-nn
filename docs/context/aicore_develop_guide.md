@@ -16,7 +16,7 @@ graph LR
 
 1. [前提条件](#前提条件)：
 
-   ① 环境部署：开发算子前，请确保基础环境已安装，例如依赖的驱动、固件、CANN软件包等。 
+   ① 环境部署：开发算子前，请确保基础环境已安装，例如依赖的驱动、固件、CANN软件包等。
 
    ② 算子设计：分析实际业务诉求，合理设计算子规格，包括算子输入、输出、属性的数据类型、shape等。
 
@@ -28,9 +28,9 @@ graph LR
 
 5. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需完成二进制发布。如需入图，请参考[附录](#附录)。
 
-6. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。 
+6. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
 
-7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。  
+7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。
 
 
 ##  前提条件
@@ -161,10 +161,10 @@ Tiling流程如下图所示：
 
 ```mermaid
 graph LR
-    A([通过Tiling入参获取算子规格/环境信息]) --> B([合法性校验]) 
-    B --> C([Tiling策略设计]) 
-    C --> D([Tiling算法实现]) 
-    D --> E([设置Tiling输出]) 
+    A([通过Tiling入参获取算子规格/环境信息]) --> B([合法性校验])
+    B --> C([Tiling策略设计])
+    C --> D([Tiling算法实现])
+    D --> E([设置Tiling输出])
 ```
 
 ### 代码实现
@@ -259,14 +259,14 @@ Tiling策略需要与Kernel实现紧密配合，Tiling负责指导Kernel的内�
 
 ```mermaid
 graph TD
-    A([Host Tiling]) --> B([设置Kernel使用核数]) 
-    A --> C([设置TilingData]) 
-    A --> D([设置WorkspaceSize]) 
-    A --> E([设置TilingKey])     
-    B --> F([Device Kernel <br> 算子执行入口函数]) 
+    A([Host Tiling]) --> B([设置Kernel使用核数])
+    A --> C([设置TilingData])
+    A --> D([设置WorkspaceSize])
+    A --> E([设置TilingKey])
+    B --> F([Device Kernel <br> 算子执行入口函数])
     C --> F
     D -.->|可选| F
-    E -.->|可选| F   
+    E -.->|可选| F
     style D stroke-dasharray:5 5
     style E stroke-dasharray:5 5
 ```
@@ -352,7 +352,7 @@ ASCENDC_TPL_SEL(
 #endif
 ```
 
-如需实现复杂参数组合完成分支选择（涉及多TilingKey场景），请参考[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中"算子实现 > Host侧Tiling实现 >  Tiling模板编程"。
+如需实现复杂参数组合完成分支选择（涉及多TilingKey场景），请参考[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中“算子实现 > Host侧Tiling实现 >  Tiling模板编程”。
 
 ## Kernel实现
 
@@ -573,7 +573,7 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
     ./cann-ops-nn-${vendor_name}-linux.${arch}.run
     ```
     自定义算子包安装在`${ASCEND_HOME_PATH}/latest/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。自定义算子包不支持卸载。
-    
+
     自定义算子包的目录结构示例如下：
     ```
     ├── cann-ops-nn-${vendor_name}-linux.${arch}.run           # 包名
@@ -600,7 +600,7 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
     │           │   └── dynamic
     │           │       └── add_example.py
     │           ├── kernel
-    │           │   ├── ${soc_version}                     
+    │           │   ├── ${soc_version}
     │           │   │   └── add_example                         # 算子二进制文件
     │           │   │       ├── AddExample_11132827238e1555db7b997c7bce2928_high_performance.json
     │           │   │       ├── AddExample_11132827238e1555db7b997c7bce2928_high_performance.o

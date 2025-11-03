@@ -112,7 +112,7 @@ $$
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>待进行AvgPool3D计算的出参,公式中的`out`。数据类型、数据格式需要与`x`一致。</td>
+      <td>待进行AvgPool3D计算的出参，公式中的`out`。数据类型、数据格式需要与`x`一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
