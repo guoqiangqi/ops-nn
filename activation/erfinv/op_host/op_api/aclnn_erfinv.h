@@ -76,7 +76,7 @@ aclnnErfinv(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, co
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus
-aclnnInplaceErfinvGetWorkspaceSize(const aclTensor* selfRef, uint64_t* workspaceSize, aclOpExecutor** executor);
+aclnnInplaceErfinvGetWorkspaceSize(aclTensor* selfRef, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnInplaceinv的第二段接口，用于执行计算。
