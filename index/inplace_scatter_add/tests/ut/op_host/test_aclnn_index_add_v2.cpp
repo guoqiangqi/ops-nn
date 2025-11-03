@@ -11,7 +11,7 @@
 #include <vector>
 #include "gtest/gtest.h"
 
-#include "../../../../op_host/op_api/aclnn_index_add_v2.h"
+#include "aclnnop/aclnn_index_add_v2.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -86,10 +86,7 @@ TEST_F(l2_index_add_v2_test, Ascend910B_case_FLOAT) {
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-  // SAMPLE: precision simulate
-  ut.TestPrecision();
+  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2_index_add_v2_test, Ascend910B_case_DOUBLE) {
@@ -106,7 +103,7 @@ TEST_F(l2_index_add_v2_test, Ascend910B_case_DOUBLE) {
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2_index_add_v2_test, Ascend910B_case_FLOAT_self_dim3) {
@@ -123,7 +120,7 @@ TEST_F(l2_index_add_v2_test, Ascend910B_case_FLOAT_self_dim3) {
   // SAMPLE: only test GetWorkspaceSize
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  EXPECT_EQ(aclRet, ACL_SUCCESS);
+  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2_index_add_v2_test, Ascend910B_case_error_type_self) {

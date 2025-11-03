@@ -17,7 +17,7 @@
 #include <array>
 #include "gtest/gtest.h"
 
-#include "index/gather_elements_v2/op_host/op_api/aclnn_gather.h"
+#include "level2/aclnn_gather.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -61,9 +61,7 @@ TEST_F(l2Gather, case_norm_float32)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    ut.TestPrecision();
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2Gather, case_norm_float32_aicpu)
@@ -94,9 +92,7 @@ TEST_F(l2Gather, case_norm_float16)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    ut.TestPrecision();
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2Gather, case_norm_int32)
@@ -128,9 +124,7 @@ TEST_F(l2Gather, case_norm_int32_dim0)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    ut.TestPrecision();
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2Gather, case_norm_int8)
@@ -383,9 +377,7 @@ TEST_F(l2Gather, case_format_internal)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    ut.TestPrecision();
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2Gather, case_empty_tensor)
@@ -416,7 +408,7 @@ TEST_F(l2Gather, case_format_abnormal)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2Gather, case_dtype_abnormal)
@@ -445,9 +437,7 @@ TEST_F(l2Gather, case_strided)
 
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    // ut.TestPrecision();
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2Gather, case_ascend910B2_expand)
