@@ -200,9 +200,9 @@ __aicore__ inline void RepeatInterleaveGradBlockSplitR<DataT, PromoteDataT, Inde
         // 搬出Repeat，UB->Workspace，这里使用atomidAdd
         Mte3Repeat();
     }
-    dcci(
-        (__gm__ int64_t*)workspaceGm_.GetPhyAddr(blockIdx_ / 8), cache_line_t::SINGLE_CACHE_LINE,
-        dcci_dst_t::CACHELINE_OUT);
+    int64_t offset = blockIdx_ / 8;
+    DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(
+        workspaceGm_[offset]);
 }
 
 template <typename DataT, typename PromoteDataT, typename IndexT>

@@ -81,7 +81,7 @@ __aicore__ inline int32_t min(int32_t a, int32_t b)
 
 __aicore__ inline int64_t GetCacheID(const int64_t idx)
 {
-    return bcnt1(idx ^ (idx + CONST1)) - CONST1;
+    return ScalarGetCountOfValue<CONST1>(idx ^ (idx + CONST1)) - CONST1;
 }
 
 __aicore__ inline uint64_t FindNearestPower2(const uint64_t value)
@@ -94,7 +94,7 @@ __aicore__ inline uint64_t FindNearestPower2(const uint64_t value)
         return CONST2;
     } else {
         const uint64_t num = value - CONST1;
-        const uint64_t pow = CONST_SIXTY_THREE - clz(num);
+        const uint64_t pow = CONST_SIXTY_THREE - ScalarCountLeadingZero(num);
         return (CONST1 << pow);
     }
 }
