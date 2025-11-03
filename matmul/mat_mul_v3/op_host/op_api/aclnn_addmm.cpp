@@ -176,6 +176,35 @@ static aclnnStatus CheckParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMathTyp
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType)
+{
+    // 1. 检查参数是否为空指针
+    CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
+
+    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    std::unique_ptr<SocMatMulRuleBase> socRule = SocMatMulRule::getInstance();
+    CHECK_RET(socRule != nullptr, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(
+        socRule -> CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
+        ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查mat1和mat2是否满足matmul条件
+    CHECK_RET(CheckMatmul(addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查self和mat1@mat2是否能broadcast
+    CHECK_RET(CheckBroadcast(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
+
+    // 5. 检查out必须和mat1@mat2的shape一致
+    CHECK_RET(CheckOutShape(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
+
+    // // 6. 检查cubeMathType  -> 迁移到 socRule的PromoteType中
+    // CHECK_RET(CheckMathType(addmmTensor.mat1, addmmTensor.mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
+
+    return ACLNN_SUCCESS;
+}
+
+// ================================================================================================
+
 // mat1: a x b, mat2: b x c  ->   a x c 是否为空tensor，为空tensor返回true
 static inline bool CheckMulResIsEmpty(const aclTensor* mat1, const aclTensor* mat2)
 {
@@ -230,6 +259,35 @@ static const aclTensor* AddProcess(
     }
     return addOut;
 }
+
+static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scalar, aclOpExecutor* executor){
+    const aclTensor* mulsOut = nullptr;
+    auto matContiguous = l0op::Contiguous(mat, executor);
+    if (fabs(scalar->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon()) {
+        mulsOut = matContiguous;
+    } else {
+        mulsOut = l0op::Muls(matContiguous, scalar->ToFloat(), executor);
+        CHECK_RET(mulsOut != nullptr, nullptr);
+    }
+    return mulsOut;
+}
+
+static const aclTensor* MatmulProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
+{
+    return MatmulCommonProcess (mat1, mat2, nullptr, out, cubeMathType, mmOpInfo, executor, false);
+}
+
+static const aclTensor* MatmulWithBiasProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
+{
+    return MatmulCommonProcess (mat1, mat2, self, out, cubeMathType, mmOpInfo, executor, false);
+}
+
+static const aclTensor* GemmV3Process(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
+{
+    return ExecGemmV3Op(mat1, mat2, self, mmOpInfo, executor); 
+}
+
+// ============================================================================
 
 static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* executor)
 {
@@ -420,7 +478,273 @@ static bool ProcessEmptyTensor(
     }
     return false;
 }
+
+// =============================================================================================================================
+
+class AddmmMatmulGraph : public Ops::NN::MatmulGraphImpl{
+
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess(){
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() {
+        // 执行 Muls: out1 = beta * bias
+        aclTensor* out1 = MulsProcess(bias, beta, executor);
+        CHECK_RET(out1 != nullptr, nullptr);
+        // 执行 Matmul: out2 = mat1 @ mat2
+        aclTensor* out2 = MatmulProcess(matA, matB, output, cubeMathType, mmOpInfo, executor);
+        CHECK_RET(out2 != nullptr, nullptr);
+        // 执行 Add: out = out1 + out2 或Axpy: out = alpha * out2 + out1
+        aclTensor* out = AddProcess(out1, out2, alpha, executor);
+        CHECK_RET(out != nullptr, nullptr);
+        convOut = out;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess(){
+        
+        // 执行cast等操作
+        convOut = l0op::Cast(convOut, output->GetDataType(), executor);
+        CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 执行ViewCopy
+        auto result = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+};
+
+class AddmmEmptyTensorGraph : public Ops::NN::MatmulGraphImpl{
+
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess(){
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() {         
+        // 空Tensor 不做处理
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess(){
+        return ACLNN_SUCCESS;
+    };
+
+};
+
+class AddmmAlpha0Graph : public Ops::NN::MatmulGraphImpl{
+
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess(){
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() {
+        // 执行 Muls: out1 = beta * bias
+        aclTensor* out1 = MulsProcess(bias, beta, executor);
+        CHECK_RET(out1 != nullptr, nullptr);
+        convOut = out1;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess(){
+        // 执行broadCast操作, broadcast成和out一个shape
+        if (convOut->GetViewShape() != output->GetViewShape()) {
+            int64_t tensorSize = static_cast<int64_t>(output->GetViewShape().GetDimNum());
+            std::vector<int64_t> tensorShape(tensorSize);
+            for (int64_t i = 0; i < tensorSize; i++) {
+                tensorShape[i] = (output->GetViewShape())[i];
+            }
+            auto outShape = executor->AllocIntArray(tensorShape.data(), tensorSize);
+            CHECK_RET(outShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = l0op::BroadcastTo(convOut, outShape, executor);
+            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+
+        // 执行cast等操作
+        convOut = l0op::Cast(convOut, output->GetDataType(), executor);
+        CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 执行ViewCopy
+        auto result = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+};
+
+class AddmmBeta0Graph : public Ops::NN::MatmulGraphImpl{
+
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess(){
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() {
+        // 执行 Matmul: out = mat1 @ mat2
+        aclTensor* out = MatmulProcess(matA, matB, output, cubeMathType, mmOpInfo, executor);
+        CHECK_RET(out != nullptr, nullptr);
+        // 执行 Muls: out1 = alpha * out
+        aclTensor* out1 = MulsProcess(out, alpha, executor);
+        CHECK_RET(out1 != nullptr, nullptr);
+        convOut = out1;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess(){
+        // 执行cast等操作
+        convOut = l0op::Cast(convOut, output->GetDataType(), executor);
+        CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 执行ViewCopy
+        auto result = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+};
+
+class AddmmMmOpWithBiasGraph : public Ops::NN::MatmulGraphImpl{
+
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess(){
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() {
+        // 执行 MatmulWithBias: out = mat1 @ mat2 + self
+        aclTensor* out = MatmulWithBiasProcess(matA, matB, self, output, cubeMathType, mmOpInfo, executor);
+        CHECK_RET(out != nullptr, nullptr);      
+        convOut = out;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess(){
+        // 执行cast等操作
+        convOut = l0op::Cast(convOut, output->GetDataType(), executor);
+        CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 执行ViewCopy
+        auto result = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+};
+
+class AddmmGemmV3Graph : public Ops::NN::MatmulGraphImpl{
+
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess(){
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() {         
+        // 执行 Gemmv3 流程, mmOpInfo需要提前获取
+        aclTensor* out = ExecGemmV3Op(mat1, mat2, self, mmOpInfo, uniqueExecutor.get());
+        CHECK_RET(out != nullptr, nullptr);      
+        convOut = out;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess(){
+        // 执行cast等操作
+        convOut = l0op::Cast(convOut, output->GetDataType(), executor);
+        CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 执行ViewCopy
+        auto result = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+};
+
+// 创建计算图
+std::unique_ptr<MatmulGraphImpl> CreateMatmulGraphImpl(
+    const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,
+    aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
+{  
+    std::unique_ptr<MatmulGraphImpl> matmulGraph = nullptr;
+
+    // 空tensor处理与判断: 如果self是空tensor，返回空tensor。如果mat1 a*b 和mat2 b*c是空tensor，a*c也是空tensor，返回空tensor
+    if (self->IsEmpty() || CheckMulResIsEmpty(mat1, mat2)) {
+        matmulGraph = std::make_shared<AddmmEmptyTensorGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        return matmulGraph;
+    } 
+
+    // 空tensor处理与判断: 如果mat1 a*b 和mat2 b*c是空tensor，但是a*c不是空tensor, 返回Beta self
+    if (!CheckMulResIsEmpty(mat1, mat2) && (mat1->IsEmpty() || mat2->IsEmpty())){
+        matmulGraph = std::make_shared<AddmmAlpha0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        return matmulGraph;
+    }
+
+    // alpha == 0, 返回Beta self
+    if (fabs(alpha->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
+        matmulGraph = std::make_shared<AddmmAlpha0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        return matmulGraph;
+    } 
+     
+    // alpha != 0
+    if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()){ // beta == 0 
+        matmulGraph = std::make_shared<AddmmBeta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+    } else { // beta != 0
+        MmOpInfo mmOpInfo;
+        if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
+            OP_LOGI("aclnnAddmm run in NeedToConvertBias branch");
+            matmulGraph = std::make_shared<AddmmMmOpWithBiasGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        } else if (fabs(alpha->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon() &&
+                    fabs(beta->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon() && out->GetData() == self->GetData() &&
+                    out->GetDataType() == op::DataType::DT_FLOAT && CheckGemmV3Support(mat1, mat2, mmOpInfo, cubeMathType)) {
+            // 切换GemmV3算子条件：判断alpha和beta等于1 && self和out共地址 && shape属于支持范围 && 输出类型dtype=fp32
+            matmulGraph = std::make_shared<AddmmGemmV3Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+            matmulGraph -> setOpInfo (mmOpInfo); // 将CheckGemmV3Support计算出的mmOpInfo 直接赋值;
+        } else { // 多数场景
+            matmulGraph = std::make_shared<AddmmMatmulGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        }
+    }
+    
+    return matmulGraph;
+}
+
 } // namespace
+
+aclnnStatus aclnnAddmmGetWorkspaceSize2(
+    const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,
+    aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnAddmm, DFX_IN(self, mat1, mat2, beta, alpha, cubeMathType), DFX_OUT(out));
+    
+    // 校验参数
+    AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
+    auto ret = CheckInputParams(addmmTensor, cubeMathType);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 根据不同的输入选择不同的计算图
+    std::unique_ptr<MatmulGraphImpl> matmulGraph = CreateMatmulGraphImpl(self, mat1, mat2, beta, alpha, out, cubeMathType, uniqueExecutor.get())
+
+    // 执行计算图
+    aclnnStatus executeStatus = matmulGraph -> Execute();
+    CHECK_RET(executeStatus == ACLNN_SUCCESS, executeStatus);
+
+    // return 
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+
+    return ACLNN_SUCCESS;
+}
 
 aclnnStatus aclnnAddmmGetWorkspaceSize(
     const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,

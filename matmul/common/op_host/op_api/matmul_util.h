@@ -32,6 +32,8 @@ struct OpBaseInfo {
   op::Format mat2_format;
   op::DataType output_dtype;
   op::Format output_format;
+  op::DataType bias_dtype;
+  op::Format bias_format;
 };
 
 struct OpShapeInfo {
@@ -142,6 +144,73 @@ uint64_t TransDequantScaleToM1(const float deqScale);
 const aclTensor *ContiguousBias(const aclTensor *self, const aclTensor *bias, aclOpExecutor *executor);
 
 op::FVector<int64_t> GetShape(const aclTensor *tensor);
+
+const aclTensor* MatmulCommonProcess (
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, const aint8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor, 
+    bool transposeX2);
+
+bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, MmOpInfo& mmOpInfo, int8_t cubeMathType);
+
+// strategy ================================================================================================================== 
+
+class MatmulGraphImpl {
+public:
+    virtual aclnnStatus PreProcess() = 0;
+    virtual aclnnStatus Impl() = 0;
+    virtual aclnnStatus PostProcess() = 0;
+    
+    MatmulGraphImpl(
+        const aclTensor* matAParam, const aclTensor* matBParam, const aclTensor* biasParam, aclTensor* outputParam,
+        const aclScalar* alphaNearMat1, const aclScalar* betaNearBias, int8_t cubeMathTypeParam,
+        aclOpExecutor* executorParam)
+        : matA(matAParam),
+          matB(matBParam),
+          bias(biasParam),
+          output(outputParam),
+          alpha(alphaNearMat1),
+          beta(betaNearBias),
+          cubeMathType(cubeMathTypeParam),
+          executor(executorParam) {};
+          
+    virtual ~MatmulGraphImpl() = default;
+
+    aclnnStatus Execute() {
+        aclnnStatus ret = PreProcess();
+        if (ret != ACLNN_SUCCESS) {
+            return ret;
+        }
+
+        ret = Impl();
+        if (ret != ACLNN_SUCCESS) {
+            return ret;
+        }
+
+        ret = PostProcess();
+        if (ret != ACLNN_SUCCESS) {
+            return ret;
+        }
+        return ACLNN_SUCCESS;
+    }
+
+    void setOpInfo (MmOpInfo& mmOpInfo){
+      opInfo = mmOpInfo;
+    }
+
+protected:
+    const aclTensor* matA;
+    const aclTensor* matB;
+    const aclTensor* bias;
+    aclTensor* output;
+    const aclScalar* alpha;
+    const aclScalar* beta;
+    int8_t cubeMathType;
+    MmOpInfo opInfo; // 用于提前计算所有前后处理相关的format、dtype等信息
+    const aclTensor* convOut = nullptr;
+    uint64_t* workspaceSize = nullptr;
+    aclOpExecutor* executor;
+
+};
+
 } // namespace NN
 } // namespace Ops
 
