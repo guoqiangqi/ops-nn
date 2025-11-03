@@ -1,22 +1,37 @@
+/**
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 #include <iostream>
-#include <fstream>
 #include <vector>
 #include <string>
-#include "array_ops.h"
+#include <thread>
 #include <gtest/gtest.h>
-#include "log/log.h"
-#include "register/op_impl_registry.h"
-#include "tiling_base/tiling_templates_registry.h"
-#include "platform/platform_infos_def.h"
-#include "ut_op_util.h"
+#include <nlohmann/json.hpp>
 #include "kernel_run_context_facker.h"
-#include "test_cube_util.h"
+#include "log/log.h"
+#include "graph/graph.h"
+#include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "test_cube_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 #include "../../../op_host/masked_softmax_with_rel_pos_bias_tiling.h"
+#include "tiling_base/tiling_templates_registry.h"
 
+using Ops::NN::Optiling::TilingRegistry;
 using namespace std;
-
+using namespace ge;
+using namespace ut_util;
+using namespace optiling;
 class MaskedSoftmaxWithRelPosBiasTiling : public testing::Test {
  protected:
   static void SetUpTestCase() {
@@ -28,9 +43,32 @@ class MaskedSoftmaxWithRelPosBiasTiling : public testing::Test {
   }
 };
 
-using namespace ge;
-using namespace ut_util;
-using namespace optiling;
+static string to_string(const std::stringstream& tiling_data)
+{
+    auto data = tiling_data.str();
+    string result;
+    int32_t tmp = 0;
+    for(size_t i = 0; i < data.length(); i += sizeof(int32_t)) {
+        memcpy(&tmp, data.c_str() + i, sizeof(tmp));
+        result += std::to_string(tmp);
+        result += " ";
+    }
+
+    return result;
+}
+
+template <typename T>
+static string to_string(void *buf, size_t size)
+{
+    std::string result;
+    const T* data = reinterpret_cast<const T*>(buf);
+    size_t len = size / sizeof(T);
+    for(size_t i = 0; i < len; i++) {
+        result += std::to_string(data[i]);
+        result += " ";
+    }
+    return result;
+}
 
 void testTiling(gert::StorageShape &x_shape,
                 gert::StorageShape &atten_mask_shape,
@@ -131,7 +169,7 @@ void testTiling(gert::StorageShape &x_shape,
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
 
-    ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
+    ASSERT_EQ(TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
               ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, key + 10 * i);
@@ -234,7 +272,7 @@ void testTilingFailed(gert::StorageShape &x_shape,
   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
       "AICoreintrinsicDtypeMap", intrinsics);
 
-  ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
+  ASSERT_EQ(TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
             ge::GRAPH_FAILED);
 }
 
@@ -305,7 +343,7 @@ void testTilingShapeCheckFailed(gert::StorageShape &x_shape,
   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
       "AICoreintrinsicDtypeMap", intrinsics);
 
-  ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
+  ASSERT_EQ(TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
             ge::GRAPH_FAILED);
 }
 
@@ -798,7 +836,7 @@ TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_failed) {
   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
   holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-  //ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context), ge::GRAPH_FAILED);
+  //ASSERT_EQ(TilingRegistry::GetInstance().DoTilingImpl(tiling_context), ge::GRAPH_FAILED);
 }
 
 TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_s2_1) {
@@ -929,7 +967,7 @@ void test310PTiling(gert::StorageShape &x_shape,
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
 
-    ASSERT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
+    ASSERT_EQ(TilingRegistry::GetInstance().DoTilingImpl(tiling_context),
               ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, key + 10 * i);
