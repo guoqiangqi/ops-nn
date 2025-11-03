@@ -8,14 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <gtest/gtest.h> // NOLINT
+#include <gtest/gtest.h>
 #include <iostream>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
+#include "kernel_run_context_facker.h"
+#include "runtime/infer_shape_range_context.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "../../../op_graph/masked_softmax_with_rel_pos_bias_proto.h"
+#include "../../../graph_plugin/masked_softmax_with_rel_pos_bias_proto.h"
 
-class MaskedSoftmaxWithRelPosBias : public testing::Test {
+class masked_softmax_with_rel_pos_bias : public testing::Test {
  protected:
   static void SetUpTestCase() {
     std::cout << "MaskedSoftmaxWithRelPosBias Proto Test SetUp" << std::endl;
@@ -26,7 +31,7 @@ class MaskedSoftmaxWithRelPosBias : public testing::Test {
   }
 };
 
-TEST_F(MaskedSoftmaxWithRelPosBias, MaskedSoftmaxWithRelPosBias_infershape_case_0) {
+TEST_F(masked_softmax_with_rel_pos_bias, masked_softmax_with_rel_pos_bias_infershape_test_2_BSH_FLOAT) {
   ge::op::MaskedSoftmaxWithRelPosBias op;
   op.UpdateInputDesc("x", create_desc({1, 2, 2, 2048, 64}, ge::DT_FLOAT));
   op.UpdateInputDesc("relative_pos_bias", create_desc({2, 2048, 64}, ge::DT_FLOAT));
