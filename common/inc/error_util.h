@@ -17,6 +17,8 @@
 
 #include "log/log.h"
 #include "graph/operator.h"
+#include "kernel_util.h"
+#include "error_code.h"
 
 #define CUBE_INNER_ERR_REPORT(opName, errMsg, ...)                                                            \
     do {                                                                                                      \
@@ -95,5 +97,16 @@ std::string Shape2String(const T& shape) {
             return returnValue;                                                                                  \
         }                                                                                                        \
     } while (0)
+
+std::string GetViewErrorCodeStr(ge::ViewErrorCode errCode) {
+  return "E" + std::to_string(errCode);
+}
+
+#define VECTOR_INFER_SHAPE_INNER_ERR_REPORT(op_name, err_msg)                                \
+  do {                                                                                       \
+    OP_LOGE_WITHOUT_REPORT(op_name, "%s", get_cstr(err_msg));                                \
+    REPORT_INNER_ERR_MSG(GetViewErrorCodeStr(ViewErrorCode::VECTOR_INNER_ERROR).c_str(), "%s", \
+                       ConcatString("op[", op_name, "], ", err_msg).c_str());                \
+  } while (0)
 
 #endif  // COMMON_INC_ERROR_UTIL_H_
