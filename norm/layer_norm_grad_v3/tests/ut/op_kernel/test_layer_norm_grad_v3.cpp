@@ -84,6 +84,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_1)
     tilingDatafromBin->bufferElemNums = 1024;
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     ICPU_SET_TILING_KEY(101);
     ICPU_RUN_KF(
@@ -169,6 +170,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_2)
     tilingDatafromBin->ubTailOfFormerBlock = 1;
     tilingDatafromBin->ubTailOfTailBlock = 1;
     tilingDatafromBin->bufferElemNums = 1024;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -233,6 +235,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_workspace_201)
     tilingDatafromBin->ubTail = 1;
     tilingDatafromBin->colAlignM = 1;
     tilingDatafromBin->colAlignV = 1;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
@@ -303,6 +306,7 @@ TEST_F(layer_norm_grad_v3_test, test_case_common_401)
     tilingDatafromBin->nlastRBufferBytes = 512 * 4;
     tilingDatafromBin->lastBrcbBufferBytes = 512 * 4;
     tilingDatafromBin->wholeBufferElemNums = 512 * 4;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     uint32_t blockDim = tilingDatafromBin->blockNum;
 
