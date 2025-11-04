@@ -40,5 +40,5 @@ extern "C" __global__ __aicore__ void embedding_bag(
         EmbeddingBagFP16<bfloat16_t, int> op(gmTensor, tilingData, pipe);
         op.Process();
     }
-#endif
+#endif 
 }
