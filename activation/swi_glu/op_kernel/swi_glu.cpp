@@ -26,6 +26,7 @@ extern "C" __global__ __aicore__ void swi_glu(GM_ADDR input_gm, GM_ADDR output_g
   // DT_FLOAT = 0,            // float type
   // DT_FLOAT16 = 1,          // fp16 type
   // DT_BF16 = 27,            // bf16 type
+  KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
   GET_TILING_DATA(tempTilingGm, tiling);
   if (tempTilingGm.isDoubleBuffer == 1) {
     if (TILING_KEY_IS(1)) {
