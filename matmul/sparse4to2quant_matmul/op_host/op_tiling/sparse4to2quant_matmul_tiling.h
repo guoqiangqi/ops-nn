@@ -69,7 +69,7 @@ struct Sparse4to2QuantMatmulInfo {
     ge::DataType aDtype = ge::DT_INT8;
     ge::DataType bDtype = ge::DT_INT8;
     ge::DataType cDtype = ge::DT_FLOAT16;
-    ge::DataType biasDtype = ge::DT_FLOAT16;
+    ge::DataType biasDtype = ge::DT_BF16;
     ge::DataType scaleDtype = ge::DT_FLOAT;
     ge::DataType perTokenScaleDtype = ge::DT_FLOAT;
     uint32_t xScaleDim = 0;

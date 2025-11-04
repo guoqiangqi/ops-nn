@@ -30,7 +30,9 @@ public:
                                 TPipe *tPipe)
     {
         blockIdx_ = GetBlockIdx();
-        blockIdx_ /= GetTaskRation();
+        if ASCEND_IS_AIV {
+            blockIdx_ /= GetTaskRation();
+        }
         subBlockIdx_ = GetSubBlockIdx();
         usedCoreNum_ = tilingData->matmulTiling.usedCoreNum;
         if (blockIdx_ >= usedCoreNum_) {
@@ -95,7 +97,6 @@ private:
         } else {
             biasDtypeSize_ = sizeof(half);
         }
-
         ubCalcM_ = tilingData->params.ubCalcM;
         ubCalcN_ = tilingData->params.ubCalcN;
         ubTmpBuffer_ = tilingData->params.needUbBuffer;
@@ -270,7 +271,7 @@ private:
             DequantBmm::CopyMmOutToLocal(srcLocal, curMmOutGm, gm2UbParams, padParams,
                                          offsetWorkspaceC_ + mUbLoopIdx * ubCalcM_ * curAicN + subBlockoffset * curAicN);
 
-            if (biasDtype_ != DT_INT32) {
+            if (hasBias_ != 0 && biasDtype_ != DT_INT32) {
                 BiasTensorInit(dstLocalFp32, biasFp32, oriBiasBf16, oriBiasFp16, oriBiasFp32);
                 BiasGm2Ub(oriBiasBf16, oriBiasFp16, oriBiasFp32, padParams, curAicN);
             }
@@ -287,7 +288,7 @@ private:
             uint32_t basicBlockComputeInfo[4] = {curAivN, curAivM, ubResAlignedN, subBlockoffset};
               PertokenCalculate(basicBlockComputeInfo, mUbLoopIdx, padParams, dstLocalFp32, tmpdstLocal);
 
-            if (biasDtype_ != DT_INT32) {
+            if (hasBias_ != 0 && biasDtype_ != DT_INT32) {
                 CalBiasAdd(tmpdstLocal, biasFp32, oriBiasBf16, oriBiasFp16, oriBiasFp32, curAivN, curAivM);
             }
             AscendC::PipeBarrier<PIPE_V>();

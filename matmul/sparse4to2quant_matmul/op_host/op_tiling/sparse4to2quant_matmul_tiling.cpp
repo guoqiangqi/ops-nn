@@ -63,12 +63,13 @@ constexpr uint64_t SELECT_COL_PARAM = 5UL;
 
 constexpr uint64_t INIT_DEPTH_A1_B1 = 8UL;
 constexpr uint64_t L2_TILE_M_WINDOW = 4UL;
-constexpr double L2_TILE_TAIL_RATIO = 0.8;             // L2cahe切分，尾块是主块的最小比例，目的是让切分后分区更加均匀
-constexpr uint32_t L2_TILE_TAIL_INDEX = 1;             // 四种切分块之一：列是尾块组成的切分块
-constexpr uint32_t L2_TAIL_TILE_INDEX = 2;             // 四种切分块之一：行是尾块组成的切分块
-constexpr uint32_t L2_TILE_NUM = 4;                    // L2切分的四种切分块
-constexpr uint32_t L2_TILE_INDEX = 0;                  // 四种切分块之一：无尾块的切分块
-constexpr uint32_t L2_TAIL_INDEX = 3;                  // 四种切分块之一：行列都是尾块组成的切分块
+constexpr double L2_TILE_TAIL_RATIO = 0.8; // L2cahe切分，尾块是主块的最小比例，目的是让切分后分区更加均匀
+constexpr double SPARSE_WEIGHT_RATIO = 0.625; // sparseweight的访问数据量系数 5/8
+constexpr uint32_t L2_TILE_TAIL_INDEX = 1;    // 四种切分块之一：列是尾块组成的切分块
+constexpr uint32_t L2_TAIL_TILE_INDEX = 2;    // 四种切分块之一：行是尾块组成的切分块
+constexpr uint32_t L2_TILE_NUM = 4;           // L2切分的四种切分块
+constexpr uint32_t L2_TILE_INDEX = 0;         // 四种切分块之一：无尾块的切分块
+constexpr uint32_t L2_TAIL_INDEX = 3;         // 四种切分块之一：行列都是尾块组成的切分块
 constexpr uint32_t OUT_TAIL_INDEX = 0;
 constexpr uint32_t INNER_TAIL_INDEX = 1;
 constexpr uint32_t OUT_L2_SPLIT_INDEX = 2;
@@ -151,7 +152,7 @@ bool Sparse4to2QuantMatmulTiling::AnalyzeDtype()
         inputParams_.scaleDtype != ge::DT_FLOAT,
         OP_LOGE(inputParams_.opName, "sparseWeightScale dtype should be float."), return false);
     OP_TILING_CHECK(
-        inputParams_.biasDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "bias dtype should be bfloat16."),
+        (bias != nullptr && inputParams_.biasDtype != ge::DT_BF16), OP_LOGE(inputParams_.opName, "bias dtype should be bfloat16."),
         return false);
     OP_TILING_CHECK(
         inputParams_.cDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "y dtype should be bfloat16."), return false);
@@ -458,11 +459,13 @@ void Sparse4to2QuantMatmulTiling::CompareBase(std::vector<uint64_t>& basicMetric
 }
 
 // 计算访存比：越大越好
-// 原有公式= (baseM * baseN * baseK) / (16 * 16 * 32) /  (baseK * (baseM + baseN)) -> baseM * baseN / (baseM + baseN)
+// 原有公式= (baseM * baseN * (baseK / 2)) / (16 * 16 * 32) /  (baseK * (baseM + baseN * 5/8)) -> baseM * baseN / (baseM
+// + baseN)
 bool Sparse4to2QuantMatmulTiling::CheckCalcAndMemRatio(uint64_t baseM, uint64_t baseN) const
 {
-    double basicRatio = (basicTiling_.baseM * basicTiling_.baseN * 1.0) / (basicTiling_.baseM + basicTiling_.baseN);
-    double curRatio = (baseM * baseN * 1.0) / (baseM + baseN);
+    double basicRatio = (basicTiling_.baseM * basicTiling_.baseN) / (SPARSE_K_MULTI *
+                        (basicTiling_.baseM + basicTiling_.baseN * SPARSE_WEIGHT_RATIO));
+    double curRatio = (baseM * baseN * 1.0) / (SPARSE_K_MULTI * (baseM + baseN * SPARSE_WEIGHT_RATIO));
     return basicRatio < curRatio;
 }
 
@@ -1117,8 +1120,9 @@ ge::graphStatus Sparse4to2QuantMatmulTiling::PostTiling()
     size_t tilingSize = sizeof(SparseQmm::Sparse4to2QuantMatmulTilingData);
     OP_LOGD(inputParams_.opName, "Final tiling data size: %zu.", sizeof(SparseQmm::Sparse4to2QuantMatmulTilingData));
     auto blockDim = tilingData_.matmulTiling.usedCoreNum;
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           static_cast<void *>(&tilingData_), tilingSize);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        static_cast<void*>(&tilingData_), tilingSize);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "Tilingdata memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
