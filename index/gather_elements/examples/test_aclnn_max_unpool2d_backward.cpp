@@ -7,11 +7,11 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 #include <iostream>
 #include <vector>
-#include <unistd.h>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_gather.h"
+#include "level2/aclnn_max_unpool2d_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -74,26 +74,42 @@ int main() {
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape = {4, 2};
-  std::vector<int64_t> indexShape = {4, 2};
-  std::vector<int64_t> outShape = {4, 2};
+  int64_t N = 1;
+  int64_t C = 3;
+  int64_t H = 2;
+  int64_t W = 2;
+  std::vector<int64_t> outputSizeData = {3, 1};
+  std::vector<int64_t> gradOutputShape = {N, C, outputSizeData[0], outputSizeData[1]};
+  std::vector<int64_t> selfShape = {N, C, H, W};
+  std::vector<int64_t> indicesShape = {N, C, H, W};
+  std::vector<int64_t> outShape = {N, C, H, W};
+  void* gradOutputDeviceAddr = nullptr;
   void* selfDeviceAddr = nullptr;
-  void* indexDeviceAddr = nullptr;
+  void* indicesDeviceAddr = nullptr;
   void* outDeviceAddr = nullptr;
+  aclTensor* gradOutput = nullptr;
   aclTensor* self = nullptr;
-  aclTensor* index = nullptr;
+  aclTensor* indices = nullptr;
+  aclIntArray* outputSize = nullptr;
   aclTensor* out = nullptr;
-  std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
-  std::vector<int64_t> indexHostData = {0, 1, 2, 3, 3, 2, 1, 0};
-  std::vector<float> outHostData(8, 0);
-  int64_t dim = 0;
+  std::vector<float> gradOutputHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+  std::vector<float> selfHostData(12, 1);
+  std::vector<int32_t> indicesHostData = {0, 1, 2, 1, 2, 0, 1, 1, 1, 0, 0, 0};
+  std::vector<float> outHostData(12, 0);
+  // 创建gradOutput aclTensor
+  ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建index aclTensor
-  ret = CreateAclTensor(indexHostData, indexShape, &indexDeviceAddr, aclDataType::ACL_INT64, &index);
+  // 创建indices aclTensor
+  ret = CreateAclTensor(indicesHostData, indicesShape, &indicesDeviceAddr, aclDataType::ACL_INT32, &indices);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建outputSize aclIntArray
+  outputSize = aclCreateIntArray(outputSizeData.data(), 2);
+  CHECK_RET(outputSize != nullptr, return ret);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -101,21 +117,24 @@ int main() {
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 调用aclnnGather第一段接口
-  ret = aclnnGatherGetWorkspaceSize(self, dim, index, out, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGatherGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnMaxUnpool2dBackward第一段接口
+  ret = aclnnMaxUnpool2dBackwardGetWorkspaceSize(gradOutput, self, indices, outputSize, out, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxUnpool2dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+            return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnGather第二段接口
-  ret = aclnnGather(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGather failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnMaxUnpool2dBackward第二段接口
+  ret = aclnnMaxUnpool2dBackward(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxUnpool2dBackward failed. ERROR: %d\n", ret); return ret);
+
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);
@@ -126,14 +145,17 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  aclDestroyTensor(gradOutput);
   aclDestroyTensor(self);
-  aclDestroyTensor(index);
+  aclDestroyTensor(indices);
+  aclDestroyIntArray(outputSize);
   aclDestroyTensor(out);
 
-  // 7. 释放device资源
+  // 7. 释放device资源，需要根据具体API的接口定义修改
+  aclrtFree(gradOutputDeviceAddr);
   aclrtFree(selfDeviceAddr);
-  aclrtFree(indexDeviceAddr);
+  aclrtFree(indicesDeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
@@ -141,6 +163,5 @@ int main() {
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-
   return 0;
 }
