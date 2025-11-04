@@ -14,6 +14,9 @@
  */
 #ifndef CONV3D_BACKPROP_FILTER_V2_TILING_DATA_H
 #define CONV3D_BACKPROP_FILTER_V2_TILING_DATA_H
+
+#include <cstdint>
+
 namespace AscendC {
 namespace conv_bp_v2_kernel {
 struct TConv3DDwTiling {
@@ -92,6 +95,7 @@ struct TConv3DDwBasicBlockTiling {
     uint32_t singleCoreM = 1;
     uint32_t singleCoreN = 1;
     uint32_t singleCoreK = 1;
+    uint32_t reserve0 = 0; // 占位字段，为了8位字节对齐，否则 memcpy_s tilingData时候会出现补位导致数据异常
 };
 
 struct Conv3DBackpropFilterV2TilingData {
