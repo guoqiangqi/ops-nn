@@ -530,7 +530,7 @@ __aicore__ inline void AddExample<T>::CopyOut(int32_t progress)
     ```json
     {"name":"AddExample", "compute_units": ["${soc_version}"], "auto_sync":true, "impl_mode" : "high_performance"},
     ```
-
+4. 如果未生成aclnn接口，请检查`examples/add_example/op_host`下的CMakeLists，ACLNNTYPE为aclnn生成aclnn接口，ACLNNTYPE为aclnn_exclude不生成接口。 
 ## 编译部署
 
 算子开发完成后，需对算子工程进行编译，生成自定义算子安装包\*\.run，详细的编译操作如下：
