@@ -79,7 +79,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>x1</td>
       <td>输入</td>
       <td>表示用于Add计算的第一个输入。对应公式中的`x1`。</td>
-      <td><ul><li>不支持空Tensor。</li></ul></td>
+      <td>不支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

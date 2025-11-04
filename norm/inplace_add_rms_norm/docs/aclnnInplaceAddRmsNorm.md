@@ -77,7 +77,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>x1Ref</td>
       <td>输入/输出</td>
       <td>表示用于Add计算的第一个输入和归一化后的最终输出结果。分别对应公式中的`x1Ref`和`RmsNorm(x)`。</td>
-      <td><ul><li>不支持空Tensor。</li></ul></td>
+      <td>不支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

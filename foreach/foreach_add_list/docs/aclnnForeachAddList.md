@@ -171,8 +171,8 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
       <td>x1、x2、out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>x1、x2、out的shape不满足约束。</td>
     </tr>
     <tr>
@@ -319,7 +319,7 @@ int main() {
   void* other2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
   void* out2DeviceAddr = nullptr;
-  void* alphaDeviceAddr = nullptr; 
+  void* alphaDeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclTensor* other1 = nullptr;

@@ -73,7 +73,7 @@ aclnnStatus aclnnRmsNorm(
       <td>x</td>
       <td>输入</td>
       <td>表示进行归一化计算的输入，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

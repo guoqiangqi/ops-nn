@@ -112,7 +112,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>x1</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

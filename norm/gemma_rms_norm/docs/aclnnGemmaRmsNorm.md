@@ -73,7 +73,7 @@ aclnnStatus aclnnGemmaRmsNorm(
       <td>x</td>
       <td>输入</td>
       <td>表示需要归一化的输入张量，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

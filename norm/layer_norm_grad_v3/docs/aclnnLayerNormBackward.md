@@ -53,25 +53,25 @@
 
 ```Cpp
 aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(
-  const aclTensor    *gradOut, 
-  const aclTensor    *input, 
-  const aclIntArray  *normalizedShape, 
-  const aclTensor    *mean, 
-  const aclTensor    *rstd, 
-  const aclTensor    *weightOptional, 
-  const aclTensor    *biasOptional, 
-  const aclBoolArray *outputMask, 
-  aclTensor          *gradInputOut, 
-  aclTensor          *gradWeightOut, 
-  aclTensor          *gradBiasOut, 
-  uint64_t           *workspaceSize, 
+  const aclTensor    *gradOut,
+  const aclTensor    *input,
+  const aclIntArray  *normalizedShape,
+  const aclTensor    *mean,
+  const aclTensor    *rstd,
+  const aclTensor    *weightOptional,
+  const aclTensor    *biasOptional,
+  const aclBoolArray *outputMask,
+  aclTensor          *gradInputOut,
+  aclTensor          *gradWeightOut,
+  aclTensor          *gradBiasOut,
+  uint64_t           *workspaceSize,
   aclOpExecutor     **executor)
 ```
 ```Cpp
 aclnnStatus aclnnLayerNormBackward(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 

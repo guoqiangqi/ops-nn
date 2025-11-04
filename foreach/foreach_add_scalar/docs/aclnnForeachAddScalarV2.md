@@ -34,19 +34,19 @@
 
 ```cpp
 aclnnStatus aclnnForeachAddScalarV2GetWorkspaceSize(
-  const aclTensorList *x, 
-  const aclScalar     *scalar, 
-  aclTensorList       *out, 
-  uint64_t            *workspaceSize, 
+  const aclTensorList *x,
+  const aclScalar     *scalar,
+  aclTensorList       *out,
+  uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 
 ```
 
 ```cpp
 aclnnStatus aclnnForeachAddScalarV2(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 
 ```
@@ -317,7 +317,7 @@ int main() {
   void* input1DeviceAddr = nullptr;
   void* input2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
-  void* out2DeviceAddr = nullptr; 
+  void* out2DeviceAddr = nullptr;
   aclTensor* input1 = nullptr;
   aclTensor* input2 = nullptr;
   aclScalar* alpha = nullptr;

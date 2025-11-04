@@ -193,8 +193,8 @@ aclnnStatus aclnnForeachAddcmulScalar(
       <td>x1、x2、x3、out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>x1、x2、x3、out的shape不满足约束。</td>
     </tr>
     <tr>

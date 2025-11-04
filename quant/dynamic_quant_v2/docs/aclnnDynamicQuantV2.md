@@ -68,20 +68,20 @@
 ```cpp
 aclnnStatus aclnnDynamicQuantV2GetWorkspaceSize(
   const aclTensor *x,
-  const aclTensor *smoothScalesOptional, 
-  const aclTensor *groupIndexOptional, 
-  int64_t          dstType, 
-  const aclTensor *yOut, 
-  const aclTensor *scaleOut, 
-  const aclTensor *offsetOut, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *smoothScalesOptional,
+  const aclTensor *groupIndexOptional,
+  int64_t          dstType,
+  const aclTensor *yOut,
+  const aclTensor *scaleOut,
+  const aclTensor *offsetOut,
+  uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
 ```cpp
 aclnnStatus aclnnDynamicQuantV2(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 

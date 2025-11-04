@@ -79,7 +79,7 @@ aclnnStatus aclnnDeepNorm(
       <td>x</td>
       <td>输入</td>
       <td>表示输入数据，通常为神经网络的中间层输出，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -215,8 +215,8 @@ aclnnStatus aclnnDeepNorm(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>输入和输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

@@ -95,7 +95,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>input</td>
       <td>输入</td>
       <td>表示模型输入的量化后的数据，对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li></ul></td>
+      <td>不支持空Tensor。</td>
       <td>INT8、UINT8、INT32</td>
       <td>NCHW</td>
       <td>4</td>

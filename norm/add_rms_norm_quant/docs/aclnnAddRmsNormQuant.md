@@ -51,29 +51,29 @@
 
 ```cpp
 aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(
-  const aclTensor *x1, 
-  const aclTensor *x2, 
-  const aclTensor *gamma, 
-  const aclTensor *scales1, 
-  const aclTensor *scales2Optional, 
-  const aclTensor *zeroPoints1Optional, 
-  const aclTensor *zeroPoints2Optional, 
-  int64_t          axis, 
-  double           epsilon, 
-  bool             divMode, 
-  aclTensor       *y1Out, 
-  aclTensor       *y2Out, 
-  aclTensor       *xOut, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x1,
+  const aclTensor *x2,
+  const aclTensor *gamma,
+  const aclTensor *scales1,
+  const aclTensor *scales2Optional,
+  const aclTensor *zeroPoints1Optional,
+  const aclTensor *zeroPoints2Optional,
+  int64_t          axis,
+  double           epsilon,
+  bool             divMode,
+  aclTensor       *y1Out,
+  aclTensor       *y2Out,
+  aclTensor       *xOut,
+  uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 
 ```
 
 ```cpp
 aclnnStatus aclnnAddRmsNormQuant(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 
 ```

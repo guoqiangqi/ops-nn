@@ -84,7 +84,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>dy</td>
       <td>输入</td>
       <td>表示反向传回的梯度，对应公式中的`dy`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>

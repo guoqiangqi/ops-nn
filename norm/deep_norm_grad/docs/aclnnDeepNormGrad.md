@@ -118,7 +118,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>x</td>
       <td>输入</td>
       <td>表示正向融合算子的输入张量，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>mean</td>
       <td>输入</td>
       <td>表示正向输入x、gx之和的均值，对应公式中的`mean`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -158,7 +158,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>rstd</td>
       <td>输入</td>
       <td>表示正向输入x、gx之和的rstd，对应公式中的`rstd`。</td>
-      <td><ul><li>支持空Tensor。</li></ul></td>
+      <td>支持空Tensor。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
