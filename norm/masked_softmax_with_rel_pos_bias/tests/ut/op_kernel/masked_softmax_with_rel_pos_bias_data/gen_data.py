@@ -17,7 +17,7 @@ def softmax(x, dtype):
     x_sum = x_sum.astype(np.float16)
     return ans, x_max, x_sum
 
-def masked_softmax_with_relposbias_data(BS, W, N, S1, S2, dtype, tilingkey):
+def masked_softmax_with_rel_pos_bias_data(BS, W, N, S1, S2, dtype, tilingkey):
     x_shape = [BS, W, N, S1, S2]
     atten_mask_shape = [1, W, 1, S1, S2]
     bias_shape = [1, 1, N, S1, S2]
@@ -51,4 +51,4 @@ if __name__ == '__main__':
     dtype = sys.argv[6]
     tilingkey = int(sys.argv[7])
     print("BS", BS, "W", W, "N", N, "S1", S1, "S2", S2, "dtype", dtype, "tilingkey", tilingkey)
-    masked_softmax_with_relposbias_data(BS, W, N, S1, S2, dtype, tilingkey)
+    masked_softmax_with_rel_pos_bias_data(BS, W, N, S1, S2, dtype, tilingkey)
