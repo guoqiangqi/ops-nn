@@ -28,7 +28,6 @@ static ge::graphStatus InferShape4ApplyAdamWV2(gert::InferShapeContext* context)
 static graphStatus InferDataType4ApplyAdamWV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4ApplyAdamWV2");
-    OP_LOGD(context, "End to do InferDataType4ApplyAdamWV2");
     return GRAPH_SUCCESS;
 }
 

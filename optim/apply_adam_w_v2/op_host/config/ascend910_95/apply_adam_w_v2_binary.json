@@ -71,52 +71,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -225,52 +180,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -379,52 +289,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -533,52 +398,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -687,52 +507,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -841,52 +616,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -995,52 +725,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -1149,52 +834,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -1303,52 +943,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -1457,52 +1052,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -1611,52 +1161,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -1765,52 +1270,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -1919,52 +1379,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -2073,52 +1488,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -2227,52 +1597,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -2381,52 +1706,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -2535,52 +1815,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -2689,52 +1924,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -2843,52 +2033,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -2997,52 +2142,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -3151,52 +2251,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -3305,52 +2360,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -3459,52 +2469,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -3613,52 +2578,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -3767,52 +2687,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -3921,52 +2796,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -4075,52 +2905,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -4229,52 +3014,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -4383,52 +3123,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -4537,52 +3232,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -4691,52 +3341,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -4845,52 +3450,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -4999,52 +3559,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -5153,52 +3668,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -5307,52 +3777,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -5461,52 +3886,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -5615,52 +3995,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -5769,52 +4104,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -5923,52 +4213,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
@@ -6077,52 +4322,7 @@
           "format_match_mode": "FormatAgnostic"
         }
       ],
-      "outputs": [
-        {
-          "name": "var",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "m",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "v",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "max_grad_norm",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
+      "outputs": [],
       "attrs": [
         {
           "name": "lr",
