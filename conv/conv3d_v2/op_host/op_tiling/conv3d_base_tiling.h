@@ -123,7 +123,7 @@ private:
 
     bool useTilingRepo_ = false;
     bool isPointWise = false;
-    int8_t outputOrder_ = M_Mode;
+    int8_t outputOrder_ = 0;
 
 private:
     bool CheckDims(const gert::Shape& inputShape);

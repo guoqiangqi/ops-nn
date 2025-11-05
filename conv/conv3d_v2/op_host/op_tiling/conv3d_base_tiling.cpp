@@ -505,7 +505,7 @@ uint64_t Conv3dBaseTiling::CalcTotalCost(uint32_t batchDim, uint32_t mDim, uint3
                             static_cast<double>(shapeInfo_.dOut) / static_cast<double>(doDim) *
                             static_cast<double>(shapeInfo_.ho * shapeInfo_.wo) /
                             static_cast<double>(mDim) / static_cast<double>(opInfo_.l2Rate);
-    double singleM1 = outputOrder_ == M_Mode ?
+    double singleM1 = outputOrder_ == M_MODE ?
             static_cast<double>(CeilDiv(shapeInfo_.ho * shapeInfo_.wo, blockDimConst.m0)) / static_cast<double>(mDim) :
             static_cast<double>(CeilDiv(CeilDiv(shapeInfo_.ho, mDim) * shapeInfo_.wo, blockDimConst.m0));
     double cubeCalcCost = static_cast<double>(shapeInfo_.batch) / static_cast<double>(batchDim) *
@@ -617,9 +617,9 @@ ge::graphStatus Conv3dBaseTiling::CheckInputLimitsHwMode()
 
 ge::graphStatus Conv3dBaseTiling::InitOutputOrder()
 {
-    uint64_t minL1LoadSize = CalcMinL1LoadSize(M_Mode);
+    uint64_t minL1LoadSize = CalcMinL1LoadSize(M_MODE);
     if (minL1LoadSize <= opInfo_.l1Size) {
-        outputOrder_ = M_Mode;
+        outputOrder_ = M_MODE;
         return ge::GRAPH_SUCCESS;
     } else if (isPointWise) {
         OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: MinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
@@ -655,7 +655,7 @@ uint64_t Conv3dBaseTiling::CalcMinL1LoadSize(int8_t outputOrder)
 
     uint32_t minBiasSize = flagInfo_.hasBias ? AlignB(n0 * biasDtypeSize, C0_SIZE): 0;
     uint64_t minAL1Size = 0;
-    if (outputOrder == M_Mode) {
+    if (outputOrder == M_MODE) {
         uint64_t hoAL1min = m0 / shapeInfo_.wo + 2;
         uint64_t tmpHiAL1 = InferHiL1(hoAL1min, shapeInfo_.hi, shapeInfo_.kh, attrInfo_.dilationH, attrInfo_.strideH);
         minAL1Size = tmpHiAL1 * shapeInfo_.wi * k0 * fMapDtypeSize;
@@ -851,7 +851,7 @@ void Conv3dBaseTiling::SetSingleOutputShapeByMode()
     int32_t singleCoreCo = blockDimRes.nDim == 1 ? shapeInfo_.coutOpt :
         AlignB(shapeInfo_.coutOpt, g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX)) / blockDimRes.nDim;
     int32_t singleCoreDo = CeilDiv(static_cast<uint32_t>(shapeInfo_.dOut), blockDimRes.doDim);
-    if (outputOrder_ == M_Mode) {
+    if (outputOrder_ == M_MODE) {
         int64_t singleCoreMo = CeilDiv(static_cast<uint64_t>(shapeInfo_.ho * shapeInfo_.wo), static_cast<uint64_t>(blockDimRes.mDim));
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo);
     } else {
@@ -1420,7 +1420,7 @@ void Conv3dBaseTiling::SetAdditionalTilingInfo()
     tilingData_.conv3dApiTiling.KBL1TailDivk0 = kBL1Tail / k0;
 
     // Set outputOrder to tiling data
-    tilingData_.conv3dApiTiling.outputOrder = outputOrder_;
+    tilingData_.conv3dApiTiling.outputOrder = static_cast<uint8_t>(outputOrder_);
 }
 
 void Conv3dBaseTiling::InitConv3dOriginFormat()
@@ -1630,7 +1630,7 @@ void Conv3dBaseTiling::GetBlockDimRange()
     // nRange
     uint32_t n0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_N_IDX);
     CalcCommFactor(CeilDiv(shapeInfo_.coutOpt, n0), opInfo_.aicoreNum, blockDimRanges.nRange);
-    if (outputOrder_ == M_Mode) {
+    if (outputOrder_ == M_MODE) {
         // mRange
         uint32_t m0 = g_cubeMknMap.GetMKN(g_dtypeMap[descInfo_.fMapDtype], MKN_M_IDX);
         uint64_t m1 = CeilDiv(shapeInfo_.ho * shapeInfo_.wo, m0);

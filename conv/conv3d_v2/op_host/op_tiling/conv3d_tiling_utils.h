@@ -113,18 +113,6 @@ constexpr uint32_t MKN_N_IDX = 2;
 constexpr uint32_t COUNT_PARAMS_WITH_BIAS = 4; // [fmap, weight, bias, output]
 constexpr uint32_t COUNT_PARAMS_WITHOUT_BIAS = 3; // [fmap, weight, output]
 
-constexpr int8_t M_Mode = 0;
-constexpr int8_t HW_Mode = 1;
-
-// Tiling key keeps same as kernel side
-constexpr uint64_t L0_PINGPONG_ALL_CLOSE = 0;
-constexpr uint64_t L0_PINGPONG_L0A_OPEN = 1;
-constexpr uint64_t L0_PINGPONG_L0B_OPEN = 2;
-constexpr uint64_t L0_PINGPONG_ALL_OPEN = 3;
-
-constexpr uint64_t NOGROUP_CONV = 0;
-constexpr uint64_t GROUPCONV_WEIGHT_GFZ = 1;
-
 constexpr uint64_t INITIAL_AICORE_ZERO = 0;
 constexpr uint64_t INITIAL_L2_RATE_ZERO = 0;
 

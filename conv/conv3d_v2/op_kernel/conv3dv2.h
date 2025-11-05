@@ -19,22 +19,10 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "conv3d/conv3d_api.h"
-#include "lib/matmul_intf.h"
 #include "conv3d_v2_tiling_data.h"
 
 using namespace AscendC;
 using namespace conv3d;
-
-template <uint8_t pingPong_T, uint8_t bl1BypassFlag_T, uint8_t groupConvType_T,
-          uint8_t outputOrder_T, QuantType quantType_T>
-struct Conv3DV2Param : public ConvParam {
-    __aicore__ inline Conv3DV2Param() = default;
-    constexpr static int8_t outputOrder = static_cast<int8_t>(outputOrder_T);
-    constexpr static int8_t l0pingpong = static_cast<int8_t>(pingPong_T);
-    constexpr static int8_t bl1bypass = static_cast<int8_t>(bl1BypassFlag_T);
-    constexpr static int8_t groupConvType = static_cast<int8_t>(groupConvType_T);
-    constexpr static int8_t quantType = static_cast<int8_t>(quantType_T);
-};
 
 struct DataToFill {
     __aicore__ inline DataToFill(uint64_t &singleCoreDim_, uint64_t &dimIdxStart_, bool &isDimTail_)

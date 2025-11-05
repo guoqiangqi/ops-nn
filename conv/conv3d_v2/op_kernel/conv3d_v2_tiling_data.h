@@ -17,12 +17,6 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-#ifndef __CCE_AICORE__
-#include <cstdint>
-#include <cstddef>
-#include <cstring>
-#endif
-
 namespace Ops {
 namespace NN {
 namespace Conv3dV2 {
@@ -130,7 +124,7 @@ struct TConv3DTiling {
     uint8_t hf32Enable = 0;
     uint8_t hf32TransMode = 0;
     uint8_t quantType = 0;
-    int8_t outputOrder = 0; // 0=M_Mode, 1=HW_Mode
+    uint8_t outputOrder = 0; // 0=M_Mode, 1=HW_Mode
 };
 
 struct Conv3DRunInfo {
