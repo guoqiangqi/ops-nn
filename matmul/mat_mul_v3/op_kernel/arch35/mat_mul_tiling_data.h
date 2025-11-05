@@ -24,6 +24,14 @@
 constexpr uint64_t TILINGDATA_OFFSET = 512;
 constexpr uint64_t TILINGDATA_SPLIT_NUM = 2;
 
+enum class L2CacheMode : std::uint32_t
+{
+    L2_CACHE_DEFAULT = 0x00,
+    A_L2_CACHE_DISABLE = 0x01,
+    B_L2_CACHE_DISABLE = 0x02,
+    ALL_L2_CACHE_DISABLE = 0x03,
+};
+
 #pragma pack(push, 8)
 struct MatMulV3TilingData {
     TCubeTiling tCubeTiling;
@@ -43,6 +51,7 @@ struct MatMulV3TilingData {
     uint32_t nTailMain = 0;
     uint32_t isHf32 = 0;
     uint32_t aswWindowLen = 0;
+    uint32_t L2CacheDisable = 0;
 };
 #pragma pack(pop)
 
@@ -100,6 +109,7 @@ struct MatMulV3BasicTilingData {
     uint8_t l1BufferNum = 0;
     uint8_t l0cDB = 1; // 默认不开db为1
     uint8_t ubDB = 1; //ub默认不开db为1
+    uint32_t L2CacheDisable = 0;
 };
 #pragma pack(pop)
 

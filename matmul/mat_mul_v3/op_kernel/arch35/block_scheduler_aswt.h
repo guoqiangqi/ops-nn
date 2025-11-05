@@ -66,6 +66,7 @@ public:
     uint8_t l1BuferNum_{0};
     uint8_t l0cDB_{1};
     uint8_t ubDB_{1};
+    L2CacheMode l2CacheDisable_;
     int64_t mL1NormCnt_{0};
     int64_t mL1TailSplitCnt_{1};
     int64_t mL1TailMain_{0};
@@ -121,7 +122,7 @@ public:
         mL1TailLast_ = tailL1M_ - (mL1TailSplitCnt_ - 1) * mL1TailMain_;
         nL1TailMain_ = nL1TailSplitCnt_ == 1 ? tailL1N_ : params.tilingData->nTailMain;
         nL1TailLast_ = tailL1N_ - (nL1TailSplitCnt_ - 1) * nL1TailMain_;
-
+        l2CacheDisable_ = static_cast<L2CacheMode>(params.tilingData->L2CacheDisable);
         if (batch_ == 1) {
             mTailCnt_ = params.tilingData->mTailCnt;
             nTailCnt_ = params.tilingData->nTailCnt;
@@ -160,6 +161,16 @@ public:
     __aicore__ inline bool GetUbDB()
     {
         return ubDB_ > 1;
+    }
+
+    __aicore__ inline bool GetAL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::A_L2_CACHE_DISABLE);
+    }
+
+    __aicore__ inline bool GetBL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::B_L2_CACHE_DISABLE);
     }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() {
