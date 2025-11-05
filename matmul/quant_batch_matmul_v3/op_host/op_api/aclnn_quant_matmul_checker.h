@@ -68,7 +68,6 @@ private:
     bool CheckShapeInt4() const;
     bool CheckDtypeValidOnOnlyL0c2outForA4W4() const;
     bool CheckFormatInt4() const;
-    bool InputMaxDimCheck(int64_t x1DimNum, int64_t x2DimNum, const op::Shape &x1Shape, const op::Shape &x2Shape) const;
     bool CheckEmptyTensor() const;
     std::string GetX1ScaleName() const;
     std::string GetX2ScaleName() const;

@@ -111,7 +111,9 @@ namespace ge {
 * @attention Constraints:
 * @li The shape of bias should be 1D when the shape of out is 2D, 4D, 5D or 6D, and the shape of bias should be 1D or 3D
 * when the out shape is 3D.
-* @li The size of the last dimension of x1 or x2 cannot exceed 65535 on A2/A3 AI Processor and cannot exceed 2097151 on Ascend 910_95 AI Processor. 
+* @li The size of the last dimension of x1 and x2 cannot exceed 65535 only on the following computing platforms:
+* Atlas A2 Training Series Product/Atlas A2 Inference Series Product and
+* Atlas A3 Training Series Product/Atlas A3 Inference Series Product.
 * The last dimension of x1 refers to m when transpose_x1 is true or k when transpose_x1 is false. 
 * The last dimension of x2 refers to k when transpose_x2 is true or n when transpose_x2 is false.
 * @li If input type of x1 and x2 is int4, transpose_x1 should be false, the size of the last dimension of x1 or x2 should

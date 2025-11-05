@@ -41,7 +41,6 @@ static const size_t NZ_K1_INDEX_TRANS = 4;
 static const int64_t NZ_K0_VALUE_INT8 = 16;
 static const int64_t NZ_K0_VALUE_INT8_TRANS = 32;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
-static const int64_t LAST_AXIS_LIMIT = 0x1fffff;
 static const int64_t PERGROUP_GROUP_SIZE = 32;
 static const int64_t PERGROUP_GROUPSIZEK_SIZE = 256;
 static const int64_t MXFP_DIVISOR_SIZE = 64;
@@ -343,20 +342,6 @@ void QuantMatmulChecker::GetX1X2DimValue()
         x2KDim_ = transposeX2_ ? x2Shape[x2DimNum - 1] : x2Shape[x2DimNum - PENULTIMATE_DIM];
         x2NDim_ = transposeX2_ ? x2Shape[x2DimNum - PENULTIMATE_DIM] : x2Shape[x2DimNum - 1];
     }
-}
-
-bool QuantMatmulChecker::InputMaxDimCheck(
-    int64_t x1DimNum, int64_t x2DimNum, const op::Shape& x1Shape, const op::Shape& x2Shape) const
-{
-    OP_CHECK(
-        x1Shape[x1DimNum - 1] <= LAST_AXIS_LIMIT && x2Shape[x2DimNum - 1] <= LAST_AXIS_LIMIT,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "The size of x1's last dimension and the size of x2's last dimension cannot be larger \
-than %ld, actual they are %ld and %ld.",
-            LAST_AXIS_LIMIT, x1Shape[x1DimNum - 1], x2Shape[x2DimNum - 1]),
-        return false);
-    return true;
 }
 
 bool QuantMatmulChecker::CheckShapeForWeightNz() const
@@ -863,8 +848,6 @@ bool QuantMatmulChecker::CheckShape() const
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input the size of x1's k dimension and size of x2's k dimension \
 should be same, but x1's is %ld, x2's is %ld.",
                      x1KDim_, x2KDim_), return false);
-
-    CHECK_RET(InputMaxDimCheck(x1DimNum, x2DimNum, x1Shape, x2Shape), false);
 
     if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
         CHECK_RET(CheckShapeForWeightNz(), false);
