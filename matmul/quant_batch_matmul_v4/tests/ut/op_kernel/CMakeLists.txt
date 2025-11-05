@@ -9,5 +9,5 @@
  # -----------------------------------------------------------------------------
  
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(quant_batch_matmul_v4 "ascend910B1" "-DDTYPE_X1=fp8_e4m3fn_t -DDTYPE_X2=fp4x2_e1m2_t -DDTYPE_BIAS=bfloat16_t -DDTYPE_Y=bfloat16_t -DFORMAT_X1=2 -DFORMAT_X2=2" quant_batch_matmul_v3)
+    AddOpTestCase(quant_batch_matmul_v4 "ascend910B1" "-DKFC_L1_RESERVER_SIZE=0 -DDTYPE_X1=int8_t -DDTYPE_X2=int8_t -DDTYPE_BIAS=float32 -DDTYPE_Y=bfloat16_t -DFORMAT_X1=2 -DFORMAT_X2=2" quant_batch_matmul_v3)
 endif()

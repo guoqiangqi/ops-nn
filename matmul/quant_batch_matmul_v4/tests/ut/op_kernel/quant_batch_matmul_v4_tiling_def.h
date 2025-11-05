@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef __QUANT_BATCH_MATMUL_V4_TILING_H__
-#define __QUANT_BATCH_MATMUL_V4_TILING_H__
+#ifndef __QUANT_BATCH_MATMUL_V4_TILING_DEF_H__
+#define __QUANT_BATCH_MATMUL_V4_TILING_DEF_H__
 
 #include <cstdint>
 #include <cstring>
