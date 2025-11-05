@@ -15,10 +15,16 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include "op_proto_test_util.h"
-#include "common/utils/ut_op_common.h"
-#include "experiment_ops.h"
-#include "fusion_ops.h"
+#include "infershape_test_util.h"
+#include "ut_op_common.h"
+#include "log/log.h"
+#include "kernel_run_context_facker.h"
+#include "../../../op_graph/kv_rms_norm_rope_cache_proto.h"
+#include "runtime/infer_shape_range_context.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "register/op_impl_registry.h"
+
 
 class KvRmsNormRopeCache : public testing::Test
 {
@@ -73,10 +79,10 @@ TEST_F(KvRmsNormRopeCache, KvRmsNormRopeCache_infershape)
     auto output2 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(2);
     auto output3 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(3);
 
-    ASSERT_EQ(ge::Shape2String(*output0), "[64, 288, 1, 64]");
-    ASSERT_EQ(ge::Shape2String(*output1), "[64, 288, 1, 512]");
-    ASSERT_EQ(ge::Shape2String(*output2), "[64, 1, 1, 64]");
-    ASSERT_EQ(ge::Shape2String(*output3), "[64, 1, 1, 512]");
+    ASSERT_EQ(Ops::Base::ToString(*output0), "[64, 288, 1, 64]");
+    ASSERT_EQ(Ops::Base::ToString(*output1), "[64, 288, 1, 512]");
+    ASSERT_EQ(Ops::Base::ToString(*output2), "[64, 1, 1, 64]");
+    ASSERT_EQ(Ops::Base::ToString(*output3), "[64, 1, 1, 512]");
 }
 
 TEST_F(KvRmsNormRopeCache, KvRmsNormRopeCache_infershape_2)
@@ -118,10 +124,10 @@ TEST_F(KvRmsNormRopeCache, KvRmsNormRopeCache_infershape_2)
     auto output2 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(2);
     auto output3 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(3);
 
-    ASSERT_EQ(ge::Shape2String(*output0), "[64, 288, 1, 64]");
-    ASSERT_EQ(ge::Shape2String(*output1), "[64, 288, 1, 512]");
-    ASSERT_EQ(ge::Shape2String(*output2), "[-1, -1, -1, 64]");
-    ASSERT_EQ(ge::Shape2String(*output3), "[-1, -1, -1, 512]");
+    ASSERT_EQ(Ops::Base::ToString(*output0), "[64, 288, 1, 64]");
+    ASSERT_EQ(Ops::Base::ToString(*output1), "[64, 288, 1, 512]");
+    ASSERT_EQ(Ops::Base::ToString(*output2), "[-1, -1, -1, 64]");
+    ASSERT_EQ(Ops::Base::ToString(*output3), "[-1, -1, -1, 512]");
 }
 
 TEST_F(KvRmsNormRopeCache, KvRmsNormRopeCache_infershape_error_dim)
