@@ -29,7 +29,7 @@ regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicSh
     "opFile.value", "foreach_lerp_scalar_apt");
 this->AICore().AddConfig("ascend910_95", regbaseCfg);
 
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93_AND_A5(LerpScalar);
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93(LerpScalar);
 
     OP_ADD(ForeachLerpScalar);
 } // namespace ops

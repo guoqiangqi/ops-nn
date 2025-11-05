@@ -30,7 +30,7 @@ regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicSh
     "opFile.value", "foreach_mul_scalar_list_apt");
 this->AICore().AddConfig("ascend910_95", regbaseCfg);
 
-FOREACH_OPDEF_END_Atlas_A2_AND_910_93_AND_A5(MulScalarList);
+FOREACH_OPDEF_END_Atlas_A2_AND_910_93(MulScalarList);
 
     OP_ADD(ForeachMulScalarList);
 } // namespace ops
