@@ -68,7 +68,8 @@ constexpr size_t FILTER_INDEX = 1;
 constexpr size_t OUT_BACKPROP_INDEX = 2;
 constexpr size_t Y_INDEX = 0;
 constexpr size_t K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX = 5;
-constexpr size_t kOriShapeDim = 5;
+constexpr size_t K_ORI_SHAPE_DIM_2D = 4;
+constexpr size_t K_ORI_SHAPE_DIM_3D = 5;
 constexpr size_t K_OFFSET_X_CONV3D_TRANSPOSE_IDX = 6;
 constexpr size_t K_FUSION_MODE_CONV3D_TRANSPOSE_IDX = 7;
 constexpr size_t K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX = 8;
@@ -386,7 +387,7 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
     auto attrs = context->GetAttrs();
     auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX);
     OP_CHECK_IF(outputPadding == nullptr, OP_LOGE(context, "failed to get output_padding attrs"), return false);
-    OP_CHECK_IF(outputPadding->GetSize() != kOriShapeDim,
+    OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
       OP_LOGE(context, "The output_padding should be 5d, actual dim num: %zu", outputPadding->GetSize()), return false);
     const auto outputPaddingData = static_cast<const int64_t *>(outputPadding->GetData());
     if (yDesc->GetOriginFormat() == ge::FORMAT_NCDHW) {
@@ -639,13 +640,13 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext *context, size_t filt
   const auto &filter_ori_shape = filter_shape->GetOriginShape();
   const auto &y_ori_shape = y_shape->GetOriginShape();
   const auto op_name = context->GetNodeName();
-  OP_CHECK_IF(out_backprop_ori_shape.GetDimNum() != kOriShapeDim,
+  OP_CHECK_IF(out_backprop_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
               OP_LOGE(op_name, "out_backprop ori shape dim nums is invalid."),
               return false);
-  OP_CHECK_IF(filter_ori_shape.GetDimNum() != kOriShapeDim,
+  OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
               OP_LOGE(op_name, "filter ori shape dim nums is invalid."),
               return false);
-  OP_CHECK_IF(y_ori_shape.GetDimNum() != kOriShapeDim,
+  OP_CHECK_IF(y_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
               OP_LOGE(op_name, "y ori shape dim nums is invalid."), return false);
 
   Shape out_backprop_shape_ncdhw;
@@ -799,7 +800,7 @@ static bool CheckInputSizeAllZero(gert::TilingContext *context, bool &allzero) {
   auto input_size = context->GetInputTensor(INPUT_SIZE_INDEX);
   OP_CHECK_IF(input_size == nullptr, OP_LOGE(context, "get input size fail"), return false);
   size_t input_size_dim_num = static_cast<size_t>(input_size->GetOriginShape().GetShapeSize());
-  OP_CHECK_IF(input_size_dim_num != kOriShapeDim, OP_LOGE(context, "input_size must be 5d"), return false);
+  OP_CHECK_IF(input_size_dim_num != K_ORI_SHAPE_DIM_3D && input_size_dim_num != K_ORI_SHAPE_DIM_2D, OP_LOGE(context, "input_size_dim_num=[%zu], input_size must be 4d or 5d", input_size_dim_num), return false);
   auto dtype = context->GetInputDesc(INPUT_SIZE_INDEX)->GetDataType();
   if (dtype == ge::DT_INT32) {
     auto tensor_data = input_size->GetData<int32_t>();
