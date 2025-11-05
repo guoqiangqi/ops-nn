@@ -22,8 +22,6 @@
 
 namespace optiling {
 
-using namespace Ops::NN::OpTiling;
-
 const uint32_t BLOCK_DIM = 8;
 const int64_t TILE_NUM = 8;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
@@ -54,15 +52,15 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     auto gradOutput = context->GetInputShape(INDEXZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradOutput);
     // 如果输入shape 是标量 转换为{1}，否则保持原 shape 不变
-    auto gradOutputShape = EnsureNotScalar(gradOutput->GetStorageShape());
+    auto gradOutputShape = Ops::NN::OpTiling::EnsureNotScalar(gradOutput->GetStorageShape());
     
     auto output = context->GetInputShape(INDEXONE);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
-    auto outputShape = EnsureNotScalar(output->GetStorageShape());
+    auto outputShape = Ops::NN::OpTiling::EnsureNotScalar(output->GetStorageShape());
     
     auto gradInput = context->GetOutputShape(INDEXZERO);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradInput);
-    auto gradInputShape = EnsureNotScalar(gradInput->GetStorageShape());
+    auto gradInputShape = Ops::NN::OpTiling::EnsureNotScalar(gradInput->GetStorageShape());
 
     // 计算总元素数
     totalIdx = gradOutputShape.GetShapeSize();
