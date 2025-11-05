@@ -18,7 +18,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
-  "help" "ops=" "soc=" "vendor_name=" "debug" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test"
+  "help" "ops=" "soc=" "vendor_name=" "debug" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test"
    "jit" "pkg" "disable_asan" "make_clean_all" "make_clean"
   "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path="
 )
@@ -489,7 +489,7 @@ checkopts() {
   USE_CMD="$*"
 
   ENABLE_DEBUG=FALSE
-  ENABLE_CONVERAGE=FALSE
+  ENABLE_COVERAGE=FALSE
   ENABLE_UT_EXEC=TRUE
   ENABLE_ASAN=FALSE
   ENABLE_VALGRIND=FALSE
@@ -630,6 +630,7 @@ checkopts() {
         example_name=*) EXAMPLE_NAME=${OPTARG#*=} ;;
         debug) ENABLE_DEBUG=TRUE ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
+        cov) ENABLE_COVERAGE=TRUE;;
         opkernel)
           ENABLE_BINARY=TRUE
           OP_KERNEL=TRUE
@@ -736,6 +737,7 @@ assemble_cmake_args() {
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_ASAN=${ENABLE_ASAN}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_VALGRIND=${ENABLE_VALGRIND}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_DEBUG=${ENABLE_DEBUG}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_COVERAGE=${ENABLE_COVERAGE}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_TEST=${ENABLE_TEST}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_UT_EXEC=${ENABLE_UT_EXEC}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_CUSTOM=${ENABLE_CUSTOM}"
@@ -800,9 +802,6 @@ build_lib() {
     fi
   done
 
-  if [[ "$ENABLE_CONVERAGE" =~ "TRUE" ]]; then
-    cmake --build . --target generate_ops_cpp_cov -- -j $THREAD_NUM
-  fi
   print_success "Build libs ${BUILD_LIBS[@]} success!"
 }
 
@@ -937,6 +936,10 @@ build_ut() {
     done
   else
     cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
+  fi
+
+  if [[ "$ENABLE_COVERAGE" =~ "TRUE" ]]; then
+    cmake --build . --target generate_ops_cpp_cov -- ${VERBOSE} -j $THREAD_NUM
   fi
 }
 
