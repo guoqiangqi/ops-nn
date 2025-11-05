@@ -102,7 +102,9 @@ enum class QuantType : uint32_t {
 };
 
 enum class KernelTemplateType : uint32_t {
-    BASIS = 0
+    BASIS = 0,
+    LUT_ASW = 1,
+    LUT_AL1FULL = 2
 };
 
 enum class WeightFormat : uint32_t {
@@ -240,7 +242,7 @@ protected:
     MatrixTraverse GetIteratorOrder(const CacheTilingData &tbeTiling, int32_t singleCoreM, int32_t singleCoreN,
                                     int32_t singleCoreK) const;
 
-    QuantBatchMatmulInfo inputParams_;
+    matmul_v4::QuantBatchMatmulInfo inputParams_;
     uint64_t cubeBaseN_;
     int32_t templateId_ = -1;
     ge::Format aFormat;

@@ -24,20 +24,23 @@ namespace QuantBatchMatmulV3 {
 using namespace AscendC;
 using namespace matmul;
 
+// 这里入参由blockIdx改成mCntIdx，目的是abL1全载时调用更方便
 template <typename T, bool trans>
-__aicore__ inline void CopyInA1(const QuantBmmAswBlock& block, uint32_t blockIdx, bool isMultiCore,
-                                LocalTensor<T>& al1Local, const GlobalTensor<T>& aGlobal)
+__aicore__ inline void CopyInA1(const QuantBmmAswBlock &block, uint64_t mCntIdx, bool isMultiCore,
+                                LocalTensor<T> &al1Local, const GlobalTensor<T> &aGlobal)
 {
     auto &matmulTilingData = *block.tilingData_;
     uint64_t shapeM = matmulTilingData.matmulTiling.M;
     uint64_t shapeK = matmulTilingData.matmulTiling.Ka;
-    uint64_t mCntIdx = blockIdx % block.params_.mCnt;
     uint64_t singleCoreM = isMultiCore && mCntIdx == block.params_.mCnt - 1UL
-                          ? block.params_.mBaseTail
-                          : static_cast<uint64_t>(matmulTilingData.matmulTiling.singleCoreM);
+                               ? block.params_.mBaseTail
+                               : static_cast<uint64_t>(matmulTilingData.matmulTiling.singleCoreM);
     uint64_t nDim = singleCoreM;
     uint64_t dDim = shapeK;
     uint64_t offsetA = mCntIdx * matmulTilingData.matmulTiling.singleCoreM * shapeK;
+    // supportMmadS8S4平台的al1全载支持s8s8, s8s4, s4s4; david的al1全载支持s8s8, f8s8, f4f4
+    constexpr uint64_t c0Size = DequantBmm::GetC0Size<T>();
+    constexpr int64_t int4Factor = c0Size == K0_INT4 ? 2 : 1;
     Nd2NzParams nd2nzParams;
     nd2nzParams.ndNum = 1;
 
@@ -45,30 +48,18 @@ __aicore__ inline void CopyInA1(const QuantBmmAswBlock& block, uint32_t blockIdx
         nDim = shapeK;
         dDim = singleCoreM;
         offsetA = mCntIdx * matmulTilingData.matmulTiling.singleCoreM;
-        if constexpr (DequantBmm::IsFp4<T>()) {
-            nd2nzParams.srcDValue = DequantBmm::CeilDiv(shapeM, 2); // 2: 将2个4bits合成1个8bits搬运
-        } else {
-            nd2nzParams.srcDValue = shapeM;
-        }
+        nd2nzParams.srcDValue = DequantBmm::CeilDiv(shapeM, int4Factor);
     } else {
-        if constexpr (DequantBmm::IsFp4<T>()) {
-            nd2nzParams.srcDValue = DequantBmm::CeilDiv(shapeK, 2); // 2: 将2个4bits合成1个8bits搬运
-        } else {
-            nd2nzParams.srcDValue = shapeK;
-        }
+        nd2nzParams.srcDValue = DequantBmm::CeilDiv(shapeK, int4Factor);
     }
 
     nd2nzParams.nValue = nDim;
-    if constexpr (DequantBmm::IsFp4<T>()) {
-        nd2nzParams.dValue = DequantBmm::CeilDiv(dDim, 2); // 2: 将2个4bits合成1个8bits搬运
-    } else {
-        nd2nzParams.dValue = dDim;
-    }
+    nd2nzParams.dValue = DequantBmm::CeilDiv(dDim, int4Factor);
     nd2nzParams.srcNdMatrixStride = 0;
     nd2nzParams.dstNzC0Stride = DequantBmm::Align(nDim, BMM_BLOCK_NUM);
     nd2nzParams.dstNzNStride = 1;
     nd2nzParams.dstNzMatrixStride = 0;
-    if constexpr (DequantBmm::IsFp4<T>()) {
+    if constexpr (c0Size == K0_INT4) {
         GlobalTensor<int8_t> aGlobalInt8;
         aGlobalInt8.SetGlobalBuffer(((__gm__ int8_t *)(aGlobal.GetPhyAddr())), (nDim * dDim) >> 1);
         auto al1LocalImpl = al1Local.template ReinterpretCast<int8_t>();
@@ -76,6 +67,96 @@ __aicore__ inline void CopyInA1(const QuantBmmAswBlock& block, uint32_t blockIdx
     } else {
         DataCopy(al1Local, aGlobal[offsetA], nd2nzParams);
     }
+}
+
+template <typename T, bool trans>
+__aicore__ inline void CopyInNDB1(const QuantBmmAswBlock &block, uint64_t nCntIdx, bool isMultiCore,
+                                  LocalTensor<T> &bl1Local, const GlobalTensor<T> &bGlobal)
+{
+    auto &matmulTilingData = *block.tilingData_;
+    uint64_t shapeK = matmulTilingData.matmulTiling.Kb;
+    uint64_t shapeN = matmulTilingData.matmulTiling.N;
+    uint64_t singleCoreN = isMultiCore && nCntIdx == block.params_.nCnt - 1UL
+                               ? block.params_.nBaseTail
+                               : static_cast<uint64_t>(matmulTilingData.matmulTiling.singleCoreN);
+    uint64_t offsetB = 0;
+    // 临时代码，abl1支持s8s8 s8s4, bl1支持s8s8, 无fp4情况
+    constexpr int64_t int4Factor = (AscendC::IsSameType<T, AscendC::int4b_t>::value) ? 2 : 1;
+    uint64_t nDim = shapeK;
+    uint64_t dDim = singleCoreN;
+
+    Nd2NzParams nd2nzParams;
+    nd2nzParams.ndNum = 1;
+    if constexpr (trans) {
+        offsetB = nCntIdx * matmulTilingData.matmulTiling.singleCoreN * shapeK;
+        nDim = singleCoreN;
+        dDim = shapeK;
+        nd2nzParams.srcDValue = DequantBmm::CeilDiv(shapeK, int4Factor);
+    } else {
+        offsetB = nCntIdx * matmulTilingData.matmulTiling.singleCoreN;
+        nd2nzParams.srcDValue = DequantBmm::CeilDiv(shapeN, int4Factor);
+    }
+    nd2nzParams.nValue = nDim;
+    nd2nzParams.dValue = DequantBmm::CeilDiv(dDim, int4Factor);
+    nd2nzParams.srcNdMatrixStride = 0;
+    nd2nzParams.dstNzC0Stride = DequantBmm::Align(nDim, BMM_BLOCK_NUM);
+    nd2nzParams.dstNzNStride = 1;
+    nd2nzParams.dstNzMatrixStride = 0;
+    if constexpr (AscendC::IsSameType<T, AscendC::int4b_t>::value) {
+        GlobalTensor<int8_t> bGlobalInt8;
+        bGlobalInt8.SetGlobalBuffer(((__gm__ int8_t *)(bGlobal.GetPhyAddr())), (nDim * dDim) >> 1);
+        auto bl1LocalImpl = bl1Local.template ReinterpretCast<int8_t>();
+        DataCopy(bl1LocalImpl, bGlobalInt8[offsetB >> 1], nd2nzParams);
+    } else {
+        DataCopy(bl1Local, bGlobal[offsetB], nd2nzParams);
+    }
+}
+
+template <typename T, bool trans>
+__aicore__ inline void CopyInNZB1(const QuantBmmAswBlock &block, uint64_t nCntIdx, bool isMultiCore,
+                                  LocalTensor<T> &bl1Local, const GlobalTensor<T> &bGlobal,
+                                  uint64_t innerX2AlignedBlock)
+{
+    auto &matmulTilingData = *block.tilingData_;
+    uint64_t shapeK = matmulTilingData.matmulTiling.Kb;
+    uint64_t shapeN = matmulTilingData.matmulTiling.N;
+    uint64_t baseN = matmulTilingData.matmulTiling.baseN;
+    uint64_t singleCoreN = isMultiCore && nCntIdx == block.params_.nCnt - 1UL
+                               ? block.params_.nBaseTail
+                               : static_cast<uint64_t>(matmulTilingData.matmulTiling.singleCoreN);
+    uint64_t offsetB = 0;
+    DataCopyParams gm2L1Params{1, 0, 0, 0};
+    if constexpr (trans) {
+        offsetB = nCntIdx * baseN * innerX2AlignedBlock;
+        gm2L1Params.blockCount = static_cast<uint16_t>(DequantBmm::CeilDiv(shapeK, innerX2AlignedBlock));
+        gm2L1Params.blockLen = static_cast<uint16_t>(DequantBmm::Align(singleCoreN));
+        gm2L1Params.srcStride = static_cast<uint16_t>(DequantBmm::Align(shapeN - singleCoreN));
+    } else {
+        offsetB = nCntIdx * matmulTilingData.matmulTiling.singleCoreN * DequantBmm::Align(shapeK);
+        gm2L1Params.blockCount = 1;
+        gm2L1Params.blockLen = DequantBmm::Align(shapeK) *
+                                DequantBmm::CeilDiv(singleCoreN, innerX2AlignedBlock);
+    }
+    DataCopy(bl1Local, bGlobal[offsetB], gm2L1Params);
+}
+
+template <typename T>
+__aicore__ inline void CopyInB1Bias(const QuantBmmAswBlock &block, uint64_t nCntIdx, bool isMultiCore,
+                                    LocalTensor<T> &biasl1Local, const GlobalTensor<T> &biasGlobal,
+                                    uint64_t innerBiasAlignedBlock)
+{
+    auto &matmulTilingData = *block.tilingData_;
+    uint64_t singleCoreN = isMultiCore && nCntIdx == block.params_.nCnt - 1UL
+                               ? block.params_.nBaseTail
+                               : static_cast<uint64_t>(matmulTilingData.matmulTiling.singleCoreN);
+
+    // 32B对齐
+    uint64_t alignSize = DequantBmm::Align(singleCoreN, innerBiasAlignedBlock) * sizeof(T);
+    DataCopyExtParams dataCopyExtParams{1, static_cast<uint32_t>(alignSize), static_cast<uint32_t>(alignSize),
+                                        static_cast<uint32_t>(alignSize), 0};
+
+    uint64_t offsetBias = nCntIdx * matmulTilingData.matmulTiling.singleCoreN;
+    DataCopyPad(biasl1Local, biasGlobal[offsetBias], dataCopyExtParams, {false, 0, 0, 0});
 }
 
 template <typename T, bool trans>
@@ -174,6 +255,6 @@ __aicore__ inline void ProcessWithBatch(QuantBmmAswBlock& block, T& object)
     }
 }
 
-}  // namespace DequantBmm
+}  // namespace QuantBatchMatmulV3
 
 #endif  // QBMM_API_UTILS_H

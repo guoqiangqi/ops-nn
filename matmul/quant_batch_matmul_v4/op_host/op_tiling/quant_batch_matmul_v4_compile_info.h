@@ -29,6 +29,7 @@ struct QuantBatchMatmulV4CompileInfo {
     uint32_t aicNum;
     bool supportL0c2Out;
     bool supportL12BtBf16;
+    bool supportMmadS8S4;
     platform_ascendc::SocVersion socVersion;
 };
 

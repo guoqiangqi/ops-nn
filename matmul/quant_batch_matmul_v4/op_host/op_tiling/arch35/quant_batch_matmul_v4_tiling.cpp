@@ -74,6 +74,10 @@ void QuantBatchMatmulV4TilingBase::InitCompileInfo()
     res = platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", dataMoveL12Bt);
     compileInfoPtr_->supportL12BtBf16 = res && dataMoveL12Bt.find("bf16") != string::npos;
 
+    std::string mmad;
+    res = platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
+    compileInfoPtr_->supportMmadS8S4 = res && mmad.find("s8s4") != std::string::npos;
+
     compileInfoPtr_->socVersion = ascendcPlatform.GetSocVersion();
 
     // gert::GemmCompileInfo gmmcompileInfo;

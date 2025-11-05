@@ -167,11 +167,11 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
     }
     adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    adaptiveWin_.tatolBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
+    adaptiveWin_.totalBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
     adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
     adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
-    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.tatolBlockCnt, aicoreParams_.aicNum);
-    adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.tatolBlockCnt) % aicoreParams_.aicNum;
+    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
+    adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.totalBlockCnt) % aicoreParams_.aicNum;
     IsAFullLoad();
     if (adaptiveWin_.useTailWinLogic) {
         if (isAFullLoad_) {
@@ -189,7 +189,7 @@ void AdaptiveSlidingWindowBasicAPITiling::IsAFullLoad()
         GetSizeWithDataType(static_cast<uint64_t>(adaptiveWin_.baseM) * inputParams_.kSize, inputParams_.aDtype);
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
-                   adaptiveWin_.tatolBlockCnt > aicoreParams_.aicNum;
+                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum;
 }
 
 void AdaptiveSlidingWindowBasicAPITiling::SetTilingData()

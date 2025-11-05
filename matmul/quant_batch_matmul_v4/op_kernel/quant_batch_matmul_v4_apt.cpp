@@ -20,19 +20,28 @@
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS DTYPE_Y
 #endif
+
 // "kernel_operator.h" should before defined(DT_FLOAT)
 #if defined(ORIG_DTYPE_X2) && defined(DT_FLOAT) && ORIG_DTYPE_X2 == DT_FLOAT
 #undef DTYPE_X2
 #define DTYPE_X2 fp4x2_e2m1_t
 #endif
+
+#include "arch35/quant_batch_matmul_v4_tiling_key.h"
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 // define DTYPE_X2 should before catlass
 #include "arch35/catlass_convertor.h"
 #include "arch35/quant_batch_matmul_v4_constant.h"
 #include "arch35/quant_batch_matmul_v4_perchannel.h"
-#include "arch35/quant_batch_matmul_v4_tiling_key.h"
+#else
+#include "../quant_batch_matmul_v3/quant_batch_matmul_v3_base.h"
+#include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly.h"
+#include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_al1_full_load.h"
+using namespace AscendC;
+#endif
 
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 using namespace QuantBatchMatmulV4;
-
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 template <class TemplateClass>
@@ -55,12 +64,14 @@ __aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADD
 }
 }  // namespace Arch35
 }  // namespace QuantBatchMatmulV4
+#endif
 
 template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>
 __global__ __aicore__ void quant_batch_matmul_v4(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
     GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
     if (QUANT_TYPE == QBMMV4_PER_GROUP) {
         constexpr bool isTransA = TRANS == QBMMV4_A_TRANS || TRANS == QBMMV4_ALL_TRANS;
         constexpr bool isTransB = TRANS == QBMMV4_B_TRANS || TRANS == QBMMV4_ALL_TRANS;
@@ -71,4 +82,28 @@ __global__ __aicore__ void quant_batch_matmul_v4(
     } else if (QUANT_TYPE == QBMMV4_MX) {
         QuantBatchMatmulV4::Arch35::Catlass::InvokeActKernel<WEIGHTNZ>(KERNEL_PARAMS);
     }
+#else
+    GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
+    if (userWS == nullptr) {
+        return;
+    }
+    AscendC::TPipe tPipe;
+    // 复用DequantBmm::QuantBatchMatmulV3TilingDataParams
+    REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
+    GET_TILING_DATA(tilingData, tiling);
+    if (KERNEL_TEMPLATE_TYPE == QBMMV4_LUT_ASW) {
+        MatMulASWKernel<DTYPE_X1, DTYPE_X2, uint64_t, int32_t, DTYPE_Y, CubeFormat::ND, CubeFormat::NZ, CubeFormat::ND,
+                        false, false, true, FusedOpType::NONE>
+            op;
+        op.Init(x1, x2, bias, x2_scale, x1_scale, x2_table, y, userWS, &tilingData, &tPipe);
+        op.Process();
+    } else if (KERNEL_TEMPLATE_TYPE == QBMMV4_LUT_AL1FULL) {
+        QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<DTYPE_X1, DTYPE_X2, uint64_t, int32_t, DTYPE_Y, CubeFormat::ND,
+                                                       CubeFormat::NZ, CubeFormat::ND, false, false, true,
+                                                       FusedOpType::NONE>
+            op;
+        op.Init(x1, x2, bias, x2_scale, x1_scale, x2_table, y, userWS, &tilingData, &tPipe);
+        op.Process();
+    }
+#endif
 }

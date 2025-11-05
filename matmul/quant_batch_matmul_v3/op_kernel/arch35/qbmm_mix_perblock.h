@@ -51,7 +51,7 @@ __aicore__ inline void MatMulPerBlockASW<x1Type, x2Type, biasType, yType, format
     if ASCEND_IS_AIV {
         blockIdx = blockIdx / AscendC::GetTaskRation();
     }
-    block_.Init(quantBmmTilingData_, blockIdx);
+    block_.template Init<x2Type, false>(quantBmmTilingData_, blockIdx);
     mm_.Init(quantBmmTilingData_->matmulTiling, aGM, bGM, bias, scale, perTokenScale, cGM, block_, workSpace, que);
 }
 
@@ -85,7 +85,7 @@ MatMulPerBlockASW<x1Type, x2Type, biasType, yType, formatX1, formatX2, formatY, 
             continue;
         }
         if ASCEND_IS_AIC {
-            block_.template CalcGMOffset<aTrans, bTrans, x1Type, float, formatX2>();
+            block_.template CalcGMOffset<aTrans, bTrans, float, formatX2>();
         }
         block_.UpdatePerBlockMmParam<aTrans, bTrans>();
         mm_.Iterate();
