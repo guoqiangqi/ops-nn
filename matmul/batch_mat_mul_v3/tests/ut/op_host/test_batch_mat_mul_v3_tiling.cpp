@@ -27,6 +27,7 @@ using namespace ge;
 namespace {
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
+    // 0-18 22-27 30-32 48之后 表示bmm实际用到的tilingdata
     if (index < 18 || (index >= 22 && index <= 27) || (index >= 30 && index <= 32) || index >= 48) {
         return true;
     }

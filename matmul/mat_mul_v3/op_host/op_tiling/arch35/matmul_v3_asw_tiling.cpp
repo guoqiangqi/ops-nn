@@ -16,6 +16,7 @@
 #include "matmul_v3_tiling_strategy.h"
 #include "./matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
+#include "matmul_v3_asw_loadbalance_table.h"
 
 using Ops::NN::MathUtil;
 
@@ -107,25 +108,6 @@ static uint64_t CalcRedundantDataMovement(uint64_t baseM, uint64_t baseN, uint64
     uint64_t nBlocks = MathUtil::CeilDivision(nValue, baseN);
     uint64_t totalMovement = mBlocks * nValue + nBlocks * mValue;
     return totalMovement - (mValue + nValue);
-}
-
-// X1维度档位点快速查找索引表{x0, x1, x2} x0:待查找的base块， base块可用的列表个数，base块对应的TABLE索引
-const std::vector<std::tuple<uint64_t, uint64_t, uint64_t>> X1_LOOKUP_TABLE = {
-    {336, 6, 0},   {320, 5, 6},   {304, 6, 11},  {288, 7, 17},  {272, 8, 24},
-    {256, 9, 32},  {240, 10, 41}, {224, 10, 51}, {208, 11, 61}, {192, 12, 72},
-    {176, 12, 84}, {160, 11, 96}, {144, 9, 107}, {128, 7, 116}, {112, 1, 123}};
-
-// 查找X1在表2中的位置信息
-bool FindX1Info(uint64_t x1, uint64_t& startIndex, uint64_t& count)
-{
-    for (const auto& entry : X1_LOOKUP_TABLE) {
-        if (std::get<0>(entry) == x1) {
-            startIndex = std::get<NUM_TWO>(entry);
-            count = std::get<1>(entry);
-            return true;
-        }
-    }
-    return false;
 }
 } // namespace
 
@@ -436,7 +418,7 @@ bool MatMulV3AswTiling::CalcBestBalance(CalcParams& params, bool isMLarger)
     uint64_t baseX = params.baseStart;
     bool condition = params.isNegativeSign ? baseX >= params.baseEnd : baseX <= params.baseEnd;
     while (condition) {
-        bool isFindStartIndex = FindX1Info(baseX, startIndex, count);
+        bool isFindStartIndex = FindLoadBalanceInfo(baseX, startIndex, count);
         if (!isFindStartIndex) {
             baseX = params.isNegativeSign ? baseX - BASIC_BLOCK_SIZE_16 : baseX + BASIC_BLOCK_SIZE_16;
             condition = params.isNegativeSign ? baseX >= params.baseEnd : baseX <= params.baseEnd;

@@ -27,7 +27,7 @@ using namespace ge;
 namespace {
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
-    // 18 22-27 30-32 48-57 表示mm实际用到的tilingdata
+    // 0-18 22-27 30-32 48-57 表示mm实际用到的tilingdata
     if (index < 18UL || (index >= 22UL && index <= 27UL) || (index >= 30UL && index <= 32UL) || (index >= 48UL && index <= 57UL)) {
         return true;
     }

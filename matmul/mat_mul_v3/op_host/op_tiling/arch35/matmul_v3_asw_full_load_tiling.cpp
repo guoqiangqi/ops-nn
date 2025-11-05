@@ -99,7 +99,7 @@ const static std::map<platform_ascendc::SocVersion, GetStepSmallKFunc> GetStepSm
     {platform_ascendc::SocVersion::ASCEND910_95, GetStepSmallK91095},
 };
 
-void ResetLoadBalance(MatMulV3RunInfo& runInfo)
+void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo)
 {
     // 全载模板需重置负载均衡计算
     runInfo.mBaseTailSplitCnt = 1UL;
@@ -168,7 +168,7 @@ bool MatMulV3AswFullLoadTiling::CheckABL1FullLoad() const
 void MatMulV3AswFullLoadTiling::DoABL1FullLoad()
 {
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoABL1FullLoad.");
-    ResetLoadBalance(runInfo_);
+    ResetFullLoadLoadBalance(runInfo_);
     runInfo_.singleCoreM = std::min(runInfo_.singleCoreM, args_.mValue);
     runInfo_.singleCoreN = std::min(runInfo_.singleCoreN, args_.nValue);
     return;
@@ -358,7 +358,7 @@ void MatMulV3AswFullLoadTiling::AdjustAL1Tiling91095Basic(uint64_t biasBatchDimA
 void MatMulV3AswFullLoadTiling::DoAL1FullLoad(
     bool isKFullLoad, uint64_t bBatchDimAll, uint64_t biasBatchDimAll, bool isBmm)
 {
-    ResetLoadBalance(runInfo_);
+    ResetFullLoadLoadBalance(runInfo_);
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoAL1FullLoad.");
     if (isKFullLoad) {
         OP_LOGD(args_.opName, "AL1 is full loaded with m splited in multi cores");
@@ -547,7 +547,7 @@ void MatMulV3AswFullLoadTiling::AdjustTilingDefault(uint64_t biasBatchDimAll)
 void MatMulV3AswFullLoadTiling::DoBL1FullLoad(bool isKFullLoad, uint64_t aBatchDimAll, uint64_t biasBatchDimAll)
 {
     // 负载均衡屏蔽全载模板
-    ResetLoadBalance(runInfo_);
+    ResetFullLoadLoadBalance(runInfo_);
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoBL1FullLoad.");
     if (isKFullLoad) {
         OP_LOGD(args_.opName, "BL1 is full loaded with n splited in multi cores.");
