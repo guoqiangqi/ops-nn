@@ -249,44 +249,44 @@
 | [aclnnRmsNorm](../../norm/rms_norm/docs/aclnnRmsNorm.md)|RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。|
 | [aclnnRmsNormGrad](../../norm/rms_norm_grad/docs/aclnnRmsNormGrad.md)|[aclnnRmsNorm](../../norm/rms_norm/docs/aclnnRmsNorm.md)的反向计算。用于计算RMSNorm的梯度，即在反向传播过程中计算输入张量的梯度。|
 | [aclnnRmsNormQuant]()|aclnnRmsNormQuant算子将aclnnRmsNorm前的Add算子以及aclnnRmsNorm后的Quantize算子融合起来，减少搬入搬出操作。|
-| [aclnnRReluWithNoise&aclnnInplaceRReluWithNoise](../../activation/leaky_relu/docs/aclnnRReluWithNoise&aclnnInplaceRReluWithNoise.md) |实现了带噪声的随机修正线性单元激活函数，它在输入小于等于0时，斜率为a；输入大于0时斜率为1。|    
-| [aclnnScatter&aclnnInplaceScatter](../../index/scatter_elements_v2/docs/aclnnScatter&aclnnInplaceScatter.md) |将tensor src中的值按指定的轴和方向和对应的位置关系逐个替换/累加/累乘至tensor self中。 |
-| [aclnnScatterNd](../../index/scatter_nd_update/docs/aclnnScatterNd.md) | 拷贝data的数据至out，同时在指定indices处根据updates更新out中的数据。 |
-| [aclnnScatterNdUpdate](../../index/scatter_nd_update/docs/aclnnScatterNdUpdate.md) | 将tensor updates中的值按指定的索引indices逐个更新tensor varRef中的值。 | 
-| [aclnnScaledMaskedSoftmax](../../vfusion/scaled_masked_softmax_v2/docs/aclnnScaledMaskedSoftmax.md)|将输入的数据x先进行scale缩放和mask，然后执行softmax的输出。| 
-| [aclnnScaledMaskedSoftmaxBackward](../../vfusion/scaled_masked_softmax_grad_v2/docs/aclnnScaledMaskedSoftmaxBackward.md)|softmax的反向传播，并对结果进行缩放以及掩码。|                      
-| [aclnnSelu&aclnnInplaceSelu](../../activation/selu/docs/aclnnSelu&aclnnInplaceSelu.md) |对输入tensor逐元素进行Selu符号函数的运算并输出结果tensor。|
-| [aclnnSeluBackward](../../activation/selu_grad/docs/aclnnSeluBackward.md) |完成aclnnSelu的反向。|
-| [aclnnShrink](../../activation/shrink/docs/aclnnShrink.md) |对输入张量进行非线性变换，根据输入值self与阈值lambd的关系，对输入通过偏移量bias进行缩放和偏移处理。|
-| [aclnnSigmoid&aclnnInplaceSigmoid](../../activation/sigmoid/docs/aclnnSigmoid&aclnnInplaceSigmoid.md) |对输入Tensor完成sigmoid运算。|
-| [aclnnSigmoidBackward](../../activation/sigmoid_grad/docs/aclnnSigmoidBackward.md) |完成sigmoid的反向传播，根据sigmoid反向传播梯度与正向输出计算sigmoid的梯度输入。|
-| [aclnnSilu](../../activation/swish/docs/aclnnSilu.md) |该算子也被称为Swish函数。|
-| [aclnnSiluBackward](../../activation/silu_grad/docs/aclnnSiluBackward.md) |aclnnSilu的反向传播，根据silu反向传播梯度与正向输出计算silu的梯度输入。|
-| [aclnnSmoothL1Loss](../../loss/smooth_l1_loss_v2/docs/aclnnSmoothL1Loss.md) | 计算SmoothL1损失函数。 |
-| [aclnnSmoothL1LossBackward](../../loss/smooth_l1_loss_grad_v2/docs/aclnnSmoothL1LossBackward.md) | 计算aclnnSmoothL1Loss api的反向传播。 |
-| [aclnnSoftMarginLoss](../../loss/soft_margin_loss/docs/aclnnSoftMarginLoss.md) | 计算输入self和目标target的二分类逻辑损失函数。 |
-| [aclnnSoftMarginLossBackward](../../loss/soft_margin_loss_grad/docs/aclnnSoftMarginLossBackward.md) | 计算aclnnSoftMarginLoss二分类逻辑损失函数的反向传播。 |
-| [aclnnSoftmax](../../activation/softmax_v2/docs/aclnnSoftmax.md) |对输入张量计算softmax值。|
-| [aclnnSoftmaxBackward](../../activation/softmax_grad/docs/aclnnSoftmaxBackward.md) |完成softmax的反向传播。|
-| [aclnnSoftplus](../../activation/softplus_v2/docs/aclnnSoftplus.md) |激活函数softplus。|
-| [aclnnSoftplusBackward](../../activation/softplus_v2_grad/docs/aclnnSoftplusBackward.md) |aclnnSoftplus的反向传播。|
-| [aclnnSoftshrink](../../activation/softshrink/docs/aclnnSoftshrink.md) |以元素为单位，强制收缩λ范围内的元素。|
-| [aclnnSoftshrinkBackward](../../activation/softshrink_grad/docs/aclnnSoftshrinkBackward.md) |完成Softshrink函数的反向接口。|
-| [aclnnSquaredRelu](../../activation/squared_relu/docs/aclnnSquaredRelu.md) |SquaredReLU 函数是一个基于标准ReLU函数的变体，其主要特点是对ReLU函数的输出进行平方，常作为模型的激活函数。|
-| [aclnnSwiGlu](../../activation/swi_glu/docs/aclnnSwiGlu.md) |Swish门控线性单元激活函数，实现x的SwiGlu计算。|
-| [aclnnSwiGluGrad](../../activation/swi_glu_grad/docs/aclnnSwiGluGrad.md) |完成aclnnSwiGlu的反向计算，完成x的SwiGlu反向梯度计算。|
-| [aclnnSwiGluQuantV2](../../quant/swi_glu_quant/docs/aclnnSwiGluQuantV2.md)|在SwiGlu激活函数后添加quant操作，实现输入x的SwiGluQuant计算，支持int8或int4量化输出。|
-| [aclnnSwish](../../activation/swish/docs/aclnnSwish.md) |Swish激活函数，对输入Tensor逐元素进行Swish函数运算并输出结果Tensor。|
-| [aclnnSwishBackward](../../activation/swish_grad/docs/aclnnSwishBackward.md) |aclnnSwishBackward是aclnnSwish激活函数的反向传播，用于计算Swish激活函数的梯度。 |
-| [aclnnTake](../../index/gather_v2/docs/aclnnTake.md) | 将输入的self张量视为一维数组，把index的值当作索引，从self中取值，输出shape与index一致的Tensor。 |
-| [aclnnThreshold&aclnnInplaceThreshold](../../activation/threshold/docs/aclnnThreshold&aclnnInplaceThreshold.md) |对输入x进行阈值操作。当x中的elements大于threshold时，返回elements；否则，返回value。 |
-| [aclnnThresholdBackward](../../activation/threshold_grad_v2_d/docs/aclnnThresholdBackward.md) |完成aclnnThreshold的反向。 |
-| [aclnnTransposeBatchMatMul](../../matmul/transpose_batch_mat_mul/docs/aclnnTransposeBatchMatMul.md) |完成张量x1与张量x2的矩阵乘计算。 |
-| [aclnnTransQuantParamV3](../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV3.md)|完成量化计算参数scale数据类型的转换，将Float32的数据类型转换为硬件需要的UINT64，INT64类型。
-| [aclnnTopKTopPSample](../../index/top_k_top_p_sample/docs/aclnnTopKTopPSample.md) |根据输入词频logits、topK/topP采样参数、随机采样权重分布q，进行topK-topP-sample采样计算，输出每个batch的最大词频logitsSelectIdx，以及topK-topP采样后的词频分布logitsTopKPSelect。|
-| [aclnnUnique](../../index/scatter_elements/docs/aclnnUnique.md) |返回输入张量中的唯一元素。 |
-| [aclnnUnique2](../../index/scatter_elements/docs/aclnnUnique2.md) |对输入张量self进行去重，返回self中的唯一元素。unique功能的增强，新增返回值countsOut，表示valueOut中各元素在输入self中出现的次数，用returnCounts参数控制。 |
-| [aclnnUniqueConsecutive](../../index/unique_consecutive/docs/aclnnUniqueConsecutive.md) |去除每一个元素后的重复元素。当dim不为空时，去除对应维度上的每一个张量后的重复张量。 |
-| [aclnnUniqueDim](../../index/unique_with_counts_ext2/docs/aclnnUniqueDim.md) |在某一dim轴上，对输入张量self做去重操作。 |
-| [aclnnWeightQuantBatchMatmulV2](../../matmul/weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV2.md) |完成一个输入为伪量化场景的矩阵乘计算，并可以实现对于输出的量化计算。 |
-| [aclnnWeightQuantBatchMatmulV3](../../matmul/weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV3.md) |完成一个输入为伪量化场景的矩阵乘计算，并可以实现对于输出的量化计算。 |
+| [aclnnRReluWithNoise&aclnnInplaceRReluWithNoise](../activation/leaky_relu/docs/aclnnRReluWithNoise&aclnnInplaceRReluWithNoise.md) |实现了带噪声的随机修正线性单元激活函数，它在输入小于等于0时，斜率为a；输入大于0时斜率为1。|    
+| [aclnnScatter&aclnnInplaceScatter](../index/scatter_elements_v2/docs/aclnnScatter&aclnnInplaceScatter.md) |将tensor src中的值按指定的轴和方向和对应的位置关系逐个替换/累加/累乘至tensor self中。 |
+| [aclnnScatterNd](../index/scatter_nd_update/docs/aclnnScatterNd.md) | 拷贝data的数据至out，同时在指定indices处根据updates更新out中的数据。 |
+| [aclnnScatterNdUpdate](../index/scatter_nd_update/docs/aclnnScatterNdUpdate.md) | 将tensor updates中的值按指定的索引indices逐个更新tensor varRef中的值。 | 
+| [aclnnScaledMaskedSoftmax](../vfusion/scaled_masked_softmax_v2/docs/aclnnScaledMaskedSoftmax.md)|将输入的数据x先进行scale缩放和mask，然后执行softmax的输出。| 
+| [aclnnScaledMaskedSoftmaxBackward](../vfusion/scaled_masked_softmax_grad_v2/docs/aclnnScaledMaskedSoftmaxBackward.md)|softmax的反向传播，并对结果进行缩放以及掩码。|                      
+| [aclnnSelu&aclnnInplaceSelu](../activation/selu/docs/aclnnSelu&aclnnInplaceSelu.md) |对输入tensor逐元素进行Selu符号函数的运算并输出结果tensor。|
+| [aclnnSeluBackward](../activation/selu_grad/docs/aclnnSeluBackward.md) |完成aclnnSelu的反向。|
+| [aclnnShrink](../activation/shrink/docs/aclnnShrink.md) |对输入张量进行非线性变换，根据输入值self与阈值lambd的关系，对输入通过偏移量bias进行缩放和偏移处理。|
+| [aclnnSigmoid&aclnnInplaceSigmoid](../activation/sigmoid/docs/aclnnSigmoid&aclnnInplaceSigmoid.md) |对输入Tensor完成sigmoid运算。|
+| [aclnnSigmoidBackward](../activation/sigmoid_grad/docs/aclnnSigmoidBackward.md) |完成sigmoid的反向传播，根据sigmoid反向传播梯度与正向输出计算sigmoid的梯度输入。|
+| [aclnnSilu](../activation/swish/docs/aclnnSilu.md) |该算子也被称为Swish函数。|
+| [aclnnSiluBackward](../activation/silu_grad/docs/aclnnSiluBackward.md) |aclnnSilu的反向传播，根据silu反向传播梯度与正向输出计算silu的梯度输入。|
+| [aclnnSmoothL1Loss](../loss/smooth_l1_loss_v2/docs/aclnnSmoothL1Loss.md) | 计算SmoothL1损失函数。 |
+| [aclnnSmoothL1LossBackward](../loss/smooth_l1_loss_grad_v2/docs/aclnnSmoothL1LossBackward.md) | 计算aclnnSmoothL1Loss api的反向传播。 |
+| [aclnnSoftMarginLoss](../loss/soft_margin_loss/docs/aclnnSoftMarginLoss.md) | 计算输入self和目标target的二分类逻辑损失函数。 |
+| [aclnnSoftMarginLossBackward](../loss/soft_margin_loss_grad/docs/aclnnSoftMarginLossBackward.md) | 计算aclnnSoftMarginLoss二分类逻辑损失函数的反向传播。 |
+| [aclnnSoftmax](../activation/softmax_v2/docs/aclnnSoftmax.md) |对输入张量计算softmax值。|
+| [aclnnSoftmaxBackward](../activation/softmax_grad/docs/aclnnSoftmaxBackward.md) |完成softmax的反向传播。|
+| [aclnnSoftplus](../activation/softplus_v2/docs/aclnnSoftplus.md) |激活函数softplus。|
+| [aclnnSoftplusBackward](../activation/softplus_v2_grad/docs/aclnnSoftplusBackward.md) |aclnnSoftplus的反向传播。|
+| [aclnnSoftshrink](../activation/softshrink/docs/aclnnSoftshrink.md) |以元素为单位，强制收缩λ范围内的元素。|
+| [aclnnSoftshrinkBackward](../activation/softshrink_grad/docs/aclnnSoftshrinkBackward.md) |完成Softshrink函数的反向接口。|
+| [aclnnSquaredRelu](../activation/squared_relu/docs/aclnnSquaredRelu.md) |SquaredReLU 函数是一个基于标准ReLU函数的变体，其主要特点是对ReLU函数的输出进行平方，常作为模型的激活函数。|
+| [aclnnSwiGlu](../activation/swi_glu/docs/aclnnSwiGlu.md) |Swish门控线性单元激活函数，实现x的SwiGlu计算。|
+| [aclnnSwiGluGrad](../activation/swi_glu_grad/docs/aclnnSwiGluGrad.md) |完成aclnnSwiGlu的反向计算，完成x的SwiGlu反向梯度计算。|
+| [aclnnSwiGluQuantV2](../quant/swi_glu_quant/docs/aclnnSwiGluQuantV2.md)|在SwiGlu激活函数后添加quant操作，实现输入x的SwiGluQuant计算，支持int8或int4量化输出。|
+| [aclnnSwish](../activation/swish/docs/aclnnSwish.md) |Swish激活函数，对输入Tensor逐元素进行Swish函数运算并输出结果Tensor。|
+| [aclnnSwishBackward](../activation/swish_grad/docs/aclnnSwishBackward.md) |aclnnSwishBackward是aclnnSwish激活函数的反向传播，用于计算Swish激活函数的梯度。 |
+| [aclnnTake](../index/gather_v2/docs/aclnnTake.md) | 将输入的self张量视为一维数组，把index的值当作索引，从self中取值，输出shape与index一致的Tensor。 |
+| [aclnnThreshold&aclnnInplaceThreshold](../activation/threshold/docs/aclnnThreshold&aclnnInplaceThreshold.md) |对输入x进行阈值操作。当x中的elements大于threshold时，返回elements；否则，返回value。 |
+| [aclnnThresholdBackward](../activation/threshold_grad_v2_d/docs/aclnnThresholdBackward.md) |完成aclnnThreshold的反向。 |
+| [aclnnTransposeBatchMatMul](../matmul/transpose_batch_mat_mul/docs/aclnnTransposeBatchMatMul.md) |完成张量x1与张量x2的矩阵乘计算。 |
+| [aclnnTransQuantParamV3](../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV3.md)|完成量化计算参数scale数据类型的转换，将Float32的数据类型转换为硬件需要的UINT64，INT64类型。
+| [aclnnTopKTopPSample](../index/top_k_top_p_sample/docs/aclnnTopKTopPSample.md) |根据输入词频logits、topK/topP采样参数、随机采样权重分布q，进行topK-topP-sample采样计算，输出每个batch的最大词频logitsSelectIdx，以及topK-topP采样后的词频分布logitsTopKPSelect。|
+| [aclnnUnique](../index/scatter_elements/docs/aclnnUnique.md) |返回输入张量中的唯一元素。 |
+| [aclnnUnique2](../index/scatter_elements/docs/aclnnUnique2.md) |对输入张量self进行去重，返回self中的唯一元素。unique功能的增强，新增返回值countsOut，表示valueOut中各元素在输入self中出现的次数，用returnCounts参数控制。 |
+| [aclnnUniqueConsecutive](../index/unique_consecutive/docs/aclnnUniqueConsecutive.md) |去除每一个元素后的重复元素。当dim不为空时，去除对应维度上的每一个张量后的重复张量。 |
+| [aclnnUniqueDim](../index/unique_with_counts_ext2/docs/aclnnUniqueDim.md) |在某一dim轴上，对输入张量self做去重操作。 |
+| [aclnnWeightQuantBatchMatmulV2](../matmul/weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV2.md) |完成一个输入为伪量化场景的矩阵乘计算，并可以实现对于输出的量化计算。 |
+| [aclnnWeightQuantBatchMatmulV3](../matmul/weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV3.md) |完成一个输入为伪量化场景的矩阵乘计算，并可以实现对于输出的量化计算。 |
