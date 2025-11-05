@@ -12,3 +12,32 @@
  * \file sigmoid_grad_graph_infer.cpp
  * \brief sigmoid_grad operater graph infer resource
  */
+
+#include "register/op_impl_registry.h"
+#include "log/log.h"
+
+namespace ops {
+using namespace ge;
+
+static constexpr int64_t IDX_0 = 0;
+
+/**
+ * @brief InferDataType for SigmoidGrad in graph mode
+ * 
+ * For element-wise operation, output dtype is the same as input dtype
+ */
+static ge::graphStatus InferDataTypeSigmoidGrad(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeSigmoidGrad");
+
+    // Set output dtype same as input dtype
+    ge::DataType inputDtype = context->GetInputDataType(IDX_0);
+    context->SetOutputDataType(IDX_0, inputDtype);
+
+    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeSigmoidGrad");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP(SigmoidGrad).InferDataType(InferDataTypeSigmoidGrad);
+
+} // namespace ops
