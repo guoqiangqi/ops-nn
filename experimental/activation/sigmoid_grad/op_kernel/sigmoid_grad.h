@@ -131,8 +131,8 @@ __aicore__ inline void SigmoidGrad<T>::Compute(int32_t dataLength)
         AscendC::LocalTensor<T> temp = zLocal;  // 复用buffer
 
         // temp = 1 - y
-        AscendC::Duplicate(tempFP32, (float)1.0, dataLength);
-        AscendC::Sub(tempFP32, tempFP32, yFP32, dataLength);
+        AscendC::Duplicate(temp, (T)1.0, dataLength);
+        AscendC::Sub(temp, temp, yLocal, dataLength);
         
         // z = x * y
         AscendC::Mul(zLocal, xLocal, yLocal, dataLength);
