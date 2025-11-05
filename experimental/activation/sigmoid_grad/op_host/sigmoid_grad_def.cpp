@@ -9,6 +9,59 @@
  */
 
 /*!
- * \file sigmoid_grad.cpp
- * \brief
+ * \file sigmoid_grad_def.cpp
+ * \brief aicore info for sigmoid grad op
  */
+
+#include "register/op_def_registry.h"
+
+namespace ops {
+
+class SigmoidGrad : public OpDef
+{
+public:
+    explicit SigmoidGrad(const char* name) : OpDef(name)
+    {
+        // 输入1: gradOutput - 损失函数对sigmoid输出的梯度
+        this->Input("grad_output")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+
+        // 输入2: output - 前向sigmoid的输出
+        this->Input("output")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+
+        // 输出: gradInput - sigmoid输入的梯度
+        this->Output("grad_input")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+
+        // AICore配置
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "sigmoid_grad");  // 对应kernel入口文件名
+
+        // 支持的芯片版本
+        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
+    }
+};
+
+OP_ADD(SigmoidGrad);  // 添加算子信息库
+
+} // namespace ops

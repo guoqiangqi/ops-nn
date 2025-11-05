@@ -50,6 +50,10 @@ cmake-build-release
 *.tmp
 *.temp
 
+# Jupyter Notebook
+.ipynb_checkpoints
+*/.ipynb_checkpoints/*
+
 
 # UT report file
 ut_report.txt

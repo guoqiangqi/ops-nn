@@ -12,3 +12,13 @@
  * \file sigmoid_grad_tiling_data.h
  * \brief tiling data struct
  */
+
+#ifndef _SIGMOID_GRAD_TILING_DATA_H_
+#define _SIGMOID_GRAD_TILING_DATA_H_
+
+struct SigmoidGradTilingData {
+    int64_t totalLength;
+    int64_t tileNum;
+};
+
+#endif
