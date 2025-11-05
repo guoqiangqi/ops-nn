@@ -119,7 +119,7 @@
      </tr>
      <tr>
       <td>roundModeOptional</td>
-      <td>输属性</td>
+      <td>属性</td>
       <td>表示对输出y结果的舍入模式。</td>
       <td>STRING</td>
       <td>-</td>
@@ -163,7 +163,6 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_dequant_swiglu_quant](./examples/test_aclnn_dequant_swiglu_quant.cpp) | 通过[aclnnDequantSwigluQuant](./docs/aclnnDequantSwigluQuant.md)接口方式调用DequantSwigluQuant算子。    |
-| aclnn调用 | - | 通过[aclnnDequantSwigluQuantV2](./docs/aclnnDequantSwigluQuantV2.md)接口方式调用DequantSwigluQuant算子。    |
 | 图模式调用 | - | 通过[算子IR](./op_graph/dequant_swiglu_quant_proto.h)构图方式调用DequantSwigluQuant算子。 |
 
 <!-- [test_aclnn_dequant_swiglu_quant_v2](./examples/test_aclnn_dequant_swiglu_quant_v2.cpp) -->
