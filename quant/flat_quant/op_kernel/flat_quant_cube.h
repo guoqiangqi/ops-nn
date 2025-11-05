@@ -174,7 +174,7 @@ public:
                     }
                     l0ready.wait();
                     CalMatrix(GetCTensor(c), GetATensor(p), GetBTensor(p), numM, numK, numN, kIdx + numK == shape.Nceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
-                    pipe_barrier(PIPE_M);
+                    PipeBarrier<PIPE_M>();
                     l0empty.set();
                     p ++;
                 }
@@ -220,7 +220,7 @@ public:
                     x2p1ready.set();
                     x2p1ready.wait();
                     CalMatrix(GetCTensor(c), GetATensor(p), GetBTensor(p), realM, realK, realN, kIdx + numK == shape.Mceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
-                    pipe_barrier(PIPE_M);
+                    PipeBarrier<PIPE_M>();
                     l0empty.set();
                     p ++;
                 }

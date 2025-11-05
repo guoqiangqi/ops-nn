@@ -37,6 +37,7 @@ constexpr uint8_t VEC_SYNC_ID = 5;
 constexpr int32_t DOUBLE = 2;
 constexpr int32_t CEIL_SIZE = 16;
 constexpr int32_t UB_SIZE = 192 * 1024;
+constexpr int32_t HIGH_UB_SIZE = 148 * 1024;
 constexpr int32_t L1_SIZE = 512 * 1024;
 constexpr int32_t DATA_COUNT = 16384;
 constexpr int32_t CAST_COUNT = 8192;

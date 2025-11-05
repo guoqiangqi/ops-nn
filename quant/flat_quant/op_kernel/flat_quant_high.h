@@ -38,7 +38,7 @@ public:
         x1GM.SetGlobalBuffer((__gm__ T *)workspace_ + useAivNum * K_DOUBLE_VEC * shape.Mceil * shape.N * sizeof(float) / sizeof(T));
         x2GM.SetGlobalBuffer((__gm__ float *)workspace_);
 
-        pipe.InitBuffer(bufQueue, UB_SIZE);
+        pipe.InitBuffer(bufQueue, HIGH_UB_SIZE);
         xTensor = bufQueue.Get<float>();
         qscaleTensor = xTensor[DATA_COUNT];
         yTensor = qscaleTensor[SCALE_COUNT].template ReinterpretCast<half>();
