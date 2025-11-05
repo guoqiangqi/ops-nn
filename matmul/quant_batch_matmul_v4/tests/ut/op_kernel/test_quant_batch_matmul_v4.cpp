@@ -20,17 +20,13 @@
 #include "string.h"
 #include "tikicpulib.h"
 #include "quant_batch_matmul_v4_tiling_def.h"
-#include "../../../op_kernel/quant_batch_matmul_v4.cpp"
+#include "quant_batch_matmul_v4.cpp"
 #endif
 
 #include <cstdint>
 
 using namespace std;
 // using namespace AscendC;
-
-extern "C" __global__ __aicore__ void quant_batch_matmul_v4(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
 class quant_batch_matmul_v4_test : public testing::Test {
     protected:
