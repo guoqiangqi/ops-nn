@@ -34,6 +34,8 @@ x_grad计算出后，与input_grad相乘得output_grad。
 
 MishGrad算子TBE版本的整体流程图如下图所示：
 
+![TBE_MishGrad](https://openi.pcl.ac.cn/attachments/4d383722-b416-4c3a-8668-d41b8564798d?type=0)
+
 # 需求分析
 
 ## 外部组件依赖
