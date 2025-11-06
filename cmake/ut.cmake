@@ -285,6 +285,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         endforeach()
     endif()
 
+    set(kernel_dependency_files ${ASCEND_KERNEL_SRC_DST}/${opName})
+    
     foreach(oriSocVersion ${supportedSocVersion})
         ## standardize socVersion
         STRING(REPLACE "ascend" "Ascend" socVersion "${oriSocVersion}")
@@ -481,8 +483,6 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
             message(STATUS "Current file opType: ${opType}")
         endforeach()
     endif()
-
-    set(kernel_dependency_files ${ASCEND_KERNEL_SRC_DST}/${opName})
 
     foreach(oriSocVersion ${supportedSocVersion})
         ## standardize socVersion
