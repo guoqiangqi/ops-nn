@@ -96,7 +96,37 @@ void MakePatternForLayernormV4NoGammaBeta(std::vector<std::unique_ptr<Graph>>& p
     auto [y, mean, rstd] = es::LayerNormV4(cast1, normalized_shape);
     y = es::Cast(y, x_datatype);
     auto graph = graph_builder.Build({y, mean, rstd});
-    graph->DumpToFile(Graph::DumpFormat::kOnnx,"patternForLayernormV4NoGammaBetaFP16");
+    //graph->DumpToFile(Graph::DumpFormat::kOnnx,"patternForLayernormV4NoGammaBetaFP16");
+    pattern_graphs.emplace_back(std::move(graph));
+}
+void MakePatternForLayernormV4NoBeta(std::vector<std::unique_ptr<Graph>>& pattern_graphs, DataType x_datatype)
+{
+    auto graph_builder = es::EsGraphBuilder("patternForLayernormV4NoBeta");
+    auto x1 = graph_builder.CreateInput(0);
+    auto x2 = graph_builder.CreateInput(1);
+    auto normalized_shape = graph_builder.CreateInput(2);
+    auto gama = graph_builder.CreateInput(3);
+    auto bias = graph_builder.CreateInput(4);
+    auto cast1 = es::Cast(x1 + (x2 + bias), DT_FLOAT);
+    auto [y, mean, rstd] = es::LayerNormV4(cast1, normalized_shape, gama);
+    y = es::Cast(y, x_datatype);
+    auto graph = graph_builder.Build({y, mean, rstd});
+    graph->DumpToFile(Graph::DumpFormat::kOnnx,"patternForLayernormV4NoBetaFP16");
+    pattern_graphs.emplace_back(std::move(graph));
+}
+void MakePatternForLayernormV4NoGamma(std::vector<std::unique_ptr<Graph>>& pattern_graphs, DataType x_datatype)
+{
+    auto graph_builder = es::EsGraphBuilder("patternForLayernormV4NoBeta");
+    auto x1 = graph_builder.CreateInput(0);
+    auto x2 = graph_builder.CreateInput(1);
+    auto normalized_shape = graph_builder.CreateInput(2);
+    auto beta = graph_builder.CreateInput(3);
+    auto bias = graph_builder.CreateInput(4);
+    auto cast1 = es::Cast(x1 + (x2 + bias), DT_FLOAT);
+    auto [y, mean, rstd] = es::LayerNormV4(cast1, normalized_shape, nullptr, beta);
+    y = es::Cast(y, x_datatype);
+    auto graph = graph_builder.Build({y, mean, rstd});
+    graph->DumpToFile(Graph::DumpFormat::kOnnx,"patternForLayernormV4NoBetaFP16");
     pattern_graphs.emplace_back(std::move(graph));
 }
 void MakePatternForLayernormS2(std::vector<std::unique_ptr<Graph>>& pattern_graphs, DataType x_datatype)
@@ -215,20 +245,24 @@ bool CheckPlatform(bool is_lnv4)
 {
     PlatformInfo platform_info;
     OptionalInfo optional_info;
+    //std::cout<<"platform_info: "<<platform_info.str_info.short_soc_version<<std::endl;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion( platform_info, optional_info) != SUCCESS) {
+        std::cout<<"Get platform_info failed."<<std::endl;
+    }
+
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
         OP_LOGW(FUSION_OP_TYPE.c_str(), "Get platform_info failed."), return false);
-    const string soc = optional_info.soc_version;
-    std::cout<<"platform_info: "<<platform_info.str_info.short_soc_version<<std::endl;
+    const string soc = platform_info.str_info.short_soc_version;
     std::cout<<"soc_version: "<<soc<<std::endl;
-    bool is_platform910_93 = platform_info.str_info.short_soc_version == "Ascend910_93";
-    bool is_platform910_95 = platform_info.str_info.short_soc_version == "Ascend910_95";
+    bool is_platform910_93 = soc == "Ascend910_93";
+    bool is_platform910_95 = soc == "Ascend910_95";
     OP_LOGI(FUSION_OP_TYPE.c_str(), "Platform short soc: %s", platform_info.str_info.short_soc_version.c_str);
     FUSION_PASS_CHECK(
         !is_platform910_93 && !is_platform910_95, OP_LOGW(FUSION_OP_TYPE.c_str(), "Platform short soc is not support"),
         return false);
     FUSION_PASS_CHECK(
-        !is_platform910_95 && is_lnv4, OP_LOGW(FUSION_OP_TYPE.c_str(), "LayerNorm only work on 910_95"), return false);
+        !is_platform910_95 && is_lnv4, OP_LOGW(FUSION_OP_TYPE.c_str(), "LayerNormV4 only work on 910_95"), return false);
     return true;
 }
 bool CheckAllNodeNotNull(std::vector<NodeIo> input_nodes)
@@ -279,12 +313,21 @@ bool CheckAllInputShape(std::vector<Shape> input_shapes, bool is_lnv4)
     FUSION_PASS_CHECK(
         (is_lnv4 && x1_shape.GetDimNum() < bias_shape.GetDimNum()),
         OP_LOGW(FUSION_OP_TYPE.c_str(), "Only support dim of bias lager than dim of x."), return false);
-    FUSION_PASS_CHECK(
+    if (gama_shape.GetShapeSize() != 0) {
+        FUSION_PASS_CHECK(
+        (gama_shape.GetDim(0) != x1_shape.GetDims().back()),
+        OP_LOGW(FUSION_OP_TYPE.c_str(), "only support gamma/x1 shape have same last dim."), return false);
+    }
+    if (beta_shape.GetShapeSize() != 0) {
+        FUSION_PASS_CHECK(
+        (beta_shape.GetDim(0) != x1_shape.GetDims().back()),
+        OP_LOGW(FUSION_OP_TYPE.c_str(), "only support beta/x1 shape have same last dim."), return false);
+    }
+    if (beta_shape.GetShapeSize() != 0 && gama_shape.GetShapeSize() != 0) {
+        FUSION_PASS_CHECK(
         (gama_shape.GetDimNum() != 1) || !(gama_shape.GetDimNum() == beta_shape.GetDimNum()),
         OP_LOGW(FUSION_OP_TYPE.c_str(), "only support gamma/beta shape must one dim, and be equal."), return false);
-    FUSION_PASS_CHECK(
-        (gama_shape.GetDim(0) != x1_shape.GetDims().back()),
-        OP_LOGW(FUSION_OP_TYPE.c_str(), "only support gamma/beta shape have same last dim."), return false);
+    }
     return true;
 }
 
@@ -303,62 +346,121 @@ void InferShape(std::unique_ptr<Graph>& replaceGraph, std::vector<SubgraphInput>
 bool IsNeedToFillGamma(GNode layer_norm_node)
 {
     TensorDesc tensor_desc;
-    if (layer_norm_node.GetInputDesc(2, tensor_desc) == SUCCESS) {
-        std::cout <<" no need to fill gama: "<<std::endl;
-        return false;
+    std::cout<<"layer_node_input_size: "<<layer_norm_node.GetInputsSize()<<std::endl;
+    int32_t tensor_index;
+    layer_norm_node.GetInputIndexByName("gamma", tensor_index);
+    std::cout<<"tensor_index: "<<tensor_index<<std::endl;
+    if (layer_norm_node.GetInDataNodesAndPortIndexs(2).first == nullptr) {
+        return true;
     }
-    return true;
+    return false;
+    // if (layer_norm_node.GetInputDesc(2, tensor_desc) == SUCCESS) {
+    //     std::cout <<" no need to fill gama: "<<std::endl;
+    //     return false;
+    // }
+    // return true;
 }
 bool IsNeedToFillBeta(GNode layer_norm_node)
 {
     TensorDesc tensor_desc;
-    if (layer_norm_node.GetInputDesc(3,tensor_desc) == SUCCESS) {
-        std::cout <<" no need to fill beta: "<<std::endl;
-        return false;
+    int32_t tensor_index;
+    layer_norm_node.GetInputIndexByName("beta", tensor_index);
+    std::cout<<"tensor_index: "<<tensor_index<<std::endl;
+    if (layer_norm_node.GetInDataNodesAndPortIndexs(3).first == nullptr) {
+        return true;
     }
-    return true;
+    return false;
+    // if (layer_norm_node.GetInputDesc(3,tensor_desc) == SUCCESS) {
+    //     std::cout <<" no need to fill beta: "<<std::endl;
+    //     return false;
+    // }
+    // return true;
 }
 es::EsTensorHolder CreateGamma(GNode layer_norm_node, es::EsGraphBuilder &graph_builder)
 {
     TensorDesc normalized_shape;
     layer_norm_node.GetInputDesc(1, normalized_shape);
-    Shape fill_shape = normalized_shape.GetOriginShape();
+    std::cout<<"normalize_shape: "<<normalized_shape.GetShape().GetShapeSize()<<std::endl;
+    Shape fill_shape = normalized_shape.GetShape();
     if (IsNeedToFillGamma(layer_norm_node)) {
         std::cout << "gamma need fill" << std::endl;
         std::vector<float32_t> fill_gama_value(fill_shape.GetShapeSize(), 1.0);
-        return graph_builder.CreateConst(fill_gama_value, fill_shape.GetDims());
+        std::cout<<fill_gama_value[0]<<std::endl;
+        std::cout<<fill_shape.GetDims()[0]<<std::endl;
+        es::EsTensorHolder gamma_tensor = graph_builder.CreateConst(fill_gama_value, fill_shape.GetDims());
+        return gamma_tensor;
     }
-    return graph_builder.CreateInput(2);
+    return graph_builder.CreateInput(4);
 }
 es::EsTensorHolder CreateBeta(GNode layer_norm_node, es::EsGraphBuilder &graph_builder)
 {
     TensorDesc normalized_shape;
     layer_norm_node.GetInputDesc(1, normalized_shape);
-    Shape fill_shape = normalized_shape.GetOriginShape();
+    Shape fill_shape = normalized_shape.GetShape();
     if (IsNeedToFillBeta(layer_norm_node)) {
         std::cout << "beta need fill" << std::endl;
         std::vector<float32_t> fill_beta_value(fill_shape.GetShapeSize(), 0.0);
         return  graph_builder.CreateConst(fill_beta_value, fill_shape.GetDims());
     }
-    return  graph_builder.CreateInput(3);
+    if (IsNeedToFillGamma(layer_norm_node)) {
+        return  graph_builder.CreateInput(4);
+    }
+    return  graph_builder.CreateInput(5);
 }
 
-void GetInputShape(std::vector<Shape> &input_shapes, const std::vector<NodeIo> &input_nodes, GNode layer_norm_node)
+void GetInputShapeAndDtype(std::vector<Shape> &input_shapes, std::vector<DataType> &input_dtypes, const std::vector<NodeIo> &input_nodes)
 {
+    std::cout<<"Enter GetInputShapeAndDtype"<<std::endl;
     for (const auto& input_node : input_nodes) {
-        AscendString node_name;
-        input_node.node.GetType(node_name);
+        AscendString node_type;
+        input_node.node.GetType(node_type);
+        std::cout<<node_type.GetString()<<": "<<std::endl;
         TensorDesc tensor_desc;
         input_node.node.GetInputDesc(input_node.index, tensor_desc);
-        input_shapes.emplace_back(tensor_desc.GetShape());
-    }
-}
-void GetInputDtype(std::vector<DataType> &input_dtypes, const std::vector<NodeIo> &input_nodes, GNode layer_norm_node)
-{
-    for (const auto& input_node : input_nodes) {
-        TensorDesc tensor_desc;
-        input_node.node.GetInputDesc(input_node.index, tensor_desc);
-        input_dtypes.emplace_back(tensor_desc.GetDataType());
+        if (node_type == "Add") {
+            auto prev_second_node = input_node.node.GetInDataNodesAndPortIndexs(1);
+            AscendString prev_node_name;
+            prev_second_node.first->GetType(prev_node_name);
+            //x1
+            if (prev_node_name == "Add") {
+                std::cout<<"this is add1"<<std::endl;
+                input_shapes[0] = tensor_desc.GetShape();
+                input_dtypes[0] = tensor_desc.GetDataType();
+            } else {
+                //x2
+                std::cout<<"this is add0"<<std::endl;
+                if (input_node.index == 0) {
+                    input_shapes[1] = tensor_desc.GetShape();
+                    input_dtypes[1] = tensor_desc.GetDataType();
+                } else if (input_node.index == 1) {
+                    //bias
+                    input_shapes[4] = tensor_desc.GetShape();
+                    input_dtypes[4] = tensor_desc.GetDataType();
+                }
+            }
+        } else if (node_type == "LayerNorm" || node_type == "LayerNormV3") {
+            //gama
+            if (input_node.index == 1) {
+                input_shapes[2] = tensor_desc.GetShape();
+                input_dtypes[2] = tensor_desc.GetDataType();
+            } else if (input_node.index == 2) {
+                //beta
+                input_shapes[3] = tensor_desc.GetShape();
+                input_dtypes[3] = tensor_desc.GetDataType();
+            }
+        } else if (node_type == "LayerNormV4") {
+            //gama
+            if (input_node.index == 2) {
+                input_shapes[2] = tensor_desc.GetShape();
+                input_dtypes[2] = tensor_desc.GetDataType();
+            } else if (input_node.index == 3) {
+                //beta
+                input_shapes[3] = tensor_desc.GetShape();
+                input_dtypes[3] = tensor_desc.GetDataType();
+            }
+        }
+
+
     }
 }
 
@@ -376,6 +478,8 @@ std::vector<std::unique_ptr<Graph>> AddLayerNormPass::PatternGraphs()
     MakePatternForLayernormV4(pattern_graphs, DT_FLOAT16);
     MakePatternForLayernormV4(pattern_graphs, DT_BF16);
     MakePatternForLayernormV4NoGammaBeta(pattern_graphs, DT_FLOAT16);
+    MakePatternForLayernormV4NoGamma(pattern_graphs, DT_FLOAT16);
+    MakePatternForLayernormV4NoBeta(pattern_graphs, DT_FLOAT16);
     MakePatternForLayernormS2(pattern_graphs,DT_FLOAT16);
     MakePatternForLayernormS2(pattern_graphs,DT_BF16);
     MakePatternForLayernormV3S2(pattern_graphs,DT_FLOAT16);
@@ -413,15 +517,16 @@ bool AddLayerNormPass::MeetRequirements(const std::unique_ptr<MatchResult>& matc
 
     // 获取所有input tensor 的shape和dtype
     std::vector<Shape> input_shapes;
-    input_shapes.reserve(5);
+    input_shapes.resize(5);
     std::vector<DataType> input_dtypes;
-    input_dtypes.reserve(5);
-    GetInputShape(input_shapes, input_nodes, layer_norm_node);
-    GetInputDtype(input_dtypes, input_nodes, layer_norm_node);
-    // Check
-    // if (!CheckPlatform(is_lnv4)) {
-    //     return false;
-    // }
+    input_dtypes.resize(5);
+
+    GetInputShapeAndDtype(input_shapes, input_dtypes, input_nodes);
+
+    if (!CheckPlatform(is_lnv4)) {
+         return false;
+    }
+
     if (!ChaeckAllAttr(subgraph_inputs, is_lnv4)) {
         std::cout<<"ChaeckAllAttr Fail"<<std::endl;
         return false;
@@ -442,7 +547,7 @@ std::unique_ptr<Graph> AddLayerNormPass::Replacement(const std::unique_ptr<Match
     auto replace_graph_builder = es::EsGraphBuilder("replacement");
     auto r_x1 = replace_graph_builder.CreateInput(0);
     auto r_x2 = replace_graph_builder.CreateInput(1);
-    auto r_bias = replace_graph_builder.CreateInput(4);
+    auto r_bias = replace_graph_builder.CreateInput(2);
 
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
@@ -454,12 +559,12 @@ std::unique_ptr<Graph> AddLayerNormPass::Replacement(const std::unique_ptr<Match
     es::EsTensorHolder r_beta;
 
     if (is_lnv4) {
-        r_normalize_shape = replace_graph_builder.CreateInput(5);
+        r_normalize_shape = replace_graph_builder.CreateInput(3);
         r_gama = CreateGamma(layer_norm_node, replace_graph_builder);
         r_beta = CreateBeta(layer_norm_node, replace_graph_builder);
     } else {
-        r_gama = replace_graph_builder.CreateInput(2);
-        r_beta = replace_graph_builder.CreateInput(3);
+        r_gama = replace_graph_builder.CreateInput(3);
+        r_beta = replace_graph_builder.CreateInput(4);
     }
     //此处应检查r_gama、r_beta是否为空
     es::AddLayerNormOutput addlayernorm = es::AddLayerNorm(r_x1, r_x2, r_gama, r_beta, r_bias);
