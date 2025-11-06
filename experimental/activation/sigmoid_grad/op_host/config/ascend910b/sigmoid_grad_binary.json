@@ -5,7 +5,7 @@
       "bin_filename": "SigmoidGrad_float16",
       "inputs": [
         {
-          "name": "grad_output",
+          "name": "x",
           "index": 0,
           "dtype": "float16",
           "format": "ND",
@@ -16,7 +16,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "output",
+          "name": "y",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
@@ -31,7 +31,7 @@
       ],
       "outputs": [
         {
-          "name": "grad_input",
+          "name": "z",
           "index": 0,
           "dtype": "float16",
           "format": "ND",
@@ -47,7 +47,7 @@
       "bin_filename": "SigmoidGrad_float32",
       "inputs": [
         {
-          "name": "grad_output",
+          "name": "x",
           "index": 0,
           "dtype": "float32",
           "format": "ND",
@@ -58,7 +58,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "output",
+          "name": "y",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -73,7 +73,7 @@
       ],
       "outputs": [
         {
-          "name": "grad_input",
+          "name": "z",
           "index": 0,
           "dtype": "float32",
           "format": "ND",
@@ -89,7 +89,7 @@
       "bin_filename": "SigmoidGrad_bfloat16",
       "inputs": [
         {
-          "name": "grad_output",
+          "name": "x",
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
@@ -100,7 +100,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "output",
+          "name": "y",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
@@ -115,7 +115,7 @@
       ],
       "outputs": [
         {
-          "name": "grad_input",
+          "name": "z",
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
