@@ -338,7 +338,7 @@
                 {
                     "name": "y1",
                     "index": 0,
-                    "dtype": "int8",
+                    "dtype": "float8_e4m3fn",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -348,7 +348,7 @@
                 {
                     "name": "y2",
                     "index": 1,
-                    "dtype": "int8",
+                    "dtype": "float8_e4m3fn",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
