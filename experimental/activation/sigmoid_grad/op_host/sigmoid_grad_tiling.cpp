@@ -21,13 +21,12 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
+#include "experimental/activation/sigmoid_grad/op_kernel/sigmoid_grad_tiling_data.h"
+#include "experimental/activation/sigmoid_grad/op_kernel/sigmoid_grad_tiling_key.h"
 
 namespace optiling {
 
 constexpr int64_t MAX_ELEMENT_NUM_EACH_CORE = 8 * 1024;
-constexpr uint64_t TILING_KEY_HALF = 1;
-constexpr uint64_t TILING_KEY_FLOAT = 2;
-constexpr uint64_t TILING_KEY_BFLOAT16 = 3;
 constexpr int64_t SIZE_16 = 16;
 constexpr int64_t LENGTH_1024 = 1024;
 
@@ -86,11 +85,11 @@ ge::graphStatus SigmoidGradTiling::RunBigKernelTiling()
     // 设置tiling key
     uint64_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT16) {
-        tilingKey = TILING_KEY_HALF;
+        tilingKey = SIGMOID_GRAD_TPL_SCH_MODE_FP16;
     } else if (dataType == ge::DT_FLOAT) {
-        tilingKey = TILING_KEY_FLOAT;
+        tilingKey = SIGMOID_GRAD_TPL_SCH_MODE_FP32;
     } else if (dataType == ge::DT_BF16) {
-        tilingKey = TILING_KEY_BFLOAT16;
+        tilingKey = SIGMOID_GRAD_TPL_SCH_MODE_BF16;
     } else {
         OP_LOGE(tilingContext, "Unsupported data type");
         return ge::GRAPH_FAILED;
