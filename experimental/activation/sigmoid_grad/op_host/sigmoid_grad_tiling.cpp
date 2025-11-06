@@ -77,13 +77,13 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
-{
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
-    return ge::GRAPH_SUCCESS;
-}
+// ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+// {
+//     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+//     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+//     currentWorkspace[0] = WS_SYS_SIZE;
+//     return ge::GRAPH_SUCCESS;
+// }
 
 // tiling 分发入口
 static ge::graphStatus SigmoidGradTilingFunc(gert::TilingContext* context)
