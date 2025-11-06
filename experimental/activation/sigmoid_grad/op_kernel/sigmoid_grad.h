@@ -1,13 +1,3 @@
-/**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
-
 /*!
  * \file sigmoid_grad.h
  * \brief
@@ -16,182 +6,203 @@
 #ifndef SIGMOID_GRAD_H
 #define SIGMOID_GRAD_H
 
+#include <type_traits>
 #include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "sigmoid_grad_tiling_data.h"
 
 namespace NsSigmoidGrad {
 
 using namespace AscendC;
 using namespace optiling;
 
-constexpr int32_t BUFFER_NUM = 2;
-constexpr int32_t TILE_NUM = 8;
+constexpr int64_t MAX_UB_SIZE = 192 * 1024;
+constexpr int64_t PP_ELEMENT_NUM = 8 * 1024;
+constexpr int64_t ONE_REPEAT_ELE_NUM_FP32 = 64;
+constexpr int64_t ALIGN = 16;
 
 template <typename T>
-class SigmoidGrad
+class SigmoidGradND
 {
 public:
-    __aicore__ inline SigmoidGrad(){};
-
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, const optiling::SigmoidGradTilingData* tilingData);
+    TPipe pipe;
+    __aicore__ inline SigmoidGradND(){};
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, const SigmoidGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int32_t progress);
-    __aicore__ inline void CopyOut(int32_t progress);
-    __aicore__ inline void Compute(const int32_t dataLength);
+    __aicore__ inline void CopyInAndCast(int64_t inputOffset, int64_t dataCount);
+    __aicore__ inline void ComputeStep(int64_t dataCount);
+    __aicore__ inline void CastAndCopyOut(int64_t outputOffset, int64_t dataCount);
 
 private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueX;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueY;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueZ;
-    TQue<QuePosition::VECIN, 1> tempQueueFP32;  // 用于FP16/BF16转换的临时buffer
+    TBuf<QuePosition::VECCALC> ubTBuf;
+    LocalTensor<uint8_t> tmpTensor;
+
+    LocalTensor<T> x1Tmp;
+    LocalTensor<T> x2Tmp;
+
+    LocalTensor<T> x1Tensor;
+    LocalTensor<T> x2Tensor;
+
+    LocalTensor<float> x1TensorFp32;
+    LocalTensor<float> x2TensorFp32;
+    LocalTensor<float> tmpTensorFp32;
 
     GlobalTensor<T> inputGMX;
     GlobalTensor<T> inputGMY;
     GlobalTensor<T> outputGMZ;
 
-    int64_t blockLength_ = 0;
-    int64_t tileNum_ = TILE_NUM;
-    uint32_t tileLength_ = 0;
+    int64_t elementNum;
+    uint64_t needCoreNum;
+    int64_t blockIdx;
+
+    event_t eventId = EVENT_ID0;
+    int64_t pingPongFlag = 0;
 };
 
 template <typename T>
-__aicore__ inline void SigmoidGrad<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR z,
-                                             const SigmoidGradTilingData* tilingData)
+__aicore__ inline void SigmoidGradND<T>::Init(
+    GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, const SigmoidGradTilingData* tilingData)
 {
-    int64_t totalLength = tilingData->get_elementNum();
-    int32_t blockNum = AscendC::GetBlockNum();
-    blockLength_ = totalLength / blockNum;
-    
-    // 确保tileLength至少为1，避免除零
-    int64_t totalTiles = tileNum_ * BUFFER_NUM;
-    if (totalTiles == 0) {
-        totalTiles = 1;
-    }
-    tileLength_ = (blockLength_ + totalTiles - 1) / totalTiles;  // 向上取整
-    if (tileLength_ == 0) {
-        tileLength_ = 1;
-    }
+    inputGMX.SetGlobalBuffer((__gm__ T*)x);
+    inputGMY.SetGlobalBuffer((__gm__ T*)y);
+    outputGMZ.SetGlobalBuffer((__gm__ T*)z);
 
-    int32_t blockIdx = AscendC::GetBlockIdx();
-    inputGMX.SetGlobalBuffer((__gm__ T*)x + blockLength_ * blockIdx, blockLength_);
-    inputGMY.SetGlobalBuffer((__gm__ T*)y + blockLength_ * blockIdx, blockLength_);
-    outputGMZ.SetGlobalBuffer((__gm__ T*)z + blockLength_ * blockIdx, blockLength_);
+    elementNum = tilingData->elementNum();
+    needCoreNum = tilingData->needCoreNum();
 
-    pipe.InitBuffer(inputQueueX, BUFFER_NUM, tileLength_ * sizeof(T));
-    pipe.InitBuffer(inputQueueY, BUFFER_NUM, tileLength_ * sizeof(T));
-    pipe.InitBuffer(outputQueueZ, BUFFER_NUM, tileLength_ * sizeof(T));
-    
-    // 为FP16/BF16转FP32分配临时buffer（FP32占用空间是FP16/BF16的2倍）
-    if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
-        pipe.InitBuffer(tempQueueFP32, 1, tileLength_ * sizeof(float) * 3);  // 需要3个FP32 buffer
-    }
+    blockIdx = GetBlockIdx();
+    pipe.InitBuffer(ubTBuf, MAX_UB_SIZE);
+    tmpTensor = ubTBuf.Get<uint8_t>();
 }
 
 template <typename T>
-__aicore__ inline void SigmoidGrad<T>::CopyIn(int32_t progress)
+__aicore__ inline void SigmoidGradND<T>::Process()
 {
-    AscendC::LocalTensor<T> xLocal = inputQueueX.AllocTensor<T>();
-    AscendC::LocalTensor<T> yLocal = inputQueueY.AllocTensor<T>();
-    AscendC::DataCopy(xLocal, inputGMX[progress * tileLength_], tileLength_);
-    AscendC::DataCopy(yLocal, inputGMY[progress * tileLength_], tileLength_);
-    inputQueueX.EnQue(xLocal);
-    inputQueueY.EnQue(yLocal);
-}
-
-template <typename T>
-__aicore__ inline void SigmoidGrad<T>::CopyOut(int32_t progress)
-{
-    AscendC::LocalTensor<T> zLocal = outputQueueZ.DeQue<T>();
-    AscendC::DataCopy(outputGMZ[progress * tileLength_], zLocal, tileLength_);
-    outputQueueZ.FreeTensor(zLocal);
-}
-
-template <typename T>
-__aicore__ inline void SigmoidGrad<T>::Compute(int32_t dataLength)
-{
-    AscendC::LocalTensor<T> gradOutput = inputQueueX.DeQue<T>();
-    AscendC::LocalTensor<T> output = inputQueueY.DeQue<T>();
-    AscendC::LocalTensor<T> gradInput = outputQueueZ.AllocTensor<T>();
-
-    // Sigmoid gradient: grad_input = grad_output * output * (1 - output)
-    // 其中:
-    //   grad_output (x) 是损失对sigmoid输出的梯度
-    //   output (y) 是sigmoid的前向输出
-    //   grad_input (z) 是损失对sigmoid输入的梯度
-    
-    if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
-        // FP16/BF16 必须转 FP32 计算
-        // 分配3个独立的 FP32 buffer
-        AscendC::LocalTensor<float> tempBuffer = tempQueueFP32.AllocTensor<float>();
-        AscendC::LocalTensor<float> gradOutputFP32 = tempBuffer;
-        AscendC::LocalTensor<float> outputFP32(tempBuffer.GetPhyAddr() + tileLength_ * sizeof(float));
-        AscendC::LocalTensor<float> resultFP32(tempBuffer.GetPhyAddr() + tileLength_ * sizeof(float) * 2);
-        
-        // 设置正确的shape
-        gradOutputFP32.SetShape(dataLength);
-        outputFP32.SetShape(dataLength);
-        resultFP32.SetShape(dataLength);
-        
-        // 1. Cast FP16/BF16 -> FP32
-        AscendC::Cast(gradOutputFP32, gradOutput, AscendC::RoundMode::CAST_NONE, dataLength);
-        AscendC::Cast(outputFP32, output, AscendC::RoundMode::CAST_NONE, dataLength);
-        
-        // 2. 计算 (1 - output)，存储到 resultFP32
-        AscendC::Duplicate(resultFP32, (float)1.0, dataLength);
-        AscendC::Sub(resultFP32, resultFP32, outputFP32, dataLength);
-        
-        // 3. 计算 output * (1 - output)
-        AscendC::Mul(resultFP32, outputFP32, resultFP32, dataLength);
-        
-        // 4. 计算 grad_output * output * (1 - output)
-        AscendC::Mul(resultFP32, gradOutputFP32, resultFP32, dataLength);
-        
-        // 5. Cast FP32 -> FP16/BF16
-        AscendC::Cast(gradInput, resultFP32, AscendC::RoundMode::CAST_RINT, dataLength);
-        
-        tempQueueFP32.FreeTensor(tempBuffer);
-    } else {
-        // FP32: 直接计算
-        // 步骤1: 计算 (1 - output)，存储到 gradInput 中作为临时变量
-        AscendC::Duplicate(gradInput, (T)1.0, dataLength);
-        AscendC::Sub(gradInput, gradInput, output, dataLength);
-        
-        // 步骤2: 计算 output * (1 - output)，结果存储到 gradInput
-        AscendC::Mul(gradInput, output, gradInput, dataLength);
-        
-        // 步骤3: 计算 grad_output * output * (1 - output)
-        AscendC::Mul(gradInput, gradOutput, gradInput, dataLength);
+    if (blockIdx >= needCoreNum) {
+        return;
     }
 
-    outputQueueZ.EnQue<T>(gradInput);
-    inputQueueX.FreeTensor(gradOutput);
-    inputQueueY.FreeTensor(output);
-}
+    int64_t totalTimes = elementNum / PP_ELEMENT_NUM;
+    int64_t remain = elementNum % PP_ELEMENT_NUM;
+    if (remain > 0) {
+        totalTimes++;
+    }
+    int64_t loopNum = totalTimes / needCoreNum;
+    int64_t loopRemain = totalTimes % needCoreNum;
 
-template <typename T>
-__aicore__ inline void SigmoidGrad<T>::Process()
-{
-    int32_t loopCount = (blockLength_ + tileLength_ - 1) / tileLength_;
-    
-    for (int32_t i = 0; i < loopCount; i++) {
-        // 计算当前tile的实际长度（处理尾部）
-        int32_t currentTileLength = tileLength_;
-        if (i == loopCount - 1) {
-            // 最后一个tile可能不足tileLength_
-            int32_t remaining = blockLength_ - i * tileLength_;
-            if (remaining > 0 && remaining < tileLength_) {
-                currentTileLength = remaining;
-            }
+    if (loopRemain > 0 && blockIdx < loopRemain) {
+        loopNum++;
+    }
+    int64_t eachCoreStartOffset = loopNum * blockIdx * PP_ELEMENT_NUM;
+    if (loopRemain > 0) {
+        if (blockIdx >= loopRemain) {
+            eachCoreStartOffset += elementNum % (PP_ELEMENT_NUM * needCoreNum);
         }
-        
-        CopyIn(i);
-        Compute(currentTileLength);
-        CopyOut(i);
     }
+
+    int64_t calNum = PP_ELEMENT_NUM;
+
+    int64_t lastCoreNum = loopRemain == 0 ? needCoreNum - 1 : loopRemain - 1;
+    pingPongFlag = 0;
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
+    for (int64_t i = 0; i < loopNum; i++) {
+        int64_t localOffset = i * PP_ELEMENT_NUM;
+
+        // 最后一轮的最后一个核处理余数
+        if (remain > 0 && i == loopNum - 1 && blockIdx == lastCoreNum) {
+            calNum = remain;
+        }
+        eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;
+        CopyInAndCast(eachCoreStartOffset + localOffset, calNum);
+
+        ComputeStep(calNum);
+
+        CastAndCopyOut(eachCoreStartOffset + localOffset, calNum);
+
+        pingPongFlag = 1 - pingPongFlag;
+    }
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
+}
+
+template <typename T>
+__aicore__ inline void SigmoidGradND<T>::CopyInAndCast(int64_t inputOffset, int64_t dataCount)
+{
+    x1Tensor = pingPongFlag ? tmpTensor[MAX_UB_SIZE / 2].ReinterpretCast<T>() : tmpTensor[0].ReinterpretCast<T>();
+    x2Tensor = pingPongFlag ? tmpTensor[PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
+                              tmpTensor[PP_ELEMENT_NUM * sizeof(float)].ReinterpretCast<T>();
+    WaitFlag<HardEvent::MTE3_MTE2>(eventId);
+
+    DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+    if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
+        int64_t elementByte = PP_ELEMENT_NUM * sizeof(T);
+        x1Tmp = pingPongFlag ? tmpTensor[elementByte + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
+                               tmpTensor[elementByte].ReinterpretCast<T>();
+        x2Tmp = pingPongFlag ?
+                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
+                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float)].ReinterpretCast<T>();
+        DataCopyPad(x1Tmp, inputGMX[inputOffset], dataCopyParams, padParams);
+        DataCopyPad(x2Tmp, inputGMY[inputOffset], dataCopyParams, padParams);
+    } else {
+        DataCopyPad(x1Tensor, inputGMX[inputOffset], dataCopyParams, padParams);
+        DataCopyPad(x2Tensor, inputGMY[inputOffset], dataCopyParams, padParams);
+    }
+
+    SetFlag<HardEvent::MTE2_V>(eventId);
+    WaitFlag<HardEvent::MTE2_V>(eventId);
+
+    x1TensorFp32 = x1Tensor.template ReinterpretCast<float>();
+    x2TensorFp32 = x2Tensor.template ReinterpretCast<float>();
+    if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
+        Cast(x1TensorFp32, x1Tmp, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(x2TensorFp32, x2Tmp, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+    }
+}
+
+template <typename T>
+__aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
+{
+    // 计算步骤:
+    // 1. tmp = (1 - output)  [x1TensorFp32 是 output]
+    // 2. tmp = output * tmp  [tmp = output * (1 - output)]
+    // 3. grad_input = grad_output * tmp  [x2TensorFp32 是 grad_output]
+
+    // 步骤1: tmp = 1 - output
+    tmpTensorFp32 = x1TensorFp32;
+    Muls(tmpTensorFp32, tmpTensorFp32, float(-1.0), dataCount);
+    PipeBarrier<PIPE_V>();
+    Adds(tmpTensorFp32, tmpTensorFp32, float(1.0), dataCount);
+    PipeBarrier<PIPE_V>();
+
+    // 步骤2: tmp = output * (1 - output) = output * tmp
+    Mul(tmpTensorFp32, x1TensorFp32, tmpTensorFp32, dataCount);
+    PipeBarrier<PIPE_V>();
+
+    // 步骤3: grad_input = grad_output * tmp
+    Mul(x2TensorFp32, x2TensorFp32, tmpTensorFp32, dataCount);
+    PipeBarrier<PIPE_V>();
+}
+
+template <typename T>
+__aicore__ inline void SigmoidGradND<T>::CastAndCopyOut(int64_t outputOffset, int64_t dataCount)
+{
+    if (std::is_same_v<T, half>) {
+        Cast(x2Tensor, x2TensorFp32, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+    } else if (std::is_same_v<T, bfloat16_t>) {
+        Cast(x2Tensor, x2TensorFp32, RoundMode::CAST_RINT, dataCount);
+        PipeBarrier<PIPE_V>();
+    }
+    SetFlag<HardEvent::V_MTE3>(eventId);
+    WaitFlag<HardEvent::V_MTE3>(eventId);
+    DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
+    DataCopyPad(outputGMZ[outputOffset], x2Tensor, dataCopyParams);
+    SetFlag<HardEvent::MTE3_MTE2>(eventId);
 }
 
 } // namespace NsSigmoidGrad

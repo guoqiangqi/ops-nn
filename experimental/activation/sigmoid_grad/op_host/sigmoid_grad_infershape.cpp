@@ -58,6 +58,19 @@ static ge::graphStatus InferShape4SigmoidGrad(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SigmoidGrad).InferShape(InferShape4SigmoidGrad);
+static graphStatus InferDataType4SigmoidGrad(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context, "Begin to do InferDataType4SigmoidGrad");
+
+    auto input_dtype = context->GetInputDataType(IDX_0);
+
+    context->SetOutputDataType(IDX_0, input_dtype);
+
+    OP_LOGD(context, "End to do InferDataType4SigmoidGrad");
+
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(SigmoidGrad).InferShape(InferShape4SigmoidGrad).InferDataType(InferDataType4SigmoidGrad);
 
 } // namespace ops

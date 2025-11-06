@@ -21,12 +21,13 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
-#include "experimental/activation/sigmoid_grad/op_kernel/sigmoid_grad_tiling_data.h"
-#include "experimental/activation/sigmoid_grad/op_kernel/sigmoid_grad_tiling_key.h"
 
 namespace optiling {
 
 constexpr int64_t MAX_ELEMENT_NUM_EACH_CORE = 8 * 1024;
+constexpr uint64_t TILING_KEY_HALF = 1;
+constexpr uint64_t TILING_KEY_FLOAT = 2;
+constexpr uint64_t TILING_KEY_BFLOAT16 = 3;
 constexpr int64_t SIZE_16 = 16;
 constexpr int64_t LENGTH_1024 = 1024;
 
@@ -60,17 +61,14 @@ private:
 
 ge::graphStatus SigmoidGradTiling::RunBigKernelTiling()
 {
-    // 获取输入矩阵 - grad_output
-    auto gradOutputTensor = tilingContext->GetInputTensor(0);
-    if (gradOutputTensor == nullptr) {
-        OP_LOGE(tilingContext, "Failed to get grad_output tensor");
+    // 获取输入矩阵
+    auto srcTensor = tilingContext->GetInputTensor(0);
+    if (srcTensor == nullptr) {
         return ge::GRAPH_FAILED;
     }
-
-    // 获取输入矩阵 - output (sigmoid output)
-    auto outputTensor = tilingContext->GetInputTensor(1);
-    if (outputTensor == nullptr) {
-        OP_LOGE(tilingContext, "Failed to get output tensor");
+    
+    const gert::RuntimeAttrs* attrs = tilingContext->GetAttrs();
+    if (attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
@@ -80,35 +78,25 @@ ge::graphStatus SigmoidGradTiling::RunBigKernelTiling()
         OP_LOGE(tilingContext, "Failed to get input descriptor");
         return ge::GRAPH_FAILED;
     }
-    dataType = inputDesc->GetDataType();
+    dataType = inputDesc->GetInputDesc(0)->GetDataType();
 
     // 设置tiling key
     uint64_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT16) {
-        tilingKey = SIGMOID_GRAD_TPL_SCH_MODE_FP16;
+        tilingKey = TILING_KEY_HALF;
     } else if (dataType == ge::DT_FLOAT) {
-        tilingKey = SIGMOID_GRAD_TPL_SCH_MODE_FP32;
+        tilingKey = TILING_KEY_FLOAT;
     } else if (dataType == ge::DT_BF16) {
-        tilingKey = SIGMOID_GRAD_TPL_SCH_MODE_BF16;
+        tilingKey = TILING_KEY_BFLOAT16;
     } else {
-        OP_LOGE(tilingContext, "Unsupported data type");
         return ge::GRAPH_FAILED;
     }
     tilingContext->SetTilingKey(tilingKey);
 
     // 获取输入的shape
-    auto gradOutputShape = tilingContext->GetInputShape(0);
-    if (gradOutputShape == nullptr) {
-        OP_LOGE(tilingContext, "Failed to get grad_output shape");
-        return ge::GRAPH_FAILED;
-    }
-    inputShape = gradOutputShape->GetOriginShape();
+    auto srcShape = tilingContext->GetInputShape(0);
+    inputShape = srcShape->GetOriginShape();
     inputShapeSize = inputShape.GetShapeSize();
-
-    if (inputShapeSize == 0) {
-        OP_LOGE(tilingContext, "Input shape size is 0");
-        return ge::GRAPH_FAILED;
-    }
 
     // 获取平台信息
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
