@@ -38,6 +38,7 @@ extern "C" __global__ __aicore__ void inplace_add_rms_norm(
 {
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
     TPipe pipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseTilingData, tilingDataIn, tiling);
     if (TILING_KEY_IS(1)) {
         KernelAddRmsNormRegBase<half> op(&pipe);

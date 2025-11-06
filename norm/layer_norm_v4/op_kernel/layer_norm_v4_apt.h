@@ -92,6 +92,7 @@ __aicore__ inline void layer_norm_impl(
     if (g_coreType == AIC) {
         return;
     }
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(LNV4_REGBASE_TWO_PASS_FLOAT_FLOAT)) {
         RegbaseTwoPassImpl<float, float, DTYPE_MEAN>(x, gamma, beta, y, mean, rstd, tiling);
         return;

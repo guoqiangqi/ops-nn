@@ -50,6 +50,7 @@ extern "C" __global__ __aicore__ void group_norm_grad(
     if (workspace == nullptr) {
         return;
     }
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     GET_TILING_DATA_WITH_STRUCT(GroupNormGradRegBaseTilingData, tiling_data_in, tilingdata);
     const GroupNormGradRegBaseTilingData* __restrict tiling_data = &tiling_data_in;

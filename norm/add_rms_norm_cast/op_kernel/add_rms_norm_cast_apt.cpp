@@ -27,6 +27,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(
     TPipe pipe;
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormCastRegbaseTilingData, tilingDataIn, tiling);
     const AddRmsNormCastRegbaseTilingData* __restrict tilingData = &tilingDataIn;
     if (TILING_KEY_IS(100)) {

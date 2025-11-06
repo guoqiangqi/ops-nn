@@ -43,6 +43,7 @@ extern "C" __global__ __aicore__ void batch_norm_v3(
         return;
     }
 
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     if (TILING_KEY_IS(TILINGKEY_FULL_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormV3FullReduceRegbaseTilingData, tiling_data_in, tiling);
         const BatchNormV3FullReduceRegbaseTilingData* __restrict tilingData = &tiling_data_in;

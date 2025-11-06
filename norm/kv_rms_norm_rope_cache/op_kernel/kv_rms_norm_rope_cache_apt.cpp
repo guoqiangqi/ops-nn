@@ -22,6 +22,7 @@ extern "C" __global__ __aicore__ void kv_rms_norm_rope_cache(
     GM_ADDR c_kv_cache_out, GM_ADDR k_rope, GM_ADDR c_kv, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(10000)) {
         GET_TILING_DATA_WITH_STRUCT(KvRmsNormRopeCacheRegbaseFullLoadTilingData, tiling_data_in, tiling);
         const KvRmsNormRopeCacheRegbaseFullLoadTilingData* __restrict tilingData = &tiling_data_in;

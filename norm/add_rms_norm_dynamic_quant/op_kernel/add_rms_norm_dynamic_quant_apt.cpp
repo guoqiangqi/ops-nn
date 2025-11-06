@@ -54,6 +54,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
 {
     TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantRegbaseTilingData, tilingDataIn, tiling);
     const AddRmsNormDynamicQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
     if (TILING_KEY_IS(100)) {
