@@ -78,7 +78,7 @@ ge::graphStatus SigmoidGradTiling::RunBigKernelTiling()
         OP_LOGE(tilingContext, "Failed to get input descriptor");
         return ge::GRAPH_FAILED;
     }
-    dataType = inputDesc->GetInputDesc(0)->GetDataType();
+    dataType = tilingContext->GetInputDesc(0)->GetDataType();
 
     // 设置tiling key
     uint64_t tilingKey = 0;

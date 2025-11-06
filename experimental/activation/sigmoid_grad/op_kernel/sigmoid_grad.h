@@ -9,7 +9,7 @@
 #include <type_traits>
 #include "kernel_operator.h"
 
-namespace NsSigmoidGrad {
+namespace SigmoidGrad {
 
 using namespace AscendC;
 using namespace optiling;
@@ -205,5 +205,5 @@ __aicore__ inline void SigmoidGradND<T>::CastAndCopyOut(int64_t outputOffset, in
     SetFlag<HardEvent::MTE3_MTE2>(eventId);
 }
 
-} // namespace NsSigmoidGrad
+} // namespace SigmoidGrad
 #endif // SIGMOID_GRAD_H
