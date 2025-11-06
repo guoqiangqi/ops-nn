@@ -43,7 +43,7 @@ private:
     gert::Shape inputShape;
     SigmoidGradTilingData tilingData;
     int64_t inputShapeSize = 0;
-    const int64_t workspaceSize_ = 0;  // kernel不需要额外workspace
+    const int64_t workspaceSize_ = SIZE_16 * LENGTH_1024 * LENGTH_1024;
 
     int64_t GetNeedCoreNum(const int64_t coreNumPlatform) const
     {

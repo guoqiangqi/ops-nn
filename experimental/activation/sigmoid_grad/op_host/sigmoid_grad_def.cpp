@@ -22,24 +22,24 @@ class SigmoidGrad : public OpDef
 public:
     explicit SigmoidGrad(const char* name) : OpDef(name)
     {
-        // 输入1: gradOutput - 损失函数对sigmoid输出的梯度
-        this->Input("grad_output")
+        // 输入1: x - 损失函数对sigmoid输出的梯度
+        this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        // 输入2: output - 前向sigmoid的输出
-        this->Input("output")
+        // 输入2: y - 前向sigmoid的输出
+        this->Input("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        // 输出: gradInput - sigmoid输入的梯度
-        this->Output("grad_input")
+        // 输出: z - sigmoid输入的梯度
+        this->Output("z")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
