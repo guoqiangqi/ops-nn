@@ -159,54 +159,6 @@ struct ScaleOffsetStride<true, QuantType::PER_GROUP> {
     }
 };
 
-struct TilingKeyParams {
-    uint32_t ubMte2InnerSize;
-    uint32_t ubMte2BufNum;
-    bool transA;
-    bool transB;
-    QuantType antiquantType;
-    QuantType quantType;
-    bool hasAntiquantOffset;
-    bool biasTypeSameAsX;
-    bool isWeightNz;
-
-    template <uint64_t TILING_KEY, typename dtypeB>
-    DEVICE static constexpr TilingKeyParams Build()
-    {
-        constexpr uint32_t CUSTOMIZATION = TILING_KEY / 1000000000UL % 1000UL;
-        constexpr uint8_t TRANS = TILING_KEY / 10000UL % 10UL;
-        constexpr uint8_t OPTIONAL = TILING_KEY / 10UL % 10UL;
-
-        // CUSTOMIZATION | ubMte2BufNum | ubMte2InnerSize
-        // 0             |  2           |  512
-        // 1             |  4           |  512
-        // 2             |  2           |  1024
-        // 3             |  4           |  256
-        // 4(b8)         |  2           |  512
-        // 4(not b8)     |  4           |  512
-        // 5             |  2           |  256
-        // 6             |  4           |  1024
-        constexpr uint32_t UB_MTE2_INNER_SIZE = CUSTOMIZATION == 0 || CUSTOMIZATION == 1 || CUSTOMIZATION == 4 ? 512 :
-                                                CUSTOMIZATION == 2 || CUSTOMIZATION == 6                       ? 1024 :
-                                                                                                                 256;
-        constexpr bool B8 = IsSameType<dtypeB, int8_t>::value || IsSameType<dtypeB, float8_e5m2_t>::value ||
-                            IsSameType<dtypeB, float8_e4m3_t>::value || IsSameType<dtypeB, hifloat8_t>::value;
-        constexpr uint32_t UB_MTE2_BUF_NUM =
-            CUSTOMIZATION == 0 || CUSTOMIZATION == 2 || (CUSTOMIZATION == 4 && B8) || CUSTOMIZATION == 5 ? 2 : 4;
-
-        return {
-            .ubMte2InnerSize = UB_MTE2_INNER_SIZE,
-            .ubMte2BufNum = UB_MTE2_BUF_NUM,
-            .transA = TRANS == 2 || TRANS == 3,
-            .transB = TRANS == 1 || TRANS == 3,
-            .antiquantType = static_cast<QuantType>(TILING_KEY / 1000UL % 10UL),
-            .quantType = static_cast<QuantType>(TILING_KEY / 100UL % 10UL),
-            .hasAntiquantOffset = OPTIONAL == 2 || OPTIONAL == 6,
-            .biasTypeSameAsX = OPTIONAL == 0 || OPTIONAL == 2,
-            .isWeightNz = (TILING_KEY % 10UL) == 1};
-    }
-};
-
 // PS bias在编译期不清楚，通过tiling获取
 using StrideBias = AscendC::Std::tuple<::Act::Gemm::_1>;
 using StrideC = AscendC::Std::tuple<uint64_t, ::Act::Gemm::_1>;
@@ -372,13 +324,13 @@ struct ScaleOffsetShape<trans, QuantType::PER_GROUP> {
     using Type = AscendC::Std::tuple<uint64_t, uint64_t>;
 };
 
-template <uint64_t TILING_KEY>
+template <
+    uint32_t UB_MTE2_INNER_SIZE, uint32_t UB_MTE2_BUF_NUM, bool TRANS_A, bool TRANS_B, QuantType antiquantType,
+    bool HAS_ANTIQUANT_OFFSET, bool IS_BIAS_FP32, bool IS_WEIGHT_NZ>
 DEVICE void InvokeActA16W4PergroupKernel(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
     GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    constexpr TilingKeyParams params = TilingKeyParams::Build<TILING_KEY, DTYPE_WEIGHT>();
-
     GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2ASTilingData, tilingDataIn, tiling);
 
 #if defined(__DAV_310R6__)
@@ -386,17 +338,18 @@ DEVICE void InvokeActA16W4PergroupKernel(
 #else
     constexpr int SUB_BLOCK_NUM = 2;
 #endif
-    using StrideA = typename StrideXWeight<false, !params.transA, true>::Type;
-    using StrideB = typename StrideXWeight<params.isWeightNz, params.transB, true>::Type;
-    using StrideAntiquantScale = typename StrideAntiquant<params.antiquantType, params.transB>::Type;
+    using StrideA = typename StrideXWeight<false, !TRANS_A, true>::Type;
+    using StrideB = typename StrideXWeight<IS_WEIGHT_NZ, TRANS_B, true>::Type;
+    using StrideAntiquantScale = typename StrideAntiquant<antiquantType, TRANS_B>::Type;
     using StrideBOptionalTuple = AscendC::Std::conditional_t<
-        params.hasAntiquantOffset, AscendC::Std::tuple<StrideB, StrideAntiquantScale, StrideAntiquantScale>,
+        HAS_ANTIQUANT_OFFSET, AscendC::Std::tuple<StrideB, StrideAntiquantScale, StrideAntiquantScale>,
         AscendC::Std::tuple<StrideB, StrideAntiquantScale>>;
 
-    using DtypeBias = AscendC::Std::conditional_t<params.biasTypeSameAsX, DTYPE_X, float>;
+    using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
     using DispatchPolicy = MainloopDavidWqbmmUbAntiquantScmc<
-        2, TileShapeUb, typename TileShapeReg<params.ubMte2InnerSize>::Type, g_coreType, SUB_BLOCK_NUM,
-        params.ubMte2BufNum, 2, params.ubMte2InnerSize>;
+        2, TileShapeUb, typename TileShapeReg<UB_MTE2_INNER_SIZE>::Type, g_coreType, SUB_BLOCK_NUM,
+        UB_MTE2_BUF_NUM, 2, UB_MTE2_INNER_SIZE>;
+
     using BlockMmad = BlockMmad<
         DispatchPolicy, TileShapeL1, TileShapeL0, DTYPE_X, StrideA, DTYPE_WEIGHT, StrideBOptionalTuple, DtypeBias,
         StrideBias, DTYPE_Y, StrideC>;
@@ -405,12 +358,12 @@ DEVICE void InvokeActA16W4PergroupKernel(
     typename BlockMmad::Arguments args{
         .aGmAddr = (__gm__ DTYPE_X*)x,
         .strideA =
-            XWeightStride<!params.transA, false, DTYPE_X, DTYPE_WEIGHT, true>{}(tilingDataIn.mSize, tilingDataIn.kSize),
+            XWeightStride<!TRANS_A, false, DTYPE_X, DTYPE_WEIGHT, true>{}(tilingDataIn.mSize, tilingDataIn.kSize),
         .bGmAddr = (__gm__ DTYPE_WEIGHT*)weight,
-        .strideB = XWeightStride<params.transB, params.isWeightNz, DTYPE_X, DTYPE_WEIGHT, true>{}(
+        .strideB = XWeightStride<TRANS_B, IS_WEIGHT_NZ, DTYPE_X, DTYPE_WEIGHT, true>{}(
             tilingDataIn.nSize, tilingDataIn.kSize),
         .antiquantScaleGmAddr = (__gm__ DTYPE_X*)antiquantScale,
-        .strideAntiquantScale = ScaleOffsetStride<params.transB, params.antiquantType>{}(
+        .strideAntiquantScale = ScaleOffsetStride<TRANS_B, antiquantType>{}(
             tilingDataIn.nSize, tilingDataIn.kSize, tilingDataIn.groupSize),
         .antiquantOffsetGmAddr = (__gm__ DTYPE_X*)antiquantOffset,
         .biasGmAddr = (__gm__ DtypeBias*)bias,
@@ -483,33 +436,34 @@ struct ConfigBAntiquantScmc<
         VF_N, VF_K, UB_OUT_BUF_NUM, UB_IN_SIZE, UB_OUT_SIZE, SCALE_SIZE, OFFSET_SIZE>;
 };
 
-template <uint64_t TILING_KEY>
+template <
+    uint32_t UB_MTE2_INNER_SIZE, uint32_t UB_MTE2_BUF_NUM, bool TRANS_A, bool TRANS_B, QuantType antiquantType,
+    bool HAS_ANTIQUANT_OFFSET, bool IS_BIAS_FP32, bool IS_WEIGHT_NZ>
 struct ScmcKernel {
-    static constexpr TilingKeyParams params = TilingKeyParams::Build<TILING_KEY, DTYPE_WEIGHT>();
 #if defined(__DAV_310R6__)
     static constexpr int SUB_BLOCK_NUM = 1;
 #else
     static constexpr int SUB_BLOCK_NUM = 2;
 #endif
 
-    using ShapeA = typename XWeightShape<!params.transA, false>::Type;
-    using StrideA = typename StrideXWeight<false, !params.transA, params.antiquantType == QuantType::PER_GROUP>::Type;
+    using ShapeA = typename XWeightShape<!TRANS_A, false>::Type;
+    using StrideA = typename StrideXWeight<false, !TRANS_A, antiquantType == QuantType::PER_GROUP>::Type;
     using AType = GemmType<DTYPE_X, AscendC::Layout<ShapeA, StrideA>>;
 
-    using ShapeB = typename XWeightShape<params.transB, params.isWeightNz>::Type;
+    using ShapeB = typename XWeightShape<TRANS_B, IS_WEIGHT_NZ>::Type;
     using StrideB =
-        typename StrideXWeight<params.isWeightNz, params.transB, params.antiquantType == QuantType::PER_GROUP>::Type;
+        typename StrideXWeight<IS_WEIGHT_NZ, TRANS_B, antiquantType == QuantType::PER_GROUP>::Type;
     using BType = GemmType<DTYPE_WEIGHT, AscendC::Layout<ShapeB, StrideB>>;
 
-    using ShapeScale = typename ScaleOffsetShape<params.transB, params.antiquantType>::Type;
-    using StrideAntiquantScale = typename StrideAntiquant<params.antiquantType, params.transB>::Type;
+    using ShapeScale = typename ScaleOffsetShape<TRANS_B, antiquantType>::Type;
+    using StrideAntiquantScale = typename StrideAntiquant<antiquantType, TRANS_B>::Type;
     using ScaleType = GemmType<DTYPE_ANTIQUANT_SCALE, AscendC::Layout<ShapeScale, StrideAntiquantScale>>;
 
     using ShapeC = AscendC::Std::tuple<uint64_t, uint64_t>;
     using StrideC = AscendC::Std::tuple<uint64_t, ::Act::Gemm::_1>;
     using CType = GemmType<DTYPE_Y, AscendC::Layout<ShapeC, StrideC>>;
 
-    using DtypeBias = AscendC::Std::conditional_t<params.biasTypeSameAsX, DTYPE_X, float>;
+    using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
     using BiasType =
         GemmType<DtypeBias, AscendC::Layout<AscendC::Std::tuple<uint64_t>, AscendC::Std::tuple<::Act::Gemm::_1>>>;
 
@@ -517,8 +471,8 @@ struct ScmcKernel {
     using BlockMmad = Block::BlockMmadAct<DispatchPolicyMmad, TileShapeL1, TileShapeL0, AType, BType, CType, BiasType>;
 
     using DispatchPolicyPrologue = typename ConfigBAntiquantScmc<
-        DTYPE_X, DTYPE_ANTIQUANT_SCALE, params.isWeightNz, params.transB, DTYPE_X, params.ubMte2InnerSize,
-        params.ubMte2BufNum, params.hasAntiquantOffset, SUB_BLOCK_NUM>::Type;
+        DTYPE_X, DTYPE_ANTIQUANT_SCALE, IS_WEIGHT_NZ, TRANS_B, DTYPE_X, UB_MTE2_INNER_SIZE,
+        UB_MTE2_BUF_NUM, HAS_ANTIQUANT_OFFSET, SUB_BLOCK_NUM>::Type;
     using BlockPrologue = Prologue::Block::BlockPrologue<DispatchPolicyPrologue, BType, ScaleType, TileShapeL1>;
 
     using Kernel = Kernel::KernelMatmulAPrefetchBAntiquant<
@@ -538,7 +492,7 @@ struct ScmcKernel {
             .layoutA = AscendC::MakeLayout(
                 XWeightShapeObj<false>{}(tilingDataIn.mSize, tilingDataIn.kSize),
                 XWeightStride<
-                    !params.transA, false, DTYPE_X, DTYPE_WEIGHT, params.antiquantType == QuantType::PER_GROUP>{}(
+                    !TRANS_A, false, DTYPE_X, DTYPE_WEIGHT, antiquantType == QuantType::PER_GROUP>{}(
                     tilingDataIn.mSize, tilingDataIn.kSize)),
             .layoutC = AscendC::MakeLayout(
                 AscendC::MakeShape(tilingDataIn.mSize, tilingDataIn.nSize),
@@ -550,14 +504,14 @@ struct ScmcKernel {
             .ptrScale = antiquantScale,
             .ptrOffset = antiquantOffset,
             .layoutB = AscendC::MakeLayout(
-                XWeightShapeObj<params.isWeightNz>{}(tilingDataIn.nSize, tilingDataIn.kSize),
+                XWeightShapeObj<IS_WEIGHT_NZ>{}(tilingDataIn.nSize, tilingDataIn.kSize),
                 XWeightStride<
-                    params.transB, params.isWeightNz, DTYPE_X, DTYPE_WEIGHT,
-                    params.antiquantType == QuantType::PER_GROUP>{}(tilingDataIn.nSize, tilingDataIn.kSize)),
+                    TRANS_B, IS_WEIGHT_NZ, DTYPE_X, DTYPE_WEIGHT,
+                    antiquantType == QuantType::PER_GROUP>{}(tilingDataIn.nSize, tilingDataIn.kSize)),
             .layoutScale = AscendC::MakeLayout(
-                ScaleOffsetShapeObj<params.antiquantType>{}(
+                ScaleOffsetShapeObj<antiquantType>{}(
                     tilingDataIn.nSize, tilingDataIn.kSize, tilingDataIn.groupSize),
-                ScaleOffsetStride<params.transB, params.antiquantType>{}(
+                ScaleOffsetStride<TRANS_B, antiquantType>{}(
                     tilingDataIn.nSize, tilingDataIn.kSize, tilingDataIn.groupSize)),
             .antiQuantGroupSize = tilingDataIn.groupSize};
 
@@ -571,21 +525,36 @@ struct ScmcKernel {
     }
 };
 
-template <uint64_t TILING_KEY>
+template <
+    int TEMPLATE_CUSTOM, bool TRANS_A, bool TRANS_B, int ANTIQUANT_TYPE, bool HAS_ANTIQUANT_OFFSET,
+    bool IS_BIAS_FP32, bool IS_WEIGHT_NZ>
 DEVICE void InvokeActKernel(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
     GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    static constexpr QuantType antiquantType = static_cast<QuantType>(ANTIQUANT_TYPE);
 
-    constexpr QuantType ANTIQUANT_TYPE = static_cast<QuantType>(TILING_KEY / 1000UL % 10UL);
+    static constexpr uint32_t UB_MTE2_INNER_SIZE =
+        TEMPLATE_CUSTOM == 0 || TEMPLATE_CUSTOM == 1 || TEMPLATE_CUSTOM == 4 ? 512 :
+        TEMPLATE_CUSTOM == 2 || TEMPLATE_CUSTOM == 6                         ? 1024 :
+                                                                               256;
+    static constexpr bool B8 =
+        IsSameType<DTYPE_WEIGHT, int8_t>::value || IsSameType<DTYPE_WEIGHT, float8_e5m2_t>::value ||
+        IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value || IsSameType<DTYPE_WEIGHT, hifloat8_t>::value;
+    static constexpr uint32_t UB_MTE2_BUF_NUM =
+        TEMPLATE_CUSTOM == 0 || TEMPLATE_CUSTOM == 2 || (TEMPLATE_CUSTOM == 4 && B8) || TEMPLATE_CUSTOM == 5 ? 2 : 4;
     if constexpr (
-        ANTIQUANT_TYPE == QuantType::PER_GROUP && (ORIG_DTYPE_X == DT_BF16 || ORIG_DTYPE_X == DT_FLOAT16) &&
+        antiquantType == QuantType::PER_GROUP && (ORIG_DTYPE_X == DT_BF16 || ORIG_DTYPE_X == DT_FLOAT16) &&
         (ORIG_DTYPE_WEIGHT == DT_INT4)) {
-        InvokeActA16W4PergroupKernel<TILING_KEY>(
+        InvokeActA16W4PergroupKernel<
+            UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TRANS_A, TRANS_B, antiquantType, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32,
+            IS_WEIGHT_NZ>(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, tiling);
     } else {
-        ScmcKernel<TILING_KEY>{}(
+        ScmcKernel<
+            UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TRANS_A, TRANS_B, antiquantType, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32,
+            IS_WEIGHT_NZ>{}(
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, tiling);
     }
 }

@@ -54,6 +54,7 @@ enum class OptimizationAlgorithmSubCategory : uint8_t
     N_FIRST_TAIL_RESPLIT = 2,
     N_FIRST_BASIC_BLOCK = 3,
     ASW = 4,
+    ANTI_REG_SCSC = 5,
 };
 
 // 对应6-9位 fixp模板自定义组合

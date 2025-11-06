@@ -17,6 +17,7 @@
 
 #include "../weight_quant_batch_matmul_v2_tiling_key.h"
 #include "matmul/common/op_host/math_util.h"
+#include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 
 using namespace platform_ascendc;
 
@@ -334,30 +335,25 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
 
 uint64_t WeightQuantBatchMatmulV2TilingASW::GetTilingKey() const
 {
-    TilingKeyConfigure tilingKeyConfigure;
-    // 平台类型占2位(平台大类， 平台小类)，平台大类在高位，需要乘10
-    tilingKeyConfigure.socVersionType = static_cast<uint8_t>(SocVersionType::SUPPORT_MMAD_S8S4) * 10;
-    tilingKeyConfigure.quantizationScenario = static_cast<uint8_t>(QuantizationScenario::DEFAULT);
-    // 算法类型占2位(算法大类，算法小类)，算法大类在高位，需要乘10
-    tilingKeyConfigure.algorithm = static_cast<uint8_t>(OptimizationAlgorithmCategory::FIXPIPE_ANTIQUANT) * 10 +
-                                   static_cast<uint8_t>(algorithmSubCategory_);
-    tilingKeyConfigure.transposeSituation =
-        (static_cast<uint16_t>(matmulInfoPtr_->transA) << 1) | static_cast<uint16_t>(matmulInfoPtr_->transB);
-    tilingKeyConfigure.antiquantType = static_cast<uint8_t>(matmulInfoPtr_->antiQuantType);
-    tilingKeyConfigure.quantType = static_cast<uint8_t>(matmulInfoPtr_->quantType);
-
-    if (matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias) {
-        // 按照tilingKey的定义，bias为float场景在原有tiling key的基础上加4做区分
-        tilingKeyConfigure.optionInputSituation = (static_cast<uint16_t>(matmulInfoPtr_->hasAntiQuantOffset) << 1) + 4;
-    } else {
-        tilingKeyConfigure.optionInputSituation = static_cast<uint16_t>(matmulInfoPtr_->hasAntiQuantOffset) << 1;
-    }
-
-    tilingKeyConfigure.weightFormat = static_cast<uint8_t>(WeightFormat::ND);
-
-    tilingKeyConfigure.templateCustom = static_cast<uint8_t>(mte2Config_);
-    tilingKeyConfigure.apiConstexpr = 0;
-    return tilingKeyConfigure.GenTilingKey();
+    uint64_t socVersionType = WQBMMV2_SOC_SUPPORT_MMAD_S8S4;
+    uint64_t subSocVersionType = WQBMMV2_DEFAULT;
+    uint64_t antiquantScenario = WQBMMV2_DEFAULT;
+    uint64_t algorithm = WQBMMV2_ALGO_FIXPIPE_ANTIQUANT;
+    uint64_t subAlgorithm = static_cast<uint64_t>(algorithmSubCategory_);
+    uint64_t templateCustom = static_cast<uint64_t>(mte2Config_);
+    uint64_t apiConstexpr = 0UL;
+    bool transA = matmulInfoPtr_->transA;
+    bool transB = matmulInfoPtr_->transB;
+    uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
+    uint64_t quantType = static_cast<uint64_t>(matmulInfoPtr_->quantType);
+    bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
+    bool hasBias = 0;
+    bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;
+    bool isWeightNz = false;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, templateCustom, apiConstexpr,
+        transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz);
+    return tilingKey;
 }
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2TilingASW, ASW_PRIORITY);
 }  // namespace weight_quant_batch_matmul_v2

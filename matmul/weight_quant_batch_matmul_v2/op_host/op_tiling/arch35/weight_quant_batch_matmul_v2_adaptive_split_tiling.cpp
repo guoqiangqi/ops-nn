@@ -19,6 +19,7 @@
 
 #include "register/op_impl_registry.h"
 #include "matmul/common/op_host/math_util.h"
+#include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 
 using namespace platform_ascendc;
 
@@ -843,35 +844,30 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeBasicTiling()
 // 5、计算TilingKey
 uint64_t WeightQuantBatchMatmulV2TilingAS::GetTilingKey() const
 {
-    TilingKeyConfigure tilingKeyConfigure;
+    uint64_t socVersionType = 1UL; // 1 means SUPPORT_L0C_TO_OUT
     if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
-        // 平台类型占2位(平台大类， 平台小类)，平台大类在高位，需要乘10
-        tilingKeyConfigure.socVersionType = static_cast<uint8_t>(SocVersion::ASCEND910_55) * 10;
+        socVersionType = WQBMMV2_SOC_ASCEND910_55;
     } else {
-        // 平台类型占2位(平台大类， 平台小类)，平台大类在高位，需要乘10
-        tilingKeyConfigure.socVersionType = static_cast<uint8_t>(SocVersionType::SUPPORT_L1_TO_BT_BF16) * 10;
+        socVersionType = WQBMMV2_SOC_SUPPORT_L1_TO_BT_BF16;
     }
-    tilingKeyConfigure.quantizationScenario = static_cast<uint8_t>(QuantizationScenario::DEFAULT);
-    // 算法类型占2位(算法大类，算法小类)，算法大类在高位，需要乘10
-    tilingKeyConfigure.algorithm = static_cast<uint8_t>(OptimizationAlgorithmCategory::VECTOR_ANTIQUANT) * 10 +
-                                   static_cast<uint8_t>(algorithmSubCategory_);
-    tilingKeyConfigure.transposeSituation =
-        (static_cast<uint16_t>(matmulInfoPtr_->transA) << 1) | static_cast<uint16_t>(matmulInfoPtr_->transB);
-    tilingKeyConfigure.antiquantType = static_cast<uint8_t>(matmulInfoPtr_->antiQuantType);
-    tilingKeyConfigure.quantType = static_cast<uint8_t>(matmulInfoPtr_->quantType);
-
-    if (matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias) {
-        // 按照tilingKey的定义，bias为float场景在原有tiling key的基础上加4做区分
-        tilingKeyConfigure.optionInputSituation = (static_cast<uint16_t>(matmulInfoPtr_->hasAntiQuantOffset) << 1) + 4;
-    } else {
-        tilingKeyConfigure.optionInputSituation = static_cast<uint16_t>(matmulInfoPtr_->hasAntiQuantOffset) << 1;
-    }
-    tilingKeyConfigure.weightFormat = (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) ?
-                                          static_cast<uint8_t>(WeightFormat::FRACTAL_NZ) :
-                                          static_cast<uint8_t>(WeightFormat::ND);
-    tilingKeyConfigure.templateCustom = static_cast<uint8_t>(mte2Config_);
-    tilingKeyConfigure.apiConstexpr = 0;
-    return tilingKeyConfigure.GenTilingKey();
+    uint64_t subSocVersionType = WQBMMV2_DEFAULT;
+    uint64_t antiquantScenario = WQBMMV2_DEFAULT;
+    uint64_t algorithm = WQBMMV2_ALGO_VECTOR_ANTIQUANT;
+    uint64_t subAlgorithm = static_cast<uint64_t>(algorithmSubCategory_);
+    uint64_t templateCustom = static_cast<uint64_t>(mte2Config_);
+    uint64_t apiConstexpr = 0UL;
+    bool transA = matmulInfoPtr_->transA;
+    bool transB = matmulInfoPtr_->transB;
+    uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
+    uint64_t quantType = static_cast<uint64_t>(matmulInfoPtr_->quantType);
+    bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
+    bool hasBias = 0;
+    bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;
+    bool isWeightNz = matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, templateCustom, apiConstexpr,
+        transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz);
+    return tilingKey;
 }
 
 // 6、计算Workspace 大小

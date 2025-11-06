@@ -20,7 +20,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
-#include "arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
+#include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
@@ -181,6 +181,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
     replacePlaceholder(compileInfoStr, "aicNum", to_string(aicNum));
+    replacePlaceholder(compileInfoStr, "aicNum", to_string(aicNum));
     replacePlaceholder(compileInfoStr, "aivNum", to_string(aivNum));
     GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
     aicoreSpec["cube_freq"] = "1800";
@@ -268,12 +269,12 @@ TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, generalTest)
 // Note: socversion
 //        0: MC62CM12AA
 static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
-    {"Case_64_64_64_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 16, 3000240000000001100UL},
-    {"Case_64_64_64_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 16, 3000240000000002100UL},
-    {"Case_1_2048_4096_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_2_2_0_0", 2, 3000240000000001100UL},
-    {"Case_1_2048_4096_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_2_2_0_0", 2, 3000240000000002100UL},
-    {"Case_3072_2048_4096_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_14_14_0_0", 14, 3000240000000001100UL},
-    {"Case_3072_2048_4096_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_14_14_0_0", 14, 3000240000000002100UL},
+    {"Case_64_64_64_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 16, 285229571UL},
+    {"Case_64_64_64_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0", 16, 302006787UL},
+    {"Case_1_2048_4096_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_2_2_0_0", 2, 285229571UL},
+    {"Case_1_2048_4096_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_2_2_0_0", 2, 302006787UL},
+    {"Case_3072_2048_4096_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_14_14_0_0", 14, 285229571UL},
+    {"Case_3072_2048_4096_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_14_14_0_0", 14, 302006787UL},
 };
 
 INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, testing::ValuesIn(casesParams));

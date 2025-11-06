@@ -17,6 +17,7 @@
 #include "register/op_impl_registry.h"
 #include "weight_quant_batch_matmul_v2_reg_base_tiling.h"
 #include "tiling_base/tiling_key.h"
+#include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 
 using namespace platform_ascendc;
 using Ops::NN::Optiling::RecursiveSum;
@@ -118,12 +119,30 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::DoOpTiling()
 
 uint64_t WeightQuantBatchMatmulV2RegBase::GetTilingKey() const
 {
-    // biasType为10表示bias数据类型和x不同，为0表示和x相同。
-    uint32_t biasType = (matmulInfoPtr_->biasDtype == ge::DT_FLOAT) ? 10 : 0;
-    uint32_t isWeightNz = (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) ? 10 : 0;
-    return RecursiveSum(
-        matmulInfoPtr_->transA, matmulInfoPtr_->transB, matmulInfoPtr_->antiQuantType,
-        matmulInfoPtr_->hasAntiQuantOffset, KernelTemplateType::ANTI_REG, biasType, isWeightNz);
+    uint64_t socVersionType = 1UL; // 1 means SUPPORT_L0C_TO_OUT
+    if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
+        socVersionType = WQBMMV2_SOC_ASCEND910_55;
+    } else {
+        socVersionType = WQBMMV2_SOC_SUPPORT_L1_TO_BT_BF16;
+    }
+    uint64_t subSocVersionType = WQBMMV2_DEFAULT;
+    uint64_t antiquantScenario = WQBMMV2_DEFAULT;
+    uint64_t algorithm = WQBMMV2_ALGO_VECTOR_ANTIQUANT;
+    uint64_t subAlgorithm = WQBMMV2_SUB_ALGO_ANTI_REG_SCSC;
+    uint64_t templateCustom = 0UL;
+    uint64_t apiConstexpr = 0UL;
+    bool transA = matmulInfoPtr_->transA;
+    bool transB = matmulInfoPtr_->transB;
+    uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
+    uint64_t quantType = WQBMMV2_QUANT_TYPE_NONE;
+    bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
+    bool hasBias = false;
+    bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT;
+    bool isWeightNz = matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
+        hasBias, isBiasFp32, isWeightNz);
+    return tilingKey;
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2RegBase::GetWorkspaceSize()

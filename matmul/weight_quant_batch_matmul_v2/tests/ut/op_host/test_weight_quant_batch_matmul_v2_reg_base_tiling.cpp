@@ -20,13 +20,13 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
-#include "arch35/weight_quant_batch_matmul_v2_reg_base_tiling.h"
+#include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_reg_base_tiling.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
 using namespace std;
 
-struct WeightQuantBatchMatmulV2TilingTestParam {
+struct WeightQuantBatchMatmulV2TilingRegBaseTestParam {
     string caseName;
 
     // output
@@ -34,7 +34,7 @@ struct WeightQuantBatchMatmulV2TilingTestParam {
     uint64_t tilingKey;
 };
 
-class TestWeightQuantBatchMatmulV2Tiling : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingTestParam>
+class TestWeightQuantBatchMatmulV2RegBaseTiling : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingRegBaseTestParam>
 {
 };
 
@@ -57,7 +57,7 @@ static void SplitStr2Vec(const string& input, const string& delimiter, vector<st
     }
 }
 
-static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& param)
+static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingRegBaseTestParam& param)
 {
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
@@ -259,9 +259,9 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     }
 }
 
-TEST_P(TestWeightQuantBatchMatmulV2Tiling, generalTest)
+TEST_P(TestWeightQuantBatchMatmulV2RegBaseTiling, generalTest)
 {
-    WeightQuantBatchMatmulV2TilingTestParam param = GetParam();
+    WeightQuantBatchMatmulV2TilingRegBaseTestParam param = GetParam();
     TestOneParamCase(param);
 }
 
@@ -269,23 +269,23 @@ TEST_P(TestWeightQuantBatchMatmulV2Tiling, generalTest)
 //         weigthDtype quantScaleDtype yDtype aicNum aivNum weightFormat(0:ND,1:NZ) ExceptionTest
 // Note: group value
 //       -1: per channel, 1: per tensor, > 1: per group
-static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
-    {"davidCase_5124_704_2688_1_0_0_0_0_0_608_BF16_INT4_UINT64_BF16_32_64_1_0", 32, 11101300UL},
-    {"davidCase_412_3136_2816_1_0_0_0_0_0_224_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 10101300UL},
-    {"davidCase_1_64_64_0_0_0_0_0_0_32_BF16_INT4_UINT64_BF16_4_8_0_0", 4, 1100300UL},
-    {"davidCase_16_960_1024_1_0_0_1_0_1_96_BF16_INT4_UINT64_BF16_32_64_0_0", 32, 1101310UL},
-    {"davidCase_1983_1280_1088_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 32, 101310UL},
-    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 32, 101300UL},
-    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 101300UL},
-    {"davidCase_8_8192_512_1_0_0_0_0_1_128_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 101310UL},
-    {"davidCase_1_8192_2560_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_0", 32, 10100300UL},
-    {"davidCase_304_128_448_0_0_0_0_0_1_96_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 30, 100310UL},
+static WeightQuantBatchMatmulV2TilingRegBaseTestParam casesParams[] = {
+    {"davidCase_5124_704_2688_1_0_0_1_0_0_608_BF16_INT4_UINT64_BF16_32_64_1_0", 32, 55884926978UL},
+    {"davidCase_412_3136_2816_1_0_0_0_0_0_224_FLOAT16_INT4_UINT64_FLOAT16_32_64_1_0", 32, 38705057794UL},
+    {"davidCase_1_64_64_0_0_0_1_0_0_32_BF16_INT4_UINT64_BF16_4_8_0_0", 4, 17230221314UL},
+    {"davidCase_16_960_1024_1_0_0_1_0_1_96_BF16_INT4_UINT64_BF16_32_64_0_0", 32, 21533577218UL},
+    {"davidCase_1983_1280_1088_1_0_0_1_0_1_128_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 32, 4353708034UL},
+    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 32, 4345319426UL},
+    {"davidCase_8_8192_512_1_0_0_0_0_0_128_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 4345319426UL},
+    {"davidCase_8_8192_512_1_0_0_0_0_1_128_FLOAT16_INT8_UINT64_FLOAT16_32_64_0_0", 32, 4353708034UL},
+    {"davidCase_1_8192_2560_0_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_0", 32, 34410090498UL},
+    {"davidCase_304_128_448_0_0_0_0_0_1_96_FLOAT16_INT4_UINT64_FLOAT16_32_64_0_0", 30, 58740738UL},
     {"davidCase_1_8192_2560_1_0_0_0_0_0_32_FLOAT16_FLOAT4E2M1_UINT64_FLOAT16_32_64_1_1", 0, 0UL}, // 异常场景
 };
 
-INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2Tiling, testing::ValuesIn(casesParams));
+INSTANTIATE_TEST_CASE_P(MM, TestWeightQuantBatchMatmulV2RegBaseTiling, testing::ValuesIn(casesParams));
 
-TEST_F(TestWeightQuantBatchMatmulV2Tiling, test_init_compile_info)
+TEST_F(TestWeightQuantBatchMatmulV2RegBaseTiling, test_init_compile_info)
 {
     int64_t m = 8;
     int64_t k = 8192;
@@ -422,6 +422,7 @@ TEST_F(TestWeightQuantBatchMatmulV2Tiling, test_init_compile_info)
                            quantScaleExistFlag ? &quantScaleShape : nullptr,
                            quantOffsetExistFlag ? &quantOffsetShape : nullptr, biasFlag ? &biasShape : nullptr})
                       .OutputShapes({&outputShape})
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, weightDtype, ge::FORMAT_ND, bFormat)
