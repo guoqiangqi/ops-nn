@@ -42,8 +42,7 @@ private:
     uint64_t c0Size_{16};
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
-    uint64_t alignKaValue_{0};
-    uint64_t alignKbValue_{0};
+    uint64_t alignKValue_{0};
     uint64_t iterBatchL0A_{0};
     uint64_t iterBatchL0B_{0};
     uint64_t iterBatchL0C_{0};

@@ -39,22 +39,19 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     c0Size_ = BLOCK_BYTE_SIZE / args_.aDtypeSize;
     // when fp16 or (fp32 and m,k), m align to 16; when fp32 and k,m, m align to 8 * 2 for frac combine in loadtol0a
     alignMValue_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
-    alignKaValue_ = args_.isATrans ? ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) :
-                                     ops::CeilAlign(args_.kValue, c0Size_);
-    alignKbValue_ = args_.isBTrans ? ops::CeilAlign(args_.kValue, c0Size_) :
-                                     ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
+    alignKValue_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     // when fp16 or (fp32 and n,k), m align to 16; when fp32 and k,n, n align to 8 * 2 for frac combine in loadtol0b
     alignNValue_ = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    if ((alignMValue_ * alignKaValue_ + alignKbValue_ * alignNValue_) * args_.aDtypeSize * DB_SIZE >
+    if ((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize * DB_SIZE >
         compileInfo_.l1Size) {
         return false;
     }
 
-    iterBatchL0A_ = ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE, alignMValue_ * alignKaValue_ * args_.aDtypeSize);
-    iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, alignKbValue_ * alignNValue_ * args_.aDtypeSize);
+    iterBatchL0A_ = ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE, alignMValue_ * alignKValue_ * args_.aDtypeSize);
+    iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, alignKValue_ * alignNValue_ * args_.aDtypeSize);
     iterBatchL0C_ = ops::FloorDiv(compileInfo_.l0CSize / DB_SIZE, alignMValue_ * alignNValue_ * DATA_SIZE_FP32);
-    iterBatchL1_ = ops::FloorDiv(compileInfo_.l1Size / DB_SIZE, (alignMValue_ * alignKaValue_ +
-                                 alignKbValue_ * alignNValue_) * args_.aDtypeSize);
+    iterBatchL1_ = ops::FloorDiv(compileInfo_.l1Size / DB_SIZE, (alignMValue_ * alignKValue_ +
+                                 alignKValue_ * alignNValue_) * args_.aDtypeSize);
     l0CanLoadBatch_ = (std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, iterBatchL1_}) >= 1UL);
     constexpr static double defaultBalanceOfBatch = 0.8;
     if (!l0CanLoadBatch_) {
@@ -76,7 +73,7 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 {
     constexpr uint64_t mmadCount = 8UL; // cube count which will cause issuequene
     constexpr uint64_t fullCopySize = 64 * 1024UL; // datasize moving once which can use full of bandwith
-    if (mmadCount * (alignMValue_ * alignKaValue_ + alignKbValue_ * alignNValue_) * args_.aDtypeSize > fullCopySize) {
+    if (mmadCount * (alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize > fullCopySize) {
         runInfo_.iterBatchL1 = std::min({iterBatchL1_, mmadCount, ops::CeilDiv(batchInfo_->batchC,
                                          compileInfo_.aicNum)});
         runInfo_.iterBatchL0 = std::max(std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, runInfo_.iterBatchL1,
@@ -90,31 +87,31 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
     if (l0CanLoadBatch_) { // l0 can load multi batch, baseM,N,K equals to aligned ori m,n,k
         runInfo_.baseM = alignMValue_;
         runInfo_.baseN = alignNValue_;
-        runInfo_.baseK = std::min(alignKaValue_, alignKbValue_);
+        runInfo_.baseK = alignKValue_;
     } else { // l0 cannot load multi batch, adjust baseM, baseN, baseK for l0
         // adjust basic block by l0a/l0b shape, choice small side of small matrix
-        if ((alignMValue_ >= alignNValue_) && (alignMValue_ >= alignKaValue_)) { // fix K from mat A, adjust m,n
-            runInfo_.baseK = alignKaValue_;
+        if ((alignMValue_ >= alignNValue_) && (alignMValue_ >= alignKValue_)) { // fix K from mat A, adjust m,n
+            runInfo_.baseK = alignKValue_;
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseK),
                                       alignMValue_);
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
-        } else if ((alignMValue_ >= alignNValue_) && (alignMValue_ < alignKaValue_)) { // fix M from mat A, adjust K,N
+        } else if ((alignMValue_ >= alignNValue_) && (alignMValue_ < alignKValue_)) { // fix M from mat A, adjust K,N
             runInfo_.baseM = alignMValue_;
-            runInfo_.baseK = std::min({ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseM),
-                                      alignKaValue_, alignKbValue_});
+            runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseM),
+                                      alignKValue_);
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
-        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ >= alignKbValue_)) { // fix K from mat B, adjust M,N
-            runInfo_.baseK = alignKbValue_;
+        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ >= alignKValue_)) { // fix K from mat B, adjust M,N
+            runInfo_.baseK = alignKValue_;
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseK),
                                       alignMValue_);
-        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ < alignKbValue_)) { // fix N from mat B, adjust M,K
+        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ < alignKValue_)) { // fix N from mat B, adjust M,K
             runInfo_.baseN = alignNValue_;
-            runInfo_.baseK = std::min({ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseN),
-                                      alignKaValue_, alignKbValue_});
+            runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseN),
+                                      alignKValue_);
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseK),
                                       alignMValue_);
         }
