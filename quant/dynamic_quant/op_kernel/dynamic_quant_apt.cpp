@@ -31,6 +31,7 @@ using UIntAsBool = std::integral_constant<bool, V != 0>;
 template <uint64_t useDb, uint64_t quantMode, uint64_t hasSmooth, uint64_t isSymmetrical>
 __global__ __aicore__ void dynamic_quant(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y,
                                          GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling) {
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
 

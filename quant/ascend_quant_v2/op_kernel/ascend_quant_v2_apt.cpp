@@ -101,6 +101,7 @@ template <uint64_t perMode, uint64_t zeroPointsType, uint64_t RoundMode, uint64_
 __global__ __aicore__ void ascend_quant_v2(
     GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (perMode == TPL_PER_TENSOR) {
         if constexpr (zeroPointsType == TPL_NO_OFFSET) {
             AscendQuantV2PerTensorNoOffset<RoundMode, SqrtMode>(x, scale, offset, y, workspace, tiling);

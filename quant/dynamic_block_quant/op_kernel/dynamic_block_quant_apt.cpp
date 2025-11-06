@@ -26,6 +26,7 @@ using namespace DynamicBlockQuant;
 extern "C" __global__ __aicore__ void dynamic_block_quant(
     GM_ADDR x, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling)
 {
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
     if (TILING_KEY_IS(1100)) {
