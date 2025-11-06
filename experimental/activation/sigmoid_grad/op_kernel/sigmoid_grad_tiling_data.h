@@ -16,9 +16,13 @@
 #ifndef _SIGMOID_GRAD_TILING_DATA_H_
 #define _SIGMOID_GRAD_TILING_DATA_H_
 
-struct SigmoidGradTilingData {
-    int64_t totalLength;
-    int64_t tileNum;
-};
+#include "register/tilingdata_base.h"
+
+namespace optiling {
+BEGIN_TILING_DATA_DEF(SigmoidGradTilingData)
+TILING_DATA_FIELD_DEF(int64_t, elementNum);
+TILING_DATA_FIELD_DEF(uint64_t, needCoreNum);
+END_TILING_DATA_DEF;
+}
 
 #endif

@@ -15,32 +15,29 @@
 
 #include "sigmoid_grad.h"
 
-enum class SigmoidGradTilingKey : uint32_t
-{
-    TILING_KEY_FP16 = 0,
-    TILING_KEY_FP32 = 1,
-    TILING_KEY_BF16 = 2,
-};
+using namespace AscendC;
+using namespace NsSigmoidGrad;
 
-template <uint32_t schMode>
-__global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(SigmoidGradTilingData);
-    GET_TILING_DATA_WITH_STRUCT(SigmoidGradTilingData, tilingData, tiling);
-    
-    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_FP16)) {
-        NsSigmoidGrad::SigmoidGrad<half> op;
+    GET_TILING_DATA(tilingData, tiling);
+
+    GM_ADDR userWs = nullptr;
+
+#if __CCE_AICORE__ == 220
+    if (TILING_KEY_IS(1)) {
+        SigmoidGrad<half> op;
+        op.Init(x, y, z, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(2)) {
+        SigmoidGrad<float> op;
+        op.Init(x, y, z, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(3)) {
+        SigmoidGrad<bfloat16_t> op;
         op.Init(x, y, z, &tilingData);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_FP32)) {
-        NsSigmoidGrad::SigmoidGrad<float> op;
-        op.Init(x, y, z, &tilingData);
-        op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_BF16)) {
-        NsSigmoidGrad::SigmoidGrad<bfloat16_t> op;
-        op.Init(x, y, z, &tilingData);
-        op.Process();
-    }
+#else
+#endif
 }

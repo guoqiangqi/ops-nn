@@ -13,142 +13,153 @@
  * \brief
  */
 
-#include "log/log.h"
+#include "sigmoid_grad_tiling.h"
+#include <vector>
+#include <iostream>
+#include "register/op_impl_registry.h"
 #include "util/math_util.h"
-#include "tiling_base/tiling_util.h"
-#include "tiling_base/tiling_templates_registry.h"
-#include "experimental/activation/sigmoid_grad/op_kernel/sigmoid_grad_tiling_data.h"
-#include "experimental/activation/sigmoid_grad/op_kernel/sigmoid_grad_tiling_key.h"
+#include "log/log.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "platform/platform_infos_def.h"
 
 namespace optiling {
 
-const uint32_t BLOCK_DIM = 8;
-const int64_t TILE_NUM = 8;
-const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
-constexpr uint32_t INDEXZERO = 0;
-constexpr uint32_t INDEXONE = 1;
+constexpr int64_t MAX_ELEMENT_NUM_EACH_CORE = 8 * 1024;
+constexpr uint64_t TILING_KEY_HALF = 1;
+constexpr uint64_t TILING_KEY_FLOAT = 2;
+constexpr uint64_t TILING_KEY_BFLOAT16 = 3;
+constexpr int64_t SIZE_16 = 16;
+constexpr int64_t LENGTH_1024 = 1024;
 
-struct SigmoidGradCompileInfo {
+class SigmoidGradTiling
+{
+public:
+    explicit SigmoidGradTiling(gert::TilingContext* context) : tilingContext(context) {};
+    ge::graphStatus RunBigKernelTiling();
+
+private:
+    ge::DataType dataType = ge::DT_UNDEFINED;
+    gert::TilingContext* tilingContext = nullptr;
+    gert::Shape inputShape;
+    SigmoidGradTilingData tilingData;
+    int64_t inputShapeSize = 0;
+    const int64_t workspaceSize_ = SIZE_16 * LENGTH_1024 * LENGTH_1024;
+
+    int64_t GetNeedCoreNum(const int64_t coreNumPlatform) const
+    {
+        int64_t needCoreNum = Ops::Base::CeilDiv(inputShapeSize, MAX_ELEMENT_NUM_EACH_CORE);
+        if (needCoreNum == 0) {
+            needCoreNum = 1;
+        }
+        if (needCoreNum >= coreNumPlatform) {
+            return coreNumPlatform;
+        } else {
+            return needCoreNum;
+        }
+    }
 };
 
-// 获取平台信息如ubSize, coreNum
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
+ge::graphStatus SigmoidGradTiling::RunBigKernelTiling()
 {
-    // 获取ubsize coreNum
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
+    // 获取输入矩阵 - grad_output
+    auto gradOutputTensor = tilingContext->GetInputTensor(0);
+    if (gradOutputTensor == nullptr) {
+        OP_LOGE(tilingContext, "Failed to get grad_output tensor");
+        return ge::GRAPH_FAILED;
+    }
 
-// 获取属性，shape信息
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
-{
-    // 获取输入shape信息
-    auto gradOutput = context->GetInputShape(INDEXZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradOutput);
-    // 如果输入shape 是标量 转换为{1}，否则保持原 shape 不变
-    auto gradOutputShape = Ops::NN::OpTiling::EnsureNotScalar(gradOutput->GetStorageShape());
-    
-    auto output = context->GetInputShape(INDEXONE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, output);
-    auto outputShape = Ops::NN::OpTiling::EnsureNotScalar(output->GetStorageShape());
-    
-    auto gradInput = context->GetOutputShape(INDEXZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradInput);
-    auto gradInputShape = Ops::NN::OpTiling::EnsureNotScalar(gradInput->GetStorageShape());
+    // 获取输入矩阵 - output (sigmoid output)
+    auto outputTensor = tilingContext->GetInputTensor(1);
+    if (outputTensor == nullptr) {
+        OP_LOGE(tilingContext, "Failed to get output tensor");
+        return ge::GRAPH_FAILED;
+    }
 
-    // 计算总元素数
-    totalIdx = gradOutputShape.GetShapeSize();
-    
-    // dtype校验
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
-    auto inputDesc = context->GetInputDesc(INDEXZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    // 获取数据类型
+    auto inputDesc = tilingContext->GetInputDesc(0);
+    if (inputDesc == nullptr) {
+        OP_LOGE(tilingContext, "Failed to get input descriptor");
+        return ge::GRAPH_FAILED;
+    }
     dataType = inputDesc->GetDataType();
-    if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "invalid dtype");
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
-// ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
-// {
-//     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-//     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-//     currentWorkspace[0] = WS_SYS_SIZE;
-//     return ge::GRAPH_SUCCESS;
-// }
-
-// tiling 分发入口
-static ge::graphStatus SigmoidGradTilingFunc(gert::TilingContext* context)
-{
-    // 1、获取平台运行信息
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, 
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
-    
-    // 2、获取shape、属性信息
-    int64_t totalIdx;
-    ge::DataType dataType;
-
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), 
-        return ge::GRAPH_FAILED);
-    
-    // 3、获取WorkspaceSize信息
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, 
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
-
-    // 4、设置tiling信息
-    SigmoidGradTilingData* tiling = context->GetTilingData<SigmoidGradTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SigmoidGradTilingData), 0, sizeof(SigmoidGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), 
-        return ge::GRAPH_FAILED);
-    tiling->totalLength = totalIdx;
-    tiling->tileNum = TILE_NUM;
-
-    context->SetBlockDim(BLOCK_DIM);
+    // 设置tiling key
     uint64_t tilingKey = 0;
-    
-    // 区分dtype走不同的tiling key分支
-    // FP16/BF16需要在kernel中转换为FP32计算
     if (dataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(SIGMOID_GRAD_TPL_SCH_MODE_FP16);
-        context->SetTilingKey(tilingKey);
+        tilingKey = TILING_KEY_HALF;
     } else if (dataType == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(SIGMOID_GRAD_TPL_SCH_MODE_FP32);
-        context->SetTilingKey(tilingKey);
+        tilingKey = TILING_KEY_FLOAT;
     } else if (dataType == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(SIGMOID_GRAD_TPL_SCH_MODE_BF16);
-        context->SetTilingKey(tilingKey);
+        tilingKey = TILING_KEY_BFLOAT16;
     } else {
-        OP_LOGE(context, "get dtype error");
+        OP_LOGE(tilingContext, "Unsupported data type");
         return ge::GRAPH_FAILED;
     }
-    
+    tilingContext->SetTilingKey(tilingKey);
+
+    // 获取输入的shape
+    auto gradOutputShape = tilingContext->GetInputShape(0);
+    if (gradOutputShape == nullptr) {
+        OP_LOGE(tilingContext, "Failed to get grad_output shape");
+        return ge::GRAPH_FAILED;
+    }
+    inputShape = gradOutputShape->GetOriginShape();
+    inputShapeSize = inputShape.GetShapeSize();
+
+    if (inputShapeSize == 0) {
+        OP_LOGE(tilingContext, "Input shape size is 0");
+        return ge::GRAPH_FAILED;
+    }
+
+    // 获取平台信息
+    auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+    uint64_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
+
+    // 设置workspace
+    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    if (currentWorkspace == nullptr) {
+        OP_LOGE(tilingContext, "Failed to get workspace sizes");
+        return ge::GRAPH_FAILED;
+    }
+    currentWorkspace[0] = workspaceSize_;
+
+    // 设置tiling data
+    tilingData.set_elementNum(inputShapeSize);
+    tilingData.set_needCoreNum(needCoreNum);
+
+    // 保存tiling data
+    tilingData.SaveToBuffer(
+        tilingContext->GetRawTilingData()->GetData(), 
+        tilingContext->GetRawTilingData()->GetCapacity());
+    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+
+    // 设置block维度
+    tilingContext->SetBlockDim(needCoreNum);
+
+    OP_LOGD(tilingContext, "SigmoidGrad tiling success: elementNum=%ld, needCoreNum=%lu, tilingKey=%lu",
+            inputShapeSize, needCoreNum, tilingKey);
+
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForSigmoidGrad([[maybe_unused]] gert::TilingParseContext* context)
+ge::graphStatus TilingParse4SigmoidGrad([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-// tiling注册入口
-IMPL_OP_OPTILING(SigmoidGrad).Tiling(SigmoidGradTilingFunc).TilingParse<SigmoidGradCompileInfo>(TilingParseForSigmoidGrad);
+ge::graphStatus Tiling4SigmoidGrad(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE("Tiling4SigmoidGrad", "Tiling context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+
+    SigmoidGradTiling tilingObject(context);
+    return tilingObject.RunBigKernelTiling();
+}
+
+IMPL_OP_OPTILING(SigmoidGrad)
+    .Tiling(Tiling4SigmoidGrad)
+    .TilingParse<SigmoidGradCompileInfo>(TilingParse4SigmoidGrad);
 
 } // namespace optiling

@@ -19,13 +19,14 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "sigmoid_grad_tiling_data.h"
-#include "sigmoid_grad_tiling_key.h"
 
 namespace NsSigmoidGrad {
 
 using namespace AscendC;
+using namespace optiling;
 
 constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t TILE_NUM = 8;
 
 template <typename T>
 class SigmoidGrad
@@ -33,7 +34,7 @@ class SigmoidGrad
 public:
     __aicore__ inline SigmoidGrad(){};
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, const SigmoidGradTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, const optiling::SigmoidGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -52,7 +53,7 @@ private:
     GlobalTensor<T> outputGMZ;
 
     int64_t blockLength_ = 0;
-    int64_t tileNum_ = 0;
+    int64_t tileNum_ = TILE_NUM;
     uint32_t tileLength_ = 0;
 };
 
@@ -60,8 +61,8 @@ template <typename T>
 __aicore__ inline void SigmoidGrad<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR z,
                                              const SigmoidGradTilingData* tilingData)
 {
-    blockLength_ = tilingData->totalLength / AscendC::GetBlockNum();
-    tileNum_ = tilingData->tileNum;
+    int64_t totalLength = tilingData->get_elementNum();
+    blockLength_ = totalLength / AscendC::GetBlockNum();
     tileLength_ = blockLength_ / tileNum_ / BUFFER_NUM;
 
     inputGMX.SetGlobalBuffer((__gm__ T*)x + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
