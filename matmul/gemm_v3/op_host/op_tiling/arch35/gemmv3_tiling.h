@@ -33,6 +33,10 @@ protected:
     ge::graphStatus GetArgs() override;
 
     ge::graphStatus CheckArgs() override;
+
+    void GetFormat() override;
+
+    ge::graphStatus GetShape() override;
 };
 } // namespace gemmv3
 } // namespace optiling

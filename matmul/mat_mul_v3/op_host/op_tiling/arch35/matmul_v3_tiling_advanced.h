@@ -34,6 +34,10 @@ protected:
 
     virtual ge::graphStatus CheckArgs();
 
+    virtual void GetFormat();
+
+    virtual ge::graphStatus GetShape();
+
 protected:
     gert::TilingContext *context_ = nullptr;
     MatMulV3Args args_;

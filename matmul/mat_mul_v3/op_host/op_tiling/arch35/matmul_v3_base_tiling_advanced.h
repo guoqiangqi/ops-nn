@@ -188,7 +188,9 @@ protected:
             return ge::GRAPH_FAILED;
         }
         if (cfg_.needUpdate) {
-            cfg_.Update(tiling);
+            OP_TILING_CHECK(cfg_.Update(tiling) == ge::GRAPH_FAILED,
+                            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "tiling update failed"),
+                            return ge::GRAPH_FAILED);
             return ge::GRAPH_SUCCESS;
         }
         if (SetTilingData(tiling) == ge::GRAPH_FAILED) {

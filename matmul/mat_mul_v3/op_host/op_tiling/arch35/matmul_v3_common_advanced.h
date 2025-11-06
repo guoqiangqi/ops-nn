@@ -92,6 +92,7 @@ struct MatMulV3Args {
     uint64_t nValue = 0UL;
     uint64_t aDtypeSize = 1UL;
     uint64_t bDtypeSize = 1UL;
+    uint64_t fusedOpType = 0UL;
     MatMulV3BatchInfo *batchInfo = nullptr;
 };
 

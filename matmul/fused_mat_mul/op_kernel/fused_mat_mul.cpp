@@ -13,14 +13,17 @@
  * \brief
  */
 
-#if defined(__DAV_C310__)
-#include "./arch35/fused_mat_mul_tilingkey.h"
+#if defined(__DAV_C310__) || (__NPU_ARCH__ == 5102)
 #include "./arch35/fused_mat_mul_tiling_data.h"
+#include "./arch35/fused_mat_mul_tilingkey.h"
 #include "include/matmul/kernel/kernel_matmul_mix.h"
 #include "include/matmul/kernel/kernel_matmul.h"
+#include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "../batch_mat_mul_v3/arch35/batch_mat_mul_v3_asw_kernel_advanced.h"
 
 using namespace Act;
 using namespace Gemm;
+using namespace AscendC;
 
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS half
@@ -84,6 +87,30 @@ __aicore__ void inline KernelFunc(
     op(params);
 }
 
+#if (__NPU_ARCH__ == 5102)
+#define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                 \
+    do {                                                                                  \
+        GET_TILING_DATA(tilingData, tilingGM);                                            \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;              \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;  \
+        TPipe pipe;                                                                       \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;    \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;    \
+        templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                     \
+        op.Init(x1GM, x2GM, yGM, biasGM, nullptr, user, &tilingData, &pipe);              \
+        op.Process();                                                                     \
+    } while (0)                                                                           \
+
+__aicore__ inline constexpr MatmulConfig GetCfgRelu() {
+    auto cfg = MM_CFG_NO_PRELOAD;
+    cfg.enableRelu = true;
+    return cfg;
+}
+
+constexpr MatmulConfig MM_CFG_NO_PRELOAD_RELU = GetCfgRelu();
+#endif
+
+#if defined(__DAV_C310__)
 template <typename LayoutX1, typename LayoutX2>
 __aicore__ void inline FusedEmptyMatMul(
     GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM, GM_ADDR workspaceGM,
@@ -144,22 +171,21 @@ __aicore__ void inline FusedGeluMatMul(
     using MatmulKernel = Kernel::KernelMatmulMix<MatmulShape, BlockMmad, Epilogue, IterateKScheduler>;
     KernelFunc<MatmulKernel, MmadArgs, EpilogueArgs>(tilingData, mmadArgs, epilogueArgs, workspaceGM);
 }
-
+#endif
 template <int8_t TRANS_MODEL, int8_t OPTYPE>
 __global__ __aicore__ void fused_mat_mul(
     GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     __gm__ uint8_t* user = AscendC::GetUserWorkspace(workspaceGM);
 
-    REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
-    GET_TILING_DATA(tilingData, tilingGM);
-
     constexpr bool aTran = (TRANS_MODEL == 1 || TRANS_MODEL == 3);
     constexpr bool bTran = (TRANS_MODEL == 2 || TRANS_MODEL == 3);
-
+#if defined(__DAV_C310__)
     using aLayout = std::conditional_t<aTran, layout::ColumnMajor, layout::RowMajor>;
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 
+    REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
+    GET_TILING_DATA(tilingData, tilingGM);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
     if constexpr (OPTYPE == F_OPTYPE_NONE) {
         FusedEmptyMatMul<aLayout, bLayout>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
@@ -174,6 +200,18 @@ __global__ __aicore__ void fused_mat_mul(
         FusedGeluMatMul<aLayout, bLayout, Block::GeluApproxiMate::TANH>(
             x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
     }
+#endif
+
+#if (__NPU_ARCH__ == 5102)
+    REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
+    GET_TILING_DATA(tilingData, tilingGM);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+    if (OPTYPE == F_OPTYPE_RELU) {
+        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3TilingData, tilingData, tilingGM);
+        BMMV3_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel,
+            BatchMatMulV3Advanced::BatchMatMulAswBlock, MM_CFG_NO_PRELOAD_RELU);
+        }
+#endif
 }
 
-#endif
+#endif 

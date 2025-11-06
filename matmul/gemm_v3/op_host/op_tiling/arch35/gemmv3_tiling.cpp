@@ -46,18 +46,6 @@ constexpr size_t TRANSB_ATTR_INDEX = 3;
 constexpr uint64_t ONE_BATCH_DIM = 1UL;
 constexpr float epsilon = 1e-6f;
 
-static inline void GetFormat(const gert::TilingContext& context, MatMulV3Args& args)
-{
-    // GemmV3 only support ND format
-    ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
-    ge::Format formatB = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(1)->GetStorageFormat()));
-    ge::Format formatOut = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetOutputDesc(0)->GetStorageFormat()));
-    args.aFormat = (formatA != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatA;
-    args.bFormat = (formatB != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatB;
-
-    args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
-}
-
 static inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
@@ -129,48 +117,6 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShape(const gert::TilingContext& context, MatMulV3Args& args)
-{
-    const gert::Shape& aShape = context.GetInputShape(A_IDX)->GetOriginShape();
-    const gert::Shape& bShape = context.GetInputShape(B_IDX)->GetOriginShape();
-    const gert::Shape& yShape = context.GetOutputShape(Y_IDX)->GetOriginShape();
-    const size_t aDimNum = aShape.GetDimNum();
-    const size_t bDimNum = bShape.GetDimNum();
-    const size_t yDimNum = yShape.GetDimNum();
-    // 输入a&b维度校验
-    OP_TILING_CHECK(
-        (aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM),
-        CUBE_INNER_ERR_REPORT(args.opName, "invalid dim num for input a or b"), return ge::GRAPH_FAILED);
-    // 输出y维度校验
-    OP_TILING_CHECK(
-        yDimNum != ALLOW_DIM, CUBE_INNER_ERR_REPORT(args.opName, "invalid dim num for output y"),
-        return ge::GRAPH_FAILED);
-    // get transpose
-    args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(TRANSA_ATTR_INDEX);
-    args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(TRANSB_ATTR_INDEX);
-    // 校验mnk
-    OP_TILING_CHECK(
-        GetGemmV3ShapeMKN(aShape, bShape, args) != ge::GRAPH_SUCCESS,
-        CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
-    // 输入c维度校验
-    if (context.GetInputDesc(C_IDX) != nullptr) {
-        const gert::Shape& cShape = context.GetInputShape(C_IDX)->GetOriginShape();
-        const size_t cDimNum = cShape.GetDimNum();
-        OP_TILING_CHECK(
-            cDimNum != ALLOW_DIM, CUBE_INNER_ERR_REPORT(args.opName, "invalid dim num for input c"),
-            return ge::GRAPH_FAILED);
-        // c和y相同shape
-        if (cShape[0] != yShape[0] || cShape[1] != yShape[1]) {
-            OP_LOGE(
-                args.opName, "unequal shape for input c and output y: m_c[%ld], n_c[%ld], m_y[%ld], n_y[%ld]",
-                cShape[0], cShape[1], yShape[0], yShape[1]);
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus GemmV3TilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("GemmV3", "context is null"), return ge::GRAPH_FAILED);
@@ -192,12 +138,62 @@ namespace optiling {
 namespace gemmv3 {
 ge::graphStatus GemmV3Tiling::GetArgs()
 {
-    GetFormat(*context_, args_);
+    GetFormat();
     GetDtype(*context_, args_);
-    if (GetShape(*context_, args_) != ge::GRAPH_SUCCESS) {
+    if (GetShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return OpSpecificCheck(args_);
+}
+
+
+void GemmV3Tiling::GetFormat()
+{
+    // GemmV3 only support ND format
+    ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(0)->GetStorageFormat()));
+    ge::Format formatB = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()));
+    ge::Format formatOut = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetOutputDesc(0)->GetStorageFormat()));
+    args_.aFormat = (formatA != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatA;
+    args_.bFormat = (formatB != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatB;
+
+    args_.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
+}
+
+ge::graphStatus GemmV3Tiling::GetShape()
+{
+    const gert::Shape &aShape = context_->GetInputShape(A_IDX)->GetOriginShape();
+    const gert::Shape &bShape = context_->GetInputShape(B_IDX)->GetOriginShape();
+    const gert::Shape &yShape = context_->GetOutputShape(Y_IDX)->GetOriginShape();
+    const size_t aDimNum = aShape.GetDimNum();
+    const size_t bDimNum = bShape.GetDimNum();
+    const size_t yDimNum = yShape.GetDimNum();
+    // 输入a&b维度校验
+    OP_TILING_CHECK((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid dim num for input a or b"), return ge::GRAPH_FAILED);
+    // 输出y维度校验
+    OP_TILING_CHECK(yDimNum != ALLOW_DIM, CUBE_INNER_ERR_REPORT(args_.opName, "invalid dim num for output y"),
+                    return ge::GRAPH_FAILED);
+    // get transpose
+    args_.isATrans = *context_->GetAttrs()->GetAttrPointer<bool>(TRANSA_ATTR_INDEX);
+    args_.isBTrans = *context_->GetAttrs()->GetAttrPointer<bool>(TRANSB_ATTR_INDEX);
+    // 校验mnk
+    OP_TILING_CHECK(GetGemmV3ShapeMKN(aShape, bShape, args_) != ge::GRAPH_SUCCESS,
+                    CUBE_INNER_ERR_REPORT(args_.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
+    // 输入c维度校验
+    if (context_->GetInputDesc(C_IDX) != nullptr) {
+        const gert::Shape& cShape = context_->GetInputShape(C_IDX)->GetOriginShape();
+        const size_t cDimNum = cShape.GetDimNum();
+        OP_TILING_CHECK(cDimNum != ALLOW_DIM, CUBE_INNER_ERR_REPORT(args_.opName, "invalid dim num for input c"),
+                        return ge::GRAPH_FAILED);
+        // c和y相同shape
+        if (cShape[0] != yShape[0] || cShape[1] != yShape[1]) {
+            OP_LOGE(args_.opName, "unequal shape for input c and output y: m_c[%ld], n_c[%ld], m_y[%ld], n_y[%ld]",
+                    cShape[0], cShape[1], yShape[0], yShape[1]);
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus GemmV3Tiling::CheckArgs()

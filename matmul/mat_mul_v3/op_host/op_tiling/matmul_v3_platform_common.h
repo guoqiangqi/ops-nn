@@ -26,8 +26,10 @@ const std::initializer_list<platform_ascendc::SocVersion> AdvancedSocVersion = {
 
 template <typename T>
 inline typename std::enable_if<
-    std::is_same<T, gert::TilingParseContext>::value || std::is_same<T, gert::TilingContext>::value, bool>::type
-IsAdvancedSocVersion(T *context) {
+    std::is_same<T, gert::TilingParseContext>::value || std::is_same<T, gert::TilingContext>::value,
+    ge::graphStatus>::type
+GetSocVersion(const T *context, platform_ascendc::SocVersion &socVersion)
+{
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("MatMulV3", "context is null"), return ge::GRAPH_FAILED);
     fe::PlatFormInfos *platformInfo = context->GetPlatformInfo();
     OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null"),
@@ -36,8 +38,18 @@ IsAdvancedSocVersion(T *context) {
     std::string mmad;
     bool res = platformInfo->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
     bool supportMmadS8S4 = res && mmad.find("s8s4") != std::string::npos;
-    platform_ascendc::SocVersion socVersion =
-        supportMmadS8S4 ? platform_ascendc::SocVersion::RESERVED_VERSION : ascendcPlatform.GetSocVersion();
+    socVersion = supportMmadS8S4 ? platform_ascendc::SocVersion::RESERVED_VERSION : ascendcPlatform.GetSocVersion();
+    return ge::GRAPH_SUCCESS;
+}
+
+template <typename T>
+inline typename std::enable_if<
+    std::is_same<T, gert::TilingParseContext>::value || std::is_same<T, gert::TilingContext>::value, bool>::type
+IsAdvancedSocVersion(T *context) {
+    platform_ascendc::SocVersion socVersion;
+    OP_TILING_CHECK(
+        GetSocVersion(context, socVersion) == ge::GRAPH_FAILED,
+        CUBE_INNER_ERR_REPORT("MatMulV3", "fail to get soc version"), return false);
     return std::find(AdvancedSocVersion.begin(), AdvancedSocVersion.end(), socVersion) != AdvancedSocVersion.end();
 }
 }
