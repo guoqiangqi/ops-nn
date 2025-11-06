@@ -61,8 +61,7 @@ TEST_F(ForeachCopy, infer_shape_known_success) {
   output_shape_ref[2] = &y_shape_2;
 
   auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(3, 3)
-                    .IrInstanceNum({3, 3})
+                    .IrInstanceNum({3}, {3})
                     .InputShapes(input_shape_ref)
                     .OutputShapes(output_shape_ref)
                     .Build();
@@ -107,8 +106,7 @@ TEST_F(ForeachCopy, infer_dtype_test_1) {
   output_dtype_ref[2] = &y_dtype_2;
 
   auto holder = gert::InferDataTypeContextFaker()
-                    .NodeIoNum(3, 3)
-                    .IrInstanceNum({3, 3})
+                    .IrInstanceNum({3}, {3})
                     .InputDataTypes(input_dtype_ref)
                     .OutputDataTypes(output_dtype_ref)
                     .Build();

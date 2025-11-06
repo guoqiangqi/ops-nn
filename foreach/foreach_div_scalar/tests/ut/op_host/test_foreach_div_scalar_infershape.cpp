@@ -64,8 +64,7 @@ TEST_F(ForeachDivScalarTest, infer_shape_known_success) {
   output_shape_ref[2] = &y_shape_2;
 
   auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(4, 3)
-                    .IrInstanceNum({3, 1})
+                    .IrInstanceNum({3, 1}, {3})
                     .InputShapes(input_shape_ref)
                     .OutputShapes(output_shape_ref)
                     .Build();
@@ -104,8 +103,7 @@ TEST_F(ForeachDivScalarTest, infer_dtype_test_1) {
   std::vector<void*> output_dtype_ref(3);
 
   auto holder = gert::InferDataTypeContextFaker()
-                    .NodeIoNum(4, 3)
-                    .IrInstanceNum({3, 1})
+                    .IrInstanceNum({3, 1}, {3})
                     .InputDataTypes(input_dtype_ref)
                     .OutputDataTypes(output_dtype_ref)
                     .Build();
@@ -147,8 +145,7 @@ TEST_F(ForeachDivScalarTest, infer_dtype_test_2) {
   std::vector<void*> output_dtype_ref(3);
 
   auto holder = gert::InferDataTypeContextFaker()
-                    .NodeIoNum(4, 3)
-                    .IrInstanceNum({3, 1})
+                    .IrInstanceNum({3, 1}, {3})
                     .InputDataTypes(input_dtype_ref)
                     .OutputDataTypes(output_dtype_ref)
                     .Build();

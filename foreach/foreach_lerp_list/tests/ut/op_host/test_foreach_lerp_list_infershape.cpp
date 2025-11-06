@@ -76,8 +76,7 @@ TEST_F(ForeachLerpListTest, infer_shape_known_success)
 
     printf("--- 89 ---\n");
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(7, 3)
-                      .IrInstanceNum({3, 3, 1})
+                      .IrInstanceNum({3, 3, 1}, {3})
                       .InputShapes(input_shape_ref)
                       .OutputShapes(output_shape_ref)
                       .Build();
@@ -124,8 +123,7 @@ TEST_F(ForeachLerpListTest, infer_dtype_test_1)
     std::vector<void*> output_dtype_ref(3);
 
     auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(7, 3)
-                      .IrInstanceNum({3, 3, 1})
+                      .IrInstanceNum({3, 3, 1}, {3})
                       .InputDataTypes(input_dtype_ref)
                       .OutputDataTypes(output_dtype_ref)
                       .Build();
