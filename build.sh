@@ -948,10 +948,10 @@ build_example() {
   success_example=$(IFS=,; echo "${success_example[*]}")
 
   if [[ ${#files[@]} -eq 0 ]]; then
-    echo "In ${EXAMPLE_MODE} mode, the operator ${OP_NAME} does not include example use case."
+    echo "ERROR: ${OP_NAME} do not have ${EXAMPLE_MODE} examples."
   elif [[ ${failed_example} != "" || ${success_example} == "" ]]; then
-    echo "Run example failed, op_name: ${OP_NAME}, exist examples: ${examples}, success examples: ${success_example},\
- failed_example: ${failed_example[@]}, mode: ${EXAMPLE_MODE}."
+    echo "Run ${EXAMPLE_MODE} example failed, op_name: ${OP_NAME}, \
+success examples: ${success_example}, failed_example: ${failed_example[@]}."
     exit 1
   fi
 }
