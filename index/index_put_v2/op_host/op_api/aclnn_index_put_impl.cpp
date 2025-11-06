@@ -1069,12 +1069,14 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
       if (retRts != RT_ERROR_NONE) {
           deterministicValue = 0;
       }
-      if(deterministicValue != 0) {
-          OP_LOGW("Will use Aicpu, and the computation results cannot be guaranteed to be deterministic.");
-      }
       aclTensor* out = const_cast<aclTensor*>(selfCast);
-      indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valuesCast, maskTensor,
+      if(deterministicValue != 0) {
+          indexPutOpOut = l0op::IndexPutV3(selfCast, indicesTensorList, valuesCast, maskTensor,
+                                    accumulate, true, out, uniqueExecutor.get());
+      } else {
+          indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valuesCast, maskTensor,
                                     accumulate, out, uniqueExecutor.get());
+      }
     } else {
       indexPutOpOut = AicoreCompute(selfCast, allDefinedIndices, indicesTensorList, valuesCast,
                                     maskTensor, masks, accumulate, masksNum, indicesNum,
