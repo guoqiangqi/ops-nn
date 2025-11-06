@@ -16,6 +16,13 @@
 #ifndef SIGMOID_GRAD_TILING_DEF_H
 #define SIGMOID_GRAD_TILING_DEF_H
 
+#include <vector>
+#include <iostream>
+#include "register/op_impl_registry.h"
+#include "util/math_util.h"
+#include "log/log.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "platform/platform_infos_def.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 
@@ -29,9 +36,6 @@ TILING_DATA_FIELD_DEF(uint64_t, needCoreNum);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SigmoidGrad, SigmoidGradTilingData)
-
-extern ge::graphStatus TilingParse4SigmoidGrad(gert::TilingParseContext* context);
-extern ge::graphStatus Tiling4SigmoidGrad(gert::TilingContext* context);
 } // namespace optiling
 
 #endif // SIGMOID_GRAD_TILING_DEF_H
