@@ -109,34 +109,24 @@ protected:
     }
 
     // 针对非全载右矩阵是否进入L2条件
-    uint32_t SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const
+    L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const
     {
         uint64_t innerA = args_.isATrans ? args_.mValue : args_.kValue;
         uint64_t innerB = args_.isBTrans ? args_.kValue : args_.nValue;
         // 判断切分部分是不是128B对齐
-        bool flagA = false;
-        bool flagB = false;
-        if (args_.isATrans) {
-            flagA = (mL1 * args_.aType % ALIGN_128 == 0);
-        } else {
-            flagA = (kaL1 * args_.aType % ALIGN_128 == 0);
-        }
-        if (args_.isBTrans) {
-            flagB = (kbL1 * args_.bType % ALIGN_128 == 0);
-        } else {
-            flagB = (nL1 * args_.bType % ALIGN_128 == 0);
-        }
+        bool flagA = args_.isATrans ? (mL1 * args_.aDtypeSize % ALIGN_128 == 0) : (kaL1 * args_.aDtypeSize % ALIGN_128 == 0);
+        bool flagB = args_.isBTrans ? (kbL1 * args_.bDtypeSize % ALIGN_128 == 0) : (nL1 * args_.bDtypeSize % ALIGN_128 == 0);
         // 左矩阵UNCACHE
-        if (runInfo_.baseN >= args_.nValue && runInfo_.tailInfo.nCnt <= 1 && innerA * args_.aType % ALIGN_128 == 0 &&
+        if (runInfo_.baseN >= args_.nValue && runInfo_.tailInfo.nCnt <= 1 && innerA * args_.aDtypeSize % ALIGN_128 == 0 &&
             flagA) {
-            return static_cast<uint32_t>(L2CacheMode::A_L2_CACHE_DISABLE);
+            return L2CacheMode::A_L2_CACHE_DISABLE;
         }
         // 右矩阵UNCACHE
-        if (runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 && innerB * args_.bType % ALIGN_128 == 0 &&
+        if (runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 && innerB * args_.bDtypeSize % ALIGN_128 == 0 &&
             flagB) {
-            return static_cast<uint32_t>(L2CacheMode::B_L2_CACHE_DISABLE);
+            return L2CacheMode::B_L2_CACHE_DISABLE;
         }
-        return static_cast<uint32_t>(L2CacheMode::L2_CACHE_DEFAULT);
+        return L2CacheMode::L2_CACHE_DEFAULT;
     }
 
     ge::graphStatus PostTiling() override
@@ -308,7 +298,7 @@ protected:
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         tilingData.isHf32 = args_.isHf32;
         tilingData.aswWindowLen = GetAswWindowLen();
-        tilingData.L2CacheDisable = SetDisableL2cache(
+        tilingData.l2CacheDisable = SetDisableL2cache(
             tilingData.tCubeTiling.baseM * tilingData.tCubeTiling.stepM,
             tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKa,
             tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKb,
@@ -372,7 +362,7 @@ protected:
         tilingData.nBaseTailSplitCnt = runInfo_.nBaseTailSplitCnt;
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
-        tilingData.L2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1, tilingData.nL1);
+        tilingData.l2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1, tilingData.nL1);
         return ge::GRAPH_SUCCESS;
     };
 

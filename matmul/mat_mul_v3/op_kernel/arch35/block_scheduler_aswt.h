@@ -122,7 +122,7 @@ public:
         mL1TailLast_ = tailL1M_ - (mL1TailSplitCnt_ - 1) * mL1TailMain_;
         nL1TailMain_ = nL1TailSplitCnt_ == 1 ? tailL1N_ : params.tilingData->nTailMain;
         nL1TailLast_ = tailL1N_ - (nL1TailSplitCnt_ - 1) * nL1TailMain_;
-        l2CacheDisable_ = static_cast<L2CacheMode>(params.tilingData->L2CacheDisable);
+        l2CacheDisable_ = params.tilingData->l2CacheDisable;
         if (batch_ == 1) {
             mTailCnt_ = params.tilingData->mTailCnt;
             nTailCnt_ = params.tilingData->nTailCnt;
