@@ -43,7 +43,7 @@ TEST_F(quant_batch_matmul_v4_test, quant_batch_matmul_v4_perblock_0)
     // m = 10, k = 1024, n = 1536, A8W8 Perblock
     // baseM = 128, baseK = 128, baseN = 256
     // transA = true, transB = false, groupSizeM = 1, groupSizeK = 128, groupSizeN = 128, outDtype = bf16
-    size_t m = 10;
+    size_t m = 128;
     size_t k = 1024;
     size_t n = 1536;
     size_t nkGroup = 8; // ceildiv(k, 128)
