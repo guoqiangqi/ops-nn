@@ -27,6 +27,7 @@ template <uint64_t schId, uint64_t reductionKey, uint64_t isWeight, uint64_t lab
 __global__ __aicore__ void cross_entropy_loss_grad(GM_ADDR grad_loss, GM_ADDR log_prob, GM_ADDR target,
                                                               GM_ADDR weight, GM_ADDR grad_zloss, GM_ADDR lse_for_zloss,
                                                               GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling) {
+  KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
   REGISTER_TILING_DEFAULT(CrossEntropyLossGradRegbaseTilingData);
   GET_TILING_DATA_WITH_STRUCT(CrossEntropyLossGradRegbaseTilingData, tilingData, tiling);
   GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
