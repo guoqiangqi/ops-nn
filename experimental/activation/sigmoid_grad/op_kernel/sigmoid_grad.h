@@ -73,6 +73,12 @@ __aicore__ inline void SigmoidGradND<T>::Init(
     blockIdx = GetBlockIdx();
     pipe.InitBuffer(ubTBuf, MAX_UB_SIZE);
     tmpTensor = ubTBuf.Get<uint8_t>();
+    
+    // Debug: 打印初始化信息
+    if (blockIdx == 0) {
+        AscendC::printf("[SigmoidGrad Init] elementNum=%d, needCoreNum=%d, blockIdx=%d\n", 
+                        elementNum, needCoreNum, blockIdx);
+    }
 }
 
 template <typename T>
@@ -106,6 +112,13 @@ __aicore__ inline void SigmoidGradND<T>::Process()
     pingPongFlag = 0;
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
+    
+    // Debug: 打印处理信息
+    if (blockIdx == 0) {
+        AscendC::printf("[SigmoidGrad Process] loopNum=%d, remain=%d, eachCoreStartOffset=%d\n", 
+                        loopNum, remain, eachCoreStartOffset);
+    }
+    
     for (int64_t i = 0; i < loopNum; i++) {
         int64_t localOffset = i * PP_ELEMENT_NUM;
 
@@ -161,6 +174,17 @@ __aicore__ inline void SigmoidGradND<T>::CopyInAndCast(int64_t inputOffset, int6
         Cast(x2TensorFp32, x2Tmp, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
     }
+    
+    // Debug: 打印输入数据的前几个值
+    if (blockIdx == 0 && inputOffset == 0) {
+        AscendC::printf("[CopyInAndCast] inputOffset=%d, dataCount=%d\n", inputOffset, dataCount);
+        AscendC::printf("[CopyInAndCast] x1[0-3]: %f %f %f %f\n", 
+                        x1TensorFp32.GetValue(0), x1TensorFp32.GetValue(1), 
+                        x1TensorFp32.GetValue(2), x1TensorFp32.GetValue(3));
+        AscendC::printf("[CopyInAndCast] x2[0-3]: %f %f %f %f\n", 
+                        x2TensorFp32.GetValue(0), x2TensorFp32.GetValue(1), 
+                        x2TensorFp32.GetValue(2), x2TensorFp32.GetValue(3));
+    }
 }
 
 template <typename T>
@@ -170,6 +194,12 @@ __aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
     // 1. tmp = (1 - output)  [x1TensorFp32 是 output]
     // 2. tmp = output * tmp  [tmp = output * (1 - output)]
     // 3. grad_input = grad_output * tmp  [x2TensorFp32 是 grad_output]
+
+    // 分配临时缓冲区用于计算
+    // 使用 tmpTensor 中未被占用的区域（在 x1/x2 的 FP32 和 FP16/BF16 临时缓冲之后）
+    int64_t elementByte = PP_ELEMENT_NUM * sizeof(float);
+    tmpTensorFp32 = (pingPongFlag ? tmpTensor[elementByte * 2 + MAX_UB_SIZE / 2] : 
+                                    tmpTensor[elementByte * 2]).template ReinterpretCast<float>();
 
     // 步骤1: tmp = 1 - output
     // 1.1 广播生成常量 1.0
@@ -186,6 +216,13 @@ __aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
     // 步骤3: grad_input = grad_output * tmp
     Mul(x2TensorFp32, x2TensorFp32, tmpTensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
+    
+    // Debug: 打印计算结果
+    if (blockIdx == 0) {
+        AscendC::printf("[ComputeStep] After compute, result[0-3]: %f %f %f %f\n", 
+                        x2TensorFp32.GetValue(0), x2TensorFp32.GetValue(1), 
+                        x2TensorFp32.GetValue(2), x2TensorFp32.GetValue(3));
+    }
 }
 
 template <typename T>
@@ -203,6 +240,12 @@ __aicore__ inline void SigmoidGradND<T>::CastAndCopyOut(int64_t outputOffset, in
     DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
     DataCopyPad(outputGMZ[outputOffset], x2Tensor, dataCopyParams);
     SetFlag<HardEvent::MTE3_MTE2>(eventId);
+    
+    // Debug: 打印输出信息
+    if (blockIdx == 0 && outputOffset == 0) {
+        AscendC::printf("[CastAndCopyOut] outputOffset=%d, dataCount=%d\n", outputOffset, dataCount);
+        AscendC::printf("[CastAndCopyOut] Writing output to GM\n");
+    }
 }
 
 } // namespace SigmoidGrad
