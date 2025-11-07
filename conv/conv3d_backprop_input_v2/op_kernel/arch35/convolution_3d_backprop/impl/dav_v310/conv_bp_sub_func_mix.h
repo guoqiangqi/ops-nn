@@ -216,11 +216,18 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf *self, uint64_t kIdx,
 template <class Intf>
 static __aicore__ inline void CalcCutInWIndex(Intf *self, const uint32_t crossBlockNum)
 {
+    uint32_t doubleBaseUseM = self->ctx.baseUseM_ << crossBlockNum;
     uint32_t wiUsed = AlignUp(self->ctx.tiling_->wi, self->ctx.tiling_->strideW); // 奇数场景当前tiling限制wi<512，对其之后不会溢出
     uint32_t mSize = self->ctx.curML0Idx_ * (self->ctx.tiling_->baseM << crossBlockNum);
-    uint32_t curWiPos = wiUsed - (mSize % wiUsed);
-    self->ctx.headWi_ = (curWiPos == wiUsed) ? 0 : curWiPos;
-    int32_t leftBaseUseM = (self->ctx.baseUseM_ << crossBlockNum) - self->ctx.headWi_;
+    uint32_t curWiPos = wiUsed - (mSize % wiUsed); // 上一轮baseM搬完后一行Wi还剩下未处理的长度
+    if (curWiPos > doubleBaseUseM || curWiPos == wiUsed) {
+        // 未处理的长度大于baseUseM 或 等于整行wi，即上一次搬运不涉及尾块
+        // 则无需处理首块
+        self->ctx.headWi_ = 0;
+    } else {
+        self->ctx.headWi_ = curWiPos;
+    }
+    int32_t leftBaseUseM = doubleBaseUseM - self->ctx.headWi_;
     if (leftBaseUseM < 0) {
         leftBaseUseM = 0;
     }
