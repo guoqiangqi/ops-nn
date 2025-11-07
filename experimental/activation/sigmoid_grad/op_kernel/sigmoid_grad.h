@@ -12,7 +12,6 @@
 namespace SigmoidGrad {
 
 using namespace AscendC;
-using namespace optiling;
 
 constexpr int64_t MAX_UB_SIZE = 192 * 1024;
 constexpr int64_t PP_ELEMENT_NUM = 8 * 1024;
@@ -68,8 +67,8 @@ __aicore__ inline void SigmoidGradND<T>::Init(
     inputGMY.SetGlobalBuffer((__gm__ T*)y);
     outputGMZ.SetGlobalBuffer((__gm__ T*)z);
 
-    elementNum = tilingData->elementNum();
-    needCoreNum = tilingData->needCoreNum();
+    elementNum = tilingData->elementNum;
+    needCoreNum = tilingData->needCoreNum;
 
     blockIdx = GetBlockIdx();
     pipe.InitBuffer(ubTBuf, MAX_UB_SIZE);
@@ -173,13 +172,14 @@ __aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
     // 3. grad_input = grad_output * tmp  [x2TensorFp32 是 grad_output]
 
     // 步骤1: tmp = 1 - output
-    tmpTensorFp32 = x1TensorFp32;
-    Muls(tmpTensorFp32, tmpTensorFp32, float(-1.0), dataCount);
+    // 1.1 广播生成常量 1.0
+    Duplicate(tmpTensorFp32, float(1.0), dataCount);
     PipeBarrier<PIPE_V>();
-    Adds(tmpTensorFp32, tmpTensorFp32, float(1.0), dataCount);
+    // 1.2 计算 1 - output
+    Sub(tmpTensorFp32, tmpTensorFp32, x1TensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
 
-    // 步骤2: tmp = output * (1 - output) = output * tmp
+    // 步骤2: tmp = output * (1 - output)
     Mul(tmpTensorFp32, x1TensorFp32, tmpTensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
 
