@@ -35,7 +35,7 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
-            print("PASSED!")
+            print("FAILED!")
             # print("FAILED!")
             # for idx in diff_idx[:5]:
             #     print(f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")

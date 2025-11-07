@@ -31,28 +31,35 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
     _, output_size = parse_str_to_shape_list(output_size_str)
 
     size = np.prod(input_shape)
-    # 生成 sigmoid 输出值 (0, 1) 范围内的随机数
-    tmp_y = np.random.uniform(0.1, 0.9, size).reshape(input_shape).astype(np_type)
+    # 生成 sigmoid 的输入值
+    tmp_input = np.random.random(size).reshape(input_shape).astype(np_type)
     # 生成梯度输出
     tmp_grad_output = np.random.random(size).reshape(input_shape).astype(np_type)
 
-    y_tensor = torch.tensor(tmp_y.astype(np.float32), dtype=torch.float32, requires_grad=True)
+    # 转换为 torch tensor
+    x_tensor = torch.tensor(tmp_input.astype(np.float32), dtype=torch.float32)
     grad_output_tensor = torch.tensor(tmp_grad_output.astype(np.float32), dtype=torch.float32)
 
-    # SigmoidGrad 的计算逻辑: grad_input = grad_output * y * (1 - y)
-    # 使用 PyTorch 自动微分验证
-    # 假设 x = sigmoid^(-1)(y)，则 sigmoid(x) = y
-    # sigmoid_grad = grad_output * y * (1 - y)
-    grad_input = grad_output_tensor * y_tensor * (1 - y_tensor)
-    
-    tmp_golden = np.array(grad_input.detach()).astype(np_type)
+    # 设置 requires_grad 以便计算梯度
+    x_tensor = x_tensor.requires_grad_(True)
 
-    # 保存输入和输出文件
-    # x: sigmoid 的输出 (y)
-    # y: 梯度输出 (grad_output)
-    # z: 梯度输入 (grad_input) - golden
-    tmp_y.astype(np_type).tofile(f"{d_type}_input_sigmoid_grad_x.bin")
-    tmp_grad_output.astype(np_type).tofile(f"{d_type}_input_sigmoid_grad_y.bin")
+    # 使用 torch.sigmoid 计算输出，然后反向传播
+    y = torch.sigmoid(x_tensor)
+    y.backward(grad_output_tensor)
+
+    # 获取对输入的梯度
+    golden_res = x_tensor.grad
+    tmp_golden = np.array(golden_res).astype(np_type)
+    
+    # 获取 sigmoid 的输出值（用于保存到文件）
+    tmp_output = np.array(y.detach()).astype(np_type)
+
+    # 保存文件
+    # x: grad_output (第1个输入)
+    # y: output (第2个输入，sigmoid 的输出)
+    # z: grad_input (输出，对 sigmoid 输入的梯度)
+    tmp_grad_output.astype(np_type).tofile(f"{d_type}_input_sigmoid_grad_x.bin")
+    tmp_output.astype(np_type).tofile(f"{d_type}_input_sigmoid_grad_y.bin")
     tmp_golden.astype(np_type).tofile(f"{d_type}_golden_sigmoid_grad.bin")
 
 if __name__ == "__main__":
