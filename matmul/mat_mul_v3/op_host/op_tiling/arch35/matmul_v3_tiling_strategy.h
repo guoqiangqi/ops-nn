@@ -28,14 +28,16 @@ namespace strategy {
 constexpr int32_t MATMUL_INPUT_K_EQUAL_ZERO = 0;
 constexpr int32_t BASIC_STREAM_K = 1;
 constexpr int32_t STREAM_K = 2;
-constexpr int32_t BASIC_ASWT = 3;
-constexpr int32_t FULL_LOAD_BASE = 4;
+constexpr int32_t BASIC_FULL_LOAD = 3;
+constexpr int32_t BASIC_ASWT = 4;
+constexpr int32_t FULL_LOAD_BASE = 5;
 constexpr int32_t BASE = 999;
 
 const static std::map<platform_ascendc::SocVersion, std::vector<int32_t>> MatMulV3PrioritiesMap = {
-    { platform_ascendc::SocVersion::ASCEND910_95,
-    { strategy::MATMUL_INPUT_K_EQUAL_ZERO, strategy::BASIC_STREAM_K, strategy::STREAM_K, strategy::BASIC_ASWT, strategy::FULL_LOAD_BASE} },
-    { platform_ascendc::SocVersion::RESERVED_VERSION, {strategy::BASE} }, //supportMmadS8S4平台
+    {platform_ascendc::SocVersion::ASCEND910_95,
+     {strategy::MATMUL_INPUT_K_EQUAL_ZERO, strategy::BASIC_STREAM_K, strategy::STREAM_K, strategy::BASIC_ASWT,
+      strategy::FULL_LOAD_BASE}},
+    {platform_ascendc::SocVersion::RESERVED_VERSION, {strategy::BASE}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetMatMulV3Priorities(platform_ascendc::SocVersion socVersion)

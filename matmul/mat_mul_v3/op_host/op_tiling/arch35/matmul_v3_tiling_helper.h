@@ -30,6 +30,16 @@ public:
         const MatMulV3RunInfo &runInfo);
     static bool CheckIfDoubleAswt(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args,
                                   const uint64_t batchC);
+    static uint64_t GetStepSmallK(
+        bool isBL1FullLoad, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+        MatMulV3RunInfo& runInfo);
+    static void AdjustBL1TilingCommon(
+        uint64_t aBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+        MatMulV3RunInfo& runInfo);
+    static void AdjustAL1TilingCommon(
+        uint64_t bBatchDimAll, const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+        MatMulV3RunInfo& runInfo);
+    static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
 };
 }
 }
