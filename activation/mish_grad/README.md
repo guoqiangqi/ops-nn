@@ -34,7 +34,7 @@ x_grad计算出后，与input_grad相乘得output_grad。
 
 MishGrad算子TBE版本的整体流程图如下图所示：
 
-![TBE_MishGrad](https://openi.pcl.ac.cn/attachments/4d383722-b416-4c3a-8668-d41b8564798d?type=0)
+![TBE_MishGrad](https://openi.pcl.ac.cn/attachments/24e6556b-28af-4c86-8958-a04414f050ab?type=0)
 
 # 需求分析
 
@@ -137,7 +137,7 @@ Tile块计算：根据UB内存大小和预定义的BLOCK_SIZE及BUFFER_NUM，计
 2. 根据不同的tilingkey执行不同的核函数。
 3. 会用到的API有：Cast、Exp、Add、Div、Mul、Sub、Adds、Muls、Compare、Reciprocal。
 4. Ascend C的mishgrad算子流程见下图。
-![mishgrad](https://openi.pcl.ac.cn/attachments/5d42e2a0-371e-4c06-9701-9324fa831500?type=0)
+   ![mishgrad](https://openi.pcl.ac.cn/attachments/5d42e2a0-371e-4c06-9701-9324fa831500?type=0)
 
 ## 支持硬件
 
