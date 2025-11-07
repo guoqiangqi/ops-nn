@@ -43,6 +43,7 @@ class batch_mat_mul_v3_test : public testing::Test {
     static void TearDownTestCase() { cout << "batch_mat_mul_v3_test TearDown\n" << endl; }
 };
 
+
 struct HcclCombinOpParam {
     uint64_t WorkSpace;
     uint64_t WorkSpaceSize;
