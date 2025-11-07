@@ -15,7 +15,7 @@
 #ifndef RUNTIME_V2_OP_IMPL_APPLY_ADAM_W_V2_REGBASE_TILING_H_
 #define RUNTIME_V2_OP_IMPL_APPLY_ADAM_W_V2_REGBASE_TILING_H_
 
-#include "elewise/elewise_tiling.h"
+#include "atvoss/elewise/elewise_tiling.h"
 #include "register/tilingdata_base.h"
 #include "../op_kernel/arch35/apply_adam_w_v2_dag.h"
 #include "../op_kernel/arch35/apply_adam_w_v2_tiling_key.h"
