@@ -85,16 +85,18 @@ int main() {
   aclTensor* gradOutput = nullptr;
   aclTensor* output = nullptr;
   aclTensor* gradInput = nullptr;
-  std::vector<float> gradOutputHostData = {1, 1, 1, 1};
+  // grad_output: 从后向传播传来的梯度
+  std::vector<float> gradOutputHostData = {1.0, 1.0, 1.0, 1.0};
+  // output: sigmoid 的输出值，范围 (0, 1)
   std::vector<float> outputHostData = {0.5, 0.7, 0.8, 0.9};
   std::vector<float> gradInputHostData(4, 0);
-  // 创建gradOutput aclTensor
+  // 创建gradOutput aclTensor (第一个输入)
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建output aclTensor
+  // 创建output aclTensor (第二个输入)
   ret = CreateAclTensor(outputHostData, outputShape, &outputDeviceAddr, aclDataType::ACL_FLOAT, &output);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建gradInput aclTensor
+  // 创建gradInput aclTensor (输出)
   ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -102,6 +104,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnSigmoidGrad第一段接口
+  // 参数顺序: grad_output, output, grad_input (按照文档定义)
   ret = aclnnSigmoidGradGetWorkspaceSize(gradOutput, output, gradInput, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存

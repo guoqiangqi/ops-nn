@@ -191,9 +191,10 @@ template <typename T>
 __aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
 {
     // 计算步骤:
-    // 1. tmp = (1 - output)  [x1TensorFp32 是 output]
-    // 2. tmp = output * tmp  [tmp = output * (1 - output)]
-    // 3. grad_input = grad_output * tmp  [x2TensorFp32 是 grad_output]
+    // grad_input = grad_output * output * (1 - output)
+    // x1TensorFp32 是 grad_output (kernel 参数 x，API 第1个参数)
+    // x2TensorFp32 是 output (kernel 参数 y，API 第2个参数)
+    // 结果写回 x1TensorFp32，最后拷贝到 grad_input
 
     // 分配临时缓冲区用于计算
     // 使用 tmpTensor 中未被占用的区域（在 x1/x2 的 FP32 和 FP16/BF16 临时缓冲之后）
@@ -205,40 +206,41 @@ __aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
     // 1.1 广播生成常量 1.0
     Duplicate(tmpTensorFp32, float(1.0), dataCount);
     PipeBarrier<PIPE_V>();
-    // 1.2 计算 1 - output
-    Sub(tmpTensorFp32, tmpTensorFp32, x1TensorFp32, dataCount);
+    // 1.2 计算 1 - output (x2 是 output)
+    Sub(tmpTensorFp32, tmpTensorFp32, x2TensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
 
     // 步骤2: tmp = output * (1 - output)
-    Mul(tmpTensorFp32, x1TensorFp32, tmpTensorFp32, dataCount);
+    Mul(tmpTensorFp32, x2TensorFp32, tmpTensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
 
-    // 步骤3: grad_input = grad_output * tmp
-    Mul(x2TensorFp32, x2TensorFp32, tmpTensorFp32, dataCount);
+    // 步骤3: grad_input = grad_output * tmp (x1 是 grad_output)
+    Mul(x1TensorFp32, x1TensorFp32, tmpTensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
     
     // Debug: 打印计算结果
     if (blockIdx == 0) {
         AscendC::printf("[ComputeStep] After compute, result[0-3]: %f %f %f %f\n", 
-                        x2TensorFp32.GetValue(0), x2TensorFp32.GetValue(1), 
-                        x2TensorFp32.GetValue(2), x2TensorFp32.GetValue(3));
+                        x1TensorFp32.GetValue(0), x1TensorFp32.GetValue(1), 
+                        x1TensorFp32.GetValue(2), x1TensorFp32.GetValue(3));
     }
 }
 
 template <typename T>
 __aicore__ inline void SigmoidGradND<T>::CastAndCopyOut(int64_t outputOffset, int64_t dataCount)
 {
+    // 结果在 x1TensorFp32 中，需要转换并写回到 x1Tensor
     if (std::is_same_v<T, half>) {
-        Cast(x2Tensor, x2TensorFp32, RoundMode::CAST_NONE, dataCount);
+        Cast(x1Tensor, x1TensorFp32, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
     } else if (std::is_same_v<T, bfloat16_t>) {
-        Cast(x2Tensor, x2TensorFp32, RoundMode::CAST_RINT, dataCount);
+        Cast(x1Tensor, x1TensorFp32, RoundMode::CAST_RINT, dataCount);
         PipeBarrier<PIPE_V>();
     }
     SetFlag<HardEvent::V_MTE3>(eventId);
     WaitFlag<HardEvent::V_MTE3>(eventId);
     DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
-    DataCopyPad(outputGMZ[outputOffset], x2Tensor, dataCopyParams);
+    DataCopyPad(outputGMZ[outputOffset], x1Tensor, dataCopyParams);
     SetFlag<HardEvent::MTE3_MTE2>(eventId);
     
     // Debug: 打印输出信息
