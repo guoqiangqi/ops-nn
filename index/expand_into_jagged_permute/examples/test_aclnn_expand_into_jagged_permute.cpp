@@ -80,10 +80,10 @@ int main() {
             return ret);
 
   // 2. 构造输入与输出, 需要根据API的接口自定义构造
-  std::vector<int32_t> permuteShape = {3};
-  std::vector<int32_t>inputOffsetsShape = {4};
-  std::vector<int32_t> outputOffsetsShape = {4};
-  std::vector<int32_t> outputPermuteShape= {6};
+  std::vector<int64_t> permuteShape = {3};
+  std::vector<int64_t>inputOffsetsShape = {4};
+  std::vector<int64_t> outputOffsetsShape = {4};
+  std::vector<int64_t> outputPermuteShape= {6};
   void* permuteDeviceAddr = nullptr;
   void* inputOffsetsDeviceAddr = nullptr;
   void* outputOffsetsDeviceAddr = nullptr;
@@ -93,6 +93,7 @@ int main() {
   aclTensor* inputOffsets = nullptr;
   aclTensor* outputOffsets = nullptr;
   aclTensor* outputPermute = nullptr;
+  int64_t outputSize = 6;
 
 
   std::vector<int> permuteHostData = {1, 0, 2};
@@ -101,14 +102,14 @@ int main() {
   std::vector<int> outputPermuteHostData = {3, 4, 0, 1, 5, 6};
 
   ret = CreateAclTensor(permuteHostData, permuteShape,
-                        &permuteDeviceAddr, aclDataType::ACL_INT_32,
+                        &permuteDeviceAddr, aclDataType::ACL_INT32,
                         &permute);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(inputOffsetsHostData, inputOffsetsShape, &inputOffsetsDeviceAddr,
-                      aclDataType::ACL_INT_32, &inputOffsets);
+                      aclDataType::ACL_INT32, &inputOffsets);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(outputOffsetsHostData, outputOffsetsShape, &outputOffsetsDeviceAddr,
-                      aclDataType::ACL_INT_32, &outputOffsets);
+                      aclDataType::ACL_INT32, &outputOffsets);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   ret = CreateAclTensor(outputPermuteHostData , outputPermuteShape , &outputPermuteDeviceAddr,
@@ -149,7 +150,7 @@ int main() {
             return ret);
 
   // 5.获取输出的值,将device侧内存上的结果拷贝至host侧,需要根据具体API的接口定义修改
-  PrintOutResult(outputPermuteGradShape, &outputPermuteDeviceAddr);
+  PrintOutResult(outputPermuteShape, &outputPermuteDeviceAddr);
 
   // 6. 释放aclTensor和aclScalar,需要根据具体API的接口定义修改
   aclDestroyTensor(permute);
