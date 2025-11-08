@@ -79,39 +79,50 @@ inline float BFloat16ToFloat(bfloat16_t bf16) {
     return f;
 }
 
-int main() {
-    const int32_t deviceId = 0;
-    aclrtStream stream = nullptr;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+// 验证结果
+bool VerifyResult(const std::vector<bfloat16_t>& result, const std::vector<float>& expected, float tolerance = 0.01f) {
+    if (result.size() != expected.size()) {
+        LOG_PRINT("Size mismatch: result=%zu, expected=%zu\n", result.size(), expected.size());
+        return false;
+    }
+    bool allMatch = true;
+    for (size_t i = 0; i < result.size(); i++) {
+        float resultFloat = BFloat16ToFloat(result[i]);
+        float diff = std::abs(resultFloat - expected[i]);
+        if (diff > tolerance) {
+            LOG_PRINT("Mismatch at index %zu: result=%.6f, expected=%.6f, diff=%.6f\n", 
+                      i, resultFloat, expected[i], diff);
+            allMatch = false;
+        }
+    }
+    return allMatch;
+}
 
-    std::vector<int64_t> shape = {2, 2}; // 4 elements
+// 测试用例结构
+struct TestCaseBF16 {
+    std::string name;
+    std::vector<int64_t> shape;
+    std::vector<bfloat16_t> gradOutput;
+    std::vector<bfloat16_t> output;
+    std::vector<float> expected;
+};
 
-    // Native BF16 bit patterns as float values, then converted via FloatToBFloat16
-    // But we can also hardcode bit patterns directly if needed.
-    // Here we use exact representable values: 1.0, 0.5, 0.25, 0.75, 0.125
-    std::vector<bfloat16_t> gradOutputHost = {
-        FloatToBFloat16(1.0f),
-        FloatToBFloat16(1.0f),
-        FloatToBFloat16(1.0f),
-        FloatToBFloat16(1.0f)
-    };
-    std::vector<bfloat16_t> outputHost = {
-        FloatToBFloat16(0.5f),   // y = 0.5 → grad = 0.25
-        FloatToBFloat16(0.25f),  // y = 0.25 → grad = 0.1875
-        FloatToBFloat16(0.75f),  // y = 0.75 → grad = 0.1875
-        FloatToBFloat16(0.125f)  // y = 0.125 → grad = 0.109375
-    };
-    std::vector<bfloat16_t> gradInputHost(4);
+int RunTestCase(const TestCaseBF16& testCase, int32_t deviceId, aclrtStream stream) {
+    LOG_PRINT("\n========================================\n");
+    LOG_PRINT("Running Test: %s\n", testCase.name.c_str());
+    LOG_PRINT("========================================\n");
 
     void *gradOutDev = nullptr, *outDev = nullptr, *gradInDev = nullptr;
     aclTensor *gradOutT = nullptr, *outT = nullptr, *gradInT = nullptr;
+    
+    int64_t size = GetShapeSize(testCase.shape);
+    std::vector<bfloat16_t> gradInputHost(size, 0);
 
-    ret = CreateAclTensor(gradOutputHost, shape, &gradOutDev, ACL_BF16, &gradOutT);
+    auto ret = CreateAclTensor(testCase.gradOutput, testCase.shape, &gradOutDev, ACL_BF16, &gradOutT);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(outputHost, shape, &outDev, ACL_BF16, &outT);
+    ret = CreateAclTensor(testCase.output, testCase.shape, &outDev, ACL_BF16, &outT);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(gradInputHost, shape, &gradInDev, ACL_BF16, &gradInT);
+    ret = CreateAclTensor(gradInputHost, testCase.shape, &gradInDev, ACL_BF16, &gradInT);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
@@ -131,24 +142,110 @@ int main() {
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Sync stream failed: %d\n", ret); return ret);
 
-    // Copy result back
-    std::vector<bfloat16_t> result(4);
-    ret = aclrtMemcpy(result.data(), 4 * sizeof(bfloat16_t), gradInDev,
-                      4 * sizeof(bfloat16_t), ACL_MEMCPY_DEVICE_TO_HOST);
+    std::vector<bfloat16_t> result(size);
+    ret = aclrtMemcpy(result.data(), size * sizeof(bfloat16_t), gradInDev,
+                      size * sizeof(bfloat16_t), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Copy result failed: %d\n", ret); return ret);
 
-    // Print as float32 for readability
-    for (int i = 0; i < 4; ++i) {
+    LOG_PRINT("Results:\n");
+    for (int64_t i = 0; i < size; i++) {
         float f = BFloat16ToFloat(result[i]);
-        LOG_PRINT("result[%d] is: %.6f\n", i, f);
+        LOG_PRINT("  result[%ld] = %.6f (expected: %.6f)\n", i, f, testCase.expected[i]);
     }
 
-    // Cleanup
+    bool passed = VerifyResult(result, testCase.expected);
+    LOG_PRINT("\nTest %s: %s\n", testCase.name.c_str(), passed ? "PASSED ✓" : "FAILED ✗");
+
     aclDestroyTensor(gradOutT); aclDestroyTensor(outT); aclDestroyTensor(gradInT);
     aclrtFree(gradOutDev); aclrtFree(outDev); aclrtFree(gradInDev);
     if (workspace) aclrtFree(workspace);
+
+    return passed ? 0 : 1;
+}
+
+int main() {
+    const int32_t deviceId = 0;
+    aclrtStream stream = nullptr;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 定义测试用例 (BF16)
+    std::vector<TestCaseBF16> testCases = {
+        // 测试1: 基本功能
+        {
+            "Basic BF16",
+            {2, 2},
+            {FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f)},
+            {FloatToBFloat16(0.5f), FloatToBFloat16(0.25f), FloatToBFloat16(0.75f), FloatToBFloat16(0.125f)},
+            {0.25f, 0.1875f, 0.1875f, 0.109375f}
+        },
+        // 测试2: 边界值
+        {
+            "Boundary Values BF16",
+            {4},
+            {FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f)},
+            {FloatToBFloat16(0.01f), FloatToBFloat16(0.1f), FloatToBFloat16(0.9f), FloatToBFloat16(0.99f)},
+            {0.0099f, 0.09f, 0.09f, 0.0099f}
+        },
+        // 测试3: 不同梯度
+        {
+            "Variable Gradients BF16",
+            {4},
+            {FloatToBFloat16(0.5f), FloatToBFloat16(1.0f), FloatToBFloat16(2.0f), FloatToBFloat16(0.1f)},
+            {FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f)},
+            {0.125f, 0.25f, 0.5f, 0.025f}
+        },
+        // 测试4: 1D向量
+        {
+            "1D Vector BF16",
+            {6},
+            {FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), 
+             FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f)},
+            {FloatToBFloat16(0.1f), FloatToBFloat16(0.2f), FloatToBFloat16(0.5f), 
+             FloatToBFloat16(0.7f), FloatToBFloat16(0.8f), FloatToBFloat16(0.9f)},
+            {0.09f, 0.16f, 0.25f, 0.21f, 0.16f, 0.09f}
+        },
+        // 测试5: 零梯度
+        {
+            "Zero Gradients BF16",
+            {4},
+            {FloatToBFloat16(0.0f), FloatToBFloat16(0.0f), FloatToBFloat16(0.0f), FloatToBFloat16(0.0f)},
+            {FloatToBFloat16(0.5f), FloatToBFloat16(0.7f), FloatToBFloat16(0.8f), FloatToBFloat16(0.9f)},
+            {0.0f, 0.0f, 0.0f, 0.0f}
+        },
+        // 测试6: 负梯度
+        {
+            "Negative Gradients BF16",
+            {4},
+            {FloatToBFloat16(-1.0f), FloatToBFloat16(-0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(1.0f)},
+            {FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f)},
+            {-0.25f, -0.125f, 0.125f, 0.25f}
+        }
+    };
+
+    // 运行所有测试
+    int totalTests = testCases.size();
+    int passedTests = 0;
+    
+    for (const auto& testCase : testCases) {
+        ret = RunTestCase(testCase, deviceId, stream);
+        if (ret == 0) {
+            passedTests++;
+        }
+    }
+
+    // 打印总结
+    LOG_PRINT("\n========================================\n");
+    LOG_PRINT("BF16 Test Summary\n");
+    LOG_PRINT("========================================\n");
+    LOG_PRINT("Total Tests: %d\n", totalTests);
+    LOG_PRINT("Passed: %d\n", passedTests);
+    LOG_PRINT("Failed: %d\n", totalTests - passedTests);
+    LOG_PRINT("Success Rate: %.1f%%\n", (passedTests * 100.0 / totalTests));
+    LOG_PRINT("========================================\n");
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return (passedTests == totalTests) ? 0 : 1;
 }
