@@ -34,7 +34,7 @@ public:
         outGM.SetGlobalBuffer((__gm__ int4b_t *)out_);
         qscaleGM.SetGlobalBuffer((__gm__ float *)qscale_);
         outnzGM.SetGlobalBuffer((__gm__ half *)workspace_);
-        doubleP1GM.SetGlobalBuffer((__gm__ T *)(workspace_ + (shape.K + shape.K % 2) * shape.Mceil * shape.N));
+        doubleP1GM.SetGlobalBuffer((__gm__ T *)(workspace_ + (shape.K + shape.K % 2) * shape.Mceil * shape.N * sizeof(T)));
 
         pipe.InitBuffer(bufQueue, UB_SIZE);
         xTensor = bufQueue.Get<T>();
@@ -75,6 +75,8 @@ public:
         CrossCoreWaitFlag(VEC_SYNC_ID);
         CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(VEC_CUBE_SYNC_ID);
         ClearQuant();
+        CrossCoreSetFlag<SYNC_MODE1, PIPE_MTE3>(TWO_VEC_SYNC_ID);
+        CrossCoreWaitFlag(TWO_VEC_SYNC_ID);
 
         in_empty.setall();
         out_empty.setall();
@@ -250,7 +252,6 @@ public:
             int64_t rowNumCeil = (shape.Mceil - rowIdx < splitRow) ? shape.Mceil - rowIdx : splitRow;
             int64_t nextRowIdx = (rowIdx + splitRow >= shape.M) ? 0 : rowIdx + splitRow;
             int64_t nextRowNum = (shape.Mceil - nextRowIdx < splitRow) ? shape.Mceil - nextRowIdx : splitRow;
-            // pre-load to avoid stucking at wait_flag(V,S)
             if ((k == shape.K1 || k == shape.K1 + 1) && rowIdx == 0) {
                 CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
                 in_empty.wait();

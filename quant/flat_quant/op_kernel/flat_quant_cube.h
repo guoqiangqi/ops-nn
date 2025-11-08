@@ -33,7 +33,7 @@ public:
         p1GM.SetGlobalBuffer((__gm__ T *)p1mtx_);
         p2GM.SetGlobalBuffer((__gm__ T *)p2mtx_);
         outnzGM.SetGlobalBuffer((__gm__ half *)workspace_);
-        doubleP1GM.SetGlobalBuffer((__gm__ T *)(workspace_ + (shape.K + shape.K % 2) * shape.Mceil * shape.N));
+        doubleP1GM.SetGlobalBuffer((__gm__ T *)(workspace_ + (shape.K + shape.K % 2) * shape.Mceil * shape.N * sizeof(T)));
 
         SetFixpipeNz2ndFlag(1, 1, shape.Nceil);
         pipe.InitBuffer(l1Buf, L1_SIZE);

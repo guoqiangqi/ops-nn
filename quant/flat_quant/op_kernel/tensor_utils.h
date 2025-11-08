@@ -29,10 +29,12 @@ constexpr uint8_t MM_SPLIT_MODE = 3;
 constexpr uint8_t MM_HIGH_MODE = 4;
 
 constexpr uint8_t SYNC_MODE0 = 0;
+constexpr uint8_t SYNC_MODE1 = 1;
 constexpr uint8_t SYNC_MODE2 = 2;
 constexpr uint8_t CUBE_VEC_SYNC_ID = 0;
 constexpr uint8_t VEC_CUBE_SYNC_ID = 4;
 constexpr uint8_t VEC_SYNC_ID = 5;
+constexpr uint8_t TWO_VEC_SYNC_ID = 6;
 
 constexpr int32_t DOUBLE = 2;
 constexpr int32_t CEIL_SIZE = 16;
