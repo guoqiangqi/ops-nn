@@ -1,4 +1,4 @@
-# aclnnSigmoidBackward
+# aclnnSigmoidGrad
 
 ## 产品支持情况
 
@@ -157,7 +157,7 @@ aclnnStatus aclnnSigmoidGrad(
   </tbody></table>
 
 
-## aclnnSigmoidBackward
+## aclnnSigmoidGrad
 
 - **参数说明：**
 
@@ -181,7 +181,7 @@ aclnnStatus aclnnSigmoidGrad(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnSigmoidBackwardGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSigmoidGradGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnSigmoidGrad(
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_sigmoid_backward.h"
+#include "aclnnop/aclnn_sigmoid_grad.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \

@@ -4,6 +4,7 @@
  */
 #include <iostream>
 #include <vector>
+#include <cmath>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_sigmoid_grad.h"
 
