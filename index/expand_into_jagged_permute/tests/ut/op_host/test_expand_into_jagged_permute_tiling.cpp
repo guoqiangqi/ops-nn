@@ -39,6 +39,7 @@ class ExpandIntoJaggedPermuteTiling : public testing::Test {
 };
 
 TEST_F(ExpandIntoJaggedPermuteTiling, test_tiling_int32) {
+  std::cout << "YQW SetUp" << std::endl;
   gert::StorageShape permute_shape = {{3}, {3}};
   gert::StorageShape input_offsets_shape = {{4}, {4}};
   gert::StorageShape output_offsets_shape = {{4}, {4}};
@@ -106,5 +107,6 @@ TEST_F(ExpandIntoJaggedPermuteTiling, test_tiling_int32) {
   ASSERT_NE(tiling_context, nullptr);
   // workspaces nullptr return failed
   EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+  std::cout << "YQW OUT" << std::endl;
 }
 
