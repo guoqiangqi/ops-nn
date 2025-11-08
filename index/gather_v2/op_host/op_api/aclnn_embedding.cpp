@@ -14,6 +14,7 @@
  */
 #include "aclnn_embedding.h"
 #include "gather_v2.h"
+#include "embedding.h"
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -37,6 +38,9 @@ static const int64_t BLOCK_SIZE = 32;
 static const int64_t WEIGHT_BYTE_BOUNDS = 98304;     //全缓存模板阈值，小于此阈值的默认DSL实现已是最优性能
 static const int64_t LAST_DIM_BYTE_BOUNDS = 128;
 static const int64_t MAGNIFICATION_BOUNDS = 100;
+static const int64_t SIMT_THRES = 2048;
+static const int64_t RATIO_THRES = 32;
+static const int64_t WEIGHT_DIM_NUM = 2;
 
 static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_910 = {
     op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64,
@@ -48,6 +52,11 @@ static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_910B = {
     op::DataType::DT_BOOL, op::DataType::DT_COMPLEX128, op::DataType::DT_COMPLEX64, op::DataType::DT_BF16};
 static const std::initializer_list<DataType> INDICES_DTYPE_SUPPORT_LIST =
     {op::DataType::DT_INT32, op::DataType::DT_INT64};
+
+static const std::initializer_list<op::DataType> EMBEDDING_AICORE_DTYPE_SUPPORT_LIST = {
+    DataType::DT_FLOAT,  DataType::DT_INT32,     DataType::DT_INT64,      DataType::DT_FLOAT16, DataType::DT_BF16,
+    DataType::DT_INT16,  DataType::DT_UINT16,    DataType::DT_INT8,       DataType::DT_UINT8,   DataType::DT_BOOL,
+    DataType::DT_DOUBLE, DataType::DT_COMPLEX64, DataType::DT_COMPLEX32};
 
 static bool CheckNotNull(const aclTensor *weight, const aclTensor *indices, const aclTensor *out) {
   OP_CHECK_NULL(weight, return false);
@@ -138,6 +147,32 @@ static bool CheckHighperf(const aclTensor *weight, const aclTensor *indices) {
   }
 }
 
+static bool CheckEmbeddingKernel(const aclTensor *weight, const aclTensor *indices) {
+  bool checkResult = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95);
+  if (!checkResult) {
+    return false;
+  }
+  checkResult = CheckType(weight->GetDataType(), EMBEDDING_AICORE_DTYPE_SUPPORT_LIST);
+  if (!checkResult) {
+    return false;
+  }
+  auto weightShape = weight->GetViewShape();
+  if (weightShape.GetDimNum() != WEIGHT_DIM_NUM) {
+    return false;
+  }
+  int64_t innerSize = weightShape.GetDim(1);
+  int64_t innerSizeByte = weightShape.GetDim(1) * op::TypeSize(weight->GetDataType());
+  if (weightShape.GetDim(0) == 0) {
+    return false;
+  }
+  if (innerSizeByte >= SIMT_THRES && indices->GetViewShape().GetShapeSize() >= RATIO_THRES) {
+    return false;
+  }
+  if (weightShape.GetShapeSize() > INT32_MAX || indices->GetViewShape().GetShapeSize() * innerSize > INT32_MAX) {
+    return false;
+  }
+  return true;
+}
 aclnnStatus aclnnEmbeddingGetWorkspaceSize(const aclTensor *weight, const aclTensor *indices, const aclTensor *out,
                                            uint64_t *workspaceSize, aclOpExecutor **executor) {
   L2_DFX_PHASE_1(aclnnEmbedding, DFX_IN(weight, indices), DFX_OUT(out));
@@ -171,7 +206,11 @@ aclnnStatus aclnnEmbeddingGetWorkspaceSize(const aclTensor *weight, const aclTen
     embeddingResult = l0op::GatherV2WithImplMode(weightContiguous, EMBEDDING_DIM, indicesContiguous, implMode,
                                                  uniqueExecutor.get());
   } else {
-    embeddingResult = l0op::GatherV2(weightContiguous, EMBEDDING_DIM, indicesContiguous, uniqueExecutor.get());
+    if (CheckEmbeddingKernel(weight, indices)) {
+      embeddingResult = l0op::Embedding(weightContiguous, indicesContiguous, uniqueExecutor.get());
+    } else {
+      embeddingResult = l0op::GatherV2(weightContiguous, EMBEDDING_DIM, indicesContiguous, uniqueExecutor.get());
+    }
   }
   CHECK_RET(embeddingResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
