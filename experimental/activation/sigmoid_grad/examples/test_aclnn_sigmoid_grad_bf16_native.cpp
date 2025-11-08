@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <cstring>
 #include "acl/acl.h"
-#include "acl/base.h"          // 👈 必须包含以使用 bfloat16_t
 #include "aclnnop/aclnn_sigmoid_grad.h"
 
 #define CHECK_RET(cond, return_expr) \
@@ -18,6 +17,9 @@
   } while (0)
 
 #define LOG_PRINT(fmt, ...) printf(fmt, ##__VA_ARGS__)
+
+// 定义 bfloat16_t 类型（16位无符号整数表示）
+using bfloat16_t = uint16_t;
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     int64_t size = 1;
@@ -64,18 +66,14 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 inline bfloat16_t FloatToBFloat16(float val) {
     uint32_t bits;
     std::memcpy(&bits, &val, sizeof(bits));
-    // Round-to-nearest-even is omitted here; simple truncation
-    uint16_t bf16_bits = static_cast<uint16_t>(bits >> 16);
-    bfloat16_t result;
-    std::memcpy(&result, &bf16_bits, sizeof(result));
-    return result;
+    // BF16: 取高16位（符号位 + 8位指数 + 7位尾数）
+    return static_cast<bfloat16_t>(bits >> 16);
 }
 
 // Convert bfloat16 to float32 by zero-extending mantissa
 inline float BFloat16ToFloat(bfloat16_t bf16) {
-    uint16_t bits;
-    std::memcpy(&bits, &bf16, sizeof(bits));
-    uint32_t f32_bits = static_cast<uint32_t>(bits) << 16;
+    // BF16 -> FP32: 低16位补零
+    uint32_t f32_bits = static_cast<uint32_t>(bf16) << 16;
     float f;
     std::memcpy(&f, &f32_bits, sizeof(f));
     return f;
