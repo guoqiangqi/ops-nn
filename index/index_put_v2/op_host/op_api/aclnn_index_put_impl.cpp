@@ -770,6 +770,79 @@ static const aclTensor* AicpuProcess(const aclTensor* selfRef, const aclTensor* 
     return indexPutOpOut;
 }
 
+namespace {
+static int32_t searchShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, int32_t index)
+{
+    for (int j = 0; j < allIndices[index]->GetViewShape().GetDimNum(); j++) {
+      if (allIndices[index]->GetViewShape()[j] < allIndices[i]->GetViewShape()[j]) {
+        index = i;
+        break;
+      }
+    }
+    return index;
+}
+
+static int32_t computeBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices)
+{
+    int32_t index = 0;
+    for (int i = 1; i < static_cast<int>(allIndices.size()); i++) {
+      if (allIndices[index]->GetViewShape().GetDimNum() < allIndices[i]->GetViewShape().GetDimNum()) {
+        index = i;
+      } else if (allIndices[index]->GetViewShape().GetDimNum() == allIndices[i]->GetViewShape().GetDimNum()) {
+        index = searchShape(allIndices, i, index);
+      }
+    }
+    return index;
+}
+
+static bool isBroadCastShape(FVector<const aclTensor*, DIMLIMIT>& allIndices, int i, std::vector<int64_t> tensorShape, int32_t tensorShapeDim)
+{
+    bool needBroadcast = false;
+    for (int32_t j = 0; j < tensorShapeDim; j++) {
+        if (tensorShape[j] != allIndices[i]->GetViewShape()[j]) {
+            needBroadcast = true;
+            break;
+        }
+    }
+    return needBroadcast;
+}
+
+static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndices, aclOpExecutor* executor)
+{
+    OP_LOGD("Enter IndicesBroadcast");
+    int32_t index = computeBroadCastShape(allIndices);
+    bool needBroadcast = false;
+    auto tensorShapeDim = allIndices[index]->GetViewShape().GetDimNum();
+    std::vector<int64_t> tensorShape(tensorShapeDim);
+    for (int i = 0; i < static_cast<int>(tensorShapeDim); i++) {
+      tensorShape[i] = allIndices[index]->GetViewShape().GetDim(i);
+    }
+    auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), tensorShapeDim);
+    auto dstDtype = allIndices[index]->GetDataType(); 
+    for (int i = 0; i < static_cast<int>(allIndices.size()); i++) {
+        needBroadcast = false;
+        if (tensorShapeDim == allIndices[i]->GetViewShape().GetDimNum()) {
+          needBroadcast = isBroadCastShape(allIndices, i, tensorShape, tensorShapeDim);
+        } else {
+          needBroadcast = true;
+        }
+        if (!needBroadcast) {
+          continue;
+        }
+        if (allIndices[i]->GetDataType() != dstDtype) {
+            allIndices[i] = l0op::Cast(allIndices[i], op::DataType::DT_INT32, executor);
+            allIndices[i] = l0op::Cast(allIndices[i], dstDtype, executor);
+        }
+        if (!allIndices[i]->IsEmpty()) {  // scalar tensor need broadcast, empty tensor not
+            OP_LOGD("IndicesBroadcast start, index is %d", i);
+            allIndices[i] = l0op::BroadcastTo(allIndices[i], valueShapeBroad, executor);
+        }
+    }
+    return true;
+}
+} // namespace
+
+
 static bool IndicesBroadcast(FVector<const aclTensor*, DIMLIMIT>& allIndices, aclOpExecutor* executor)
 {
     for (int i = 0; i < static_cast<int>(allIndices.size()); i++) {
@@ -812,7 +885,7 @@ static const aclTensor* IndexPutV2Process(const aclTensor* selfCast, const aclTe
     auto maskTensor = executor->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
 
     // Indices Broadcast
-    auto ret = IndicesBroadcast(definedIndices, executor);
+    auto ret = IndicesBroadcastUndeter(definedIndices, executor);
     CHECK_RET(ret, nullptr);
     auto allIndicesTensorList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
 
