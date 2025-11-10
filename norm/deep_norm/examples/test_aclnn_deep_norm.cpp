@@ -10,7 +10,6 @@
 
 #include <iostream>
 #include <vector>
-#include <unistd.h>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_deep_norm.h"
 
@@ -208,6 +207,7 @@ int main()
     aclrtFree(xDeviceAddr);
     aclrtFree(gxDeviceAddr);
     aclrtFree(gammaDeviceAddr);
+    aclrtFree(betaDeviceAddr);
     aclrtFree(outputMeanDeviceAddr);
     aclrtFree(outputRstdDeviceAddr);
     aclrtFree(outputYDeviceAddr);

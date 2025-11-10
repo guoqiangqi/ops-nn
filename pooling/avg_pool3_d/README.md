@@ -6,7 +6,7 @@
 | ---- | :----:|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
-|Atlas 200I/500 A2推理产品|×|
+ 
 
 ## 功能说明
 
@@ -101,7 +101,7 @@ $$
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>待进行avgpool3d计算的出参,公式中的`out`。数据类型、数据格式需要与`self`一致。</td>
+      <td>待进行avgpool3d计算的出参，公式中的`out`。数据类型、数据格式需要与`self`一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND、NCDHW</td>
     </tr>
