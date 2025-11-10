@@ -1564,7 +1564,7 @@ aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(
 
     return ACLNN_SUCCESS;
 }
-
+} // namespace
 aclnnStatus aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(
     const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
     const aclTensor* antiquantOffsetOptional, const aclTensor* quantScaleOptional, const aclTensor* quantOffsetOptional,
@@ -1682,7 +1682,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
     L2_DFX_PHASE_2(aclnnWeightQuantBatchMatmulV3)
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
-} // namespace
+
 #ifdef __cplusplus
 }
 #endif
