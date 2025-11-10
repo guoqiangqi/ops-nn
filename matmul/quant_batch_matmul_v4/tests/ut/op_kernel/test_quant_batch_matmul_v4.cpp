@@ -84,7 +84,7 @@ TEST_F(quant_batch_matmul_v4_test, quant_batch_matmul_v4_perblock_0)
     system("cp -r ../../../../matmul/quant_batch_matmul_v4/tests/ut/op_kernel/quant_batch_matmul_v4_data ./");
     system("chmod -R 755 ./quant_batch_matmul_v4_data/");
     system("cd ./quant_batch_matmul_v4_data/ && rm -rf ./*bin");
-    system("cd ./quant_batch_matmul_v4_data/ && python3 gen_data.py 10 1024 1536 4303356032 5");
+    system("cd ./quant_batch_matmul_v4_data/ && python3 gen_data.py 128 1024 1536 4303356032 5");
 
     char * path_ = get_current_dir_name();
     string path(path_);
