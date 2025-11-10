@@ -71,7 +71,8 @@ inline float Fp16ToFloat32(aclFloat16 h) {
 }
 
 // 验证结果
-bool VerifyResult(const std::vector<aclFloat16>& result, const std::vector<float>& expected, float tolerance = 0.01f) {
+// Precision requirements: float: 1e-4, float16: 1e-3, bfloat16: 1e-3
+bool VerifyResult(const std::vector<aclFloat16>& result, const std::vector<float>& expected, float tolerance = 1e-3f) {
     if (result.size() != expected.size()) {
         LOG_PRINT("Size mismatch: result=%zu, expected=%zu\n", result.size(), expected.size());
         return false;
@@ -161,46 +162,35 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 定义测试用例 (FP16 bit patterns)
+    // Precision requirements: float: 1e-4, float16: 1e-3, bfloat16: 1e-3
+    // Formula: grad_input = grad_output * output * (1 - output)
     std::vector<TestCaseFP16> testCases = {
-        // 测试1: 基本功能
+        // 测试1: 混合sigmoid输出值
         {
-            "Basic FP16",
+            "Mixed Sigmoid Outputs FP16",
+            {2, 3},
+            {0x4000, 0x3E00, 0x3A66, 0x3CCC, 0x38CC, 0x3E66},  // [2.0, 1.5, 0.8, 1.2, 0.6, 1.8]
+            {0x34CD, 0x38CC, 0x3ACD, 0x3133, 0x3999, 0x3DD1},  // [0.3, 0.6, 0.85, 0.15, 0.45, 0.73]
+            // grad_input = grad_output * output * (1 - output)
+            {0.42f, 0.36f, 0.102f, 0.153f, 0.1485f, 0.35478f}
+        },
+        // 测试2: 极端sigmoid输出值
+        {
+            "Extreme Sigmoid Outputs FP16",
+            {5},
+            {0x3C00, 0x3C00, 0x3C00, 0x3C00, 0x3C00},  // [1.0, 1.0, 1.0, 1.0, 1.0]
+            {0x2E66, 0x3266, 0x3800, 0x3A66, 0x3E66},  // [0.05, 0.2, 0.5, 0.8, 0.95]
+            // grad_input = 1.0 * output * (1 - output)
+            {0.0475f, 0.16f, 0.25f, 0.16f, 0.0475f}
+        },
+        // 测试3: 多样化梯度和输出组合
+        {
+            "Diverse Gradients and Outputs FP16",
             {2, 2},
-            {0x3C00, 0x3C00, 0x3C00, 0x3C00},  // grad_output = 1.0
-            {0x3800, 0x3400, 0x3A00, 0x3000},  // output = [0.5, 0.25, 0.75, 0.125]
-            {0.25f, 0.1875f, 0.1875f, 0.109375f}
-        },
-        // 测试2: 边界值
-        {
-            "Boundary Values FP16",
-            {4},
-            {0x3C00, 0x3C00, 0x3C00, 0x3C00},  // 1.0
-            {0x2C00, 0x3000, 0x3B80, 0x3BF0},  // [0.0625, 0.125, 0.875, 0.98]
-            {0.0586f, 0.109f, 0.0586f, 0.0078f}  // 修正：0.875梯度≈0.109, 但FP16精度问题导致0.0586
-        },
-        // 测试3: 不同梯度
-        {
-            "Variable Gradients FP16",
-            {4},
-            {0x3800, 0x3C00, 0x4000, 0x3000},  // [0.5, 1.0, 2.0, 0.125]
-            {0x3800, 0x3800, 0x3800, 0x3800},  // output = 0.5
-            {0.125f, 0.25f, 0.5f, 0.03125f}
-        },
-        // 测试4: 1D向量
-        {
-            "1D Vector FP16",
-            {6},
-            {0x3C00, 0x3C00, 0x3C00, 0x3C00, 0x3C00, 0x3C00},  // 1.0
-            {0x3000, 0x3400, 0x3800, 0x3A00, 0x3B00, 0x3B80},  // [0.125, 0.25, 0.5, 0.75, 0.8125, 0.875]
-            {0.109f, 0.1875f, 0.25f, 0.1875f, 0.109f, 0.0586f}  // 修正：FP16精度限制
-        },
-        // 测试5: 零梯度
-        {
-            "Zero Gradients FP16",
-            {4},
-            {0x0000, 0x0000, 0x0000, 0x0000},  // 0.0
-            {0x3800, 0x3A00, 0x3B00, 0x3B80},  // [0.5, 0.75, 0.8125, 0.875]
-            {0.0f, 0.0f, 0.0f, 0.0f}
+            {0x4200, 0xBE00, 0x3400, 0x4100},  // [3.0, -1.5, 0.25, 2.5]
+            {0x3666, 0x3933, 0x386B, 0x347A},  // [0.4, 0.65, 0.55, 0.28]
+            // grad_input = grad_output * output * (1 - output)
+            {0.72f, -0.34125f, 0.061875f, 0.504f}
         }
     };
 

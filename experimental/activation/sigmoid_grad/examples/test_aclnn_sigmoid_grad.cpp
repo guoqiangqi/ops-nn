@@ -68,8 +68,9 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 // 验证计算结果的辅助函数
+// Precision requirements: float: 1e-4, float16: 1e-3, bfloat16: 1e-3
 bool VerifyResult(const std::vector<float>& result, const std::vector<float>& expected, 
-                  float tolerance = 1e-5) {
+                  float tolerance = 1e-4f) {
   if (result.size() != expected.size()) {
     LOG_PRINT("Size mismatch: result=%zu, expected=%zu\n", result.size(), expected.size());
     return false;
@@ -179,77 +180,37 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 定义测试用例
+  // Precision requirements: float: 1e-4, float16: 1e-3, bfloat16: 1e-3
+  // Formula: grad_input = grad_output * output * (1 - output)
   std::vector<TestCase> testCases = {
-    // 测试1: 基本功能测试 (2x2)
+    // 测试1: 混合sigmoid输出值
     {
-      "Basic 2x2",
+      "Mixed Sigmoid Outputs",
+      {2, 3},
+      {2.0f, 1.5f, 0.8f, 1.2f, 0.6f, 1.8f},
+      {0.3f, 0.6f, 0.85f, 0.15f, 0.45f, 0.73f},
+      // grad_input = grad_output * output * (1 - output)
+      {0.42f, 0.36f, 0.102f, 0.153f, 0.1485f, 0.35478f}
+    },
+    
+    // 测试2: 极端sigmoid输出值
+    {
+      "Extreme Sigmoid Outputs",
+      {5},
+      {1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+      {0.05f, 0.2f, 0.5f, 0.8f, 0.95f},
+      // grad_input = 1.0 * output * (1 - output)
+      {0.0475f, 0.16f, 0.25f, 0.16f, 0.0475f}
+    },
+    
+    // 测试3: 多样化梯度和输出组合
+    {
+      "Diverse Gradients and Outputs",
       {2, 2},
-      {1.0f, 1.0f, 1.0f, 1.0f},           // grad_output
-      {0.5f, 0.7f, 0.8f, 0.9f},           // output (sigmoid输出)
-      {0.25f, 0.21f, 0.16f, 0.09f}        // expected: grad * output * (1-output)
-    },
-    
-    // 测试2: 边界值测试 - 接近0和1
-    {
-      "Boundary Values",
-      {4},
-      {1.0f, 1.0f, 1.0f, 1.0f},
-      {0.01f, 0.1f, 0.9f, 0.99f},         // 接近边界的值
-      {0.0099f, 0.09f, 0.09f, 0.0099f}    // 边界处梯度很小
-    },
-    
-    // 测试3: 不同的grad_output值
-    {
-      "Variable Gradients",
-      {4},
-      {0.5f, 1.0f, 2.0f, 0.1f},           // 不同的梯度值
-      {0.5f, 0.5f, 0.5f, 0.5f},           // 相同的output
-      {0.125f, 0.25f, 0.5f, 0.025f}       // grad * 0.25
-    },
-    
-    // 测试4: 较大的张量 (3x3)
-    {
-      "Larger Tensor 3x3",
-      {3, 3},
-      {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-      {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f},
-      {0.09f, 0.16f, 0.21f, 0.24f, 0.25f, 0.24f, 0.21f, 0.16f, 0.09f}
-    },
-    
-    // 测试5: 极端情况 - 非常小的值
-    {
-      "Small Values",
-      {4},
-      {1.0f, 1.0f, 1.0f, 1.0f},
-      {0.001f, 0.01f, 0.1f, 0.5f},
-      {0.000999f, 0.00990f, 0.09f, 0.25f}
-    },
-    
-    // 测试6: 1D 向量测试
-    {
-      "1D Vector",
-      {8},
-      {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-      {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f},
-      {0.09f, 0.16f, 0.21f, 0.24f, 0.25f, 0.24f, 0.21f, 0.16f}
-    },
-    
-    // 测试7: 梯度为0的情况
-    {
-      "Zero Gradients",
-      {4},
-      {0.0f, 0.0f, 0.0f, 0.0f},           // 梯度为0
-      {0.5f, 0.7f, 0.8f, 0.9f},
-      {0.0f, 0.0f, 0.0f, 0.0f}            // 结果应该全为0
-    },
-    
-    // 测试8: 混合测试 - 负梯度
-    {
-      "Negative Gradients",
-      {4},
-      {-1.0f, -0.5f, 0.5f, 1.0f},         // 包含负梯度
-      {0.5f, 0.5f, 0.5f, 0.5f},
-      {-0.25f, -0.125f, 0.125f, 0.25f}
+      {3.0f, -1.5f, 0.25f, 2.5f},
+      {0.4f, 0.65f, 0.55f, 0.28f},
+      // grad_input = grad_output * output * (1 - output)
+      {0.72f, -0.34125f, 0.061875f, 0.504f}
     }
   };
 

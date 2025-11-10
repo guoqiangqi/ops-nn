@@ -178,19 +178,17 @@ __aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
     tmpTensorFp32 = (pingPongFlag ? tmpTensor[elementByte * 2 + MAX_UB_SIZE / 2] : 
                                     tmpTensor[elementByte * 2]).template ReinterpretCast<float>();
 
-    // 步骤1: tmp = 1 - output
-    // 1.1 广播生成常量 1.0
+
     Duplicate(tmpTensorFp32, float(1.0), dataCount);
     PipeBarrier<PIPE_V>();
-    // 1.2 计算 1 - output (x2 是 output)
+
     Sub(tmpTensorFp32, tmpTensorFp32, x2TensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
 
-    // 步骤2: tmp = output * (1 - output)
+
     Mul(tmpTensorFp32, x2TensorFp32, tmpTensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
 
-    // 步骤3: grad_input = grad_output * tmp (x1 是 grad_output)
     Mul(x1TensorFp32, x1TensorFp32, tmpTensorFp32, dataCount);
     PipeBarrier<PIPE_V>();
 }

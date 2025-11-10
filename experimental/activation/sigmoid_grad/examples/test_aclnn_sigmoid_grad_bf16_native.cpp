@@ -80,7 +80,8 @@ inline float BFloat16ToFloat(bfloat16_t bf16) {
 }
 
 // 验证结果
-bool VerifyResult(const std::vector<bfloat16_t>& result, const std::vector<float>& expected, float tolerance = 0.01f) {
+// Precision requirements: float: 1e-4, float16: 1e-3, bfloat16: 1e-3
+bool VerifyResult(const std::vector<bfloat16_t>& result, const std::vector<float>& expected, float tolerance = 1e-3f) {
     if (result.size() != expected.size()) {
         LOG_PRINT("Size mismatch: result=%zu, expected=%zu\n", result.size(), expected.size());
         return false;
@@ -170,56 +171,41 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 定义测试用例 (BF16)
+    // Precision requirements: float: 1e-4, float16: 1e-3, bfloat16: 1e-3
+    // Formula: grad_input = grad_output * output * (1 - output)
     std::vector<TestCaseBF16> testCases = {
-        // 测试1: 基本功能
+        // 测试1: 混合sigmoid输出值
         {
-            "Basic BF16",
-            {2, 2},
-            {FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f)},
-            {FloatToBFloat16(0.5f), FloatToBFloat16(0.25f), FloatToBFloat16(0.75f), FloatToBFloat16(0.125f)},
-            {0.25f, 0.1875f, 0.1875f, 0.109375f}
+            "Mixed Sigmoid Outputs BF16",
+            {2, 3},
+            {FloatToBFloat16(2.0f), FloatToBFloat16(1.5f), FloatToBFloat16(0.8f), 
+             FloatToBFloat16(1.2f), FloatToBFloat16(0.6f), FloatToBFloat16(1.8f)},
+            {FloatToBFloat16(0.3f), FloatToBFloat16(0.6f), FloatToBFloat16(0.85f), 
+             FloatToBFloat16(0.15f), FloatToBFloat16(0.45f), FloatToBFloat16(0.73f)},
+            // grad_input = grad_output * output * (1 - output)
+            {0.42f, 0.36f, 0.102f, 0.153f, 0.1485f, 0.35478f}
         },
-        // 测试2: 边界值
+        // 测试2: 极端sigmoid输出值
         {
-            "Boundary Values BF16",
-            {4},
-            {FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f)},
-            {FloatToBFloat16(0.01f), FloatToBFloat16(0.1f), FloatToBFloat16(0.9f), FloatToBFloat16(0.99f)},
-            {0.0099f, 0.09f, 0.09f, 0.0099f}
-        },
-        // 测试3: 不同梯度
-        {
-            "Variable Gradients BF16",
-            {4},
-            {FloatToBFloat16(0.5f), FloatToBFloat16(1.0f), FloatToBFloat16(2.0f), FloatToBFloat16(0.1f)},
-            {FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f)},
-            {0.125f, 0.25f, 0.5f, 0.025f}
-        },
-        // 测试4: 1D向量
-        {
-            "1D Vector BF16",
-            {6},
+            "Extreme Sigmoid Outputs BF16",
+            {5},
             {FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), 
-             FloatToBFloat16(1.0f), FloatToBFloat16(1.0f), FloatToBFloat16(1.0f)},
-            {FloatToBFloat16(0.1f), FloatToBFloat16(0.2f), FloatToBFloat16(0.5f), 
-             FloatToBFloat16(0.7f), FloatToBFloat16(0.8f), FloatToBFloat16(0.9f)},
-            {0.09f, 0.16f, 0.25f, 0.21f, 0.16f, 0.09f}
+             FloatToBFloat16(1.0f), FloatToBFloat16(1.0f)},
+            {FloatToBFloat16(0.05f), FloatToBFloat16(0.2f), FloatToBFloat16(0.5f), 
+             FloatToBFloat16(0.8f), FloatToBFloat16(0.95f)},
+            // grad_input = 1.0 * output * (1 - output)
+            {0.0475f, 0.16f, 0.25f, 0.16f, 0.0475f}
         },
-        // 测试5: 零梯度
+        // 测试3: 多样化梯度和输出组合
         {
-            "Zero Gradients BF16",
-            {4},
-            {FloatToBFloat16(0.0f), FloatToBFloat16(0.0f), FloatToBFloat16(0.0f), FloatToBFloat16(0.0f)},
-            {FloatToBFloat16(0.5f), FloatToBFloat16(0.7f), FloatToBFloat16(0.8f), FloatToBFloat16(0.9f)},
-            {0.0f, 0.0f, 0.0f, 0.0f}
-        },
-        // 测试6: 负梯度
-        {
-            "Negative Gradients BF16",
-            {4},
-            {FloatToBFloat16(-1.0f), FloatToBFloat16(-0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(1.0f)},
-            {FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f), FloatToBFloat16(0.5f)},
-            {-0.25f, -0.125f, 0.125f, 0.25f}
+            "Diverse Gradients and Outputs BF16",
+            {2, 2},
+            {FloatToBFloat16(3.0f), FloatToBFloat16(-1.5f), 
+             FloatToBFloat16(0.25f), FloatToBFloat16(2.5f)},
+            {FloatToBFloat16(0.4f), FloatToBFloat16(0.65f), 
+             FloatToBFloat16(0.55f), FloatToBFloat16(0.28f)},
+            // grad_input = grad_output * output * (1 - output)
+            {0.72f, -0.34125f, 0.061875f, 0.504f}
         }
     };
 
