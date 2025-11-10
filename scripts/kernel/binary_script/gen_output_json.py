@@ -89,7 +89,7 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             print(f"ERROR REASON: opc_json_file_name:{kernel_output}{opc_json_file_name}.json generation failed")
             message = (
             "For more detail: please set env:\n"
-            "export ASCEND_GLOBAL_LOG_LEVEL = 0\n"
+            "export ASCEND_GLOBAL_LOG_LEVEL=0\n"
             "export ASCEND_SLOG_PRINT_TO_STDOUT=1\n"
             "and run again, then check kernel log in build/binary/${soc_version}/bin/build_logs\n"
             )
