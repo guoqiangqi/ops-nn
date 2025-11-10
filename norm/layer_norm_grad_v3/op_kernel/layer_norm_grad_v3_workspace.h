@@ -28,9 +28,10 @@ public:
     __aicore__ inline LayerNormGradV3Workspace(){};
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX, GM_ADDR pdGamma, GM_ADDR pdBeta,
-        GM_ADDR workspace, const LayerNormGradV3TilingDataWorkspace* tilingData)
+        GM_ADDR workspace, const LayerNormGradV3TilingDataWorkspace* tilingData, TPipe* pipeIn)
     {
         // init gm inputs
+        pipe = pipeIn;
         int64_t formerBlockLength = tilingData->blockFormer * tilingData->col;
         int64_t curRowsNum =
             (GetBlockIdx() != tilingData->blockNum - 1) ? tilingData->blockFormer : tilingData->blockTail;
@@ -394,7 +395,7 @@ private:
     constexpr static int64_t WORKSPACE_NUM = 4;
     constexpr static uint16_t SYNC_AIV_ONLY_ALL = 14;
 
-    TPipe pipe;
+    TPipe* pipe;
 
     TQue<QuePosition::VECIN, 1> queIn0;
     TQue<QuePosition::VECIN, 1> queIn1;

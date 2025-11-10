@@ -29,9 +29,10 @@ public:
     {}
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX, GM_ADDR pdGamma, GM_ADDR pdBeta,
-        GM_ADDR workspace, const LayerNormGradV3TilingDataTranspose* __restrict tilingData)
+        GM_ADDR workspace, const LayerNormGradV3TilingDataTranspose* __restrict tilingData, TPipe* pipeIn)
     {
         // load tiling data
+        pipe = pipeIn;
         col = tilingData->col;
         row = tilingData->row;
         coff = tilingData->coefficient;
@@ -886,7 +887,7 @@ private:
     constexpr static uint32_t TWO_NUM = 2;
     constexpr static uint16_t SYNC_AIV_ONLY_ALL = 14;
 
-    TPipe pipe;
+    TPipe* pipe;
     TQue<QuePosition::VECIN, 1> inQueueDy;
     TQue<QuePosition::VECIN, 1> inQueueX;
     TQue<QuePosition::VECIN, 1> inQueueMean;
