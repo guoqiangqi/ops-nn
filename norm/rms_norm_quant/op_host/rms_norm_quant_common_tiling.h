@@ -39,8 +39,7 @@ enum class NormAttrIndex : int32_t
     EPSILON = 0,
     HIGH_PRECISION_MODE = 1,
     GEMMA_MODE = 2,
-    // SCALE = 3,
-    // OFFSET = 4
+    DST_TYPE = 3
 };
 
 // compile info defination
@@ -65,6 +64,7 @@ TILING_DATA_FIELD_DEF(float, scale);            // 量化缩放
 TILING_DATA_FIELD_DEF(int32_t, offset);         // 量化偏移
 TILING_DATA_FIELD_DEF(bool, highPrecisionMode); // 高精度模式，兼容未模板化
 TILING_DATA_FIELD_DEF(bool, gemmaMode);         // 在gamma上+1，兼容未模板化
+TILING_DATA_FIELD_DEF(int32_t, dstType);        // int8/int4量化
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RmsNormQuant, NormCommonTilingData1)

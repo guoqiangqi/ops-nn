@@ -144,10 +144,9 @@ void TilingTest(
                              .TilingData(param.get())
                              .NodeAttrs({
                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
-                                 {"high_precision_mode", Ops::NN::AnyValue::CreateFrom<bool>(high_precision_mode)},
-                                 {"gemma_mode", Ops::NN::AnyValue::CreateFrom<bool>(gemma_mode)},
-                                 // {"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                                 // {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                 {"high_precision_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                 {"gemma_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                 {"dstType", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}
                              })
                              .Workspace(ws_size)
                              .Build();
@@ -183,7 +182,7 @@ TEST_F(RmsNormAtbTiling, RmsNormQuantTilingData_test_float16_success_tilingKey_0
     // PreRmsNorm  RmsNormQuant  PreRmsNormQuant
     TilingTest<int64_t, true, false>(
         "RmsNormQuant", xShape, gamma, beta, result, epsilon, true, true, ge::DT_FLOAT16, ge::FORMAT_ND, status,
-        0b1110000001);
+        0b0100000001);
 }
 
 TEST_F(RmsNormAtbTiling, RmsNormQuantTilingData_test_bfloat16_success_tilingKey_0b1_1_1_0_011011)
@@ -198,5 +197,5 @@ TEST_F(RmsNormAtbTiling, RmsNormQuantTilingData_test_bfloat16_success_tilingKey_
 
     TilingTest<int64_t, true, false>(
         "RmsNormQuant", xShape, gamma, beta, result, epsilon, true, true, ge::DT_BF16, ge::FORMAT_ND, status,
-        0b1110011011);
+        0b0100011011);
 }

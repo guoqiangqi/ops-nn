@@ -20,7 +20,7 @@
 namespace l0op {
 const aclTensor* RmsNormQuant(
     const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, const aclTensor* scale, const aclTensor* offset,
-    double epsilon, aclOpExecutor* executor);
+    double epsilon, int32_t dstType, aclOpExecutor* executor);
 }
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_RMS_NORM_QUANT_H_

@@ -33,6 +33,7 @@ struct NormCommonTilingData1 {
     int32_t offset{0};
     bool highPrecisionMode{false};
     bool gemmaMode{false};
+    int32_t dstType{2};
 };
 #pragma pack()
 
@@ -58,6 +59,7 @@ struct NormCommonTilingData1 {
     (tilingData).scale = tilingDataPointer->scale;                             \
     (tilingData).offset = tilingDataPointer->offset;                           \
     (tilingData).highPrecisionMode = tilingDataPointer->highPrecisionMode;     \
-    (tilingData).gemmaMode = tilingDataPointer->gemmaMode
+    (tilingData).gemmaMode = tilingDataPointer->gemmaMode;                     \
+    (tilingData).dstType = tilingDataPointer->dstType;
 
 #endif // _FAST_OP_TEST_RMS_NORM_ATB_H_
