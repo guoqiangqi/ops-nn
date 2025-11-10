@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(expand_into_jagged_permute "ascend910B1" "")
+    AddOpTestCase(expand_into_jagged_permute "ascend910B1" "-DDTYPE_PERMUTE=int32_t")
 endif()

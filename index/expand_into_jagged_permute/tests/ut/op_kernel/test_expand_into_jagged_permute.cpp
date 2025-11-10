@@ -30,7 +30,7 @@
 
 using namespace std;
 
-extern "C" global aicore void expand_into_jagged_permute(
+extern "C" __global__ __aicore__ void expand_into_jagged_permute(
     GM_ADDR permute, GM_ADDR inputOffsets, GM_ADDR outputOffsets, GM_ADDR outputPermute, GM_ADDR workspace,
     GM_ADDR tiling);
 
@@ -70,8 +70,20 @@ TEST_F(expand_into_jagged_permute_test, test_int32)
 
     ExpandIntoJaggedPermuteTilingDataDef* tilingDatafromBin =
         reinterpret_cast<ExpandIntoJaggedPermuteTilingDataDef*>(tiling);
+    tilingDatafromBin->realCoreNum = 48;
+    tilingDatafromBin->frontCoreNum = 1;
+    tilingDatafromBin->blockFactor = 1;
+    tilingDatafromBin->tailCoreBlockFactor = 1;
+    tilingDatafromBin->tailCoreBlockFactor = 1;
+    tilingDatafromBin->lastTaskLen = 3;
+    tilingDatafromBin->oneTaskLen = 128;
+    tilingDatafromBin->oneTaskOffsetLen = 5;
+    tilingDatafromBin->inputLen = 1;
+    tilingDatafromBin->outputSize = 6;
+    tilingDatafromBin->offsetLen = 4;
 
     ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(
         expand_into_jagged_permute, blockDim, permute, inputOffsets, outputOffsets, outputPermute, workspace, tiling);
 

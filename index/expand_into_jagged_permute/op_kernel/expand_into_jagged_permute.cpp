@@ -16,10 +16,6 @@
 #include "kernel_operator.h"
 #include "expand_into_jagged_permute.h"
 
-#if !defined(DTYPE_PERMUTE)
-#define DTYPE_PERMUTE int32_t
-#endif
-
 extern "C" __global__ __aicore__ void expand_into_jagged_permute(GM_ADDR permute, GM_ADDR input_offsets, GM_ADDR output_offsets, GM_ADDR output_permute, GM_ADDR workspace, GM_ADDR tiling) {
     GET_TILING_DATA(tilingDataIn, tiling);
     const ExpandIntoJaggedPermuteTilingData *__restrict tilingData = &tilingDataIn;

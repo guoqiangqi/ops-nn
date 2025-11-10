@@ -34,62 +34,6 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-
-template <typename T>
-bool ReadFile(const std::string &filePath, std::vector<int64_t> shape, std::vector<T>& hostData)
-{
-    size_t fileSize = 1;
-    for (int64_t i : shape){
-        fileSize *= i; 
-    }
-    std::ifstream file(filePath, std::ios::binary);
-    if (!file.is_open()) {
-        std::cerr << "无法打开文件" << std::endl;
-        return 1;
-    }
-    // 获取文件大小
-    file.seekg(0, std::ios::end);
-    file.seekg(0, std::ios::beg);
-    hostData.reserve(fileSize);
-    if (file.read(reinterpret_cast<char*>(hostData.data()), fileSize * sizeof(T))) {
-    } else {
-        std::cerr << "读取文件失败" << std::endl;
-        return 1;
-    }
-    file.close();
-    return true;
-}
-
-template <typename T>
-bool WriteFile(const std::string &filePath, int64_t size, std::vector<T>& hostData)
-{
-    int fd = open(filePath.c_str(), O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWRITE);
-    if (fd < 0) {
-        LOG_PRINT("Open file failed. path = %s", filePath.c_str());
-        return false;
-    }
-
-    size_t writeSize = write(fd, reinterpret_cast<char*>(hostData.data()), size * sizeof(T));
-    (void)close(fd);
-    if (writeSize != size * sizeof(T)) {
-        LOG_PRINT("Write file Failed.");
-        return false;
-    }
-
-    return true;
-}
-void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
-{
-    auto size = GetShapeSize(shape);
-    std::vector<float> resultData(size, 0);
-    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
-                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
-    for (int64_t i = 0; i < 10; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
-    }
-}
-
 int Init(int32_t deviceId, aclrtStream* stream)
 {
     // 固定写法，AscendCL初始化
@@ -136,10 +80,10 @@ int main() {
             return ret);
 
   // 2. 构造输入与输出, 需要根据API的接口自定义构造
-  std::vector<int32_t> permuteShape = {3};
-  std::vector<int32_t>inputOffsetsShape = {4};
-  std::vector<int32_t> outputOffsetsShape = {4};
-  std::vector<int32_t> outputPermuteShape= {6};
+  std::vector<int64_t> permuteShape = {3};
+  std::vector<int64_t>inputOffsetsShape = {4};
+  std::vector<int64_t> outputOffsetsShape = {4};
+  std::vector<int64_t> outputPermuteShape= {6};
   void* permuteDeviceAddr = nullptr;
   void* inputOffsetsDeviceAddr = nullptr;
   void* outputOffsetsDeviceAddr = nullptr;
@@ -149,6 +93,7 @@ int main() {
   aclTensor* inputOffsets = nullptr;
   aclTensor* outputOffsets = nullptr;
   aclTensor* outputPermute = nullptr;
+  int64_t outputSize = 6;
 
 
   std::vector<int> permuteHostData = {1, 0, 2};
@@ -157,14 +102,14 @@ int main() {
   std::vector<int> outputPermuteHostData = {3, 4, 0, 1, 5, 6};
 
   ret = CreateAclTensor(permuteHostData, permuteShape,
-                        &permuteDeviceAddr, aclDataType::ACL_INT_32,
+                        &permuteDeviceAddr, aclDataType::ACL_INT32,
                         &permute);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(inputOffsetsHostData, inputOffsetsShape, &inputOffsetsDeviceAddr,
-                      aclDataType::ACL_INT_32, &inputOffsets);
+                      aclDataType::ACL_INT32, &inputOffsets);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(outputOffsetsHostData, outputOffsetsShape, &outputOffsetsDeviceAddr,
-                      aclDataType::ACL_INT_32, &outputOffsets);
+                      aclDataType::ACL_INT32, &outputOffsets);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   ret = CreateAclTensor(outputPermuteHostData , outputPermuteShape , &outputPermuteDeviceAddr,
@@ -205,7 +150,14 @@ int main() {
             return ret);
 
   // 5.获取输出的值,将device侧内存上的结果拷贝至host侧,需要根据具体API的接口定义修改
-  PrintOutResult(outputPermuteGradShape, &outputPermuteDeviceAddr);
+  auto size = GetShapeSize(outputPermuteShape);
+  std::vector<float> resultData(size, 0);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outputPermuteDeviceAddr,
+                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  for (int64_t i = 0; i < size; i++) {
+    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+  }
 
   // 6. 释放aclTensor和aclScalar,需要根据具体API的接口定义修改
   aclDestroyTensor(permute);
