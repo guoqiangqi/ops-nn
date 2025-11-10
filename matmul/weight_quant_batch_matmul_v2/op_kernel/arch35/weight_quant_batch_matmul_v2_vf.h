@@ -262,8 +262,8 @@ __aicore__ inline void AntiquantW8PerGroupNK(ParamsW8NK<XType>& param)
     uint32_t maskWeightValue;
     MicroAPI::MaskReg maskWeight;
 
-    for (uint16_t gIdx = 0; gIdx < param.groupNum; ++gIdx) {
-        for (uint16_t nIdx = 0; nIdx < param.nBub; ++nIdx) {
+    for (uint16_t gIdx = 0; gIdx < static_cast<uint16_t>(param.groupNum); ++gIdx) {
+        for (uint16_t nIdx = 0; nIdx < static_cast<uint16_t>(param.nBub); ++nIdx) {
             MicroAPI::AddrReg addRegScale = MicroAPI::CreateAddrReg<XType>(gIdx, 1, nIdx, param.scaleNStride);
             if constexpr (hasAntiquantOffset) {
                 MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(offset, param.offsetBaseAddr, addRegScale);
@@ -271,7 +271,7 @@ __aicore__ inline void AntiquantW8PerGroupNK(ParamsW8NK<XType>& param)
             MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(scale, param.scaleBaseAddr, addRegScale);
 
             maskWeightValue = param.groupSize;
-            for (uint16_t kIdx = 0; kIdx < param.vlNum; ++kIdx) {
+            for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(param.vlNum); ++kIdx) {
                 maskWeight = MicroAPI::UpdateMask<XType>(maskWeightValue);
                 MicroAPI::AddrReg addRegWeight = MicroAPI::CreateAddrReg<typename RegTensorActualT<WType>::T>(
                     gIdx, param.groupSize, nIdx, param.kBubWTypeAlign, kIdx, param.vfElemB16);
@@ -303,7 +303,7 @@ __aicore__ inline void AntiquantW8PerGroupNK(ParamsW8NK<XType>& param)
     }
 
     // 处理groupTail部分
-    for (uint16_t nIdx = 0; nIdx < param.nBub; ++nIdx) {
+    for (uint16_t nIdx = 0; nIdx < static_cast<uint16_t>(param.nBub); ++nIdx) {
         MicroAPI::AddrReg addRegScaleTail = MicroAPI::CreateAddrReg<XType>(nIdx, param.scaleNStride);
         if constexpr (hasAntiquantOffset) {
             MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(offset, param.offsetTailAddr, addRegScaleTail);
@@ -311,7 +311,7 @@ __aicore__ inline void AntiquantW8PerGroupNK(ParamsW8NK<XType>& param)
         MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(scale, param.scaleTailAddr, addRegScaleTail);
 
         maskWeightValue = param.groupTail;
-        for (uint16_t kIdx = 0; kIdx < param.tailVlNum; ++kIdx) {
+        for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(param.tailVlNum); ++kIdx) {
             maskWeight = MicroAPI::UpdateMask<XType>(maskWeightValue);
             MicroAPI::AddrReg addRegWeightTail = MicroAPI::CreateAddrReg<typename RegTensorActualT<WType>::T>(
                 nIdx, param.kBubWTypeAlign, kIdx, param.vfElemB16);
@@ -350,9 +350,9 @@ __aicore__ inline void AntiquantPerGroupKN(ParamsKN<XType>& param)
     MicroAPI::MaskReg maskWeight = MicroAPI::CreateMask<XType, MicroAPI::MaskPattern::ALL>();
     uint32_t maskWeightValue = param.nBubXTypeAlign;
 
-    for (uint16_t nIdx = 0; nIdx < param.nLoop; ++nIdx) {
+    for (uint16_t nIdx = 0; nIdx < static_cast<uint16_t>(param.nLoop); ++nIdx) {
         maskWeight = MicroAPI::UpdateMask<XType>(maskWeightValue);
-        for (uint16_t gIdx = 0; gIdx < param.groupNum; ++gIdx) {
+        for (uint16_t gIdx = 0; gIdx < static_cast<uint16_t>(param.groupNum); ++gIdx) {
             MicroAPI::AddrReg addRegScale =
                 MicroAPI::CreateAddrReg<XType>(nIdx, param.vfElemB16, gIdx, param.nBubXTypeAlign);
             if constexpr (hasAntiquantOffset) {
@@ -360,7 +360,7 @@ __aicore__ inline void AntiquantPerGroupKN(ParamsKN<XType>& param)
             }
             MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_NORM>(scale, param.scaleBaseAddr, addRegScale);
 
-            for (uint16_t kIdx = 0; kIdx < param.groupSize; ++kIdx) {
+            for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(param.groupSize); ++kIdx) {
                 if constexpr (AscendC::IsSameType<WType, int8_t>::value) {
                     MicroAPI::AddrReg addRegWeight = MicroAPI::CreateAddrReg<typename RegTensorActualT<WType>::T>(
                         nIdx, param.wNStride, gIdx, param.wGroupStride, kIdx, param.wKStride);
@@ -403,7 +403,7 @@ __aicore__ inline void AntiquantPerGroupKN(ParamsKN<XType>& param)
         }
         MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_NORM>(scale, param.scaleTailAddr, addRegScaleTail);
 
-        for (uint16_t kIdx = 0; kIdx < param.groupTail; ++kIdx) {
+        for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(param.groupTail); ++kIdx) {
             if constexpr (AscendC::IsSameType<WType, int8_t>::value) {
                 MicroAPI::AddrReg addRegWeightTail = MicroAPI::CreateAddrReg<typename RegTensorActualT<WType>::T>(
                     nIdx, param.wNStride, kIdx, param.wKStride);
@@ -647,8 +647,8 @@ __aicore__ inline void AntiquantW4Pergroup128NK(ParamsGroupSize128And256<XType, 
     MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<XType, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg maskWeight = MicroAPI::UpdateMask<XType>(p.maskWeight);
 
-    for (uint16_t groupIdx = 0; groupIdx < p.groupNum; ++groupIdx) {
-        for (uint16_t nBubIdx = 0; nBubIdx < p.bubNLen; ++nBubIdx) {
+    for (uint16_t groupIdx = 0; groupIdx < static_cast<uint16_t>(p.groupNum); ++groupIdx) {
+        for (uint16_t nBubIdx = 0; nBubIdx < static_cast<uint16_t>(p.bubNLen); ++nBubIdx) {
             if constexpr (useVag) {
                 MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<XType>(groupIdx, 1, nBubIdx, p.outerStrideScale);
                 if constexpr (hasAntiquantOffset) {
@@ -704,8 +704,8 @@ __aicore__ inline void AntiquantW4Pergroup256NK(ParamsGroupSize128And256<XType, 
     MicroAPI::MaskReg maskWeight = MicroAPI::UpdateMask<XType>(p.maskWeight);
     MicroAPI::MaskReg maskWeight1 = MicroAPI::UpdateMask<XType>(p.maskWeight1);
 
-    for (uint16_t groupIdx = 0; groupIdx < p.groupNum; ++groupIdx) {
-        for (uint16_t nBubIdx = 0; nBubIdx < p.bubNLen; ++nBubIdx) {
+    for (uint16_t groupIdx = 0; groupIdx < static_cast<uint16_t>(p.groupNum); ++groupIdx) {
+        for (uint16_t nBubIdx = 0; nBubIdx < static_cast<uint16_t>(p.bubNLen); ++nBubIdx) {
             if constexpr (useVag) {
                 MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<XType>(groupIdx, 1, nBubIdx, p.outerStrideScale);
                 if constexpr (hasAntiquantOffset) {
@@ -876,14 +876,14 @@ __aicore__ inline void AntiquantW4PergroupGt128NKCase2(ParamsGroupSizeGt128<XTyp
     MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<XType, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg maskKLenMod128 = MicroAPI::UpdateMask<XType>(p.tailKLen);
 
-    for (uint16_t nBubIdx = 0; nBubIdx < p.bubNLen; ++nBubIdx) {
+    for (uint16_t nBubIdx = 0; nBubIdx < static_cast<uint16_t>(p.bubNLen); ++nBubIdx) {
         if constexpr (hasAntiquantOffset) {
             // 16 即 BLOCK_CUBE
             MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(offset, p.offsetBaseAddr + nBubIdx * 16);
         }
         MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(scale, p.scaleBaseAddr + nBubIdx * 16);
         // 处理 bubKLen 中 128 对齐部分
-        for (uint16_t vlIdx = 0; vlIdx < p.numVLInKLen; ++vlIdx) {
+        for (uint16_t vlIdx = 0; vlIdx < static_cast<uint16_t>(p.numVLInKLen); ++vlIdx) {
             MicroAPI::DataCopy<typename RegTensorActualT<WType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 weightB4,
                 (__local_mem__ typename RegTensorActualT<WType>::T*)(p.weightInBaseAddr + nBubIdx * p.innerExtend +
@@ -897,7 +897,7 @@ __aicore__ inline void AntiquantW4PergroupGt128NKCase2(ParamsGroupSizeGt128<XTyp
                 p.weightOutBaseAddr0, weightB16, p.dataBlockStride, p.repeatStride0, maskAll);
         }
         // 处理 bubKLen 相对于 128 的尾块
-        for (uint16_t tailVL = 0; tailVL < p.tailVLInKLen; ++tailVL) {
+        for (uint16_t tailVL = 0; tailVL < static_cast<uint16_t>(p.tailVLInKLen); ++tailVL) {
             MicroAPI::DataCopy<typename RegTensorActualT<WType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 weightB4,
                 (__local_mem__ typename RegTensorActualT<WType>::T*)(p.weightInBaseAddr + nBubIdx * p.innerExtend +
@@ -937,8 +937,8 @@ __aicore__ inline void AntiquantW4Pergroup32OddNK(ParamsGroupSize32OddNK<XType>&
     MicroAPI::MaskReg maskWeightOdd;
     MicroAPI::MaskReg maskWeightEven;
 
-    for (uint16_t groupIdx = 0; groupIdx < p.groupPairNum; ++groupIdx) {
-        for (uint16_t nIdx = 0; nIdx < p.bubNLen; ++nIdx) {
+    for (uint16_t groupIdx = 0; groupIdx < static_cast<uint16_t>(p.groupPairNum); ++groupIdx) {
+        for (uint16_t nIdx = 0; nIdx < static_cast<uint16_t>(p.bubNLen); ++nIdx) {
             // odd group part
             MicroAPI::AddrReg addRegScale =
                 MicroAPI::CreateAddrReg<XType>(groupIdx, p.scaleGroupPairStride, nIdx, p.scaleNStride);
@@ -950,7 +950,7 @@ __aicore__ inline void AntiquantW4Pergroup32OddNK(ParamsGroupSize32OddNK<XType>&
             MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_BRC_B16>(scaleOdd, p.scaleOddAddr, addRegScale);
             maskWeightOddValue = p.maskWeightOdd;
 
-            for (uint16_t oddIdx = 0; oddIdx < p.oddGroupVLNum; ++oddIdx) {
+            for (uint16_t oddIdx = 0; oddIdx < static_cast<uint16_t>(p.oddGroupVLNum); ++oddIdx) {
                 MicroAPI::AddrReg addRegWeight = MicroAPI::CreateAddrReg<typename RegTensorActualT<WType>::T>(
                     groupIdx, p.weightGroupPairStride, nIdx, p.weightNStride, oddIdx, p.weightVLStride);
                 MicroAPI::DataCopy<typename RegTensorActualT<WType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
@@ -991,7 +991,7 @@ __aicore__ inline void AntiquantW4Pergroup32OddNK(ParamsGroupSize32OddNK<XType>&
 
                 // even group part
                 maskWeightEvenValue = p.maskWeightEven;
-                for (uint16_t evenIdx = 0; evenIdx < p.evenGroupVLNum; ++evenIdx) {
+                for (uint16_t evenIdx = 0; evenIdx < static_cast<uint16_t>(p.evenGroupVLNum); ++evenIdx) {
                     if constexpr (useVag) {
                         MicroAPI::AddrReg addRegWeight = MicroAPI::CreateAddrReg<typename RegTensorActualT<WType>::T>(
                             groupIdx, p.weightGroupPairStride, nIdx, p.weightNStride, evenIdx, p.weightVLStride);
