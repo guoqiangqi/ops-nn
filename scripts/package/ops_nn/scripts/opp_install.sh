@@ -447,9 +447,9 @@ logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Instal
 # chmod -R "${_BUILTIN_PERM}" "${atvoss_dst_dir}" 2> /dev/null
 
 # create aicpu link
-local src_path=${TARGET_INSTALL_PATH}/latest/ops-nn/built-in/op_impl/aicpu
-local dir_mode=""
-local dst_path=${TARGET_INSTALL_PATH}/latest/opp/built-in/op_impl/aicpu
+src_path=${TARGET_INSTALL_PATH}/latest/ops-nn/built-in/op_impl/aicpu
+dir_mode=""
+dst_path=${TARGET_INSTALL_PATH}/latest/opp/built-in/op_impl/aicpu
 if [ -d "${dst_path}" ]; then
   dir_mode=$(stat -c %a ${dst_path})
   if [ "$(id -u)" != 0 ] && [ ! -w "${dir_mode}" ]; then
