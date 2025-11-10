@@ -165,6 +165,9 @@ protected:
     void UpdateSmallMTbeTiling();
     void UpdateSmallMTbeTiling(uint64_t baseM, uint64_t baseN, uint64_t baseK);
     void SetQuantBatchMatmulRunParas(QuantBatchMatmulRunParas& runParams, const optiling::QuantBatchMatmulInfo& inputParams);
+    uint32_t CalUbRestBytes(uint32_t baseM, uint32_t baseK, uint32_t baseN, uint32_t ubBaseM);
+    uint32_t CalDequantUseUbSize(uint64_t baseM, uint64_t baseK, uint64_t baseN, uint64_t ubBaseM, uint64_t ubBaseN);
+    ge::graphStatus CalcUbTilingV100(uint64_t &baseM, uint64_t &baseK, uint64_t &baseN);
     // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantBatchMatmulInfo结构体中，或者保证在DoOpTiling赋值
     QuantBatchMatmulV3TilingData tilingDataSelf_;
     QuantBatchMatmulV3TilingData &tilingData_;

@@ -20,6 +20,8 @@
 namespace AscendC {
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG = GetMDLConfig(false, false, 0, true);
+#elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 100
+constexpr MatmulConfig BMM_DEQUANT_MDL_CFG = GetNormalConfig(false, false, true);
 #elif defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
 constexpr MatmulConfig BMM_DEQUANT_MDL_CFG =
     GetMDLConfig(false, false, 0, false, false, false, true, true, true, false, false, true);
@@ -41,7 +43,7 @@ public:
     __aicore__ inline BmmDequant(){};
 
     __aicore__ inline void InitTbuf(TBuf<TPosition::VECCALC> tbuf) {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 200 || __CCE_AICORE__ == 100)
 	mmLocalWorkSpace_ = tbuf;
 #endif
     }
@@ -57,7 +59,7 @@ public:
         mm_.SetSubBlockIdx(0);
         mm_.Init(&(tilingData->matmulTiling), tPipe);
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 200 || __CCE_AICORE__ == 100)
         if (tilingData->params.ubSize > 0) {
             tPipe->InitBuffer(mmLocalWorkSpace_, tilingData->params.ubSize);
             LocalTensor<uint8_t> tmpUb = mmLocalWorkSpace_.template Get<uint8_t>();
@@ -144,7 +146,7 @@ protected:
 
     GlobalTensor<scaleType> scaleGm_;
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 200 || __CCE_AICORE__ == 100)
     TBuf<> mmLocalWorkSpace_;
 #endif
 
