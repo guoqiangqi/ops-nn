@@ -8,14 +8,27 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_SIGMOID_GRAD_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_SIGMOID_GRAD_H_
+/*!
+ * \file sigmoid_grad_tiling.h
+ * \brief
+ */
 
-#include "opdev/op_executor.h"
+#ifndef SIGMOID_GRAD_TILING_DEF_H
+#define SIGMOID_GRAD_TILING_DEF_H
 
-namespace l0op {
-const aclTensor *SigmoidGrad(const aclTensor *output, const aclTensor *gradOutput, aclOpExecutor *executor);
+#include "register/tilingdata_base.h"
+#include "tiling/tiling_api.h"
 
-}
+namespace optiling {
+struct SigmoidGradCompileInfo {
+};
 
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_SIGMOID_GRAD_H_
+BEGIN_TILING_DATA_DEF(SigmoidGradTilingData)
+TILING_DATA_FIELD_DEF(int64_t, elementNum);
+TILING_DATA_FIELD_DEF(uint64_t, needCoreNum);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SigmoidGrad, SigmoidGradTilingData)
+} // namespace optiling
+
+#endif // SIGMOID_GRAD_TILING_DEF_H
