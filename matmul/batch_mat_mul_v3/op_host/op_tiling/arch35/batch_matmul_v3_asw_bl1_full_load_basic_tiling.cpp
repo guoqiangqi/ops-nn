@@ -26,6 +26,9 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTilin
 
 bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
 {
+    if (batchInfo_->batchA < 1UL) { // matrix A should have batch when BL1FullLoad
+        return false;
+    }
     if (batchInfo_->batchB > 1UL) { // matrix B should not have batch when BL1FullLoad
         return false;
     }
@@ -59,8 +62,7 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    // 复用基础API B全载
-    MatMulV3BasicAswtTiling::DoBL1FullLoad(args_.batchInfo->batchA, args_.batchInfo->batchBias);
+    MatMulV3AswFullLoadTiling::DoBL1FullLoad(isBl1MulCoreLoad_, args_.batchInfo->batchA, args_.batchInfo->batchBias);
 
     // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
     uint64_t c0Size = BLOCK_BYTE_SIZE / args_.aDtypeSize;
