@@ -11,7 +11,7 @@
 #include <vector>
 #include <unistd.h>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_sigmoid_grad.h"
+#include "aclnnop/aclnn_sigmoid_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -126,8 +126,8 @@ int RunTestCase(const TestCase& testCase, int32_t deviceId, aclrtStream stream) 
   // 调用算子
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  ret = aclnnSigmoidGradGetWorkspaceSize(gradOutput, output, gradInput, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  ret = aclnnSigmoidBackwardGetWorkspaceSize(gradOutput, output, gradInput, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
@@ -135,8 +135,8 @@ int RunTestCase(const TestCase& testCase, int32_t deviceId, aclrtStream stream) 
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
 
-  ret = aclnnSigmoidGrad(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidGrad failed. ERROR: %d\n", ret); return ret);
+  ret = aclnnSigmoidBackward(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidBackward failed. ERROR: %d\n", ret); return ret);
 
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
