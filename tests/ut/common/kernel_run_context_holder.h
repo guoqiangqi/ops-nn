@@ -67,7 +67,7 @@ public:
     {
         if (inputIdx == 0) {
             lowTensorIdx = 0;
-            highTensorIdx = 0;
+            highTensorIdx = inputInstanceNum_[0] - 1;
             return;
         }
 

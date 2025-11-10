@@ -59,7 +59,7 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
     # add op tiling ut static lib
     add_library(${OP_TILING_MODULE_NAME}_static_lib STATIC
         $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
-        $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OP_TILING_MODULE_NAME}_common_obj>>
+        $<$<TARGET_EXISTS:${OP_TILING_MODULE_NAME}_common_obj>:$<TARGET_OBJECTS:${OP_TILING_MODULE_NAME}_common_obj>>
     )
     target_link_libraries(${OP_TILING_MODULE_NAME}_static_lib PRIVATE
         ${OP_TILING_MODULE_NAME}_common_obj
@@ -112,7 +112,10 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     )
 
     # add infershape ut static lib
-    add_library(${OP_INFERSHAPE_MODULE_NAME}_static_lib STATIC)
+    add_library(${OP_INFERSHAPE_MODULE_NAME}_static_lib STATIC
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
+        $<$<TARGET_EXISTS:${OP_INFERSHAPE_MODULE_NAME}_common_obj>:$<TARGET_OBJECTS:${OP_INFERSHAPE_MODULE_NAME}_common_obj>>
+    )
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_static_lib PRIVATE
         ${OP_INFERSHAPE_MODULE_NAME}_common_obj
         ${OP_INFERSHAPE_MODULE_NAME}_cases_obj
@@ -372,6 +375,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         add_dependencies(${opName}_${socVersion}_tiling_tmp json)
         target_include_directories(${opName}_${socVersion}_tiling_tmp PRIVATE
                 ${OPBASE_INC_DIRS}
+                ${OP_TILING_INCLUDE}
                 ${PROJECT_SOURCE_DIR}/common/inc
                 ${JSON_INCLUDE}
                 )
@@ -566,9 +570,8 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
                 )
         add_dependencies(${opName}_${socVersion}_tiling_tmp json)
         target_include_directories(${opName}_${socVersion}_tiling_tmp PRIVATE
-                ${ASCEND_DIR}/include/op_common/atvoss
-                ${ASCEND_DIR}/include/op_common
-                ${ASCEND_DIR}/include/op_common/op_host
+                ${OPBASE_INC_DIRS}
+                ${OP_TILING_INCLUDE}
                 ${PROJECT_SOURCE_DIR}/common/inc
                 ${JSON_INCLUDE}
                 )
@@ -587,6 +590,7 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
                 -Wl,--whole-archive
                     tiling_api
                 -Wl,--no-whole-archive
+                $<BUILD_INTERFACE:dlog_headers>
                 gcov
                 metadef
                 )

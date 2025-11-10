@@ -59,7 +59,7 @@ TilingContextFaker& TilingContextFaker::NodeInputTd(
 {
     int32_t lowTensorIdx = 0;
     int32_t highTensorIdx = 0;
-    if (index > inputInstanceNum_.size()) {
+    if (index >= inputInstanceNum_.size()) {
         printf("error NodeInputTd index\n");
         return *this;
     }
