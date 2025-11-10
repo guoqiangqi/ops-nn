@@ -81,7 +81,7 @@ aclnnStatus aclnnHardswishBackward(
     <tr>
       <td>gradOutput</td>
       <td>输入</td>
-      <td>表示输入张量，公式中的输入gradOutput。</td>
+      <td>表示输入张量，公式中的gradOutput。</td>
       <td>-</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnHardswishBackward(
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td>输入数据。公式中的self。</td>
+      <td>表示输入数据，公式中的self。</td>
       <td><ul><li>支持空Tensor。</li><li>softplus的正向输入值。</li><li>shape需要与gradOutput、gradInput相同。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>

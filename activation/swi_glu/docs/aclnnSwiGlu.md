@@ -75,6 +75,16 @@ aclnnStatus aclnnSwiGlu(
       <td>-</td>
       <td>×</td>
     </tr>
+      <tr>
+      <td>dim</td>
+      <td>输入</td>
+      <td>需要进行切分的维度序号，对x相应轴进行对半切分。</td>
+      <td>取值范围为[-x.dim(), x.dim()-1]。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
@@ -109,7 +119,6 @@ aclnnStatus aclnnSwiGlu(
   </table>
   
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。shape不支持非64字节对齐。不支持空Tensor。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。不支持空Tensor。
   
 
 - **返回值：**
