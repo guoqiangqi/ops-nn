@@ -541,7 +541,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMBackward<T, U>::Init(
         CacheBufferCount = 1;
         ResultCacheID = 0;
     } else {
-        CacheBufferCount = 64 - clz(BasicBlockLoop);
+        CacheBufferCount = 64 - ScalarCountLeadingZero(BasicBlockLoop);
         ResultCacheID = GetCacheID(BasicBlockLoop - 1);
     }
 

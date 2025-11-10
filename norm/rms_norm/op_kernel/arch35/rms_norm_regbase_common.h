@@ -432,7 +432,7 @@ __aicore__ inline void ComputeYMultiN(
     if constexpr (!IsSameType<DX, float>::value && !IsSameType<DG, float>::value) {
         __VEC_SCOPE__
         {
-            for (uint16_t row = 0; row < curRows; row++) {
+            for (uint16_t row = 0; row < static_cast<uint16_t>(curRows); row++) {
                 uint32_t sreg = (uint32_t)calCount;
                 RegTensor<DX> yB16Reg1, yB16Reg2;
                 RegTensor<DG> gammaReg1, gammaReg2;
@@ -468,7 +468,7 @@ __aicore__ inline void ComputeYMultiN(
     } else if constexpr (!IsSameType<DX, float>::value and IsSameType<DG, float>::value) {
         __VEC_SCOPE__
         {
-            for (uint16_t row = 0; row < curRows; row++) {
+            for (uint16_t row = 0; row < static_cast<uint16_t>(curRows); row++) {
                 uint32_t sreg = (uint32_t)calCount;
                 RegTensor<DX> yB16Reg1, yB16Reg2;
                 RegTensor<DG> gammaReg1, gammaReg2;
@@ -502,7 +502,7 @@ __aicore__ inline void ComputeYMultiN(
     } else {
         __VEC_SCOPE__
         {
-            for (uint16_t row = 0; row < curRows; row++) {
+            for (uint16_t row = 0; row < static_cast<uint16_t>(curRows); row++) {
                 uint32_t sreg = (uint32_t)calCount;
                 RegTensor<float> rstdReg;
                 RegTensor<float> xReg1, gammaReg1, yReg1, vRegTmp1;
@@ -990,7 +990,7 @@ __aicore__ inline void ComputeFormerImplV1MultiN(
 
     __VEC_SCOPE__
     {
-        for (uint16_t row = 0; row < curRows / 2; row++) {
+        for (uint16_t row = 0; row < static_cast<uint16_t>(curRows / 2); row++) {
             uint32_t remainSreg = remainTile;
             uint32_t masterSreg = masterTile;
             uint32_t mergeSreg = mergeTile;

@@ -350,7 +350,7 @@ __aicore__ inline void VFCalcMeanVar(
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     ((__local_mem__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
             }
-            for (uint16_t i = 0; i < (binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
+            for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                 if constexpr (IS_BIAS_BROADCAST) {
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         x1Addr, x2Addr, biasAddr, x, pregMain,
@@ -437,7 +437,7 @@ __aicore__ inline void VFCalcMeanVar(
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     ((__local_mem__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
             }
-            for (uint16_t i = 0; i < (binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
+            for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                 DataCopy(
                     x1, (__local_mem__ float*)x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
                 Sub(y1, x1, mean, pregMain);
@@ -700,7 +700,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
-        for (uint16_t i = 0; i < (dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
+        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
             DataCopy(dichotomyAddMeanL, tmpMeanAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
             ReduceSum(mean, dichotomyAddMeanL, pregMain);
@@ -739,7 +739,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
-        for (uint16_t i = 0; i < (dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
+        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
             DataCopy(dichotomyAddMeanL, tmpMeanAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
@@ -874,7 +874,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, mean, pregMerge);
         }
         // PART2: 整块剩余部分vcadd回刷UB,使用tailCountScale
-        for (uint16_t i = 0; i < (dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
+        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
             DataCopy(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             ReduceSum(mean, dichotomyAddMeanL, pregMain);
@@ -964,7 +964,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, var, pregMerge);
         }
-        for (uint16_t i = 0; i < (dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
+        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
             DataCopy(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
@@ -1076,7 +1076,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, mean, pregMerge);
         }
         // PART2: 整块剩余部分vcadd回刷UB,使用countScale
-        for (uint16_t i = 0; i < (dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
+        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
             DataCopy(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
             ReduceSum(mean, dichotomyAddMeanL, pregMain);
@@ -1167,7 +1167,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
                 dichotomyAddLocal + i + welfordDiffLoopCount + welfordReminderLoopCount, var, pregMerge);
         }
 
-        for (uint16_t i = 0; i < (dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
+        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderRealLoopCount); i++) {
             DataCopy(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderRealLoopCount) * VL_FP32);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);

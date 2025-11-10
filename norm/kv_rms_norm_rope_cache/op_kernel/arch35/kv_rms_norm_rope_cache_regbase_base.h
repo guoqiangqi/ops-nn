@@ -177,7 +177,7 @@ __aicore__ inline int64_t FindNearestPower2(const int64_t value)
         return CONST_TWO;
     } else {
         const int64_t num = value - CONST_ONE;
-        const int64_t pow = CONST_SIXTY_THREE - clz(num);
+        const int64_t pow = CONST_SIXTY_THREE - ScalarCountLeadingZero(num);
         return (CONST_ONE << pow);
     }
 }

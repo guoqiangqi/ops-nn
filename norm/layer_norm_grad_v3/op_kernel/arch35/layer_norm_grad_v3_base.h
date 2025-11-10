@@ -145,14 +145,14 @@ __aicore__ inline int64_t LayerNormGradV3Base::FindNearestPower2(const int64_t v
         return CONST_TWO;
     } else {
         const int64_t num = value - CONST_ONE;
-        const int64_t pow = CONST_SIXTY_THREE - clz(num);
+        const int64_t pow = CONST_SIXTY_THREE - ScalarCountLeadingZero(num);
         return (CONST_ONE << pow);
     }
 }
 
 __aicore__ inline int64_t LayerNormGradV3Base::GetCacheID(const int64_t idx)
 {
-    return bcnt1(idx ^ (idx + CONST_ONE)) - CONST_ONE;
+    return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
 }
 
 template <typename T>

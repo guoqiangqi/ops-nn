@@ -121,7 +121,7 @@ public:
         {
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             // 计算二分累加前的乘法计算
-            for (uint16_t k = 0; k < curRowsNum; k++) {
+            for (uint16_t k = 0; k < static_cast<uint16_t>(curRowsNum); k++) {
                 CalcMulRes<DY_TYPE, X_TYPE, RSTD_TYPE, TILING_KEY>(
                     dyAddr, xAddr, rstdAddr, dgammaOutAddr, pregMain, (k * colsRegLoopCount) * vlFp32_, k);
             }
@@ -154,7 +154,7 @@ public:
         {
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             // 计算二分累加level2
-            for (uint16_t i = 0; i < BinaryAddNumLevel2; i++) {
+            for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddNumLevel2); i++) {
                 reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32_, i * vlFp32_);
             }
             // 计算二分累加level1
@@ -202,7 +202,7 @@ public:
         {
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             uint64_t rowsBoundLine = rows_ * vlFp32_;
-            for (uint16_t i = 0; i < BinaryAddTailNum - 1; i++) {
+            for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddTailNum - 1); i++) {
                 reduceSumCompressedBy8WithOutPad(
                     dgammaOutAddr, dgammaOutAddr + tailDataOffset, pregMain, i * vlFp32_ * COMPRESSBY8ELENUM, vlFp32_);
             }
@@ -222,7 +222,7 @@ public:
         {
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             uint64_t rowsBoundLine = tailRowsNum * vlFp32_;
-            for (uint16_t i = 0; i < BinaryAddTailNum - 1; i++) {
+            for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddTailNum - 1); i++) {
                 reduceSumCompressedBy8WithOutPad(
                     dgammaOutAddr, dgammaOutAddr1, pregMain, i * vlFp32_ * COMPRESSBY8ELENUM, vlFp32_);
             }
