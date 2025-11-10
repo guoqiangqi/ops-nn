@@ -1,4 +1,4 @@
-# aclnnSigmoidGrad
+# aclnnSigmoidBackward
 
 ## 产品支持情况
 
@@ -24,10 +24,10 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSigmoidGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSigmoidGrad”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSigmoidBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSigmoidBackward”接口执行计算。
 
 ```Cpp
-aclnnStatus aclnnSigmoidGradGetWorkspaceSize(
+aclnnStatus aclnnSigmoidBackwardGetWorkspaceSize(
   const aclTensor    *gradOutput,
   const aclTensor    *output,
   aclTensor          *gradInput,
@@ -36,14 +36,14 @@ aclnnStatus aclnnSigmoidGradGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnSigmoidGrad(
+aclnnStatus aclnnSigmoidBackward(
   void*              workspace,
   uint64_t           workspaceSize,
   aclOpExecutor*     executor,
   const aclrtStream  stream)
 ```
 
-## aclnnSigmoidGradGetWorkspaceSize
+## aclnnSigmoidBackwardGetWorkspaceSize
 
 - **参数说明：**
 
@@ -157,7 +157,7 @@ aclnnStatus aclnnSigmoidGrad(
   </tbody></table>
 
 
-## aclnnSigmoidGrad
+## aclnnSigmoidBackward
 
 - **参数说明：**
 
@@ -181,7 +181,7 @@ aclnnStatus aclnnSigmoidGrad(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnSigmoidGradGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSigmoidBackwardGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnSigmoidGrad(
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_sigmoid_grad.h"
+#include "aclnnop/aclnn_sigmoid_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -303,18 +303,18 @@ int main() {
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 调用aclnnSigmoidGrad第一段接口
-  ret = aclnnSigmoidGradGetWorkspaceSize(gradOutput, output, gradInput, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnSigmoidBackward第一段接口
+  ret = aclnnSigmoidBackwardGetWorkspaceSize(gradOutput, output, gradInput, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnSigmoidGrad第二段接口
-  ret = aclnnSigmoidGrad(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidGrad failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnSigmoidBackward第二段接口
+  ret = aclnnSigmoidBackward(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidBackward failed. ERROR: %d\n", ret); return ret);
 
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
