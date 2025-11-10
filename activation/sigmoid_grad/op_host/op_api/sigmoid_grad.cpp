@@ -34,39 +34,39 @@ inline static bool IsAiCoreSupport(const aclTensor *gradOutput)
 }
 
 // AICORE算子kernel
-inline static const aclTensor *SigmoidGradAiCore(const aclTensor *gradOutput, const aclTensor *output,
+inline static const aclTensor *SigmoidGradAiCore(const aclTensor *output, const aclTensor *gradOutput,
                                                  aclTensor *sigmoidGradInput, aclOpExecutor *executor)
 {
-    L0_DFX(SigmoidGradAiCore, gradOutput, output, sigmoidGradInput);
+    L0_DFX(SigmoidGradAiCore, output, gradOutput, sigmoidGradInput);
     // 使用框架宏ADD_TO_LAUNCHER_LIST，将AiCore SigmoidGrad算子加入任务队列
     // SigmoidGrad是算子的OpType，gradOutput、output是算子的输入，sigmoidGradInput是算子的输出
-    ADD_TO_LAUNCHER_LIST_AICORE(SigmoidGrad, OP_INPUT(gradOutput, output), OP_OUTPUT(sigmoidGradInput));
+    ADD_TO_LAUNCHER_LIST_AICORE(SigmoidGrad, OP_INPUT(output, gradOutput), OP_OUTPUT(sigmoidGradInput));
     return sigmoidGradInput;
 }
 
 // AICPU算子kernel
-inline static const aclTensor *SigmoidGradAiCpu(const aclTensor *gradOutput, const aclTensor *output,
+inline static const aclTensor *SigmoidGradAiCpu(const aclTensor *output, const aclTensor *gradOutput,
                                                 aclTensor *sigmoidGradInput, aclOpExecutor *executor)
 {
     // 使用框架宏ADD_TO_AICPU_LAUNCHER_LIST，将AiCpu SigmoidGrad算子加入任务队列
     // SigmoidGrad是算子的OpType，gradOutput、output是算子的输入，sigmoidGradInput是算子的输出
-    L0_DFX(SigmoidGradAiCpu, gradOutput, output, sigmoidGradInput);
+    L0_DFX(SigmoidGradAiCpu, output, gradOutput, sigmoidGradInput);
 
     static internal::AicpuTaskSpace space("SigmoidGrad");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(SigmoidGrad, OP_ATTR_NAMES({ "complex_conj" }), OP_INPUT(gradOutput, output),
+    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(SigmoidGrad, OP_ATTR_NAMES({ "complex_conj" }), OP_INPUT(output, gradOutput),
                                           OP_OUTPUT(sigmoidGradInput), OP_ATTR(true));
     CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
 
     return sigmoidGradInput;
 }
 
-const aclTensor *SigmoidGrad(const aclTensor *gradOutput, const aclTensor *output, aclOpExecutor *executor)
+const aclTensor *SigmoidGrad(const aclTensor *output, const aclTensor *gradOutput, aclOpExecutor *executor)
 {
     auto sigmoidGradInput = executor->AllocTensor(gradOutput->GetViewShape(), gradOutput->GetDataType());
     if (IsAiCoreSupport(gradOutput)) {
-        return SigmoidGradAiCore(gradOutput, output, sigmoidGradInput, executor);
+        return SigmoidGradAiCore(output, gradOutput, sigmoidGradInput, executor);
     } else {
-        return SigmoidGradAiCpu(gradOutput, output, sigmoidGradInput, executor);
+        return SigmoidGradAiCpu(output, gradOutput, sigmoidGradInput, executor);
     }
 }
 }

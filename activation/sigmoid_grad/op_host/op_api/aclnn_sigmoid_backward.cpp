@@ -194,7 +194,7 @@ aclnnStatus aclnnSigmoidBackwardGetWorkspaceSize(const aclTensor *gradOutput, co
     CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用SigmoidGrad算子Kernel
-    auto sigmoidGradOpOut = l0op::SigmoidGrad(gradOutputCast, outputCast, uniqueExecutor.get());
+    auto sigmoidGradOpOut = l0op::SigmoidGrad(outputCast, gradOutputCast, uniqueExecutor.get());
     CHECK_RET(sigmoidGradOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将计算结果 cast 到gradInput 数据类型
