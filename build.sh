@@ -952,7 +952,7 @@ build_example() {
   success_example=$(IFS=,; echo "${success_example[*]}")
 
   if [[ ${#files[@]} -eq 0 ]]; then
-    echo "ERROR: ${OP_NAME} do not have ${EXAMPLE_MODE} examples."
+    echo "ERROR: ${OP_NAME} doesn't have ${EXAMPLE_MODE} examples."
   elif [[ ${failed_example} != "" || ${success_example} == "" ]]; then
     echo "Run ${EXAMPLE_MODE} example failed, op_name: ${OP_NAME}, \
 success examples: ${success_example}, failed_example: ${failed_example[@]}."
