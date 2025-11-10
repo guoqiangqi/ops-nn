@@ -28,15 +28,15 @@ extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR
 #if __CCE_AICORE__ == 220
     if (TILING_KEY_IS(1)) {
         SigmoidGradND<half> op;
-        op.Init(x, y, z, userWs, &tilingData);
+        op.Init(y, x, z, userWs, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
         SigmoidGradND<float> op;
-        op.Init(x, y, z, userWs, &tilingData);
+        op.Init(y, x, z, userWs, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(3)) {
         SigmoidGradND<bfloat16_t> op;
-        op.Init(x, y, z, userWs, &tilingData);
+        op.Init(y, x, z, userWs, &tilingData);
         op.Process();
     }
 #else

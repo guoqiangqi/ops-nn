@@ -1,0 +1,12 @@
+Device_id,Level,API Name,Time(us),Count,Avg(us),Min(us),Max(us),Variance
+0,acl,SigmoidGrad_Tiling,108.55,6,18.092,0.24,75.1,699.612
+0,acl,aclnnSigmoidBackward,1421.53,5,284.306,13.25,1302.55,259345.631
+0,acl,aclnnSigmoidBackwardGetWorkspaceSize,135373.19,5,27074.638,4.19,135260.03,2926020235.976
+0,acl,aclrtCreateStream,380.16,1,380.16,380.16,380.16,0.0
+0,acl,aclrtDestroyStream,480.68,1,480.68,480.68,480.68,0.0
+0,acl,aclrtFree,110.47,20,5.524,2.19,51.63,112.732
+0,acl,aclrtMalloc,303.52,20,15.176,3.07,224.72,2313.711
+0,acl,aclrtMemcpy,282.2,20,14.11,9.69,31.78,28.526
+0,acl,aclrtResetDevice,2944939.21,1,2944939.21,2944939.21,2944939.21,0.0
+0,acl,aclrtSynchronizeStream,249.41,5,49.882,8.56,125.19,1706.743
+0,node,launch,867.07,5,173.414,10.01,789.11,94809.06
