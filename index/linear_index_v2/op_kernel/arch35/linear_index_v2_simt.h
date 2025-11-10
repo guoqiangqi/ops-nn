@@ -82,6 +82,9 @@ private:
             Simt::VF_CALL<SimtLinearIndexProcess<T>>(
                 Simt::Dim3(THREAD_DIM), i, strideAddr, valueSizeAddr, indexAddr, outputUbAddr, calcNum);
         }
+        auto mte3WaitVEventID = static_cast<event_t>(GetTpipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(mte3WaitVEventID);
+        WaitFlag<HardEvent::V_MTE3>(mte3WaitVEventID);
         DataCopyExtParams idxCopyParams{1, static_cast<uint32_t>(calcNum * sizeof(T)), 0, 0, 0};
         DataCopyPad(outputGm_[loopIdx * ubThres_], outputUbBuf, idxCopyParams);
         PipeBarrier<PIPE_ALL>();
