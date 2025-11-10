@@ -822,10 +822,10 @@ build_binary() {
   BUILD_LIBS=${TMP_BUILD_LIBS}
   CMAKE_ARGS=${TMP_CMAKE_ARGS}
 
-  export ASCEND_OPP_PATH=${BUILD_PATH}/opp
-  export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${BUILD_PATH}/common/stub/op_tiling
   local fakeTilingSoPath=${BUILD_PATH}/opp/op_impl/built-in/ai_core/tbe/op_tiling/lib/linux/$(arch)
   mkdir -p ${fakeTilingSoPath}
+  export ASCEND_OPP_PATH=${BUILD_PATH}/opp
+  export LD_LIBRARY_PATH=${fakeTilingSoPath}:$LD_LIBRARY_PATH:${BUILD_PATH}/common/stub/op_tiling
   ln -sf ${tilingSo} ${fakeTilingSoPath}/liboptiling.so
   ln -sf ${tilingSo} ${fakeTilingSoPath}/libopmaster_ct.so
   rm -f ${BUILD_PATH}/opp/scene.info
@@ -1007,10 +1007,10 @@ build_example() {
   success_example=$(IFS=,; echo "${success_example[*]}")
 
   if [[ ${#files[@]} -eq 0 ]]; then
-    echo "In ${EXAMPLE_MODE} mode, the operator ${OP_NAME} does not include example use case."
+    echo "ERROR: ${OP_NAME} doesn't have ${EXAMPLE_MODE} examples."
   elif [[ ${failed_example} != "" || ${success_example} == "" ]]; then
-    echo "Run example failed, op_name: ${OP_NAME}, exist examples: ${examples}, success examples: ${success_example},\
- failed_example: ${failed_example[@]}, mode: ${EXAMPLE_MODE}."
+    echo "Run ${EXAMPLE_MODE} example failed, op_name: ${OP_NAME}, \
+success examples: ${success_example}, failed_example: ${failed_example[@]}."
     exit 1
   fi
 }
