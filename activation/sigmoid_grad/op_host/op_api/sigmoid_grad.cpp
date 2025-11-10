@@ -40,7 +40,7 @@ inline static const aclTensor *SigmoidGradAiCore(const aclTensor *output, const 
     L0_DFX(SigmoidGradAiCore, output, gradOutput, sigmoidGradInput);
     // 使用框架宏ADD_TO_LAUNCHER_LIST，将AiCore SigmoidGrad算子加入任务队列
     // SigmoidGrad是算子的OpType，gradOutput、output是算子的输入，sigmoidGradInput是算子的输出
-    ADD_TO_LAUNCHER_LIST_AICORE(SigmoidGrad, OP_INPUT(output, gradOutput), OP_OUTPUT(sigmoidGradInput));
+    ADD_TO_LAUNCHER_LIST_AICORE(SigmoidGrad, OP_INPUT(gradOutput, output), OP_OUTPUT(sigmoidGradInput));
     return sigmoidGradInput;
 }
 
@@ -53,7 +53,7 @@ inline static const aclTensor *SigmoidGradAiCpu(const aclTensor *output, const a
     L0_DFX(SigmoidGradAiCpu, output, gradOutput, sigmoidGradInput);
 
     static internal::AicpuTaskSpace space("SigmoidGrad");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(SigmoidGrad, OP_ATTR_NAMES({ "complex_conj" }), OP_INPUT(output, gradOutput),
+    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(SigmoidGrad, OP_ATTR_NAMES({ "complex_conj" }), OP_INPUT(gradOutput, output),
                                           OP_OUTPUT(sigmoidGradInput), OP_ATTR(true));
     CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
 
