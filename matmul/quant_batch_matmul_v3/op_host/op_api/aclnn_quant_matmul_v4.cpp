@@ -879,6 +879,7 @@ static aclnnStatus CheckSupportSocVersion(bool isA4W4) {
             case SocVersion::ASCEND910_93:
             case SocVersion::ASCEND910_95:
             case SocVersion::ASCEND310P:
+            case SocVersion::ASCEND910:
                 break;
             default: {
                 OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
@@ -1167,7 +1168,6 @@ static bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape 
     for (uint64_t i = 0; i < storageDimNum; i++) {
         storageDimMultiply *= storageShape[i];
     }
-
     return nzDimMultiply == storageDimMultiply;
 }
 

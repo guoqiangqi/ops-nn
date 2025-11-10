@@ -14,6 +14,8 @@
  */
 
 #include "quant_batch_matmul_v3.h"
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ != 100
+
 #include "quant_batch_matmul_v3_init_output.h"
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
 #include "quant_batch_matmul_v3_cube_basic.h"
@@ -26,6 +28,13 @@
 #include "quant_batch_matmul_v3_pertoken_opt.h"
 #endif
 #endif
+
+
+#else
+#include "quant_batch_matmul_v3_v100.h"
+
+#endif
+
 #include "kernel_operator.h"
 #include "quant_batch_matmul_v3_tiling_key.h"
 
@@ -181,6 +190,20 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     GET_TILING_DATA(tilingData, tiling);
 
 // 6bit from hight to low: needClean, pertoken, opt, basic, transX1, transX2
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 100
+    if (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_TBE &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_NOT_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+
+        BmmDequantPertokenV100<DTYPE_X1, DTYPE_X2, FORMAT_X1, FORMAT_X2, DTYPE_SCALE, DTYPE_Y, false, true> op;
+        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
+        op.Process();
+    } else if (TRANS == QUANT_BATCH_MATMUL_V3_B_TRANS && KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUl_V3_KERNEL_TEMPLATE_TYPE_TBE &&
+        PERTOKEN == QUANT_BATCH_MATMUL_V3_NOT_PERTOKEN && OPTIONATTR == QUANT_BATCH_MATMUL_V3_OPTION_ATTR_NONE) {
+        BmmDequantPertokenV100<DTYPE_X1, DTYPE_X2, FORMAT_X1, FORMAT_X2, DTYPE_SCALE, DTYPE_Y, false, true, true> op;
+        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
+        op.Process();
+    }
+#else
 #if (ORIG_DTYPE_Y == DT_FLOAT16 || ORIG_DTYPE_Y == DT_INT8 || ORIG_DTYPE_Y == DT_INT32)  // fp16, int8, int32
 #if (ORIG_DTYPE_SCALE != DT_FLOAT || ORIG_DTYPE_Y == DT_INT32)
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
@@ -420,5 +443,6 @@ __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR
             }
         }
     }
+#endif
 #endif
 }

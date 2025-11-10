@@ -54,6 +54,10 @@ constexpr uint64_t BIAS_TABLE_NUM = 256;
 constexpr uint64_t DATA_SIZE_FP32 = 4;
 constexpr uint64_t UB_EXTRE_BYTE = 8;
 
+constexpr uint32_t SPACE_FOR_HELP_TENSOR = 256;
+constexpr uint32_t FP32_DATATYPE_SIZE = 4;
+constexpr uint32_t DB_ON = 2;
+
 const std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP =
 {
     {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16},
@@ -142,11 +146,20 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeOnOnlyL0c2ub() const
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x1 and x2 dtype should be INT8, actual dtype are %s and %s.",
                               DType2Str(inputParams_.aDtype).c_str(), DType2Str(inputParams_.bDtype).c_str()),
         return false);
-    OP_TILING_CHECK(
-        inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Scale dtype should be UINT64 or INT64, actual dtype is %s.",
-                              DType2Str(inputParams_.scaleDtype).c_str()),
-        return false);
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910) {
+        OP_TILING_CHECK(
+            inputParams_.scaleDtype != ge::DT_FLOAT,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Scale dtype should be FLOAT, actual dtype is %s.",
+                                DType2Str(inputParams_.scaleDtype).c_str()),
+            return false);
+    } else {
+        OP_TILING_CHECK(
+            inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Scale dtype should be UINT64 or INT64, actual dtype is %s.",
+                                DType2Str(inputParams_.scaleDtype).c_str()),
+            return false);
+    }
+
     OP_TILING_CHECK(
         inputParams_.cDtype != ge::DT_INT8 && inputParams_.cDtype != ge::DT_FLOAT16,
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Output dtype should be INT8 or FLOAT16, actual dtype is %s.",
@@ -715,7 +728,7 @@ void QuantBatchMatmulV3Tiling::UpdateSmallMTbeTiling(uint64_t baseM, uint64_t ba
 
 ge::graphStatus QuantBatchMatmulV3Tiling::DoOpTiling()
 {
-    isUbQuant_ = inputParams_.cDtype == ge::DT_BF16 || inputParams_.isPertoken;
+    isUbQuant_ = inputParams_.cDtype == ge::DT_BF16 || inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.isPertoken;
     // 需要给aicoreParams_ 和libApiWorkSpaceSize赋值
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
     if (!GetTbeTiling()) {
@@ -912,6 +925,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::GetWorkspaceSize()
     if (NeedAtomiClean() && !compileInfo_.supportL0c2Out) {
         workspaceSize_ += aicoreParams_.aicNum * ONE_BLK_SIZE;
     }
+    workspaceSize_ = 16 * 1024 * 1024;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1015,6 +1029,10 @@ bool QuantBatchMatmulV3Tiling::SetBlockDimsAndSingleCore(TCubeTiling &mt)
         tilingData_.params.set_realSingleCoreM(singleCoreM);
         tilingData_.params.set_realSingleCoreN(singleCoreN);
     }
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910) {
+        mt.set_singleCoreM(mt.get_baseM());
+        mt.set_singleCoreN(mt.get_baseN());
+    }
 
     auto mDim = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(singleCoreM));
     auto nDim = ops::CeilDiv(inputParams_.nSize, static_cast<uint64_t>(singleCoreN));
@@ -1059,7 +1077,9 @@ bool QuantBatchMatmulV3Tiling::SetMatmulTilingFromTbeTiling()
     int32_t a1Length = mt.get_baseM() * mt.get_baseK() * ge::GetSizeByDataType(inputParams_.aDtype);
     int32_t b1Length = mt.get_baseN() * mt.get_baseK() * ge::GetSizeByDataType(inputParams_.bDtype);
     int32_t c1Length = mt.get_baseN() * mt.get_baseM() * 4;  // L0C
-    mt.set_transLength(std::max(std::max(a1Length, b1Length), c1Length));
+    if (compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND910) {
+      mt.set_transLength(std::max(std::max(a1Length, b1Length), c1Length));
+    }
     auto iteratorOrder = GetIteratorOrder();
     OP_TILING_CHECK(iteratorOrder < 0,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Get iteratorOrder failed."), return false);
@@ -1082,6 +1102,20 @@ bool QuantBatchMatmulV3Tiling::SetMatmulTilingFromTbeTiling()
     }
 
     tilingData_.tileL2cacheTiling.set_isBasicTiling(0U); // kernel分支控制
+
+    // mt.set_M(128);
+    // mt.set_N(256);
+    // mt.set_Ka(64);
+    // mt.set_Kb(64);
+    // mt.set_baseM(128);
+    // mt.set_baseN(128);
+    // mt.set_baseK(64);
+    // mt.set_depthA1(1);
+    // mt.set_depthB1(1);
+    // mt.set_stepM(1);
+    // mt.set_stepN(1);
+    // mt.set_stepKa(1);
+    // mt.set_stepKb(1);
     return true;
 }
 
@@ -1105,7 +1139,7 @@ bool QuantBatchMatmulV3Tiling::CalcUsedL1AndUBSize(int32_t aL1Size, int32_t bL1S
                              ? mt.get_baseN() * ge::GetSizeByDataType(inputParams_.biasDtype) * mt.get_stepN()
                              : 0;
     uint32_t ubSize = 0;
-    if (!compileInfo_.supportL0c2Out) {
+    if (!compileInfo_.supportL0c2Out && (compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND910)) {
         biasL1Size = 0;
         ubSize = static_cast<uint32_t>(aicoreParams_.ubSize);
         // ND/NZ trans tensor, bias and scale tensor can reuse UB, and they use tow buffer in UB at the same time
@@ -1366,8 +1400,78 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcPertokenOptUbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+uint32_t NdWithNzNeedSpace(uint32_t baseM, uint32_t baseK, uint32_t baseN) {
+  return std::max(baseM * baseK * 2, baseM * baseN * FP32_DATATYPE_SIZE);
+}
+
+uint32_t QuantBatchMatmulV3Tiling::CalUbRestBytes(uint32_t baseM, uint32_t baseK, uint32_t baseN,
+                                   uint32_t ubBaseM) {
+  uint32_t localTensorSize = NdWithNzNeedSpace(baseM, baseK, baseN);
+  constexpr uint32_t helpTensorOneSize = SPACE_FOR_HELP_TENSOR * 2;
+  uint32_t pertokenBrcbLocalSize = 0;
+  uint32_t biasSize = 0;
+  if (inputParams_.isPertoken) {
+    pertokenBrcbLocalSize = ubBaseM * 32;
+  }
+
+  if (inputParams_.hasBias) {
+    biasSize = baseN * sizeof(int32_t);
+  }
+  return localTensorSize + helpTensorOneSize + pertokenBrcbLocalSize + biasSize;
+}
+
+uint32_t QuantBatchMatmulV3Tiling::CalDequantUseUbSize(uint64_t baseM, uint64_t baseK, uint64_t baseN,
+                                                       uint64_t ubBaseM, uint64_t ubBaseN) {
+  uint32_t restBytes = CalUbRestBytes(baseM, baseK, baseN, ubBaseM);
+  uint32_t mmToUbInSize = baseM * baseN * FP32_DATATYPE_SIZE;
+  uint32_t outputSize = ubBaseM * ubBaseN * FP32_DATATYPE_SIZE;
+  uint32_t scaleInSize = ubBaseN * FP32_DATATYPE_SIZE * DB_ON;
+  uint32_t perTokenSize = 0;
+  if (inputParams_.isPertoken) {
+    perTokenSize = ubBaseM * FP32_DATATYPE_SIZE * DB_ON;
+  }
+  return restBytes + mmToUbInSize + scaleInSize + perTokenSize + outputSize;
+}
+
+ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTilingV100(uint64_t &baseM, uint64_t &baseK, uint64_t &baseN) {
+    while(CalDequantUseUbSize(baseM, baseK, baseN, 1, baseN) > compileInfo_.ubSize) {
+        if (baseM >= baseN) {
+            baseM /= 2;
+        } else {
+            baseN /= 2;
+        }
+    }
+    uint64_t ubBaseN = baseN;
+    uint64_t ubBaseM = baseM;
+    while(CalDequantUseUbSize(baseM, baseK, baseN, ubBaseM, ubBaseN) > compileInfo_.ubSize) {
+        if (ubBaseM > 1) {
+            ubBaseM /= 2;
+        } else {
+            ubBaseN /= 2;
+        }
+    }
+
+    uint32_t ubRestBytes = CalUbRestBytes(baseM, baseK, baseN, ubBaseM);
+    uint32_t totalUseUb = CalDequantUseUbSize(baseM, baseK, baseN, ubBaseM, ubBaseN);
+    tilingData_.params.set_needUbBuffer(ubRestBytes);  // in byte unit ubRestBytes
+    tilingData_.params.set_ubCalcM(static_cast<uint32_t>(ubBaseM));
+    tilingData_.params.set_ubCalcN(static_cast<uint32_t>(ubBaseN));
+    tilingData_.matmulTiling.set_transLength(static_cast<uint32_t>(baseM * baseK) + SPACE_FOR_HELP_TENSOR);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTiling()
 {
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910) {
+        uint64_t baseM = tbeTiling_.m_l0 * BLOCK_CUBE;
+        uint64_t baseK = tbeTiling_.k_l0 * 32;
+        uint64_t baseN = tbeTiling_.n_l0 * BLOCK_CUBE;
+        auto ret = CalcUbTilingV100(baseM, baseK, baseN);
+        tbeTiling_.m_l0 = baseM / BLOCK_CUBE;
+        tbeTiling_.k_l0 = baseK / 32;
+        tbeTiling_.n_l0 = baseN / BLOCK_CUBE;
+        return ret;
+    }
     if (isBf16Opt_ && inputParams_.isPertoken) {
         return CalcPertokenOptUbTiling();
     }
