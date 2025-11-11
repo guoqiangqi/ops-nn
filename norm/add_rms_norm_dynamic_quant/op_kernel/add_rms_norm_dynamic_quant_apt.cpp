@@ -15,6 +15,7 @@
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/add_rms_norm_dynamic_quant_regbase.h"
 #include "arch35/add_rms_norm_dynamic_quant_regbase_split_reduce.h"
+#include "arch35/add_rms_norm_dynamic_quant_empty.h"
 #else
 #include "add_rms_norm_dynamic_quant_normal_kernel.h"
 #include "add_rms_norm_dynamic_quant_single_row_kernel.h"
@@ -48,36 +49,50 @@ using namespace AscendC;
         op.Process();                                                                                \
     } while (0)
 
+#define INIT_AND_PROCESS_EMPTY                                                                       \
+    do {                                                                                             \
+        op.Init(scale1, scale2);                                                         \
+        op.Process();                                                                                \
+    } while (0)
+
 extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1,
     GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantRegbaseTilingData, tilingDataIn, tiling);
-    const AddRmsNormDynamicQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
-    if (TILING_KEY_IS(100)) {
-        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 100> op(&pipe);
-        INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(120)) {
-        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 120> op(&pipe);
-        INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(130)) {
-        KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 130> op(&pipe);
-        INIT_AND_PROCESS;
-    } else if (TILING_KEY_IS(101)) {
-        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 101> op(&pipe);
-        INIT_AND_PROCESS_WORKSPACE;
-    } else if (TILING_KEY_IS(121)) {
-        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 121> op(&pipe);
-        INIT_AND_PROCESS_WORKSPACE;
-    } else if (TILING_KEY_IS(131)) {
-        KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 131> op(&pipe);
-        INIT_AND_PROCESS_WORKSPACE;
-    } else if (TILING_KEY_IS(TILING_KEY_UNRUN)) {
-        // Do nothing
+    if (TILING_KEY_IS(500)) {
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantEmptyTilingData, tilingDataIn, tiling);
+        const AddRmsNormDynamicQuantEmptyTilingData* __restrict tilingData = &tilingDataIn;
+        KernelAddRmsNormDynamicQuantEmpty<2> op(&pipe, tilingData);
+        INIT_AND_PROCESS_EMPTY;
+    } else {
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantRegbaseTilingData, tilingDataIn, tiling);
+        const AddRmsNormDynamicQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
+        if (TILING_KEY_IS(100)) {
+            KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 100> op(&pipe);
+            INIT_AND_PROCESS;
+        } else if (TILING_KEY_IS(120)) {
+            KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 120> op(&pipe);
+            INIT_AND_PROCESS;
+        } else if (TILING_KEY_IS(130)) {
+            KernelAddRmsNormDynamicQuantRegbase<DTYPE_X1, DTYPE_Y1, 130> op(&pipe);
+            INIT_AND_PROCESS;
+        } else if (TILING_KEY_IS(101)) {
+            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 101> op(&pipe);
+            INIT_AND_PROCESS_WORKSPACE;
+        } else if (TILING_KEY_IS(121)) {
+            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 121> op(&pipe);
+            INIT_AND_PROCESS_WORKSPACE;
+        } else if (TILING_KEY_IS(131)) {
+            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 131> op(&pipe);
+            INIT_AND_PROCESS_WORKSPACE;
+        } else if (TILING_KEY_IS(TILING_KEY_UNRUN)) {
+            // Do nothing
+        }
     }
+    
 #else
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantTilingData, tilingDataIn, tiling);
     const AddRmsNormDynamicQuantTilingData* __restrict tilingData = &tilingDataIn;

@@ -53,7 +53,7 @@ static bool CheckOptionalShapeExisting(const gert::Shape* smoothShape)
 {
     OP_CHECK_IF(nullptr == smoothShape, OP_LOGD("CheckOptionalShapeExisting", "Get nullptr smoothShape"), return false);
     int64_t smoothShapeSize = smoothShape->GetShapeSize();
-    OP_CHECK_IF((smoothShapeSize <= 0), OP_LOGD("CheckOptionalShapeExisting", "Get empty smoothShape"), return false);
+    OP_CHECK_IF((smoothShapeSize < 0), OP_LOGD("CheckOptionalShapeExisting", "Get empty smoothShape"), return false);
     return true;
 }
 
