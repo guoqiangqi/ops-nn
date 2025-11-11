@@ -1246,7 +1246,7 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_tiling)
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "64 0 1 0 1 0 1 0 1 0 0 0 1 0 1 0 1 0 1 0 0 0 0 0 64 0 64 0 64 0 32 0 32 0 512 0 512 0 512 0 1 0 1 0 1024 0 1536 0 2048 0 925353388 989855744 ");
+        "64 0 1 0 1 0 1 0 1 0 0 0 2 0 0 0 2 0 0 0 0 0 0 0 64 0 64 0 64 0 32 0 32 0 512 0 512 0 512 0 1 0 1 0 1024 0 1536 0 2048 0 925353388 989855744 ");
 }
 
 TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_is_output_kv_tiling)
@@ -1368,7 +1368,7 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_is_output_kv
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "64 0 1 0 1 0 1 0 1 0 0 0 1 0 1 0 1 0 1 0 1 0 0 0 64 0 64 0 64 0 32 0 32 0 512 0 512 0 512 0 1 0 1 0 1024 0 1536 0 2048 0 925353388 989855744 ");
+        "64 0 1 0 1 0 1 0 1 0 0 0 2 0 0 0 2 0 0 0 1 0 0 0 64 0 64 0 64 0 32 0 32 0 512 0 512 0 512 0 1 0 1 0 1024 0 1536 0 2048 0 925353388 989855744 ");
 }
 
 TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_is_output_kv_with_PA_tiling)
@@ -1493,5 +1493,5 @@ TEST_F(KvRmsNormRopeCacheTiling, kv_rms_norm_rope_cache_d_full_load_is_output_kv
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "64 0 1 0 1 0 1 0 128 0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 64 0 64 0 64 0 32 0 32 0 512 0 512 0 512 0 1 0 1 0 1024 0 1536 0 2048 0 925353388 989855744 ");
+        "64 0 1 0 1 0 1 0 128 0 0 0 2 0 2 0 2 0 2 0 1 0 1 0 64 0 64 0 64 0 32 0 32 0 512 0 512 0 512 0 1 0 1 0 1024 0 1536 0 2048 0 925353388 989855744 ");
 }
