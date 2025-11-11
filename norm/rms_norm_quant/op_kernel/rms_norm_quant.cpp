@@ -290,60 +290,14 @@ private:
         fp16_x_que_.FreeTensor(fp16_x);
     }
 
-    template <typename P, typename U, typename R>
-    __aicore__ inline void DataCopyCustom(const U& dstTensor, const R& srcTensor, uint32_t count, int dstType=2)
-    {
-    #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-        DataCopyParams copyParams;
-        if (dstType == DT_INT4) {
-            copyParams.blockLen = count * sizeof(P) / 2;
-        } else {
-            copyParams.blockLen = count * sizeof(P);
-        }
-        copyParams.blockCount = 1;
-        if constexpr (is_same<U, AscendC::LocalTensor<P>>::value) {
-            DataCopyPadParams padParams;
-            DataCopyPad(dstTensor, srcTensor, copyParams, padParams);
-        } else {
-            DataCopyPad(dstTensor, srcTensor, copyParams);
-        }
-    #else
-        // only support count greater than 32byte
-        int32_t numPerBlock = ONE_BLK_SIZE / sizeof(P);
-        if (dstType == DT_INT4) {
-            numPerBlock = numPerBlock * 2;
-        }
-        if (count % numPerBlock == 0) {
-            DataCopy(dstTensor, srcTensor, count);
-        } else {
-            if constexpr (is_same<U, AscendC::LocalTensor<T>>::value) {
-                int32_t num = AlignUp(count, numPerBlock);
-                DataCopy(dstTensor, srcTensor, num);
-            } else {
-                if (count < numPerBlock) {
-                    DataCopy(dstTensor, srcTensor, numPerBlock);
-                } else {
-                    int32_t num = count / numPerBlock * numPerBlock;
-                    DataCopy(dstTensor, srcTensor, num);
-                    SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
-                    WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
-                    for (int32_t i = 0; i < numPerBlock; i++) {
-                        T tensorValue = srcTensor.GetValue(count - numPerBlock + i);
-                        srcTensor.SetValue(i, tensorValue);
-                    }
-                    SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
-                    WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
-                    DataCopy(dstTensor[count - numPerBlock], srcTensor, numPerBlock);
-                }
-            }
-        }
-    #endif
-    }
     __aicore__ inline void CopyOut(int64_t offset, uint32_t numel)
     {
         if (dstType == DT_INT4) {
             AscendC::LocalTensor<int4b_t> int4_y = int4_y_que_.DeQue<int4b_t>();
-            DataCopyCustom<int4b_t>(gm_y_int4[offset], int4_y, numel, dstType);
+            DataCopyParams copyParams;
+            copyParams.blockLen = numel * sizeof(int4b_t) / SIZE_INT4;
+            copyParams.blockCount = 1;
+            DataCopyPad(gm_y_int4[offset], int4_y, copyParams);
             int4_y_que_.FreeTensor(int4_y);
         } else {
             AscendC::LocalTensor<int8_t> int8_y = int8_y_que_.DeQue<int8_t>();
