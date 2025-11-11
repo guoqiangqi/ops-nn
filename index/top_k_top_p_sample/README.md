@@ -20,13 +20,13 @@
   | 计算场景 | TopK采样 | TopP采样 | 指数分布采样 |备注|
   | :-------:| :------:|:-------:|:-------:|:-------:|
   |Softmax-Argmax采样|×|×|×|对输入logits按每个batch，取SoftMax后取最大结果|
-  |topK采样|√|×|×||
-  |topP采样|×|√|×||
-  |Sample采样|×|×|√||
-  |topK-topP采样|√|√|×||
-  |topK-Sample采样|√|×|√||
-  |topP-Sample采样|×|√|√||
-  |topK-topP-Sample采样|√|√|√||
+  |topK采样|√|×|×|对输入logits按每个batch，取前topK[batch]个最大结果|
+  |topP采样|×|√|×|对输入logits按每个batch从大到小排序，取累加值大于等于topP[batch]值的前n个结果进行采样|
+  |Sample采样|×|×|√|对输入logits按每个batch，进行Softmax后与q进行除法取最大结果|
+  |topK-topP采样|√|√|×|对输入logits按每个batch，先进行topK采样，再进行topP采样后取最大结果|
+  |topK-Sample采样|√|×|√|对输入logits按每个batch，先进行topK采样，再进行Sample采样后取最大结果|
+  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，在进行Sample采样后取最大结果|
+  |topK-topP-Sample采样|√|√|√|对输入logits按每个batch，先进行topK采样，再进行topP采样，最后进行Sample采样后取最大结果|
 - 计算公式：
 
   输入logits为大小为[batch, voc_size]的词频表，其中每个batch对应一条输入序列，而voc_size则是约定每个batch的统一长度。<br>
@@ -156,86 +156,86 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
-  <col style="width: 170px">
-  <col style="width: 170px">
-  <col style="width: 312px">
-  <col style="width: 213px">
-  <col style="width: 100px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出/属性</th>
-      <th>描述</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>logits</td>
-      <td>输入</td>
-      <td>待采样的输入词频，对应公式中的`logits`。</td>
-      <td>FLOAT16、BFLOAT16</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>topK</td>
-      <td>输入</td>
-      <td>表示每个batch采样的k值</td>
-      <td>INT32</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>topP</td>
-      <td>输入</td>
-      <td>表示每个batch采样的p值。</td>
-      <td>FLOAT16、BFLOAT16</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>q</td>
-      <td>输入</td>
-      <td>表示topK-topP采样输出的指数采样矩阵，维度与尺寸需要与`logits`保持一致。</td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>eps</td>
-      <td>输入</td>
-      <td>在softmax和权重采样中防止除零，对应公式中的`eps`，建议设置为1e-8。</td>
-      <td>FLOAT32</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>isNeedLogits</td>
-      <td>输入</td>
-      <td>控制logitsTopKPselect的输出条件，建议设置为0。</td>
-      <td>UINT32</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>topKGuess</td>
-      <td>输入</td>
-      <td>表示每个batch在尝试topP部分遍历采样logits时的候选logits大小，对应公式中的`topKGuess`。</td>
-      <td>UINT32</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>logitsSelectIdx</td>
-      <td>输出</td>
-      <td>表示经过topK-topP-sample计算流程后，每个batch中词频最大元素max(probsOpt[batch, :])在输入logits中的位置索引。对应公式中的`logitsSelectIdx`。</td>
-      <td>INT64</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>logitsTopKPSelect</td>
-      <td>输出</td>
-      <td>表示经过topK-topP计算流程后，输入logits中剩余未被过滤的logits。对应公式中的`logitsTopKPSelect`。</td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-    </tr>
-  </tbody></table>
+  <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+    <col style="width: 170px">
+    <col style="width: 170px">
+    <col style="width: 312px">
+    <col style="width: 213px">
+    <col style="width: 100px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出/属性</th>
+        <th>描述</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>logits</td>
+        <td>输入</td>
+        <td>待采样的输入词频，对应公式中的`logits`。</td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+      </tr>
+      <tr>
+        <td>topK</td>
+        <td>输入</td>
+        <td>表示每个batch采样的k值</td>
+        <td>INT32</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>topP</td>
+        <td>输入</td>
+        <td>表示每个batch采样的p值。</td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>q</td>
+        <td>输入</td>
+        <td>表示topK-topP采样输出的指数采样矩阵，维度与尺寸需要与`logits`保持一致。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+      </tr>
+      <tr>
+        <td>eps</td>
+        <td>输入</td>
+        <td>在softmax和权重采样中防止除零，对应公式中的`eps`，建议设置为1e-8。</td>
+        <td>FLOAT32</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>isNeedLogits</td>
+        <td>输入</td>
+        <td>控制logitsTopKPselect的输出条件，建议设置为0。</td>
+        <td>UINT32</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>topKGuess</td>
+        <td>输入</td>
+        <td>表示每个batch在尝试topP部分遍历采样logits时的候选logits大小，对应公式中的`topKGuess`。</td>
+        <td>UINT32</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>logitsSelectIdx</td>
+        <td>输出</td>
+        <td>表示经过topK-topP-sample计算流程后，每个batch中词频最大元素max(probsOpt[batch, :])在输入logits中的位置索引。对应公式中的`logitsSelectIdx`。</td>
+        <td>INT64</td>
+        <td>ND</td>
+      </tr>
+      <tr>
+        <td>logitsTopKPSelect</td>
+        <td>输出</td>
+        <td>表示经过topK-topP计算流程后，输入logits中剩余未被过滤的logits。对应公式中的`logitsTopKPSelect`。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+      </tr>
+    </tbody></table>
 
 
 ## 约束说明

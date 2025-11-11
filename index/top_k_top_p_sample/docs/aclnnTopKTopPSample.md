@@ -21,13 +21,13 @@
   | 计算场景 | TopK采样 | TopP采样 | 指数分布采样 |备注|
   | :-------:| :------:|:-------:|:-------:|:-------:|
   |Softmax-Argmax采样|×|×|×|对输入logits按每个batch，取SoftMax后取最大结果|
-  |topK采样|√|×|×||
-  |topP采样|×|√|×||
-  |Sample采样|×|×|√||
-  |topK-topP采样|√|√|×||
-  |topK-Sample采样|√|×|√||
-  |topP-Sample采样|×|√|√||
-  |topK-topP-Sample采样|√|√|√||
+  |topK采样|√|×|×|对输入logits按每个batch，取前topK[batch]个最大结果|
+  |topP采样|×|√|×|对输入logits按每个batch从大到小排序，取累加值大于等于topP[batch]值的前n个结果进行采样|
+  |Sample采样|×|×|√|对输入logits按每个batch，进行Softmax后与q进行除法取最大结果|
+  |topK-topP采样|√|√|×|对输入logits按每个batch，先进行topK采样，再进行topP采样后取最大结果|
+  |topK-Sample采样|√|×|√|对输入logits按每个batch，先进行topK采样，再进行Sample采样后取最大结果|
+  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，在进行Sample采样后取最大结果|
+  |topK-topP-Sample采样|√|√|√|对输入logits按每个batch，先进行topK采样，再进行topP采样，最后进行Sample采样后取最大结果|
 
 - 计算公式：
 输入logits为大小为[batch, voc_size]的词频表，其中每个batch对应一条输入序列，而voc_size则是约定每个batch的统一长度。<br>
@@ -157,42 +157,210 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnTopKTopPSampleGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnTopKTopPSample”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnTopKTopPSampleGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnTopKTopPSample`接口执行计算。
+
 ```Cpp
-aclnnStatus aclnnTopKTopPSampleGetWorkspaceSize(const aclTensor *logits, const aclTensor *topK, const aclTensor *topP, const aclTensor *q, const aclTensor *logitsSelectIdx, const aclTensor *logitsTopKPSelect, float eps, uint32_t isNeedLogits, uint32_t topKGuess, uint64_t *workspaceSize, aclOpExecutor **executor)
+aclnnStatus aclnnTopKTopPSampleGetWorkspaceSize(
+  const aclTensor *logits, 
+  const aclTensor *topK, 
+  const aclTensor *topP, 
+  const aclTensor *q, 
+  const aclTensor *logitsSelectIdx, 
+  const aclTensor *logitsTopKPSelect, 
+  float            eps, 
+  uint32_t         isNeedLogits, 
+  uint32_t         topKGuess, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor  **executor)
+
 ```
+
 ```Cpp
-aclnnStatus aclnnTopKTopPSample(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)
+aclnnStatus aclnnTopKTopPSample(
+  void           *workspace, 
+  uint64_t        workspaceSize, 
+  aclOpExecutor  *executor, 
+  aclrtStream     stream)
+
 ```
+
 ## aclnnTopKTopPSampleGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**:
 
-  - `logits`(aclTensor*，计算输入)：Device侧的aclTensor，表示待采样的输入词频，词频索引固定为最后一维。目前支持2维；数据类型支持FLOAT16和BFLOAT16。[数据格式](common/数据格式.md)支持ND，支持非连续Tensor，必须为非空指针。
-  - `topK`(aclTensor*，计算输入)：Device侧的aclTensor，表示每个batch采样的k值。目前支持1维，维度需与`logits`前n-1维一致；数据类型支持INT32。[数据格式](common/数据格式.md)支持ND，支持非连续Tensor，必须为非空指针。
-  - `topP`(aclTensor*，计算输入)：Device侧的aclTensor，表示每个batch采样的p值。目前支持1维，维度需与`logits`前n-1维一致；数据类型支持FLOAT16和BFLOAT16，数据类型必须与`logits`保持一致。[数据格式](common/数据格式.md)支持ND，支持非连续Tensor，必须为非空指针。
-  - `q`(aclTensor*，计算输入)：Device侧的aclTensor，表示topK-topP采样输出的指数采样矩阵。目前支持2维，维度与尺寸需要与`logits`保持一致；数据类型支持FLOAT32。[数据格式](common/数据格式.md)支持ND，支持非连续Tensor，必须为非空指针。
-  - `eps`（float，入参）：在softmax和权重采样中防止除零，建议设置为1e-8。
-  - `isNeedLogits`（uint32_t，入参）：控制logitsTopKPselect的输出条件，建议设置为0。
-  - `topKGuess`（uint32_t，入参）：表示每个batch在尝试topP部分遍历采样logits时的候选logits大小，必须为正整数。
-  - `logitsSelectIdx`(aclTensor*，计算输出)：Device侧的aclTensor，表示经过topK-topP-sample计算流程后，每个batch中词频最大元素max(probsOpt[batch, :])在输入logits中的位置索引。数据类型支持INT64，数据格式支持ND。必须为非空指针。
-  - `logitsTopKPSelect`(aclTensor*，计算输出)：Device侧的aclTensor，表示经过topK-topP计算流程后，输入logits中剩余未被过滤的logits。数据类型支持FLOAT32，数据格式支持ND。`isNeedLogits=0`时不使能，输出空指针；当`isNeedLogits=1`时使能，输出尺寸必然为[batch, voc_size]。
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+      <col style="width: 146px">
+      <col style="width: 120px">
+      <col style="width: 271px">
+      <col style="width: 392px">
+      <col style="width: 228px">
+      <col style="width: 101px">
+      <col style="width: 100px">
+      <col style="width: 145px">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>参数名</th>
+          <th>输入/输出</th>
+          <th>描述</th>
+          <th>使用说明</th>
+          <th>数据类型</th>
+          <th>数据格式</th>
+          <th>维度(shape)</th>
+          <th>非连续Tensor</th>
+        </tr></thead>
+      <tbody>
+      <tr>
+        <td>logits</td>
+        <td>输入</td>
+        <td>表示待采样的输入词频，词频索引固定为最后一维, 对应公式`logits`。</td>
+        <td><ul><li>不支持空tensor。</li></ul></td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>topK</td>
+        <td>输入</td>
+        <td>表示每个batch采样的k值。对应公式中的`topK[b]`。</td>
+        <td><ul><li>不支持空tensor。</li><li>shape需要与`logits`前n-1维保持一致。</li></ul></td>
+        <td>INT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>topP</td>
+        <td>输入</td>
+        <td>表示每个batch采样的p值。对应公式中的`topP[b]`。</td>
+        <td><ul><li>不支持空tensor。</li><li>shape需要与`logits`前n-1维保持一致，数据类型需要与`logits`保持一致。</li></ul></td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>q</td>
+        <td>输入</td>
+        <td>表示topK-topP采样输出的指数采样矩阵。对应公式中的`q`。</td>
+        <td><ul><li>不支持空tensor。</li><li>shape需要与`logits`保持一致。</li></ul></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>eps</td>
+        <td>输入</td>
+        <td>表示在softmax和权重采样中防止除零，建议设置为1e-8。</td>
+        <td>-</td>
+        <td>FLOAT32</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+        <td>isNeedLogits</td>
+        <td>输入</td>
+        <td>表示控制logitsTopKPselect的输出条件，建议设置为0。</td>
+        <td>-</td>
+        <td>UINT32</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      </tr>
+        <td>topKGuess</td>
+        <td>输入</td>
+        <td>表示每个batch在尝试topP部分遍历采样logits时的候选logits大小，必须为正整数。</td>
+        <td>-</td>
+        <td>UINT32</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      </tr>
+        <td>logitsSelectIdx</td>
+        <td>输出</td>
+        <td>表示经过topK-topP-sample计算流程后，每个batch中词频最大元素max(probsOpt[batch, :])在输入logits中的位置索引。</td>
+        <td><ul><li>不支持空Tensor。</li><li>shape需要与`logits`前n-1维一致。</li></ul></td>
+        <td>INT64</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      </tr>
+        <td>logitsTopKPSelect</td>
+        <td>输出</td>
+        <td>表示经过topK-topP计算流程后，输入logits中剩余未被过滤的logits。</td>
+        <td><ul><li>不支持空Tensor。</li><li>shape需要与`logits`前n-1维一致。</li></ul></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      </tbody>
+      </table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
-
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 入参logits、topK、topP中任一是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. logits、topK、topP、q的数据类型不在支持的范围之内。
-                                        2. logits与q维度或尺寸不一致。
-                                        3. topK、topP的维度与logits的前n-1维不一致。
-                                        4. logits与topP的数据类型不一致。
-  ```
 
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>入参logits、topK、topP中任一是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
+      <td>logits、topK、topP、q的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>logits与q维度或尺寸不一致。</td>
+    </tr>
+    <tr>
+      <td>topK、topP的维度与logits的前n-1维不一致。</td>
+    </tr>
+    <tr>
+      <td>logits与topP的数据类型不一致。</td>
+    </tr>
+  </tbody></table>
+  
 ## aclnnTopKTopPSample
 
 - **参数说明：**
