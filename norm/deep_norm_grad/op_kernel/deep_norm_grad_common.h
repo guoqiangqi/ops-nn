@@ -41,6 +41,7 @@ constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
 constexpr uint32_t BRCB_ONCE_ELEM = 8;
 constexpr uint32_t MAX_REP_NUM = 255;
 constexpr uint32_t MAX_COPY_LENTH = 2000;
+constexpr uint32_t USE_INT_TOW = 2;
 
 inline volatile __gm__ uint32_t g_FixedOutputSync[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
@@ -58,52 +59,52 @@ __aicore__ inline void SafeDataCopy(
     const AscendC::GlobalTensor<T>& dstGlobal, const AscendC::LocalTensor<T>& srcLocal, const int64_t& calCount,
     bool recoverUbTailFormat = false)
 {
-    constexpr int typeSize = sizeof(T);                                // å…ƒç´ å­—èŠ‚æ•°
-    constexpr int numElemsPerBlock = AscendC::ONE_BLK_SIZE / typeSize; // 32byteå…ƒç´ æ•°
-    if constexpr (IsDataCopyPadSupport() && sizeof(T) < 8) { // å¦‚æœæ”¯æŒDataCopyPadåˆ™ç›´æ¥DataCopyPadæ‹·è´
+    constexpr int typeSize = sizeof(T);                                // ÔªËØ×Ö½ÚÊı
+    constexpr int numElemsPerBlock = AscendC::ONE_BLK_SIZE / typeSize; // 32byteÔªËØÊı
+    if constexpr (IsDataCopyPadSupport() && sizeof(T) < 8) { // Èç¹ûÖ§³ÖDataCopyPadÔòÖ±½ÓDataCopyPad¿½±´
         AscendC::DataCopyParams copyParams{1, static_cast<uint16_t>(calCount * typeSize), 0, 0};
         DataCopyPad(dstGlobal, srcLocal, copyParams);
     } else {
-        if (likely(!(calCount % numElemsPerBlock))) { // å¯¹é½åˆ™ç›´æ¥DataCopyæ‹·è´
+        if (likely(!(calCount % numElemsPerBlock))) { // ¶ÔÆëÔòÖ±½ÓDataCopy¿½±´
             struct AscendC::DataCopyParams copyParams;
             copyParams.blockLen = calCount / AscendC::AscendCUtils::GetC0Count(typeSize);
             DataCopy(dstGlobal, srcLocal, copyParams);
-        } else { // å¦‚æœæ—¢ä¸æ”¯æŒDataCopyPadä¹Ÿä¸å¯¹é½åˆ™åœ°å€å›é€€æ‹·è´
-            const int numAlignedBlocks = calCount / numElemsPerBlock * numElemsPerBlock; // å¯¹é½éƒ¨åˆ†
+        } else { // Èç¹û¼È²»Ö§³ÖDataCopyPadÒ²²»¶ÔÆëÔòµØÖ·»ØÍË¿½±´
+            const int numAlignedBlocks = calCount / numElemsPerBlock * numElemsPerBlock; // ¶ÔÆë²¿·Ö
             if (calCount * typeSize < AscendC::ONE_BLK_SIZE) {
                 DataCopy(dstGlobal, srcLocal, numElemsPerBlock);
-                return; // æ­¤å¤„ä¾ç„¶æœ‰å†…å­˜è¸©è¸
+                return; // ´Ë´¦ÒÀÈ»ÓĞÄÚ´æ²ÈÌ¤
             }
             DataCopy(dstGlobal, srcLocal, numAlignedBlocks);
             event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
             AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(eventID);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(eventID);
-            const int rollbackEleCount = calCount - numAlignedBlocks;          // è®¡ç®—éœ€è¦å›é€€å¤„ç†byteæ•°
-            const size_t rollbackDstIdx = numAlignedBlocks - numElemsPerBlock; // æ“ä½œå›é€€çš„blockå…ƒç´ ç´¢å¼•
-            const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount;   // å›é€€æ¥æºå…ƒç´ ç´¢å¼•
+            const int rollbackEleCount = calCount - numAlignedBlocks;          // ¼ÆËãĞèÒª»ØÍË´¦ÀíbyteÊı
+            const size_t rollbackDstIdx = numAlignedBlocks - numElemsPerBlock; // ²Ù×÷»ØÍËµÄblockÔªËØË÷Òı
+            const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount;   // »ØÍËÀ´Ô´ÔªËØË÷Òı
             if constexpr (!forAtomicAdd) {
-                for (int i = numElemsPerBlock - 1; i >= 0; --i) { // å°†æ•´ä¸ªéå¯¹é½çš„å°¾å—ä»¥ä¸€ä¸ªblockçš„sizeå¤åˆ¶å¡«å……åˆ°å‰ä¸€ä¸ªblockä¸­
-                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // é‡é€ local buf
+                for (int i = numElemsPerBlock - 1; i >= 0; --i) { // ½«Õû¸ö·Ç¶ÔÆëµÄÎ²¿éÒÔÒ»¸öblockµÄsize¸´ÖÆÌî³äµ½Ç°Ò»¸öblockÖĞ
+                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // ÖØÔìlocal buf
                 }
             } else {
-                const size_t setZeroEleCount = numElemsPerBlock - rollbackEleCount; // éœ€è¦ç½®0çš„å…ƒç´ é‡
+                const size_t setZeroEleCount = numElemsPerBlock - rollbackEleCount; // ĞèÒªÖÃ0µÄÔªËØÁ¿
                 for (int i = 0; i < setZeroEleCount; ++i) {
-                    srcLocal.SetValue((rollbackDstIdx + i), 0); // Atomicæ¨¡å¼ä¸‹ï¼Œå›é€€éƒ¨åˆ†ç½®0ï¼Œä½¿å¾—å›é€€éƒ¨åˆ†ä¸ä¼šé‡å¤åŠ 
+                    srcLocal.SetValue((rollbackDstIdx + i), 0); // AtomicÄ£Ê½ÏÂ£¬»ØÍË²¿·ÖÖÃ0£¬Ê¹µÃ»ØÍË²¿·Ö²»»áÖØ¸´¼Ó
                 }
-                for (int i = setZeroEleCount; i < numElemsPerBlock; ++i) { // å°†æ•´ä¸ªéå¯¹é½çš„å°¾å—å¤åˆ¶å¡«å……åˆ°å‰ä¸€ä¸ªblockä¸­
-                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // é‡é€ local buf
+                for (int i = setZeroEleCount; i < numElemsPerBlock; ++i) { // ½«Õû¸ö·Ç¶ÔÆëµÄÎ²¿é¸´ÖÆÌî³äµ½Ç°Ò»¸öblockÖĞ
+                    srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // ÖØÔìlocal buf
                 }
                 DataCopy(dstGlobal[calCount - numElemsPerBlock], srcLocal[rollbackDstIdx], numElemsPerBlock);
-                return; // AtomicAddæ¨¡å¼ä¸‹ æš‚ä¸æ”¯æŒrecoverUbTailFormatï¼Œå¾…åç»­æ‰©å±•æ”¯æŒ
+                return; // AtomicAddÄ£Ê½ÏÂ Ôİ²»Ö§³ÖrecoverUbTailFormat£¬´ıºóĞøÀ©Õ¹Ö§³Ö
             }
             DataCopy(dstGlobal[calCount - numElemsPerBlock], srcLocal[rollbackDstIdx], numElemsPerBlock);
-            if (recoverUbTailFormat) { // è¿˜åŸå›æ»šç°åœº
+            if (recoverUbTailFormat) { // »¹Ô­»Ø¹öÏÖ³¡
                 event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(eventID);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(eventID);
                 DataCopy(
                     srcLocal[rollbackDstIdx], dstGlobal[rollbackDstIdx],
-                    numElemsPerBlock); // è¿˜åŸç”¨äºå›é€€çš„blockå†…å®¹
+                    numElemsPerBlock); // »¹Ô­ÓÃÓÚ»ØÍËµÄblockÄÚÈİ
             }
         }
     }
@@ -302,6 +303,7 @@ public:
             if (tailCount != 0) {
                 Add(dstLocal[elemIndex], srcLocal[elemIndex], dstLocal[elemIndex], tailCount, repeat,
                     {1, 1, 1, 0, repStride, 0});
+                PipeBarrier<PIPE_V>();
             }
         } else {
             uint32_t repTailNum = repeat % MAX_REP_NUM;
@@ -336,6 +338,7 @@ public:
                     index = repElem + elemIndex;
                     Add(dstLocal[elemIndex], srcLocal[index], dstLocal[elemIndex], tailCount, repTailNum,
                         {1, 1, 1, 0, repStride, 0});
+                    PipeBarrier<PIPE_V>();
                 }
             }
         }
