@@ -86,7 +86,7 @@ int main() {
                                     23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                     43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
+    
   int dim = -1;
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
@@ -119,8 +119,19 @@ int main() {
   std::vector<float> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  auto expectedData = std::vector<float>{
+      0, 12.428, 31.7087, 54.2967, 78.5611, 104.2972,
+      131.6736, 160.8533, 191.9356, 224.9722, 259.9882, 296.9951,
+      335.9979, 376.9991, 419.9997, 464.9998,
+      1536, 1617, 1700, 1785, 1872, 1961,
+      2052, 2145, 2240, 2337, 2436, 2537,
+      2640, 2745, 2852, 2961};
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    if (std::abs(resultData[i] - expectedData[i]) > 1e-3) {
+      LOG_PRINT("check result failed at index %ld, expected %f but got %f\n", i, expectedData[i], resultData[i]);
+      return -1;
+    }
   }
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);

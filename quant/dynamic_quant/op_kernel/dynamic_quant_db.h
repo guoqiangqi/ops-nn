@@ -210,11 +210,16 @@ private:
             PipeBarrier<PIPE_V>();
             Adds(tempCast, tempCast, offset, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#if defined(__DAV_C100__)
+            Cast(tempHalfCast, tempCast, RoundMode::CAST_NONE, tilingData_.rowLen);
+            PipeBarrier<PIPE_V>();
+#else
             Cast(tempInt32, tempCast, RoundMode::CAST_RINT, tilingData_.rowLen);
             SetDeqScale(static_cast<half>(1.0));
             PipeBarrier<PIPE_V>();
             Cast(tempHalfCast, tempInt32, RoundMode::CAST_ROUND, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#endif
             if (unlikely(i == 0)) {
                 WaitFlag<HardEvent::MTE3_V>(event_mte3_v);
             }
@@ -279,12 +284,17 @@ private:
             scaleLocal.SetValue(i, 1 / scale);
             Muls(tempCast, tempCast, scale, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#if defined(__DAV_C100__)
+            Cast(tempHalfCast, tempCast, RoundMode::CAST_NONE, tilingData_.rowLen);
+            PipeBarrier<PIPE_V>();
+#else
             Cast(tempInt32, tempCast, RoundMode::CAST_RINT, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
             SetDeqScale(static_cast<half>(1.0));
             PipeBarrier<PIPE_V>();
             Cast(tempHalf, tempInt32, RoundMode::CAST_ROUND, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#endif
             if (unlikely(i == 0)) {
                 WaitFlag<HardEvent::MTE3_V>(event_mte3_v);
             }
@@ -354,12 +364,17 @@ private:
             scaleLocal.SetValue(i, 1 / scale);
             Muls(tempCast, tempCast, scale, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#if defined(__DAV_C100__)
+            Cast(tempHalfCast, tempCast, RoundMode::CAST_NONE, tilingData_.rowLen);
+            PipeBarrier<PIPE_V>();
+#else
             Cast(tempInt32, tempCast, RoundMode::CAST_RINT, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
             SetDeqScale(static_cast<half>(1.0));
             PipeBarrier<PIPE_V>();
             Cast(tempHalfCast, tempInt32, RoundMode::CAST_ROUND, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
+#endif
             if (unlikely(i == 0)) {
                 WaitFlag<HardEvent::MTE3_V>(event_mte3_v);
             }

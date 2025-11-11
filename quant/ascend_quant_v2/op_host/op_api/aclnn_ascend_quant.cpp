@@ -33,6 +33,9 @@ static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND910B = {
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND310P = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
+static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND910A = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8, op::DataType::DT_INT32, op::DataType::DT_INT4};
 
@@ -42,6 +45,9 @@ static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASC
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+
+static const std::initializer_list<DataType> SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910A = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<DataType>& GetInDtypeSupportList()
@@ -54,6 +60,8 @@ static const std::initializer_list<DataType>& GetInDtypeSupportList()
         }
         case SocVersion::ASCEND310P:
             return X_DTYPE_SUPPORT_LIST_ASCEND310P;
+        case SocVersion::ASCEND910:
+            return X_DTYPE_SUPPORT_LIST_ASCEND910A;
         default: {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
             return EMPTY_LIST;
@@ -76,6 +84,8 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
         }
         case SocVersion::ASCEND310P:
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P;
+        case SocVersion::ASCEND910:
+            return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910A;
         default: {
             OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented", op::ToString(socVersion).GetString());
             return EMPTY_LIST;

@@ -43,7 +43,7 @@ public:
             pipe_.InitBuffer(inQueueOffset_, bufferNum_, tilingData_.baseLen * sizeof(T));
         }
         pipe_.InitBuffer(outQueueY_, bufferNum_, tilingData_.baseN * tilingData_.baseLen);
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
         pipe_.InitBuffer(outTempQueue_, bufferNum_, this->BLOCK_SIZE);
 #endif
     }
@@ -104,7 +104,7 @@ private:
     __aicore__ inline void CopyInScaleAndOffset(int64_t sLen, int64_t sInOffset)
     {
         LocalTensor<T> sLocal = inQueueScale_.AllocTensor<T>();
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
         DataCopyParams copyParams;
         copyParams.blockCount = 1;
         copyParams.blockLen = (sLen * sizeof(T) + this->BLOCK_SIZE - 1) / this->BLOCK_SIZE;
@@ -123,7 +123,7 @@ private:
 
         if (tilingData_.hasOffset != 0) {
             LocalTensor<T> oLocal = inQueueOffset_.AllocTensor<T>();
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
             DataCopy(oLocal, offsetGm_[sInOffset], copyParams);
 #else
             DataCopyPad(oLocal, offsetGm_[sInOffset], copyParams, {false, 0, 0, 0});
@@ -134,7 +134,7 @@ private:
     __aicore__ inline void CopyInX(int64_t xN, int64_t xLen, int64_t xInOffset)
     {
         LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
         DataCopyParams copyParams;
         copyParams.blockCount = 1;
         copyParams.blockLen = (xLen * sizeof(T) + this->BLOCK_SIZE - 1) / this->BLOCK_SIZE;
@@ -155,7 +155,7 @@ private:
     __aicore__ inline void CopyOutY(int64_t yN, int64_t yLen, int64_t yOutOffset)
     {
         LocalTensor<int8_t> outLocal = outQueueY_.DeQue<int8_t>();
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
         LocalTensor<int8_t> outTemp = outTempQueue_.AllocTensor<int8_t>();
         this->MoveOutY(outLocal, yGm_, outTemp, tilingData_, yN, yLen, yOutOffset);
         outTempQueue_.FreeTensor(outTemp);
@@ -221,7 +221,7 @@ private:
     GlobalTensor<T> scaleGm_;
     GlobalTensor<T> offsetGm_;
     GlobalTensor<int8_t> yGm_;
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
     TQue<QuePosition::VECOUT, bufferNum_> outTempQueue_;
 #endif
     AscendQuantV2TilingData tilingData_;
@@ -251,7 +251,7 @@ public:
         // calc n size to alloc queue
         pipe_.InitBuffer(inQueueX_, bufferNum_, tilingData_.baseN * tilingData_.baseLen * sizeof(T));
         pipe_.InitBuffer(outQueueY_, bufferNum_, tilingData_.baseN * tilingData_.baseLen);
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
         pipe_.InitBuffer(outTempQueue_, bufferNum_, this->BLOCK_SIZE);
 #endif
     }
@@ -301,7 +301,7 @@ private:
     __aicore__ inline void CopyInX(int64_t xN, int64_t xLen, int64_t xInOffset)
     {
         LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
         DataCopyParams copyParams;
         copyParams.blockCount = 1;
         copyParams.blockLen = (xLen * sizeof(T) + this->BLOCK_SIZE - 1) / this->BLOCK_SIZE;
@@ -322,7 +322,7 @@ private:
     __aicore__ inline void CopyOutY(int64_t yN, int64_t yLen, int64_t yOutOffset)
     {
         LocalTensor<int8_t> outLocal = outQueueY_.DeQue<int8_t>();
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
         LocalTensor<int8_t> outTemp = outTempQueue_.AllocTensor<int8_t>();
         this->MoveOutY(outLocal, yGm_, outTemp, tilingData_, yN, yLen, yOutOffset);
         outTempQueue_.FreeTensor(outTemp);
@@ -372,7 +372,7 @@ private:
     GlobalTensor<T> scaleGm_;
     GlobalTensor<T> offsetGm_;
     GlobalTensor<int8_t> yGm_;
-#if defined(__DAV_M200__)
+#if defined(__DAV_M200__) || defined(__DAV_C100__)
     TQue<QuePosition::VECOUT, bufferNum_> outTempQueue_;
 #endif
     AscendQuantV2TilingData tilingData_;

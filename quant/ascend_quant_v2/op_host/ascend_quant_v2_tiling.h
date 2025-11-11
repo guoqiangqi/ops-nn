@@ -111,7 +111,7 @@ protected:
     void CalcPerHeadTiling();
     void CalcPerHeadBlockFactor();
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
-    ge::graphStatus CheckSupport310P();
+    ge::graphStatus CheckSupport310POr910A();
     ge::graphStatus CheckShapeEqual(const gert::Shape& shape1, const gert::Shape& shape2) const;
     const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);
 
