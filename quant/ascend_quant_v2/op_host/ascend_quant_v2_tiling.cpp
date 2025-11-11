@@ -137,10 +137,10 @@ RoundMode AscendQuantV2::GetRoundMode(std::string& roundMode)
     return RoundMode::MODE_UNDEFINED;
 }
 
-ge::graphStatus AscendQuantV2::CheckSupport310P()
+ge::graphStatus AscendQuantV2::CheckSupport310POr910A()
 {
     if (dstType_ != ge::DT_INT8) {
-        OP_LOGE(context_->GetNodeName(), "dstType only support int8 in 310P");
+        OP_LOGE(context_->GetNodeName(), "dstType only support int8 in 310P and 910A");
         return ge::GRAPH_FAILED;
     }
     axis_ = -1;
@@ -188,10 +188,10 @@ ge::graphStatus AscendQuantV2::CheckAttrs(const gert::Shape& xShape)
     axis_ = *axis;
     // get x dim num
     int32_t xDimNum = static_cast<int32_t>(xShape.GetDimNum());
-    // check 310P support dstType
+    // check 310P and 910A support dstType
     if (!isAscend910B_) {
         OP_CHECK_IF(
-            CheckSupport310P() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check 310P support failed."),
+            CheckSupport310POr910A() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check 310P and 910A support failed."),
             return ge::GRAPH_FAILED);
     }
     // check dstType and output dtype, must be same
