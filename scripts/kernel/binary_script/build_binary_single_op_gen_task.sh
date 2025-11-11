@@ -167,8 +167,7 @@ main() {
   if [[ "$op_name" == "embedding_bag" ]]; then
     op_file_name_prefix="embedding_bag"
   fi
-  # echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
-  # echo "${op_file_name_prefix}"
+
   local binary_config_file=$(get_binary_config_file ${workdir} ${soc_version_lower} ${op_type} ${op_name})
   local binary_bin_path="${output_path}/${soc_version_lower}/${op_name}/"
   local binary_compile_json_file="${output_path}/config/${soc_version_lower}/${op_file_name_prefix}.json"
