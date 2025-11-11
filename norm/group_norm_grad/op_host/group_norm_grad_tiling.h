@@ -146,6 +146,21 @@ REGISTER_TILING_DATA_CLASS(GroupNormGrad_403, GroupNormGradRegBaseTilingData)
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_404, GroupNormGradRegBaseTilingData)
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_405, GroupNormGradRegBaseTilingData)
 
+BEGIN_TILING_DATA_DEF(GroupNormGradEmptyTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, usedCoreNumDG);
+TILING_DATA_FIELD_DEF(uint64_t, colsPerCoreDG);
+TILING_DATA_FIELD_DEF(uint64_t, cols);
+TILING_DATA_FIELD_DEF(uint32_t, ubSize);
+TILING_DATA_FIELD_DEF(uint64_t, colsPerUBDG);
+TILING_DATA_FIELD_DEF(uint64_t, coreUbBlockCount);
+TILING_DATA_FIELD_DEF(uint64_t, tailUbCols);
+TILING_DATA_FIELD_DEF(uint64_t, lastCoreBlockCount);
+TILING_DATA_FIELD_DEF(uint64_t, lastCoreTailUbCols);
+TILING_DATA_FIELD_DEF(uint64_t, colsLastCoreDG);
+TILING_DATA_FIELD_DEF(uint32_t, workspaceSize);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
+
 struct GroupNormGradCompileInfo {
     int32_t totalCoreNum = 0;
     uint32_t sysWorkspaceSize = 0;

@@ -13,6 +13,7 @@
  * \brief
  */
 #include "group_norm_grad_tiling_arch35.h"
+#include "group_norm_grad_empty_tiling_arch35.h"
 #include "group_norm_grad_tiling.h"
 
 namespace {
@@ -94,6 +95,12 @@ bool GroupNormGradTiling::CheckCompileInfo()
     OP_TILING_CHECK(
         (compileInfo->totalCoreNum <= 0),
         OP_LOGE(tilingContext->GetNodeName(), "core num should be greater than zero."), return false);
+    OP_TILING_CHECK(
+        (static_cast<int32_t>(compileInfo->sysWorkspaceSize) < 0),
+        OP_LOGE(tilingContext->GetNodeName(), "sysWorkspaceSize should be greater than zero."), return false);
+    OP_TILING_CHECK(
+        (static_cast<int64_t>(compileInfo->ubSizePlatForm) <= 0),
+        OP_LOGE(tilingContext->GetNodeName(), "ubSizePlatForm should be greater than zero."), return false);
     return true;
 }
 
@@ -546,10 +553,37 @@ void GroupNormGradTiling::TilingDataPrint() const
     OP_LOGD(tilingContext->GetNodeName(), "dbetaIsRequire:          %d.", tilingParams->dbetaIsRequire);
 }
 
+bool TilingShapeEmptyJudge(gert::TilingContext* context)
+{
+    const gert::Shape xShape = context->GetInputShape(INPUT_3)->GetStorageShape();
+    const gert::Shape gammaShape = context->GetInputShape(INPUT_4)->GetStorageShape();
+
+    int xShapeDimValue = 1;
+    int gammaShapeDimValue = 1;
+    size_t index;
+
+    for (index = 0; index < xShape.GetDimNum(); index++) {
+        xShapeDimValue *= xShape.GetDim(index);
+    }
+
+    for (index = 0; index < gammaShape.GetDimNum(); index++) {
+        gammaShapeDimValue *= gammaShape.GetDim(index);
+    }
+
+    if ((xShapeDimValue == 0) && (gammaShapeDimValue != 0)) {
+        return true;
+    }
+    return false;
+}
+
 ge::graphStatus TilingGroupNormGrad(gert::TilingContext* context)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormGradCompileInfo>();
     if (compileInfo->isRegBase) {
+        if (TilingShapeEmptyJudge(context)) {
+            GroupNormGradEmptyTiling tilingObj(context);
+            return tilingObj.DoTiling();
+        }
         GroupNormGradRegBaseTiling tilingObj(context);
         return tilingObj.DoTiling();
     }
@@ -571,7 +605,10 @@ ge::graphStatus TilingPrepareForGroupNormGrad(gert::TilingParseContext* context)
         (compileInfo->totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
         return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-
+    OP_TILING_CHECK(
+        (compileInfo->sysWorkspaceSize < 0),
+        OP_LOGE(context->GetNodeName(), "sysWorkspaceSize should be greater than or equal to zero"),
+        return ge::GRAPH_FAILED);
     compileInfo->isRegBase =
         ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910_95 ? true : false;
     uint64_t ubSizePlatForm;
