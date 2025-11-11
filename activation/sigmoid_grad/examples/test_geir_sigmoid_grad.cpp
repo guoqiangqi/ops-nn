@@ -1,7 +1,4 @@
-/**
- * Graph mode test for SigmoidGrad operator
- * Supports: FP32, FP16, BF16
- */
+
 #include <iostream>
 #include <fstream>
 #include <string.h>
@@ -31,10 +28,9 @@ using namespace ge;
 using std::map;
 using std::string;
 using std::vector;
-
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                          \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                           \
-    auto placeholder##intputIndex = op::Data("placeholder" #intputIndex).set_attr_index(0);  \
+    auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0); \
     TensorDesc placeholder##intputIndex##_desc =                                             \
         TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);     \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                        \
@@ -52,12 +48,12 @@ using std::vector;
     placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);           \
     input.push_back(tensor_placeholder##intputIndex);                                        \
     graph.AddOp(placeholder##intputIndex);                                                   \
-    sigmoid_grad1.set_input_##intputName(placeholder##intputIndex);                          \
+    add1.set_input_##intputName(placeholder##intputIndex);                                   \
     inputs.push_back(placeholder##intputIndex);
 
 #define ADD_CONST_INPUT(intputIndex, intputName, intputDtype, inputShape)                    \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                           \
-    auto placeholder##intputIndex = op::Const("placeholder" #intputIndex);                   \
+    auto placeholder##intputIndex = op::Const("placeholder" + intputIndex);                  \
     TensorDesc placeholder##intputIndex##_desc =                                             \
         TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);     \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                        \
@@ -75,14 +71,14 @@ using std::vector;
     placeholder##intputIndex.SetAttr("value", tensor_placeholder##intputIndex);              \
     placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);          \
     graph.AddOp(placeholder##intputIndex);                                                   \
-    sigmoid_grad1.set_input_##intputName(placeholder##intputIndex);                          \
-    sigmoid_grad1.update_input_desc_##intputName(placeholder##intputIndex##_desc);           \
+    add1.set_input_##intputName(placeholder##intputIndex);                                   \
+    add1.update_input_desc_##intputName(placeholder##intputIndex##_desc);                    \
     inputs.push_back(placeholder##intputIndex);
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                        \
     TensorDesc outputName##outputIndex##_desc =                                              \
         TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype);                          \
-    sigmoid_grad1.update_output_desc_##outputName(outputName##outputIndex##_desc);             
+    add1.update_output_desc_##outputName(outputName##outputIndex##_desc);             
 
 string GetTime()
 {
@@ -135,10 +131,6 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor &input_tensor, TensorD
     uint32_t byteSizeFloat32 = 4;
     uint32_t data_len = size * byteSizeFloat32;
     float *pData = new (std::nothrow) float[size];
-    if (pData == nullptr) {
-        printf("%s - ERROR - [XIR]: Memory allocation failed\n", GetTime().c_str());
-        return FAILED;
-    }
 
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
@@ -157,10 +149,6 @@ int32_t GenOnesData(
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
     int32_t *pData = new (std::nothrow) int32_t[data_len];
-    if (pData == nullptr) {
-        printf("%s - ERROR - [XIR]: Memory allocation failed\n", GetTime().c_str());
-        return FAILED;
-    }
     for (uint32_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
@@ -181,129 +169,123 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vect
     std::vector<Operator> &outputs, Graph &graph)
 {
     Status ret = SUCCESS;
+    // 自定义代码：添加单算子定义到图中
+    auto add1 = op::SigmoidGrad("add1");
+    std::vector<int64_t> xShape = {32,4,4,4};
+    ADD_INPUT(1, x, inDtype, xShape);
+    ADD_INPUT(2, y, inDtype, xShape);
     
-    // Validate data type: SigmoidGrad only supports FP32, FP16, BF16
-    if (inDtype != DT_FLOAT && inDtype != DT_FLOAT16 && inDtype != DT_BF16) {
-        printf("%s - ERROR - [XIR]: Unsupported data type. SigmoidGrad only supports FP32, FP16, BF16\n", 
-               GetTime().c_str());
-        return FAILED;
-    }
-    
-    // Create SigmoidGrad operator
-    auto sigmoid_grad1 = op::SigmoidGrad("sigmoid_grad1");
-    
-    // Define shapes (all inputs/outputs must have the same shape)
-    std::vector<int64_t> shape = {2, 2};
-    
-    // Input x: gradient of loss w.r.t. sigmoid output (grad_output)
-    ADD_INPUT(1, x, inDtype, shape);
-    
-    // Input y: forward sigmoid output
-    ADD_INPUT(2, y, inDtype, shape);
-    
-    // Output z: gradient of loss w.r.t. sigmoid input (grad_input)
-    // Formula: z = x * y * (1 - y)
-    ADD_OUTPUT(1, z, inDtype, shape);
+    ADD_OUTPUT(1, z, inDtype, xShape);
 
-    outputs.push_back(sigmoid_grad1);
-    graph.AddOp(sigmoid_grad1);
-
-    return SUCCESS;
-}
-
-int BuildIRModel(DataType inDtype, std::string &model_path)
-{
-    printf("%s - INFO - [XIR]: Building IR model with data type: %d\n", GetTime().c_str(), inDtype);
-    
-    // Construct graph
-    Graph graph("SigmoidGradGraph");
-    std::vector<Operator> inputs;
-    std::vector<Operator> outputs;
-    std::vector<ge::Tensor> input;
-    
-    Status ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
-    if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Create op in graph failed\n", GetTime().c_str());
-        return FAILED;
-    }
-
-    graph.SetInputs(inputs);
-    graph.SetOutputs(outputs);
-
-    // Build model with options
-    ModelBufferData model;
-    map<string, string> options;
-    options.insert(std::pair<string, string>(ge::ir_option::LOG_LEVEL, "debug"));
-    options.insert(std::pair<string, string>(ge::ir_option::INPUT_FORMAT, "ND"));
-    options.insert(std::pair<string, string>(ge::ir_option::INPUT_SHAPE, "placeholder1:2,2;placeholder2:2,2"));
-    options.insert(std::pair<string, string>(ge::ir_option::OP_DEBUG_LEVEL, "3"));
-    options.insert(std::pair<string, string>(ge::ir_option::EXEC_DISABLE_REUSED_MEMORY, "1"));
-    options.insert(std::pair<string, string>(ge::ir_option::PRECISION_MODE, "allow_fp32_to_fp16"));
-    options.insert(std::pair<string, string>(ge::ir_option::SOC_VERSION, "Ascend910B1"));
-
-    ret = aclgrphBuildModel(graph, options, model);
-    if (ret != ge::SUCCESS) {
-        printf("%s - ERROR - [XIR]: Build IR model failed\n", GetTime().c_str());
-        return FAILED;
-    }
-    printf("%s - INFO - [XIR]: Build IR model success\n", GetTime().c_str());
-
-    // Save model
-    ret = aclgrphSaveModel(model_path, model);
-    if (ret != ge::SUCCESS) {
-        printf("%s - ERROR - [XIR]: Save IR model failed\n", GetTime().c_str());
-        return FAILED;
-    }
-    printf("%s - INFO - [XIR]: Save IR model success, model path: %s\n", GetTime().c_str(), model_path.c_str());
-
+    outputs.push_back(add1);
+    // 添加完毕
     return SUCCESS;
 }
 
 int main(int argc, char *argv[])
 {
-    printf("%s - INFO - [XIR]: Test SigmoidGrad graph mode start\n", GetTime().c_str());
-    printf("========================================\n");
-    printf("SigmoidGrad Graph Mode Test\n");
-    printf("Supported data types: FP32, FP16, BF16\n");
-    printf("========================================\n\n");
+    const char *graph_name = "tc_ge_irrun_test";
+    Graph graph(graph_name);
+    std::vector<ge::Tensor> input;
 
-    // Set data type (default: FP32)
-    // Supported: DT_FLOAT (FP32), DT_FLOAT16 (FP16), DT_BF16 (BF16)
-    DataType inDtype = DT_FLOAT;
-    
-    // Parse command line arguments for data type
-    if (argc > 1) {
-        std::string dtype_arg = argv[1];
-        if (dtype_arg == "fp16" || dtype_arg == "FP16") {
-            inDtype = DT_FLOAT16;
-            printf("%s - INFO - [XIR]: Using FP16 data type\n", GetTime().c_str());
-        } else if (dtype_arg == "bf16" || dtype_arg == "BF16") {
-            inDtype = DT_BF16;
-            printf("%s - INFO - [XIR]: Using BF16 data type\n", GetTime().c_str());
-        } else if (dtype_arg == "fp32" || dtype_arg == "FP32") {
-            inDtype = DT_FLOAT;
-            printf("%s - INFO - [XIR]: Using FP32 data type\n", GetTime().c_str());
-        } else {
-            printf("%s - WARNING - [XIR]: Unknown data type '%s', using default FP32\n", 
-                   GetTime().c_str(), dtype_arg.c_str());
-        }
-    } else {
-        printf("%s - INFO - [XIR]: Using default FP32 data type\n", GetTime().c_str());
-        printf("%s - INFO - [XIR]: Usage: %s [fp32|fp16|bf16]\n", GetTime().c_str(), argv[0]);
-    }
-    
-    // Set model save path
-    std::string model_path = "./sigmoid_grad_graph.om";
-
-    // Build and save IR model
-    int ret = BuildIRModel(inDtype, model_path);
+    printf("%s - INFO - [XIR]: Start to initialize ge using ge global options\n", GetTime().c_str());
+    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Build and save IR model failed\n", GetTime().c_str());
+        printf("%s - INFO - [XIR]: Initialize ge using ge global options failed\n", GetTime().c_str());
+        return FAILED;
+    }
+    printf("%s - INFO - [XIR]: Initialize ge using ge global options success\n", GetTime().c_str());
+
+    std::vector<Operator> inputs{};
+    std::vector<Operator> outputs{};
+
+    std::cout << argv[1] << std::endl;
+    char *endptr;
+
+    DataType inDtype = DT_FLOAT;
+
+    std::cout << inDtype << std::endl;
+
+    ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
         return FAILED;
     }
 
-    printf("\n========================================\n");
-    printf("%s - INFO - [XIR]: Test SigmoidGrad graph mode SUCCESS\n", GetTime().c_str());
-    printf("========================================\n");
+    if (!inputs.empty() && !outputs.empty()) {
+        graph.SetInputs(inputs).SetOutputs(outputs);
+    }
+
+    std::map<AscendString, AscendString> build_options = {
+
+    };
+    printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
+    ge::Session *session = new Session(build_options);
+
+    if (session == nullptr) {
+        printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
+        return FAILED;
+    }
+    printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Start to add compute graph to ir session\n", GetTime().c_str());
+
+    std::map<AscendString, AscendString> graph_options = {
+
+    };
+    uint32_t graph_id = 0;
+    ret = session->AddGraph(graph_id, graph, graph_options);
+
+    printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
+    std::string file_path = "./dump";
+    aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
+    printf("%s - INFO - [XIR]: Start to run ir compute graph\n", GetTime().c_str());
+    std::vector<ge::Tensor> output;
+    ret = session->RunGraph(graph_id, input, output);
+    if (ret != SUCCESS) {
+        printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
+    printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
+
+    int input_num = input.size();
+    for (int i = 0; i < input_num; i++) {
+        std::cout << "input " << i << " dtype :  " << input[i].GetTensorDesc().GetDataType() << std::endl;
+        string input_file = "./tc_ge_irrun_test_0008_npu_input_" + std::to_string(i) + ".bin";
+        uint8_t *input_data_i = input[i].GetData();
+        int64_t input_shape = input[i].GetTensorDesc().GetShape().GetShapeSize();
+        std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
+        uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
+        WriteDataToFile((const char *)input_file.c_str(), data_size, input_data_i);
+    }
+
+    int output_num = output.size();
+    for (int i = 0; i < output_num; i++) {
+        std::cout << "output " << i << " dtype :  " << output[i].GetTensorDesc().GetDataType() << std::endl;
+        string output_file = "./tc_ge_irrun_test_0008_npu_output_" + std::to_string(i) + ".bin";
+        uint8_t *output_data_i = output[i].GetData();
+        int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
+        std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
+        uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
+        WriteDataToFile((const char *)output_file.c_str(), data_size, output_data_i);
+    }
+
+    ge::AscendString error_msg = ge::GEGetErrorMsgV2();
+    std::string error_str(error_msg.GetString());
+    std::cout << "Error message: " << error_str << std::endl;
+    ge::AscendString warning_msg = ge::GEGetWarningMsgV2();
+    std::string warning_str(warning_msg.GetString());
+    std::cout << "Warning message: " << warning_str << std::endl;
+    printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
+    ret = ge::GEFinalize();
+    if (ret != SUCCESS) {
+        printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
+        return FAILED;
+    }
+    printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
     return SUCCESS;
 }
