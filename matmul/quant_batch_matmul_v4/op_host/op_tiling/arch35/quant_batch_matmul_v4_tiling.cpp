@@ -45,6 +45,11 @@ bool IsNotEmptyShape(const gert::StorageShape* storageShape)
     return storageShape != nullptr && storageShape->GetStorageShape().GetShapeSize() != 0;
 }
 
+inline bool IsFormatNZ(ge::Format format)
+{
+    return format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_FRACTAL_NZ_C0_4;
+}
+
 void QuantBatchMatmulV4TilingBase::InitCompileInfo()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
@@ -135,6 +140,9 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
     OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "invalid context"),
         return ge::GRAPH_FAILED);
     inputParams_.bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()));
+    if (IsFormatNZ(inputParams_.bFormat)) {
+        inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
+    }
     inputParams_.weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
     OP_TILING_CHECK(!AnalyzeQuantType() || !AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Fail to analyze context info"), return ge::GRAPH_FAILED);
@@ -150,10 +158,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
     OP_TILING_CHECK(inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
             "Only support group size greater than %lu, less than K and align to %lu, get K[%lu] and group size[%lu]",
-            MIN_GROUP_SIZE,
-            MIN_GROUP_SIZE,
-            inputParams_.kSize,
-            inputParams_.groupSize),
+            MIN_GROUP_SIZE, MIN_GROUP_SIZE, inputParams_.kSize, inputParams_.groupSize),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(inputParams_.supportL0c2Out && !inputParams_.supportL12BtBf16 &&
                         inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
@@ -206,8 +211,8 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckContext() const
             inputParams_.opName,"only support dim num[%zu] for x, but get [%zu]", VALID_INPUT_DIM_NUM, xDimNum),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(inputParams_.supportL0c2Out &&
-            ((weightFormat != ge::FORMAT_FRACTAL_NZ && weigthDimNum != VALID_INPUT_DIM_NUM) ||
-             (weightFormat == ge::FORMAT_FRACTAL_NZ && weigthDimNum != VALID_WEIGHT_NZ_DIM_NUM)),
+            ((!IsFormatNZ(weightFormat) && weigthDimNum != VALID_INPUT_DIM_NUM) ||
+             (IsFormatNZ(weightFormat) && weigthDimNum != VALID_WEIGHT_NZ_DIM_NUM)),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
             "only support weight dim num[%zu] for ND format and dim num[%zu] for NZ format, but get [%zu] dim for [%s]",
             VALID_INPUT_DIM_NUM,
