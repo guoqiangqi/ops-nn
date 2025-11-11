@@ -23,7 +23,7 @@
 
 namespace optiling {
 
-using namespace Ops::Math::OpTiling;
+using namespace Ops::NN::OpTiling;
 
 const uint32_t BLOCK_SIZE = 32;
 const uint32_t REPEAT_SIZE = 256;
