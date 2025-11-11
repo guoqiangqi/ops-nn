@@ -423,6 +423,7 @@ void DynamicQuantTiling::SetTilingData(gert::TilingContext* context, ge::DataTyp
     tilingData.set_innerLoopTail(innerLoopTail);
     tilingData.set_groupNum(groupNum);
     tilingData.set_hasSmooth(hasSmooth ? 1 : 0);
+    tilingData.set_ubSize(ubSize);
 }
 
 /**
