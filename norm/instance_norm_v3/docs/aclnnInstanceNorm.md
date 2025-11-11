@@ -282,7 +282,7 @@ aclnnStatus aclnnInstanceNorm(
   * 参数dataFormat仅支持"NHWC"和"NCHW"。
 - **边界值场景说明**
   * 当输入是inf时，输出为inf。
-  * 当输入是nan时，输出为nan。
+  * 当输入是NaN时，输出为NaN。
 
 ## 调用示例
 

@@ -33,20 +33,20 @@
   - divMode为True时：
 
     $$
-    y1Out=round((y/scales1)+zero\_points1)
+    y1Out=round((y/scales1)+zeroPoints1Optional)
     $$
 
     $$
-    y2Out=round((y/scales2)+zero\_points2)
+    y2Out=round((y/scales2)+zeroPoints2Optional)
     $$
   - divMode为False时：
 
     $$
-    y1Out=round((y*scales1)+zero\_points1)
+    y1Out=round((y*scales1)+zeroPoints1Optional)
     $$
 
     $$
-    y2Out=round((y*scales2)+zero\_points2)
+    y2Out=round((y*scales2)+zeroPoints2Optional)
     $$
 
 ## 函数原型
@@ -132,7 +132,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>gamma</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型需要与`x1`保持一致。</li><li>shape需要与`x1`需要Norm的维度保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型需要与`x1`保持一致。</li><li>shape需要与`x1`需要norm的维度保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -160,7 +160,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     <tr>
       <td>zeroPoints1Optional</td>
       <td>输入</td>
-      <td>表示量化过程中得到y1Out进行的offset张量。对应公式中的`zero_points1`。</td>
+      <td>表示量化过程中得到y1Out进行的offset张量。对应公式中的`zeroPoints1Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape需要与`gamma`保持一致。</li></ul></td>
       <td>INT32、BFLOAT16</td>
       <td>ND</td>
@@ -170,7 +170,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     <tr>
       <td>zeroPoints2Optional</td>
       <td>输入</td>
-      <td>表示量化过程中得到y2Out进行的offset张量。对应公式中的`zero_points2`。</td>
+      <td>表示量化过程中得到y2Out进行的offset张量。对应公式中的`zeroPoints2Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>数据类型需要与`zeroPoints1Optional`保持一致。</li><li>shape需要与`gamma`保持一致。</li></ul></td>
       <td>INT32、BFLOAT16</td>
       <td>ND</td>
@@ -363,24 +363,26 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 ## 约束说明
 
-- <term>Atlas 推理系列产品</term>：x1、x2需要Norm的维度数据个数不能小于32。`gamma`、`beta`、`scales1`、`scales2`、`zeroPoints1`、`zeroPoints2`的数据个数不能小于32。
+- <term>Atlas 推理系列产品</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`betaOptional`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的数据个数不能小于32。
 
 - 可选输出`xOut`和`rmsNormOut`，必须且只能选择其一进行输出。
-- 当需要输出`y2`时，此时要求`gamma`与`scale`的shape保持一致，且需要与`x1`需要Norm的维度保持一致，可选输出只能输出`xOut`。
+- 当需要输出`y2`时，此时要求`gamma`与`scale`的shape保持一致，且需要与`x1`需要norm的维度保持一致，可选输出只能输出`xOut`。
 - 当需要输出`xOut`时，且参数`scales1`和`zeroPoints1Optional`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维时，此时`scales2Optional`和`zeroPoints2Optional`不生效。
 - 当需要输出`rmsNormOut`时，参数`scales1`和`zeroPoints1Optional`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维，且`betaOptional`和`xOut`必须传空指针，此时`scales2Optional`和`zeroPoints2Optional`不生效。
 
 - **边界值场景说明**
 
-  - <term>Atlas 推理系列产品</term>：输入不支持包含inf和nan。
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是inf时，输出为inf。当输入是nan时，输出为nan。
+  - <term>Atlas 推理系列产品</term>：输入不支持包含inf和NaN。
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入是inf时，输出为inf。当输入是NaN时，输出为NaN。
 
 - **维度的边界说明**
 
-  参数x1、x2、gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional、betaOptional、y1Out、y2Out、xOut的shape中每一维大小都不大于INT32的最大值2147483647。
+  参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`、`y1Out`、`y2Out`、`xOut`的shape中每一维大小都不大于INT32的最大值2147483647。
   
 - **数据格式说明**
+
     所有输入输出Tensor的数据格式推荐使用ND格式，其他数据格式会由框架默认转换成ND格式进行处理。
+    
 - **各产品型号支持数据类型说明**
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 

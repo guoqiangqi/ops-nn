@@ -337,7 +337,7 @@ aclnnStatus aclnnAddLayerNorm(
   - DOUBLE：不支持DOUBLE。
 - **边界值场景说明**
   - 当输入是inf时，输出为inf。
-  - 当输入是nan时，输出为nan。
+  - 当输入是NaN时，输出为NaN。
 - **各产品支持数据类型说明**
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | biasOptional数据类型 | yOut数据类型 | meanOut数据类型 | rstdOut数据类型 | xOut数据类型 |
