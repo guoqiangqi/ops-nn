@@ -68,7 +68,7 @@ using namespace LayerNormGradV3;
     do {                                                                                       \
         GET_TILING_DATA_WITH_STRUCT(LayerNormGradV3TilingDataSingleRead, tilingData, tiling);  \
         LayerNormGradV3SingleRead<Tdy, Tgamma, Isdeterministic> op;                            \
-        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData); \
+        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData, pipe); \
         op.Process(&tilingData);                                                               \
     } while (0)
 
@@ -76,7 +76,7 @@ using namespace LayerNormGradV3;
     do {                                                                                       \
         GET_TILING_DATA_WITH_STRUCT(LayerNormGradV3TilingDataWorkspace, tilingData, tiling);   \
         LayerNormGradV3Workspace<Tdy, Tgamma, Isdeterministic> op;                             \
-        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData); \
+        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData, pipe); \
         op.Process(&tilingData);                                                               \
     } while (0)
 
@@ -84,7 +84,7 @@ using namespace LayerNormGradV3;
     do {                                                                                       \
         GET_TILING_DATA_WITH_STRUCT(LayerNormGradV3TilingDataTranspose, tilingData, tiling);   \
         LayerNormGradV3Transpose<Tdy, Tgamma, Isdeterministic> op;                             \
-        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData); \
+        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData, pipe); \
         op.Process();                                                                          \
     } while (0)
 
@@ -92,7 +92,7 @@ using namespace LayerNormGradV3;
     do {                                                                                       \
         GET_TILING_DATA_WITH_STRUCT(LayerNormGradV3TilingDataCommon, tilingData, tiling);      \
         LayerNormGradV3Common<Tdy, Tgamma, Isdeterministic> op;                                \
-        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData); \
+        op.Init(dy, x, rstd, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, &tilingData, pipe); \
         op.Process(&tilingData);                                                               \
     } while (0)
 
@@ -100,6 +100,7 @@ extern "C" __global__ __aicore__ void layer_norm_grad_v3(
     GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma, GM_ADDR pd_beta,
     GM_ADDR workspace, GM_ADDR tiling)
 {
+    TPipe pipe;
     if (g_coreType == AIC) {
         return;
     }

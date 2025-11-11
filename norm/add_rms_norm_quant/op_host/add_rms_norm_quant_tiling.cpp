@@ -74,34 +74,37 @@ bool CheckOptionalParamsExisting(const gert::StorageShape* checkShape)
     return true;
 }
 
-static uint32_t CalcTilingKeyWithOptionalInput(gert::TilingContext* context) {
-  uint32_t modeKy = context->GetTilingKey();
-  uint32_t biasKey = 0;
-  uint32_t out2Key = 0;
-  uint32_t out3Key = 0;
-  uint32_t quantTypeKey = 0;
-  int64_t mode = static_cast<int64_t>(-1);
-  if(context->GetOptionalInputDesc(BIAS_INDEX) != nullptr) {
-    biasKey = 1U;
-  }
-  auto attrs = context->GetAttrs();
-  OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-  if(attrs != nullptr) {
-    mode = *attrs->GetInt(0);
-  }
-  if(mode == 0) {
-    out2Key = 1U;
-  } else if(mode == 1) {
-    out3Key = 1U;
-  }
-  if(context->GetInputDesc(SCALES1_INDEX) != nullptr && context->GetInputShape(SCALES1_INDEX)->GetStorageShape().GetDimNum() == 1
-    && context->GetInputShape(SCALES1_INDEX)->GetStorageShape().GetShapeSize() == 1) {
-    quantTypeKey = 1U;
-  }
-  modeKy = modeKy * MODEKEY_WEIGHT + biasKey * BIAS_WEIGHT + out2Key * OUT_SECOND_WEIGHT + out3Key * OUT_THIRD_WEIGHT + quantTypeKey;
-  OP_LOGD("Tiling4AddRmsNormQuantV2", "tiling_ky value is: %u", modeKy);
-  context->SetTilingKey(modeKy);
-  return ge::GRAPH_SUCCESS;
+static uint32_t CalcTilingKeyWithOptionalInput(gert::TilingContext* context)
+{
+    uint32_t modeKy = context->GetTilingKey();
+    uint32_t biasKey = 0;
+    uint32_t out2Key = 0;
+    uint32_t out3Key = 0;
+    uint32_t quantTypeKey = 0;
+    int64_t mode = static_cast<int64_t>(-1);
+    if (context->GetOptionalInputDesc(BIAS_INDEX) != nullptr) {
+        biasKey = 1U;
+    }
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    if (attrs != nullptr) {
+        mode = *attrs->GetInt(0);
+    }
+    if (mode == 0) {
+        out2Key = 1U;
+    } else if (mode == 1) {
+        out3Key = 1U;
+    }
+    if (context->GetInputDesc(SCALES1_INDEX) != nullptr &&
+        context->GetInputShape(SCALES1_INDEX)->GetStorageShape().GetDimNum() == 1 &&
+        context->GetInputShape(SCALES1_INDEX)->GetStorageShape().GetShapeSize() == 1) {
+        quantTypeKey = 1U;
+    }
+    modeKy = modeKy * MODEKEY_WEIGHT + biasKey * BIAS_WEIGHT + out2Key * OUT_SECOND_WEIGHT +
+             out3Key * OUT_THIRD_WEIGHT + quantTypeKey;
+    OP_LOGD("Tiling4AddRmsNormQuantV2", "tiling_ky value is: %u", modeKy);
+    context->SetTilingKey(modeKy);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, uint32_t& numRow)
