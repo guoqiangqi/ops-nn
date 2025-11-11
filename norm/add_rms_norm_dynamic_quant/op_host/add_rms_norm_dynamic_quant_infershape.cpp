@@ -26,7 +26,7 @@ static constexpr int Y2_IDX = 1;
 static constexpr int X_IDX = 2;
 static constexpr int OUT_SCALE1_IDX = 3;
 static constexpr int OUT_SCALE2_IDX = 4;
-static constexpr int ATTR_INDEX_OF_DST_TYPE = 3;
+static constexpr int ATTR_INDEX_OF_DST_TYPE = 2;
 
 using namespace ge;
 
