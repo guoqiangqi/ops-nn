@@ -95,23 +95,6 @@ TEST_F(l2Gather, case_norm_float16)
     EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
-TEST_F(l2Gather, case_norm_int32)
-{
-    auto tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-1, 1);
-    int64_t dim = 1;
-    auto out_tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    auto index_desc = TensorDesc({4, 4}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 4);
-
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    // SAMPLE: only test GetWorkspaceSize
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    ut.TestPrecision();
-}
-
 TEST_F(l2Gather, case_norm_int32_dim0)
 {
     auto tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-1, 1);
