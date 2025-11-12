@@ -369,9 +369,17 @@ bool CheckAttrRange(gert::TilingContext *context,
     OP_CHECK_IF(!CheckAttrRangeStrides(context, strides),
       OP_LOGE(op_name, "check strides range failed"),
       return false);
-    OP_CHECK_IF(!CheckAttrRangePads(context, pads),
+    //Exclude (pad_u,pad_d,pad_l,pad_r) =-1 while paddings is "SAME"
+    if (pads[K_CONV3D_PAD_UP_IDX] !=-1 &&
+        pads[K_CONV3D_PAD_DOWN_IDX] !=-1 &&
+        pads[K_CONV3D_PAD_LEFT_IDX] !=-1 &&
+        pads[K_CONV3D_PAD_RIGHT_IDX] != -1
+    ) {
+      OP_CHECK_IF(!CheckAttrRangePads(context, pads),
       OP_LOGE(op_name, "check pads range failed"),
       return false);
+    }
+
     // groups: [1, 2G - 1 ]
     if (groups != nullptr) {
       OP_CHECK_IF(!CheckRangeInt64(*groups, kDimLow, kDimUp),
