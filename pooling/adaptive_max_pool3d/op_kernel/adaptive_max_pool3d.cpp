@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /*!
@@ -48,19 +49,19 @@ extern "C" __global__ __aicore__ void adaptive_max_pool3d(
         return;
     } else if (TILING_KEY_IS(310000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dBigPoolTilingData, tilingDataIn, tiling);
-        const AdaptiveMaxPool3dBigPoolTilingData* __restrict tilingData = &tilingDataIn;
+        const AdaptiveMaxPool3dBigPoolTilingData* __restrict__ tilingData = &tilingDataIn;
         AdaptiveMaxPool3dBigPool<float, float> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipeBase, tilingData, 0);
         op.Process();
     } else if (TILING_KEY_IS(311000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dBigPoolTilingData, tilingDataIn, tiling);
-        const AdaptiveMaxPool3dBigPoolTilingData* __restrict tilingData = &tilingDataIn;
+        const AdaptiveMaxPool3dBigPoolTilingData* __restrict__ tilingData = &tilingDataIn;
         AdaptiveMaxPool3dBigPool<half, half> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipeBase, tilingData, 1);
         op.Process();
     } else if (TILING_KEY_IS(312000UL)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dBigPoolTilingData, tilingDataIn, tiling);
-        const AdaptiveMaxPool3dBigPoolTilingData* __restrict tilingData = &tilingDataIn;
+        const AdaptiveMaxPool3dBigPoolTilingData* __restrict__ tilingData = &tilingDataIn;
         AdaptiveMaxPool3dBigPool<bfloat16_t, float> op;
         op.Init(x, y, indices, GetUserWorkspace(workspace), &pipeBase, tilingData, 2);
         op.Process();
