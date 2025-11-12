@@ -51,7 +51,7 @@ generate_coverage() {
   fi
 
   lcov -c -d "${_source_dir}" -o "${_coverage_file}"
-  lcov --ignore-errors inconsistent -r "${_coverage_file}" "/home/jenkins/Ascend/*" -o "${_coverage_file}"
+  lcov --ignore-errors inconsistent -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
   logging "generated coverage file ${_coverage_file}"
 }
 
@@ -71,7 +71,7 @@ filter_coverage() {
     exit 1
   fi
 
-  lcov --remove "${_coverage_file}" '/home/jenkins/Ascend/*'\
+  lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
                                     '/usr/include/*'          \
                                     '*/third_party/*' \
                                     '*/common/*'    \
@@ -90,7 +90,6 @@ generate_html() {
     exit 1
   fi
 
-  local _path_to_gen="$(dirname ${_out_path})"
   if [[ ! -d "${_out_path}" ]]; then
     mk_dir "${_out_path}"
   fi
@@ -100,12 +99,18 @@ generate_html() {
 
 if [[ $# -ne 3 ]]; then
   logging "Usage: $0 DIR COV_FILE OUT_PATH"
-  exit 0
+  exit 1
 fi
 
 _src="$1"
 _cov_file="$2"
 _out="$3"
+
+ASCEND_PARENT_PATH=$(dirname "${ASCEND_HOME_PATH}")
+if [[ -z "${ASCEND_PARENT_PATH}" ]]; then
+  logging "ASCEND_HOME_PATH is not set"
+  exit 1
+fi
 
 generate_coverage "${_src}" "${_cov_file}"
 filter_coverage   "${_cov_file}" "${_cov_file}_filtered"

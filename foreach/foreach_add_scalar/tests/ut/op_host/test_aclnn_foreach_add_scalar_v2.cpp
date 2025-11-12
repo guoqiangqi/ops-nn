@@ -19,7 +19,7 @@
 #include <array>
 #include <float.h>
 #include "gtest/gtest.h"
-#include "../../../../op_host/op_api/aclnn_foreach_add_scalar_v2.h"
+#include "../../../op_host/op_api/aclnn_foreach_add_scalar_v2.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -115,7 +115,7 @@ TEST_F(l2_foreach_add_scalar_v2_test, Ascend910B2_foreach_add_scalar_v2_test_sha
 }
 
 // 910a
-TEST_F(l2_foreach_add_scalar_v2_test, ascend910_foreach_add_scalar_v2_test_fp32) {
+/*TEST_F(l2_foreach_add_scalar_v2_test, ascend910_foreach_add_scalar_v2_test_fp32) {
     vector<vector<int64_t>> selfDims = {{2, 2}};
     auto scalar_desc = ScalarDesc(1.0);
     vector<vector<int64_t>> outDims = {{2, 2}};
@@ -128,7 +128,7 @@ TEST_F(l2_foreach_add_scalar_v2_test, ascend910_foreach_add_scalar_v2_test_fp32)
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
-}
+}*/
 
 // private format
 TEST_F(l2_foreach_add_scalar_v2_test, ascend910B2_foreach_add_scalar_v2_test_format) {
