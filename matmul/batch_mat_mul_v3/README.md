@@ -15,9 +15,15 @@
 - 计算公式：
 
   $$
+<<<<<<< HEAD
   out=self @ mat2 + bias
   $$
   其中，$self$，$mat2$ 输入维度支持2~6维，最后两维做矩阵乘计算。例如，$self$，$mat2$ 输入维度分别为$(B, M, K)$，$(B, K, N)$ 时，$out$ 维度为 $(B, M, N)$。$bias$ 是维度为$(N)$的向量。
+=======
+  out = self@mat2 + bias
+  $$
+  其中，$self$，$mat2$ 输入维度支持2~6维，最后两维做矩阵乘计算。例如，$self$，$mat2$ 输入维度分别为$(B, M, K)$，$(B, K, N)$ 时，$out$ 维度为 $(B, M, N)$。$bias$ 是维度为$(B, 1, N)$的向量。其中，B为矩阵乘法的batch数，M为第一个张量$self$的行数和输出张量$out$的行数，N为第二个张量$mat2$的列数和输出张量$out$的列数，K为第一个张量$self$的列数和第二个张量$mat2$的行数。
+>>>>>>> 04cee747... fix batch_mat_mul_v3 readme
 
 ## 参数说明
 
@@ -41,36 +47,43 @@
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">self</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">输入</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘运算中的左矩阵。</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT16, BFLOAT16, FLOAT32</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND, FRACTAL_NZ</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT16、BFLOAT16、FLOAT32</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND</span></td>
   </tr>
   <tr>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">mat2</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">输入</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">矩阵乘运算中的右矩阵。</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">FLOAT16, BFLOAT16, FLOAT32</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">ND, FRACTAL_NZ</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">FLOAT16、BFLOAT16、FLOAT32</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">ND</span></td>
   </tr>
   <tr>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">bias</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">输入</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘运算后累加的偏置，对应公式中的bias。</span></td>
+<<<<<<< HEAD
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT16, BFLOAT16, FLOAT32</span></td>
+=======
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT16、FLOAT32</span></td>
+>>>>>>> 04cee747... fix batch_mat_mul_v3 readme
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND</span></td>
   </tr>
   <tr>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">out</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">输出</span></td>
     <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">通用矩阵乘运算的计算结果。</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">FLOAT16, BFLOAT16, FLOAT32</span></td>
-    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">ND, FRACTAL_NZ</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">FLOAT16、BFLOAT16、FLOAT32</span></td>
+    <td class="tg-22a9"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">ND</span></td>
   </tr>
 </tbody></table>
 
+<<<<<<< HEAD
 - Atlas A2 训练系列产品/Atlas A2 推理系列产品：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
 - Atlas A3 训练系列产品/Atlas A3 推理系列产品：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据格式。
 - Ascend 950PR/Ascend 950DT：不支持FRACTAL_NZ格式。
 
+=======
+>>>>>>> 04cee747... fix batch_mat_mul_v3 readme
 ## 约束说明
 
 - 支持空tensor，空tensor场景下不支持bias。
