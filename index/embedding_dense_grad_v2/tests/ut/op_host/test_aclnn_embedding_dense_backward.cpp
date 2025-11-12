@@ -865,7 +865,7 @@ TEST_F(l2_embedding_dense_backward_test, ascend910B2_case_43) {
 
   uint64_t workspaceSize1 = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize1);
-  EXPECT_EQ(aclRet, ACL_ERR_INNER_NULLPTR);
+  EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 // grad为空tensor
