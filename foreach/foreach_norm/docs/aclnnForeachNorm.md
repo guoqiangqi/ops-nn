@@ -29,7 +29,7 @@
     $$
     x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
     $$
-    - scalar = +inf:
+    - scalar = +Inf:
       $$
       y = \max|x_i|
       $$

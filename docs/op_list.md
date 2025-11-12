@@ -62,7 +62,7 @@
 |	foreach	|	[foreach_mul_scalar](../foreach/foreach_mul_scalar/README.md)	|		AI Core	|	返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表的每个张量进行scalar相乘运算的结果。|
 |	foreach	|	[foreach_mul_scalar_list](../foreach/foreach_mul_scalar_list/README.md)	|		AI Core	|	返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表的每个张量进行scalar相乘运算的结果。	|
 |	foreach	|	[foreach_neg](../foreach/foreach_neg/README.md)	|		AI Core	|	返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表中每个张量的相反数。	|
-|	foreach	|	[foreach_non_finite_check_and_unscale](../foreach/foreach_non_finite_check_and_unscale/README.md)	|		AI Core	|	遍历scaledGrads中的所有Tensor，检查是否存在inf或NaN，如果存在则将foundInf设置为1.0，否则foundInf保持不变，并对scaledGrads中的所有Tensor进行反缩放。	|
+|	foreach	|	[foreach_non_finite_check_and_unscale](../foreach/foreach_non_finite_check_and_unscale/README.md)	|		AI Core	|	遍历scaledGrads中的所有Tensor，检查是否存在Inf或NaN，如果存在则将foundInf设置为1.0，否则foundInf保持不变，并对scaledGrads中的所有Tensor进行反缩放。	|
 |	foreach	|	[foreach_norm](../foreach/foreach_norm/README.md)	|		AI Core	|	返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表的每个张量进行范数运算的结果。	|
 |	foreach	|	[foreach_pow_list](../foreach/foreach_pow_list/README.md)	|		AI Core	|	返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表的每个张量进行x2次方运算的结果。	|
 |	foreach	|	[foreach_pow_scalar](../foreach/foreach_pow_scalar/README.md)	|		AI Core	|	返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表的每个张量进行n次方运算的结果。	|

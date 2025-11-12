@@ -38,7 +38,7 @@
   当zeroInfinity为True时
   
   $$
-  h(x)=\begin{cases}0,&h(x) == inf \text{ or } h(x) == -inf \\h(x),&\text { else }\end{cases}
+  h(x)=\begin{cases}0,&h(x) == Inf \text{ or } h(x) == -Inf \\h(x),&\text { else }\end{cases}
   $$
 
 ## 函数原型

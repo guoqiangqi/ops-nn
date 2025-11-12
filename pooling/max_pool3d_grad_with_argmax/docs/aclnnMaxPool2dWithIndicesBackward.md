@@ -58,8 +58,8 @@
     - 当stride中元素个数为1时，步幅长度为（stride[0], stride[0]）。
     - 当stride中元素个数为2时，步幅长度为（stride[0], stride[1]）。
   * padding(const aclIntArray \*, 计算输入): 输入数据的填充，表示输入每个维度上的填充量，影响池化窗口覆盖整个输入张量的行为，Host侧的aclIntArray，长度仅支持1、2。
-    - 当padding中元素个数为1时，对H与W轴的头部与尾部分别填充长度为padding[0]的`-inf`。
-    - 当padding中元素个数为2时，对H轴的头部与尾部填充长度为padding[0]的`-inf`,对W轴的头部与尾部填充长度为padding[1]的`-inf`。
+    - 当padding中元素个数为1时，对H与W轴的头部与尾部分别填充长度为padding[0]的`-Inf`。
+    - 当padding中元素个数为2时，对H轴的头部与尾部填充长度为padding[0]的`-Inf`,对W轴的头部与尾部填充长度为padding[1]的`-Inf`。
   * dilation(const aclIntArray \*, 计算输入): 池化操作的扩张因子，扩张操作增加了池化窗口中元素间的距离，Host侧的aclIntArray。
     - <term>昇腾910_95 AI处理器</term>：支持dilation中的元素值大于0，支持1维或者2维输入。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持dilation为（1，1）。
@@ -102,8 +102,8 @@
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
 
 ## 约束说明
-- 输入数据暂不支持nan、-inf。
-- 输入数据暂不支持nan、-inf。indices值不能超过公式中的$H\_in*W\_in$，且需要大于等于0。
+- 输入数据暂不支持NaN、-Inf。
+- 输入数据暂不支持NaN、-Inf。indices值不能超过公式中的$H\_in*W\_in$，且需要大于等于0。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。

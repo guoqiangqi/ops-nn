@@ -40,14 +40,20 @@
 - <term>昇腾910_95 AI处理器</term>：当'out_backprop'和'y'数据格式为NDHWC，暂不支持groups>1。
 - 不同groups取值与dtype的组合说明
 
-    | groups  |        dtype           | out_backprop format | filter format |     y format   |
-    |---------|------------------------|---------------------|---------------|----------------|
-    |  =1     |float16/bfloat16/float32|       NDHWC         |      NDHWC    |     NDHWC      |
-    |  =1     |float16/bfloat16/float32|       NDHWC         |      NCDHW    |     NDHWC      |
-    |  =1     |float16/bfloat16/float32|       NDHWC         |      DHWCN    |     NDHWC      |
-    |  >=1    |float16/bfloat16/float32|       NCDHW         |      NCDHW    |     NCDHW      |
-    |  >=1    |float16/bfloat16/float32|       NCDHW         |      NDHWC    |     NCDHW      |
-    |  >=1    |float16/bfloat16/float32|       NCDHW         |      DHWCN    |     NCDHW      |
+    | groups |        dtype           | out_backprop format | filter format |     y format   |
+    |--------|------------------------|---------------------|---------------|----------------|
+    |  =1    |HIFLOAT8/FLOAT8_E4M3FN  |       NCDHW         |      NCDHW    |     NCDHW      |
+    |  =1    |HIFLOAT8/FLOAT8_E4M3FN  |       NDHWC         |      NCDHW    |     NDHWC      |
+    |  =1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NCDHW    |     NCDHW      |
+    |  =1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NDHWC    |     NCDHW      |
+    |  =1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      DHWCN    |     NCDHW      |
+    |  =1    |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      NDHWC    |     NDHWC      |
+    |  =1    |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      NCDHW    |     NDHWC      |
+    |  =1    |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      DHWCN    |     NDHWC      |
+    |  >1    |HIFLOAT8/FLOAT8_E4M3FN  |       NCDHW         |      NCDHW    |     NCDHW      |
+    |  >1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NCDHW    |     NCDHW      |
+    |  >1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NDHWC    |     NCDHW      |
+    |  >1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      DHWCN    |     NCDHW      |
 
 ## 约束说明
 

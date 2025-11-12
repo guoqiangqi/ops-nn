@@ -67,12 +67,12 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   topKMask[b] = sortedValue[b]<Min(topKValue[b])
   $$
 
-  * 将小于阈值的部分通过mask置为-inf
+  * 将小于阈值的部分通过mask置为-Inf
 
   $$
   sortedValue[b][v]=
   \begin{cases}
-  -inf & \text{topKMask[b][v]=true} \\
+  -Inf & \text{topKMask[b][v]=true} \\
   sortedValue[b][v] & \text{topKMask[b][v]=false} &
   \end{cases}
   $$
@@ -117,10 +117,10 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   topPMask[b] = (probsSum[b] - sortedLogits[b])>topP[b] 
   $$
 
-  * 将需要过滤的位置设置为-inf，得到sortedValue[b][v]：
+  * 将需要过滤的位置设置为-Inf，得到sortedValue[b][v]：
 
     $$
-    sortedValue[b][v] = \begin{cases} -inf& \text{topPMask[b][v]=true}\\sortedValue[b][v]& \text{topPMask[b][v]=false}\end{cases}
+    sortedValue[b][v] = \begin{cases} -Inf& \text{topPMask[b][v]=true}\\sortedValue[b][v]& \text{topPMask[b][v]=false}\end{cases}
     $$
 
     取过滤后sortedValue[b][v]每行中前topK个元素，查找这些元素在输入中的原始索引，整合为`logitsIdx`:

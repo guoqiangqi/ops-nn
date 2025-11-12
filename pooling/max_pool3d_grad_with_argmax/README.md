@@ -86,7 +86,7 @@
     <tr>
       <td>ceil_mode</td>
       <td>可选属性</td>
-      <td>表示正向平均池化过程中推导的输出的shape是否向上取整。</td>
+      <td>表示正向最大池化过程中推导的输出的shape是否向上取整。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

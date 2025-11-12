@@ -81,7 +81,7 @@
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
 
 ## 约束说明
-- 输入数据暂不支持nan、-inf。
+- 输入数据暂不支持NaN、-Inf。
 - <term>Atlas 训练系列产品</term>：当输入数据是FLOAT类型时，会转换为FLOAT16类型进行计算，存在一定程度的精度损失。
 
 ## 调用示例

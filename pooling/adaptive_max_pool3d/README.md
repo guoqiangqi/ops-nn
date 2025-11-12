@@ -101,7 +101,11 @@
 
 
 ## 约束说明
-无。
+Shape描述：
+  - self.shape = (N, C, Din, Hin, Win)
+  - outputSize = [Dout, Hout, Wout]
+  - outputOut.shape = (N, C, Dout, Hout, Wout)
+  - indicesOut.shape = (N, C, Dout, Hout, Wout)
 
 
 ## 调用说明
