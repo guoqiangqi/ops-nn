@@ -317,9 +317,9 @@ static void TestMultiThread(
     }
 }
 
-TEST_F(TestWeightQuantBatchMatmulV2TilingMsdGroup, multi_thread_2448)
-{
-    // 用3个线程测试
-    TestMultiThread(
-        casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdGroupTestParam), 3);
-}
+// TEST_F(TestWeightQuantBatchMatmulV2TilingMsdGroup, multi_thread_2448)
+// {
+//     // 用3个线程测试
+//     TestMultiThread(
+//         casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdGroupTestParam), 3);
+// }

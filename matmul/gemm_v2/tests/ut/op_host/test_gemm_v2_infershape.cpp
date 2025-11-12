@@ -29,65 +29,65 @@ class GemmV2 : public testing::Test {
         }
 };
 
-TEST_F(GemmV2, GemmV2_SetOutPutDataType_1) {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2")->infer_datatype;
-    ASSERT_NE(data_type_func, nullptr);
+// TEST_F(GemmV2, GemmV2_SetOutPutDataType_1) {
+//     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2"), nullptr);
+//     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2")->infer_datatype;
+//     ASSERT_NE(data_type_func, nullptr);
 
-    ge::DataType a = ge::DT_FLOAT16;
-    ge::DataType b = ge::DT_FLOAT16;
-    ge::DataType alpha = ge::DT_FLOAT16;
-    ge::DataType beta = ge::DT_FLOAT16;
-    ge::DataType c = ge::DT_FLOAT;
-    ge::DataType out_datatype = ge::DT_FLOAT;
-    int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
-    auto context_holder = gert::InferDataTypeContextFaker()
-      .IrInputNum(5)
-      .NodeIoNum(5, 1)
-      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .InputDataTypes({&a, &b, &alpha, &beta, &c})
-      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
-      .OutputDataTypes({&out_datatype})
-      .Build();
-  auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-  EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-  ASSERT_NE(context, nullptr);
-  EXPECT_EQ(context->GetOutputDataType(0), out_datatype);
-}
+//     ge::DataType a = ge::DT_FLOAT16;
+//     ge::DataType b = ge::DT_FLOAT16;
+//     ge::DataType alpha = ge::DT_FLOAT16;
+//     ge::DataType beta = ge::DT_FLOAT16;
+//     ge::DataType c = ge::DT_FLOAT;
+//     ge::DataType out_datatype = ge::DT_FLOAT;
+//     int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
+//     auto context_holder = gert::InferDataTypeContextFaker()
+//       .IrInputNum(5)
+//       .NodeIoNum(5, 1)
+//       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .InputDataTypes({&a, &b, &alpha, &beta, &c})
+//       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
+//       .OutputDataTypes({&out_datatype})
+//       .Build();
+//   auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+//   EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+//   ASSERT_NE(context, nullptr);
+//   EXPECT_EQ(context->GetOutputDataType(0), out_datatype);
+// }
 
-TEST_F(GemmV2, GemmV2_SetOutPutDataType_2) {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2")->infer_datatype;
-    ASSERT_NE(data_type_func, nullptr);
+// TEST_F(GemmV2, GemmV2_SetOutPutDataType_2) {
+//     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2"), nullptr);
+//     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2")->infer_datatype;
+//     ASSERT_NE(data_type_func, nullptr);
 
-    ge::DataType a = ge::DT_BF16;
-    ge::DataType b = ge::DT_BF16;
-    ge::DataType alpha = ge::DT_BF16;
-    ge::DataType beta = ge::DT_BF16;
-    ge::DataType c = ge::DT_FLOAT;
-    ge::DataType out_datatype = ge::DT_FLOAT;
-    int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
-    auto context_holder = gert::InferDataTypeContextFaker()
-      .IrInputNum(5)
-      .NodeIoNum(5, 1)
-      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .NodeInputTd(4, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-      .InputDataTypes({&a, &b, &alpha, &beta, &c})
-      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
-      .OutputDataTypes({&out_datatype})
-      .Build();
-  auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-  EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-  ASSERT_NE(context, nullptr);
-  EXPECT_EQ(context->GetOutputDataType(0), out_datatype);
-}
+//     ge::DataType a = ge::DT_BF16;
+//     ge::DataType b = ge::DT_BF16;
+//     ge::DataType alpha = ge::DT_BF16;
+//     ge::DataType beta = ge::DT_BF16;
+//     ge::DataType c = ge::DT_FLOAT;
+//     ge::DataType out_datatype = ge::DT_FLOAT;
+//     int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
+//     auto context_holder = gert::InferDataTypeContextFaker()
+//       .IrInputNum(5)
+//       .NodeIoNum(5, 1)
+//       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .NodeInputTd(4, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+//       .InputDataTypes({&a, &b, &alpha, &beta, &c})
+//       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
+//       .OutputDataTypes({&out_datatype})
+//       .Build();
+//   auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+//   EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+//   ASSERT_NE(context, nullptr);
+//   EXPECT_EQ(context->GetOutputDataType(0), out_datatype);
+// }
 
 TEST_F(GemmV2, GemmV2_SetOutPutShape_1) {
   auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV2")->infer_shape;

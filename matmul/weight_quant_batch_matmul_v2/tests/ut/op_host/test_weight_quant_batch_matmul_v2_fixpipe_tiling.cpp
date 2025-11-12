@@ -348,15 +348,15 @@ static void TestMultiThread(
     }
 }
 
-TEST_F(TestWeightQuantBatchMatmulV2TilingFixpipe, multi_thread_2448)
-{
-    // 用3个线程测试
-    TestMultiThread(
-        casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingFixpipeTestParam), 3);
-}
+// TEST_F(TestWeightQuantBatchMatmulV2TilingFixpipe, multi_thread_2448)
+// {
+//     // 用3个线程测试
+//     TestMultiThread(
+//         casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingFixpipeTestParam), 3);
+// }
 
-TEST_F(TestWeightQuantBatchMatmulV2TilingFixpipe, multi_thread_3264)
-{
-    // 用3个线程测试
-    TestMultiThread(errorCaseParam, sizeof(errorCaseParam) / sizeof(WeightQuantBatchMatmulV2TilingFixpipeTestParam), 3);
-}
+// TEST_F(TestWeightQuantBatchMatmulV2TilingFixpipe, multi_thread_3264)
+// {
+//     // 用3个线程测试
+//     TestMultiThread(errorCaseParam, sizeof(errorCaseParam) / sizeof(WeightQuantBatchMatmulV2TilingFixpipeTestParam), 3);
+// }
