@@ -76,7 +76,7 @@ inline void SetBaseConfig(gert::TilingContext* context, DeepNormGradTilingData& 
     uint32_t useCoreNum = Ops::Base::CeilDiv(nDimNum, Ops::Base::CeilDiv(nDimNum, maxCoreNum));
     uint32_t nDealPerCore = Ops::Base::CeilDiv(nDimNum, useCoreNum);
     uint32_t nDealLastCore = nDimNum - nDealPerCore * (useCoreNum - 1);
-    uint32_t fixedOutputFlag = context->GetDeterministic() == 1 ? 1 : 0;
+    uint32_t fixedOutputFlag = 1;
     OP_LOGI(context->GetNodeName(), "[DeepNormGrad] GetDeterministic state: %u", context->GetDeterministic());
     
     tiling.set_useCoreNum(useCoreNum);
