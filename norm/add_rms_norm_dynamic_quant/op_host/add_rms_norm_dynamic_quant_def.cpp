@@ -16,19 +16,19 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-static const std::vector<ge::DataType> xDataTypeDavid = {
+static const std::vector<ge::DataType> xDataType91095 = {
 ge::DT_FLOAT16,     ge::DT_BF16,        ge::DT_FLOAT16,       ge::DT_BF16,
 ge::DT_FLOAT16,     ge::DT_BF16,        ge::DT_FLOAT16,       ge::DT_BF16
 };
-static const std::vector<ge::DataType> scalesOutDataTypeDavid = {
+static const std::vector<ge::DataType> scalesOutDataType91095 = {
 ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,         ge::DT_FLOAT,
 ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,         ge::DT_FLOAT
 };
-static const std::vector<ge::DataType> yDataTypeDavid = {
+static const std::vector<ge::DataType> yDataType91095 = {
 ge::DT_INT8,        ge::DT_INT8,        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
 ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8
 };
-static const std::vector<ge::Format> formatDavid = {
+static const std::vector<ge::Format> format91095 = {
 ge::FORMAT_ND,      ge::FORMAT_ND,      ge::FORMAT_ND,        ge::FORMAT_ND,
 ge::FORMAT_ND,      ge::FORMAT_ND,      ge::FORMAT_ND,        ge::FORMAT_ND
 };
@@ -109,69 +109,69 @@ public:
         OpAICoreConfig aicoreConfig;
         aicoreConfig.Input("x1")
             .ParamType(REQUIRED)
-            .DataType(xDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(xDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Input("x2")
             .ParamType(REQUIRED)
-            .DataType(xDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(xDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Input("gamma")
             .ParamType(REQUIRED)
-            .DataType(xDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(xDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Input("smooth_scale1")
             .ParamType(OPTIONAL)
-            .DataType(xDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(xDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Input("smooth_scale2")
             .ParamType(OPTIONAL)
-            .DataType(xDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(xDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Input("beta")
             .ParamType(OPTIONAL)
-            .DataType(xDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(xDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Output("y1")
             .ParamType(REQUIRED)
-            .DataType(yDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(yDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Output("y2")
             .ParamType(REQUIRED)
-            .DataType(yDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(yDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Output("x")
             .ParamType(REQUIRED)
-            .DataType(xDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(xDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Output("scale1")
             .ParamType(REQUIRED)
-            .DataType(scalesOutDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(scalesOutDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.Output("scale2")
             .ParamType(REQUIRED)
-            .DataType(scalesOutDataTypeDavid)
-            .Format(formatDavid)
-            .UnknownShapeFormat(formatDavid)
+            .DataType(scalesOutDataType91095)
+            .Format(format91095)
+            .UnknownShapeFormat(format91095)
             .AutoContiguous();
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
