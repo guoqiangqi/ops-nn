@@ -89,6 +89,7 @@ private:
     uint32_t tailUbFactorElementAligned_ = 0;
     uint32_t onlyTopK = 0;
     uint32_t onlyTopP = 0;
+    
 };
 
 ge::graphStatus ApplyTopKTopPWithSortedTiling::CheckShape() {
