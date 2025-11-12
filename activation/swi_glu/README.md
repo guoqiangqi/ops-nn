@@ -56,7 +56,7 @@
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的i。</td>
+      <td>公式中的out<sub>i</sub>。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>

@@ -52,7 +52,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>公式中的输入A和B<sub>i</sub>。</td>
+      <td>公式中的输入A和B。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
