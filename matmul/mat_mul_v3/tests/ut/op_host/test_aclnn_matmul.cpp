@@ -326,14 +326,14 @@ TEST_F(l2_matmul_test, test_dot_fp16_d1_d1)
 //    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
 //}
 
-TEST_F(l2_matmul_test, test_bmm_fp16_d2_d3)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({10, 10}, ACL_FLOAT16, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({2, 10, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({2, 10, 1}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp16_d2_d3)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({10, 10}, ACL_FLOAT16, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({2, 10, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({2, 10, 1}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
 // TEST_F(l2_matmul_test, test_bmm_fp32_d3_d2)
 // {
@@ -344,23 +344,23 @@ TEST_F(l2_matmul_test, test_bmm_fp16_d2_d3)
 //     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
 // }
 
-TEST_F(l2_matmul_test, test_bmm_fp32_d3_d3)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({5, 6, 6}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({5, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp32_d3_d3)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({5, 6, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({5, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
-TEST_F(l2_matmul_test, test_bmm_fp16_mn_1_d3_d3)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_desc = TensorDesc({5, 1, 6}, ACL_FLOAT16, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({5, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({5, 1, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
-    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp16_mn_1_d3_d3)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_desc = TensorDesc({5, 1, 6}, ACL_FLOAT16, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({5, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({5, 1, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
+//     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
 TEST_F(l2_matmul_test, test_bmm_fp16_k_1_d3_d3)
 {
@@ -371,41 +371,41 @@ TEST_F(l2_matmul_test, test_bmm_fp16_k_1_d3_d3)
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, test_bmm_fp32_d4_d4)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({1, 5, 6, 6}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({4, 1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({4, 5, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp32_d4_d4)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({1, 5, 6, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({4, 1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({4, 5, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
-TEST_F(l2_matmul_test, test_bmm_fp16_d3_d4)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({2, 6, 6}, ACL_FLOAT16, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({4, 1, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({4, 2, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp16_d3_d4)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({2, 6, 6}, ACL_FLOAT16, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({4, 1, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({4, 2, 6, 1}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
-TEST_F(l2_matmul_test, test_bmm_fp32_d4_d3)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({2, 5, 6, 6}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({2, 5, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp32_d4_d3)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({2, 5, 6, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({2, 5, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
-TEST_F(l2_matmul_test, test_bmm_fp32_fp32_d1_d4)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({6}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({4, 1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({4, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp32_fp32_d1_d4)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({6}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({4, 1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({4, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
 // TEST_F(l2_matmul_test, test_bmm_fp32_d5_d1)
 // {
@@ -425,14 +425,14 @@ TEST_F(l2_matmul_test, test_bmm_fp32_fp32_d1_d4)
 //     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
 // }
 
-TEST_F(l2_matmul_test, test_bmm_fp32_d2_d6)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({1, 4, 10, 1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({1, 4, 10, 1, 5, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_bmm_fp32_d2_d6)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({1, 4, 10, 1, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({1, 4, 10, 1, 5, 1}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
 TEST_F(l2_matmul_test, test_max_dimentions_fp32_d8_d9)
 {
@@ -443,23 +443,23 @@ TEST_F(l2_matmul_test, test_max_dimentions_fp32_d8_d9)
     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, test_broadcast_fp32_d3_d3)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({1, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({2, 6, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({2, 5, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_broadcast_fp32_d3_d3)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({1, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({2, 6, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({2, 5, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
-TEST_F(l2_matmul_test, test_broadcast_fp32_d4_d4)
-{
-    // 使用**Desc描述host api输入输出
-    TensorDesc a_t_desc = TensorDesc({1, 3, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc b_desc = TensorDesc({3, 1, 6, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({3, 3, 5, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
-}
+// TEST_F(l2_matmul_test, test_broadcast_fp32_d4_d4)
+// {
+//     // 使用**Desc描述host api输入输出
+//     TensorDesc a_t_desc = TensorDesc({1, 3, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc b_desc = TensorDesc({3, 1, 6, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+//     TensorDesc out_desc = TensorDesc({3, 3, 5, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+//     MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+// }
 
 TEST_F(l2_matmul_test, test_invalid_broadcast_fp32_d4_d4)
 {

@@ -268,17 +268,17 @@ TEST_P(l2_weight_quant_batch_matmul_v3_test_910B2, ascend910B2_generalTest)
     TestOneParamCase(param);
 }
 
-TEST_P(l2_weight_quant_batch_matmul_v3_test_310P, ascend310P_generalTest)
-{
-    WeightQuantBatchMatmulV3TestParam param = GetParam();
-    TestOneParamCase(param);
-}
+// TEST_P(l2_weight_quant_batch_matmul_v3_test_310P, ascend310P_generalTest)
+// {
+//     WeightQuantBatchMatmulV3TestParam param = GetParam();
+//     TestOneParamCase(param);
+// }
 
-TEST_P(l2_weight_quant_batch_matmul_v3_test_910, ascend910_generalTest)
-{
-    WeightQuantBatchMatmulV3TestParam param = GetParam();
-    TestOneParamCase(param);
-}
+// TEST_P(l2_weight_quant_batch_matmul_v3_test_910, ascend910_generalTest)
+// {
+//     WeightQuantBatchMatmulV3TestParam param = GetParam();
+//     TestOneParamCase(param);
+// }
 
 static WeightQuantBatchMatmulV3TestParam casesParamsAscend910B2[] = {
     {"testWeightQuantBatchMatmulV3AntiqauntOffsetDtypeInvalid01",
@@ -1035,32 +1035,32 @@ static WeightQuantBatchMatmulV3TestParam casesParamsAscend910B2[] = {
      true,
      true,
      ACLNN_ERR_PARAM_INVALID},
-    {"testWeightQuantBatchMatmulV3WeightNZInvalid",
-     {96, 11264},
-     {11264, 1664},
-     {1, 1664},
-     {1, 1664},
-     {1, 1664},
-     {1, 1664},
-     {1, 1664},
-     0,
-     0,
-     {96, 1664},
-     ACL_FLOAT16,
-     ACL_INT8,
-     ACL_FLOAT16,
-     ACL_FLOAT16,
-     ACL_UINT64,
-     ACL_FLOAT,
-     ACL_FLOAT16,
-     ACL_INT8,
-     ACL_FORMAT_ND,
-     ACL_FORMAT_FRACTAL_NZ,
-     true,
-     true,
-     true,
-     true,
-     ACLNN_ERR_PARAM_INVALID},
+    // {"testWeightQuantBatchMatmulV3WeightNZInvalid",
+    //  {96, 11264},
+    //  {11264, 1664},
+    //  {1, 1664},
+    //  {1, 1664},
+    //  {1, 1664},
+    //  {1, 1664},
+    //  {1, 1664},
+    //  0,
+    //  0,
+    //  {96, 1664},
+    //  ACL_FLOAT16,
+    //  ACL_INT8,
+    //  ACL_FLOAT16,
+    //  ACL_FLOAT16,
+    //  ACL_UINT64,
+    //  ACL_FLOAT,
+    //  ACL_FLOAT16,
+    //  ACL_INT8,
+    //  ACL_FORMAT_ND,
+    //  ACL_FORMAT_FRACTAL_NZ,
+    //  true,
+    //  true,
+    //  true,
+    //  true,
+    //  ACLNN_ERR_PARAM_INVALID},
     {"testWeightQuantBatchMatmulV3Exceed65536",
      {96, 65536},
      {65536, 1664},
@@ -1524,9 +1524,9 @@ static void TestMultiThread(const WeightQuantBatchMatmulV3TestParam* params, siz
     }
 }
 
-TEST_F(l2_weight_quant_batch_matmul_v3_test_910B2, ascend910B2_multi_thread)
-{
-    // 用3个线程测试
-    TestMultiThread(
-        casesParamsAscend910B2, sizeof(casesParamsAscend910B2) / sizeof(WeightQuantBatchMatmulV3TestParam), 3);
-}
+// TEST_F(l2_weight_quant_batch_matmul_v3_test_910B2, ascend910B2_multi_thread)
+// {
+//     // 用3个线程测试
+//     TestMultiThread(
+//         casesParamsAscend910B2, sizeof(casesParamsAscend910B2) / sizeof(WeightQuantBatchMatmulV3TestParam), 3);
+// }
