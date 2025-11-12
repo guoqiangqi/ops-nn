@@ -60,14 +60,14 @@
       <tr>
         <td>padding_idx</td>
         <td>可选属性</td>
-        <td><ul><li>将输出tensor中第paddingIdx行填充成0，如果paddingIdx为负数则不进行处理。</li><li>默认值为-1。</li></td>
+        <td><ul><li>将输出tensor中第paddingIdx行填充成0，如果paddingIdx为负数则不进行处理。</li><li>默认值为-1。</li></ul></td>
         <td>Int</td>
         <td>-</td>
       </tr>
       <tr>
         <td>scale_grad_by_freq</td>
         <td>可选属性</td>
-        <td><ul><li>根据单词出现的频率，是否对梯度进行缩放。</li><li>默认值为false。</li></td>
+        <td><ul><li>根据单词出现的频率，是否对梯度进行缩放。</li><li>默认值为false。</li></ul></td>
         <td>Bool</td>
         <td>-</td>
       </tr>
