@@ -115,7 +115,7 @@ static inline void Init(gert::TilingContext *context, ExpandIntoJaggedPermutePar
     param.numTail = param.permute - SIZE * (param.taskNum - 1);
 }
 
-static ge::graphStatus SetTilingKey(const gert::TilingContext* context, ExpandIntoJaggedPermuteParam& param) {
+static ge::graphStatus SetTilingKey([[maybe_unused]] const gert::TilingContext* context, ExpandIntoJaggedPermuteParam& param) {
     uint64_t tilingkey = 0;
     int64_t limitedSize = 512;
     if(param.inputoffset <= limitedSize){
@@ -177,7 +177,7 @@ static ge::graphStatus TilingForExpandIntoJaggedPermute(gert::TilingContext* con
 }
 
 
-ge::graphStatus TilingPrepareExpandIntoJaggedPermute(gert::TilingParseContext *context)
+ge::graphStatus TilingPrepareExpandIntoJaggedPermute([[maybe_unused]] gert::TilingParseContext *context)
 {
     return ge::GRAPH_SUCCESS;
 }
