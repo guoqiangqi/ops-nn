@@ -1053,6 +1053,8 @@ if [[ -z "$GENOP_NAME" ]] || [[ -z "$GENOP_TYPE" ]]; then
 
 main() {
   checkopts "$@"
+  export ASCEND_SLOG_PRINT_TO_STDOUT=1
+  export ASCEND_GLOBAL_LOG_LEVEL=0
   if [[ "$ENABLE_GENOP" == "TRUE" ]]; then
     gen_op
     exit $?
