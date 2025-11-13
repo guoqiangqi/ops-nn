@@ -182,9 +182,9 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeOnOnlyL0c2ub() const
     actual format is %s",
                                           ge::TypeUtils::FormatToSerialString(x2Format).c_str()),
                     return false);
-    OP_TILING_CHECK(context_->GetOptionalInputDesc(PERTOKEN_SCALE_INDEX) != nullptr &&
-                        context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX) != nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input pertokenScale should be null"), return false);
+    // OP_TILING_CHECK(context_->GetOptionalInputDesc(PERTOKEN_SCALE_INDEX) != nullptr &&
+    //                     context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX) != nullptr,
+    //                 CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input pertokenScale should be null"), return false);
     return true;
 }
 
@@ -903,6 +903,9 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey(bool isBasicTiling) const
     uint64_t optionAttrs = 0;
     if (inputParams_.cDtype != ge::DT_BF16) {
         optionAttrs = NeedAtomiClean();
+    }
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910) {
+        kernelTemplateType = 0;
     }
     return GET_TPL_TILING_KEY(trans, kernelTemplateType, static_cast<uint64_t>(inputParams_.isPertoken), optionAttrs);
 }

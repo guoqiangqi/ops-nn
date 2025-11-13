@@ -58,10 +58,12 @@ public:
         // init ub local buffer
         pipe_->InitBuffer(vecQueSrc_, 1, baseM_ * baseN_ * sizeof(int32_t));
         pipe_->InitBuffer(vecQueOut_, 2, ubCalcM_ * ubCalcN_ * sizeof(yType));
-        pipe_->InitBuffer(vecQueScale_, 2, ubCalcN_ * sizeof(scaleType));
+        uint32_t scaleSize = ubCalcN_ * sizeof(scaleType);
         if (isPerTokenQuant) {
-            pipe_->InitBuffer(vecQuePertokenScale_, 2, ubCalcM_ * sizeof(float));
+            scaleSize += ubCalcM_ * sizeof(float);
         }
+        pipe_->InitBuffer(vecQueScale_, 2, scaleSize);
+
         pipe_->InitBuffer(ubBuf, ubTmpBuffer_);
         LocalTensor<uint8_t> buf = ubBuf.template Get<uint8_t>();
         mm.SetLocalWorkspace(buf);
@@ -147,14 +149,14 @@ protected:
     GlobalTensor<yType> yGm_;
     GlobalTensor<scaleType> scaleGm_;
     GlobalTensor<float> pertokenScaleGm_;
-    LocalTensor<scaleType> scaleInUb;
+    // LocalTensor<scaleType> scaleInUb;
     LocalTensor<half> pertokenBrcbLocal;
 
     TPipe *pipe_;
     // define the que
     TQue<QuePosition::VECIN, 1> vecQueSrc_;
     TQue<QuePosition::VECIN, 1> vecQueScale_;
-    TQue<QuePosition::VECIN, 1> vecQuePertokenScale_;
+    // TQue<QuePosition::VECIN, 1> vecQuePertokenScale_;
     TQue<QuePosition::VECOUT, 1> vecQueOut_;
     TBuf<TPosition::VECCALC> ubBuf;
 
@@ -372,7 +374,7 @@ protected:
         repeatParams.dstRepStride = curVecBaseN / FP32_BLOCK_VAL_NUM;
         repeatParams.src0RepStride = curVecBaseN / FP32_BLOCK_VAL_NUM;
         repeatParams.src1RepStride = 0;
-
+        LocalTensor<scaleType> scaleInUb = vecQueScale_.DeQue<scaleType>();
         for (uint32_t i = 0; i < loopTime; ++i) {
             uint32_t offset = i * FP32_PER_REPEAT;
             Mul(mmOutLocalFp32[offset], mmOutLocalFp32[offset], scaleInUb[offset], FP32_PER_REPEAT, repeatTimes, repeatParams);
@@ -382,6 +384,7 @@ protected:
             Mul(mmOutLocalFp32[offset], mmOutLocalFp32[offset], scaleInUb[offset], tailLen, repeatTimes, repeatParams);
         }
         PipeBarrier<PIPE_V>();
+        vecQueScale_.EnQue(scaleInUb);
     }
 
     __aicore__ inline void PerTokenQuant(LocalTensor<int32_t> &mmOutInUb, uint32_t curBaseM, uint32_t alignBaseN, uint32_t offsetM)
@@ -391,8 +394,8 @@ protected:
         // copyIn
         DataCopyPerToken(curBaseM, offsetM);
 
-        LocalTensor<float> perTokenScaleLocal = vecQuePertokenScale_.DeQue<float>();
-
+        LocalTensor<float> scaleInUb = vecQueScale_.DeQue<float>();
+        LocalTensor<float> perTokenScaleLocal = scaleInUb[ubCalcN_];
         // brac
         LocalTensor<half> perTokenScaleLocalFp16 = perTokenScaleLocal.template ReinterpretCast<half>();
         Cast(perTokenScaleLocalFp16, perTokenScaleLocal, RoundMode::CAST_NONE, alignBaseM);
@@ -448,8 +451,9 @@ protected:
         }
 
         PipeBarrier<PIPE_V>();
+        vecQueScale_.EnQue(scaleInUb);
         vecQueOut_.EnQue(yLocalInUb);
-        vecQuePertokenScale_.FreeTensor(perTokenScaleLocal);
+        // vecQuePertokenScale_.FreeTensor(perTokenScaleLocal);
     }
 
     __aicore__ inline void DequantComputeImpl(LocalTensor<int32_t> &mmOutInUb,
@@ -487,6 +491,7 @@ protected:
                 uint64_t outOffset = offsetC_ + offsetN + offsetM * n_;
                 DataCopyOut(curVecBaseM, curVecBaseN, alignBaseN, outOffset);
             }
+            LocalTensor<scaleType> scaleInUb = vecQueScale_.DeQue<scaleType>();
             vecQueScale_.FreeTensor(scaleInUb);
         }
 
@@ -519,18 +524,16 @@ protected:
         LocalTensor<scaleType> scaleLocal = vecQueScale_.AllocTensor<scaleType>();
         DataCopy(scaleLocal, scaleGm_[offsetScale_ + offsetN], scaleParams);
         vecQueScale_.EnQue(scaleLocal);
-
-        scaleInUb = vecQueScale_.DeQue<scaleType>();
-        scaleInUb.SetSize(alignBaseN);
     }
 
     __aicore__ inline void DataCopyPerToken(uint32_t curBaseM, uint64_t offsetM) {
         // GM copy perToken
-        LocalTensor<float> perTokenLocal = vecQuePertokenScale_.AllocTensor<float>();
+        LocalTensor<float> scaleInUb = vecQueScale_.DeQue<float>();
+        LocalTensor<float> perTokenLocal = scaleInUb[ubCalcN_];
         uint32_t alignBaseM = DequantBmm::Align(curBaseM, static_cast<uint32_t>(UB_BLOCK_UNIT_SIZE / sizeof(float)));
         uint64_t perTokenScaleOffset = offsetPertokenScale_ + offsetM;
         DataCopy(perTokenLocal, pertokenScaleGm_[perTokenScaleOffset], alignBaseM);
-        vecQuePertokenScale_.EnQue(perTokenLocal);
+        vecQueScale_.EnQue(scaleInUb);
     }
 
     __aicore__ inline void MMDequantCompute(uint32_t singleM, uint32_t singleN)
