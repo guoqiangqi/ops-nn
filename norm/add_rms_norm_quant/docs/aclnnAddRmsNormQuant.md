@@ -123,7 +123,7 @@ aclnnStatus aclnnAddRmsNormQuant(
       <td>gamma</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`g`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`需要Norm的维度保持一致，数据类型需要与`x1`保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`需要norm的维度保持一致，数据类型需要与`x1`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -440,9 +440,9 @@ int main() {
   // check根据自己的需要处理
   CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> xShape = {2, 16};
-  std::vector<int64_t> gammaShape = {16};
-  std::vector<int64_t> yShape = {2, 16};
+  std::vector<int64_t> xShape = {64, 2};
+  std::vector<int64_t> gammaShape = {2};
+  std::vector<int64_t> yShape = {64, 2};
   long long xShapeSize = GetShapeSize(xShape);
   long long gammaShapeSize = GetShapeSize(gammaShape);
   void* x1DeviceAddr = nullptr;

@@ -16,9 +16,9 @@
 
 - 计算公式：
 
-  给定输入张量`input`，最后一维的长度为`2d`，进行以下计算：
+  给定输入张量input，最后一维的长度为2d，进行以下计算：
   
-  1. 将 `input` 分割为两部分：
+  1. 将input分割为两部分：
      $$
      x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
      $$
@@ -101,7 +101,7 @@ aclnnStatus aclnnFatreluMul(
       <td>threshold</td>
       <td>输入</td>
       <td>Threshold计算的边界值，公式中的threshold。</td>
-      <td><ul><li>数据类型和数据格式与input保持一致。</li><li>要求tensor中元素只有一个。</li><li>不支持nan和inf。</li></ul></td>
+      <td><ul><li>数据类型和数据格式与input保持一致。</li><li>要求tensor中元素只有一个。</li><li>不支持NaN和Inf。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -214,7 +214,7 @@ aclnnStatus aclnnFatreluMul(
 
 ## 约束说明
 
-典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。
+典型场景尾轴为16的倍数，当尾轴为非32Byte对齐时，建议走小算子拼接逻辑。
 
 ## 调用示例
 
