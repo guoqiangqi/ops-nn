@@ -191,6 +191,7 @@ int main() {
   void **inputVarRefOne = (void **)(&varRefOneHostData);
   void **inputIndices = (void **)(&indicesHostData);
   void **inputUpdates = (void **)(&updatesHostData);
+<<<<<<< HEAD
 
   // 设定数据
   size_t fileSize;
@@ -199,6 +200,8 @@ int main() {
   ReadFile("../input/input_indices.bin", fileSize, *inputIndices, indicesShapeSize * indicesSize);
   ReadFile("../input/input_updates.bin", fileSize, *inputUpdates, updatesShapeSize * dtypeSize);
 
+=======
+>>>>>>> bdb62b74... a
   // 创建varRefOne aclTensor
   ret = CreateAclTensor(varRefOneHostData, varRefShape, &varRefOneDeviceAddr, aclDataType::ACL_FLOAT, &varRefOne);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -241,11 +244,14 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
+<<<<<<< HEAD
   //写出数据
   void ** outOne=(void **)(&resultData);
   WriteFile("../output/outOne.bin", *outOne, size * dtypeSize);
   INFO_LOG("Write output success");
 
+=======
+>>>>>>> bdb62b74... a
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改`
   aclDestroyTensorList(varTensorList);
   aclDestroyTensor(indices);

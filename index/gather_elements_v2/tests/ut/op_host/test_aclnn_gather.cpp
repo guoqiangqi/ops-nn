@@ -458,17 +458,3 @@ TEST_F(l2Gather, case_ascend910B2_last_dim)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
     EXPECT_NE(exe, nullptr);
 }
-
-TEST_F(l2Gather, Ascend910_95_case_norm_bool)
-{
-    auto tensor_desc = TensorDesc({4, 4}, ACL_BOOL, ACL_FORMAT_ND);
-    int64_t dim = 1;
-    auto out_tensor_desc = TensorDesc({4, 4}, ACL_BOOL, ACL_FORMAT_ND);
-    auto index_desc = TensorDesc({4, 4}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 4);
-
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}

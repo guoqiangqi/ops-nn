@@ -11,7 +11,15 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
+<<<<<<< HEAD
+<<<<<<< HEAD:index/gather_elements/examples/test_aclnn_max_unpool2d_backward.cpp
 #include "level2/aclnn_max_unpool2d_backward.h"
+=======
+#include "level2/aclnn_take.h"
+>>>>>>> bdb62b74... a:index/gather_v2/examples/test_aclnn_take.cpp
+=======
+#include "level2/aclnn_max_unpool2d_backward.h"
+>>>>>>> bdb62b74... a
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -76,6 +84,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
+<<<<<<< HEAD
+<<<<<<< HEAD:index/gather_elements/examples/test_aclnn_max_unpool2d_backward.cpp
+=======
+>>>>>>> bdb62b74... a
   int64_t N = 1;
   int64_t C = 3;
   int64_t H = 2;
@@ -86,6 +98,14 @@ int main() {
   std::vector<int64_t> indicesShape = {N, C, H, W};
   std::vector<int64_t> outShape = {N, C, H, W};
   void* gradOutputDeviceAddr = nullptr;
+<<<<<<< HEAD
+=======
+  std::vector<int64_t> selfShape = {4, 2};
+  std::vector<int64_t> indexShape = {2, 2};
+  std::vector<int64_t> outShape = {2, 2};
+>>>>>>> bdb62b74... a:index/gather_v2/examples/test_aclnn_take.cpp
+=======
+>>>>>>> bdb62b74... a
   void* selfDeviceAddr = nullptr;
   void* indicesDeviceAddr = nullptr;
   void* outDeviceAddr = nullptr;
@@ -94,6 +114,10 @@ int main() {
   aclTensor* indices = nullptr;
   aclIntArray* outputSize = nullptr;
   aclTensor* out = nullptr;
+<<<<<<< HEAD
+<<<<<<< HEAD:index/gather_elements/examples/test_aclnn_max_unpool2d_backward.cpp
+=======
+>>>>>>> bdb62b74... a
   std::vector<float> gradOutputHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8};
   std::vector<float> selfHostData(12, 1);
   std::vector<int32_t> indicesHostData = {0, 1, 2, 1, 2, 0, 1, 1, 1, 0, 0, 0};
@@ -101,6 +125,15 @@ int main() {
   // 创建gradOutput aclTensor
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+<<<<<<< HEAD
+=======
+  std::vector<float> selfHostData = {0, 1.123, -2.001, 303.45, 40009, -50.1234, 60.666, -7.6543};
+  std::vector<int64_t> indexHostData = {4, 1, 0, 5};
+  std::vector<float> outHostData = {0, 0, 0, 0};
+
+>>>>>>> bdb62b74... a:index/gather_v2/examples/test_aclnn_take.cpp
+=======
+>>>>>>> bdb62b74... a
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -117,19 +150,43 @@ int main() {
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
+<<<<<<< HEAD
+<<<<<<< HEAD:index/gather_elements/examples/test_aclnn_max_unpool2d_backward.cpp
+=======
+>>>>>>> bdb62b74... a
   // 调用aclnnMaxUnpool2dBackward第一段接口
   ret = aclnnMaxUnpool2dBackwardGetWorkspaceSize(gradOutput, self, indices, outputSize, out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxUnpool2dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
             return ret);
+<<<<<<< HEAD
+=======
+  // 调用aclnnTake第一段接口
+  ret = aclnnTakeGetWorkspaceSize(self, index, out, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTakeGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+>>>>>>> bdb62b74... a:index/gather_v2/examples/test_aclnn_take.cpp
+=======
+>>>>>>> bdb62b74... a
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
+<<<<<<< HEAD
+<<<<<<< HEAD:index/gather_elements/examples/test_aclnn_max_unpool2d_backward.cpp
   // 调用aclnnMaxUnpool2dBackward第二段接口
   ret = aclnnMaxUnpool2dBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxUnpool2dBackward failed. ERROR: %d\n", ret); return ret);
+=======
+  // 调用aclnnTake第二段接口
+  ret = aclnnTake(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTake failed. ERROR: %d\n", ret); return ret);
+>>>>>>> bdb62b74... a:index/gather_v2/examples/test_aclnn_take.cpp
+=======
+  // 调用aclnnMaxUnpool2dBackward第二段接口
+  ret = aclnnMaxUnpool2dBackward(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxUnpool2dBackward failed. ERROR: %d\n", ret); return ret);
+>>>>>>> bdb62b74... a
 
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
@@ -146,14 +203,30 @@ int main() {
   }
 
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+<<<<<<< HEAD
+<<<<<<< HEAD:index/gather_elements/examples/test_aclnn_max_unpool2d_backward.cpp
   aclDestroyTensor(gradOutput);
+=======
+>>>>>>> bdb62b74... a:index/gather_v2/examples/test_aclnn_take.cpp
+=======
+  aclDestroyTensor(gradOutput);
+>>>>>>> bdb62b74... a
   aclDestroyTensor(self);
   aclDestroyTensor(indices);
   aclDestroyIntArray(outputSize);
   aclDestroyTensor(out);
 
+<<<<<<< HEAD
+<<<<<<< HEAD:index/gather_elements/examples/test_aclnn_max_unpool2d_backward.cpp
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(gradOutputDeviceAddr);
+=======
+  // 7. 释放device 资源
+>>>>>>> bdb62b74... a:index/gather_v2/examples/test_aclnn_take.cpp
+=======
+  // 7. 释放device资源，需要根据具体API的接口定义修改
+  aclrtFree(gradOutputDeviceAddr);
+>>>>>>> bdb62b74... a
   aclrtFree(selfDeviceAddr);
   aclrtFree(indicesDeviceAddr);
   aclrtFree(outDeviceAddr);

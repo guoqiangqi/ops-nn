@@ -147,5 +147,9 @@ TEST_F(l2_scatter_value_test, l2_scatter_value_test_16)
     auto ut4 = OP_API_UT(aclnnScatterValue, INPUT(self, 0, index, src, reduction), OUTPUT(nullptr));
     getWorkspaceResult = ut4.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_NULLPTR);
+<<<<<<< HEAD
 }
 
+=======
+}
+>>>>>>> bdb62b74... a

@@ -107,6 +107,10 @@ protected:
         EXPECT_EQ(getWorkspaceResult3, ACLNN_ERR_PARAM_INVALID);
     }
 };
+<<<<<<< HEAD
+=======
+
+>>>>>>> bdb62b74... a
 ///////////////////////////////////////
 /////          检查空指针          /////
 ///////////////////////////////////////
@@ -149,5 +153,9 @@ TEST_F(l2_inplace_scatter_value_test, l2_inplace_scatter_value_test_18)
     // self empty
     test_run_invalid(
         {10, 15, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {3, 5, 3}, ACL_INT64, ACL_FORMAT_ND, {0, 2}, -12, "int", 0);
+<<<<<<< HEAD
 }
 
+=======
+}
+>>>>>>> bdb62b74... a

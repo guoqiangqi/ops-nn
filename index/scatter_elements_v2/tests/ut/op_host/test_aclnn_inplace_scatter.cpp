@@ -149,4 +149,7 @@ TEST_F(l2_inplace_scatter_test, l2_inplace_scatter_test_18)
         {10, 15, 15}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {3, 5, 3}, ACL_INT64, ACL_FORMAT_ND, {0, 2}, {3, 5, 0},
         ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, 0);
 }
+<<<<<<< HEAD
 
+=======
+>>>>>>> bdb62b74... a
