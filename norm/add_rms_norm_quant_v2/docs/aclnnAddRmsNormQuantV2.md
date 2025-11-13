@@ -377,7 +377,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 - **维度的边界说明**
 
-  参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`、`y1Out`、`y2Out`、`xOut`的shape中每一维大小都不大于INT32的最大值2147483647。
+  参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`、`y1Out`、`y2Out`、`xOut`、`rmsNormOut`的shape中每一维大小都不大于INT32的最大值2147483647。
   
 - **数据格式说明**
 
@@ -399,7 +399,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 ## 调用示例
 
-示例编译和执行请参考编译与运行样例。
+示例编译和执行请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
@@ -472,9 +472,9 @@ int main() {
   // check根据自己的需要处理
   CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> xShape = {64, 2};
-  std::vector<int64_t> gammaShape = {2};
-  std::vector<int64_t> yShape = {64, 2};
+  std::vector<int64_t> xShape = {2, 16};
+  std::vector<int64_t> gammaShape = {16};
+  std::vector<int64_t> yShape = {2, 16};
   long long xShapeSize = GetShapeSize(xShape);
   long long gammaShapeSize = GetShapeSize(gammaShape);
   void* x1DeviceAddr = nullptr;

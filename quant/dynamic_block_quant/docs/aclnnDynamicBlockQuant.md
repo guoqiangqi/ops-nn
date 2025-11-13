@@ -35,79 +35,244 @@
 
 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnDynamicBlockQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicBlockQuant”接口执行计算。
 
-* `aclnnStatus aclnnDynamicBlockQuantGetWorkspaceSize(const aclTensor *x, double minScale, char *roundModeOptional, int64_t dstType, int64_t rowBlockSize, int64_t colBlockSize, const aclTensor *yOut, const aclTensor *scaleOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
-* `aclnnStatus aclnnDynamicBlockQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnDynamicBlockQuantGetWorkspaceSize(
+  const aclTensor   *x,
+  double             minScale,
+  char              *roundModeOptional,
+  int64_t            dstType,
+  int64_t            rowBlockSize,
+  int64_t            colBlockSize,
+  const aclTensor   *yOut,
+  const aclTensor   *scaleOut,
+  uint64_t          *workspaceSize,
+  aclOpExecutor    **executor)
+```
+```Cpp
+aclnnStatus aclnnDynamicBlockQuant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnDynamicBlockQuantGetWorkspaceSize
 
 - **参数说明：**
 
-  - x（aclTensor*，计算输入）：Device侧的aclTensor，算子输入的Tensor，对应公式中的`x`，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，数据类型支持FLOAT16、BFLOAT16。
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示算子输入的Tensor。对应公式中的`x`。</td>
+      <td>不支持空Tensor。</td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>minScale</td>
+      <td>输入</td>
+      <td>参与scaleOut计算的最小scale值，对应公式中的`minScale`。</td>
+      <td>-</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>roundModeOptional</td>
+      <td>输入</td>
+      <td>可选参数，指定cast到输出的转换方式，支持取值rint、round。</td>
+      <td>默认值为rint</td>
+      <td>CHAR</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstType</td>
+      <td>输入</td>
+      <td>指定输出yOut的数据类型。</td>
+      <td>支持取值2、34、35、36，分别代表ACL_INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>rowBlockSize</td>
+      <td>输入</td>
+      <td>指定一个block的行大小。</td>
+      <td>支持取值1，128。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>colBlockSize</td>
+      <td>输入</td>
+      <td>指定一个block的列大小。</td>
+      <td>支持取值128。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>yOut</td>
+      <td>输出</td>
+      <td>表示量化后的输出Tensor。对应公式中的`yOut`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape的维度与`x`保持一致。</li></ul></td>
+      <td>INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>ND</td>
+      <td>2-3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scaleOut</td>
+      <td>输出</td>
+      <td>表示量化使用的scaleOut，对应公式中的`scaleOut`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>如果输入`x`的shape为[M, N]，输出`scaleOut`的shape维度为[ceil(M/rowBlockSize), ceil(N/colBlockSize)]；如果输入`x`的shape为[B, M, N]，输出`scaleOut`的shape维度为[B, ceil(M/rowBlockSize), ceil(N/colBlockSize)]。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>2-3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：shape支持2维和3维。
-
-    - <term>昇腾910_95 AI处理器</term>：shape仅支持2维。
-
-  - minScale（double，计算输入）：host侧的double，参与scaleOut计算的最小scale值，对应公式中的`minScale`。
-
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：minScale值只支持0。
-
-    - <term>昇腾910_95 AI处理器</term>：minScale值需要不小于0。
-
-  - roundModeOptional（char*，计算输入）：host侧的string，可选参数，指定cast到输出的转换方式，支持取值rint/round。默认值为rint。
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+    - 参数`minScale`的值只支持0。
+    - 参数`roundModeOptional`只支持rint。
+    - 参数`dstType`仅支持取值2，代表ACL_INT8。
+    - 参数`rowBlockSize`仅支持取值1。
+    - 参数`yOut`的数据类型仅支持INT8。
     
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：roundModeOptional只支持rint。
-    
-    * <term>昇腾910_95 AI处理器</term>：如果输出yOut的dtype是HIFLOAT8，支持round；如果输出yOut的dtype是FLOAT8_E4M3FN、FLOAT8_E5M2，支持rint。
-    
-  - dstType（int64_t，计算输入）：host侧的int64_t，指定输出yOut的数据类型。
-    
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持取值ACL_INT8(2)。
-    
-    * <term>昇腾910_95 AI处理器</term>：支持取值34、35、36，分别代表HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
-    
-  - rowBlockSize（int64_t，计算输入）：host侧的int64_t，指定一个block的行大小。
-
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持取值1。
-
-    * <term>昇腾910_95 AI处理器</term>：支持取值1，128。
-
-  - colBlockSize（int64_t，计算输入）：host侧的int64_t，指定一个block的列大小，支持取值128。
-
-  - yOut（aclTensor*，计算输出）：Device侧的aclTensor，对应公式中的`yOut`，量化后的输出Tensor，shape维度和x保持一致，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
-    
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8。
-    
-    * <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
-    
-  - scaleOut（aclTensor*，计算输出）：Device侧的aclTensor，量化使用的scaleOut，对应公式中的`scaleOut`，Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，数据类型支持FLOAT32。
-    
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：如果输入x的shape为[M, N]，输出scaleOut的shape维度为[ceil(M/rowBlockSize), ceil(N/colBlockSize)]，如果输入x的shape为[B, M, N]，输出scaleOut的shape维度为[B, ceil(M/rowBlockSize), ceil(N/colBlockSize)]。
-    
-    * <term>昇腾910_95 AI处理器</term>：如果输入x的shape为[M, N]，输出scaleOut的shape维度为[ceil(M/rowBlockSize), ceil(N/colBlockSize)]。
-    
-  - workspaceSize（uint64_t\*，出参）：返回用户需要在Device侧申请的workspace大小。
-  
-  - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
+  - <term>昇腾910_95 AI处理器</term>：
+    - 参数`x`、`yOut`、`scaleOut`的shap仅支持2维。
+    - 参数`minScale`的值需要不小于0。
+    - 参数`roundModeOptional`的取值与参数`yOut`的数据类型存在对应关系：
+      - 当输出`yOut`的数据类型是HIFLOAT8时，参数`roundModeOptional`支持设置为round。
+      - 当输出`yOut`的数据类型是FLOAT8_E4M3FN、FLOAT8_E5M2时，参数`roundModeOptional`支持设置为rint。
+    - 参数`dstType`支持取值34、35、36，分别代表HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
+    - 参数`yOut`的数据类型不支持INT8。 
   
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
-
-  ```
+  
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的x、yOut或scaleOut的参数是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. 输入或输出数据格式或数据类型不在支持的范围之内。
-                                        2. 输入或输出数据的shape不在支持的范围之内。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x、yOut或scaleOut的参数是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>输入或输出数据格式或数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>输入或输出数据的shape不在支持的范围之内。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnDynamicBlockQuant
 
 - **参数说明：**
-  - workspace（void \*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnDynamicBlockQuantGetWorkspaceSize获取。
-  - executor（aclOpExecutor \*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnDynamicBlockQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 

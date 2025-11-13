@@ -29,50 +29,232 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAdaLayerNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaLayerNorm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAdaLayerNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaLayerNorm”接口执行计算。
 
-- `aclnnStatus aclnnAdaLayerNormGetWorkspaceSize(const aclTensor* x, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional, double epsilon, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnAdaLayerNorm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnAdaLayerNormGetWorkspaceSize(
+  const aclTensor* x,
+  const aclTensor* scale,
+  const aclTensor* shift,
+  const aclTensor* weightOptional,
+  const aclTensor* biasOptional,
+  double           epsilon,
+  aclTensor*       out,
+  uint64_t*        workspaceSize,
+  aclOpExecutor**  executor)
+```
+```Cpp
+aclnnStatus aclnnAdaLayerNorm(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnAdaLayerNormGetWorkspaceSize
 
 - **参数说明**：
 
-  - x（aclTensor*，计算输入）：输入数据，公式中的输入`x`，Device侧的aclTensor。shape为[B, S, H]，其中B支持0到6维。支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - scale（aclTensor*，计算输入）：自适应缩放参数，公式中的输入`scale`，Device侧的aclTensor。shape为[B, H]或[B,1,H]，其中B支持0到6维，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据类型与入参`x`的数据类型一致。
-  - shift（aclTensor*，计算输入）：自适应偏移参数，公式中的输入`shift`，Device侧的aclTensor。shape为[B, H]或[B,1,H]，其中B支持0到6维，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据类型与入参`x`的数据类型一致。
-  - weightOptional（aclTensor*，计算输入）：归一化缩放参数，公式中的输入`weightOptional`，可选参数，Device侧的aclTensor。shape为[H]，H与`x`中H维一致。支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据类型与入参`x`的数据类型一致。
-  - biasOptional（aclTensor*，计算输入）：归一化偏移参数，公式中的输入`biasOptional`，可选参数，Device侧的aclTensor。shape为[H]，H与`x`中H维一致。支持[非连续的Tensor](common/非连续的Tensor.md)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据类型与入参`x`的数据类型一致。
-  - epsilon（double, 计算输入）：公式中的输入`epsilon`，用于规避除零计算，Host侧的double型参数。
-  - out（aclTensor*，计算输出）：输出数据，公式中的输出`out`，Device侧的aclTensor，shape与`x`保持一致。支持[非连续的Tensor](非连续的Tensor)，不支持空Tensor，[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据类型与入参`x`的数据类型一致。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示计算的输入张量。对应公式中的`x`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[B, S, H]，其中B支持0到6维。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scale</td>
+      <td>输入</td>
+      <td>表示自适应缩放参数。对应公式中的`scale`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B, H]或[B, 1, H]，其中B支持0到6维，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>shift</td>
+      <td>输入</td>
+      <td>表示自适应偏移参数。对应公式中的`shift`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B, H]或[B, 1, H]，其中B支持0到6维，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>weightOptional</td>
+      <td>输入</td>
+      <td>可选输入参数，表示归一化缩放参数。对应公式中的`weightOptional`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>biasOptional</td>
+      <td>输入</td>
+      <td>可选输入参数，表示归一化偏移参数。对应公式中的`biasOptional`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[H]，H与`x`中H维一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>epsilon</td>
+      <td>输入</td>
+      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
+      <td>-</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示计算的输出张量。对应公式中的`out`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape与`x`保持一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x、scale、shift、out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>x、scale、shift、out的数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>weightOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>biasOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>scale、shift、weightOptional、biasOptional、out与x的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>x、scale、shift、weightOptional、biasOptional、out的shape与参数说明中不一致。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnAdaLayerNorm
 
-- **参数说明**：
+- **参数说明：**
 
-  - workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnAdaLayerNormGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnAdaLayerNormGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
-- **返回值**：
+- **返回值：**
 
-  **aclnnStatus**：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
-  
-  ```
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的x、scale、shift、out是空指针。
-  返回161002 (ACLNN_ERR_PARAM_INVALID): 1. x、scale、shift、out的数据类型或数据格式不在支持的范围之内。
-                                        2. weightOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。
-                                        3. biasOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。
-                                        4. scale、shift、weightOptional、biasOptional、out与x的数据类型不一致。
-                                        5. x、scale、shift、weightOptional、biasOptional、out的shape与参数说明中不一致。
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -80,7 +262,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>
