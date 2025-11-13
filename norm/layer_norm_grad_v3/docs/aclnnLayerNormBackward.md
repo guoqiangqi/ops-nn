@@ -356,12 +356,6 @@ aclnnStatus aclnnLayerNormBackward(
 
   gradOut，input，mean，rstd，weightOptional（非空时），biasOptional（非空时），gradInputOut（非空时），gradWeightOut（非空时），gradBiasOut（非空时），shape支持1-8维。
 
-<!--确定性计算
-- 确定性计算：
-
-  aclnnLayerNormBackward默认为确定性实现，暂不支持非确定性实现，[确定性计算](../../../docs/context/确定性计算.md)配置后不会生效。
-  -->
-
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。

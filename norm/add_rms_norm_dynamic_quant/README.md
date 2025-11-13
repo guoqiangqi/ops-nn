@@ -193,5 +193,3 @@
 | aclnn接口  | [test_aclnn_add_rms_norm_dynamic_quant](examples/test_aclnn_add_rms_norm_dynamic_quant.cpp) | 通过[aclnnAddRmsNormDynamicQuant](docs/aclnnAddRmsNormDynamicQuant.md)接口方式调用AddRmsNormDynamicQuant算子。 |
 | aclnn接口  | [test_aclnn_add_rms_norm_dynamic_quant_v2](examples/test_aclnn_add_rms_norm_dynamic_quant_v2.cpp) | 通过[aclnnAddRmsNormDynamicQuantV2](docs/aclnnAddRmsNormDynamicQuantV2.md)接口方式调用AddRmsNormDynamicQuant算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/add_rms_norm_dynamic_quant_proto.h)构图方式调用AddRmsNormDynamicQuant算子。         |
-
-<!--[test_geir_add_rms_norm_dynamic_quant](examples/test_geir_add_rms_norm_dynamic_quant.cpp)-->

@@ -23,7 +23,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAddmvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddmv”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAddmvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddmv”接口执行计算。
 
 * `aclnnStatus aclnnAddmvGetWorkspaceSize(const aclTensor* self, const aclTensor* mat, const aclTensor* vec, const aclScalar* alpha, const aclScalar* beta, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnAddmv(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -32,12 +32,12 @@
 
 - **参数说明：**
 
-  * self(aclTensor*, 计算输入)：Device侧的aclTensor，需要和后续乘法结果相加的1维向量，数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，且数据类型需要与$mat@vec$构成互相推导关系（参见[互推导关系](common/互推导关系.md)），shape在alpha不为0时需要与 $mat1@vec$ 满足[broadcast关系](common/broadcast关系.md)，alpha为0时需要与 $mat1@vec$ 相同。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  * mat(aclTensor*, 计算输入)：Device侧的aclTensor，和vec进行乘法运算的2维矩阵，数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，数据类型需要与self构成互相推导关系（参见[互推导关系](common/互推导关系.md)），shape需要与 vec 满足乘法关系。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
-  * vec(aclTensor*, 计算输入)：Device侧的aclTensor，和mat进行乘法运算的1维向量，数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，数据类型需要与self构成互相推导关系（参见[互推导关系](common/互推导关系.md)），shape需要与 mat 满足乘法关系。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  * self(aclTensor*, 计算输入)：Device侧的aclTensor，需要和后续乘法结果相加的1维向量，数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，且数据类型需要与$mat@vec$构成互相推导关系（参见[互推导关系](../../../docs/context/互推导关系.md)），shape在alpha不为0时需要与 $mat1@vec$ 满足[broadcast关系](../../../docs/context/broadcast关系.md)，alpha为0时需要与 $mat1@vec$ 相同。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  * mat(aclTensor*, 计算输入)：Device侧的aclTensor，和vec进行乘法运算的2维矩阵，数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，数据类型需要与self构成互相推导关系（参见[互推导关系](../../../docs/context/互推导关系.md)），shape需要与 vec 满足乘法关系。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  * vec(aclTensor*, 计算输入)：Device侧的aclTensor，和mat进行乘法运算的1维向量，数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，数据类型需要与self构成互相推导关系（参见[互推导关系](../../../docs/context/互推导关系.md)），shape需要与 mat 满足乘法关系。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
   * alpha(aclScalar*, 计算输入)：公式中的α，Host侧的aclScalar，mat和vec乘积的系数，数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
   * beta(aclScalar*, 计算输入)：公式中的β，Host侧的aclScalar，self的系数，数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
-  * out(aclTensor*, 计算输出)：Device侧的aclTensor，指定的1维输出向量；数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，且数据类型需要是self, mat, vec, alpha, beta推导后的数据类型（参见[互推导关系](common/互推导关系.md)），shape与mat和vec的乘积相同，[数据格式](common/数据格式.md)支持ND。
+  * out(aclTensor*, 计算输出)：Device侧的aclTensor，指定的1维输出向量；数据类型支持FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL，且数据类型需要是self, mat, vec, alpha, beta推导后的数据类型（参见[互推导关系](../../../docs/context/互推导关系.md)），shape与mat和vec的乘积相同，[数据格式](../../../docs/context/数据格式.md)支持ND。
   * cubeMathType（INT8，计算输入）：用于指定Cube单元的计算逻辑，Host侧的整型。数据类型支持INT8。注意：如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：
     * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
       * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型为FLOAT32时不支持该选项。
@@ -53,7 +53,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现如下场景时报错：
@@ -75,13 +75,13 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 无
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

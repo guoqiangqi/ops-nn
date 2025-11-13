@@ -361,12 +361,6 @@ aclnnStatus aclnnAddLayerNormGrad(
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
 
-<!-->
-- **确定性计算**
-
-  aclnnAddLayerNormGrad默认为非确定性实现，可通过[确定性计算](common/确定性计算.md)配置为确定性实现。
-  -->
-
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。

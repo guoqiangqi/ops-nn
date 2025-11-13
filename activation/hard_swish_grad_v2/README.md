@@ -14,8 +14,8 @@
 
 ## 功能说明
 
-- 算子功能：[aclnnHardswish](../../hard_swish/docs/aclnnHardswish&aclnnInplaceHardswish.md)的反向传播，完成张量self的梯度计算。
-- 算子功能差异点说明：相比于[aclnnHardswishBackward](../../hard_swish_grad/docs/aclnnHardswishBackward.md)接口，aclnnHardswishBackwardV2的计算公式做了细微调整，详见“计算公式”。
+- 算子功能：[aclnnHardswish](../hard_swish/docs/aclnnHardswish&aclnnInplaceHardswish.md)的反向传播，完成张量self的梯度计算。
+- 算子功能差异点说明：相比于[aclnnHardswishBackward](../hard_swish_grad/docs/aclnnHardswishBackward.md)接口，aclnnHardswishBackwardV2的计算公式做了细微调整，详见“计算公式”。
 - 计算公式：
 
   $$
@@ -84,5 +84,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_hard_swish_grad_v2](./examples/test_test_aclnn_hard_swish_backward_v2.cpp) | 通过[aclnnHardswishBackwardV2](./docs/aclnnHardswishBackwardV2.md)接口方式调用HardswishBackwardV2算子。    |
+| aclnn调用 | [test_aclnn_hard_swish_grad_v2](./examples/test_aclnn_hard_swish_backward_v2.cpp) | 通过[aclnnHardswishBackwardV2](./docs/aclnnHardswishBackwardV2.md)接口方式调用HardswishBackwardV2算子。    |
 | 图模式调用 | -   | 通过[算子IR](./op_graph/hard_swish_grad_v2_proto.h)构图方式调用HardswishBackwardV2算子。 |

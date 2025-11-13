@@ -17,7 +17,7 @@
 算子功能：根据输入的outputSize计算每次kernel的大小，对输入self进行2维最大池化操作，输出池化后的值out和索引indices。aclnnAdaptiveMaxPool2d与aclnnMaxPool2d的区别在于，只需指定outputSize大小，并按outputSize的大小来划分pooling区域。
 
 ## 函数原型
-- 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnAdaptiveMaxPool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveMaxPool2d”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAdaptiveMaxPool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveMaxPool2d”接口执行计算。
 
  * `aclnnStatus aclnnAdaptiveMaxPool2dGetWorkspaceSize(const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indicesOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
  * `aclnnStatus aclnnAdaptiveMaxPool2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -25,20 +25,20 @@
 ## aclnnAdaptiveMaxPool2dGetWorkspaceSize
 
 - **参数说明：**
-  * self(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与outputOut的数据类型一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持NCHW、NCL、NHWC。NCL输入时按照(C, Hin, Win)处理。
+  * self(aclTensor*, 计算输入): Device侧的aclTensor，数据类型与outputOut的数据类型一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL、NHWC。NCL输入时按照(C, Hin, Win)处理。
     * <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32和DOUBLE。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16和DOUBLE。
   * outputSize(aclIntArray*, 计算输入)：host侧的aclIntArray，数据类型为int数组，size大小为2。表示输出结果在H和W维度上的空间大小。
-  * outputOut(aclTensor \*, 计算输出)：Device侧的aclTensor，数据类型与self的数据类型一致，shape与indicesOut一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持NCHW、NCL、NHWC。NCL输入时按照(C, Hout, Wout)处理。
+  * outputOut(aclTensor \*, 计算输出)：Device侧的aclTensor，数据类型与self的数据类型一致，shape与indicesOut一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL、NHWC。NCL输入时按照(C, Hout, Wout)处理。
     * <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32和DOUBLE。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16、BFLOAT16和DOUBLE。
-  * indicesOut(aclTensor \*, 计算输出)：Device侧的aclTensor，表示outputOut元素在输入self中的索引位置。数据类型支持INT64，且shape与outputOut一致。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持NCHW、NCL、NHWC。NCL输入时按照(C, Hout, Wout)处理。
+  * indicesOut(aclTensor \*, 计算输出)：Device侧的aclTensor，表示outputOut元素在输入self中的索引位置。数据类型支持INT64，且shape与outputOut一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL、NHWC。NCL输入时按照(C, Hout, Wout)处理。
   * workspaceSize(uint64_t\*, 出参): 返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor\*\*, 出参): 返回op执行器，包含了算子计算流程。
 
 - **返回值：**
   
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -68,7 +68,7 @@
 
 - **返回值：**
 
-    aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+    aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 Shape描述：
@@ -78,7 +78,7 @@ Shape描述：
   - indicesOut.shape = (N, C, Hout, Wout) 或者 (C, Hout, Wout) 或 (N, Hout, Wout, C)
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

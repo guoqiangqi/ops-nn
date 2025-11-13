@@ -120,5 +120,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_deep_norm](examples/test_aclnn_deep_norm.cpp) | 通过[aclnnDeepNorm](docs/aclnnDeepNorm.md)接口方式调用DeepNorm算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/deep_norm_proto.h)构图方式调用DeepNorm算子。         |
-
-<!--[test_geir_deep_norm](examples/test_geir_deep_norm.cpp)-->

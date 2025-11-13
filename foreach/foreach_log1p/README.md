@@ -70,5 +70,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_log1p](examples/test_aclnn_foreach_log1p.cpp) | 通过[aclnnForeachLog1p](docs/aclnnForeachLog1p.md)接口方式调用ForeachLog1p算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_log1p_proto.h)构图方式调用ForeachLog1p算子。         |
-
-<!--[test_geir_foreach_log1p](examples/test_geir_foreach_log1p.cpp)-->

@@ -15,7 +15,7 @@
 ## 功能说明
 
 - 算子功能：
-正向最大池化[aclnnMaxPool2dWithIndices](./aclnnMaxPool2dWithIndices.md)的反向传播。
+正向最大池化[aclnnMaxPool2dWithIndices](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices.md)的反向传播。
 - 输入tensor的推导公式：
   - 当ceilMode=False时，indices tensor的shape中H和W维度推导公式：
     $$
@@ -33,7 +33,7 @@
     \end{cases}\\
     $$
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndicesBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndicesBackward”接口执行计算。
 
 - `aclnnStatus aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *indices, const aclIntArray *kernelSize, const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation, bool ceilMode, aclTensor *gradInput, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnMaxPool2dWithIndicesBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -41,15 +41,15 @@
 ## aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize
 
 - **参数说明：**
-  * gradOutput(const aclTensor \*, 计算输入): 反向传播过程中上一步输出的梯度，Device侧aclTensor。和正向的输出shape一致。支持[非连续的Tensor](common/非连续的Tensor.md)。数据格式与self保持一致。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND、NCHW、NHWC。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT。[数据格式](common/数据格式.md)支持NCHW和CHW。
-  * self(const aclTensor \*, 计算输入): 正向的输入数据，Device侧aclTensor。支持[非连续的Tensor](common/非连续的Tensor.md)。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND、NCHW、NHWC。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT。[数据格式](common/数据格式.md)支持NCHW和CHW。
+  * gradOutput(const aclTensor \*, 计算输入): 反向传播过程中上一步输出的梯度，Device侧aclTensor。和正向的输出shape一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。数据格式与self保持一致。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。[数据格式](../../../docs/context/数据格式.md)支持ND、NCHW、NHWC。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT。[数据格式](../../../docs/context/数据格式.md)支持NCHW和CHW。
+  * self(const aclTensor \*, 计算输入): 正向的输入数据，Device侧aclTensor。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。[数据格式](../../../docs/context/数据格式.md)支持ND、NCHW、NHWC。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT。[数据格式](../../../docs/context/数据格式.md)支持NCHW和CHW。
   * indices(aclTensor \*, 计算输入): 正向输出的索引，是Device侧aclTensor，shape和输入gradOutput一致。正向输出中最大元素的索引位置，数据格式与self保持一致。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、INT64。[数据格式](common/数据格式.md)支持ND、NCHW、NHWC。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型仅支持INT32。[数据格式](common/数据格式.md)支持NCHW和CHW。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、INT64。[数据格式](../../../docs/context/数据格式.md)支持ND、NCHW、NHWC。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型仅支持INT32。[数据格式](../../../docs/context/数据格式.md)支持NCHW和CHW。
   * kernelSize(const aclIntArray \*, 计算输入): 池化操作中使用的滑动窗口大小，Host侧的aclIntArray，长度仅支持1、2。
     - 当kernelSize中元素个数为1时，窗口大小为（kernelSize[0], kernelSize[0]）。
     - 当kernelSize中元素个数为2时，窗口大小为（kernelSize[0], kernelSize[1]）。
@@ -65,14 +65,14 @@
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：仅支持dilation为（1，1）。
   * ceilMode(const bool \*, 计算输入): 控制是否开启池化操作的输出大小为向上取整模式，Host侧的bool。为True时表示计算输出形状时，采用向上取整的方法；为False即向下取整。
   * gradInput(aclTensor \*, 计算输出): 反向传播输出的梯度，是Device侧aclTensor。shape与self保持一致。数据格式与self保持一致。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。[数据格式](common/数据格式.md)支持ND、NCHW、NHWC。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型仅支持FLOAT。[数据格式](common/数据格式.md)支持NCHW和CHW。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。[数据格式](../../../docs/context/数据格式.md)支持ND、NCHW、NHWC。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型仅支持FLOAT。[数据格式](../../../docs/context/数据格式.md)支持NCHW和CHW。
   * workspaceSize(uint64_t \*, 出参): 返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor \*\*, 出参): 返回op执行器，包含了算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -99,14 +99,14 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 - 输入数据暂不支持NaN、-Inf。
 - 输入数据暂不支持NaN、-Inf。indices值不能超过公式中的$H\_in*W\_in$，且需要大于等于0。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

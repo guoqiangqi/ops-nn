@@ -43,7 +43,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnNLLLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnNLLLoss”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnNLLLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnNLLLoss”接口执行计算。
 
 - `aclnnStatus aclnnNLLLossGetWorkspaceSize(const aclTensor *self, const aclTensor *target, const aclTensor *weight, int64_t reduction, int64_t ignoreIndex, aclTensor *out, aclTensor *totalWeightOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnNLLLoss(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -51,21 +51,21 @@
 ## aclnnNLLLossGetWorkspaceSize
 
 - **参数说明：**
-  - self(aclTensor*, 计算输入)：表示输入张量，公式中的输入`self`，shape为(N,C)或者(C)，Device侧的aclTensor，其中N表示batch size，C表示类别数。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  - self(aclTensor*, 计算输入)：表示输入张量，公式中的输入`self`，shape为(N,C)或者(C)，Device侧的aclTensor，其中N表示batch size，C表示类别数。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
-  - target(aclTensor*, 计算输入)：表示真实标签，公式中的输入`target`，Device侧的aclTensor。当self的shape为(N,C)时，target的shape为(N)；当self的shape为(C)时，target的shape为()，其中每个元素的取值范围是[0, C - 1]。数据类型支持INT64、UINT8、INT32，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  - target(aclTensor*, 计算输入)：表示真实标签，公式中的输入`target`，Device侧的aclTensor。当self的shape为(N,C)时，target的shape为(N)；当self的shape为(C)时，target的shape为()，其中每个元素的取值范围是[0, C - 1]。数据类型支持INT64、UINT8、INT32，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
 
-  - weight(aclTensor*, 计算输入)：表示每个类别的缩放权重，公式中的输入`weight`，Device侧的aclTensor，shape为(C)。支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，数据类型和self保持一致。
+  - weight(aclTensor*, 计算输入)：表示每个类别的缩放权重，公式中的输入`weight`，Device侧的aclTensor，shape为(C)。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，数据类型和self保持一致。
 
   - reduction(int64_t*, 计算输入)：表示要应用到输出的缩减，公式中的`reduction`，支持 0('none') | 1('mean') | 2('sum')。'none'表示不应用缩减，'mean'表示输出的总和将除以输出中的元素数，'sum'表示输出将被求和。
 
   - ignoreIndex(int64_t*, 计算输入)：表示一个被忽略且不影响输入梯度的目标值，公式中的`ignoreIndex`。
 
-  - out(aclTensor*, 计算输出)：公式中的`out`，当reduction为0（'none'）且self的shape为2维时，out shape为(N,), 否则为(1,)。[数据格式](common/数据格式.md)支持ND。数据类型和self保持一致。
+  - out(aclTensor*, 计算输出)：公式中的`out`，当reduction为0（'none'）且self的shape为2维时，out shape为(N,), 否则为(1,)。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型和self保持一致。
 
-  - totalWeightOut(aclTensor*, 计算输出)：公式中的`totalWeightOut`，在reduction为非0('none')下输出值有效，shape为(1,)。[数据格式](common/数据格式.md)支持ND。数据类型和self保持一致。
+  - totalWeightOut(aclTensor*, 计算输出)：公式中的`totalWeightOut`，在reduction为非0('none')下输出值有效，shape为(1,)。[数据格式](../../../docs/context/数据格式.md)支持ND。数据类型和self保持一致。
 
   - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
 
@@ -74,7 +74,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ```
 第一段接口完成入参校验，出现以下场景时报错：
@@ -100,7 +100,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -108,7 +108,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

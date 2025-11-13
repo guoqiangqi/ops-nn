@@ -68,7 +68,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用 “aclnnApplyFusedEmaAdamGetWorkspaceSize” 接口获取入参并根据计算流程计算所需workspace大小以及包含了算子计算流程的执行器，再调用 “aclnnApplyFusedEmaAdam” 接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用 “aclnnApplyFusedEmaAdamGetWorkspaceSize” 接口获取入参并根据计算流程计算所需workspace大小以及包含了算子计算流程的执行器，再调用 “aclnnApplyFusedEmaAdam” 接口执行计算。
 
 * `aclnnStatus aclnnApplyFusedEmaAdamGetWorkspaceSize(const aclTensor* grad, aclTensor* varRef, aclTensor* mRef, aclTensor* vRef, aclTensor* sRef, const aclTensor* step, double lr, double emaDecay, double beta1, double beta2, double eps, int64_t mode, bool biasCorrection, double weightDecay, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnApplyFusedEmaAdam(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -76,12 +76,12 @@
 ## aclnnApplyFusedEmaAdamGetWorkspaceSize
 
 - **参数说明：**
-  - grad（aclTensor*，计算输入）：待更新参数对应的梯度，对应公式中的``grad``，Device侧的aclTensor，数据类型支持BFLOAT16，FLOAT16，FLOAT32，[数据格式](common/数据格式.md)支持ND。
-  - varRef（aclTensor\*，计算输入/输出）：待更新参数，对应公式中的``var``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](common/数据格式.md)支持ND。
-  - mRef（aclTensor\*，计算输入/输出）：待更新参数对应的一阶动量，对应公式中的``m``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](common/数据格式.md)支持ND。
-  - vRef（aclTensor\*，计算输入/输出）：待更新参数对应的二阶动量，对应公式中的``v``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](common/数据格式.md)支持ND。
-  - sRef（aclTensor\*，计算输入/输出）：待更新参数对应的EMA权重，对应公式中的``s``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](common/数据格式.md)支持ND。
-  - step（aclTensor*，计算输入）：优化器当前的更新次数，对应公式中的``step``，Device侧的aclTensor, 数据类型支持INT64，[数据格式](common/数据格式.md)支持ND。
+  - grad（aclTensor*，计算输入）：待更新参数对应的梯度，对应公式中的``grad``，Device侧的aclTensor，数据类型支持BFLOAT16，FLOAT16，FLOAT32，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - varRef（aclTensor\*，计算输入/输出）：待更新参数，对应公式中的``var``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - mRef（aclTensor\*，计算输入/输出）：待更新参数对应的一阶动量，对应公式中的``m``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - vRef（aclTensor\*，计算输入/输出）：待更新参数对应的二阶动量，对应公式中的``v``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - sRef（aclTensor\*，计算输入/输出）：待更新参数对应的EMA权重，对应公式中的``s``，Device侧的aclTensor, 数据类型支持BFLOAT16，FLOAT16，FLOAT32，shape和数据类型需要和grad保持一致，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - step（aclTensor*，计算输入）：优化器当前的更新次数，对应公式中的``step``，Device侧的aclTensor, 数据类型支持INT64，[数据格式](../../../docs/context/数据格式.md)支持ND。
   - lr（double，计算输入）：学习率，对应公式中的``lr``。
   - emaDecay（double，计算输入）：指数移动平均（EMA）的衰减速率，对应公式中的``emaDecay``。
   - beta1（double，计算输入）：计算一阶动量的系数，对应公式中的$\beta_1$。
@@ -95,7 +95,7 @@
 
 - **返回值：**
 
-  返回aclnnStatus状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
   ```
   第一段接口完成入参校验，出现以下场景时报错：
   返回161001(ACLNN_ERR_PARAM_NULLPTR)：1. 输入和输出的Tensor是空指针。
@@ -113,7 +113,7 @@
 
 - **返回值：**
 
-  返回aclnnStatus状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -121,7 +121,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include "acl/acl.h"

@@ -113,16 +113,9 @@
 ## 约束说明
 
 - <term>Atlas 推理系列产品</term>：x、y的尾轴长度，以及gamma的尾轴长度必大于等于32Bytes。
-<!--
-- 确定性计算：
-  RmsNormQuant默认为确定性实现，暂不支持非确定性实现，[确定性计算](./docs/context/确定性计算.md)配置后不会生效。
-  -->
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_rms_norm_quant](examples/test_aclnn_rms_norm_quant.cpp) | 通过[aclnnRmsNormQuant](docs/aclnnRmsNormQuant.md)接口方式调用RmsNormQuant算子。 |
-<!--
-| 图模式 | [test_geir_rms_norm_quant](examples/test_geir_rms_norm_quant.cpp)  | 通过[算子IR](op_graph/rms_norm_quant_proto.h)构图方式调用RmsNormQuant算子。         |
--->

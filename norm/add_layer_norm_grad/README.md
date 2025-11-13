@@ -137,14 +137,14 @@
     <tr>
       <td>rstd</td>
       <td>输入</td>
-      <td>表示正向输入x1、x2之和的标准差的倒数，对应公式中的`rstd`。shape需要与`dy`满足broadcast关系（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</td><!--[broadcast关系](../docs/context/broadcast关系.md)-->
+      <td>表示正向输入x1、x2之和的标准差的倒数，对应公式中的`rstd`。shape需要与`dy`满足broadcast关系（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</td><!--[broadcast关系](../../docs/context/broadcast关系.md)-->
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mean</td>
       <td>输入</td>
-      <td>表示正向输入x1、x2之和的均值，对应公式中的`E(x)`。shape需要与`dy`满足broadcast关系（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</td><!--[broadcast关系](../docs/context/broadcast关系.md)-->
+      <td>表示正向输入x1、x2之和的均值，对应公式中的`E(x)`。shape需要与`dy`满足broadcast关系（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</td><!--[broadcast关系](../../docs/context/broadcast关系.md)-->
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -212,5 +212,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_add_layer_norm_grad](examples/test_aclnn_add_layer_norm_grad.cpp) | 通过[aclnnAddLayerNormGrad](docs/aclnnAddLayerNormGrad.md)接口方式调用AddLayerNormGrad算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/add_layer_norm_grad_proto.h)构图方式调用AddLayerNormGrad算子。         |
-
-<!--[test_geir_add_layer_norm_grad](examples/test_geir_add_layer_norm_grad.cpp)-->

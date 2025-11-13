@@ -163,6 +163,6 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_swi_glu_quant](./examples/test_aclnn_swi_glu_quant.cpp) | 通过[aclnnSwigluQuant](./docs/aclnnSwigluQuant.md)接口方式调用SwiGluQuant算子。    |
-| aclnn调用 | [test_aclnn_swi_glu_quant_v2](./examples/test_aclnn_swi_glu_quant_v2.cpp) | 通过[aclnnSwigluQuantV2](./docs/aclnnSwigluQuantV2.md)接口方式调用SwiGluQuant算子。    |
+| aclnn调用 | [test_aclnn_swi_glu_quant](./examples/test_aclnn_swi_glu_quant.cpp) | 通过[aclnnSwiGluQuant](./docs/aclnnSwiGluQuant.md)接口方式调用SwiGluQuant算子。    |
+| aclnn调用 | [test_aclnn_swi_glu_quant_v2](./examples/test_aclnn_swi_glu_quant_v2.cpp) | 通过[aclnnSwiGluQuantV2](./docs/aclnnSwiGluQuantV2.md)接口方式调用SwiGluQuant算子。    |
 | 图模式调用 | -   | 通过[算子IR](./op_graph/swi_glu_quant_proto.h)构图方式调用SwiGluQuant算子。 |

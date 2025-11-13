@@ -33,7 +33,7 @@
     $$
 
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnMaxPool2dWithIndicesGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndices”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnMaxPool2dWithIndicesGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndices”接口执行计算。
 
 - `aclnnStatus aclnnMaxPool2dWithIndicesGetWorkspaceSize(const aclTensor *self, const aclIntArray *kernelSize, const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation, bool ceilMode, aclTensor *out, aclTensor *indices, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnMaxPool2dWithIndices(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -41,9 +41,9 @@
 ## aclnnMaxPool2dWithIndicesGetWorkspaceSize
 
 - **参数说明：**
-  * self(aclTensor*, 计算输入): 输入Tensor，Device侧aclTensor。数据类型支持BFLOAT16、FLOAT16、FLOAT32。shape支持3D（维度分别代表C，H，W）或4D（维度分别代表N，C，H，W），不支持其他shape。支持[非连续的Tensor](common/非连续的Tensor.md)。
-  * - <term>昇腾910_95 AI处理器</term>：[数据格式](common/数据格式.md)支持NCHW，NHWC和ND。当数据格式为ND时，维度需要为3维。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：[数据格式](common/数据格式.md)支持NCHW和ND。
+  * self(aclTensor*, 计算输入): 输入Tensor，Device侧aclTensor。数据类型支持BFLOAT16、FLOAT16、FLOAT32。shape支持3D（维度分别代表C，H，W）或4D（维度分别代表N，C，H，W），不支持其他shape。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  * - <term>昇腾910_95 AI处理器</term>：[数据格式](../../../docs/context/数据格式.md)支持NCHW，NHWC和ND。当数据格式为ND时，维度需要为3维。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：[数据格式](../../../docs/context/数据格式.md)支持NCHW和ND。
   * kernelSize(aclIntArray*, 计算输入): 表示最大池化的窗口大小，数据类型支持INT32、INT64，数组长度必须为1或2，且数组元素必须都大于0。
   * stride(aclIntArray*, 计算输入): 窗口移动的步长，数据类型支持INT32、INT64，数组长度必须为0，1或2，且数组元素必须都大于0。当数组的长度为0时，内部会取kernelSize的值作为strides。
   * padding(aclIntArray*, 计算输入): 每一条边补充的层数，补充的位置填写“负无穷”。数据类型支持INT32、INT64，数组长度必须为1或2，且数组元素必须都大于等于0或者小于等于kernelSize/2。
@@ -51,14 +51,14 @@
   * - <term>昇腾910_95 AI处理器</term>：支持dilation中的元素值大于0。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：dilation中的元素值仅支持1。
   * ceilMode(bool, 计算输入): 为True时表示计算输出形状时用向上取整的方法，为False时则表示向下取整。
-  * out(aclTensor \*, 计算输出): 输出Tensor，是Device侧aclTensor。池化后的结果。数据类型支持BFLOAT16、FLOAT16、FLOAT32。shape由上述公式推导出。[数据格式](common/数据格式.md)与self保持一致。
-  * indices(aclTensor \*, 计算输出): 输出Tensor，是Device侧aclTensor。最大值的索引位置组成的Tensor。数据类型支持INT32, INT64。shape与out一致。[数据格式](common/数据格式.md)与self保持一致。
+  * out(aclTensor \*, 计算输出): 输出Tensor，是Device侧aclTensor。池化后的结果。数据类型支持BFLOAT16、FLOAT16、FLOAT32。shape由上述公式推导出。[数据格式](../../../docs/context/数据格式.md)与self保持一致。
+  * indices(aclTensor \*, 计算输出): 输出Tensor，是Device侧aclTensor。最大值的索引位置组成的Tensor。数据类型支持INT32, INT64。shape与out一致。[数据格式](../../../docs/context/数据格式.md)与self保持一致。
   * workspaceSize(uint64_t \*, 出参): 返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor \*\*, 出参): 返回op执行器，包含了算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -89,7 +89,7 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -97,7 +97,7 @@
   - 当ceilMode为True的时候，如果滑动窗口全部在右侧padding区域上，这个输出结果将被忽略。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

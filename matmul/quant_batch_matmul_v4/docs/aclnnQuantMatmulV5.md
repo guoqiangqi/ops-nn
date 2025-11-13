@@ -16,7 +16,7 @@
 
 - 算子功能：完成量化的矩阵乘计算。
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能。完成量化的矩阵乘计算，最小支持输入维度为1维，最大支持输入维度为2维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）。
-  - <term>昇腾910_95 AI处理器</term>：兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能，在其基础上新增支持G-B、B-B、T-CG、mx[量化模式](common/量化介绍.md)等特性，新增x1，x2输入支持dtype为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2。完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
+  - <term>昇腾910_95 AI处理器</term>：兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能，在其基础上新增支持G-B、B-B、T-CG、mx[量化模式](../../../docs/context/量化介绍.md)等特性，新增x1，x2输入支持dtype为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2。完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
 
 - 计算公式：
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -68,7 +68,7 @@
 
   - <term>昇腾910_95 AI处理器</term>：
     
-    支持T-C && T-T、K-C && K-T、G-B 、B-B 、mx、T-CG[量化模式](common/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
+    支持T-C && T-T、K-C && K-T、G-B 、B-B 、mx、T-CG[量化模式](../../../docs/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
     - **T-C && T-T量化模式**
       - x1，x2为INT8，无x1Scale，x2Scale为INT64/UINT64，可选参数x2Offset为FLOAT32，可选参数bias为INT32：
 
@@ -126,7 +126,7 @@
       $$
 
 ## 函数原型
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnQuantMatmulV5GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV5”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnQuantMatmulV5GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV5”接口执行计算。
 
 - `aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale, const aclTensor *x2Scale, const aclTensor *yScale, const aclTensor *x1Offset, const aclTensor *x2Offset, const aclTensor *yOffset, const aclTensor *bias, bool transposeX1, bool transposeX2, int64_t groupSize, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 
@@ -135,7 +135,7 @@
 ## aclnnQuantMatmulV5GetWorkspaceSize
 
 - **参数说明：**
-  - x1（aclTensor*，计算输入）：公式中的输入x1，device侧的aclTensor，[数据格式](common/数据格式.md)支持ND。shape支持2~6维，在transposeX1为false情况下，形状为（batch, m, k）；在transposeX1为true情况下，形状为（batch, k, m），其中batch代表前0~4维，0维表示bacth不存在。仅最后m和k轴转置情况下支持[非连续的Tensor](common/非连续的Tensor.md)，其他轴方向不支持非连续的Tensor。
+  - x1（aclTensor*，计算输入）：公式中的输入x1，device侧的aclTensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持2~6维，在transposeX1为false情况下，形状为（batch, m, k）；在transposeX1为true情况下，形状为（batch, k, m），其中batch代表前0~4维，0维表示bacth不存在。仅最后m和k轴转置情况下支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，其他轴方向不支持非连续的Tensor。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8、INT32、INT4。当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持2-6维ND格式，transposeX1为false情况。其中当x1数据类型为INT4时，维度表示：（batch，m，k），要求k为偶数，当x1数据类型为INT32时，每个INT32数据存放8个INT4数据，对应维度表示：（batch，m，k // 8），要求k为8的倍数。
       - 启用A8W8 perblock对称量化时，数据类型支持INT8，目前n需与256对齐, k与128对齐且为4 * 128的倍数，transposeX1为false，形状为(m, k)。
       - 启用A4W4 pergroup非对称量化时，数据类型支持INT4，目前k需与1024对齐，transposeX1为false，形状为(m, k)。
@@ -143,23 +143,23 @@
       - 在mx量化中，当x1和x2数据类型为FLOAT4_E2M1、FLOAT4_E1M2输入时，仅支持transposeX1为false的情况；当x1和x2数据类型为FLOAT8_E4M3FN、FLOAT8_E5M2且x2为ND格式时，transposeX2无限制。在mx量化且x1数据类型为FLOAT4_E2M1、FLOAT4_E1M2时要求k为偶数且ceil(k / 32)为偶数。
       - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，仅支持k是64的倍数，transposeX1为false，不支持batch轴。
   - x2（aclTensor*，计算输入）：公式中的输入x2，device侧的aclTensor。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：[数据格式](common/数据格式.md)支持ND格式和昇腾亲和数据排布格式。ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](common/非连续的Tensor.md)不支持。昇腾亲和数据排布格式下，shape支持4~8维。在transposeX2为true情况下各个维度表示：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到昇腾亲和数据排布格式的转换。数据类型支持INT8、INT32、INT4。当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持2维ND格式。ND格式下，shape支持2~6维，在transposeX2为false情况下各个维度表示：（batch，k，n），在transposeX2为true情况下各个维度表示：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：[数据格式](../../../docs/context/数据格式.md)支持ND格式和昇腾亲和数据排布格式。ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/context/非连续的Tensor.md)不支持。昇腾亲和数据排布格式下，shape支持4~8维。在transposeX2为true情况下各个维度表示：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。在transposeX2为false情况下各个维度表示：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到昇腾亲和数据排布格式的转换。数据类型支持INT8、INT32、INT4。当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持2维ND格式。ND格式下，shape支持2~6维，在transposeX2为false情况下各个维度表示：（batch，k，n），在transposeX2为true情况下各个维度表示：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。
       - 数据类型为INT4时，在transposeX2为true情况下各个维度表示：（n，k），要求k为偶数；在transposeX2为false情况下各个维度表示：（k，n），要求n为偶数。
       - 数据类型为INT32时，每个INT32数据存放8个INT4数据，在transposeX2为true情况下各个维度表示：（n，k // 8），要求k为8的倍数；在transposeX2为false情况下各个维度表示：（k，n // 8），要求n为8的倍数。
-      - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](./aclnnConvertWeightToINT4Pack.md)。
+      - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
       - 启用A8W8 perblock对称量化时，数据类型支持INT8, transposeX2为true, 形状为(n, k), 目前n需与256对齐, k与128对齐且为4 * 128的倍数。
       - 启用A4W4 pergroup非对称量化时，数据类型支持INT4，transposeX2为true, 形状为(n, k), 目前k需与1024对称, 目前n需与256对齐。
-    - <term>昇腾910_95 AI处理器</term>：[数据格式](common/数据格式.md)支持ND和昇腾亲和数据排布格式，shape支持2~6维，在transposeX2为false情况下各个维度表示：（batch, k, n），在transposeX2为true情况下各个维度表示：（batch, n, k），其中batch代表前0~4维，0维表示bacth不存在，其中k与x1的shape中的k一致。
-      - 仅n和k轴转置情况下支持[非连续的Tensor](common/非连续的Tensor.md)，其他轴方向不支持非连续的Tensor。
-      - 数据类型为INT4、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2时，[数据格式](common/数据格式.md)仅支持ND格式。
+    - <term>昇腾910_95 AI处理器</term>：[数据格式](../../../docs/context/数据格式.md)支持ND和昇腾亲和数据排布格式，shape支持2~6维，在transposeX2为false情况下各个维度表示：（batch, k, n），在transposeX2为true情况下各个维度表示：（batch, n, k），其中batch代表前0~4维，0维表示bacth不存在，其中k与x1的shape中的k一致。
+      - 仅n和k轴转置情况下支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，其他轴方向不支持非连续的Tensor。
+      - 数据类型为INT4、INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2时，[数据格式](../../../docs/context/数据格式.md)仅支持ND格式。
       - 在mx量化中，当x1和x2数据类型为FLOAT4_E2M1、FLOAT4_E1M2输入时，仅支持transposeX2为true的情况；当x1和x2数据类型为FLOAT8_E4M3FN、FLOAT8_E5M2且x2为ND格式时，transposeX2无限制。在mx量化且x2数据类型为FLOAT4_E2M1、FLOAT4_E1M2时要求k为偶数且ceil(k / 32)为偶数。当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，仅支持k是64的倍数。
       - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，不支持batch轴。数据格式支持ND和昇腾亲和数据排布格式。当数据格式为昇腾亲和数据排布格式时, 要求k, n都是64的倍数。
-  - x1Scale（aclTensor*，计算输入）：公式中的输入x1Scale，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND。
+  - x1Scale（aclTensor*，计算输入）：公式中的输入x1Scale，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：shape支持2维，形状为（m，1）。数据类型支持FLOAT32。
       - 启用A8W8 perblock对称量化时，数据类型为float32, 形状为(m, ceil(k / 128))。
       - 启用A4W4 pergroup非对称量化时，数据类型为float32, 形状为(m, 1)。
     - <term>昇腾910_95 AI处理器</term>：可选的量化参数，支持传入nullptr。数据类型支持FLOAT32、FLOAT8_E8M0。
-      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](common/量化介绍.md)。
+      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](../../../docs/context/量化介绍.md)。
         - mx量化模式：数据类型支持FLOAT8_E8M0。shape支持2维，shape为（m, ceil（k / groupSize））。
         - T-CG量化模式：预留参数，当前版本不支持，需要传入nullptr。
       - 当x1Scale数据类型为FLOAT32时，shape可为1维或多维。
@@ -168,12 +168,12 @@
       - 在mx量化中，x1Scale数据类型为FLOAT8_E8M0,
         - 当输入为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，shape支持2维，shape为（m, ceil（k / groupSize））
         - 当x1和x2同为FLOAT8_E4M3FN/FLOAT8_E5M2或同为FLOAT4_E2M1/FLOAT4_E1M2时，shape支持3维。当transposeX1为false时，shape为(t, d, 2)；当transposeX1为true时，shape为(d, t, 2), t = m, d = ceil(k / 64)。其中m与x1的m一致, k与x1的k一致。
-  - x2Scale（aclTensor*，计算输入）：表示量化参数，公式中的输入x2Scale，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND。
+  - x2Scale（aclTensor*，计算输入）：表示量化参数，公式中的输入x2Scale，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：shape支持2维，形状为（k / groupSize，n）其中n与x2的n一致。数据类型支持UINT64、INT64、FLOAT32、BFLOAT16。当原始输入类型不满足[约束说明](#约束说明)中类型组合时，由于TransQuantParamV2只支持1维，需要将x2_scale view成一维(k / groupSize * n)，再调用TransQuantParamV2算子的aclnn接口来将x2Scale转成UINT64数据类型，再将输出view成二维（k / groupSize, n）。
       - 启用A8W8 perblock对称量化时，数据类型为float32, 当x2的transpose为true时，形状为(ceil(n / 128), ceil(k / 128))，当x2的transpose为false时，形状为(ceil(k / 128), ceil(n / 128))
       - 启用A4W4 pergroup非对称量化时，数据类型为float32，当x2的transpose为false时，形状为(ceil(k / 256), n)
     - <term>昇腾910_95 AI处理器</term>：数据类型支持UINT64、FLOAT32、BFLOAT16、FLOAT8_E8M0。当原始输入类型不满足[约束说明](#约束说明)中组合时，需提前调用aclnnTransQuantParamV2接口来将scale转成INT64、UINT64数据类型。
-      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](common/量化介绍.md)。
+      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](../../../docs/context/量化介绍.md)。
         - mx量化模式：数据类型支持FLOAT8_E8M0。
         - T-CG量化模式：数据类型支持BFLOAT16。
       - 当x2Scale数据类型为UINT64时，shape是1维, 即（1, ）或（n, ），其中n与x2的n一致;
@@ -186,26 +186,26 @@
         - 当x1Scale输入nullptr或x1Scale的shape是1维（m, ）其中m与x1的m一致，x2Scale的shape是1维（1, ）或（n, ）其中n与x2的n一致;
         - 当x1Scale的维度大于1时，x2Scale的维度也大于1为2到6维（batch, t, d），其中batch可不存在，与x2的batch保持一致，transposeX2为false时t = ceil（k / 128），d = ceil（n / 128），transposeX2为true时t = ceil（n / 128），d = ceil（k / 128），其中n与x2的n一致, k与x2的k一致。
       - 当x1的类型为FLOAT8_E4M3FN、FLOAT8_E5M2, x1Scale的类型为FLOAT8_E8M0，并且x2的类型为FLOAT4_E2M1、FLOAT4_E1M2，x2Scale的类型为FLOAT8_E8M0时，x2Scale的数值会由量化工具放大64倍进行偏差补偿，再传入算子进行计算。
-  - yScale（aclTensor*，计算输入）：输出y的反量化scale参数。不支持[非连续的Tensor](common/非连续的Tensor.md)。
+  - yScale（aclTensor*，计算输入）：输出y的反量化scale参数。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当前版本不支持，需要传入nullptr。
     - <term>昇腾910_95 AI处理器</term>：仅当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时支持。其他场景暂不支持。
-      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](common/量化介绍.md)。
+      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](../../../docs/context/量化介绍.md)。
         - mx量化模式：预留参数，当前版本不支持，需要传入nullptr。
-        - T-CG量化模式：数据类型支持INT64和UINT64，[数据格式](common/数据格式.md)支持ND，shape支持2维， shape表示为（1, n）。当原始输入类型不满足约束和限制中的数据类型组合时， 需要提前调用TransQuantParamV2算子的aclnn接口来将其转成UINT64数据类型。当输入数据类型是INT64时，内部会把INT64当成UINT64处理。
+        - T-CG量化模式：数据类型支持INT64和UINT64，[数据格式](../../../docs/context/数据格式.md)支持ND，shape支持2维， shape表示为（1, n）。当原始输入类型不满足约束和限制中的数据类型组合时， 需要提前调用TransQuantParamV2算子的aclnn接口来将其转成UINT64数据类型。当输入数据类型是INT64时，内部会把INT64当成UINT64处理。
   - x1Offset（aclTensor*，计算输入）：预留参数，当前版本不支持，需要传入nullptr。
   - x2Offset（aclTensor*，计算输入）：公式中的输入offset，device侧的aclTensor。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：可选量化参数，数据类型支持FLOAT32，[数据格式](common/数据格式.md)支持ND，shape是1维（t，），t = 1或n，其中n与x2的n一致。当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：可选量化参数，数据类型支持FLOAT32，[数据格式](../../../docs/context/数据格式.md)支持ND，shape是1维（t，），t = 1或n，其中n与x2的n一致。当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。
       - A4W4 pergroup非对称量化时: 支持输入类型为FLOAT16，形状为（ceil(k, 256)，n）。
-    - <term>昇腾910_95 AI处理器</term>：可选量化参数，支持传入nullptr。数据类型支持FLOAT32，[数据格式](common/数据格式.md)支持ND，shape是1维（t, ），t = 1或n，其中n与x2的n一致。当x1，x2数据类型为INT8，且out数据类型为INT8时，x2Offset可以存在，其他输入类型需要传入nullptr。
+    - <term>昇腾910_95 AI处理器</term>：可选量化参数，支持传入nullptr。数据类型支持FLOAT32，[数据格式](../../../docs/context/数据格式.md)支持ND，shape是1维（t, ），t = 1或n，其中n与x2的n一致。当x1，x2数据类型为INT8，且out数据类型为INT8时，x2Offset可以存在，其他输入类型需要传入nullptr。
   - yOffset（aclTensor*，计算输入）：
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：公式中的输入yOffset，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND。shape支持1维（n）。数据类型支持FLOAT32。值要求为8\*x2\*x2Scale。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：公式中的输入yOffset，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持1维（n）。数据类型支持FLOAT32。值要求为8\*x2\*x2Scale。
     - <term>昇腾910_95 AI处理器</term>：预留参数，当前版本不支持，需要传入nullptr或空tensor。
   - bias（aclTensor*，计算输入）：公式中的输入bias，device侧的aclTensor。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当前版本不支持，需要传入nullptr。
       - A8W8 perblock对称量化时，数据类型支持float32，shape支持一维(n, )。
-    - <term>昇腾910_95 AI处理器</term>：可选参数，支持传入nullptr。[数据格式](common/数据格式.md)支持ND。shape支持1维（n, ）、2维（1, n）或3维（batch, 1, n），n与x2的n一致。当out的shape为2、4、5、6维时，bias的shape支持1维（n, ）。数据类型支持INT32，FLOAT32、BFLOAT16、FLOAT16。
-      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](common/量化介绍.md)。
-        - mx量化模式：可选参数。数据类型支持BFLOAT16, [数据格式](common/数据格式.md)支持ND， shape支持2维，shape表示（1，n）。如不需要使用该参数，传入nullptr。
+    - <term>昇腾910_95 AI处理器</term>：可选参数，支持传入nullptr。[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持1维（n, ）、2维（1, n）或3维（batch, 1, n），n与x2的n一致。当out的shape为2、4、5、6维时，bias的shape支持1维（n, ）。数据类型支持INT32，FLOAT32、BFLOAT16、FLOAT16。
+      - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](../../../docs/context/量化介绍.md)。
+        - mx量化模式：可选参数。数据类型支持BFLOAT16, [数据格式](../../../docs/context/数据格式.md)支持ND， shape支持2维，shape表示（1，n）。如不需要使用该参数，传入nullptr。
         - T-CG量化模式：预留参数，当前版本不支持，需要传入nullptr。
   - transposeX1（bool，计算输入）：表示x1的输入shape是否包含transpose。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x1和x2为INT32、INT4时，transposeX1仅支持false，各个维度表示：（m, k）。
@@ -219,14 +219,14 @@
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
       - 常规情况下以及A4W4 pergroup非对称量化模式时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持仅支持[0, 0, 256]，即groupSizeK仅支持256。
       - 在A8W8 perblock对称量化模式时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 128, 128]。
-    - <term>昇腾910_95 AI处理器</term>：仅在mx、G-B、B-B、T-CG[量化模式](common/量化介绍.md)中生效。
+    - <term>昇腾910_95 AI处理器</term>：仅在mx、G-B、B-B、T-CG[量化模式](../../../docs/context/量化介绍.md)中生效。
       - 只有当x1Scale和x2Scale输入都是2维及以上数据时，groupSize取值有效，其他场景需传入0。
       - 传入的groupSize内部会按公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示m方向量化分组值由接口推断，推断公式为groupSizeM = m / scaleM（需保证m能被scaleM整除）, 其中m与x1 shape中的m一致，scaleM与x1Scale shape中的m一致。
       - 最终得到的groupSizeM、groupSizeN、groupSizeK取值接口会进行校验，如不满足，进程会报错退出：
-        - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT32时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 128, 128]和[128, 128, 128]分别对应G-B量化模式以及B-B[量化模式](common/量化介绍.md)。
-        - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT8_E8M0时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 1, 32]，对应mx[量化模式](common/量化介绍.md)。
+        - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT32时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 128, 128]和[128, 128, 128]分别对应G-B量化模式以及B-B[量化模式](../../../docs/context/量化介绍.md)。
+        - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT8_E8M0时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 1, 32]，对应mx[量化模式](../../../docs/context/量化介绍.md)。
         - 当x1是FLOAT8_E4M3FN，x2是FLOAT4_E2M1时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[0, 0, 32]
-  - out（aclTensor*，计算输出）：公式中的输出out，device侧的aclTensor。[数据格式](common/数据格式.md)支持ND。支持[非连续的Tensor](common/非连续的Tensor.md)，
+  - out（aclTensor*，计算输出）：公式中的输出out，device侧的aclTensor。[数据格式](../../../docs/context/数据格式.md)支持ND。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：shape支持2维，（m，n）。数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
       - A8W8 perblock对称量化模式时，目前输出支持bfloat16。
       - A4W4 pergroup非对称量化模式时，目前输出支持bfloat16。
@@ -237,7 +237,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -261,7 +261,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 输入和输出支持以下数据类型组合：
@@ -296,7 +296,7 @@
   | FLOAT8_E4M3FN             | FLOAT4_E2M1               | FLOAT8_E8M0 | FLOAT8_E8M0       | null     | null     | null/BFLOAT16| BFLOAT16                               |
   | FLOAT8_E4M3FN             | FLOAT4_E2M1               | null        | BFLOAT16          | null     | INT64/UINT64    | null         | BFLOAT16                               |
 
-不同的[量化模式](common/量化介绍.md)支持的x1、 x2、x1Scale和x2Scale的输入dtype组合以及支持的平台为：
+不同的[量化模式](../../../docs/context/量化介绍.md)支持的x1、 x2、x1Scale和x2Scale的输入dtype组合以及支持的平台为：
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
   x1、x2、x1Scale、x2Scale、yOffset和groupSize在不同量化场景下dtype、shape的取值等方面相互影响，关系如下：
@@ -356,7 +356,7 @@
 
 ## 调用示例
 - <term>昇腾910_95 AI处理器</term>：
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
   ```Cpp
   #include <iostream>
@@ -561,7 +561,7 @@
   ```
 
 - <term>昇腾910_95 AI处理器</term>：
-x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，bias为FLOAT32的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，bias为FLOAT32的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
   ```Cpp
   #include <iostream>

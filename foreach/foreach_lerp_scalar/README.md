@@ -87,5 +87,3 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_foreach_lerp_scalar](examples/test_aclnn_foreach_lerp_scalar.cpp) | 通过[aclnnForeachLerpScalar](docs/aclnnForeachLerpScalar.md)接口方式调用ForeachLerpScalar算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_lerp_scalar_proto.h)构图方式调用ForeachLerpScalar算子。         |
-
-<!--[test_geir_foreach_lerp_scalar](examples/test_geir_foreach_lerp_scalar.cpp)-->

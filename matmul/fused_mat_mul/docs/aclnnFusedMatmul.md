@@ -42,7 +42,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnFusedMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedMatmul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnFusedMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedMatmul”接口执行计算。
 
 - `aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType, int8_t cubeMathType, const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)`
 
@@ -51,13 +51,13 @@
 ## aclnnFusedMatmulGetWorkspaceSize
 
 - **参数说明：**
-  - x1（aclTensor*, 计算输入）：表示矩阵乘的第一个矩阵，公式中的x1，Device侧的aclTensor。数据类型需要与x2满足数据类型推导规则（参见[互推导关系](common/互推导关系.md)和 [约束说明](#约束说明)）。shape维度支持2维。支持[非连续的Tensor](common/非连续的Tensor.md)。
+  - x1（aclTensor*, 计算输入）：表示矩阵乘的第一个矩阵，公式中的x1，Device侧的aclTensor。数据类型需要与x2满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和 [约束说明](#约束说明)）。shape维度支持2维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。
-  - x2（aclTensor*, 计算输入）：表示矩阵乘的第二个矩阵，公式中的x2，Device侧的aclTensor。数据类型需要与x1满足数据类型推导规则（参见[互推导关系](common/互推导关系.md) 和 [约束说明](#约束说明)）。shape维度支持2维。支持[非连续的Tensor](common/非连续的Tensor.md)。
+  - x2（aclTensor*, 计算输入）：表示矩阵乘的第二个矩阵，公式中的x2，Device侧的aclTensor。数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md) 和 [约束说明](#约束说明)）。shape维度支持2维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
     - <term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。
   - bias（aclTensor*, 计算可选输入）：公式中的输入bias, 数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。shape支持1维（n，）、2维（1，n），n与x2的n一致。当前版本暂不支持，传入空指针即可。
-  - x3（aclTensor*, 计算可选输入）：公式中的输入x3, 数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。[数据格式](common/数据格式.md)支持ND，shape维度支持2维。支持[非连续的Tensor](common/非连续的Tensor.md)。
-  - y（aclTensor*, 计算输出）：表示矩阵乘的输出矩阵，公式中的y, Device侧的aclTensor。数据类型需要与x1与x2推导后的数据类型一致（参见[互推导关系](common/互推导关系.md)和 [约束说明](#约束说明)）。支持[非连续的Tensor](common/非连续的Tensor.md)。shape维度支持2维。
+  - x3（aclTensor*, 计算可选输入）：公式中的输入x3, 数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。[数据格式](../../../docs/context/数据格式.md)支持ND，shape维度支持2维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - y（aclTensor*, 计算输出）：表示矩阵乘的输出矩阵，公式中的y, Device侧的aclTensor。数据类型需要与x1与x2推导后的数据类型一致（参见[互推导关系](../../../docs/context/互推导关系.md)和 [约束说明](#约束说明)）。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape维度支持2维。
   - cubeMathType（INT8，计算输入）：用于指定Cube单元的计算逻辑，Host侧的整型。数据类型支持INT8。注意：如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。预留参数，当前版本不生效，传入0即可。
     * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
   - fusedOpType（char*，入参）：判断Cube单元使用哪种计算逻辑进行运算，支持输入必须是"add","mul","gelu_erf","gelu_tanh"中的一种。
@@ -65,7 +65,7 @@
   - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
   ```
   ACLNN_ERR_PARAM_NULLPTR：1. 传入的x1、x2、和y是空指针。
@@ -91,7 +91,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -99,7 +99,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

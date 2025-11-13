@@ -31,7 +31,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](./common/两段式接口.md)，必须先调用“aclnnIndexPutImplGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnIndexPutImpl”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnIndexPutImplGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnIndexPutImpl”接口执行计算。
 
 - `aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values, const bool accumulate, const bool unsafe, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnIndexPutImpl(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -40,13 +40,13 @@
 
 * **参数说明**：
   
-  * selfRef（aclTensor*，计算输入/输出）：公式中的 $self$，Device侧的aclTensor，且数据类型和values一致，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](./common/数据格式.md)支持ND，数据维度支持1-8维。
+  * selfRef（aclTensor*，计算输入/输出）：公式中的 $self$，Device侧的aclTensor，且数据类型和values一致，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，数据维度支持1-8维。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、BFLOAT16。
 
-  * indices（aclTensorList*，计算输入）：公式中的 $indices$，Device侧的aclTensorList，数据类型支持INT32、INT64、BOOL。[数据格式](./common/数据格式.md)支持ND。
+  * indices（aclTensorList*，计算输入）：公式中的 $indices$，Device侧的aclTensorList，数据类型支持INT32、INT64、BOOL。[数据格式](../../../docs/context/数据格式.md)支持ND。
 
-  * values（aclTensor*，计算输入）：公式中的 $values$，Device侧的aclTensor，且数据类型和selfRef一致，[数据格式](./common/数据格式.md)支持ND。
+  * values（aclTensor*，计算输入）：公式中的 $values$，Device侧的aclTensor，且数据类型和selfRef一致，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、BFLOAT16。
 
@@ -60,7 +60,7 @@
 
 * **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
   
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -84,7 +84,7 @@
 
 - **返回值**：
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -96,7 +96,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](./common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

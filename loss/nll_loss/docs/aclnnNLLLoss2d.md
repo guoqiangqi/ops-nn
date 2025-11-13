@@ -39,7 +39,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnNLLLoss2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnNLLLoss2d”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnNLLLoss2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnNLLLoss2d”接口执行计算。
 
 - `aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(const aclTensor *self, const aclTensor *target, const aclTensor *weight, int64_t reduction, int64_t ignoreIndex, aclTensor *out, aclTensor *totalWeightOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnNLLLoss2d(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -48,13 +48,13 @@
 
 - **参数说明：**
 
-  - self（aclTensor*，计算输入）：Device侧的aclTensor，待进行计算的张量，输入公式中的x，shape为4维，第2维是C，C表示类别数。支持[非连续的Tensor](common/非连续的Tensor.md)， [数据格式](common/数据格式.md)支持ND。
+  - self（aclTensor*，计算输入）：Device侧的aclTensor，待进行计算的张量，输入公式中的x，shape为4维，第2维是C，C表示类别数。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)， [数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
-  - target（aclTensor*，计算输入）：Device侧的aclTensor，表示真实标签，公式中的y，shape为3维，target的第1维与self的第1维相等、target的第2维与self的第3维相等、target的第3维与self的第4维相等，其中每个元素的取值范围是[0, C - 1]。数据类型支持INT64、UINT8、INT32 ，支持[非连续的Tensor](common/非连续的Tensor.md)， [数据格式](common/数据格式.md)支持ND。
+  - target（aclTensor*，计算输入）：Device侧的aclTensor，表示真实标签，公式中的y，shape为3维，target的第1维与self的第1维相等、target的第2维与self的第3维相等、target的第3维与self的第4维相等，其中每个元素的取值范围是[0, C - 1]。数据类型支持INT64、UINT8、INT32 ，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)， [数据格式](../../../docs/context/数据格式.md)支持ND。
 
-  - weight（aclTensor*，计算输入）：Device侧的aclTensor，表示每个类别的缩放权重，公式中的w，shape为(C,)。数据类型需要与self一致，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND。
+  - weight（aclTensor*，计算输入）：Device侧的aclTensor，表示每个类别的缩放权重，公式中的w，shape为(C,)。数据类型需要与self一致，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
@@ -62,11 +62,11 @@
 
   - ignoreIndex（int64_t，计算输入）：Host侧的int64_t，指定一个被忽略且不影响输入梯度的目标值，公式中的ignoreIndex。
 
-  - out（aclTensor*，计算输出）：Device侧的aclTensor，数据类型需要与self一致，当reduction为0（'none'）时，shape与target shape相同，否则为(1,)。[数据格式](common/数据格式.md)支持ND。
+  - out（aclTensor*，计算输出）：Device侧的aclTensor，数据类型需要与self一致，当reduction为0（'none'）时，shape与target shape相同，否则为(1,)。[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
-  - totalWeightOut（aclTensor*，计算输出）：Device侧的aclTensor，权重之和，数据类型需要与self一致，在reduction为非0('none')下输出值有效，shape为(1,)。[数据格式](common/数据格式.md)支持ND。
+  - totalWeightOut（aclTensor*，计算输出）：Device侧的aclTensor，权重之和，数据类型需要与self一致，在reduction为非0('none')下输出值有效，shape为(1,)。[数据格式](../../../docs/context/数据格式.md)支持ND。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
@@ -77,7 +77,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -104,7 +104,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -112,7 +112,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

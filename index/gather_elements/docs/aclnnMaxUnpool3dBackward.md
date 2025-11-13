@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：MaxPool3d的逆运算[aclnnMaxUnpool3d](./aclnnMaxUnpool3d.md)的反向传播，根据indices索引在out中填入gradOutput的元素值。
+- 算子功能：MaxPool3d的逆运算[aclnnMaxUnpool3d](../../scatter_elements/docs/aclnnMaxUnpool3d.md)的反向传播，根据indices索引在out中填入gradOutput的元素值。
 - 计算公式：
   - 输入为4维时，各维度含义分别为(N, D, H, W)：
   $$
@@ -29,7 +29,7 @@
 
 ## 函数原型
 
-  每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnMaxUnpool3dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxUnpool3dBackward”接口执行计算。
+  每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnMaxUnpool3dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxUnpool3dBackward”接口执行计算。
 
   - `aclnnStatus aclnnMaxUnpool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize, const aclIntArray* stride, const aclIntArray* padding, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
   - `aclnnStatus aclnnMaxUnpool3dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -38,19 +38,19 @@
 
 - **参数说明**
 
-  - gradOutput（aclTensor\*, 计算输入）：公式中的输入`gradOutput`，Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型需要与self、out一致，维度支持4-5维，各维度含义分别为(N, outputSize[0], outputSize[1], outputSize[2])或(N, C, outputSize[0], outputSize[1], outputSize[2])，支持[非连续的Tensor](./common/非连续的Tensor.md)，[数据格式](./common/数据格式.md)支持ND和NCDHW。
-  - self（aclTensor\*, 计算输入）：Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型需要与gradOutput、out一致，维度支持4-5维，各维度含义分别为(N, D, H, W)或(N, C, D, H, W)，维度需要与gradOutput一致，shape需要与indices、out一致，支持[非连续的Tensor](./common/非连续的Tensor.md)， [数据格式](./common/数据格式.md)支持ND和NCDHW。
-  - indices（aclTensor\*, 计算输入）：表示输入gradOutput的元素在输出结果中的索引位置，公式中的输入`indices`，Device侧的aclTensor。数据类型支持INT64，且shape需要与self一致。支持[非连续的Tensor](./common/非连续的Tensor.md)， [数据格式](./common/数据格式.md)支持ND和NCDHW。
+  - gradOutput（aclTensor\*, 计算输入）：公式中的输入`gradOutput`，Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型需要与self、out一致，维度支持4-5维，各维度含义分别为(N, outputSize[0], outputSize[1], outputSize[2])或(N, C, outputSize[0], outputSize[1], outputSize[2])，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND和NCDHW。
+  - self（aclTensor\*, 计算输入）：Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型需要与gradOutput、out一致，维度支持4-5维，各维度含义分别为(N, D, H, W)或(N, C, D, H, W)，维度需要与gradOutput一致，shape需要与indices、out一致，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)， [数据格式](../../../docs/context/数据格式.md)支持ND和NCDHW。
+  - indices（aclTensor\*, 计算输入）：表示输入gradOutput的元素在输出结果中的索引位置，公式中的输入`indices`，Device侧的aclTensor。数据类型支持INT64，且shape需要与self一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)， [数据格式](../../../docs/context/数据格式.md)支持ND和NCDHW。
   - outputSize（aclIntArray\*, 计算输入）：表示输出结果在D、H和W维度上的空间大小，Host侧的aclIntArray，数据类型支持INT32、INT64，size大小为3。
   - stride（aclIntArray\*, 计算输入）：表示最大池化窗口在D、H和W维度上的步长大小，Host侧的aclIntArray，数据类型支持INT32、INT64，size大小为3。
   - padding（aclIntArray\*, 计算输入）：表示最大池化窗口在D、H和W维度上的填充值，Host侧的aclIntArray，数据类型支持INT32、INT64，size大小为3。
-  - out（aclTensor\*, 计算输出）：公式中的`out`，Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型与gradOutput、self一致，shape需要与self、indices一致。[数据格式](./common/数据格式.md)支持ND和NCDHW。
+  - out（aclTensor\*, 计算输出）：公式中的`out`，Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8和DOUBLE，且数据类型与gradOutput、self一致，shape需要与self、indices一致。[数据格式](../../../docs/context/数据格式.md)支持ND和NCDHW。
   - workspaceSize（uint64_t\*, 出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor\**, 出参）：返回op执行器，包含了算子计算流程。
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -82,13 +82,13 @@
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 无
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

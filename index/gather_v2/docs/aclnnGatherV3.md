@@ -34,7 +34,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnGatherV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGatherV3”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnGatherV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGatherV3”接口执行计算。
 
 - `aclnnStatus aclnnGatherV3GetWorkspaceSize(const aclTensor *self, int64_t dim, const aclTensor *index, int64_t batchDims, int64_t mode, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnGatherV3(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -43,17 +43,17 @@
 
 - **参数说明：**
 
-  - self(aclTensor*，计算输入)：待收集的数据。Device侧的aclTensor，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，数据维度支持1-8维，数据类型支持FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64。
+  - self(aclTensor*，计算输入)：待收集的数据。Device侧的aclTensor，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，数据维度支持1-8维，数据类型支持FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64。
 
   - dim(int64_t, 计算输入)：待收集轴。Host侧的整数，数据类型支持INT64，取值范围在[-self.dim(), self.dim()-1]内，当前只支持0。
 
-  - index(aclTensor*,计算输入)：收集数据的索引。Device侧的aclTensor，数据类型支持INT64、INT32，支持[非连续的Tensor](common/非连续的Tensor.md)，[数据格式](common/数据格式.md)支持ND，数据维度支持1-8维。取值范围在0 ~ self.shape[dim]内（包含0，不包含self.shape[dim]）。
+  - index(aclTensor*,计算输入)：收集数据的索引。Device侧的aclTensor，数据类型支持INT64、INT32，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，数据维度支持1-8维。取值范围在0 ~ self.shape[dim]内（包含0，不包含self.shape[dim]）。
 
   - batchDims(int64_t, 计算输入)：运算批次。Host侧的整数，数据类型支持INT64，取值范围在[0, dim]内，当前只支持0。
 
   - mode(int64_t, 计算输入)：计算模式。Host侧的整数，数据类型支持INT64，取值范围在[0, 2]内。0：索引散列场景性能优化，1：索引聚集场景性能优化，2：支持索引越界，当前只支持1。
 
-  - out(aclTensor*，计算输出)：Device侧的aclTensor，数据类型需要与self一致，数据维度支持1-8维，维数等于self维数与index维数之和减一，除0维扩展为跟index的shape一样外，其他维长度与self相应维一致，[数据格式](common/数据格式.md)支持ND，数据类型支持FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64。
+  - out(aclTensor*，计算输出)：Device侧的aclTensor，数据类型需要与self一致，数据维度支持1-8维，维数等于self维数与index维数之和减一，除0维扩展为跟index的shape一样外，其他维长度与self相应维一致，[数据格式](../../../docs/context/数据格式.md)支持ND，数据类型支持FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE、COMPLEX64。
 
 
   - workspaceSize(uint64_t*，出参)：返回需要在Device侧申请的workspace大小。
@@ -63,7 +63,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -89,7 +89,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -97,7 +97,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

@@ -266,12 +266,6 @@ aclnnStatus aclnnRmsNormQuant(
     | x数据类型 | gamma数据类型 | beta数据类型 | scale数据类型 | offset数据类型 | epsilon数据类型 | y数据类型
     | --------- | ------------- | ------------- | ------------- | -------------- | --------- |--------- |
     | FLOAT16   | FLOAT16       | FLOAT16       | FLOAT16       | INT8           | DOUBLE      |INT8      |
-    
-<!--   
-- 确定性计算：
-
-  aclnnRmsNormQuant默认为确定性实现，暂不支持非确定性实现，[确定性计算](../../../docs/context/确定性计算.md)配置后不会生效。
-  -->
 
 ## 调用示例
 

@@ -109,7 +109,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnCrossEntropyLossGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCrossEntropyLossGrad”接口执行计算。
+每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnCrossEntropyLossGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCrossEntropyLossGrad”接口执行计算。
 
 * `aclnnStatus aclnnCrossEntropyLossGradGetWorkspaceSize(const aclTensor *gradLoss, const aclTensor *logProb, const aclTensor *target, const aclTensor *weightOptional, const aclTensor *gradZlossOptional, const aclTensor *lseForZlossOptional, char *reductionOptional, int64_t ignoreIndex, double labelSmoothing, double lseSquareScaleForZloss, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 * `aclnnStatus aclnnCrossEntropyLossGrad(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -118,23 +118,23 @@ $$
 
 - **参数说明：**
   
-  - gradLoss（aclTensor\*，计算输入）：Device侧的aclTensor，正向输出loss的梯度。参数与公式中grad对应。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)，$N$为批处理大小；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](common/数据格式.md)要求为ND。
-  - logProb（aclTensor\*，计算输入）：Device侧的aclTensor，正向输入的logSoftmax计算结果，要求为一个维度为2D的Tensor，shape为 (N, C)，$C$为标签数，必须大于0。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](common/数据格式.md)要求为ND。
-  - target（aclTensor\*，计算输入）：Device侧的aclTensor，类索引，要求为一个维度为1D的Tensor，shape为 (N,)，取值范围为[0, C)。数据类型支持INT64，[数据格式](common/数据格式.md)要求为ND。
-  - weightOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入，要求shape为一个1D的Tensor，shape为(C,)。数据类型支持FLOAT，[数据格式](common/数据格式.md)要求为ND。
-  - gradZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入，当前仅支持传入nullptr。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](common/数据格式.md)要求为ND。
-  - lseForZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。要求为一个维度为1D的Tensor，shape为 (N,)。当前只支持传入nullptr。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](common/数据格式.md)要求为ND。
+  - gradLoss（aclTensor\*，计算输入）：Device侧的aclTensor，正向输出loss的梯度。参数与公式中grad对应。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)，$N$为批处理大小；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/context/数据格式.md)要求为ND。
+  - logProb（aclTensor\*，计算输入）：Device侧的aclTensor，正向输入的logSoftmax计算结果，要求为一个维度为2D的Tensor，shape为 (N, C)，$C$为标签数，必须大于0。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/context/数据格式.md)要求为ND。
+  - target（aclTensor\*，计算输入）：Device侧的aclTensor，类索引，要求为一个维度为1D的Tensor，shape为 (N,)，取值范围为[0, C)。数据类型支持INT64，[数据格式](../../../docs/context/数据格式.md)要求为ND。
+  - weightOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入，要求shape为一个1D的Tensor，shape为(C,)。数据类型支持FLOAT，[数据格式](../../../docs/context/数据格式.md)要求为ND。
+  - gradZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入，当前仅支持传入nullptr。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/context/数据格式.md)要求为ND。
+  - lseForZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。要求为一个维度为1D的Tensor，shape为 (N,)。当前只支持传入nullptr。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/context/数据格式.md)要求为ND。
   - reductionOptional（char*, 计算输入）：指定要应用于输出的缩减。Host侧的字符串。'none'：不应用缩减，'mean'：取输出的加权平均值，'sum'：求和输出。
   - ignoreIndex（int64_t, 计算输入）：指定忽略不影响输入梯度的目标值。Host侧的整型。数值必须小于**C**，当小于零时视为无忽略标签。
   - labelSmoothing（double, 计算输入）：表示计算损失时的平滑量。Host侧的浮点型。取值范围在[0.0, 1.0]的浮点数，其中0.0表示不平滑。当前仅支持输入0.0。
   - lseSquareScaleForZloss（double, 计算输入）：zloss相关属性，0.0走pytorch原生分支，非0.0走zloss新分支。当前仅支持输入0.0。
-  - out（aclTensor\*，计算输出）：梯度计算结果，要求是一个2D的Tensor，shape为（N, C）。数据类型同gradLoss，支持BFLOAT16、FLOAT16、FLOAT，[数据格式](common/数据格式.md)要求为ND。
+  - out（aclTensor\*，计算输出）：梯度计算结果，要求是一个2D的Tensor，shape为（N, C）。数据类型同gradLoss，支持BFLOAT16、FLOAT16、FLOAT，[数据格式](../../../docs/context/数据格式.md)要求为ND。
   - workspaceSize（uint64\_t\*，出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
 
 - **返回值**：
   
-	aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+	aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 	```
 	第一段接口完成入参校验，出现以下场景时报错：
@@ -153,7 +153,7 @@ $$
 
 - **返回值：**
   
-  返回aclnnStatus状态码，具体参见[aclnn返回码](./common/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -164,7 +164,7 @@ $$
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
 
 ```c++
 #include <iostream>

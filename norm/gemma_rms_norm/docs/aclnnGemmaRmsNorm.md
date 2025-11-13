@@ -228,7 +228,7 @@ aclnnStatus aclnnGemmaRmsNorm(
   - 数据类型支持
     - x、gamma、yOut支持FLOAT32、FLOAT16、BFLOAT16。
     - rstdOut支持：FLOAT32。
-  - [数据格式](common/数据格式.md)支持：ND。
+  - [数据格式](../../../docs/context/数据格式.md)支持：ND。
 - **未支持类型说明**
   
   DOUBLE：指令不支持DOUBLE。
