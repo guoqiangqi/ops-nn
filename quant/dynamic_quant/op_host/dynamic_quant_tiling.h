@@ -32,6 +32,7 @@ TILING_DATA_FIELD_DEF(uint32_t, groupNum);
 TILING_DATA_FIELD_DEF(uint32_t, alignGroupNum);
 TILING_DATA_FIELD_DEF(uint32_t, hasSmooth);
 TILING_DATA_FIELD_DEF(uint32_t, unused);
+TILING_DATA_FIELD_DEF(uint32_t, ubSize);
 // add for 310P
 
 TILING_DATA_FIELD_DEF(uint32_t, sizeH);
