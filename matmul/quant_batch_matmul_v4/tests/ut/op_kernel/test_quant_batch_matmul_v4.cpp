@@ -20,13 +20,20 @@
 #include "string.h"
 #include "tikicpulib.h"
 #include "quant_batch_matmul_v4_tiling_def.h"
-#include "quant_batch_matmul_v4.cpp"
+#ifndef QBMMV4_KERNEL_TEST
+#define QBMMV4_KERNEL_TEST
+#include "../../../op_kernel/quant_batch_matmul_v4.cpp"
+#endif
 #endif
 
 #include <cstdint>
 
 using namespace std;
 // using namespace AscendC;
+
+extern "C" __global__ __aicore__ void quant_batch_matmul_v4(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
 class quant_batch_matmul_v4_test : public testing::Test {
     protected:
@@ -43,7 +50,7 @@ TEST_F(quant_batch_matmul_v4_test, quant_batch_matmul_v4_perblock_0)
     // m = 10, k = 1024, n = 1536, A8W8 Perblock
     // baseM = 128, baseK = 128, baseN = 256
     // transA = true, transB = false, groupSizeM = 1, groupSizeK = 128, groupSizeN = 128, outDtype = bf16
-    size_t m = 128;
+    size_t m = 10;
     size_t k = 1024;
     size_t n = 1536;
     size_t nkGroup = 8; // ceildiv(k, 128)
@@ -84,7 +91,7 @@ TEST_F(quant_batch_matmul_v4_test, quant_batch_matmul_v4_perblock_0)
     system("cp -r ../../../../matmul/quant_batch_matmul_v4/tests/ut/op_kernel/quant_batch_matmul_v4_data ./");
     system("chmod -R 755 ./quant_batch_matmul_v4_data/");
     system("cd ./quant_batch_matmul_v4_data/ && rm -rf ./*bin");
-    system("cd ./quant_batch_matmul_v4_data/ && python3 gen_data.py 128 1024 1536 4303356032 5");
+    system("cd ./quant_batch_matmul_v4_data/ && python3 gen_data.py 10 1024 1536 4303356032 5");
 
     char * path_ = get_current_dir_name();
     string path(path_);
@@ -106,17 +113,17 @@ TEST_F(quant_batch_matmul_v4_test, quant_batch_matmul_v4_perblock_0)
     tiling_data->matmulTiling.baseM = 128;
     tiling_data->matmulTiling.baseN = 256;
     tiling_data->matmulTiling.baseK = 128;
-    tiling_data->matmulTiling.depthA1 = 8;
-    tiling_data->matmulTiling.depthB1 = 8;
+    tiling_data->matmulTiling.depthA1 = 1;
+    tiling_data->matmulTiling.depthB1 = 1;
     tiling_data->matmulTiling.stepM = 1;
     tiling_data->matmulTiling.stepN = 1;
-    tiling_data->matmulTiling.stepKa = 4;
-    tiling_data->matmulTiling.stepKb = 4;
+    tiling_data->matmulTiling.stepKa = 8;
+    tiling_data->matmulTiling.stepKb = 8;
     tiling_data->matmulTiling.isBias = 0;
     tiling_data->matmulTiling.transLength = 0;
     tiling_data->matmulTiling.iterateOrder = 0;
-    tiling_data->matmulTiling.shareL1Size = 0;
-    tiling_data->matmulTiling.shareL0CSize = 0;
+    tiling_data->matmulTiling.shareL1Size = 401408;
+    tiling_data->matmulTiling.shareL0CSize = 13312;
     tiling_data->matmulTiling.shareUbSize = 0;
     tiling_data->matmulTiling.batchM = 0;
     tiling_data->matmulTiling.batchN = 0;
@@ -130,7 +137,7 @@ TEST_F(quant_batch_matmul_v4_test, quant_batch_matmul_v4_perblock_0)
     tiling_data->tileL2cacheTiling.mTileCntL2 = 1;
     tiling_data->tileL2cacheTiling.nTileCntL2 = 1;
     tiling_data->tileL2cacheTiling.mTileBlock = 1;
-    tiling_data->tileL2cacheTiling.nTileBlock = 6;
+    tiling_data->tileL2cacheTiling.nTileBlock = 12;
     tiling_data->tileL2cacheTiling.calOrder = 1;
     tiling_data->groupSizeM = 1;
     tiling_data->groupSizeK = 128;
@@ -148,7 +155,7 @@ TEST_F(quant_batch_matmul_v4_test, quant_batch_matmul_v4_perblock_0)
     };
 
     ICPU_RUN_KF(
-        quant_batch_matmul_v4_wrapper, 6, x1GM, x2GM, biasGM, x1ScaleGM, x2ScaleGM, yScaleGM, x1OffsetGM, x2OffsetGM,
+        quant_batch_matmul_v4_wrapper, 20, x1GM, x2GM, biasGM, x1ScaleGM, x2ScaleGM, yScaleGM, x1OffsetGM, x2OffsetGM,
         yOffsetGM, x2TableGM, yGM, workspace, tiling);
     
     AscendC::GmFree((void*)x1GM);
