@@ -181,7 +181,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
         {"SoC_version", param.soc_version}, {"Short_SoC_version", param.short_soc_version}};
 
     std::string op_type("Conv3DTransposeV2");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), NULL);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
