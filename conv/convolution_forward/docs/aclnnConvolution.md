@@ -217,7 +217,7 @@ aclnnStatus aclnnConvolution(
   <td>cubeMathType</td>
   <td>输入</td>
   <td>用于判断 Cube 单元应该使用哪种计算逻辑进行运算。</td>
-  <td><ul><li>如果输入的数据类型存在<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li><li>支持的枚举值如下：</li><ul><li> 0 (KEEP_DTYPE): 保持输入数据类型进行计算。</li></ul><ul><li> 1 (ALLOW_FP32_DOWN_PRECISION): 允许 FLOAT32 降低精度计算，提升性能。</li></ul><ul><li> 2 (USE_FP16): 使用 FLOAT16 精度进行计算。</li></ul><ul><li> 3 (USE_HF32): 使用 HF32（混合精度）进行计算。</li></ul></td>
+  <td><ul><li>如果输入的数据类型存在<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li><li>支持的枚举值如下：</li><ul><li> 0 (KEEP_DTYPE): 保持输入数据类型进行计算。</li></ul><ul><li> 1 (ALLOW_FP32_DOWN_PRECISION): 允许 FLOAT 降低精度计算，提升性能。</li></ul><ul><li> 2 (USE_FP16): 使用 FLOAT16 精度进行计算。</li></ul><ul><li> 3 (USE_HF32): 使用 HIFLOAT32（混合精度）进行计算。</li></ul></td>
   <td>INT8</td>
   <td>-</td>
   <td>-</td>
@@ -339,7 +339,8 @@ aclnnStatus aclnnConvolution(
     <tr>
      <th><term>约束类型</term></th>
      <th><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
-     <th><term>Atlas 推理系列产品、Atlas 训练系列产品</term></th>
+     <th><term>Atlas 推理系列产品</term></th>
+     <th><term>Atlas 训练系列产品</term></th>
      <th><term>Atlas 200I/500 A2 推理产品</term></th>
      <th><term>昇腾 910_95 AI 处理器</term></th>
    </tr>
@@ -354,7 +355,11 @@ aclnnStatus aclnnConvolution(
         <ul><li>conv3d 正向场景，weight H、W 的大小应该在[1,511]范围内。</li></ul>
      </td>
      <td>
-        <ul>input、weight 数据类型支持 FLOAT、FLOAT16。<ul>
+        <ul><li>input、weight 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+        <ul><li>Conv3D正向场景仅支持FLOAT16。</li></ul>
+     </td>
+     <td>
+        <ul>input、weight 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</ul>
      </td>
      <td>
         <ul>input、weight 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN</ul>
@@ -375,6 +380,11 @@ aclnnStatus aclnnConvolution(
         <ul>
           <li>bias 数据类型不支持 HIFLOAT8、FLOAT8_E4M3FN。数据类型与 self、weight 一致。</li>
           <li>conv1d、conv2d、conv3d 正向场景下 bias 会转成 FLOAT 参与计算。</li>
+        </ul>
+     </td>
+     <td>
+        <ul>
+          bias 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。Conv3D正向场景仅支持 FLOAT16。
         </ul>
      </td>
      <td>
@@ -400,7 +410,7 @@ aclnnStatus aclnnConvolution(
    </tr>
    <tr>
      <th scope="row">stride</th>
-     <td colspan="3">
+     <td colspan="4">
         <ul>
           conv3d transposed=true场景，strideD应该大于等于1，strideH、strideW应该在[1,63]的范围内。conv1d和conv2d transposed=true场景，各个值都应该大于等于1。conv3d正向场景，strideH和strideW应该在[1,63]的范围内。
         </ul>
@@ -413,7 +423,7 @@ aclnnStatus aclnnConvolution(
    </tr>
    <tr>
      <th scope="row">padding</th>
-     <td colspan="3">
+     <td colspan="4">
         <ul>
           conv3d transposed=true场景，paddingD应该大于等于0，paddingH、paddingW应该在[0,255]的范围内。conv1d和conv2d transposed=false场景，各个值都应该在[0,255]的范围内。conv3d正向场景，paddingH和paddingW应该在[0,255]的范围内。
         </ul>
@@ -426,7 +436,7 @@ aclnnStatus aclnnConvolution(
    </tr>
    <tr>
      <th scope="row">dilation</th>
-     <td colspan="3">
+     <td colspan="4">
         <ul>
           conv1d、conv2d和conv3d transposed=true场景，各个值都应该在[1,255]的范围内。conv3d正向场景，dilationH和dilationW应该在[1,255]的范围内。
         </ul>
@@ -447,7 +457,7 @@ aclnnStatus aclnnConvolution(
           <li>为 3(USE_HF32) 时，当输入是 FLOAT 转换为 HFLOAT32 计算。</li>
         <ul>
      </td>
-     <td>
+     <td colspan="2">
         <ul>
           <li>为 0(KEEP_DTYPE) 时，当输入是 FLOAT 暂不支持。</li>
           <li>为 1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是 FLOAT 允许转换为 FLOAT16 计算。</li>
@@ -480,8 +490,12 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          <li>当前仅支持1D和2D卷积，暂不支持3D卷积。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。</li>
-          <li>支持1D和2D卷积，3D卷积仅支持transposed为false且输入数据类型为FLOAT16场景。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。</li>
+          支持1D和2D卷积，3D卷积正向场景仅支持FLOAT16。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
+        </ul>
+     </td>
+     <td>
+        <ul>
+          支持1D和2D卷积，3D卷积仅支持transposed为false且输入数据类型为FLOAT16场景。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
         </ul>
      </td>
      <td>
