@@ -13,11 +13,6 @@
  * \brief
  */
 
-#include "arch35/ge_glu_v2_fp32_stride_310p.h"
-#include "arch35/ge_glu_v2_fp16_stride_310p.h"
-#include "arch35/ge_glu_v2_fp32_align_last_axis_big_without_pad.h"
-#include "arch35/ge_glu_v2_fp16_align_last_axis_big_without_pad.h"
-
 #include "arch35/tanh/ge_glu_v2_bf16_align.h"
 #include "arch35/tanh/ge_glu_v2_bf16_align_last_axis_big.h"
 #include "arch35/tanh/ge_glu_v2_bf16_vreduce.h"
@@ -54,25 +49,6 @@ extern "C" __global__ __aicore__ void ge_glu_v2(GM_ADDR x, GM_ADDR y, GM_ADDR ge
 
     GET_TILING_DATA(tilingData, tiling);
 
-#if __CCE_AICORE__ == 200
-    if (TILING_KEY_IS(101)) {
-        GeGluV2::GeGluV2Fp16Stride310P<half> op;
-        op.Init(x, y, gelu, userWS, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(103)) {
-        GeGluV2::GeGluV2Fp16AlignLastAxisBigWithoutPad<half> op;
-        op.Init(x, y, gelu, userWS, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(301)) {
-        GeGluV2::GeGluV2Fp32Stride310P<float> op;
-        op.Init(x, y, gelu, userWS, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(303)) {
-        GeGluV2::GeGluV2Fp32AlignLastAxisBigWithoutPad<float> op;
-        op.Init(x, y, gelu, userWS, &tilingData);
-        op.Process();
-    }
-#else
     if (TILING_KEY_IS(101)) {
         GeGluV2::GeGluV2Fp16Align<half> op;
         op.Init(x, y, gelu, userWS, &tilingData);
@@ -146,5 +122,4 @@ extern "C" __global__ __aicore__ void ge_glu_v2(GM_ADDR x, GM_ADDR y, GM_ADDR ge
         op.Init(x, y, gelu, userWS, &tilingData);
         op.Process();
     }
-#endif
 }

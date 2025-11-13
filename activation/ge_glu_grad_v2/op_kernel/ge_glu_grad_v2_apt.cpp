@@ -12,17 +12,13 @@
  * \file ge_glu_grad_v2_apt.cpp
  * \brief
  */
-#if __CCE_AICORE__ == 200
-#include "arch35/ge_glu_grad_v2_fp16_310p.h"
-#include "arch35/ge_glu_grad_v2_fp32_310p.h"
-#else
+
 #include "arch35/ge_glu_grad_v2_tanh_bfp16.h"
 #include "arch35/ge_glu_grad_v2_tanh_fp16.h"
 #include "arch35/ge_glu_grad_v2_tanh_fp32.h"
 #include "arch35/ge_glu_grad_v2_erf_bfp16.h"
 #include "arch35/ge_glu_grad_v2_erf_fp16.h"
 #include "arch35/ge_glu_grad_v2_erf_fp32.h"
-#endif
 #include "../inc/platform.h"
 
 using namespace AscendC;
@@ -61,25 +57,6 @@ KERNEL_API void ge_glu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, 
     GET_TILING_DATA(tilingData, tiling);
 
     TPipe tPipe;
-#if __CCE_AICORE__ == 200
-    if (TILING_KEY_IS(TILING_KEY_201)) {
-        GeGluGradV2For310P::GeGluGradV2FP16By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
-        op.Init();
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_202)) {
-        GeGluGradV2For310P::GeGluGradV2FP16By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
-        op.Init();
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_301)) {
-        GeGluGradV2For310P::GeGluGradV2FP32By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
-        op.Init();
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_302)) {
-        GeGluGradV2For310P::GeGluGradV2FP32By310p op(dy, x, gelu, dx, userWS, &tilingData, &tPipe);
-        op.Init();
-        op.Process();
-    }
-#else
     /* Tanh */
     if (TILING_KEY_IS(TILING_KEY_101)) {
         GeGluGradV2Tanh::GeGluGradV2TanhBFP16 op(dy, x, gelu, dx, &tilingData, &tPipe);
@@ -190,5 +167,4 @@ KERNEL_API void ge_glu_grad_v2(GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, 
         op.Process(true);
         return;
     }
-#endif
 }
