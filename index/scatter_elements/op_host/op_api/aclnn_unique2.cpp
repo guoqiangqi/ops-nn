@@ -52,7 +52,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_
     op::DataType::DT_INT64, op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
     op::DataType::DT_BF16};
 
-static bool CheckDtypeValid(const aclTensor* self, aclTensor* inverseOut, aclTensor* countsOut) {
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inverseOut, const aclTensor* countsOut) {
   if (SocVersion::ASCEND910_95 == GetCurrentPlatformInfo().GetSocVersion()) {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, return false);
   } else {
@@ -161,12 +161,14 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
         auto adjDiff = l0op::AdjacentDifference(sortedValues, indicesType, executor);
         auto sumIdx = l0op::Cumsum(adjDiff, dimTensor, executor);
         auto inverseIdx = l0op::ScatterElements(sumIdx, sortedIndices, sumIdx, 0, "none", executor);
-        [[maybe_unused]] const aclTensor* viewCopyInverseIdx = nullptr;
+        const aclTensor* viewCopyInverseIdx = nullptr;
         if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
             viewCopyInverseIdx = l0op::ViewCopy(inverseIdx, inverseOut, executor);
+            CHECK_RET(viewCopyInverseIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
         } else {
             auto inverseIdxInt64 = l0op::Cast(inverseIdx, DataType::DT_INT64, executor);
             viewCopyInverseIdx = l0op::ViewCopy(inverseIdxInt64, inverseOut, executor);
+            CHECK_RET(viewCopyInverseIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
     }
     return ACLNN_SUCCESS;

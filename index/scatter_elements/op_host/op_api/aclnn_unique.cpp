@@ -51,7 +51,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_
     op::DataType::DT_INT64, op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
     op::DataType::DT_BF16};
 
-static bool CheckDtypeValid(const aclTensor* self, aclTensor* inverseOut) {
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inverseOut) {
   if (SocVersion::ASCEND910_95 == GetCurrentPlatformInfo().GetSocVersion()) {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST, return false);
   } else {
@@ -64,7 +64,7 @@ static bool CheckDtypeValid(const aclTensor* self, aclTensor* inverseOut) {
   return true;
 }
 
-static bool CheckShapeValid(const aclTensor* self, bool returnInverse, aclTensor* inverseOut) {
+static bool CheckShapeValid(const aclTensor* self, bool returnInverse, const aclTensor* inverseOut) {
   // self的数据维度不能超过8
   OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
   // self与inverseOut的shape必须保持一致
