@@ -30,7 +30,6 @@
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
 #include "../../../op_host/scatter_elements_v2_tiling.h"
-#include "../../../op_host/scatter_elements_v2_asc_tiling.h"
 
 using namespace std;
 using namespace ge;
