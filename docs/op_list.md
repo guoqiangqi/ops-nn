@@ -9,6 +9,7 @@
 
 |  算子分类 |  算子目录   |    算子执行位置   |     说明     |
 | -------- |--------------|-------|-----------------|
+|	activation	|	[clipped_swiglu](../../activation/clipped_swiglu/README.md)	|		AI Core	|	带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。	|
 |	activation	|	[fatrelu_mul](../activation/fatrelu_mul/README.md)	|		AI Core	|	将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行Threshold计算，将计算结果与x2相乘。	|
 |	activation	|	[gelu_mul](../activation/gelu_mul/README.md)	|		AI Core	|	将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行GELU计算，将计算结果与x2相乘。	|
 |	activation	|	[gelu_quant](../activation/gelu_quant/README.md)	|		AI Core	|	将GeluV2与DynamicQuant/AscendQuantV2进行融合，对输入的数据self进行GELU激活后，对激活的结果进行量化，输出量化后的结果。	|

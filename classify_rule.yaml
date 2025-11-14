@@ -27,6 +27,8 @@ ops-nn:
       - rnn
       - vfusion
     unrelease:
+      - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
+      - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
   llt:
     ut_check: true
     st_check: false

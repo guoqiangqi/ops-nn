@@ -307,6 +307,7 @@
     {"name":"BatchNormGradV3", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"GroupNormV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SwiGlu", "compute_units": ["ascend910_93", "ascend910b", "ascend910_95"], "auto_sync": true},
+    {"name":"ClippedSwiglu", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync": true},
     {"name":"Axpy", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"AxpyV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SwiGluGrad", "compute_units": ["ascend910_93", "ascend910b", "ascend910_95"], "auto_sync": true},
