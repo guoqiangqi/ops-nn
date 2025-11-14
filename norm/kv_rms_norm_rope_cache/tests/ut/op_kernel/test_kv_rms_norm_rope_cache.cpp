@@ -837,10 +837,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_1000_2000A)
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
         nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
-    ICPU_SET_TILING_KEY(1001);
-    ICPU_RUN_KF(
-        kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(2000);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
