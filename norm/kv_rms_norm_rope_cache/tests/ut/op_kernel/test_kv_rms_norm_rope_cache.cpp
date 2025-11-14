@@ -104,7 +104,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5011)
     ICPU_SET_TILING_KEY(5011);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, kRopeScale, ckvScale,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -181,7 +181,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5010)
     ICPU_SET_TILING_KEY(5010);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, kRopeScale, ckvScale,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
     
 
     AscendC::GmFree(kv);
@@ -255,7 +255,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5001)
     ICPU_SET_TILING_KEY(5001);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -326,7 +326,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5000)
     ICPU_SET_TILING_KEY(5000);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -401,7 +401,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4011)
     ICPU_SET_TILING_KEY(4011);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, kRopeScale, ckvScale,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -478,7 +478,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4010)
     ICPU_SET_TILING_KEY(4010);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, kRopeScale, ckvScale,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -551,7 +551,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4001)
     ICPU_SET_TILING_KEY(4001);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -622,7 +622,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4000)
     ICPU_SET_TILING_KEY(4000);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -693,7 +693,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_3001)
     ICPU_SET_TILING_KEY(3001);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -764,7 +764,7 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_3000)
     ICPU_SET_TILING_KEY(3000);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
@@ -836,19 +836,19 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_1000_2000A)
     ICPU_SET_TILING_KEY(1000);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(1001);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(2000);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
     ICPU_SET_TILING_KEY(2001);
     ICPU_RUN_KF(
         kv_rms_norm_rope_cache, blockDim, kv, gamma, cos, sin, index, kCache, ckvCache, nullptr, nullptr,
-        nullptr, nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
+        nullptr, nullptr, kCache, ckvCache, kRope, ckv, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(kv);
     AscendC::GmFree(gamma);
