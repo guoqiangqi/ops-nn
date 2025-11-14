@@ -21,6 +21,7 @@
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
+
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3ToMulTiling, ASCEND910_95, BATCH_MATMUL_TO_MUL);
 
@@ -44,6 +45,10 @@ bool BatchMatMulV3ToMulTiling::IsCapable()
     // N>256/DtypeSize才能用满Vector的计算能力，小N走特殊优化
     if (args_.nValue > BLOCK_BYTE_SIZE / args_.aDtypeSize &&
         args_.nValue <= BASIC_BLOCK_SIZE_256 / args_.aDtypeSize) {
+        return false;
+    }
+    // N=1时部分case劣化
+    if (args_.nValue == 1) {
         return false;
     }
     if ((ops::CeilAlign(args_.mValue, alignNum_) + ops::CeilAlign(args_.nValue, alignNum_) +

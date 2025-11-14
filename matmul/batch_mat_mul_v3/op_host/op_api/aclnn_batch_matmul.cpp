@@ -67,6 +67,7 @@ static const uint64_t BLOCK_SIZE_256 = 256UL;
 static const uint64_t BLOCK_CUBE = 16UL;
 static const uint64_t KB_SIZE = 1024UL;
 static const uint64_t UB_SIZE = 248UL * 1024UL;
+static const uint64_t MIN_BATCH_NUM = 128UL;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -488,10 +489,13 @@ bool CheckSocIfBatchMatMulToMul910B(const aclTensor* self, const aclTensor* mat2
 bool CheckShapeEqualToMul(const uint64_t& mDim, const uint64_t& nDim, const uint64_t& batchNum, 
                           const uint64_t& dataSize, const uint64_t& alignNum) {
   // 判断batch数是否符合条件(大于等于128)
-  if (batchNum < 128) {
+  if (batchNum < MIN_BATCH_NUM) {
     return false;
   }
   if (nDim > BLOCK_BYTE_SIZE / dataSize && nDim <= BLOCK_SIZE_256 / dataSize) {
+    return false;
+  }
+  if (nDim == 1) {
     return false;
   }
   uint64_t alignM = CeilAlign(mDim, alignNum);
