@@ -16,6 +16,9 @@
 #include <cstring>
 #include <cmath>
 #include <bitset>
+#include "register/tilingdata_base.h"
+#include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
 #include "cross_entropy_loss_tiling.h"
 #include "../op_kernel/arch35/cross_entropy_loss_tiling_data.h"
 #include "../op_kernel/arch35/cross_entropy_loss_tiling_key.h"
@@ -198,27 +201,39 @@ bool CrossEntropyLossRegbaseTiling::IsAllC()
     int64_t arBuf_db2 = DOUBLE_BUFFER_2 * AR_DB_NUM * cAligned * dtypeX + AR_NUM * cAligned * DTYPE_LEN_FP32;
     int64_t aBuf_db2 = dtypeX + dtypeTarget + A_NUM * DTYPE_LEN_FP32;
     int64_t aNum_db2 = (allUbSize - cAligned * DTYPE_LEN_FP32 - SUM_NUM * BLOCK_32) / (arBuf_db2 + aBuf_db2);
+    auto shape = ge::Shape({aNum_db2, cAligned});
+    uint32_t maxValue = 0;
+    uint32_t minValue = 0;
+    AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DT_FLOAT,
+        AscendC::ReducePattern::AR, true, false, maxValue, minValue);
+    int64_t aNum_res = (allUbSize - static_cast<int64_t>(maxValue) - cAligned * DTYPE_LEN_FP32 - SUM_NUM * BLOCK_32) /
+        (arBuf_db2 + aBuf_db2);
     OP_LOGI(
         context_,
-        "blockNum:%ld, perBlock:%ld, cAligned:%ld, allUbSize:%ld, arBuf_db2:%ld, aBuf_db2:%ld, aNum_db2:%ld", blockNum,
-        perBlock, cAligned, allUbSize, arBuf_db2, aBuf_db2, aNum_db2);
-    if (aNum_db2 < perBlock) {
+        "blockNum:%ld, cAligned:%ld, allUbSize:%ld, aBuf_db2:%ld, aNum_db2:%ld, maxValue:%u, aNum_res:%ld",
+        blockNum, cAligned, allUbSize, aBuf_db2, aNum_db2, maxValue, aNum_res);
+    if (aNum_res < perBlock) {
         int64_t arBuf_db1 = DOUBLE_BUFFER_1 * AR_DB_NUM * cAligned * dtypeX + AR_NUM * cAligned * DTYPE_LEN_FP32;
         int64_t aBuf_db1 = dtypeX + dtypeTarget + A_NUM * DTYPE_LEN_FP32;
         int64_t aNum_db1 = (allUbSize - cAligned * DTYPE_LEN_FP32 - SUM_NUM * BLOCK_32) / (arBuf_db1 + aBuf_db1);
+        shape = ge::Shape({aNum_db1, cAligned});
+        AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DT_FLOAT,
+            AscendC::ReducePattern::AR, true, false, maxValue, minValue);
+        aNum_res = (allUbSize - static_cast<int64_t>(maxValue) - cAligned * DTYPE_LEN_FP32 - SUM_NUM * BLOCK_32) /
+            (arBuf_db1 + aBuf_db1);
         OP_LOGI(
             context_,
-            "blockNum:%ld, perBlock:%ld, cAligned:%ld, allUbSize:%ld, arBuf_db1:%ld, aBuf_db1:%ld, aNum_db1:%ld",
-            blockNum, perBlock, cAligned, allUbSize, arBuf_db1, aBuf_db1, aNum_db1);
-        if (aNum_db1 < perBlock) {
+            "blockNum:%ld, cAligned:%ld, allUbSize:%ld, aBuf_db1:%ld, aNum_db1:%ld, maxValue:%u, aNum_res:%ld",
+            blockNum, cAligned, allUbSize, aBuf_db1, aNum_db1, maxValue, aNum_res);
+        if (aNum_res < perBlock) {
             return false;
         } else {
-            ComputeAllC(aNum_db1, perBlock, blockNum);
+            ComputeAllC(aNum_res, perBlock, blockNum);
             BaseTiling_.db = DOUBLE_BUFFER_1;
             return true;
         }
     } else {
-        ComputeAllC(aNum_db2, perBlock, blockNum);
+        ComputeAllC(aNum_res, perBlock, blockNum);
         BaseTiling_.db = DOUBLE_BUFFER_2;
         return true;
     }
