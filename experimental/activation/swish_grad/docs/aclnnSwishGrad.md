@@ -30,16 +30,16 @@ $$ \sigma(x) = \frac{1}{(1+e^{-x})} $$
 
 - input_data，x0，x1，output_y支持float16，float32，bfloat16三种格式的输入，scale支持float32类型
 
-SwishGrad算子TBE版本的整体流程图如下图所示：
+SwishGrad算子TBE版本的整体流程如下所示：
 
 1. 数据类型转换
    x0是float16类型，input_data，x0，x1转换为float32类型
 2. 计算
-    1. 计算![]()和![]()
-    2. 计算![]()
-    ![]()
-    3. 计算![]()
-![]()
+    1. 计算 $\beta x$ 和 $\beta Swish(x)$ 
+    2. 计算 $\sigma(\beta x)=\frac{1}{1+e^{-\beta x}}$ 
+       $$ \beta x \rightarrow -\beta x \rightarrow e^{-\beta x} \rightarrow 1+e^{-\beta x} \rightarrow \frac{1}{1+e^{-\beta x}}$$
+    3. 计算 $SwishGrad(x)=\beta Swish(x)(1-\sigma(\beta x))+\sigma(\beta x)$
+       $$ \sigma(\beta x) \rightarrow 1-\sigma(\beta x) \rightarrow \beta Swish(x)(1-\sigma(\beta x)) \rightarrow \beta Swish(x)(1-\sigma(\beta x))+\sigma(\beta x) $$
 3. 数据类型转换
    x0是float16类型，res转换为float16类型
 
@@ -77,8 +77,8 @@ Atlas A2 训练系列产品/Atlas 800I A2推理产品float16、float32、bfloat1
 
 | **上层框架** | **涉及的框架勾选** |
 | :----------------: | :----------------------: |
-| TF训练/推理        |                          |
-| Pytorch训练/推理   |                          |
+| TF训练/推理        | √                        |
+| Pytorch训练/推理   | √                        |
 | ATC推理            | √                       |
 | Aclnn直调          | √                       |
 | OPAT调优           |                          |
@@ -118,7 +118,7 @@ Tile块计算：根据UB内存大小和预定义的BLOCK_SIZE及BUFFER_NUM，计
 
 tilingkey规划策略
 
-**3.2.2 kernel****侧设计：**
+### 3.2.2 kernel侧设计
 
 进行Init和Process两个阶段，其中Process包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。由于支持Ascend C开发的硬件中AscendC::SwishGrad支持float16、float32和int32数据的输入，可以直接将bfloat16的数据都转成float32进行计算，其余数据类型保持原类型计算。Ascend C的SwishGrad算子具体计算思路和tbe中计算思路保持一致。
 
