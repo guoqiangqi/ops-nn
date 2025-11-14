@@ -18,6 +18,7 @@
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 
 namespace optiling {
 

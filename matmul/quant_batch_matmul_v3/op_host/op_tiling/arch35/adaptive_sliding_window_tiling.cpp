@@ -22,6 +22,7 @@
 #include "adaptive_sliding_window_tiling.h"
 
 using Ops::NN::MathUtil;
+using namespace QuantBatchMatmulV3Arch35TilingKey;
 
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16;
@@ -77,16 +78,15 @@ constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
 
 namespace optiling {
 
-AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext *context)
+AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
 {
     Reset();
 }
 
-AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext *context,
-    DequantBmm::QuantBatchMatmulV3TilingDataParams *out)
-    : QuantBatchMatmulV3TilingBase(context, true),
-      tilingData_(*out)
+AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(
+    gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
+    : QuantBatchMatmulV3TilingBase(context, true), tilingData_(*out)
 {
     Reset();
     InitCompileInfo();
@@ -100,9 +100,11 @@ void AdaptiveSlidingWindowTiling::Reset()
 
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3TilingDataParams();
-        OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                                 0, context_->GetRawTilingData()->GetCapacity()) != EOK,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
+        OP_TILING_CHECK(
+            memset_s(
+                context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
+                context_->GetRawTilingData()->GetCapacity()) != EOK,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
     }
 }
 
@@ -130,10 +132,9 @@ bool AdaptiveSlidingWindowTiling::CheckDtype() const
     return true;
 }
 
-bool AdaptiveSlidingWindowTiling::CheckShape(const std::vector<gert::Shape *> &mandatoryShape,
-                                             const gert::StorageShape *biasShape,
-                                             const gert::StorageShape *pertokenShape,
-                                             const std::vector<int64_t> &dimValueOfMKN) const
+bool AdaptiveSlidingWindowTiling::CheckShape(
+    const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
+    const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
     QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
     if (compileInfo_.supportMmadS8S4) {
@@ -153,8 +154,9 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
 {
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo fail");
     if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL) {
-        OP_LOGE(inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
-                aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
+        OP_LOGE(
+            inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
+            aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -217,8 +219,9 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
 
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 {
-    return RecursiveSum(inputParams_.transB, inputParams_.transA, GetBiasMode(), GetKernelType(),
-                        false, false, false, false);
+    return GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
+        GetKernelType());
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
@@ -229,19 +232,20 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
 
 ge::graphStatus AdaptiveSlidingWindowTiling::PostTiling()
 {
-    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.",
-                                          tilingDataSize_),
-                    return ge::GRAPH_FAILED);
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
-    size_t *workspaces = context_->GetWorkspaceSizes(1);  // set workspace
+    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
@@ -265,9 +269,9 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CalcUbTiling()
     // ub buffer size need 32 align
     ubSize -= DOUBLE_BUFFER_NUM * (UB_ALIGN_SIZE - ge::GetSizeByDataType(inputParams_.perTokenScaleDtype));
     basicTiling_.ubCalcM = static_cast<uint32_t>(ubSize / ubCalc);
-    basicTiling_.ubCalcM =
-        std::min(std::min(basicTiling_.ubCalcM, ops::CeilDiv(basicTiling_.baseM, VEC_CORE_GROUP_NUM)),
-                 ops::CeilDiv(static_cast<uint32_t>(inputParams_.mSize), VEC_CORE_GROUP_NUM));
+    basicTiling_.ubCalcM = std::min(
+        std::min(basicTiling_.ubCalcM, ops::CeilDiv(basicTiling_.baseM, VEC_CORE_GROUP_NUM)),
+        ops::CeilDiv(static_cast<uint32_t>(inputParams_.mSize), VEC_CORE_GROUP_NUM));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -333,13 +337,14 @@ bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
     } else {
         adaptiveWin_.baseM = std::min(inputParams_.mSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
         adaptiveWin_.baseM =
-            !inputParams_.transA
-                ? ops::CeilAlign(adaptiveWin_.baseM, CUBE_BLOCK)
-                : ops::CeilAlign(adaptiveWin_.baseM, GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
+            !inputParams_.transA ?
+                ops::CeilAlign(adaptiveWin_.baseM, CUBE_BLOCK) :
+                ops::CeilAlign(adaptiveWin_.baseM, GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
         adaptiveWin_.baseN = std::min(inputParams_.nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-        adaptiveWin_.baseN = inputParams_.transB ? ops::CeilAlign(adaptiveWin_.baseN, CUBE_BLOCK)
-                                                : ops::CeilAlign(adaptiveWin_.baseN,
-                                                                GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype));
+        adaptiveWin_.baseN =
+            inputParams_.transB ?
+                ops::CeilAlign(adaptiveWin_.baseN, CUBE_BLOCK) :
+                ops::CeilAlign(adaptiveWin_.baseN, GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype));
         uint64_t baseKDefaultSize =
             static_cast<uint64_t>(GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype));
 
@@ -391,9 +396,9 @@ void AdaptiveSlidingWindowTiling::AdjustBasicBlock()
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     uint64_t baseNAlignNum =
         inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
-    uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB)
-                                 ? GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype)
-                                 : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
+    uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
+                                 GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
+                                 GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
     if (IsMxBackwardTrans()) {
         baseKAlignNum = GetShapeWithDataType(MXFP_DIVISOR_SIZE, inputParams_.aDtype);
     }
@@ -451,7 +456,8 @@ void AdaptiveSlidingWindowTiling::AdjustBasicBlock()
 void AdaptiveSlidingWindowTiling::SetBf16Compat()
 {
     bool isMix = (inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64 &&
-                  inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0) && inputParams_.isPerChannel;
+                  inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0) &&
+                 inputParams_.isPerChannel;
     bool isCompat = (inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64 &&
                      inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0) &&
                     inputParams_.isPerTensor && inputParams_.aDtype == ge::DT_INT8 && inputParams_.hasBias &&
@@ -526,9 +532,9 @@ void AdaptiveSlidingWindowTiling::CalL1Tiling()
     basicTiling_.iterateOrder = 0U;
     basicTiling_.dbL0c =
         ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize) &&
-         CheckBiasAndScale(basicTiling_.baseN, DB_SIZE))
-            ? DB_SIZE
-            : 1U;
+         CheckBiasAndScale(basicTiling_.baseN, DB_SIZE)) ?
+            DB_SIZE :
+            1U;
     uint64_t singleCoreBiasSize = inputParams_.hasBias ? basicTiling_.baseN * biasDtypeSize : 0UL;
     uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? basicTiling_.baseN * scaleDtypeSize : 0UL;
     uint64_t leftL1Size = totalL1Size - singleCoreBiasSize - singleCoreScaleSize;
@@ -547,8 +553,7 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
     basicTiling_.stepKa = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK));
     basicTiling_.depthA1 = basicTiling_.stepKa;
 
-    uint64_t singleCoreASize =
-        GetSizeWithDataType(basicTiling_.baseM * basicTiling_.singleCoreK, inputParams_.aDtype);
+    uint64_t singleCoreASize = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.singleCoreK, inputParams_.aDtype);
 
     uint64_t leftL1SizeAfterFullA = leftL1Size - ops::CeilAlign(singleCoreASize, L1_ALIGN_SIZE);
 
@@ -557,8 +562,8 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthAfullload(uint64_t leftL1Size)
     if (inputParams_.isMxPerGroup) {
         uint64_t singleCoreScaleASize = GetSizeWithDataType(
             basicTiling_.singleCoreM *
-                ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(basicTiling_.singleCoreK), MX_GROUP_SIZE),
-                               MXFP_MULTI_BASE_SIZE),
+                ops::CeilAlign(
+                    ops::CeilDiv(static_cast<uint64_t>(basicTiling_.singleCoreK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE),
             inputParams_.perTokenScaleDtype);
         basicTiling_.scaleFactorA = 1U;
         leftL1SizeAfterFullA -= ops::CeilAlign(singleCoreScaleASize, L1_ALIGN_SIZE);
@@ -579,14 +584,16 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Siz
         uint64_t baseASize = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseK, inputParams_.aDtype);
         uint64_t baseBSize = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
 
-        uint64_t baseScaleASize =
-            GetSizeWithDataType(ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE),
-                                               MXFP_MULTI_BASE_SIZE) * basicTiling_.baseM,
-                                inputParams_.perTokenScaleDtype);
-        uint64_t baseScaleBSize =
-            GetSizeWithDataType(ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE),
-                                               MXFP_MULTI_BASE_SIZE) * basicTiling_.baseN,
-                                inputParams_.scaleDtype);
+        uint64_t baseScaleASize = GetSizeWithDataType(
+            ops::CeilAlign(
+                ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE) *
+                basicTiling_.baseM,
+            inputParams_.perTokenScaleDtype);
+        uint64_t baseScaleBSize = GetSizeWithDataType(
+            ops::CeilAlign(
+                ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE) *
+                basicTiling_.baseN,
+            inputParams_.scaleDtype);
         uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
         uint64_t depthInit = GetDepthA1B1(leftL1Size, baseL1Size, 1UL);
         uint64_t leftL1SizeByDepthInit = leftL1Size - depthInit * (baseL1Size);
@@ -639,9 +646,9 @@ void AdaptiveSlidingWindowTiling::CalStepKs()
     }
     if (inputParams_.isPerBlock) {
         basicTiling_.stepKa =
-            std::min(basicTiling_.stepKa, static_cast<uint32_t>(4));  // 限制stepKa最大为4, 防止issue queue阻塞
+            std::min(basicTiling_.stepKa, static_cast<uint32_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
         basicTiling_.stepKb =
-            std::min(basicTiling_.stepKb, static_cast<uint32_t>(4));  // 限制stepKb最大为4, 防止issue queue阻塞
+            std::min(basicTiling_.stepKb, static_cast<uint32_t>(4)); // 限制stepKb最大为4, 防止issue queue阻塞
     }
     basicTiling_.depthA1 = basicTiling_.stepKa * DB_SIZE;
     basicTiling_.depthB1 = basicTiling_.stepKb * DB_SIZE;
@@ -655,10 +662,10 @@ void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t b
 
     // 计算scaleFactorA, scaleFactorB
     // 来自K轴的约束
-    uint32_t scaleFactorAMax = std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleASize),
-                                        SCALER_FACTOR_MAX);
-    uint32_t scaleFactorBMax = std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleBSize),
-                                        SCALER_FACTOR_MAX);
+    uint32_t scaleFactorAMax =
+        std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleASize), SCALER_FACTOR_MAX);
+    uint32_t scaleFactorBMax =
+        std::min(static_cast<uint32_t>(MTE2_MIN_LOAD_SIZE_V100 / baseScaleBSize), SCALER_FACTOR_MAX);
     uint32_t scaleFactorA = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKa * basicTiling_.baseK);
     uint32_t scaleFactorB = static_cast<uint32_t>(inputParams_.kSize) / (basicTiling_.stepKb * basicTiling_.baseK);
     basicTiling_.scaleFactorA = std::max(SCALER_FACTOR_MIN, scaleFactorA);
@@ -667,25 +674,28 @@ void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t b
     basicTiling_.scaleFactorB = std::min(scaleFactorBMax, basicTiling_.scaleFactorB);
 
     // 来自L1 size 的约束
-    uint64_t leftL1sie = aicoreParams_.l1Size -
-                         (basicTiling_.depthA1 * baseASize + basicTiling_.depthB1 * baseBSize + baseBiasSize);
-    uint32_t scaleInit = static_cast<uint32_t>(leftL1sie /
-        (basicTiling_.depthA1 * baseScaleASize + basicTiling_.depthB1 * baseScaleBSize));
+    uint64_t leftL1sie =
+        aicoreParams_.l1Size - (basicTiling_.depthA1 * baseASize + basicTiling_.depthB1 * baseBSize + baseBiasSize);
+    uint32_t scaleInit = static_cast<uint32_t>(
+        leftL1sie / (basicTiling_.depthA1 * baseScaleASize + basicTiling_.depthB1 * baseScaleBSize));
     if (basicTiling_.scaleFactorA <= scaleInit && basicTiling_.scaleFactorB > scaleInit) {
         leftL1sie -= (static_cast<uint64_t>(basicTiling_.scaleFactorA) * basicTiling_.depthA1 * baseScaleASize);
-        basicTiling_.scaleFactorB = std::min(static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)),
-                                             basicTiling_.scaleFactorB);
+        basicTiling_.scaleFactorB = std::min(
+            static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)), basicTiling_.scaleFactorB);
     } else if (basicTiling_.scaleFactorB <= scaleInit && basicTiling_.scaleFactorA > scaleInit) {
         leftL1sie -= (static_cast<uint64_t>(basicTiling_.scaleFactorB) * basicTiling_.depthB1 * baseScaleBSize);
-        basicTiling_.scaleFactorA = std::min(static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)),
-                                             basicTiling_.scaleFactorA);
+        basicTiling_.scaleFactorA = std::min(
+            static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)), basicTiling_.scaleFactorA);
     } else if (basicTiling_.scaleFactorA > scaleInit && basicTiling_.scaleFactorB > scaleInit) {
-        leftL1sie -= (static_cast<uint64_t>(scaleInit) * basicTiling_.depthB1 * baseScaleBSize +
-                      static_cast<uint64_t>(scaleInit) * basicTiling_.depthA1 * baseScaleASize);
-        uint32_t scaleASec = std::min(static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)),
-                                      basicTiling_.scaleFactorA - scaleInit);
-        uint32_t scaleBSec = std::min(static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)),
-                                      basicTiling_.scaleFactorB - scaleInit);
+        leftL1sie -=
+            (static_cast<uint64_t>(scaleInit) * basicTiling_.depthB1 * baseScaleBSize +
+             static_cast<uint64_t>(scaleInit) * basicTiling_.depthA1 * baseScaleASize);
+        uint32_t scaleASec = std::min(
+            static_cast<uint32_t>(leftL1sie / (basicTiling_.depthA1 * baseScaleASize)),
+            basicTiling_.scaleFactorA - scaleInit);
+        uint32_t scaleBSec = std::min(
+            static_cast<uint32_t>(leftL1sie / (basicTiling_.depthB1 * baseScaleBSize)),
+            basicTiling_.scaleFactorB - scaleInit);
         basicTiling_.scaleFactorA = scaleASec >= scaleBSec ? (scaleASec + scaleInit) : scaleInit;
         basicTiling_.scaleFactorB = scaleASec < scaleBSec ? (scaleBSec + scaleInit) : scaleInit;
     }
@@ -703,12 +713,13 @@ uint64_t AdaptiveSlidingWindowTiling::GetDepthA1B1(uint64_t leftSize, uint64_t p
                (depthScale * baseKSize) > BASIC_BLOCK_SIZE_512) {
             depthScale -= 1UL;
         }
-        if ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL && (depthScale * baseKSize) >= BASIC_BLOCK_SIZE_256) {
+        if ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL &&
+            (depthScale * baseKSize) >= BASIC_BLOCK_SIZE_256) {
             depthScale = BASIC_BLOCK_SIZE_256 / baseKSize;
         }
         depthScale = std::max(depthScale, static_cast<uint64_t>(1));
     } else {
-        constexpr uint64_t index = 2;  // 2: depth的值是2的幂
+        constexpr uint64_t index = 2; // 2: depth的值是2的幂
         depthScale = 1UL;
         while (depthScale * (perDepthSize) < leftSize) {
             depthScale *= index;
@@ -732,8 +743,8 @@ uint64_t AdaptiveSlidingWindowTiling::GetDepthB1AfullLoad(uint64_t leftSize)
     // 一次性的总搬运量不少于32KB，不超L1 内存
     uint64_t scaleBBaseK = 0UL;
     if (inputParams_.isMxPerGroup) {
-        scaleBBaseK = ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE),
-                                     MXFP_MULTI_BASE_SIZE);
+        scaleBBaseK = ops::CeilAlign(
+            ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE);
     }
 
     uint64_t basebSize =
@@ -746,9 +757,9 @@ uint64_t AdaptiveSlidingWindowTiling::GetDepthB1AfullLoad(uint64_t leftSize)
     }
     stepKbBase = stepKbBase * stepKbBaseScale;
 
-    uint64_t refinedStepkb = 2UL;  // stekpb为1时容易使mte1无法并行，因此在不超出l1 空间的情况下设置stepkb最小为2
-    if (stepKbBase == 1UL &&
-        inputParams_.kSize > static_cast<uint64_t>(basicTiling_.baseK) && leftSize > basebSize * refinedStepkb) {
+    uint64_t refinedStepkb = 2UL; // stekpb为1时容易使mte1无法并行，因此在不超出l1 空间的情况下设置stepkb最小为2
+    if (stepKbBase == 1UL && inputParams_.kSize > static_cast<uint64_t>(basicTiling_.baseK) &&
+        leftSize > basebSize * refinedStepkb) {
         stepKbBase = refinedStepkb;
     }
 
@@ -758,23 +769,25 @@ uint64_t AdaptiveSlidingWindowTiling::GetDepthB1AfullLoad(uint64_t leftSize)
 uint64_t AdaptiveSlidingWindowTiling::GetScaleFactorBAfullLoad(uint64_t leftSize)
 {
     uint64_t baseScaleBSize = GetSizeWithDataType(
-        basicTiling_.baseN * ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE),
-                                            MXFP_MULTI_BASE_SIZE),
+        basicTiling_.baseN *
+            ops::CeilAlign(
+                ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE),
         inputParams_.scaleDtype);
 
     uint64_t scaleFactorbBase = 1UL;
     if (inputParams_.transB) {
         // k 是内轴的情况
-        uint64_t singleScalebBasekSize =
-            GetSizeWithDataType(ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE),
-                                               MXFP_MULTI_BASE_SIZE),
-                                inputParams_.scaleDtype);
+        uint64_t singleScalebBasekSize = GetSizeWithDataType(
+            ops::CeilAlign(
+                ops::CeilDiv(static_cast<uint64_t>(basicTiling_.baseK), MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE),
+            inputParams_.scaleDtype);
         if (singleScalebBasekSize < L2_ALIGN_SIZE) {
             scaleFactorbBase = ops::CeilDiv(L2_ALIGN_SIZE, singleScalebBasekSize);
         }
     }
 
-    uint64_t scaleFactorbMaxFromK = inputParams_.kSize / static_cast<uint64_t>(basicTiling_.stepKb * basicTiling_.baseK);
+    uint64_t scaleFactorbMaxFromK =
+        inputParams_.kSize / static_cast<uint64_t>(basicTiling_.stepKb * basicTiling_.baseK);
     scaleFactorbMaxFromK = std::min(static_cast<uint64_t>(SCALER_FACTOR_MAX), scaleFactorbMaxFromK);
     scaleFactorbMaxFromK = std::max(static_cast<uint64_t>(SCALER_FACTOR_MIN), scaleFactorbMaxFromK);
 
@@ -832,7 +845,7 @@ bool AdaptiveSlidingWindowTiling::IsInValidWeighNzTailSplit(uint64_t splitCnt, b
 {
     if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ ||
         (!isAFullLoad_ && ((isPreSplit && adaptiveWin_.mTail >= adaptiveWin_.nTail) ||
-        (!isPreSplit && adaptiveWin_.mTail < adaptiveWin_.nTail)))) {
+                           (!isPreSplit && adaptiveWin_.mTail < adaptiveWin_.nTail)))) {
         return false;
     }
 
@@ -874,7 +887,7 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
     adaptiveWin_.mTailTile = 1UL;
     uint64_t nTile = 1UL;
     uint64_t nTileValid = 1UL;
-    constexpr uint64_t MIN_BASEN_PER_TILE = 16UL;  // 尾窗口切分后N方向不少于16
+    constexpr uint64_t MIN_BASEN_PER_TILE = 16UL; // 尾窗口切分后N方向不少于16
     if (adaptiveWin_.tailWinBlockCnt != 0UL) {
         while (CalUsedCoreNum(adaptiveWin_.mTailTile, (nTile + 1UL)) <= aicoreParams_.aicNum &&
                adaptiveWin_.baseN / (nTile + 1UL) >= MIN_BASEN_PER_TILE) {

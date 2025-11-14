@@ -22,6 +22,7 @@
 #include "log/log.h"
 #include "quant_batch_matmul_v3_checker.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
+using namespace QuantBatchMatmulV3Arch35TilingKey;
 
 
 namespace {
@@ -299,8 +300,9 @@ uint64_t QuantBatchMatmulV3IterbatchTiling::GetKernelType() const
 
 uint64_t QuantBatchMatmulV3IterbatchTiling::GetTilingKey() const
 {
-    return RecursiveSum(inputParams_.transB, inputParams_.transA, GetBiasMode(), GetKernelType(),
-                        false, false, false, false);
+    return GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
+        GetKernelType());
 }
 
 ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetWorkspaceSize()
