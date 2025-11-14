@@ -96,7 +96,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5011)
     tilingDatafromBin->isOutputKv = true;
     tilingDatafromBin->isKQuant = 1;
     tilingDatafromBin->isVQuant = 1;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -174,7 +173,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5010)
     tilingDatafromBin->isOutputKv = false;
     tilingDatafromBin->isKQuant = 1;
     tilingDatafromBin->isVQuant = 1;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -249,7 +247,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5001)
     tilingDatafromBin->isOutputKv = true;
     tilingDatafromBin->isKQuant = 0;
     tilingDatafromBin->isVQuant = 0;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -321,7 +318,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_5000)
     tilingDatafromBin->isOutputKv = false;
     tilingDatafromBin->isKQuant = 0;
     tilingDatafromBin->isVQuant = 0;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -397,7 +393,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4011)
     tilingDatafromBin->isOutputKv = false;
     tilingDatafromBin->isKQuant = 1;
     tilingDatafromBin->isVQuant = 1;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -475,7 +470,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4010)
     tilingDatafromBin->isOutputKv = false;
     tilingDatafromBin->isKQuant = 1;
     tilingDatafromBin->isVQuant = 1;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -549,7 +543,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4001)
     tilingDatafromBin->isOutputKv = false;
     tilingDatafromBin->isKQuant = 1;
     tilingDatafromBin->isVQuant = 1;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -621,7 +614,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_4000)
     tilingDatafromBin->isOutputKv = false;
     tilingDatafromBin->isKQuant = 1;
     tilingDatafromBin->isVQuant = 1;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -693,7 +685,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_3001)
     tilingDatafromBin->isOutputKv = true;
     tilingDatafromBin->isKQuant = 0;
     tilingDatafromBin->isVQuant = 0;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -765,7 +756,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_3000)
     tilingDatafromBin->isOutputKv = true;
     tilingDatafromBin->isKQuant = 0;
     tilingDatafromBin->isVQuant = 0;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
@@ -838,7 +828,6 @@ TEST_F(kv_rms_norm_rope_cache_test, test_case_1000_2000A)
     tilingDatafromBin->isOutputKv = false;
     tilingDatafromBin->isKQuant = 0;
     tilingDatafromBin->isVQuant = 0;
-    tilingDatafromBin->methodMode = 0;
 
 #define DTYPE_KV half
 #define DTYPE_K_CACHE int8_t
