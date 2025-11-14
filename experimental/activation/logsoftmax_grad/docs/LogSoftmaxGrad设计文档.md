@@ -1,369 +1,350 @@
-## 1. 背景与需求说明
 
-### 1.1 任务背景
+## 描述
 
-本任务要求参考 CANN 内置 LogSoftmaxGrad TBE 实现，在昇腾 NPU 上使用 Ascend C 编程语言实现功能等价的 LogSoftmaxGrad 自定义算子，并完成设计、开发与测试，最终提交到开源算子仓和通过华为验收。
+【CANN 训练营第二季社区任务】LogSoftmaxGrad 算子开发 —— 算子设计文档 & 接口文档完善
 
-核心要求包括：
+本 PR 主要工作：
 
-* 功能与内置 TBE LogSoftmaxGrad 完全对齐；
-* 支持与 TBE 相同的数据类型与数据格式（可暂不支持 `int64` 和 `double`）；
-* 可暂不支持广播；
-* 性能在“使用所有核进行计算”时，需达到内置 TBE 算子性能的 **95% 以上**；
-* 算子需实现 **泛化功能**，支持动态形状 / 大小；
-* 需提供设计文档、算子代码、README、自验证用例与报告，并通过华为评审。
-
-### 1.2 算子功能概述
-
-LogSoftmaxGrad 用于计算 LogSoftmax 的反向梯度。给定：
-
-* 前向输出：$y = \text{log\_softmax}(x)$
-* 反向梯度输入 $g_y = \frac{\partial L}{\partial y}$
-
-算子输出：
-
-* 输入梯度 $g_x = \frac{\partial L}{\partial x}$
-
-该算子常用于分类网络的最后一层与交叉熵损失配合，用于反向传播更新参数。
+1. 基于历史 TBE LogSoftmaxGrad 实现，给出一套 **支持广播、任意轴 axes、三种 dtype（FP16/FP32/BF16）** 的 Ascend C 设计方案；
+2. 完善 `aclnnLogSoftmaxGrad` 的 API 文档与目录级 README，方便后续社区同学直接按文档实现或优化内核。
 
 ---
 
-## 2. 算子数学定义与接口规范
+## 背景信息
 
-### 2.1 前向 LogSoftmax 数学定义（回顾）
-
-对给定向量 $x = (x_1, \dots, x_n)$，在某个归约维度（例如最后一维）上定义
-
-1. 数值稳定的对数和指数：
-
-   * $m = \max_i x_i$
-   * $S = \sum_i \exp(x_i - m)$
-
-2. LogSoftmax 输出：
-
-   * $y_i = x_i - m - \log S$
-
-### 2.2 反向 LogSoftmaxGrad 数学定义
-
-对于上述 $y_i$，其梯度为：
-
-* 上游梯度：$g_y(i) = \frac{\partial L}{\partial y_i}$
-* 目标：$g_x(i) = \frac{\partial L}{\partial x_i}$
-
-可推得：
-
-1. Softmax 值：
-
-   * $\text{softmax}_i = \exp(y_i)$
-
-2. 归约维度上的梯度和：
-
-   * $G = \sum_j g_y(j)$
-
-3. 最终梯度：
-
-   * $g_x(i) = g_y(i) - \exp(y_i) \cdot G$
-
-> **说明**：实际实现中不必重新计算前向的 `logsumexp`，仅需使用 `y` 即可得到 $\exp(y_i)$。
-
-### 2.3 形状与归约维度
-
-假设输入张量形状为：
-
-* $Y, G_Y, G_X \in \mathbb{R}^{s_0 \times s_1 \times \dots \times s_{k-1}}$
-
-其中在某一归约维度 `axis` 上做 LogSoftmax，例如：
-
-* `axis` 默认是最后一维：`axis = -1` 或 `axis = k - 1`。
-
-则：
-
-* 在 `axis` 维上，对每个「切片」独立计算：
-
-  * $G$ 为该切片上 $g_y$ 的求和；
-  * $g_x$ 与 $g_y$ 形状一致。
-
-### 2.4 数据类型与格式支持
-
-按任务要求，与内置 TBE 算子保持一致，暂定：
-
-* **数据类型（Input/Output）**
-
-  * 支持：`float16`, `bfloat16`, `float32`
-  * 暂不支持：`int64`, `double`（可在后续版本扩展）
-
-* **数据格式**
-
-  * 支持：`ND`, `NCHW`, `NHWC` 等常规格式
-  * 若 TBE 原算子支持 `NC1HWC0` 等特殊格式，本算子需同步支持
-  * 具体格式以 `/usr/local/Ascend/.../op_proto/inc/` 中 LogSoftmaxGrad 原型为准
-
-* **广播**
-
-  * 暂不支持广播，所有输入输出张量形状需完全一致（或满足 TBE 原算子允许的形状关系）
+- LogSoftmax 反向算子在分类、注意力等训练场景中被高频使用，对性能与数值稳定性都有要求。
+- 现有 TBE 版本 LogSoftmaxGrad 已在产品中部署，功能包括：
+  - 支持 `float16 / float32 / bfloat16`；
+  - 支持对 `logsoftmax` 与 `grad_logsoftmax` 的广播，将形状对齐后再计算；
+  - 采用 `vmul + sum + vsub` 实现公式  
+    \[
+      grad\_x = logsoftmax * (grad\_logsoftmax - sum(grad\_logsoftmax * logsoftmax, axes))
+    \] :contentReference[oaicite:1]{index=1}  
+- 为了更好地支持社区贡献与后续性能优化，本 PR 提供：
+  - 一份完整的算子设计文档（Host 侧 + Ascend C 内核整体方案）；
+  - 一份规范的 `aclnnLogSoftmaxGrad` API 文档与 README 说明。
 
 ---
 
-## 3. Ascend C 实现总体方案
+## TBE 源码分析（对齐能力）
 
-### 3.1 计算流程总体思路
+通过对 LogSoftmaxGrad TBE 版本的功能分析，目前能力如下：:contentReference[oaicite:2]{index=2}  
 
-针对每个「LogSoftmax 归约片」的计算流程：
+1. **数据类型**
+   - `logsoftmax` 输入：`float16 / float32 / bfloat16`
+   - `grad_logsoftmax` 输入：`float16 / float32 / bfloat16`
+   - 输出 `grad_x`：`float16 / float32 / bfloat16`
 
-1. 从全局内存（GM）读取当前片对应的：
+2. **广播能力**
+   - 支持对 `logsoftmax` 与 `grad_logsoftmax` 做形状广播，将两者调整到统一的逻辑 shape 后再计算。
 
-   * `y_slice`（LogSoftmax 输出）
-   * `gy_slice`（上游梯度）
-2. 计算：
+3. **计算表达式**
+   - 对广播后的张量，先计算  
+     \[
+       s = \sum (grad\_logsoftmax * logsoftmax,\ axes)
+     \]
+   - 再计算  
+     \[
+       grad\_x = logsoftmax * (grad\_logsoftmax - s)
+     \]
 
-   * `softmax_slice = exp(y_slice)`
-   * `G = sum(gy_slice)`（归约）
-3. 计算结果：
+我们本次 Ascend C 设计将 **保持上述功能完全对齐**，并在 Host 侧显式建模 ND + axes 语义，避免“视为一维向量、不考虑维度信息”带来的语义偏差。
 
-   * `gx_slice = gy_slice - softmax_slice * G`
-4. 写回 GM。
-
-整个算子在 NPU 上需进行：
-
-* 维度展开与 tiling 划分；
-* 行/列方向的多核并行；
-* 利用向量指令完成 `exp`、`mul`、`sub`、`reduce_sum` 等操作。
-
-### 3.2 核函数调用接口（示意）
-
----
-
-## 4. 详细计算流程与流程图
-
-### 4.1 逻辑步骤拆分
-
-以完整输入张量为整体，算子流程分为：
-
-1. **输入检查与参数解析**
-
-   * 校验 `y`、`gy`、`gx` 的 shape 和 dtype 一致；
-   * 解析 `axis` 参数并标准化为非负索引；
-   * 计算：
-
-     * `outer_size`：归约维度之前的所有维度乘积；
-     * `axis_size`：归约维度长度；
-     * `inner_size`：归约维度之后的所有维度乘积（如需）。
-
-2. **多核并行划分**
-
-   * 总的「片数」为 `outer_size * inner_size`，每个片长度为 `axis_size`；
-   * 将这些片按核数平均分配，保证负载均衡。
-
-3. **单核内循环**
-
-   * 对当前核负责的每个片：
-
-     1. 从 GM 搬运 `y_slice` 和 `gy_slice` 到 L1；
-     2. 计算 `softmax_slice = exp(y_slice)`；
-     3. 计算 `G = sum(gy_slice)`；
-     4. 计算 `gx_slice = gy_slice - softmax_slice * G`；
-     5. 将 `gx_slice` 写回 GM。
-
-4. **边界与异常处理**
-
-   * 当 `axis_size` 较小或较大时，适配不同 tile 大小；
-   * 保证在 GM/L1/L0 内存限制下的安全运行；
-   * 对空张量、零维等情况做适当处理（一般由 op 前置保证）。
-
-### 4.2 流程图（带引号）
-
-下面是一个可直接放进 Markdown 的 Mermaid 流程图，节点文字都加了引号：
+**TBE源码算子实现逻辑图**
 
 ```mermaid
 flowchart TD
-    Start["开始"]
-    ParseAttrs["解析算子属性（axis, shape）"]
-    CheckDtype["检查数据类型和格式"]
-    ComputeSize["计算 outer_size / axis_size / inner_size"]
-    ComputeSlices["计算 total_slices = outer_size * inner_size"]
-    Schedule["核间调度（Block/Thread Scheduling）"]
-    ForEachSlice["遍历当前核负责的每个切片"]
-    LoadData["从 GM 加载 y_slice 和 gy_slice 到 L1"]
-    ComputeSoftmax["计算 softmax_slice = exp(y_slice)"]
-    ComputeG["计算 G = reduce_sum(gy_slice)"]
-    ComputeGx["计算 gx_slice = gy_slice - softmax_slice * G"]
-    StoreData["将 gx_slice 从 L1 写回 GM"]
-    NextSlice["是否还有下一切片？"]
-    End["结束"]
-
-    Start --> ParseAttrs
-    ParseAttrs --> CheckDtype
-    CheckDtype --> ComputeSize
-    ComputeSize --> ComputeSlices
-    ComputeSlices --> Schedule
-    Schedule --> ForEachSlice
-    ForEachSlice --> LoadData
-    LoadData --> ComputeSoftmax
-    ComputeSoftmax --> ComputeG
-    ComputeG --> ComputeGx
-    ComputeGx --> StoreData
-    StoreData --> NextSlice
-    NextSlice -->|是| ForEachSlice
-    NextSlice -->|否| End
+    A0["输入：grad_logsoftmax, logsoftmax, axes, attrs(format, dtype)"] --> A1["解析参数与规格校验"]
+    A1 --> A2["负轴归一化与去重<br/>axes ∈ [0, rank)"]
+    A2 --> A3["右对齐广播<br/>Align(grad_logsoftmax, logsoftmax) → outShape"]
+    A3 --> A4{"选择路径<br/>format ∈ {ND, NC1HWC0, FRACTAL_NZ}?"}
+    
+    A4 -->|ND| B0["ND 路径：生成二维视图<br/>N=∏_{i∉axes} d_i, D=∏_{i∈axes} d_i"]
+    A4 -->|NC1HWC0/FRACTAL_NZ| B1["块格式路径：计算块参数<br/>(c0, hw 分块、对齐掩码)"]
+    
+    B0 --> C0["规划 tiling：rowsPerCore, tileSize, double buffer"]
+    B1 --> C0
+    
+    %% Pass 1: reduce sum(dy * y) along axes
+    C0 --> D0{"Pass 1：遍历负责的行/块"}
+    D0 --> D1["GM→UB 载入 dy_tile, y_tile"]
+    D1 --> D2{"dtype ∈ {FP16, BF16}?"}
+    D2 -- 是 --> D3["Cast 到 FP32"]
+    D2 -- 否 --> D4["保持 FP32"]
+    D3 --> D5
+    D4 --> D5
+    D5["向量乘加 tmp = dy_tile * y_tile"] --> D6["分块归约<br/>s_partial += reduce(tmp)"]
+    D6 --> D7{"是否还有 tile?"}
+    D7 -- 是 --> D1
+    D7 -- 否 --> D8["行/块级 s = sum(s_partial)"]
+    
+    %% Pass 2: dx = y * (dy - s)
+    D8 --> E0{"Pass 2：再次遍历行/块"}
+    E0 --> E1["GM→UB 载入 dy_tile, y_tile"]
+    E1 --> E2{"dtype 仍需 FP32 计算？"}
+    E2 -- 是 --> E3["Cast 到 FP32"]
+    E2 -- 否 --> E4["保持 FP32"]
+    E3 --> E5
+    E4 --> E5
+    E5["逐元素: out = y_tile * (dy_tile - s)"] --> E6{"是否需要回写原 dtype?"}
+    E6 -- 需要 --> E7["Cast FP32 → 源 dtype"]
+    E6 -- 否 --> E8["保持 FP32"]
+    E7 --> E9["UB→GM 写回 dx_tile"]
+    E8 --> E9
+    
+    %% Tail and mask handling
+    E9 --> F0{"是否存在尾块/不对齐通道?"}
+    F0 -- 是 --> F1["应用向量掩码/标量补偿<br/>处理 tail"]
+    F0 -- 否 --> F2["结束当前核/块"]
+    F1 --> F2
+    F2 --> Z["完成：返回 grad_x"]
 
 ```
 
-如果你的 Markdown 环境不支持 Mermaid，也可以把这段当作“流程图伪代码”放进设计文档中。
+
 
 ---
 
-## 5. Tiling 与并行策略设计
+## 算子原型
 
-### 5.1 维度展开与片划分
+### acLNN 层
 
-设原始 shape 为：
+- 算子名称：`aclnnLogSoftmaxGrad`
+- 两段式接口原型：
 
-```text
-[s0, s1, ..., s(axis), ..., s(k-1)]
+```cpp
+// 第一段：获取 workspace 大小并创建执行器
+aclnnStatus aclnnLogSoftmaxGradGetWorkspaceSize(
+    const aclTensor   *grad_logsoftmax,
+    const aclTensor   *logsoftmax,
+    const aclIntArray *axes,
+    const aclTensor   *grad_x,
+    uint64_t          *workspaceSize,
+    aclOpExecutor    **executor);
+
+// 第二段：执行算子
+aclnnStatus aclnnLogSoftmaxGrad(
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream);
 ```
 
-统一按 `axis` 进行展开：
+### 规格概览
 
-```text
-outer_size = s0 * s1 * ... * s(axis-1)
-axis_size  = s(axis)
-inner_size = s(axis+1) * ... * s(k-1)
-total_slices = outer_size * inner_size
+| 名称           | 角色 | dtype                      | format                               |
+| ------------ | -- | -------------------------- | ------------------------------------ |
+| grad_logsoftmax | 输入 | BFLOAT16 / FLOAT16 / FLOAT | NC1HWC0 / NDC1HWC0 / FRACTAL_NZ / ND |
+| logsoftmax      | 输入 | BFLOAT16 / FLOAT16 / FLOAT | 同上                                   |
+| axes         | 属性 | `aclIntArray`（含负轴）         | Host 侧                               |
+| grad_x       | 输出 | BFLOAT16 / FLOAT16 / FLOAT | 同上                                   |
+
+* 维度上限：0 ~ 8 维
+* 广播规则：与 Numpy / PyTorch 右对齐广播一致
+
+---
+
+## Host 侧设计方案
+
+### 1. ND + axes 语义建模
+
+* **不丢弃维度信息**，Host 明确按 ND 视图和 `axes` 列表建模：
+
+  1. 对 `grad_logsoftmax` 和 `logsoftmax` 做广播，得到统一逻辑 shape `outShape`；
+  2. 根据 `axes` 将广播后的 ND 张量重写为二维视图 `[N, D]`：
+
+     * `D` 为被归约的维度长度（或多个轴展平后的乘积）；
+     * `N` 为除 `axes` 外其它维度展平后的乘积。
+* 这样保证与前向 Softmax 的 axis 语义完全一致，同时兼容广播场景。
+
+```mermaid
+flowchart LR
+    S["广播后 ND 张量<br/>shape: [d0,d1,...,d_{k-1},d_k,...,d_{r-1}]"]
+    A["axes: {k}"] 
+    S --> M["展开为二维视图<br/>N = ∏_{i≠k} d_i<br/>D = d_k"]
+    A --> M
+    M --> O["连续缓冲区<br/>layout: [N, D] 行优先<br/>(每行一个 logsoftmax 向量)"]
 ```
 
-* 每一个「slice」可以视为 `axis_size` 长度的 1D 向量；
-* 所有 slice 独立，可完全并行。
+### 2. 任务均分与分核策略
 
-### 5.2 核间并行
+* 根据 `N`（行数）和 `D`（每行长度）估算单核负载：
 
-* 使用 `blockIdx` 或 `coreIdx` 对 `total_slices` 做均匀划分；
-* 每个核处理一个连续区间 `[slice_begin, slice_end)`；
-* 确保：
+  * 按「优先满核」原则选取 `coreNum`；
+  * 计算 `rowsPerCore = ceil(N / coreNum)`，为前若干核多分配 1 行，保证负载均衡。
+* 将切分参数（每核起始行号、行数）封装在 `LogSoftmaxGradTilingData` 结构中下发给内核。
 
-  * 负载尽量均衡；
-  * 切分方式便于地址连续访问（提升带宽利用率）。
+### 3. UB 内存与 tile 规划
 
-### 5.3 核内向量化
+* 通过 `GetCoreMemSize` 获取每核 UB 容量，结合：
 
-在每个 slice 内部：
+  * `BLOCK_SIZE`、`BUFFER_NUM`；
+  * 不同 dtype（FP16/BF16/FP32）的字节数；
+  * 是否启用 double buffer；
+* 计算每核可容纳的 `tileSize`（一次处理的元素数），并据此完成：
 
-1. 使用向量 `exp` 实现 `softmax_slice = exp(y_slice)`；
-2. 使用向量 `add` / `reduce_sum` 实现 `G = sum(gy_slice)`；
-3. 使用向量 `mul` / `sub` 实现 `gx_slice = gy_slice - softmax_slice * G`；
-4. 结合 L0/L1 缓冲区做分块处理，当 `axis_size` 很大时，按 tile 分段计算并累加 `G`。
+  * 输入数据按 tileSize 切分；
+  * 计算每核 `tileBlockNum`、尾块大小等参数；
+  * 将这些参数记录到 `LogSoftmaxGradTilingData` 中，供内核使用。
 
-注意事项：
+### 4. tilingkey 规划
 
-* 避免多次重复访问 GM；尽量在 L1 内完成一个 slice 的全部计算；
-* 对 tile 内使用流水线 overlap：Load -> Compute -> Store。
+* **需要 tilingkey 的场景：**
 
----
+  * Host 需要根据 `D` 大小（比如是否很小）、是否启用 double buffer、dtype 等决定内核走不同分支。
+* **不需要 tilingkey 的场景：**
 
-## 6. 内存与数据搬运设计
-
-### 6.1 内存层次
-
-* **GM（全局内存）**：存放输入 `y`、`gy`，输出 `gx`；
-* **L1 缓存**：存放当前处理的 `y_slice`、`gy_slice`、中间 `softmax_slice`、`gx_slice`；
-* **L0 buffer**：（如使用）配合向量指令和 DMA 提升带宽。
-
-### 6.2 搬运策略
-
-* 对每个 slice，按 `axis_size` 长度读取连续数据，充分发挥带宽；
-
-* 当单个 slice 无法一次装入 L1 时，按 `tile_size` 分段搬运，例如：
-
-  ```text
-  tile_size = min(axis_size, L1_capacity / (per_element_bytes * buffers))
-  ```
-
-* 对每个 tile：
-
-  1. 搬运 `y_tile`、`gy_tile`；
-  2. 计算部分 `G_partial = sum(gy_tile)`；
-  3. 汇总所有 tile 之后得到 `G`；
-  4. 再次遍历 tile，计算 `gx_tile = gy_tile - exp(y_tile) * G`。
-
-> 若 L1 足够大，可直接“单 pass”完成（读 y/gy -> 计算 softmax / G / gx -> 写回），避免二次遍历。
+  * Host 端处理完全通用，不影响 kernel 内部控制流。
 
 ---
 
-## 7. 精度与数值稳定性设计
+## kernel 侧设计方案（Ascend C）
 
-### 7.1 数值稳定性
+### 1. 整体流程
 
-本算子基于前向输出 $y = \log \text{softmax}(x)$ 来计算 softmax，因此无需直接处理极大或极小的 $x$，在数值上相对稳定：
+* 内核分为 `Init` 和 `Process` 两个阶段：
 
-* $\exp(y_i)$ 的值天然在 $(0, 1]$ 范围内，避免溢出；
-* `reduce_sum` 的值 $G$ 与上游梯度相关，在通常训练场景下不会极端大。
+  * `Init`：拉取 `LogSoftmaxGradTilingData`，完成局部变量/UB buffer 初始化；
+  * `Process`：按核负责的 `[rowStart, rowEnd)` 行范围循环执行：
 
-对 `float16` / `bfloat16` 的处理策略：
+    1. **CopyIn**：GM → UB（按 tile 加载 `grad_logsoftmax` 与 `logsoftmax`）；
+    2. **Compute**：
 
-* 可在 L1 内部使用 `float32` 进行中间累加：
+       * 第一遍归约：`G = sum(grad_logsoftmax)`；
+       * 第二遍逐元素计算：`grad_x = grad_logsoftmax - exp(logsoftmax) * G`；
+    3. **CopyOut**：UB → GM（写回 `grad_x`）。
+* 为了保证精度：
 
-  * 将 `gy` 和 `y` 在计算时 cast 至 `float32`；
-  * 完成 `exp`、`sum`、`mul`、`sub`；
-  * 最后再 cast 回原始精度写回 GM。
-* 以满足精度要求：
+  * 对 `float16` / `bfloat16`，在 UB 中统一提升为 `float32` 做乘加与归约，最后再 cast 回原 dtype。
 
-  * `float`: 误差 $\leq 1e-4$
-  * `float16`: 误差 $\leq 1e-3$
-  * `bfloat16`: 误差 $\leq 1e-3$ 
+### 2. 数据分块与菱形块处理
 
-### 7.2 特殊场景考虑
+* 针对块格式（如 `NC1HWC0`）：
 
-* 如果 `axis_size == 1`，则：
+  * 对 **满足菱形块对齐** 的场景，走纯向量路径，一次性 load/store，提高带宽利用率；
+  * 对 **不满足菱形块** 的尾部数据，补充专门分支使用 mask 和 tail 处理，避免出现“只处理满足菱形块、不处理不满足情况”的逻辑缺口（这一点在已有 PR 评审中被指出过，本方案在设计上显式区分并覆盖两种情况）。
 
-  * $\exp(y_0) = 1$，$G = g_y(0)$，则：
-  * $g_x(0) = g_y(0) - 1 \cdot g_y(0) = 0$
-* 当 `axis_size` 极大时，需保证 `G` 求和过程不溢出，可用 `float32` 累加。
+### 3. 精度与性能考虑
+
+* 使用 FP32 中间精度可有效降低长向量归约误差；
+* 通过：
+
+  * 合理选择 `tileSize`；
+  * 行合并策略（对小 D 场景一次加载多行）；
+  * double buffer（隐藏 GM 访存延迟）；
+    使得在典型大 shape 上性能可以对标甚至超过 TBE LogSoftmaxGrad。
 
 ---
 
-## 8. 测试用例设计
+## 核心流程图
 
-### 8.1 功能正确性测试
+### Host 侧整体流程
+```mermaid
+flowchart TD
+    K0["读取 LogLogSoftmaxGradTilingData<br/>(N,D,dtype,rowsPerCore,tileSize)"] --> K1["计算当前核负责的<br/>rowStart,rowEnd"]
+    K1 --> K2{"row = rowStart..rowEnd-1"}
+    K2 --> K3["初始化 G_row = 0"]
+    K3 --> K4{"第一遍: col = 0..D-1<br/>步长 tileSize"}
+    K4 --> K5["GM→UB 加载 gy_tile"]
+    K5 --> K6["根据 dtype 做 cast<br/>(FP16/BF16→FP32 可选)"]
+    K6 --> K7["G_row += sum(gy_tile)"]
+    K7 --> K4
+    K4 --> K8["完成第一遍归约<br/>得到 G_row"]
+    K8 --> K9{"第二遍: col = 0..D-1<br/>步长 tileSize"}
+    K9 --> K10["GM→UB 加载 y_tile, gy_tile<br/>并按需 cast 至 FP32"]
+    K10 --> K11["逐元素计算<br/>dx_tile = gy_tile - exp(y_tile) * G_row"]
+    K11 --> K12["按需 cast 回原 dtype"]
+    K12 --> K13["UB→GM 写回 dx_tile"]
+    K13 --> K9
+    K9 --> K2
+    K2 --> KEND["当前核处理完成<br/>等待 Runtime 汇总"]
+```
 
-#### 8.1.1 基础功能用例
+### Ascend C 内核运算流程
 
-* 不同形状：
+```mermaid
+flowchart TD
+    K0["读取 LogLogSoftmaxGradTilingData<br/>(N,D,dtype,rowsPerCore,tileSize)"] --> K1["计算当前核负责的<br/>rowStart,rowEnd"]
+    K1 --> K2{"row = rowStart..rowEnd-1"}
+    K2 --> K3["初始化 G_row = 0"]
+    K3 --> K4{"第一遍: col = 0..D-1<br/>步长 tileSize"}
+    K4 --> K5["GM→UB 加载 gy_tile"]
+    K5 --> K6["根据 dtype 做 cast<br/>(FP16/BF16→FP32 可选)"]
+    K6 --> K7["G_row += sum(gy_tile)"]
+    K7 --> K4
+    K4 --> K8["完成第一遍归约<br/>得到 G_row"]
+    K8 --> K9{"第二遍: col = 0..D-1<br/>步长 tileSize"}
+    K9 --> K10["GM→UB 加载 y_tile, gy_tile<br/>并按需 cast 至 FP32"]
+    K10 --> K11["逐元素计算<br/>dx_tile = gy_tile - exp(y_tile) * G_row"]
+    K11 --> K12["按需 cast 回原 dtype"]
+    K12 --> K13["UB→GM 写回 dx_tile"]
+    K13 --> K9
+    K9 --> K2
+    K2 --> KEND["当前核处理完成<br/>等待 Runtime 汇总"]
+```
 
-  * 1D：`[N]`
-  * 2D：`[N, C]`
-  * 4D：`[N, C, H, W]`
-* 不同 axis：
+---
 
-  * `axis = -1`（默认）
-  * `axis = 1`（按通道维度归约）
-* 值测试：
+## 测试方案
 
-  * 随机均匀分布（[-10, 10]）
-  * 大小混合（含较大/较小值）
+> 本 PR 主要提交设计文档与接口文档，内核实现将在后续 PR 中提交；测试计划在设计文档中同步给出，便于后续实现者直接复用。
 
+1. **数值精度 UT 计划**
 
-#### 8.1.2 数据类型覆盖
+   * 覆盖 dtype：`FP16 / FP32 / BF16`；
+   * 覆盖场景：
 
-* `float32` / `float16` / `bfloat16` 均需覆盖；
-* 固定随机种子，比较误差是否满足：
+     * 小规模：`[2,3,4]`，多种 axes（0/1/2/-1）；
+     * 中等：`[32,128]`, `[8,16,64]`；
+     * 大规模：`[32,16,1024]`, `[16,32,2048]`, `[256,1000]`；
+   * 验证指标：
 
-  * `float32`: `abs_diff < 1e-4`;
-  * `float16`/`bfloat16`: `abs_diff < 1e-3`。
+     * FP32：`max_abs_err` 与参考实现对齐（≤ 1e-4）；
+     * FP16/BF16：`max_abs_err` 控制在 `1e-3` 量级。
 
-### 8.2 边界与异常用例
+2. **广播与 axes 语义 UT 计划**
 
-* `axis_size = 1`；
-* 维度为 2 的最小张量，如 `[1, 2]`；
-* 大 shape，如 `[32, 1024, 1024]` 或等价总元素数；
-* 无效参数用例（由上层框架拦截即可，在算子内假设输入合法）。
+   * 特别case：`logsoftmax` shape `[2,1,4]`，`grad_logsoftmax` shape `[2,3,4]`，沿 axis=1 广播；
+   * 多轴归约场景：如 axes = [1,2]。
 
-### 8.3 性能测试
+3. **性能测试计划（内核 PR 中实现）**
 
-* 在 A2 训练系列产品上，使用指定 CANN 版本；
-* 使用与 TBE 算子相同的输入规模和类型；
-* 测试指标：
+   * 在 Atlas A2 / Atlas 800I A2 等产品上，对典型 Transformer / 分类场景进行性能对比：
 
-  * 平均算子执行时间；
-  * 利用官方脚本或 profiling 工具记录算子执行时间；
-* 验收标准：
+     * 例如 `[batch, head, length] = [32,16,1024]` 等；
+   * 目标：
 
-  * 在使用全部核的配置下，Ascend C 实现的 LogSoftmaxGrad 算子性能不低于 TBE 实现的 95%。
+     * all-core 模式下，Ascend C LogSoftmaxGrad 性能 ≥ TBE LogSoftmaxGrad 的 95%。
+
+---
+
+## 文档更新
+
+本 PR 主要文档改动如下：
+
+1. **新增/完善算子设计文档**
+
+   * 补充 LogSoftmaxGrad TBE 分析、Host 侧设计方案、Ascend C 内核设计、tiling 策略、测试与性能计划等内容。
+
+2. **更新 `docs/aclnnLogSoftmaxGrad.md`**
+
+   * 修正 `axes` 参数类型与语义描述；
+   * 梳理支持规格与返回码场景；
+   * 更新 C++ 调用示例，使之更易编译与复用。
+
+3. **更新 `softmaxgrad/README.md`**
+
+   * 补充目录结构说明；
+   * 简要说明算子功能和两段式接口调用方式；
+   * 引导用户阅读 `docs/aclnnLogSoftmaxGrad.md` 获取完整说明。
+
+---
+
+## 类型标签
+
+* [x] 新特性
+* [x] 文档更新
+* [ ] 性能优化
+* [ ] Bug 修复
+* [ ] 其他
+
