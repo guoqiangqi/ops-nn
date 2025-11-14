@@ -48,14 +48,15 @@ class UtMatcher():
 class OpApiUt(UtMatcher):
     def _ut_match(self, changed_file):
         return (
-            changed_file.find('op_api') != -1 
+            changed_file.find('op_api') != -1 and changed_file.find('.txt') == -1
             or (changed_file.find('op_host') != -1 and changed_file.find('test_aclnn_') != -1)
         )
 
 
 class OpHostUt(UtMatcher):
     def _ut_match(self, changed_file):
-        return changed_file.find('op_host') != -1 and changed_file.find('config') == -1
+        return changed_file.find('op_host') != -1 and changed_file.find('config') == -1 and \
+            changed_file.find('test_aclnn_') == -1 and changed_file.find('.txt') == -1
 
 
 class OpKernelUt(UtMatcher):
