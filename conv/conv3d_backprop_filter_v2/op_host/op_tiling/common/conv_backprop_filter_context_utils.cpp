@@ -366,9 +366,8 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo &runInfoV2, const char *padding)
     int32_t kernel_d_dilation = (runInfoV2.kd - 1) * runInfoV2.dilation_d + 1;
     int32_t kernel_h_dilation = (runInfoV2.kh - 1) * runInfoV2.dilation_h + 1;
     int32_t kernel_w_dilation = (runInfoV2.kw - 1) * runInfoV2.dilation_w + 1;
-    // if pads is invalid and padding is SAME, calc pads
+    // if pads is invalid and padding is SAME, calc pads ,considerate 2d to 3d ,exclude p_f and p_b
     if (padding != nullptr && padding[0] == 'S'
-        && runInfoV2.pad_f == -1 && runInfoV2.pad_b == -1
         && runInfoV2.pad_u == -1 && runInfoV2.pad_d == -1
         && runInfoV2.pad_l == -1 && runInfoV2.pad_r == -1) {
         int64_t tails_d = runInfoV2.di % runInfoV2.stride_d;
