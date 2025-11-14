@@ -12,7 +12,9 @@
  * \file scaled_masked_softmax_v2_infershape.cpp
  * \brief
  */
-#include "common/op_host/matmul_common_infershape.h"
+#include "runtime/infer_shape_context.h"
+#include "register/op_impl_registry.h"
+#include "error_util.h"
 
 using namespace gert;
 namespace {
