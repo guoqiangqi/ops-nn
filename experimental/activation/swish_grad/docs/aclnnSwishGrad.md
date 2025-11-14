@@ -32,16 +32,16 @@ $$ \sigma(x) = \frac{1}{(1+e^{-x})} $$
 
 SwishGrad算子TBE版本的整体流程如下所示：
 
-1. 数据类型转换
-   x0是float16类型，input_data，x0，x1转换为float32类型
+1. 数据类型转换  
+   如果x0是float16类型，input_data，x0，x1转换为float32类型
 2. 计算
     1. 计算 $\beta x$ 和 $\beta Swish(x)$ 
     2. 计算 $\sigma(\beta x)=\frac{1}{1+e^{-\beta x}}$ 
        $$ \beta x \rightarrow -\beta x \rightarrow e^{-\beta x} \rightarrow 1+e^{-\beta x} \rightarrow \frac{1}{1+e^{-\beta x}}$$
     3. 计算 $SwishGrad(x)=\beta Swish(x)(1-\sigma(\beta x))+\sigma(\beta x)$
        $$ \sigma(\beta x) \rightarrow 1-\sigma(\beta x) \rightarrow \beta Swish(x)(1-\sigma(\beta x)) \rightarrow \beta Swish(x)(1-\sigma(\beta x))+\sigma(\beta x) $$
-3. 数据类型转换
-   x0是float16类型，res转换为float16类型
+3. 数据类型转换  
+   如果x0是float16类型，res转换为float16类型
 
 # 2 需求分析
 
@@ -60,14 +60,14 @@ SwishGrad算子TBE版本的整体流程如下所示：
 1. 原型设计
 
 | 名称       | 类别 | dtype          | format                                                            | shape  | 介绍 |
-| :--------: | :--: | :------------: | :---------------------------------------------------------------: | :----: | :--: |
-| input_data | 输入 | fp16/fp32/bf16 | FRACTAL_NZ,FRACTAL_NZ,NC1HWC0,ND,NC1HWC0,ND,FRACTAL_NZ,NC1HWC0,ND | all    | 输入 |
-| x0         | 输入 | fp16/fp32/bf16 | FRACTAL_NZ,FRACTAL_NZ,NC1HWC0,ND,NC1HWC0,ND,FRACTAL_NZ,NC1HWC0,ND | all    | 输入 |
-| x1         | 输入 | fp16/fp32/bf16 | FRACTAL_NZ,FRACTAL_NZ,NC1HWC0,ND,NC1HWC0,ND,FRACTAL_NZ,NC1HWC0,ND | all    | 输入 |
-| output_y   | 输出 | fp16/fp32/bf16 | FRACTAL_NZ,FRACTAL_NZ,NC1HWC0,ND,NC1HWC0,ND,FRACTAL_NZ,NC1HWC0,ND | all    | 输出 |
-| scale      | 输入 | fp32           |                                                                   | scalar | 输入 |
+| :--------: | :--: | :------------: | :------------------: | :----: | :--: |
+| input_data | 输入 | fp16/fp32/bf16 | FRACTAL_NZ,NC1HWC0,ND | all    | 输入 |
+| x0         | 输入 | fp16/fp32/bf16 | FRACTAL_NZ,NC1HWC0,ND | all    | 输入 |
+| x1         | 输入 | fp16/fp32/bf16 | FRACTAL_NZ,NC1HWC0,ND | all    | 输入 |
+| output_y   | 输出 | fp16/fp32/bf16 | FRACTAL_NZ,NC1HWC0,ND | all    | 输出 |
+| scale      | 输入 | fp32           |                       | scalar | 输入 |
 
-2. 相关约束
+1. 相关约束
 
 Atlas A2 训练系列产品/Atlas 800I A2推理产品float16、float32、bfloat16
 
@@ -77,12 +77,12 @@ Atlas A2 训练系列产品/Atlas 800I A2推理产品float16、float32、bfloat1
 
 | **上层框架** | **涉及的框架勾选** |
 | :----------------: | :----------------------: |
-| TF训练/推理        | √                        |
-| Pytorch训练/推理   | √                        |
-| ATC推理            | √                       |
-| Aclnn直调          | √                       |
-| OPAT调优           |                          |
-| SGAT子图切分       |                          |
+| TF训练/推理        | $\checkmark$              |
+| Pytorch训练/推理   | $\checkmark$              |
+| ATC推理            | $\checkmark$              |
+| Aclnn直调          | $\checkmark$              |
+| OPAT调优           |                           |
+| SGAT子图切分       |                           |
 
 ## 3.2 需求总体设计
 
