@@ -352,7 +352,6 @@ TEST_F(l2_rrelu_with_noise_test, case_empty_tensor_training) {
 
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-  // EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 //空tensor2
