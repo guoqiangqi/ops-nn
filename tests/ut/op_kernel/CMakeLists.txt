@@ -56,6 +56,9 @@ if(UT_TEST_ALL OR OP_KERNEL_UT)
         add_executable(${OP_KERNEL_UT_EXE}_${socVersion}
             test_op_kernel_main.cpp
         )
+        target_include_directories(${OP_KERNEL_UT_EXE}_${socVersion} PRIVATE
+            ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc
+        )
         add_dependencies(${OP_KERNEL_UT_EXE}_${socVersion} ${OP_KERNEL_MODULE_NAME}_tiling)
         target_link_libraries(${OP_KERNEL_UT_EXE}_${socVersion} PRIVATE
                 $<BUILD_INTERFACE:intf_llt_pub_asan>

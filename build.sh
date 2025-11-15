@@ -794,12 +794,12 @@ build_lib() {
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
   local all_targets=$(cmake --build . --target help)
   for lib in "${BUILD_LIBS[@]}"; do
-    if echo "${all_targets}" | grep -wq "$lib"; then
+    if grep -wq "$lib" <<< "${all_targets}"; then
       echo "Building target ${lib}"
       cmake --build . --target ${lib} -- ${VERBOSE} -j $THREAD_NUM
     else
       echo "No need to build target ${lib}"
-    fi
+    fi  
   done
 
   print_success "Build libs ${BUILD_LIBS[@]} success!"
@@ -838,25 +838,25 @@ build_binary() {
 
   echo "--------------- prepare build start ---------------"
   local all_targets=$(cmake --build . --target help)
-  if echo "${all_targets}" | grep -wq "ascendc_impl_gen"; then
+  if grep -wq "ascendc_impl_gen" <<< "${all_targets}"; then
     cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then exit 1; fi
   fi
-  if echo "${all_targets}" | grep -wq "gen_bin_scripts"; then
+  if grep -wq "gen_bin_scripts" <<< "${all_targets}"; then
     cmake --build . --target gen_bin_scripts -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then exit 1; fi
   fi
   echo "--------------- prepare build end ---------------"
 
   echo "--------------- binary build start ---------------"
-  if echo "${all_targets}" | grep -wq "binary"; then
+  if grep -wq "binary" <<< "${all_targets}"; then
     export ASCENDC_PER_COMPILE_JOB_THREAD=$THREAD_NUM
     cmake --build . --target binary -- ${VERBOSE} -j1 # TODO: fix -j1
     if [ $? -ne 0 ]; then
       print_error "Kernel compile failed!" && exit 1
     fi
   fi
-  if echo "${all_targets}" | grep -wq "gen_bin_info_config"; then
+  if grep -wq "gen_bin_info_config" <<< "${all_targets}"; then
     cmake --build . --target gen_bin_info_config -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then exit 1; fi
   fi
@@ -868,7 +868,7 @@ build_pkg() {
   echo "--------------- build pkg start ---------------"
   if [[ "$ENABLE_BINARY" == "FALSE" ]]; then # for jit need dynamic py
     local all_targets=$(cmake --build . --target help)
-    if echo "${all_targets}" | grep -wq "ascendc_impl_gen"; then
+    if grep -wq "ascendc_impl_gen" <<< "${all_targets}"; then
       cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
       if [ $? -ne 0 ]; then exit 1; fi
     fi

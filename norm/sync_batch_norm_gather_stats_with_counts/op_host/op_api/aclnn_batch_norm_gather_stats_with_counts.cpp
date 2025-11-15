@@ -124,8 +124,8 @@ static bool CheckShape(
 {
     OP_CHECK_MAX_DIM(input, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MIN_DIM(input, BN_MIN_SUPPORT_DIMS_NUMS, return false);
-    OP_CHECK_WRONG_DIMENSION(mean, BN_MIN_SUPPORT_DIMS_NUMS, return false)
-    OP_CHECK_WRONG_DIMENSION(invstd, BN_MIN_SUPPORT_DIMS_NUMS, return false)
+    OP_CHECK_WRONG_DIMENSION(mean, BN_MIN_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_WRONG_DIMENSION(invstd, BN_MIN_SUPPORT_DIMS_NUMS, return false);
     if (mean->GetViewShape()[0] != invstd->GetViewShape()[0] || counts->GetViewShape()[0] != mean->GetViewShape()[0]) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,

@@ -173,7 +173,7 @@ int main()
 
    # 链接所需的动态库
    target_link_libraries(test_aclnn_add_example PRIVATE             # 替换实际算子可执行文件
-       ${ASCEND_PATH}/lib64/libascendcl.so
+       ${ASCEND_PATH}/lib64/acl_rt.so
        ${ASCEND_PATH}/lib64/libnnopbase.so
        ${ASCEND_PATH}/opp/vendors/${TARGET_SUBDIR}/op_api/lib/libcust_opapi.so   # 仅自定义算子需要
        # ${ASCEND_PATH}/lib64/libopapi_nn.so    # 仅内置算子需要

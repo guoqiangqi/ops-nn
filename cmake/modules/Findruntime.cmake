@@ -28,17 +28,33 @@ endif()
 get_filename_component(ACL_INC_DIR ${ACL_INC_DIR} REALPATH)
 message(STATUS "Found source acl include dir:  ${ACL_INC_DIR}")
 
-#search rt.h
+#search rt_external.h
 set(RUNTIME_SEARCH_PATH
-  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include/experiment/runtime
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc/runtime
   ${TOP_DIR}/ace/npuruntime/inc            # compile with ci
 )
 find_path(RUNTIME_INC_DIR
-  NAMES runtime/rt.h
+  NAMES rt_external.h
   PATHS ${RUNTIME_SEARCH_PATH}
   NO_CMAKE_SYSTEM_PATH
   NO_CMAKE_FIND_ROOT_PATH
 )
+
+if(NOT RUNTIME_INC_DIR)
+  message(STATUS "no source pkg runtime include dir found")
+  #search rt_external.h
+  set(RUNTIME_SEARCH_PATH
+    ${ASCEND_DIR}/${SYSTEM_PREFIX}/include/experiment/runtime
+    ${TOP_DIR}/ace/npuruntime/inc            # compile with ci
+  )
+  find_path(RUNTIME_INC_DIR
+    NAMES runtime/rt.h
+    PATHS ${RUNTIME_SEARCH_PATH}
+    NO_CMAKE_SYSTEM_PATH
+    NO_CMAKE_FIND_ROOT_PATH
+  )
+endif()
+
 if(NOT RUNTIME_INC_DIR)
   set(runtime_FOUND OFF)
   message(FATAL_ERROR "no source runtime include dir found")

@@ -63,7 +63,7 @@ static bool CheckPromoteType(const op::DataType selfDtype, const op::DataType ta
            return false);
 
   // 检查推导后的数据类型能否转换为输出的数据类型
-  OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType, resultDtype, return false)
+  OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType, resultDtype, return false);
 
   return true;
 }
