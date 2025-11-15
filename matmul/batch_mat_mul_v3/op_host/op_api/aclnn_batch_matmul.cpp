@@ -795,7 +795,7 @@ aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(
     CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (bmmOut->IsEmpty()) {
-        // 当输出为空tensor的场景，空tensor处理 
+        // 当输出为空tensor的场景，空tensor处理
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
