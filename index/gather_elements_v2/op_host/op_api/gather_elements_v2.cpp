@@ -44,7 +44,7 @@ const aclTensor* GatherElementsV2(
     }
 
     if (!(index->GetDataType() == op::DataType::DT_INT32)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[GatherElementsV2] index must be int32");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[GatherElementsV2] index must be int32"); 
         return nullptr;
     }
 

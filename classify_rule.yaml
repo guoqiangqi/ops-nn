@@ -27,8 +27,18 @@ ops-nn:
       - rnn
       - vfusion
     unrelease:
-      - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
-      - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
+      - "*/*/tests"
+      - "*/*/examples"
+      - "*/*/*/op_api"
+      - "*/*/op_api"
+      - "*/*/op_kernel/arch35"
+      - "**/*_def.cpp"
+      - "**/*_apt.cpp"
+      - "**/*tiling*data*.h"
+      - "**/*tiling*key*.h"
+      - "*/*/op_host/**/*.h"
+      - "*/*/op_api/**/*.h"
+      - "*/*/op_graph/**/*.h"
   llt:
     ut_check: true
     st_check: false
