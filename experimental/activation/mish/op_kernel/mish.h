@@ -42,8 +42,7 @@ private:
 
 private:
     TPipe pipe;
-    TBuf<QuePosition::VECCALC> tmpBuffer1, tmpBuffer2; 
-    TBuf<QuePosition::VECCALC> tmpBufferP1;
+    TBuf<QuePosition::VECCALC> tmpBuffer1, tmpBuffer2, tmpBuffer3; 
     TBuf<QuePosition::VECCALC> QueueTmpX, QueueTmpY;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
@@ -81,9 +80,12 @@ __aicore__ inline void Mish<T>::Init(GM_ADDR x, GM_ADDR y, const MishTilingData*
     xGm.SetGlobalBuffer((__gm__ T*)x + AscendC::GetBlockIdx() * corelength);
     yGm.SetGlobalBuffer((__gm__ T*)y + AscendC::GetBlockIdx() * corelength); 
 
-    
     pipe.InitBuffer(inQueueX, BUFFER_NUM, tilelength * sizeof(T));
     pipe.InitBuffer(outQueueY, BUFFER_NUM, tilelength * sizeof(T));
+
+    pipe.InitBuffer(tmpBuffer1, this->tilelength * sizeof(float));
+    pipe.InitBuffer(tmpBuffer2, this->tilelength * sizeof(float));
+    pipe.InitBuffer(tmpBuffer3, this->tilelength * sizeof(uint8_t));
 }
 
 template <typename T>
@@ -108,15 +110,55 @@ __aicore__ inline void Mish<T>::Compute(uint32_t length)
 
     AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
+    #if defined(SUPER_PERFORMANCE) && SUPER_PERFORMANCE == 1 
+        AscendC::Muls(yLocal, xLocal, typeT(0.015625), length);
+        AscendC::Adds(yLocal, yLocal, typeT(1), length);
+        AscendC::Mul(yLocal, yLocal, yLocal, length);
+        AscendC::Mul(yLocal, yLocal, yLocal, length);
+        AscendC::Mul(yLocal, yLocal, yLocal, length);
+        AscendC::Mul(yLocal, yLocal, yLocal, length);
+        AscendC::Mul(yLocal, yLocal, yLocal, length);
+        AscendC::Mul(yLocal, yLocal, yLocal, length);
+        AscendC::Adds(yLocal, yLocal, typeT(1), length);
+        AscendC::Mul(yLocal, yLocal, yLocal, length);
+        AscendC::Adds(yLocal, yLocal, typeT(1), length);
+        AscendC::Reciprocal(yLocal, yLocal, length);
+        AscendC::Muls(yLocal, yLocal, typeT(-2), length);
+        AscendC::Adds(yLocal, yLocal, typeT(1), length);
+        AscendC::Mul(yLocal, xLocal, yLocal, length);
+    #else
+        AscendC::LocalTensor<typeT> tmp1Local = tmpBuffer1.Get<typeT>();
+        AscendC::LocalTensor<typeT> tmp2Local = tmpBuffer2.Get<typeT>();
+        AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
 
-    AscendC::Exp(yLocal, xLocal, length);
-    AscendC::Adds(yLocal, yLocal, T(1), length);
-    AscendC::Mul(yLocal, yLocal, yLocal, length);
-    AscendC::Adds(yLocal, yLocal, T(1), length);
-    AscendC::Reciprocal(yLocal, yLocal, length);
-    AscendC::Muls(yLocal, yLocal, T(-2), length);
-    AscendC::Adds(yLocal, yLocal, T(1), length);
-    AscendC::Mul(yLocal, xLocal, yLocal, length);
+        AscendC::Duplicate(tmp1Local, typeT(0), length);
+        AscendC::Compare(cmp1, xLocal, tmp1Local, CMPMODE::GT, length);   
+
+        AscendC::Muls(tmp1Local , xLocal, typeT(-1), length);
+        AscendC::Exp(tmp1Local, tmp1Local, length);
+        AscendC::Muls(tmp1Local, tmp1Local, typeT(2), length);
+        AscendC::Adds(tmp1Local, tmp1Local, typeT(1), length);
+
+        AscendC::Muls(tmp2Local , xLocal, typeT(-2), length);
+        AscendC::Exp(tmp2Local, tmp2Local, length);
+        AscendC::Muls(tmp2Local, tmp2Local, typeT(2), length);
+
+        AscendC::Add(tmp2Local, tmp1Local, tmp2Local, length);
+
+        AscendC::Div(tmp1Local, tmp1Local, tmp2Local, length);    // res for x > 0
+
+        AscendC::Muls(tmp2Local , xLocal, typeT(2), length);
+        AscendC::Exp(tmp2Local, tmp2Local, length);
+
+        AscendC::Exp(yLocal, xLocal, length);
+        AscendC::Muls(yLocal, yLocal, typeT(2), length);
+        AscendC::Add(yLocal, yLocal, tmp2Local, length);
+        AscendC::Adds(tmp2Local, yLocal, typeT(2), length);
+        AscendC::Div(yLocal, yLocal, tmp2Local, length);    //res for x <= 0
+
+        AscendC::Select(yLocal, cmp1, tmp1Local, yLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, length);
+        AscendC::Mul(yLocal, yLocal, xLocal, length);
+    #endif 
 
     outQueueY.EnQue(yLocal);
     inQueueX.FreeTensor(xLocal);
