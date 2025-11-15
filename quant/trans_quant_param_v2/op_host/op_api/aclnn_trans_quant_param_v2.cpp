@@ -164,7 +164,7 @@ aclnnStatus aclnnTransQuantParamV2(
 aclnnStatus aclnnTransQuantParamV3(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
 {
-    return aclnnInnerTransQuantParamV2(workspace, workspaceSize, executor, stream);
+    return aclnnInnerTransQuantParamV2(workspace, workspaceSize, executor, stream); 
 }
 
 #ifdef __cplusplus
