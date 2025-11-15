@@ -30,5 +30,5 @@ extern "C" __global__ __aicore__ void trans_quant_param_v2(
     TPipe tPipe;
     TransQuantParamV2 op;
     op.Init(scale, offset, y, user1, &tilingData, &tPipe);
-    op.Process();
+    op.Process(); 
 }
