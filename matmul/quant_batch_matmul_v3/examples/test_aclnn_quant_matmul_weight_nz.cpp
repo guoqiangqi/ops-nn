@@ -8,6 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*******************************************************************************************************************/
+/* 本样例中调用了quant/trans_quant_param_v2接口，若在运行本用例时遇到错误码为"561102"报错，                             */
+/* 可尝试依照算子调用文档(docs/invocation/quick_op_invocation.md)，首先编译安装quant/trans_quant_param_v2自定义算子包， */
+/* 再编译安装quant_batch_matmul_v3自定义算子包，随后重新执行本算子样例。                                                */
+/*******************************************************************************************************************/
+
 #include <iostream>
 #include <memory>
 #include <vector>
