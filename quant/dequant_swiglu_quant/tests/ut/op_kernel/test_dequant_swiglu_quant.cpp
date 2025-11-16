@@ -328,7 +328,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_dynamic)
     size_t inDimy = 2048;
     size_t xSize = inDimx * inDimy * sizeof(int32_t);
     size_t weightScaleize = groupNum * inDimy * sizeof(float);
-    size_t activationScaleSize = 0;
+    size_t activationScaleSize = inDimx * sizeof(int32_t);
     size_t biasSize = 0;
     size_t quantScaleSize = groupNum * (inDimy / 2) * sizeof(float);
     size_t quantOffsetSize = groupNum * (inDimy / 2) * sizeof(float);
@@ -395,7 +395,7 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_static)
     size_t inDimy = 2048;
     size_t xSize = inDimx * inDimy * sizeof(int32_t);
     size_t weightScaleize = groupNum * inDimy * sizeof(float);
-    size_t activationScaleSize = 0;
+    size_t activationScaleSize = inDimx * sizeof(int32_t);
     size_t biasSize = 0;
     size_t quantScaleSize = groupNum * (inDimy / 2) * sizeof(float);
     size_t quantOffsetSize = groupNum * (inDimy / 2) * sizeof(float);
@@ -462,9 +462,9 @@ TEST_F(dequant_swiglu_quant_test, test_activationScale_None_static_quantIsOne)
     size_t inDimy = 2048;
     size_t xSize = inDimx * inDimy * sizeof(int32_t);
     size_t weightScaleize = groupNum * inDimy * sizeof(float);
-    size_t activationScaleSize = 0;
+    size_t activationScaleSize = inDimx * sizeof(int32_t);
     size_t biasSize = 0;
-    size_t quantScaleSize = groupNum * sizeof(float);
+    size_t quantScaleSize = groupNum * (inDimy / 2) * sizeof(float);
     size_t quantOffsetSize = groupNum * sizeof(float);
     size_t groupIndexSize = groupNum * sizeof(int64_t);
     size_t ySize = inDimx * (inDimy / 2) * sizeof(int8_t);
@@ -2526,5 +2526,73 @@ TEST_F(dequant_swiglu_quant_test, test_x_int32_bias_bf16_qs_bf16)
     AscendC::GmFree((void *)scale);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
+    free(path_);
+}
+
+TEST_F(dequant_swiglu_quant_test, test_dequant_swiglu_quant_more_expert_fewer_token)
+{
+    size_t inDimx = 128;
+    size_t inDimy = 2048;
+    size_t xSize = inDimx * inDimy * sizeof(int32_t);
+    size_t xweightScaleize = 32 * inDimy * sizeof(float);
+    size_t activationScaleSize = inDimx * 1 * sizeof(float);
+    size_t biasSize = 32 * inDimy * sizeof(bfloat16_t);
+    size_t quantScaleSize = 32 * (inDimy / 2) * sizeof(float);
+    size_t quantOffsetSize = 0;
+    size_t groupIndexSize = 32 * sizeof(int64_t);
+
+
+    uint8_t *x = (uint8_t *)AscendC::GmAlloc(xSize);
+    uint8_t *weightScale = (uint8_t *)AscendC::GmAlloc(xweightScaleize);
+    uint8_t *activationScale = (uint8_t *)AscendC::GmAlloc(activationScaleSize);
+    uint8_t *bias = (uint8_t *)AscendC::GmAlloc(biasSize);
+    uint8_t *quantScale = (uint8_t *)AscendC::GmAlloc(quantScaleSize);
+    uint8_t *quantOffset = (uint8_t *)AscendC::GmAlloc(quantOffsetSize);
+    uint8_t *groupIndex = (uint8_t *)AscendC::GmAlloc(groupIndexSize);
+
+    uint8_t *y = (uint8_t *)AscendC::GmAlloc(inDimx * (inDimy / 2) * sizeof(int8_t));
+    uint8_t *scale = (uint8_t *)AscendC::GmAlloc(inDimx * 1 * sizeof(int32_t));
+
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 36;
+    size_t workspaceFileSize = 32;
+    size_t tilingDataSize = sizeof(DequantSwigluQuantBaseTilingData);
+    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
+    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
+
+    system("cp -r ../../../../quant/dequant_swiglu_quant/tests/ut/op_kernel/dequant_swiglu_quant_data ./");
+    system("chmod -R 755 ./dequant_swiglu_quant_data/");
+    system("cd ./dequant_swiglu_quant_data/ && rm -rf ./*bin");
+    system("cd ./dequant_swiglu_quant_data/ && python3 gen_data.py test_dequant_swiglu_quant_20");
+    system("cd ./dequant_swiglu_quant_data/ && python3 gen_tiling.py test_dequant_swiglu_quant_more_expert_fewer_tokens");
+
+    char * path_ = get_current_dir_name();
+    string path(path_);
+    ReadFile(path + "/dequant_swiglu_quant_data/input_x.bin", xSize, x, xSize);
+    ReadFile(path + "/dequant_swiglu_quant_data/input_weight.bin", xweightScaleize, weightScale, xweightScaleize);
+    ReadFile(path + "/dequant_swiglu_quant_data/input_act_scale.bin", activationScaleSize, activationScale, activationScaleSize);
+    ReadFile(path + "/dequant_swiglu_quant_data/input_bias.bin", biasSize, bias, biasSize);
+    ReadFile(path + "/dequant_swiglu_quant_data/input_quant_scale.bin", quantScaleSize, quantScale, quantScaleSize);
+    ReadFile(path + "/dequant_swiglu_quant_data/input_group_index.bin", groupIndexSize, groupIndex, groupIndexSize);
+    ReadFile(path + "/dequant_swiglu_quant_data/tiling.bin", tilingDataSize, tiling, tilingDataSize);
+
+    ICPU_SET_TILING_KEY(tilingKey);
+    ICPU_RUN_KF(dequant_swiglu_quant, blockDim,
+                x, weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
+                y, scale,
+                workspace, tiling);
+
+    AscendC::GmFree((void *)x);
+    AscendC::GmFree((void *)weightScale);
+    AscendC::GmFree((void *)activationScale);
+    AscendC::GmFree((void *)bias);
+    AscendC::GmFree((void *)quantScale);
+    // AscendC::GmFree((void *)quantOffset);
+    AscendC::GmFree((void *)groupIndex);
+    AscendC::GmFree((void *)y);
+    AscendC::GmFree((void *)scale);
+    AscendC::GmFree((void *)workspace);
+    AscendC::GmFree((void *)tiling);
+
     free(path_);
 }

@@ -17,10 +17,15 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
-#include "test_cube_util.h"
-#include "tiling/platform/platform_ascendc.h"
-#include "ut_op_util.h"
-#include "op_common/op_host/util/platform_util.h"
+#include "log/log.h"
+#include "kernel_run_context_facker.h"
+#include "../../../op_graph/dequant_swiglu_quant_proto.h"
+#include "runtime/infer_shape_range_context.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "register/op_impl_registry.h"
+
+
 
 class DequantSwigluQuant : public testing::Test {
  protected:

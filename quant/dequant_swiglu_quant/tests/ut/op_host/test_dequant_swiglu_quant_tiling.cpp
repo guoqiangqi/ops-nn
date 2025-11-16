@@ -8,23 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <string>
-#include <sstream>
+
 #include <iostream>
-#include <fstream>
 #include <vector>
+#include <thread>
+#include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "log/log.h"
-#include "ut_op_common.h"
-#include "register/op_impl_registry.h"
-#include "platform/platform_infos_def.h"
-#include "ut_op_util.h"
+#include "graph/graph.h"
 #include "kernel_run_context_facker.h"
-#include "test_cube_util.h"
+
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "test_cube_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 #include "../../../op_graph/dequant_swiglu_quant_proto.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "test_dequant_swiglu_quant_tiling.h"
 
 using namespace ut_util;
@@ -66,11 +67,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -94,6 +97,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000)
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -130,7 +134,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000)
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -155,11 +167,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000_x_dtype_bf16)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -183,6 +197,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000_x_dtype_bf16)
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -219,7 +234,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000_x_dtype_bf16)
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -244,11 +267,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000_x_dtype_bf16_gr
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -272,6 +297,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000_x_dtype_bf16_gr
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -308,7 +334,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_000_x_dtype_bf16_gr
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -330,11 +364,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_spe_000)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -358,6 +394,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_spe_000)
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -394,7 +431,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_spe_000)
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -419,11 +464,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_x_dtype
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -446,6 +493,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_x_dtype
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -482,7 +530,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_x_dtype
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -504,11 +560,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_group_d
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -531,6 +589,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_group_d
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -567,7 +626,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_group_d
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -590,11 +657,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_x_shape
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -617,6 +686,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_x_shape
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -653,7 +723,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_x_shape
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -675,11 +753,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_bias)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -702,6 +782,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_bias)
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -739,7 +820,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_bias)
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -762,11 +851,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_weight_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -789,6 +880,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_weight_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -825,7 +917,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_weight_
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -848,11 +948,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_activat
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -875,6 +977,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_activat
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -911,7 +1014,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_activat
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -934,11 +1045,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_quant_s
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -961,6 +1074,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_quant_s
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -997,7 +1111,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_not_support_quant_s
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -1021,11 +1143,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1048,6 +1172,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1122,11 +1247,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1149,6 +1276,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1223,11 +1351,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1250,6 +1380,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1324,11 +1455,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1351,6 +1484,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1425,11 +1559,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1452,6 +1588,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1526,11 +1663,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1553,6 +1692,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1627,11 +1767,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1654,6 +1796,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1728,11 +1871,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1755,6 +1900,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1829,11 +1975,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1856,6 +2004,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -1930,11 +2079,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1957,6 +2108,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2031,11 +2183,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2058,6 +2212,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2132,11 +2287,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2159,6 +2316,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2233,11 +2391,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2260,6 +2420,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2330,11 +2491,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2357,6 +2520,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2427,11 +2591,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_swiglumode_illegal)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2454,6 +2620,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_swiglumode_illegal)
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2525,11 +2692,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_bias_speGroupType_t
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2552,6 +2721,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_bias_speGroupType_t
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2622,11 +2792,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_swiglumode_1_speGro
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 48}
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2649,6 +2821,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_swiglumode_1_speGro
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2784,7 +2957,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_111)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2880,7 +3057,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_011)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -2976,7 +3157,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_101)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3072,7 +3257,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_110)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                  {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                  {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                  })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3169,7 +3358,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_x_dtype_fail)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3259,7 +3452,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_x_shape_fail_0)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3349,7 +3546,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_x_shape_fail_1)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3439,7 +3640,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_x_shape_fail_2)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3528,7 +3733,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_w_scale_no_exis
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3618,7 +3827,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_w_scale_shape_f
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3708,7 +3921,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_w_scale_shape_f
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3796,7 +4013,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_w_scale_shape_f
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -3886,7 +4107,11 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_v35_w_scale_fail_3)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                })
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -4674,11 +4899,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement2_activa
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -4702,6 +4929,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement2_activa
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -4738,7 +4966,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement2_activa
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -4767,11 +5003,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -4795,6 +5033,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -4833,7 +5072,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -4861,11 +5108,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -4889,6 +5138,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -4927,7 +5177,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -4955,11 +5213,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -4983,6 +5243,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -5021,7 +5282,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -5033,7 +5302,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
 }
 
@@ -5046,11 +5315,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -5074,6 +5345,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -5112,7 +5384,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_quant_
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -5137,11 +5417,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qs_qo_
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -5165,6 +5447,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qs_qo_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -5203,7 +5486,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qs_qo_
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -5228,11 +5519,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qo_nul
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -5256,6 +5549,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qo_nul
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -5294,7 +5588,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qo_nul
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -5319,11 +5621,13 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qo_qs_
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 48}
+                            "CORE_NUM": 48, "socVersion": "Ascend910B"}
                             })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
+
     map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -5347,6 +5651,7 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qo_qs_
             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -5385,7 +5690,15 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qo_qs_
                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")}})
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("static")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
                     .TilingData(param.get())
                     .Workspace(ws_size)
                     .Build();
@@ -5398,5 +5711,110 @@ TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_requirement3_qo_qs_
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+
+}
+
+
+// 测试合法的输入的数据类型: x_dtype_int32_bias_dtype_bf16_qs_dtype_fp32
+TEST_F(DequantSwigluQuantTiling, dequant_swiglu_quant_tiling_x_dtype_int32_bias_dtype_bf16_qs_dtype_fp32_more_expert_fewer_tokens)
+{
+    string compile_info_string = R"({
+       "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                         "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                         "CORE_NUM": 48, "socVersion": "Ascend910B"}
+                         })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+
+    map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    // compile info
+    optiling::DequantSwigluQuantCompileInfo compile_info;
+
+    std::string op_type("DequantSwigluQuant");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingParseFunc simulate
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({ const_cast<char *>(compile_info_string.c_str()), reinterpret_cast<void *>(&platform_info) })
+            .Outputs({ &compile_info })
+            .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+        intrinsics);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    gert::StorageShape xShape = {{128, 2048}, {128, 2048}};
+    gert::StorageShape weightScaleShape = {{32, 2048}, {32, 2048}};
+    gert::StorageShape activationScaleShape = {{128, 1}, {128, 1}};
+    gert::StorageShape biasShape = {{32, 2048}, {32, 2048}};
+    gert::StorageShape quantScaleShape = {{32, 1024}, {32, 1024}};
+    gert::StorageShape groupShape = {{32}, {32}};
+    gert::StorageShape yShape = {{128, 1024}, {128, 1024}};
+    gert::StorageShape sCaleShape = {{128}, {128}};
+    auto holder = gert::TilingContextFaker()
+                    .SetOpType("DequantSwigluQuant")
+                    .NodeIoNum(7, 2)
+                    .IrInstanceNum({ 1, 1, 1, 1, 1, 1, 1 })
+                    .InputShapes({ &xShape, &weightScaleShape, &activationScaleShape, &biasShape, &quantScaleShape, nullptr, &groupShape })
+                    .OutputShapes({ &yShape, &sCaleShape })
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                    .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(6, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeAttrs({{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"quant_mode", Ops::NN::AnyValue::CreateFrom<string>("dynamic")},
+                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                                {"activate_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                {"swiglu_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0)},
+                                {"glu_alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702)},
+                                {"glu_bias", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                })
+                    .TilingData(param.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+
+    gert::TilingContext *tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+
+    auto tiling_key = tiling_context->GetTilingKey();
+    ASSERT_EQ(tiling_key, 110000000);
 
 }

@@ -63,6 +63,7 @@ struct DequantSwigluQuantBaseTilingData {
   float clampLimit;
   float gluAlpha;
   float gluBias;
+  int64_t reserved;
 };
 
 inline void IDequantSwigluQuantTilingData(uint8_t* tiling, SwiGluTilingData* constData)

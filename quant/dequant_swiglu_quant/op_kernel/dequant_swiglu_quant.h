@@ -614,19 +614,16 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::SwiGluGate(
     Gather(tmpUbF32Gate, xLocalF32, xOffsetLocalU32, (uint32_t)4, calEleNum);
     PipeBarrier<PIPE_V>();
 
-    // tmpbuf for Clamp
-    LocalTensor<uint8_t> tmpClampbuf =
-        tmpBuf2_.GetWithOffset<uint8_t>(UbSingleOutSize_, UbSingleOutSize_ * sizeof(uint32_t));
     // tmpUbF32Gate
-    ClampMax(tmpUbF32Gate, tmpUbF32Gate, tmpClampbuf, tl_->clampLimit, calEleNum);
+    Mins(tmpUbF32Gate, tmpUbF32Gate, tl_->clampLimit, calEleNum);
     PipeBarrier<PIPE_V>();
-    ClampMin(tmpUbF32Gate, tmpUbF32Gate, tmpClampbuf, -(tl_->clampLimit), calEleNum);
+    Maxs(tmpUbF32Gate, tmpUbF32Gate, -(tl_->clampLimit), calEleNum);
     PipeBarrier<PIPE_V>();
     Adds(tmpUbF32Gate, tmpUbF32Gate, tl_->gluBias, calEleNum);
     PipeBarrier<PIPE_V>();
 
     // tmpUbF32Act
-    ClampMax(tmpUbF32Act, tmpUbF32Act, tmpClampbuf, tl_->clampLimit, calEleNum);
+    Mins(tmpUbF32Act, tmpUbF32Act, tl_->clampLimit, calEleNum);
     PipeBarrier<PIPE_V>();
     Muls(xLocalF32, tmpUbF32Act, -(tl_->gluAlpha), calEleNum);
     PipeBarrier<PIPE_V>();

@@ -37,11 +37,14 @@ class DequantSwigluQuantGroup : public DequantSwigluQuantOps::DequantSwigluQuant
 
 TEMPLATE_DSQ_DECLARE
 __aicore__ inline void DequantSwigluQuantGroup<TEMPLATE_DSQ_ARGS>::Process() {
+  this->CreateOffsetLocalTensor(this->UbSingleOutSize_, this->tl_->swigluMode);
   this->groupOffset_ = 0;
   int64_t cuGroupIdx = this->blockIdx_;
   for (int32_t groupIdx = 0; groupIdx < this->tl_->inGroupNum; ++groupIdx) {
-    int64_t realGroupIdx = static_cast<int64_t>(this->groupIndexGm_(groupIdx*GROUPINDEX_STRIDE));
-    this->realDimx_ = static_cast<int64_t>(this->groupIndexGm_(groupIdx*GROUPINDEX_STRIDE + 1));
+    int64_t realGroupIdx = this->tl_->speGroupType == 0 ? static_cast<int64_t>(groupIdx) : 
+                           static_cast<int64_t>(this->groupIndexGm_(groupIdx*GROUPINDEX_STRIDE));
+    this->realDimx_ = this->tl_->speGroupType == 0 ? static_cast<int64_t>(this->groupIndexGm_(groupIdx)) : 
+                      static_cast<int64_t>(this->groupIndexGm_(groupIdx*GROUPINDEX_STRIDE + 1));
     if (this->realDimx_ <= 0) {
       break;
     }
