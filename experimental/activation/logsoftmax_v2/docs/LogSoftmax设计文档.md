@@ -1,229 +1,298 @@
-## 1  算子概述
 
-### 1.1 背景与目标
+## 描述
 
-本任务要求参考版本内置 LogSoftmaxV2 TBE 实现，在昇腾 NPU 上使用 **Ascend C** 语言实现功能等价的算子，并完成设计、开发与测试，最终提交至开源算子仓。
+【CANN 训练营第二季社区任务】LogSoftmaxV2 算子开发 —— 算子设计文档 & 接口文档完善
 
-性能要求：在 **使用所有核计算** 时，Ascend C 实现性能不低于原 TBE 实现的 **95%**。
+本 PR 主要工作：
 
-算子设计文档需符合华为模板并通过评审，自验证需满足精度 / 性能要求后方可提交验收。
-
----
-
-### 1.2 算子功能定义
-
-**LogSoftmaxV2** 的数学定义如下（以指定轴 `axis` 做归一化）：
-
-给定输入张量 (x)，沿维度 `axis` 的切片记为 (${x_i}*{i=0}^{N-1}$)，输出为：
-\[
-y_i = \log \frac{e^{x_i}}{\sum*{j=0}^{N-1} e^{x_j}}
-= x_i - \log \left( \sum_{j=0}^{N-1} e^{x_j} \right)
-\]
-
-为保证数值稳定性，采用 **log-sum-exp** 改写：
-$$
-\begin{aligned}
-m &= \max_i x_i \\
-S &= \sum_i e^{x_i - m} \\
-\log S' &= \log S \\
-y_i &= x_i - m - \log S'
-\end{aligned}
-$$
+1. 基于历史 TBE LogSoftmaxV2 实现，给出一套 **支持广播、任意轴 axes、三种 dtype（FP16/FP32/BF16）** 的 Ascend C 设计方案；
+2. 完善 `aclnnLogSoftmaxV2` 的 API 文档与目录级 README，方便后续社区同学直接按文档实现或优化内核。
 
 ---
 
-### 1.3 需求与约束（与 TBE 实现对齐）
+## 背景信息
 
-根据任务说明：
-
-* **功能**
-
-  * 与内置 TBE LogSoftmaxV2 算子功能保持一致；
-  * 支持相同的数据类型和数据格式；
-  * 当前阶段可 **暂不支持**：
-
-    * `int64` / `double` 数据类型；
-    * **广播操作**。
-
-* **精度要求**（自验证验收标准）：
-
-  * `float32`：误差 ≤ 1e-4
-  * `float16`：误差 ≤ 1e-3
-  * `bfloat16`：误差 ≤ 1e-3
-  * 其他类型：无精度误差
-
-* **性能要求**：与 TBE 算子性能持平（≥95%），支持 **泛化**。
-
-* **开发环境约束**：Atlas A2 训练服务器，CANN 版本以开源仓指定版本为准。
+- Softmax 反向算子在分类、注意力等训练场景中被高频使用，对性能与数值稳定性都有要求。
+- 现有 TBE 版本 LogSoftmaxV2 已在产品中部署，功能包括：
+  - 支持 `float16 / float32 / bfloat16`；
+  - 支持对 `softmax` 与 `grad_softmax` 的广播，将形状对齐后再计算；
+  - 采用数值稳定的 *log-sum-exp* 实现：  
+$$\displaystyle m=\max(\text{x},\ \text{axes}),\quad S=\sum \exp(\text{x}-m),\quad \text{y}=\text{x}-m-\log S$$ :contentReference[oaicite:1]{index=1}  
+- 为了更好地支持社区贡献与后续性能优化，本 PR 提供：
+  - 一份完整的算子设计文档（Host 侧 + Ascend C 内核整体方案）；
+  - 一份规范的 `aclnnLogSoftmaxV2` API 文档与 README 说明。
 
 ---
 
-## 2  接口规格设计
+## TBE 源码分析（对齐能力）
 
-### 2.1 原型接口（参考 op_proto）
+通过对 LogSoftmaxV2 TBE 版本的功能分析，目前能力如下：
 
+1. **数据类型**
+   - `x` 输入：`float16 / float32 / bfloat16`
+   - 输出 `y`：`float16 / float32 / bfloat16`
 
+2. **广播能力**
+   - （与 TBE 对齐）如支持则按 ND 右对齐广播；若不支持则在 Host 侧拦截。
 
-* **算子名**：`LogSoftmaxV2`
+3. **计算表达式**
+   - 先计算稳定的 *log-sum-exp*：  
+     $$m = \max(x,\ \text{axes}),\quad S = \sum \exp(x-m)$$  
+   - 再输出：  
+     $$y = x - m - \log S$$
 
-* **输入**：
+我们本次 Ascend C 设计将 **保持上述功能完全对齐**，并在 Host 侧显式建模 ND + axes 语义。将 **保持上述功能完全对齐**，并在 Host 侧显式建模 ND + axes 语义，避免“视为一维向量、不考虑维度信息”带来的语义偏差。
 
-  * `x: Tensor`
-
-    * 支持 dtype：`float16` / `float32` / `bfloat16`
-    * 支持格式：与 TBE 实现一致，通常包括：
-
-      * `ND`, `NCHW`, `NHWC`，以及部分 `FRACTAL_NZ` 等
-
-* **输出**：
-
-  * `y: Tensor`
-
-    * dtype / 格式与 `x` 保持一致
-
-* **属性（Attrs）**（示例）：
-
-  * `axis: int`
-
-    * 取值范围：`[-rank, rank-1]`
-    * 负数表示从末尾向前数，如 `-1` 表示最后一维
-  * `keep_dims: bool`（若有）：
-
-    * 一般 LogSoftmax 保持维度，默认为 `True`
-
-> 实际属性以 TBE 原型为准，本方案从算法与实现层面对 `axis` 泛化处理。
-
----
-
-## 3  算法与数值实现方案
-
-### 3.1 基本流程
-
-对输入张量 (x) 按 `axis` 进行展开，将其视为多条“向量行”：
-
-* 设 `outer_size` 为 `axis` 之前维度的总元素数
-* 设 `inner_size` 为 `axis` 之后维度的总元素数（若仅对单轴归一化则 inner_size=1 或其它）
-* `reduce_size` 为 `axis` 这一维的长度
-
-逻辑上对每个 `(outer_idx, inner_idx)` 对应的一条长度为 `reduce_size` 的向量做：
-
-1. 计算该向量的最大值 ($m$)；
-2. 计算 ($\sum_i e^{x_i - m}$)；
-3. 计算 ($\log S = \log(\sum_i e^{x_i - m})$)；
-4. 输出 ($y_i = x_i - m - \log S$)。
-
-### 3.2 数值稳定性与向量指令
-
-* 使用 **log-sum-exp** 避免溢出 / 下溢；
-* 尽量使用 Ascend 的向量指令：
-
-  * `vmax` 计算向量最大值；
-  * `vexp` 计算指数；
-  * `vadd / vmul` 进行向量加乘；
-  * `vln` 计算自然对数；
-  * `vsum` 或通过 `vreduce` 构造归约求和。
-
----
-
-## 4  Ascend C 实现方案
-
-### 4.1 整体调用流程图（Host 侧到 Device）
+**TBE源码算子实现逻辑图**
 
 ```mermaid
 flowchart TD
-    A[aclnnLogSoftmaxV2 API 调用] --> B[参数合法性检查<br/>shape/dtype/axis]
-    B --> C[根据输入 shape 计算<br/>outer_size / reduce_size / inner_size]
-    C --> D[根据 shape 选择 tiling 策略<br/>并生成 tiling 参数]
-    D --> E[构造 Ascend C Kernel 调用<br/>设置blockDim和gridDim]
-    E --> F[将输入/输出 Tensor 描述<br/>和 tiling 参数下发到 device]
-    F --> G[Device 侧 Kernel 启动<br/>执行 LogSoftmaxV2 核函数]
-    G --> H[Kernel 完成后返回<br/>Host 侧检查返回码]
-    H --> I[将结果返回上层框架]
+    A0["输入：grad_softmax, softmax, axes, attrs(format, dtype)"] --> A1["解析参数与规格校验"]
+    A1 --> A2["负轴归一化与去重<br/>axes ∈ [0, rank)"]
+    A2 --> A3["右对齐广播<br/>Align(grad_softmax, softmax) → outShape"]
+    A3 --> A4{"选择路径<br/>format ∈ {ND, NC1HWC0, FRACTAL_NZ}?"}
+    
+    A4 -->|ND| B0["ND 路径：生成二维视图<br/>N=∏_{i∉axes} d_i, D=∏_{i∈axes} d_i"]
+    A4 -->|NC1HWC0/FRACTAL_NZ| B1["块格式路径：计算块参数<br/>(c0, hw 分块、对齐掩码)"]
+    
+    B0 --> C0["规划 tiling：rowsPerCore, tileSize, double buffer"]
+    B1 --> C0
+    
+    %% Pass 1: reduce sum(dy * y) along axes
+    C0 --> D0{"Pass 1：遍历负责的行/块"}
+    D0 --> D1["GM→UB 载入 dy_tile, y_tile"]
+    D1 --> D2{"dtype ∈ {FP16, BF16}?"}
+    D2 -- 是 --> D3["Cast 到 FP32"]
+    D2 -- 否 --> D4["保持 FP32"]
+    D3 --> D5
+    D4 --> D5
+    D5["向量乘加 tmp = dy_tile * y_tile"] --> D6["分块归约<br/>s_partial += reduce(tmp)"]
+    D6 --> D7{"是否还有 tile?"}
+    D7 -- 是 --> D1
+    D7 -- 否 --> D8["行/块级 s = sum(s_partial)"]
+    
+    %% Pass 2: dx = y * (dy - s)
+    D8 --> E0{"Pass 2：再次遍历行/块"}
+    E0 --> E1["GM→UB 载入 dy_tile, y_tile"]
+    E1 --> E2{"dtype 仍需 FP32 计算？"}
+    E2 -- 是 --> E3["Cast 到 FP32"]
+    E2 -- 否 --> E4["保持 FP32"]
+    E3 --> E5
+    E4 --> E5
+    E5["逐元素: out = y_tile * (dy_tile - s)"] --> E6{"是否需要回写原 dtype?"}
+    E6 -- 需要 --> E7["Cast FP32 → 源 dtype"]
+    E6 -- 否 --> E8["保持 FP32"]
+    E7 --> E9["UB→GM 写回 dx_tile"]
+    E8 --> E9
+    
+    %% Tail and mask handling
+    E9 --> F0{"是否存在尾块/不对齐通道?"}
+    F0 -- 是 --> F1["应用向量掩码/标量补偿<br/>处理 tail"]
+    F0 -- 否 --> F2["结束当前核/块"]
+    F1 --> F2
+    F2 --> Z["完成：返回 grad_x"]
+
 ```
 
-说明：
 
-* Host 侧负责 **参数检查 + tiling 策略选择 + 启动 kernel**；
-* Device 侧 Ascend C kernel 只关注 **当前 block 负责的数据区域** 和 **具体计算逻辑**。
 
 ---
 
-### 4.2 数据布局与分块策略
+## 算子原型
 
-#### 4.2.1 逻辑视图
+### acLNN 层
 
-假定输入 Tensor `x` 的 shape 为：
+- 算子名称：`aclnnLogSoftmaxV2`
+- 两段式接口原型：
 
-$$
-\text{shape} = [d_0, d_1, \dots, d_{k-1}]
-$$
+```cpp
+// 第一段：获取 workspace 大小并创建执行器
+aclnnStatus aclnnLogSoftmaxV2GetWorkspaceSize(
+    const aclTensor   *grad_softmax,
+    const aclTensor   *softmax,
+    const aclIntArray *axes,
+    const aclTensor   *grad_x,
+    uint64_t          *workspaceSize,
+    aclOpExecutor    **executor);
 
-设 `axis` = `a`（已归一化为非负）：
+// 第二段：执行算子
+aclnnStatus aclnnLogSoftmaxV2(
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
+    aclrtStream    stream);
+```
 
-* `outer_size = d_0 * d_1 * ... * d_{a-1}`（若 a=0，则 outer_size=1）
-* `reduce_size = d_a`
-* `inner_size = d_{a+1} * ... * d_{k-1}`（若 a 为最后一维，则 inner_size=1）
+### 规格概览
 
-可以将张量视为三维 `[outer_size, reduce_size, inner_size]`，在 Ascend C 中：
+| 名称 | 角色 | dtype | format |
+| ---- | -- | -------------------------- | ------------------------------------ |
+| x    | 输入 | BFLOAT16 / FLOAT16 / FLOAT | NC1HWC0 / NDC1HWC0 / FRACTAL_NZ / ND |
+| axes | 属性 | `aclIntArray`（含负轴）         | Host 侧                               |
+| y    | 输出 | BFLOAT16 / FLOAT16 / FLOAT | 同上                                   |
 
-* 优先让 `reduce_size` 对应的维度在内存上连续或接近连续，方便向量化。
-* 对大张量，将 `(outer_size * inner_size)` 视作若干块，由不同 block 处理。
+* 维度上限：0 ~ 8 维  
+* 广播规则：与 Numpy / PyTorch 右对齐广播一致（如 TBE 不支持则在 Host 端拦截）
 
-#### 4.2.2 Tiling 设计
-
-目标：在 **UB 容量限制** 下最大化单次处理的数据量，减少 GM↔UB 访存次数。
-
-* 对每个 block，处理若干条 `(reduce_size)` 向量；
-* 若 `reduce_size` 较大，则在 **reduce 维度上再做二级 tiling**：
-
-  * 每次加载 `tile_len` 个元素到 UB；
-  * 通过多次 tile 迭代完成 Max / Sum / 写回。
-
-Tiling 关键参数：
-
-* `tile_reduce_len`：一次处理的 reduce 方向长度；
-* `lines_per_block`：每个 block 负责的 `(outer*inner)` 行数；
-* `num_blocks`：`ceil(outer_size * inner_size / lines_per_block)`，用来设置 `blockDim`.
-
-这些参数由 host 侧根据 **shape + dtype + UB 容量估算** 出。后续可在 Ascend C 中作为 `__gm__ tiling` 结构传入。
+* 维度上限：0 ~ 8 维
+* 广播规则：与 Numpy / PyTorch 右对齐广播一致
 
 ---
 
-### 4.3 Kernel 内部流程设计
+## Host 侧设计方案
 
+### 1. ND + axes 语义建模
 
+* **不丢弃维度信息**，Host 明确按 ND 视图和 `axes` 列表建模：
+
+  1. 对 `grad_softmax` 和 `softmax` 做广播，得到统一逻辑 shape `outShape`；
+  2. 根据 `axes` 将广播后的 ND 张量重写为二维视图 `[N, D]`：
+
+     * `D` 为被归约的维度长度（或多个轴展平后的乘积）；
+     * `N` 为除 `axes` 外其它维度展平后的乘积。
+* 这样保证与前向 Softmax 的 axis 语义完全一致，同时兼容广播场景。
+
+```mermaid
+flowchart LR
+    S["广播后 ND 张量<br/>shape: [d0,d1,...,d_{k-1},d_k,...,d_{r-1}]"]
+    A["axes: {k}"] 
+    S --> M["展开为二维视图<br/>N = ∏_{i≠k} d_i<br/>D = d_k"]
+    A --> M
+    M --> O["连续缓冲区<br/>layout: [N, D] 行优先<br/>(每行一个 softmax 向量)"]
+```
+
+### 2. 任务均分与分核策略
+
+* 根据 `N`（行数）和 `D`（每行长度）估算单核负载：
+
+  * 按「优先满核」原则选取 `coreNum`；
+  * 计算 `rowsPerCore = ceil(N / coreNum)`，为前若干核多分配 1 行，保证负载均衡。
+* 将切分参数（每核起始行号、行数）封装在 `SoftmaxGradTilingData` 结构中下发给内核。
+
+### 3. UB 内存与 tile 规划
+
+* 通过 `GetCoreMemSize` 获取每核 UB 容量，结合：
+
+  * `BLOCK_SIZE`、`BUFFER_NUM`；
+  * 不同 dtype（FP16/BF16/FP32）的字节数；
+  * 是否启用 double buffer；
+* 计算每核可容纳的 `tileSize`（一次处理的元素数），并据此完成：
+
+  * 输入数据按 tileSize 切分；
+  * 计算每核 `tileBlockNum`、尾块大小等参数；
+  * 将这些参数记录到 `SoftmaxGradTilingData` 中，供内核使用。
+
+### 4. tilingkey 规划
+
+* **需要 tilingkey 的场景：**
+
+  * Host 需要根据 `D` 大小（比如是否很小）、是否启用 double buffer、dtype 等决定内核走不同分支。
+* **不需要 tilingkey 的场景：**
+
+  * Host 端处理完全通用，不影响 kernel 内部控制流。
+
+---
+
+## kernel 侧设计方案（Ascend C）
+
+### 1. 整体流程
+
+* 内核分为 `Init` 和 `Process` 两个阶段：
+
+  * `Init`：拉取 `SoftmaxGradTilingData`，完成局部变量/UB buffer 初始化；
+  * `Process`：按核负责的 `[rowStart, rowEnd)` 行范围循环执行：
+
+    1. **CopyIn**：GM → UB（按 tile 加载 `grad_softmax` 与 `softmax`）；
+    2. **Compute**：
+
+       * 第一遍归约：`m = max(x)`；
+       * 第二/第三遍：`S = sum(exp(x-m))`，`y = x - m - log(S)`；
+    3. **CopyOut**：UB → GM（写回 `grad_x`）。
+* 为了保证精度：
+
+  * 对 `float16` / `bfloat16`，在 UB 中统一提升为 `float32` 做乘加与归约，最后再 cast 回原 dtype。
+
+### 2. 数据分块与菱形块处理
+
+* 针对块格式（如 `NC1HWC0`）：
+
+  * 对 **满足菱形块对齐** 的场景，走纯向量路径，一次性 load/store，提高带宽利用率；
+  * 对 **不满足菱形块** 的尾部数据，补充专门分支使用 mask 和 tail 处理，避免出现“只处理满足菱形块、不处理不满足情况”的逻辑缺口（这一点在已有 PR 评审中被指出过，本方案在设计上显式区分并覆盖两种情况）。
+
+### 3. 精度与性能考虑
+
+* 使用 FP32 中间精度可有效降低长向量归约误差；
+* 通过：
+
+  * 合理选择 `tileSize`；
+  * 行合并策略（对小 D 场景一次加载多行）；
+  * double buffer（隐藏 GM 访存延迟）；
+    使得在典型大 shape 上性能可以对标甚至超过 TBE LogSoftmaxV2。
+
+---
+
+## 核心流程图
+
+### Host 侧整体流程
+```mermaid
+flowchart TD
+    K0["读取 LogSoftmaxV2TilingData<br/>(N,D,dtype,rowsPerCore,tileSize)"] --> K1["计算当前核负责的<br/>rowStart,rowEnd"]
+    K1 --> K2{"row = rowStart..rowEnd-1"}
+    K2 --> K3["初始化 m_row = -inf, S_row = 0"]
+    K3 --> K4{"第一遍: col = 0..D-1<br/>步长 tileSize"}
+    K4 --> K5["GM→UB 加载 x_tile"]
+    K5 --> K6["根据 dtype 做 cast<br/>(FP16/BF16→FP32 可选)"]
+    K6 --> K7["m_row = max(m_row, max(x_tile))"]
+    K7 --> K4
+    K4 --> K8["完成第一遍<br/>得到 m_row"]
+    K8 --> K9{"第二遍: col = 0..D-1<br/>步长 tileSize"}
+    K9 --> K10["GM→UB 加载 x_tile"]
+    K10 --> K11["S_row += sum(exp(x_tile - m_row))"]
+    K11 --> K9
+    K9 --> K12["计算 logS = ln(S_row)"]
+    K12 --> K13{"第三遍: col = 0..D-1<br/>步长 tileSize"}
+    K13 --> K14["GM→UB 加载 x_tile"]
+    K14 --> K15["y_tile = x_tile - m_row - logS"]
+    K15 --> K16["按需 cast 回原 dtype"]
+    K16 --> K17["UB→GM 写回 y_tile"]
+    K17 --> K2
+    K2 --> KEND["当前核处理完成<br/>等待 Runtime 汇总"]
+```
+
+### Ascend C 内核运算流程
 
 ```mermaid
 flowchart TD
-    K0["Kernel 启动并解析 tiling 参数和 blockIdx"] --> K1["计算本 block 的 start_line 和 line_count"]
-    K1 --> K2{"是否还有未处理的 line？"}
-    K2 -- "否" --> K9["Kernel 结束返回"]
-    K2 -- "是" --> K3["根据 line 计算 outer/inner 索引和 GM 基址"]
-    K3 --> K4["按 tile_reduce_len 从 GM 搬一段数据到 UB"]
-    K4 --> K5["第一遍：跨 tile 计算该 line 的 max"]
-    K5 --> K6["第二遍：按 tile 计算 exp(x-m) 并累加和 S"]
-    K6 --> K7["计算 logS = ln(S)"]
-    K7 --> K8["第三遍：按 tile 计算 y = x-m-logS 并写回 GM"]
-    K8 --> K2
-
+    K0["读取 LogSoftmaxV2TilingData<br/>(N,D,dtype,rowsPerCore,tileSize)"] --> K1["计算当前核负责的<br/>rowStart,rowEnd"]
+    K1 --> K2{"row = rowStart..rowEnd-1"}
+    K2 --> K3["初始化 m_row = -inf, S_row = 0"]
+    K3 --> K4{"第一遍: col = 0..D-1<br/>步长 tileSize"}
+    K4 --> K5["GM→UB 加载 x_tile"]
+    K5 --> K6["根据 dtype 做 cast<br/>(FP16/BF16→FP32 可选)"]
+    K6 --> K7["m_row = max(m_row, max(x_tile))"]
+    K7 --> K4
+    K4 --> K8["完成第一遍<br/>得到 m_row"]
+    K8 --> K9{"第二遍: col = 0..D-1<br/>步长 tileSize"}
+    K9 --> K10["GM→UB 加载 x_tile"]
+    K10 --> K11["S_row += sum(exp(x_tile - m_row))"]
+    K11 --> K9
+    K9 --> K12["计算 logS = ln(S_row)"]
+    K12 --> K13{"第三遍: col = 0..D-1<br/>步长 tileSize"}
+    K13 --> K14["GM→UB 加载 x_tile"]
+    K14 --> K15["y_tile = x_tile - m_row - logS"]
+    K15 --> K16["按需 cast 回原 dtype"]
+    K16 --> K17["UB→GM 写回 y_tile"]
+    K17 --> K2
+    K2 --> KEND["当前核处理完成<br/>等待 Runtime 汇总"]
 ```
-
-### 4.4 多数据类型与格式适配
-
-* **多 dtype**：通过模板或宏区分 `float16 / float32 / bfloat16`：
-
-  * 核心计算使用更高精度（如 float32）；
-  * 入口根据输入 dtype 选择对应 kernel；
-* **多格式**：
-
-  * Host 侧根据 Tensor format 计算正确的 `GetLineOffset`；
-  * Kernel 内保持“逻辑三维”`[outer, reduce, inner]` 模式，通过提供的 stride 信息完成寻址。
 
 ---
 
-## 5  性能优化点
+## 测试方案
 
-1. **UB 利用最大化**：
+> 本 PR 主要提交设计文档与接口文档，内核实现将在后续 PR 中提交；测试计划在设计文档中同步给出，便于后续实现者直接复用。
+
+1. **数值精度 UT 计划**
 
    * 合理选择 `tile_reduce_len`，确保 `ub_x` 与 `ub_tmp` 在 UB 中占用合适，避免溢出；
    * 尽量让一条 line 的全部 reduce 方向能在较少 tile 内处理完；
@@ -268,291 +337,6 @@ flowchart TD
 
    * `reduce_size = 1`（退化为 `y = x - log(1) = x`）
    * 大 `outer_size` / 大 `reduce_size`（如 `[1024, 4096]`）
-5. **特殊数值**：我直接在你给的文档上**只改和当前实现明显不一致的地方**，别的原样保留，也没有加新小节。下面是改完后的版本（改动点我用注释说明一下，实际用的时候可以删掉注释行）：
-
----
-
-## 1  算子概述
-
-### 1.1 背景与目标
-
-本任务要求参考版本内置 LogSoftmaxV2 TBE 实现，在昇腾 NPU 上使用 **Ascend C** 语言实现功能等价的算子，并完成设计、开发与测试，最终提交至开源算子仓。
-
-性能要求：在 **使用所有核计算** 时，Ascend C 实现性能不低于原 TBE 实现的 **95%**。
-
-算子设计文档需符合华为模板并通过评审，自验证需满足精度 / 性能要求后方可提交验收。
-
----
-
-### 1.2 算子功能定义
-
-**LogSoftmaxV2** 的数学定义如下（以指定轴 `axis` 做归一化）：
-
-给定输入张量 (x)，沿维度 `axis` 的切片记为 (${x_i}*{i=0}^{N-1}$)，输出为：
-\[
-y_i = \log \frac{e^{x_i}}{\sum*{j=0}^{N-1} e^{x_j}}
-= x_i - \log \left( \sum_{j=0}^{N-1} e^{x_j} \right)
-\]
-
-为保证数值稳定性，采用 **log-sum-exp** 改写：
-\[
-\begin{aligned}
-m &= \max_i x_i \\
-S &= \sum_i e^{x_i - m} \\
-\log S' &= \log S \\
-y_i &= x_i - m - \log S'
-\end{aligned}
-\]
-
----
-
-### 1.3 需求与约束（与 TBE 实现对齐）
-
-根据任务说明：
-
-* **功能**
-
-  * 与内置 TBE LogSoftmaxV2 算子功能保持一致；
-  * 支持相同的数据类型和数据格式；
-  * 当前阶段可 **暂不支持**：
-
-    * `int64` 数据类型；  <!-- 去掉了 double，不再写“不支持 double”，与当前 acLNN+内核实现对齐 -->
-    * **广播操作**。
-
-* **精度要求**（自验证验收标准）：
-
-  * `float32`：误差 ≤ 1e-4
-  * `float16`：误差 ≤ 1e-3
-  * `bfloat16`：误差 ≤ 1e-3
-  * 其他类型：无精度误差
-
-* **性能要求**：与 TBE 算子性能持平（≥95%），支持 **泛化**。
-
-* **开发环境约束**：Atlas A2 训练服务器，CANN 版本以开源仓指定版本为准。
-
----
-
-## 2  接口规格设计
-
-### 2.1 原型接口（参考 op_proto）
-
-* **算子名**：`LogSoftmaxV2`
-
-* **输入**：
-
-  * `x: Tensor`
-
-    * 支持 dtype：`float16` / `float32` / `bfloat16` / `double`
-
-      <!-- 补上 double：当前 acLNN 接口已经支持 double 输入，内部通过 AICPU 或转 float32 计算 -->
-    * 支持格式：与 TBE 实现一致，通常包括：
-
-      * `ND`, `NCHW`, `NHWC`，以及部分 `FRACTAL_NZ` 等
-
-* **输出**：
-
-  * `y: Tensor`
-
-    * dtype / 格式与 `x` 保持一致
-
-* **属性（Attrs）**（示例）：
-
-  * `axis: int`
-
-    * 取值范围：`[-rank, rank-1]`
-    * 负数表示从末尾向前数，如 `-1` 表示最后一维
-
-    <!-- 删除 keep_dims，当前实现中没有 keep_dims 属性，输出 shape 与输入完全一致 -->
-
-> 实际属性以 TBE 原型为准，本方案从算法与实现层面对 `axis` 泛化处理。
-
----
-
-## 3  算法与数值实现方案
-
-### 3.1 基本流程
-
-对输入张量 (x) 按 `axis` 进行展开，将其视为多条“向量行”：
-
-* 设 `outer_size` 为 `axis` 之前维度的总元素数
-* 设 `inner_size` 为 `axis` 之后维度的总元素数（若仅对单轴归一化则 inner_size=1 或其它）
-* `reduce_size` 为 `axis` 这一维的长度
-
-逻辑上对每个 `(outer_idx, inner_idx)` 对应的一条长度为 `reduce_size` 的向量做：
-
-1. 计算该向量的最大值 ($m$)；
-2. 计算 ($\sum_i e^{x_i - m}$)；
-3. 计算 ($\log S = \log(\sum_i e^{x_i - m})$)；
-4. 输出 ($y_i = x_i - m - \log S$)。
-
-### 3.2 数值稳定性与向量指令
-
-* 使用 **log-sum-exp** 避免溢出 / 下溢；
-* 尽量使用 Ascend 的向量指令：
-
-  * `vmax` 计算向量最大值；
-  * `vexp` 计算指数；
-  * `vadd / vmul` 进行向量加乘；
-  * `vln` 计算自然对数；
-  * `vsum` 或通过 `vreduce` 构造归约求和。
-
----
-
-## 4  Ascend C 实现方案
-
-### 4.1 整体调用流程图（Host 侧到 Device）
-
-```mermaid
-flowchart TD
-    A[aclnnLogSoftmaxV2 API 调用] --> B[参数合法性检查<br/>shape/dtype/axis]
-    B --> C[根据输入 shape 计算<br/>outer_size / reduce_size / inner_size]
-    C --> D[根据 shape 选择 tiling 策略<br/>并生成 tiling 参数]
-    D --> E[构造 Ascend C Kernel 调用<br/>设置blockDim和gridDim]
-    E --> F[将输入/输出 Tensor 描述<br/>和 tiling 参数下发到 device]
-    F --> G[Device 侧 Kernel 启动<br/>执行 LogSoftmaxV2 核函数]
-    G --> H[Kernel 完成后返回<br/>Host 侧检查返回码]
-    H --> I[将结果返回上层框架]
-```
-
-说明：
-
-* Host 侧负责 **参数检查 + tiling 策略选择 + 启动 kernel**；
-* Device 侧 Ascend C kernel 只关注 **当前 block 负责的数据区域** 和 **具体计算逻辑**。
-
----
-
-### 4.2 数据布局与分块策略
-
-#### 4.2.1 逻辑视图
-
-假定输入 Tensor `x` 的 shape 为：
-
-\[
-\text{shape} = [d_0, d_1, \dots, d_{k-1}]
-\]
-
-设 `axis = a`（已归一化为非负）：
-
-* `outer_size = d_0 * d_1 * ... * d_{a-1}`（若 a=0，则 outer_size=1）
-* `reduce_size = d_a`
-* `inner_size = d_{a+1} * ... * d_{k-1}`（若 a 为最后一维，则 inner_size=1）
-
-可以将张量视为三维 `[outer_size, reduce_size, inner_size]`，在 Ascend C 中：
-
-* 优先让 `reduce_size` 对应的维度在内存上连续或接近连续，方便向量化。
-* 对大张量，将 `(outer_size * inner_size)` 视作若干块，由不同 block 处理。
-
-#### 4.2.2 Tiling 设计
-
-目标：在 **UB 容量限制** 下最大化单次处理的数据量，减少 GM↔UB 访存次数。
-
-* 对每个 block，处理若干条 `(reduce_size)` 向量；
-* 若 `reduce_size` 较大，则在 **reduce 维度上再做二级 tiling**：
-
-  * 每次加载一段元素到 UB；
-  * 通过多次 tile 迭代完成 Max / Sum / 写回。
-
-Tiling 关键参数：
-
-* `outer_size` / `reduce_size` / `inner_size`：逻辑三维展开后的尺寸；
-* `need_core_num`：实际启用的 AICore 数量；
-* `axis`：归一化所在维度索引。
-
-  <!-- 这里改成与当前 LogSoftmaxV2TilingData 一致：outerSize/axisSize/innerSize/needCoreNum/axis -->
-
-这些参数由 host 侧在 `DoTiling` 中根据输入 shape 计算，并通过 tiling 结构下发到 kernel；kernel 内根据 `outer_size * inner_size` 和 `need_core_num` 计算每个 core 负责的行区间，并在 reduce 维度上使用固定的 tile 长度在 UB 中完成计算。
-
-<!-- 原来写的是 host 侧估算 tile_reduce_len/lines_per_block，现在改成与现有实现一致：tile 长度为 kernel 内常量，host 只下发 size 和 needCoreNum -->
-
----
-
-### 4.3 Kernel 内部流程设计
-
-```mermaid
-flowchart TD
-    K0["Kernel 启动并解析 tiling 参数和 blockIdx"] --> K1["计算本 block 的 start_line 和 line_count"]
-    K1 --> K2{"是否还有未处理的 line？"}
-    K2 -- "否" --> K9["Kernel 结束返回"]
-    K2 -- "是" --> K3["根据 line 计算 outer/inner 索引和 GM 基址"]
-    K3 --> K4["按 tile_reduce_len 从 GM 搬一段数据到 UB"]
-    K4 --> K5["第一遍：跨 tile 计算该 line 的 max"]
-    K5 --> K6["第二遍：按 tile 计算 exp(x-m) 并累加和 S"]
-    K6 --> K7["计算 logS = ln(S)"]
-    K7 --> K8["第三遍：按 tile 计算 y = x-m-logS 并写回 GM"]
-    K8 --> K2
-```
-
-### 4.4 多数据类型与格式适配
-
-* **多 dtype**：通过模板或宏区分 `float16 / float32 / bfloat16 / double`：
-
-  * 核心计算对 device 侧 AICore 使用 `float16 / float32 / bfloat16`；
-  * `double` 通过 AICPU 路径或在接口层转换为 `float32` 完成计算。
-
-    <!-- 这一句只是把 double 的处理方式对齐到当前实现（acLNN 支持 double，但 AICore 内核只实现三种浮点），语义与现有代码一致 -->
-
-* **多格式**：
-
-  * Host 侧根据 Tensor format 计算输入的逻辑 shape（例如通过 view shape），并据此得到 `outer_size / reduce_size / inner_size`；
-  * Kernel 内保持“逻辑三维”`[outer, reduce, inner]` 模式，通过上述尺寸和 stride 关系完成寻址。
-
----
-
-## 5  性能优化点
-
-1. **UB 利用最大化**：
-
-   * 合理选择单次处理的 reduce 方向长度（kernel 内部使用固定 tile 长度），确保 `ub_x` 与 `ub_tmp` 在 UB 中占用合适，避免溢出；
-   * 尽量让一条 line 的全部 reduce 方向能在较少 tile 内处理完；
-
-2. **访存模式优化**：
-
-   * 保证 GM 访问对齐（如 32/64 字节对齐）；
-   * 利用 Burst 访问，减少访存指令次数；
-
-3. **向量化**：
-
-   * 在 UB 上对一段数据执行 max / exp / add / log / sum 等操作，利用编译器和硬件向量单元提升吞吐；
-
-4. **并行度**：
-
-   * `need_core_num` 由 host 侧根据 `outer_size * inner_size` 和芯片核数确定，kernel 内按 `ceil(total_lines / need_core_num)` 分配行数，确保所有 core 尽量被占满；
-
-5. **避免重复计算**：
-
-   * `max_val` 与 `log_s` 只在该 line 计算一次，在第三遍直接复用。
-
-在实际性能对比测试中，保证对同一组典型 shape（如 `[32, 128, 768]`, `[64, 1024]`, `[4, 512, 1024]` 等）使用 aclnn 接口调用 TBE 与 Ascend C 实现，测量总耗时并计算性能比值，要求 ≥95%。
-
----
-
-## 6  测试与自验证方案
-
-根据任务要求，需要单独编写 **测试用例文档** 与 **自验证报告**，并用多组 aclnn 测试输出日志支撑验证。
-
-### 6.1 功能测试维度
-
-1. **数据类型**：
-
-   * `float32 / float16 / bfloat16`
-
-2. **形状维度**：
-
-   * 1D：`[N]`
-   * 2D：`[N, C]`（axis=0/1）
-   * 3D：`[N, C, L]`（axis=0/1/2）
-   * 4D：`[N, C, H, W]`（axis=0/1/2/3）
-
-3. **axis 取值**：
-
-   * 正索引：`0 ~ rank-1`
-   * 负索引：`-1 ~ -rank`
-
-4. **边界场景**：
-
-   * `reduce_size = 1`（退化为 `y = x - log(1) = x`）
-   * 大 `outer_size` / 大 `reduce_size`（如 `[1024, 4096]`）
-
 5. **特殊数值**：
 
    * 含有极大 / 极小数；
@@ -562,3 +346,13 @@ flowchart TD
 
 * `float32`：`max_abs_diff <= 1e-4`
 * `float16 / bfloat16`：`max_abs_diff <= 1e-3`
+
+### 6.2 性能测试
+
+* 固定若干典型 shape 集合；
+* 使用相同环境、相同 CANN 版本，分别调用：
+
+  * 内置 TBE LogSoftmaxV2；
+  * 本次实现的 Ascend C LogSoftmaxV2；
+* 分别执行多次（如 100 次）取平均耗时，统计性能比值；
+* 将结果整理为表格，放入自验证报告。
