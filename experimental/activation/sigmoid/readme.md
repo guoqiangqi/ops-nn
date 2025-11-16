@@ -8,17 +8,24 @@
 
 ① 输入支持float16、float32、bfloat16三种数据类型。
 
-② 根据不同的硬件平台和实现模式，采用不同的计算策略：
-- 高性能模式（HIGH_PERFORMANCE）：使用多项式近似计算
-- 高精度模式（HIGH_PRECISION）：使用指数函数精确计算
-- 特定硬件（Ascend310P、Ascend910等）有专门的优化路径
+② Sigmoid计算流程：
 
-③ 主要计算流程：
-- 对于支持intrinsic的硬件，直接调用vsigmoid指令
-- 对于float16在tiny/nano平台，使用公式：`sigmoid(x) = e^min(0, x) / (1 + e^(-|x|))`
-- 通用实现：`sigmoid(x) = 1 / (1 + e^(-x))`
+1. 检测平台是否支持Intrinsic_vsigmoid指令，支持则直接调用tbe.vsigmoid
 
-④ 4个主要函数：
+2. 平台专用分支：
+   - Ascend310P高性能模式：使用5次多项式近似，结果通过min(结果,1)和max(最小值,0)限制在[0,1]范围
+   - tiny/nano小核平台float16：e^min(0, x) / (1 + e^(-|x|))
+   - Ascend910平台：对输入进行截断处理，防止指数计算溢出
+
+3. 数据类型适配：
+   - 非卷积/矩阵运算且需要高精度时，将float16/bf16转换为float32计算
+   - 当输入为float32但平台不支持float32指数计算时，临时转换为float16进行指数运算，再转回float32
+
+4. 标准计算：1 / (1 + e^(-x))，根据平台特性选择：
+   - 支持无穷和NaN的平台使用vdiv指令
+   - 其他平台使用vrec倒数指令
+
+③ 4个主要函数：
 
 1. `sigmoid_high_performance_compute()` - 高性能计算
 2. `sigmoid_fp16_tiny_nano_compute()` - 小核专用计算
@@ -74,19 +81,14 @@ Tile块计算：根据UB内存大小和预定义的BLOCK_SIZE及BUFFER_NUM和不
 
 进行Init和Process两个阶段，其中Process包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。
 
-1. 根据不同的硬件平台和数据类型选择最优的计算路径：
-   - 支持intrinsic的硬件直接调用vsigmoid指令
-   - Ascend310P平台使用高性能多项式近似计算
-   - float16在tiny/nano平台使用专门的优化实现
-   - 其他情况使用标准的指数函数计算
+1. 输入数据类型转换：如果是bfloat16类型则AscendC::Cast转换为float16
 
-2. 数据类型转换策略：
-   - 对于非float32的数据，在某些场景下会转换为float32进行高精度计算
-   - 计算完成后转换回原始数据类型
+2. 分支计算选择：根据平台类型选择计算路径
+   - Ascend310B：分三步计算e^min(0, x) / (1 + e^(-|x|))，先计算绝对值和指数运算，再计算最小值和指数运算，最后进行除法(AscendC::Abs、Muls、Exp、Adds、Mins、Exp、Div)
+   - 其他：直接调用高级API AscendC::Sigmoid
 
-3. 数值稳定性处理：
-   - 对极大值进行截断处理，避免数值溢出
-   - 使用不同的除法实现（vdiv或vrec）以适应不同硬件
+3. 数据类型恢复：如果之前进行过数据类型转换，将计算结果Cast转回原始输入类型
+
 
 Ascend C的Sigmoid算子流程见下图
 
