@@ -39,11 +39,11 @@ __global__ __aicore__ void mish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR
     // }
 
     #if defined(SUPER_PERFORMANCE) && SUPER_PERFORMANCE == 1 
-        NsMish::KernelMishPerformace<DTYPE_X> op;
+        MyMish::::KernelMishPerformace<DTYPE_X> op;
         op.Init(x, y, &tilingData);
         op.Process();
     #else
-        NsMish::KernelMish<DTYPE_X> op;
+        MyMish::KernelMish<DTYPE_X> op;
         op.Init(x, y, &tilingData);
         op.Process();
     #endif  

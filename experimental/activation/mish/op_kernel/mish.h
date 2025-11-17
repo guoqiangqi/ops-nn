@@ -21,16 +21,16 @@
 #include "mish_tiling_data.h"
 #include "mish_tiling_key.h"
 
-namespace NsMish {
+namespace MyMish {
 
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 1;
 
 template <typename T>
-class Mish {
+class KernelMish {
 public:
-    __aicore__ inline Mish(){};
+    __aicore__ inline KernelMish(){};
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const MishTilingData* tilingData);
     __aicore__ inline void Process();
@@ -50,7 +50,7 @@ private:
     GlobalTensor<T> xGm;
     GlobalTensor<T> yGm;
 
-    LocalTensor<uint32_t> tmpP1;
+    // LocalTensor<uint32_t> tmpP1;
 
 
     uint32_t alignnum;
@@ -64,9 +64,9 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void Mish<T>::Init(GM_ADDR x, GM_ADDR y, const MishTilingData* tilingData)
+__aicore__ inline void KernelMish<T>::Init(GM_ADDR x, GM_ADDR y, const MishTilingData* tilingData)
 {
-
+    ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     tilelength = tilingData->tilelength;
     corelength = tilingData->corelength;
     tailcorelength = tilingData->tailcorelength;
@@ -86,10 +86,12 @@ __aicore__ inline void Mish<T>::Init(GM_ADDR x, GM_ADDR y, const MishTilingData*
     pipe.InitBuffer(tmpBuffer1, this->tilelength * sizeof(float));
     pipe.InitBuffer(tmpBuffer2, this->tilelength * sizeof(float));
     pipe.InitBuffer(tmpBuffer3, this->tilelength * sizeof(uint8_t));
+    pipe.InitBuffer(QueueTmpX, this->tilelength * sizeof(float));
+    pipe.InitBuffer(QueueTmpY, this->tilelength * sizeof(float));
 }
 
 template <typename T>
-__aicore__ inline void Mish<T>::CopyIn(uint32_t startpos, uint32_t length)
+__aicore__ inline void KernelMish<T>::CopyIn(uint32_t startpos, uint32_t length)
 {
     AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
     AscendC::DataCopy(xLocal, xGm[startpos], length);
@@ -97,7 +99,7 @@ __aicore__ inline void Mish<T>::CopyIn(uint32_t startpos, uint32_t length)
 }
 
 template <typename T>
-__aicore__ inline void Mish<T>::CopyOut(uint32_t startpos, uint32_t length)
+__aicore__ inline void KernelMish<T>::CopyOut(uint32_t startpos, uint32_t length)
 {
     AscendC::LocalTensor<T> yLocal = outQueueY.DeQue<T>();
     AscendC::DataCopy(yGm[startpos], yLocal, length);
@@ -105,59 +107,134 @@ __aicore__ inline void Mish<T>::CopyOut(uint32_t startpos, uint32_t length)
 }
 
 template <typename T>
-__aicore__ inline void Mish<T>::Compute(uint32_t length)
+__aicore__ inline void KernelMish<T>::Compute(uint32_t length)
 {
 
     AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
     #if defined(SUPER_PERFORMANCE) && SUPER_PERFORMANCE == 1 
-        AscendC::Muls(yLocal, xLocal, typeT(0.015625), length);
-        AscendC::Adds(yLocal, yLocal, typeT(1), length);
-        AscendC::Mul(yLocal, yLocal, yLocal, length);
-        AscendC::Mul(yLocal, yLocal, yLocal, length);
-        AscendC::Mul(yLocal, yLocal, yLocal, length);
-        AscendC::Mul(yLocal, yLocal, yLocal, length);
-        AscendC::Mul(yLocal, yLocal, yLocal, length);
-        AscendC::Mul(yLocal, yLocal, yLocal, length);
-        AscendC::Adds(yLocal, yLocal, typeT(1), length);
-        AscendC::Mul(yLocal, yLocal, yLocal, length);
-        AscendC::Adds(yLocal, yLocal, typeT(1), length);
-        AscendC::Reciprocal(yLocal, yLocal, length);
-        AscendC::Muls(yLocal, yLocal, typeT(-2), length);
-        AscendC::Adds(yLocal, yLocal, typeT(1), length);
-        AscendC::Mul(yLocal, xLocal, yLocal, length);
+
+        if constexpr (std::is_same_v<T, __bf16>) {
+            AscendC::LocalTensor<float> tmp1Local = tmpBuffer1.Get<float>();
+            AscendC::LocalTensor<float> xLocalfp32 = QueueTmpX.Get<float>();
+            AscendC::LocalTensor<float> yLocalfp32 = QueueTmpY.Get<float>();
+            AscendC::Cast(xLocalfp32, xLocal, RoundMode::CAST_NONE, length);
+
+            AscendC::Muls(yLocalfp32, xLocalfp32, float(0.015625), length);
+            AscendC::Adds(yLocalfp32, yLocalfp32, float(1), length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, length);
+            AscendC::Adds(yLocalfp32, yLocalfp32, float(1), length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, length);
+            AscendC::Adds(yLocalfp32, yLocalfp32, float(1), length);
+            AscendC::Duplicate(tmp1Local, float(1), length);
+            AscendC::Div(yLocalfp32, tmp1Local, yLocalfp32, length);
+            AscendC::Muls(yLocalfp32, yLocalfp32, float(-2), length);
+            AscendC::Adds(yLocalfp32, yLocalfp32, float(1), length);
+            AscendC::Mul(yLocalfp32, xLocalfp32, yLocalfp32, length);
+            AscendC::Cast(yLocal, yLocalfp32, RoundMode::CAST_RINT, length);
+        } else if constexpr (std::is_same_v<T, float> || std::is_same_v<T, half>){
+            AscendC::LocalTensor<T> tmp1Local = tmpBuffer1.Get<T>();
+
+            AscendC::Muls(yLocal, xLocal, T(0.015625), length);
+            AscendC::Adds(yLocal, yLocal, T(1), length);
+            AscendC::Mul(yLocal, yLocal, yLocal, length);
+            AscendC::Mul(yLocal, yLocal, yLocal, length);
+            AscendC::Mul(yLocal, yLocal, yLocal, length);
+            AscendC::Mul(yLocal, yLocal, yLocal, length);
+            AscendC::Mul(yLocal, yLocal, yLocal, length);
+            AscendC::Mul(yLocal, yLocal, yLocal, length);
+            AscendC::Adds(yLocal, yLocal, T(1), length);
+            AscendC::Mul(yLocal, yLocal, yLocal, length);
+            AscendC::Adds(yLocal, yLocal, T(1), length);
+            AscendC::Duplicate(tmp1Local, T(1), length);
+            AscendC::Div(yLocal, tmp1Local, yLocal, length);
+            // AscendC::Reciprocal(yLocal, yLocal, length);
+            AscendC::Muls(yLocal, yLocal, T(-2), length);
+            AscendC::Adds(yLocal, yLocal, T(1), length);
+            AscendC::Mul(yLocal, xLocal, yLocal, length);
+        }
     #else
-        AscendC::LocalTensor<typeT> tmp1Local = tmpBuffer1.Get<typeT>();
-        AscendC::LocalTensor<typeT> tmp2Local = tmpBuffer2.Get<typeT>();
-        AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
+        if constexpr (std::is_same_v<T, __bf16> || std::is_same_v<T, half>) { 
+            AscendC::LocalTensor<float> xLocalfp32 = QueueTmpX.Get<float>();
+            AscendC::LocalTensor<float> yLocalfp32 = QueueTmpY.Get<float>();        
+            AscendC::LocalTensor<float> tmp1Local = tmpBuffer1.Get<float>();
+            AscendC::LocalTensor<float> tmp2Local = tmpBuffer2.Get<float>();
+            AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
 
-        AscendC::Duplicate(tmp1Local, typeT(0), length);
-        AscendC::Compare(cmp1, xLocal, tmp1Local, CMPMODE::GT, length);   
+            AscendC::LocalTensor<float> xLocalfp32 = QueueTmpX.Get<float>();
+            AscendC::LocalTensor<float> yLocalfp32 = QueueTmpY.Get<float>();
 
-        AscendC::Muls(tmp1Local , xLocal, typeT(-1), length);
-        AscendC::Exp(tmp1Local, tmp1Local, length);
-        AscendC::Muls(tmp1Local, tmp1Local, typeT(2), length);
-        AscendC::Adds(tmp1Local, tmp1Local, typeT(1), length);
+            AscendC::Cast(xLocalfp32, xLocal, RoundMode::CAST_NONE, length);
 
-        AscendC::Muls(tmp2Local , xLocal, typeT(-2), length);
-        AscendC::Exp(tmp2Local, tmp2Local, length);
-        AscendC::Muls(tmp2Local, tmp2Local, typeT(2), length);
+            AscendC::Duplicate(tmp1Local, float(0), length);
+            AscendC::Compare(cmp1, xLocalfp32, tmp1Local, CMPMODE::GT, length);   
 
-        AscendC::Add(tmp2Local, tmp1Local, tmp2Local, length);
+            AscendC::Muls(tmp1Local , xLocalfp32, float(-1), length);
+            AscendC::Exp(tmp1Local, tmp1Local, length);
+            AscendC::Muls(tmp1Local, tmp1Local, float(2), length);
+            AscendC::Adds(tmp1Local, tmp1Local, float(1), length);
 
-        AscendC::Div(tmp1Local, tmp1Local, tmp2Local, length);    // res for x > 0
+            AscendC::Muls(tmp2Local , xLocalfp32, float(-2), length);
+            AscendC::Exp(tmp2Local, tmp2Local, length);
+            AscendC::Muls(tmp2Local, tmp2Local, float(2), length);
 
-        AscendC::Muls(tmp2Local , xLocal, typeT(2), length);
-        AscendC::Exp(tmp2Local, tmp2Local, length);
+            AscendC::Add(tmp2Local, tmp1Local, tmp2Local, length);
 
-        AscendC::Exp(yLocal, xLocal, length);
-        AscendC::Muls(yLocal, yLocal, typeT(2), length);
-        AscendC::Add(yLocal, yLocal, tmp2Local, length);
-        AscendC::Adds(tmp2Local, yLocal, typeT(2), length);
-        AscendC::Div(yLocal, yLocal, tmp2Local, length);    //res for x <= 0
+            AscendC::Div(tmp1Local, tmp1Local, tmp2Local, length);    // res for x > 0
 
-        AscendC::Select(yLocal, cmp1, tmp1Local, yLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, length);
-        AscendC::Mul(yLocal, yLocal, xLocal, length);
+            AscendC::Muls(tmp2Local , xLocalfp32, float(2), length);
+            AscendC::Exp(tmp2Local, tmp2Local, length);
+
+            AscendC::Exp(yLocalfp32, xLocalfp32, length);
+            AscendC::Muls(yLocalfp32, yLocalfp32, float(2), length);
+            AscendC::Add(yLocalfp32, yLocalfp32, tmp2Local, length);
+            AscendC::Adds(tmp2Local, yLocalfp32, float(2), length);
+            AscendC::Div(yLocalfp32, yLocalfp32, tmp2Local, length);    //res for x <= 0
+
+            AscendC::Select(yLocalfp32, cmp1, tmp1Local, yLocalfp32, SELMODE::VSEL_TENSOR_TENSOR_MODE, length);
+            AscendC::Mul(yLocalfp32, yLocalfp32, xLocalfp32, length);
+
+            AscendC::Cast(yLocal, yLocalfp32, RoundMode::CAST_RINT, length);
+
+        } else if constexpr (std::is_same_v<T, float>) {
+
+            AscendC::LocalTensor<T> tmp1Local = tmpBuffer1.Get<T>();
+            AscendC::LocalTensor<T> tmp2Local = tmpBuffer2.Get<T>();
+            AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
+
+            AscendC::Duplicate(tmp1Local, T(0), length);
+            AscendC::Compare(cmp1, xLocal, tmp1Local, CMPMODE::GT, length);   
+
+            AscendC::Muls(tmp1Local , xLocal, T(-1), length);
+            AscendC::Exp(tmp1Local, tmp1Local, length);
+            AscendC::Muls(tmp1Local, tmp1Local, T(2), length);
+            AscendC::Adds(tmp1Local, tmp1Local, T(1), length);
+
+            AscendC::Muls(tmp2Local , xLocal, T(-2), length);
+            AscendC::Exp(tmp2Local, tmp2Local, length);
+            AscendC::Muls(tmp2Local, tmp2Local, T(2), length);
+
+            AscendC::Add(tmp2Local, tmp1Local, tmp2Local, length);
+
+            AscendC::Div(tmp1Local, tmp1Local, tmp2Local, length);    // res for x > 0
+
+            AscendC::Muls(tmp2Local , xLocal, T(2), length);
+            AscendC::Exp(tmp2Local, tmp2Local, length);
+
+            AscendC::Exp(yLocal, xLocal, length);
+            AscendC::Muls(yLocal, yLocal, T(2), length);
+            AscendC::Add(yLocal, yLocal, tmp2Local, length);
+            AscendC::Adds(tmp2Local, yLocal, T(2), length);
+            AscendC::Div(yLocal, yLocal, tmp2Local, length);    //res for x <= 0
+
+            AscendC::Select(yLocal, cmp1, tmp1Local, yLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, length);
+            AscendC::Mul(yLocal, yLocal, xLocal, length);
+        }    
     #endif 
 
     outQueueY.EnQue(yLocal);
@@ -165,7 +242,7 @@ __aicore__ inline void Mish<T>::Compute(uint32_t length)
 }
 
 template <typename T>
-__aicore__ inline void Mish<T>::Process()
+__aicore__ inline void KernelMish<T>::Process()
 {
     int32_t loopcount = process_length / tilelength;
     int32_t taillength = process_length % tilelength;

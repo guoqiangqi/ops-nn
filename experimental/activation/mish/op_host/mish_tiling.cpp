@@ -17,9 +17,16 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "tiling_base/tiling_util.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "register/op_impl_registry.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "experimental/activation/mish/op_kernel/mish_tiling_data.h"
-#include "experimental/activation/mish/op_kernel/mish_tiling_key.h"
+
+
+// #include "experimental/activation/mish/op_kernel/mish_tiling_data.h"
+// #include "experimental/activation/mish/op_kernel/mish_tiling_key.h"
+#include "../op_kernel/mish_tiling_data.h"
+#include "../op_kernel/mish_tiling_key.h"
+
 
 namespace optiling {
 
@@ -39,9 +46,16 @@ constexpr uint32_t INDEXTHREE = 3;
 
 struct MishCompileInfo {};
 
+static ge::graphStatus TilingParseForMish([[maybe_unused]] gert::TilingParseContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     // 获取ubsize coreNum
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -56,6 +70,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 // 获取属性，shape信息
 ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
 {
+    OP_CHECK_IF(
+        context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
+        return ge::GRAPH_FAILED);
     // 获取输入shape信息
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
@@ -84,7 +101,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     auto wDim = inputShapeX.GetDim(INDEXTHREE);
     totalIdx = nDim * cDim * hDim * wDim;
     // dtype校验
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_INT32};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
@@ -97,9 +114,17 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
 
 ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    size_t usrSize = 0;
+    // size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    // OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    // currentWorkspace[0] = WS_SYS_SIZE;
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t* currentWorkspace = context->GetWorkspaceSizes(
+        1); // 通过框架获取workspace的指针，GetWorkspaceSizes入参为所需workspace的块数。当前限制使用一块。
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -150,7 +175,11 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
     tiling->corelength = corelength;
     tiling->tailcorelength = tailcorelength;
     tiling->aivNum = aivNum;
-
+    
+    std::cout << "tilelength:" << tilelength << std::endl;
+    std::cout << "corelength:" << corelength << std::endl;
+    std::cout << "tailcorelength:" << tailcorelength << std::endl;
+    std::cout << "aivNum:" << aivNum << std::endl;
 
     // int64_t totalIdx;
     // ge::DataType dataType;
@@ -174,6 +203,8 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(aivNum);
     uint64_t tilingKey = 0;
+    tilingKey = GET_TPL_TILING_KEY(0);
+    context->SetTilingKey(tilingKey);
     // 区分dtype走不同得tiling key分支.
     // if (dataType == ge::DT_FLOAT) {
     //     tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
@@ -188,10 +219,6 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForMish([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
 
 // tiling注册入口.
 IMPL_OP_OPTILING(Mish).Tiling(MishTilingFunc).TilingParse<MishCompileInfo>(TilingParseForMish);
