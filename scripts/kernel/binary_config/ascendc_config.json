@@ -215,6 +215,7 @@
     {"name":"ForeachMaximumScalarList", "compute_units": ["ascend910b"], "auto_sync" : false},
     {"name":"ForeachMinimumScalar", "compute_units": ["ascend910b"], "auto_sync" : false},
     {"name":"ForeachMinimumScalarList", "compute_units": ["ascend910b"], "auto_sync" : false},
+    {"name": "FusedLinearOnlineMaxSum", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},
     {"name":"Logit", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"LogitGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"SquaredRelu", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
