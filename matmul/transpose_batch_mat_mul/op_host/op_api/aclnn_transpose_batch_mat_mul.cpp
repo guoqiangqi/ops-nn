@@ -151,7 +151,7 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2,
   CHECK_RET(CheckNotNull(x1, x2, out), ACLNN_ERR_PARAM_NULLPTR);
   CHECK_RET(CheckMathType(x1, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
   if (scale != nullptr && batch_split_factor != 1) {
-    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "batchSplitFactor should be 1 when the scale is not null.");
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSplitFactor should be 1 when the scale is not null.");
     return ACLNN_ERR_PARAM_INVALID;
   }
   if (batch_split_factor <= 0) {
