@@ -1,0 +1,990 @@
+[
+    {
+        "case_name": "Test_001",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_002",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.0001,0.0001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_003",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_004",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.0001,0.0001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_005",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 0.5
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_006",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.0001,0.0001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 0.5
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_007",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 2.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_008",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.0001,0.0001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 2.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_009",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 30.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_010",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.0001,0.0001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 30.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_011",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [2,3],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+	{
+        "case_name": "Test_012",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+	{
+        "case_name": "Test_013",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 0.5
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+	{
+        "case_name": "Test_014",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 2.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 20.0
+            }
+        ]
+    },
+	{
+        "case_name": "Test_015",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "value_range":[0,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [64,63],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 30.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_016",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,50]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,20]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [200, 300],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 30.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_017",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,1000]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,1000]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "bfloat16",
+                "param_type":"required",
+                "shape": [200, 300],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 30.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_018",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,1000]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,1000]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [200, 300],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 30.0
+            }
+        ]
+    },
+    {
+        "case_name": "Test_019",
+        "op_name": "SoftplusBackward",
+        "case_path": "",
+        "expect_func":"/home/work/l_cann/l_grad_softplus/ascendoptest/SoftplusBackward.py:SoftplusBackward",
+        "input_desc": [
+            {
+                "name": "gradOutput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,100]
+            },
+            {
+                "name": "self",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [200,300],
+                "data_path":"",
+                "value_range":[-50,100]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "gradInput",
+                "format": "ND",
+                "data_type": "float32",
+                "param_type":"required",
+                "shape": [200, 300],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.0001,0.0001]
+            }
+        ],
+        "attr_desc": [
+            {
+                "name": "beta",
+                "param_type": "optional",
+                "type": "float",
+                "value": 1.0
+            },
+            {
+                "name": "threshold",
+                "param_type": "optional",
+                "type": "float",
+                "value": 30.0
+            }
+        ]
+    }
+]
