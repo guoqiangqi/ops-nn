@@ -124,6 +124,26 @@ flowchart TD
     C4 --> C5
 ```
 
+
+为补充 TBE 在不同 format 下对 `axis` 的处理方式，给出如下子流程图（与上面的主流程配合使用）：
+
+```mermaid
+flowchart TD
+    F0["输入：softmax, grad_softmax, axis, format"] --> F1["获取原始 shape 与 format"]
+    F1 --> F2{"format == ND ?"}
+    F2 -- 是 --> F3["逻辑 ND 视图 shape_nd = 原始 shape"]
+    F2 -- 否 --> F4["根据 format (NC1HWC0/NDC1HWC0/FRACTAL_NZ 等)<br/>构造逻辑 ND 视图 shape_nd"]
+    F3 --> F5["规范化 axis：axis = axis % rank(shape_nd)"]
+    F4 --> F5
+    F5 --> F6{"是否为块格式？"}
+    F6 -- 是 --> F7["根据 format 映射 axis<br/>例如 C1/C0 展开后对应 C 维"]
+    F6 -- 否 --> F8["axis 直接作为 reduce 维度 dim_nd 使用"]
+    F7 --> F9["输出：shape_nd, dim_nd"]
+    F8 --> F9
+    F9 --> F10["将 shape_nd 和 dim_nd 传入主流程中的<br/>broadcast/reduce_sum 计算"]
+```
+
+
 > 后续 L0 版本不再支持输入广播与多轴归约，但在数值公式与单轴 `dim` 语义上与上述 TBE 实现保持一致。
 
 ---
@@ -196,7 +216,18 @@ aclTensor* SoftmaxGrad(const aclTensor* gradOutput,
 
 ### 2.3 需求模块设计
 
-#### 2.3.1 AscendC 算子原型
+#### 2.3.1 算子原型表
+
+| 层级          | 接口名称                                                     | 输入 Tensor                                                  | 属性 / 参数                                                  | 输出 Tensor                       | 备注                                                         |
+| ------------- | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------ |
+| TBE           | `softmax_grad`                                               | `softmax`、`grad_softmax`                                    | `axis`（可为单轴或多轴）、`dtype`、`format`                  | `grad_x`                          | 支持 FP16/FP32，支持 ND/NC1HWC0/NDC1HWC0/FRACTAL_NZ 等格式，内部可做广播与多轴归约 |
+| acLNN         | `aclnnSoftmaxBackwardGetWorkspaceSize` / `aclnnSoftmaxBackward` | `gradOutput`、`output`、`out`                                | `dim`（单轴，支持负轴）、`workspaceSize`、`executor`、`stream` | `out`（grad_input）               | 形状完全一致，支持 FP16/FP32/BF16（BF16 仅在 910B~910E 开启），不支持广播与多轴归约 |
+| L0 OP         | `l0op::SoftmaxGrad`                                          | `gradOutput`、`output`                                       | `dim`、`executor`                                            | 中间输出 Tensor（与输入同 shape） | 仅在内部使用，返回的中间 Tensor 之后通过 `Cast` + `ViewCopy` 写回到用户 `out` |
+| Ascend C 内核 | `softmax_grad`                                               | `grad_output_gm`、`output_gm`、`grad_input_gm`、`workspace_gm`、`tiling_data_gm` | `SoftmaxGradTilingData`（batchSize、lastDimSize、needCoreNum、tileSize） | `grad_input_gm`                   | 在逻辑 `[N,D]` 视图上实现两遍扫描的乘加归约，按 dtype 模板实例化 `SoftmaxGradND<T>` |
+
+
+
+#### 2.3.2 AscendC 算子原型
 
 Ascend C 内核的原型如下（简化后的逻辑形式）：
 
@@ -216,7 +247,7 @@ __aicore__ inline void softmax_grad(
 
 内部通过模板类 `SoftmaxGradND<T>` 针对不同数据类型（`half/float/bfloat16_t`）分别实例化，`SoftmaxGradTilingData` 则描述逻辑上的 `[N, D]` 视图及每个核负责的行区间。
 
-#### 2.3.1 AscendC 算子相关约束
+#### 2.3.3 AscendC 算子相关约束
 
 Ascend C 内核在设计上有以下关键约束：
 
