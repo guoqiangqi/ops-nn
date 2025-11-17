@@ -2,119 +2,363 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>昇腾910_95 AI处理器</term>   |     ×    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品 </term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
 
-- 接口功能：功能等价Megatron的matmul与fused\_vocab\_parallel\_cross\_entropy的实现，支持vocabulary\_size维度切卡融合matmul与celoss，中间根据通信拆分为[aclnnFusedLinearOnlineMaxSum](./aclnnFusedLinearOnlineMaxSum.md)、[aclnnFusedCrossEntropyLossWithMaxSum](../../fused_cross_entropy_loss_with_max_sum/docs/aclnnFusedCrossEntropyLossWithMaxSum.md)，需要依次调用实现完整功能。
+- 算子功能：
+
+  功能等价Megatron的matmul与fused\_vocab\_parallel\_cross\_entropy的实现，支持vocabulary\_size维度切卡融合matmul与celoss，中间根据通信拆分为[aclnnFusedLinearOnlineMaxSum](./aclnnFusedLinearOnlineMaxSum.md)、[aclnnFusedCrossEntropyLossWithMaxSum](../../fused_cross_entropy_loss_with_max_sum/docs/aclnnFusedCrossEntropyLossWithMaxSum.md)，需要依次调用实现完整功能。
+
 - 计算公式：
-$$
-vocabParallelLogitsOutOptional = input @ weight^T
-$$
 
-$$
-logitsMaxLocalOut = max(vocabParallelLogitsOutOptional, dim=-1)
-$$
+  1. $input$与$wight^T$做矩阵乘得到：
+     $$
+     vocabParallelLogitsOutOptional = input @ weight^T
+     $$
+     
+  2. 计算$vocabParallelLogitsOutOptional$每行的最大值：
+     $$
+     logitsMaxLocalOut = max(vocabParallelLogitsOutOptional, dim=-1)
+     $$
+     
+  3. 计算$vocabParallelLogitsOutOptional$与$logitsMaxLocalOut$的差值：
+     $$
+     subRes[b][n] = vocabParallelLogitsOutOptional[b][n] - logitsMaxLocalOut[b]
+     $$
 
-$$
-subRes = vocabParallelLogitsOutOptional - logitsMaxLocalOut
-$$
+  4. 计算$subRes$经过指数运算后每行的和
+     $$
+     sumExpLogitsLocalOut = sum(exp(subRes), dim=-1)
+     $$
 
-$$
-sumExpLogitsLocalOut = sum(exp(subRes), dim=-1)
-$$
+  5. 计算$target$小于$vocabStartIndex$或$target$大于$vocabEndIndex$的mask
+     $$
+     targetMask = (target < vocabStartIndex) | (target > vocabEndIndex)
+     $$
 
-$$
-targetMask = (target < vocabStartIndex) | (target > vocabEndIndex)
-$$
+  6. 计算$maskedTargetOut$
+     $$
+     maskedTargetOut[b] =
+     \begin{cases}
+     0 & \text{targetMask[b]=true}\\
+     target[b] - vocabStartIndex & \text{targetMask[b]=false}
+     \end{cases}
+     $$
 
-$$
-maskedTargetOut[b] =
-\begin{cases}
-0 & \text{targetMask[b]=true}\\
-target[b] - vocabStartIndex & \text{targetMask[b]=false}
-\end{cases}
-$$
+  7. 计算$predictedLogitsLocalOut$
+     $$
+     predictedLogitsLocalOut[b] =
+     \begin{cases}
+     0 & \text{targetMask[b]=true}\\
+     subRes[b][maskedTargetOut[b]] & \text{targetMask[b]=false}
+     \end{cases}
+     $$
 
-$$
-predictedLogitsLocalOut[b] =
-\begin{cases}
-0 & \text{targetMask[b]=true}\\
-subRes[b][maskedTargetOut[b]] & \text{targetMask[b]=false}
-\end{cases}
-$$
+  8. 计算$targetMaskOut$
+     $$
+     alignNum = (input.size(0) + 7) / 8 * 8\\
+     maskBit[p] = \begin{cases}
+     uint8(targetMask[p]) & \text{p < input.size(0)}\\
+     1 & \text{input.size(0) <= p < alignNum}
+     \end{cases} \\
+     targetMaskOut[k] = 0b(maskBit[8*k:8*k+8])
+     $$
 
-$$
-alignNum = (input.size(0) + 7) / 8 * 8\\
-maskBit[p] = \begin{cases}
-uint8(targetMask[p]) & \text{p < input.size(0)}\\
-1 & \text{input.size(0) <= p < alignNum}
-\end{cases} \\
-targetMaskOut[k] = 0b(maskBit[8*k:8*k+8])
-$$
-
-其中$0 \le b \lt input.size(0), 0 \le p \lt alignNum, 0 \le k \lt alignNum / 8$。
+  其中$0 \le b \lt input.size(0), 0 \le n \lt weight.size(0), 0 \le p \lt alignNum, 0 \le k \lt alignNum / 8$。
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnFusedLinearOnlineMaxSumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedLinearOnlineMaxSum”接口执行计算。
+```Cpp
+aclnnStatus aclnnFusedLinearOnlineMaxSumGetWorkspaceSize(
+  const aclTensor* input,
+  const aclTensor* weight,
+  const aclTensor* target,
+  int64_t          vocabStartIndex,
+  int64_t          vocabEndIndex,
+  aclTensor*       logitsMaxLocalOut,
+  aclTensor*       sumExpLogitsLocalOut,
+  aclTensor*       predictedLogitsLocalOut,
+  aclTensor*       targetMaskOut,
+  aclTensor*       maskedTargetOut,
+  aclTensor*       vocabParallelLogitsOutOptional,
+  uint64_t*        workspaceSize,
+  aclOpExecutor**  executor)
+```
 
-- `aclnnStatus aclnnFusedLinearOnlineMaxSumGetWorkspaceSize(const aclTensor* input, const aclTensor* weight, const aclTensor* target,  int64_t vocabStartIndex,  int64_t vocabEndIndex, aclTensor* logitsMaxLocalOut, aclTensor* sumExpLogitsLocalOut, aclTensor* predictedLogitsLocalOut, aclTensor* targetMaskOut, aclTensor* maskedTargetOut, aclTensor* vocabParallelLogitsOutOptional, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnFusedLinearOnlineMaxSum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnFusedLinearOnlineMaxSum(
+  void*           workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor*  executor,
+  aclrtStream     stream)
+```
 
 ## aclnnFusedLinearOnlineMaxSumGetWorkspaceSize
 
 - **参数说明：**
-  - input(aclTensor*, 计算输入)：表示matmul计算的左矩阵，公式中的input，Device侧的aclTensor。数据类型支持BFLOAT16、FLOAT16，shape支持2维且input.size(1)需要小于等于65534，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - weight(aclTensor*, 计算输入)：表示matmul计算的右矩阵，公式中的weight，Device侧的aclTensor。数据类型支持BFLOAT16、FLOAT16，数据类型需要与input一致，shape支持2维且weight.size(1)需要与input.size(1)一致，weight.size(0)需要大于0，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - target(aclTensor*, 计算输入)：表示目标索引，公式中的target，Device侧的aclTensor。数据类型支持INT32、INT64，shape支持1维且target.size(0)需要与input.size(0)一致，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - vocabStartIndex(int64_t, 计算输入)：表示分到本卡上的开始索引，公式中的vocabStartIndex，Host侧的int64常量。取值范围为[0, max(target) - 1]
-  - vocabEndIndex(int64_t, 计算输入)：表示分到本卡上的结束索引，公式中的vocabEndIndex，Host侧的int64常量。取值范围为[vocabStartIndex, min(vocabStartIndex + weight.size(0) - 1, max(target) - 1)]
-  - logitsMaxLocalOut(aclTensor*, 计算输出)：表示matmul计算后各行的最大值，公式中的logitsMaxLocalOut，Device侧的aclTensor。数据类型支持FLOAT32，shape支持1维且logitsMaxLocalOut.size(0)需要与input.size(0)一致，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - sumExpLogitsLocalOut(aclTensor*, 计算输出)：表示matmul计算结果与其各行的最大值作差后经过exp计算后的结果，公式中的sumExpLogitsLocalOut，Device侧的aclTensor。数据类型支持FLOAT32，shape支持1维且sumExpLogitsLocalOut.size(0)需要与input.size(0)一致，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - predictedLogitsLocalOut(aclTensor*, 计算输出)：表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果，公式中的predictedLogitsLocalOut，Device侧的aclTensor。数据类型支持FLOAT32，shape支持1维且predictedLogitsLocalOut.size(0)需要与input.size(0)一致，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - targetMaskOut(aclTensor*, 计算输出)：表示用于筛选词表的mask，公式中的targetMaskOut，Device侧的aclTensor。数据类型支持UINT8，shape支持1维，shape为[(input.size(0) + 7) / 8]，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - maskedTargetOut(aclTensor*, 计算输出)：表示target经过targetMaskOut过滤后的结果，公式中的maskedTargetOut，Device侧的aclTensor。数据类型支持INT32、INT64，且数据类型需要与target一致，shape支持1维且maskedTargetOut.size(0)需要与input.size(0)一致，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - vocabParallelLogitsOutOptional(aclTensor*, 计算输出)：表示matmul计算结果，可选输出，公式中的vocabParallelLogitsOutOptional，Device侧的aclTensor。数据类型支持BFLOAT16、FLOAT16，且数据类型需要input一致，shape支持2维，shape为[input.size(0), weight.size(0)]，支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。当vocabParallelLogitsOutOptional为nullptr时为省显存分支，否则为高性能分支。
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
+
+  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 220px">
+  <col style="width: 200px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+   <tbody>
+      <tr>
+      <td>input</td>
+      <td>输入</td>
+      <td>表示matmul计算的左矩阵，公式中的input。</td>
+      <td><ul><li>支持空Tensor。</li><li>input.size(1)需要小于等于65534。</li></ul></td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+     <tr>
+      <td>weight</td>
+      <td>输入</td>
+      <td>表示matmul计算的右矩阵，公式中的weight。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与input保持一致。</li><li>weight.size(0)需要大于0。</li><li>weight.size(1)需要与input.size(1)一致。</li></ul></td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>target</td>
+      <td>输入</td>
+      <td>表示目标索引，公式中的target。</td>
+      <td><ul><li>支持空Tensor。</li><li>target.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>INT32、INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>vocabStartIndex</td>
+      <td>输入</td>
+      <td>表示分到本卡上的开始索引，公式中的vocabStartIndex。</td>
+      <td><ul><li>取值范围为[0, max(target) - 1]。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>vocabEndIndex</td>
+      <td>输入</td>
+      <td>表示分到本卡上的结束索引，公式中的vocabEndIndex。</td>
+      <td><ul><li>取值范围为[vocabStartIndex, min(vocabStartIndex + weight.size(0) - 1, max(target) - 1)]。</li></ul></td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>logitsMaxLocalOut</td>
+      <td>输出</td>
+      <td>表示matmul计算后各行的最大值，公式中的logitsMaxLocalOut。</td>
+      <td><ul><li>logitsMaxLocalOut.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>sumExpLogitsLocalOut</td>
+      <td>输出</td>
+      <td>表示matmul计算结果与其各行的最大值作差后经过exp计算后各行内累加的结果，公式中的sumExpLogitsLocalOut。</td>
+      <td><ul><li>sumExpLogitsLocalOut.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>predictedLogitsLocalOut</td>
+      <td>输出</td>
+      <td>表示matmul计算结果与其各行的最大值作差后经过maskedTargetOut筛选后的结果，公式中的predictedLogitsLocalOut。</td>
+      <td><ul><li>predictedLogitsLocalOut.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>targetMaskOut</td>
+      <td>输出</td>
+      <td>表示用于筛选词表的mask，公式中的targetMaskOut。</td>
+      <td><ul><li>shape为[(input.size(0) + 7) / 8]。</li></ul></td>
+      <td>UINT8</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>maskedTargetOut</td>
+      <td>输出</td>
+      <td>表示target经过targetMaskOut过滤后的结果，公式中的maskedTargetOut。</td>
+      <td><ul><li>数据类型需要与target一致。</li><li>maskedTargetOut.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>INT32、INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>vocabParallelLogitsOutOptional</td>
+      <td>输出</td>
+      <td>表示matmul计算结果，可选输出，公式中的vocabParallelLogitsOutOptional。</td>
+      <td><ul><li>数据类型需要input一致。</li><li>shape为[input.size(0), weight.size(0)]。</li><li>当vocabParallelLogitsOutOptional为nullptr时为省显存分支，否则为高性能分支。</li></ul></td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
-
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut或maskedTargetOut是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut、maskedTargetOut的数据类型不在支持的范围之内。
-                                        2. 当vocabParallelLogitsOutOptional不为空且vocabParallelLogitsOutOptional的数据类型不在支持的范围之内。
-                                        3. input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut、maskedTargetOut的数据格式不在支持的范围之内。
-                                        4. 当vocabParallelLogitsOutOptional不为空且vocabParallelLogitsOutOptional的数据格式不在支持的范围之内。
-                                        5. input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut、maskedTargetOut的shape不满足约束。
-                                        6. 当vocabParallelLogitsOutOptional不为空且vocabParallelLogitsOutOptional的shape不满足约束。
-                                        7. input与weight的数据类型不一致。
-                                        8. target与maskedTargetOut的数据类型不一致。
-                                        9. vocabParallelLogitsOutOptional不为空指针且vocabParallelLogitsOutOptional与input的数据类型不一致。
-                                        10. vocabStartIndex小于0。
-                                        11. vocabEndIndex小于vocabStartIndex。
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
+  <col style="width: 272px">
+  <col style="width: 103px">
+  <col style="width: 604px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut或maskedTargetOut是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
+      <td>input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut、maskedTargetOut的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>当vocabParallelLogitsOutOptional不为空且vocabParallelLogitsOutOptional的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut、maskedTargetOut的数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>当vocabParallelLogitsOutOptional不为空且vocabParallelLogitsOutOptional的数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>input、weight、target、logitsMaxLocalOut、sumExpLogitsLocalOut、predictedLogitsLocalOut、targetMaskOut、maskedTargetOut的shape不满足约束。</td>
+    </tr>
+    <tr>
+      <td>当vocabParallelLogitsOutOptional不为空且vocabParallelLogitsOutOptional的shape不满足约束。</td>
+    </tr>
+    <tr>
+      <td>input与weight的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>target与maskedTargetOut的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>vocabParallelLogitsOutOptional不为空指针且vocabParallelLogitsOutOptional与input的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>vocabStartIndex小于0。</td>
+    </tr>
+    <tr>
+      <td>vocabEndIndex小于vocabStartIndex。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnFusedLinearOnlineMaxSum
 
 - **参数说明：**
 
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnFusedLinearOnlineMaxSumGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnFusedLinearOnlineMaxSumGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 

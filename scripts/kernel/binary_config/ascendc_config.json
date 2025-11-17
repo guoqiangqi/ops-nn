@@ -535,6 +535,7 @@
     {"name":"GemmV3", "compute_units": ["ascend910_95"], "auto_sync" : false},
     {"name":"TransposeBatchMatMul", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"FusedMatMul", "compute_units": ["ascend910_95"], "auto_sync" : false},
+    {"name": "FusedLinearOnlineMaxSum", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},
     {"name":"MoeDistributeDispatch", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync": false, "compile_options": {"ascend910_93":["-DAICORE_EXCEPTION_RESTART"]}},
     {"name":"MoeDistributeCombine", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync": false, "compile_options": {"ascend910_93":["-DAICORE_EXCEPTION_RESTART"]}},
     {"name":"MoeDistributeDispatchV2", "compute_units": ["ascend910_93"], "auto_sync": false, "compile_options": {"ascend910_93":["-DAICORE_EXCEPTION_RESTART"]}},

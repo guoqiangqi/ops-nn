@@ -106,6 +106,7 @@
 |	loss	|	[mse_loss_grad_v2](../loss/mse_loss_grad_v2/README.md)	|		AI Core	|	均方误差函数mse_loss_v2的反向传播。	|
 |	loss	|	[mse_loss_v2](../loss/mse_loss_v2/README.md)	|		AI Core	|	计算输入x和目标y中每个元素之间的均方误差。	|
 |	matmul	|	[batch_mat_mul_v3](../matmul/batch_mat_mul_v3/README.md)	|		AI Core	|	完成带batch的矩阵乘计算。	|
+|	matmul	|	[fused_linear_online_max_sum](../matmul/fused_linear_online_max_sum/README.md)	|		AI Core	|	功能等价Megatron的matmul与fused_vocab_parallel_cross_entropy的实现，支持vocabulary_size维度切卡融合matmul与celoss。	|
 |	matmul	|	[gemm_v2](../matmul/gemm_v2/README.md)	|		AI Core	|	计算α乘以A与B的乘积，再与β和input C的乘积求和。	|
 |	matmul	|	[mat_mul_v3](../matmul/mat_mul_v3/README.md)	|		AI Core	|	完成通用矩阵乘计算。	|
 |	matmul	|	[quant_batch_matmul_v3](../matmul/quant_batch_matmul_v3/README.md)	|		AI Core	|	完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。	|
