@@ -166,11 +166,6 @@ __aicore__ inline void SigmoidGradND<T>::CopyInAndCast(int64_t inputOffset, int6
 template <typename T>
 __aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
 {
-    // 计算步骤:
-    // grad_input = grad_output * output * (1 - output)
-    // x1TensorFp32 是 grad_output (kernel 参数 x，API 第1个参数)
-    // x2TensorFp32 是 output (kernel 参数 y，API 第2个参数)
-    // 结果写回 x1TensorFp32，最后拷贝到 grad_input
 
     // 分配临时缓冲区用于计算
     // 使用 tmpTensor 中未被占用的区域（在 x1/x2 的 FP32 和 FP16/BF16 临时缓冲之后）
