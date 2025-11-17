@@ -42,7 +42,7 @@ public:
     }
 };
 
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
 template <OneScalarQuaternaryOp<float>* op>
 class InnerComputer<bfloat16_t, float, op> {
 public:
@@ -188,7 +188,7 @@ __aicore__ inline void ForeachOneScalarQuaternary<T, P, op, bufferNum, paramsCou
     inTensorsPtr_3 = x3;
 
     inScalarGM.SetGlobalBuffer((__gm__ T*)scalar, 1);
-#if __CCE_AICORE__ == 220
+#if __CCE_AICORE__ >= 220
     if (std::is_same_v<T, bfloat16_t>) {
         uint64_t totalTensorUbSize = Base::inputsTensorUbSize * COPY_SPACE_MULTIPLE;
         Base::pipe.InitBuffer(InQueue_2, bufferNum, totalTensorUbSize);
