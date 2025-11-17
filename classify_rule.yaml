@@ -39,6 +39,15 @@ ops-nn:
       - "*/*/op_host/**/*.h"
       - "*/*/op_api/**/*.h"
       - "*/*/op_graph/**/*.h"
+      - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
+      - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
+      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_common.h
+      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_1d_sum.h
+      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_1d_mean.h
+      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_1d_max.h
+      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_2d.h
+      - index/embedding_bag/op_kernel/embedding_bag_apt.cpp
+      - index/embedding_bag/op_host/embedding_bag_def.cpp
   llt:
     ut_check: true
     st_check: false

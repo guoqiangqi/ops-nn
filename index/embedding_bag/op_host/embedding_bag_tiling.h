@@ -28,7 +28,23 @@ TILING_DATA_FIELD_DEF(int64_t, paddingIdx);
 TILING_DATA_FIELD_DEF(int64_t, numIndices);
 TILING_DATA_FIELD_DEF(int64_t, mode);
 TILING_DATA_FIELD_DEF(int64_t, tilingKey);
-TILING_DATA_FIELD_DEF(int64_t, hasPerSampleWeights)
+TILING_DATA_FIELD_DEF(int64_t, hasPerSampleWeights);
+/* for regbase */
+TILING_DATA_FIELD_DEF(int64_t, nBags);
+TILING_DATA_FIELD_DEF(int64_t, embeddingDim);
+TILING_DATA_FIELD_DEF(int64_t, indiceSize);
+TILING_DATA_FIELD_DEF(int64_t, rowTileNum);
+TILING_DATA_FIELD_DEF(int64_t, colTileNum);
+TILING_DATA_FIELD_DEF(int64_t, rowNormalNum);
+TILING_DATA_FIELD_DEF(int64_t, colNormalNum);
+TILING_DATA_FIELD_DEF(int64_t, rowTailNum);
+TILING_DATA_FIELD_DEF(int64_t, colTailNum);
+TILING_DATA_FIELD_DEF(int64_t, indicesFactor);
+TILING_DATA_FIELD_DEF(int64_t, offsetsFactor);
+TILING_DATA_FIELD_DEF(int64_t, weightDimFactor);
+TILING_DATA_FIELD_DEF(int64_t, isNeedSampleWeight);
+TILING_DATA_FIELD_DEF(int64_t, indicesNumel);
+TILING_DATA_FIELD_DEF(int64_t, indicesLimit);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(EmbeddingBag, EmbeddingBagTilingData)
 
@@ -39,6 +55,7 @@ struct EmbeddingBagCompileInfo {
     int32_t totalCoreNum = 0;
     int64_t sysWorkspaceSize = 0;
     int64_t ubSizePlatForm = 0;
+    bool isRegBase = false;
 };
 } // namespace optiling
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_V2_EMBEDDING_BAG_H

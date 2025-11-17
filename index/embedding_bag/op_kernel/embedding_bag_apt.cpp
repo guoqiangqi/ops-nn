@@ -12,8 +12,23 @@
  * \brief
  */
 
+#if __CCE_AICORE__ == 310
+#include "./v35/embedding_bag_regbase_1d_sum.h"
+#include "./v35/embedding_bag_regbase_1d_mean.h"
+#include "./v35/embedding_bag_regbase_1d_max.h"
+#include "./v35/embedding_bag_regbase_2d.h"
+
+#define TILING_KEY_INDICES_1D_SAME         100
+#define TILING_KEY_INDICES_1D_PROMOTE      101
+#define TILING_KEY_INDICES_2D_SAME         200
+#define TILING_KEY_INDICES_2D_PROMOTE      201
+#define MODE_SUM         0
+#define MODE_MEAN        1
+#define MODE_MAX         2
+#else
 #include "embedding_bag.h"
 #include "embedding_bag_fp16.h"
+#endif
 
 using namespace AscendC;
 // kernel function
@@ -26,6 +41,51 @@ extern "C" __global__ __aicore__ void embedding_bag(
     }
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
+
+#if __CCE_AICORE__ == 310
+    GM_ADDR gmParam[TENSOR_COUNT] = {weight, indices, offsets, per_sample_weights, y, offset2bag, bag_size, max_indices};
+    if (TILING_KEY_IS(TILING_KEY_INDICES_1D_SAME)) {
+        if (tilingData.mode == MODE_SUM) {
+            EmbeddingBag::EmbeddingBagRegBaseIndx1dSum<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES> op(tilingData, pipe);
+            op.Init(gmParam);
+            op.Process();
+        } else if (tilingData.mode == MODE_MEAN) {
+            EmbeddingBag::EmbeddingBagRegBaseIndx1dMean<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES> op(tilingData, pipe);
+            op.Init(gmParam);
+            op.Process();
+        } else if (tilingData.mode == MODE_MAX) {
+            EmbeddingBag::EmbeddingBagRegBaseIndx1dMax<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES> op(tilingData, pipe);
+            op.Init(gmParam);
+            op.Process();
+        } else {
+            return;
+        }
+    } else if (TILING_KEY_IS(TILING_KEY_INDICES_1D_PROMOTE)) {
+        if (tilingData.mode == MODE_SUM) {
+            EmbeddingBag::EmbeddingBagRegBaseIndx1dSum<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t> op(tilingData, pipe);
+            op.Init(gmParam);
+            op.Process();
+        } else if (tilingData.mode == MODE_MEAN) {
+            EmbeddingBag::EmbeddingBagRegBaseIndx1dMean<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t> op(tilingData, pipe);
+            op.Init(gmParam);
+            op.Process();
+        } else if (tilingData.mode == MODE_MAX) {
+            EmbeddingBag::EmbeddingBagRegBaseIndx1dMax<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t> op(tilingData, pipe);
+            op.Init(gmParam);
+            op.Process();
+        } else {
+            return;
+        }
+    } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_SAME)) {
+        EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_INDICES> op(tilingData, pipe);
+        op.Init(gmParam);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_PROMOTE)) {
+        EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, int64_t> op(tilingData, pipe);
+        op.Init(gmParam);
+        op.Process();
+    }
+#else
     GM_ADDR gmTensor[8] = {weight, indices, offsets, per_sample_weights, y, offset2bag, bag_size, max_indices};
     if (TILING_KEY_IS(1)) {
         EmbeddingBag<float, int> op(gmTensor, tilingData, pipe);
@@ -40,5 +100,6 @@ extern "C" __global__ __aicore__ void embedding_bag(
         EmbeddingBagFP16<bfloat16_t, int> op(gmTensor, tilingData, pipe);
         op.Process();
     }
+#endif
 #endif
 }

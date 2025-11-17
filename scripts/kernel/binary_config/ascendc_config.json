@@ -262,7 +262,7 @@
     {"name":"CTCLossV3Grad", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync" : true},
     {"name":"CTCLossV3", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync" : true},
     {"name":"CTCLossV2Grad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "" },
-    {"name":"EmbeddingBag", "compute_units": ["ascend910_93", "ascend910b", "ascend910", "ascend310p"], "auto_sync" : true},
+    {"name":"EmbeddingBag", "compute_units": ["ascend910_93", "ascend910_95", "ascend910b", "ascend910", "ascend310p"], "auto_sync" : true},
     {"name":"ChamferDistanceGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"IndexPutWithSort", "compute_units": ["ascend910_93", "ascend910b"], "auto_sync" : true},
     {"name":"IndexPutWithSortV2", "compute_units": ["ascend910_95"], "auto_sync" : false},
