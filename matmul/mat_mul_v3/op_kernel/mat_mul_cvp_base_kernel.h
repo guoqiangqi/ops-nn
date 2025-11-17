@@ -20,7 +20,6 @@
 #include "mat_mul_l1_full_load.h"
 #include "mat_mul_nd2nz.h"
 
-
 using namespace AscendC;
 using namespace matmul;
 

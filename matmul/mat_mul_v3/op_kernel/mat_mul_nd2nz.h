@@ -19,6 +19,7 @@
 #include "mat_mul_nd2nz_kernel.h"
 #include "batch_mat_mul_nd2nz.h"
 
+
 using namespace AscendC;
 using namespace matmul;
 #if defined(__CCE_KT_TEST__)
