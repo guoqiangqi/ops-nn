@@ -151,10 +151,10 @@ __aicore__ inline void KernelMish<T>::Compute(uint32_t length)
             AscendC::Adds(yLocal, yLocal, T(1), length);
             AscendC::Mul(yLocal, yLocal, yLocal, length);
             AscendC::Adds(yLocal, yLocal, T(1), length);
-            AscendC::Duplicate(tmp1Local, T(1), length);
+            AscendC::Duplicate(tmp1Local, T(-2), length);
             AscendC::Div(yLocal, tmp1Local, yLocal, length);
             // AscendC::Reciprocal(yLocal, yLocal, length);
-            AscendC::Muls(yLocal, yLocal, T(-2), length);
+            // AscendC::Muls(yLocal, yLocal, T(-2), length);
             AscendC::Adds(yLocal, yLocal, T(1), length);
             AscendC::Mul(yLocal, xLocal, yLocal, length);
         }
@@ -165,9 +165,6 @@ __aicore__ inline void KernelMish<T>::Compute(uint32_t length)
             AscendC::LocalTensor<float> tmp1Local = tmpBuffer1.Get<float>();
             AscendC::LocalTensor<float> tmp2Local = tmpBuffer2.Get<float>();
             AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
-
-            AscendC::LocalTensor<float> xLocalfp32 = QueueTmpX.Get<float>();
-            AscendC::LocalTensor<float> yLocalfp32 = QueueTmpY.Get<float>();
 
             AscendC::Cast(xLocalfp32, xLocal, RoundMode::CAST_NONE, length);
 

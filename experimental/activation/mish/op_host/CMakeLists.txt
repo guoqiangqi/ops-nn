@@ -7,5 +7,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 #message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
-#add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE mish ACLNNTYPE aclnn)
-add_modules_sources(OPTYPE mish ACLNNTYPE aclnn)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE mish ACLNNTYPE aclnn)
+#add_modules_sources(OPTYPE mish ACLNNTYPE aclnn)
