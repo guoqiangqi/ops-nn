@@ -10,7 +10,7 @@
 
 set -e
 RELEASE_TARGETS=("ophost" "opapi")
-SUPPORT_COMPUTE_UNIT_SHORT=("ascend910b" "ascend910_93" "ascend910_95" "ascend310p" "ascend910")
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend610lite" "ascend910_55" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "mc62cm12a")
 TRIGER_UTS=()
 
 # 所有支持的短选项
@@ -767,11 +767,6 @@ assemble_cmake_args() {
       done
     done
 
-    if [[ "$COMPUTE_UNIT_SHORT" == "ascend310p;" && "$ENABLE_PACKAGE" == "TRUE" && "$ENABLE_CUSTOM" == "FALSE" ]]; then
-      print_error "The soc [${COMPUTE_UNIT}] need to be used with --vendor_name."
-      usage
-      exit 1
-    fi
     if [[ -z $COMPUTE_UNIT_SHORT ]]; then
       print_error "The soc [${COMPUTE_UNIT}] is not support."
       usage
@@ -799,7 +794,7 @@ build_lib() {
       cmake --build . --target ${lib} -- ${VERBOSE} -j $THREAD_NUM
     else
       echo "No need to build target ${lib}"
-    fi  
+    fi
   done
 
   print_success "Build libs ${BUILD_LIBS[@]} success!"
