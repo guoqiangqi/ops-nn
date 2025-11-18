@@ -56,51 +56,262 @@
 ## 函数原型
 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnQuantMatmulDequantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnQuantMatmulDequant”接口执行计算。
 
-- `aclnnStatus aclnnQuantMatmulDequantGetWorkspaceSize(const aclTensor *x, const aclTensor *weight, const aclTensor *weightScale, const aclTensor *biasOptional, const aclTensor *xScaleOptional, const aclTensor *xOffsetOptional, const aclTensor *smoothScaleOptional, char *xQuantMode, bool transposeWeight, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnQuantMatmulDequant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnQuantMatmulDequantGetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *weight,
+  const aclTensor *weightScale,
+  const aclTensor *biasOptional,
+  const aclTensor *xScaleOptional,
+  const aclTensor *xOffsetOptional,
+  const aclTensor *smoothScaleOptional,
+  char            *xQuantMode,
+  bool             transposeWeight,
+  const aclTensor *out,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnQuantMatmulDequant(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
+
 
 ## aclnnQuantMatmulDequantGetWorkspaceSize
 
 - **参数说明：**
-  - x（aclTensor\*，计算输入）：表示输入的左矩阵，必选参数，Device侧的aclTensor，公式中的输入$x$，数据类型支持FLOAT16，[数据格式](../../../docs/context/数据格式.md)支持ND。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape支持2维，各个维度表示：（m，k）。不支持空Tensor。
-  - weight（aclTensor\*，计算输入）：表示输入的右矩阵，必选参数，Device侧的aclTensor，公式中的$weight_{quantized}$，数据类型支持INT8，[数据格式](../../../docs/context/数据格式.md)支持FRACTAL_NZ格式和ND格式。不支持空Tensor。
-    - ND格式下，shape支持2维。
+
+  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
+  <col style="width: 101px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 300px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+   <tbody>
+       <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示输入的左矩阵，必选参数，公式中的x。</td>
+      <td><ul><li>shape支持2维，各个维度表示：（m，k）。</li><li>不支持空Tensor。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+     <tr>
+      <td>weight</td>
+      <td>输入</td>
+      <td>表示输入的右矩阵，必选参数。公式中的weight_{quantized}。</td>
+      <td>不支持空Tensor。</td>
+      <td>INT</td>
+      <td>FRACTAL_NZ、ND</td>
+      <td>2、4</td>
+      <td>√</td>
+    </tr>
+      <td>weightScale</td>
+      <td>输入</td>
+      <td>表示weight的量化系数，必选参数，公式中的scale_{weight}。</td>
+      <td><ul><li>shape是1维（n，），其中n与weight的n一致。</li><li>支持空Tensor。</li><li>当数据类型为INT64时，必须要求xScaleOptional数据类型为FLOAT16，且xQuantMode值为pertensor。</li></ul></td>
+      <td>FLOAT32、INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>biasOptional</td>
+      <td>输入</td>
+      <td>表示计算的偏移量，可选参数，公式中的bias。</td>
+      <td>当前仅支持传入空指针。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+       <tr>
+      <td>xScaleOptional</td>
+      <td>输入</td>
+      <td>表示x的量化系数，可选参数，公式中的scale_{x}。</td>
+      <td><ul><li>当xQuantMode为pertensor时，shape是1维（1，）；当xQuantMode为pertoken时，shape是1维（m，），其中m与输入x的m一致。若为空则为动态量化。</li><li>支持空Tensor。</li><li>当数据类型为FLOAT16时，必须要求weightScale数据类型为INT64，且xQuantMode值为pertensor。</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>xOffsetOptional</td>
+      <td>输入</td>
+      <td>表示x的偏移量，可选参数。</td>
+      <td>当前仅支持传入空指针。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>smoothScaleOptional</td>
+      <td>输入</td>
+      <td>表示x的平滑系数，可选参数，x的平滑系数，公式中的scale_{smooth}。</td>
+      <td><ul><li>shape是1维（k，），其中k与x的k一致。</li><li>支持空Tensor。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>xQuantMode</td>
+      <td>输入</td>
+      <td>指定输入x的量化模式。</td>
+      <td>支持取值pertoken/pertensor，动态量化时只支持pertoken。pertoken表示每个token（某一行）都有自己的量化参数；pertensor表示整个张量使用统一的量化参数。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>transposeWeight</td>
+      <td>输入</td>
+      <td>表示输入weight是否转置。</td>
+      <td>当前只支持true。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+       <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>计算结果，公式中的out。</td>
+      <td>shape支持2维，各个维度表示：（m，n）。其中m与x的m一致，n与weight的n一致。</td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+
+    - weight参数ND格式下，shape支持2维。
       - 在transposeWeight为true情况下各个维度表示：（n，k）。
       - 在transposeWeight为false情况下各个维度表示：（k，n）。
-    - FRACTAL_NZ格式下，shape支持4维。
+    - weight参数FRACTAL_NZ格式下，shape支持4维。
       - 在transposeWeight为true情况下各个维度表示：（k1，n1，n0，k0），其中k0 = 32，n0 = 16，k1和x的k需要满足以下关系：ceilDiv（k，32）= k1。
       - 在transposeWeight为false情况下各个维度表示：（n1，k1，k0，n0），其中k0 = 16，n0 = 32，k1和x的k需要满足以下关系：ceilDiv（k，16）= k1。
       - 可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到FRACTAL_NZ格式的转换。
-  - weightScale（aclTensor*，计算输入）：表示weight的量化系数，必选参数，Device侧的aclTensor，公式中的$scale_{weight}$，数据类型支持FLOAT32和INT64，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)和空Tensor。shape是1维（n，），其中n与weight的n一致。当数据类型为INT64时，必须要求xScaleOptional数据类型为FLOAT16，且xQuantMode值为pertensor。
-  - biasOptional（aclTensor*，计算输入）：表示计算的偏移量，可选参数，Device侧的aclTensor，公式中的$bias$，当前仅支持传入空指针。
-  - xScaleOptional（aclTensor*，计算输入）：表示x的量化系数，可选参数，Device侧的aclTensor，公式中的$scale_{x}$，数据类型支持FLOAT32和FLOAT16，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。当xQuantMode为pertensor时，shape是1维（1，）；当xQuantMode为pertoken时，shape是1维（m，），其中m与输入x的m一致。若为空则为动态量化。当数据类型为FLOAT16时，必须要求weightScale数据类型为INT64，且xQuantMode值为pertensor。支持空Tensor。
-  - xOffsetOptional（aclTensor*，计算输入）：表示x的偏移量，可选参数，Device侧的aclTensor，当前仅支持传入空指针。
-  - smoothScaleOptional（aclTensor*，计算输入）：表示x的平滑系数，可选参数，Device侧的aclTensor，x的平滑系数，公式中的$scale_{smooth}$，数据类型支持FLOAT16，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，shape是1维（k，），其中k与x的k一致。支持空Tensor。
-  - xQuantMode（string，计算输入）：host侧的string，指定输入x的量化模式，支持取值pertoken/pertensor，动态量化时只支持pertoken。pertoken表示每个token（某一行）都有自己的量化参数；pertensor表示整个张量使用统一的量化参数。
-  - transposeWeight（bool，计算输入）：Host侧的bool，表示输入weight是否转置，类型支持bool。当前只支持true。
-  - out（aclTensor*，计算输出）：必选参数，Device侧的aclTensor，计算结果，公式中的$out$，数据类型支持FLOAT16，[数据格式](../../../docs/context/数据格式.md)支持ND，只支持连续Tensor, shape支持2维，各个维度表示：（m，n）。其中m与x的m一致，n与weight的n一致。
-  - workspaceSize（uint64_t \*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor \*，出参）：返回op执行器，包含了算子计算流程。
+
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
-  
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR): 如果传入参数是必选输入，输出或者必选属性，且是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. 如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。
-                                        2. weight的shape中n或者k不能被16整除。
-  返回561002（ACLNN_ERR_INNER_TILING_ERROR）：如果传入参数类型为aclTensor且其shape与上述参数说明不符。
-  ```
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  第一段接口会完成入参校验，出现以下场景时报错：
+<table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
+<col style="width: 319px">
+<col style="width: 108px">
+<col style="width: 621px">
+</colgroup>
+<thead>
+  <tr>
+    <th>返回码</th>
+    <th>错误码</th>
+    <th>描述</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>ACLNN_ERR_PARAM_NULLPTR</td>
+    <td>161001</td>
+    <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+  </tr>
+  <tr>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
+    <td><ul><li>如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。</li><li>weight的shape中n或者k不能被16整除。</li></ul></td>
+  </tr>
+  <tr>
+    <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td rowspan="3">561002</td>
+    <td>如果传入参数类型为aclTensor且其shape与上述参数说明不符。</td>
+  </tr>
+</tbody>
+</table>
+
 
 ## aclnnQuantMatmulDequant
 
 - **参数说明：**
-  - workspace（void \*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnQuantMatmulDequantGetWorkspaceSize获取。
-  - executor（aclOpExecutor \*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnQuantMatmulDequantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
+
 
 - **返回值：**
 
