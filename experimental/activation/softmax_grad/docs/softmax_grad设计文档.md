@@ -16,14 +16,13 @@
 
 ### 1.1 需求来源
 
-Softmax 反向算子在分类网络、注意力机制、语言模型等训练场景中被高频调用，对性能与数值稳定性都比较敏感。现网图模式中已存在 TBE 版本 `softmax_grad`，但在 L0 场景中，需要一套对齐 PyTorch 等主流框架行为的 acLNN 接口与 Ascend C 内核，实现端到端训练链路。
+Softmax 反向算子在分类网络、注意力机制、语言模型等训练场景中被高频调用，对性能与数值稳定性都比较敏感。现网图模式中已存在 TBE 版本 `softmax_grad`，但现有实现主要基于 TBE Python 实现，为进一步提升 AI Core 端性能并扩展对多种 format 的支持，需要补充 Ascend C 内核实现。
 
 本次算子开发来自社区任务需求，目标是：
 
-- 在 **不改变框架调用语义** 的前提下，实现 `aclnnSoftmaxBackward` 接口；
-- 复用并对齐 **TBE `softmax_grad` 源码** 的数值实现，保证精度与行为一致；
-- 提供 L0 端专用的 **SoftmaxGrad Ascend C 内核 + Host 封装**；
-- 形成完整的设计文档，便于社区后续维护与性能优化。
+- 复用并对齐 **TBE `softmax_grad` 源码** 的数值实现，保证 Ascend C 内核与现有 TBE 行为一致；
+- 在 Ascend C 侧实现支持 `FRACTAL_NZ`、`NC1HWC0`、`ND`、`NDC1HWC0` 四种 format 的 softmax_grad 核心计算；
+- 形成面向 Ascend C 内核的设计文档，便于后续社区同学在此基础上维护与优化性能。
 
 ### 1.2 背景介绍
 
@@ -152,80 +151,32 @@ flowchart TD
 
 ### 2.1 外部组件依赖
 
-SoftmaxGrad L0 实现依赖如下外部组件和基础库：
+本任务仅开发 **Ascend C softmax_grad 内核**，不新增 acLNN 或 L0 OP 实现。算子运行时仍依赖既有的算子调度与 TBE 框架，这些组件由基础平台提供，本 PR 不做改动，仅作为运行环境前提条件简要列出：
 
-- **CANN Runtime / ACL**
-  - 依赖 ACL 运行时提供的 `aclTensor`、`aclrtStream`、workspace 分配及算子执行接口；
-  - 依赖 CommonOpExecutor 相关基础设施统一管理 workspace 与中间 Tensor 生命周期。
-
-- **acLNN 框架**
-  - 通过 `aclnnSoftmaxBackwardGetWorkspaceSize` 与 `aclnnSoftmaxBackward` 接口对外暴露算子能力；
-  - 承接上层框架（如 PyTorch）传入的 Tensor、`dim` 与 stream 等运行时信息。
-
-- **编译与构建工具链**
-  - Ascend C 编译器，用于将 `softmax_grad` Ascend C 源码编译为 AICore 可执行 kernel；
-  - CMake / 编译脚本，用于将 Host 侧 C++ 源码编译并链接到算子库中。
-
-上述依赖组件均为 CANN 体系既有模块，本算子不再新增新的外部库依赖。
+- **TBE 算子调度框架**：负责根据算子原型与 format，将输入张量映射为逻辑 ND 视图，并完成 tiling 信息（`SoftmaxGradTilingData`）的生成与下发；
+- **AI Core Runtime**：负责将 Ascend C 编译得到的 kernel 部署到 AI Core 上执行；
+- **算子注册与编译链路**：负责将 Ascend C 源码编译为可执行 kernel，并通过 op 描述文件与 TBE 脚本完成整体注册。
 
 ### 2.2 内部适配模块
 
-围绕 SoftmaxGrad，L0 需要适配的内部模块主要包括：
+由于本任务不涉及 acLNN 与 L0 OP 改动，Ascend C 内核只需与已有 TBE softmax_grad 的形状、dtype 与 format 约束保持一致。内部适配模块主要包括：
 
-- **Tensor 适配模块**
-  - `l0op::Contiguous`：将输入 `gradOutput`、`output` 转换为连续内存布局，屏蔽外部 format 差异；
-  - `l0op::Cast`：用于将 Ascend C 中间结果转换为用户期望的输出 dtype；
-  - `l0op::ViewCopy`：用于在保持 View 语义的前提下，将计算结果拷贝到最终输出 Tensor。
+- **shape/axis 适配**：由 TBE 脚本完成，将不同物理 format（`FRACTAL_NZ`、`NC1HWC0`、`ND`、`NDC1HWC0`）统一映射为逻辑 ND 视图，并根据 axis 属性计算出对应的 reduce 维度；
+- **tiling 数据生成**：由 tiling 组件填充 `SoftmaxGradTilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`），Ascend C 内核按该结构组织并行计算；
+- **kernel 调度**：由运行时根据 `SoftmaxGradTilingData` 中的 `needCoreNum` 将任务分发到多核执行。
 
-- **算子封装模块**
-  - `l0op::SoftmaxGrad`：封装 AICore kernel 的 Launch 参数与属性；
-  - `ADD_TO_LAUNCHER_LIST_AICORE` 宏：用于将 SoftmaxGrad kernel 加入执行队列。
-
-- **tiling 与调度模块**
-  - `SoftmaxGradTilingData`：与 Ascend C 头文件保持一致，包含 `batchSize`（行数 N）、`lastDimSize`（每行长度 D）、`needCoreNum`（参与计算的 AICore 数量）、`tileSize`（D 方向单次处理的元素数）等字段；
-  - 内核内部根据 `batchSize` 和 `needCoreNum` 动态计算每个核的 `rowStart/rowEnd`，不再在 tiling 结构中显式保存 `rowsPerCore` 或 `tilingKey`。
-
-这些模块在 CANN 中已有通用实现，本算子只需按规范接入和调用。
-
-为便于对照头文件，这里给出 acLNN 与 L0 公共接口的原型说明（与 `aclnn_softmax_backward.h`、`softmax_grad.h` 保持一致）：
-
-```c
-// level2: acLNN 接口
-ACLNN_API aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput,
-                                                           const aclTensor* output,
-                                                           int64_t dim,
-                                                           aclTensor* out,
-                                                           uint64_t* workspaceSize,
-                                                           aclOpExecutor** executor);
-
-ACLNN_API aclnnStatus aclnnSoftmaxBackward(void* workspace,
-                                           uint64_t workspaceSize,
-                                           aclOpExecutor* executor,
-                                           aclrtStream stream);
-```
-
-```cpp
-// level0: L0 OP 封装接口
-namespace l0op {
-aclTensor* SoftmaxGrad(const aclTensor* gradOutput,
-                       const aclTensor* output,
-                       int64_t dim,
-                       aclOpExecutor* executor);
-} // namespace l0op
-```
+本设计文档后续章节主要围绕 Ascend C 内核本身的输入输出约束与运算流程进行展开。
 
 ### 2.3 需求模块设计
 
 #### 2.3.1 算子原型表
 
-| 层级          | 接口名称                                                     | 输入 Tensor                                                  | 属性 / 参数                                                  | 输出 Tensor                       | 备注                                                         |
-| ------------- | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------ |
-| TBE           | `softmax_grad`                                               | `softmax`、`grad_softmax`                                    | `axis`（可为单轴或多轴）、`dtype`、`format`                  | `grad_x`                          | 支持 FP16/FP32，支持 ND/NC1HWC0/NDC1HWC0/FRACTAL_NZ 等格式，内部可做广播与多轴归约 |
-| acLNN         | `aclnnSoftmaxBackwardGetWorkspaceSize` / `aclnnSoftmaxBackward` | `gradOutput`、`output`、`out`                                | `dim`（单轴，支持负轴）、`workspaceSize`、`executor`、`stream` | `out`（grad_input）               | 形状完全一致，支持 FP16/FP32/BF16（BF16 仅在 910B~910E 开启），不支持广播与多轴归约 |
-| L0 OP         | `l0op::SoftmaxGrad`                                          | `gradOutput`、`output`                                       | `dim`、`executor`                                            | 中间输出 Tensor（与输入同 shape） | 仅在内部使用，返回的中间 Tensor 之后通过 `Cast` + `ViewCopy` 写回到用户 `out` |
-| Ascend C 内核 | `softmax_grad`                                               | `grad_output_gm`、`output_gm`、`grad_input_gm`、`workspace_gm`、`tiling_data_gm` | `SoftmaxGradTilingData`（batchSize、lastDimSize、needCoreNum、tileSize） | `grad_input_gm`                   | 在逻辑 `[N,D]` 视图上实现两遍扫描的乘加归约，按 dtype 模板实例化 `SoftmaxGradND<T>` |
-
-
+| 名称         | 类别 | dtype              | format                            | shape      | 介绍                                                         |
+| ------------ | ---- | ------------------ | --------------------------------- | ---------- | ------------------------------------------------------------ |
+| softmax      | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all        | 输入，Softmax 前向输出，作为反向计算的基础概率分布           |
+| grad_softmax | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同 softmax | 输入，来自上游损失对 Softmax 输出的梯度                      |
+| axis         | 属性 | list_int           | /                                 | /          | 可选属性，指定 Softmax 计算的维度轴，默认 {-1}（最后一维），支持多轴写法 |
+| grad_x       | 输出 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同输入     | 输出，损失对 Softmax 输入的梯度，与 softmax/grad_softmax 形状一致 |
 
 #### 2.3.2 AscendC 算子原型
 
@@ -273,22 +224,21 @@ Ascend C 内核在设计上有以下关键约束：
 
 ### 3.1 使能方式
 
-SoftmaxGrad 在 L0 端主要通过 acLNN 框架使能，整体调用关系如下：
+SoftmaxGrad Ascend C 内核由 TBE/AI Core 调度链路统一调用：
 
-- 上层框架（如 PyTorch 前端）调用 `aclnnSoftmaxBackward`；
-- acLNN 接口内部构建 `aclOpExecutor`，完成参数检查、Contiguous 处理与中间 Tensor 分配；
-- 通过 `l0op::SoftmaxGrad` 将算子封装为 AICore kernel 任务，并加入执行队列；
-- 由 Runtime 在指定 `aclrtStream` 上调度执行。
+- TBE 脚本根据算子原型与 format，将输入张量转换为逻辑 ND 视图，并计算归约 axis；
+- tiling 组件生成 `SoftmaxGradTilingData`，确定 batchSize、lastDimSize、needCoreNum 和 tileSize；
+- 运行时根据 tiling 信息在多核上调度 `softmax_grad` Ascend C 内核执行。
 
-当前主要使能方式为 **ACLNN + L0 + Ascend C** 链路，不再依赖图模式下的 TBE 调度。
+当前设计仅涉及 Ascend C kernel，本任务不改动 Host 或 acLNN 层实现。
 
 ### 3.2 需求总体设计
 
-SoftmaxGrad L0 实现整体采用“三层结构”：
+SoftmaxGrad Ascend C 实现整体采用“脚本 + tiling + kernel”三段式结构：
 
-1. acLNN 接口层：负责 API 对接与通用参数检查；
-2. L0 OP 封装层：负责构造 AICore kernel 调用、Contiguous/Cast/ViewCopy 等辅助算子调用；
-3. Ascend C 内核层：负责具体的逐元素运算与归约，实现核心数学公式。
+1. TBE 脚本层：负责格式映射、axis 处理与逻辑 ND 视图构建；
+2. tiling 生成层：根据形状与硬件约束生成 `SoftmaxGradTilingData`；
+3. Ascend C 内核层：在 `[N,D]` 视图上完成两遍扫描的乘加归约，实现核心数学公式。
 
 #### 3.2.1 host 侧设计
 
@@ -334,7 +284,7 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 ##### 3.2.2.1 kernel 侧实现描述
 
-Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式：
+Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式。这里 `[N,D]` 由 TBE 脚本根据不同物理 format（FRACTAL_NZ/NC1HWC0/ND/NDC1HWC0）统一映射得到：
 
 \[
   \mathrm{grad\_input}[i,j] =
