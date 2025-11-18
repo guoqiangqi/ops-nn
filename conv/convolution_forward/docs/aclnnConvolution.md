@@ -356,7 +356,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul><li>input、weight 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
-        <ul><li>Conv3D正向场景仅支持FLOAT16。</li></ul>
+        <ul><li>Conv3D正向场景仅支持FLOAT16，且input的H、W维度大小应小于等于4096，weight的D、H、W维度大小应小于等于255。</li></ul>
      </td>
      <td>
         <ul>input、weight 数据类型不支持 BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</ul>
@@ -490,7 +490,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          支持1D和2D卷积，3D卷积正向场景仅支持FLOAT16。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
+          支持1D和2D卷积，3D卷积正向场景仅支持FLOAT16。且3D卷积正向场景input的H、W维度应小于等于4096，weight的D、H、W维度应小于等于255。input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
         </ul>
      </td>
      <td>
