@@ -47,7 +47,7 @@
   - aclnnIndexFillTensor：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceIndexFillTensor：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。 
 
-- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnIndexFillTensorGetWorkspaceSize”或者“aclnnInplaceIndexFillTensorGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnIndexFillTensor”或者“aclnnInplaceIndexFillTensor”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnIndexFillTensorGetWorkspaceSize”或者“aclnnInplaceIndexFillTensorGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnIndexFillTensor”或者“aclnnInplaceIndexFillTensor”接口执行计算。
 
   - `aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclIntArray* index, const aclScalar* value, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
   - `aclnnStatus aclnnIndexFillTensor(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -58,7 +58,7 @@
 
 - **参数说明：**
 
-  - self(aclTensor*, 计算输入)：功能示例中的self，即待被在指定位置的值用value替换的张量。Device侧的aclTensor。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持0-8维。
+  - self(aclTensor*, 计算输入)：功能示例中的self，即待被在指定位置的值用value替换的张量。Device侧的aclTensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持0-8维。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
   - dim(int64_t, 计算输入)：Host侧int64类型，指定了self将要填充的维度，当self为1-8维时，dim的取值范围在[-self.dim(), self.dim())，当self为0维时，dim的取值范围在[-1, 1)。
@@ -66,7 +66,7 @@
   - value(aclScalar*, 计算输入)：Host侧的aclScalar，指定填充的数据值。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
-  - out(aclTensor*, 计算输出)：指定的输出张量，Device侧的aclTensor类型，数据类型需要与self保持一致，shape需要与self保持一致，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - out(aclTensor*, 计算输出)：指定的输出张量，Device侧的aclTensor类型，数据类型需要与self保持一致，shape需要与self保持一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
   - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
@@ -74,7 +74,7 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -97,13 +97,13 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## aclnnInplaceIndexFillTensorGetWorkspaceSize
 
 - **参数说明：**
 
-  - selfRef(aclTensor*, 计算输入/计算输出)：待被在指定位置的值用value替换的张量。输入输出tensor，Device侧的aclTensor。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，shape支持0-8维。
+  - selfRef(aclTensor*, 计算输入/计算输出)：待被在指定位置的值用value替换的张量。输入输出tensor，Device侧的aclTensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持0-8维。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16。
   - dim(int64_t, 计算输入)：host侧int64类型，指定了selfRef将要填充的维度，当selfRef为1-8维时，dim的取值范围在[-selfRef.dim(), selfRef.dim())，当self为0维时，dim的取值范围在[-1, 1)。
@@ -116,7 +116,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -137,7 +137,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -145,7 +145,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 **aclnnIndexFillTensor调用示例：**
 

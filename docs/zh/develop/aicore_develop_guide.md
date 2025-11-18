@@ -71,13 +71,13 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 开发算子前需要先确定目标算子的功能和计算逻辑。
 
-以自定义`AddExample`算子说明为例，请参考[AddExample算子说明](../../examples/add_example/README.md)。
+以自定义`AddExample`算子说明为例，请参考[AddExample算子说明](../../../examples/add_example/README.md)。
 
 **交付件2：${op_name}_def.cpp**
 
 算子原型定义。
 
-以自定义`AddExample`算子说明为例，请参考[AddExample算子原型定义](../../examples/add_example/op_host/add_example_def.cpp)。
+以自定义`AddExample`算子说明为例，请参考[AddExample算子原型定义](../../../examples/add_example/op_host/add_example_def.cpp)。
 ## Tiling实现
 
 ### Tiling简介
@@ -94,7 +94,7 @@ Tiling一共需要三个交付件：`${op_name}_tiling.cpp` `${op_name}_tiling_k
 
 Tiling主要切分逻辑。
 
-如需查看详细实现，请参考[add_example_tiling.cpp](../../examples/add_example/op_host/add_example_tiling.cpp)。
+如需查看详细实现，请参考[add_example_tiling.cpp](../../../examples/add_example/op_host/add_example_tiling.cpp)。
 
 ```CPP
 // ${op_name}_tiling.cpp
@@ -161,7 +161,7 @@ IMPL_OP_OPTILING(${op_name}).Tiling(TilingFunc).TilingParse<CompileInfo>(TilingP
 
 TilingKey是一个算子内为了区分不同的实现而将kernel代码进行区分的方法，kernel侧可以通过TilingKey来选择不同的算法逻辑。
 
-如需查看详细实现，请参考[add_example_tiling_key.h](../../examples/add_example/op_kernel/add_example_tiling_key.h)。
+如需查看详细实现，请参考[add_example_tiling_key.h](../../../examples/add_example/op_kernel/add_example_tiling_key.h)。
 
 ```CPP
 // ${op_name}_tiling_key.h
@@ -176,7 +176,7 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
 
 切分算法相关的参数，比如总数据量大小、每个核数据切块数量，通过结构体存储。
 
-如需查看详细实现，请参考[add_example_tiling_data.h](../../examples/add_example/op_kernel/add_example_tiling_data.h)。
+如需查看详细实现，请参考[add_example_tiling_data.h](../../../examples/add_example/op_kernel/add_example_tiling_data.h)。
 
 ```CPP
 // ${op_name}_tiling_data.h
@@ -208,8 +208,6 @@ graph LR
     F --> G([Kernel执行完成])
 ```
 
-
-
 ### 代码实现
 
 Kernel一个需要两个交付件：`${op_name}.cpp` `${op_name}.h`
@@ -218,7 +216,7 @@ Kernel一个需要两个交付件：`${op_name}.cpp` `${op_name}.h`
 
 Kernel入口文件，包含主函数和调度逻辑。
 
-如需查看详细实现，请参考[add_example.cpp](../../examples/add_example/op_kernel/add_example.cpp)。
+如需查看详细实现，请参考[add_example.cpp](../../../examples/add_example/op_kernel/add_example.cpp)。
 
 ```CPP
 // 1、核函数定义
@@ -246,7 +244,7 @@ __global__ __aicore__ void add_example(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR 
 
 定义Kernel头文件，包含函数声明、结构定义、逻辑实现等。
 
-如需查看详细实现，请参考[add_example.h](../../examples/add_example/op_kernel/add_example.h)。
+如需查看详细实现，请参考[add_example.h](../../../examples/add_example/op_kernel/add_example.h)。
 
 ```C++
 // 2、定义Kernel类
@@ -330,7 +328,7 @@ __aicore__ inline void AddExample<T>::Process()
 
 为实现该调用方式，需提前生成算子对应的二进制包，增加二进制编译json文件，以`AddExample`算子为例：
 
-1. 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。
+1. 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。
 
     ```json
     {"name":"AddExample", "compute_units": ["${soc_version}"], "auto_sync":true, "impl_mode" : "high_performance"},
@@ -346,7 +344,7 @@ __aicore__ inline void AddExample<T>::Process()
 
 2. **编译自定义算子包。**
 
-    以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../examples/add_example)目录。
+    以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../../examples/add_example)目录。
 
     进入项目根目录，执行如下编译命令：
 

@@ -26,7 +26,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnMatmulCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulCompress”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMatmulCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulCompress”接口执行计算。
 
 - `aclnnStatus aclnnMatmulCompressGetWorkspaceSize(const aclTensor* x, const aclTensor* weight, const aclTensor* bias, const aclTensor* compressIndex, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnMatmulCompress(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -35,15 +35,15 @@ $$
 
 - **参数说明：**
 
-  - x(aclTensor*, 计算输入)：表示矩阵乘的左输入，公式中的矩阵x1，Device侧的2维ND格式aclTensor，数据类型仅支持FLOAT16。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - x(aclTensor*, 计算输入)：表示矩阵乘的左输入，公式中的矩阵x1，Device侧的2维ND格式aclTensor，数据类型仅支持FLOAT16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
 
-  - weight(aclTensor*, 计算输入)：表示压缩后的矩阵乘的右输入，公式中的矩阵$x2\_unzip$，Device侧的1维ND格式aclTensor，为通过msModelSlim工具中weight_compression模块压缩后的输入，数据类型仅支持FLOAT16。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - weight(aclTensor*, 计算输入)：表示压缩后的矩阵乘的右输入，公式中的矩阵$x2\_unzip$，Device侧的1维ND格式aclTensor，为通过msModelSlim工具中weight_compression模块压缩后的输入，数据类型仅支持FLOAT16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
 
-  - bias(aclTensor*, 计算输入)：表示偏置的输入，公式中的矩阵bias，Device侧的2维ND格式aclTensor，数据类型仅支持FLOAT，支持空指针传入，shape仅支持(1, n)或者(n), 其中n为输出shape(m, n)的n。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - bias(aclTensor*, 计算输入)：表示偏置的输入，公式中的矩阵bias，Device侧的2维ND格式aclTensor，数据类型仅支持FLOAT，支持空指针传入，shape仅支持(1, n)或者(n), 其中n为输出shape(m, n)的n。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
 
-  - compressIndex(aclTensor*, 计算输入)：表示矩阵乘右输入的压缩索引表，Device侧的1维ND格式aclTensor，数据类型仅支持INT8，通过示例中的msModelSlim工具中获取。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - compressIndex(aclTensor*, 计算输入)：表示矩阵乘右输入的压缩索引表，Device侧的1维ND格式aclTensor，数据类型仅支持INT8，通过示例中的msModelSlim工具中获取。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
 
-  - out(aclTensor*, 计算输出)：Device侧的2维aclTensor，数据类型支持FLOAT16。[数据格式](../../../docs/context/数据格式.md)支持ND，不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - out(aclTensor*, 计算输出)：Device侧的2维aclTensor，数据类型支持FLOAT16。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
 
   - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
 
@@ -52,7 +52,7 @@ $$
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -75,7 +75,7 @@ $$
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)
 
 ## 约束说明
 
@@ -151,7 +151,7 @@ compressor.export(compress_weight, './data/weight')
 compressor.export(compress_index, './data/index')
 ```
 ### 3. 调用aclnn接口运算
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

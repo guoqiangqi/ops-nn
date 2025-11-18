@@ -47,7 +47,7 @@ aclnnExpandIntoJaggedPermuteGetWorkspaceSize。
   - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
 - **返回值：**
   
-  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 ```
   第一段接口完成入参校验，出现以下场景时报错：
   161001(ACLNN_ERR_PARAM_NULLPTR): 1. 输入和输出的Tensor是空指针。
@@ -62,10 +62,10 @@ aclnnExpandIntoJaggedPermuteGetWorkspaceSize。
     - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
     - workspaceSize（uint64\_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnaclnnExpandIntoJaggedPermuteGetWorkspaceSize获取。
     - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
-    - stream（aclrtStream,入参）：指定执行任务的AscendCL stream流。
+    - stream（aclrtStream,入参）：指定执行任务的Stream。
 - **返回值：**
 
-    返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+    返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -75,7 +75,7 @@ outputOffset的值要求严格单调递增且最后一个值等于outputSize。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include "aclnnop/aclnn_expand_into_jagged_permute.h"
@@ -171,7 +171,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // 固定写法，AscendCL初始化
+    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
@@ -206,7 +206,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考AscendCL对外接口列表
+  // 1. （固定写法）device/stream初始化, 参考acl API
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

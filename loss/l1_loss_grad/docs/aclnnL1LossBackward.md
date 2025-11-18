@@ -14,7 +14,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnL1LossBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnL1LossBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnL1LossBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnL1LossBackward”接口执行计算。
 
 - `aclnnStatus aclnnL1LossBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, int64_t reduction, aclTensor* gradInput, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnL1LossBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -27,17 +27,17 @@
 
 - **参数说明：**
   
-  - gradOutput (aclTensor*，计算输入)：梯度反向输入，公式中的输入`gradOutput`，Device侧的aclTensor。数据类型与self、target的数据类型满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)）。shape需要与self、target满足[broadcast关系](../../../docs/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - gradOutput (aclTensor*，计算输入)：梯度反向输入，公式中的输入`gradOutput`，Device侧的aclTensor。数据类型与self、target的数据类型满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)）。shape需要与self、target满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-  - self (aclTensor*，计算输入)：公式中的输入`self`，Device侧的aclTensor。数据类型与gradOutput、target满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)）。shape需要与gradOutput、target满足[broadcast关系](../../../docs/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - self (aclTensor*，计算输入)：公式中的输入`self`，Device侧的aclTensor。数据类型与gradOutput、target满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)）。shape需要与gradOutput、target满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-  - target (aclTensor*，计算输入)：公式中的输入`target`，Device侧的aclTensor。数据类型要与self、gradOutput满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)）。shape需要与gradOutput、self满足[broadcast关系](../../../docs/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - target (aclTensor*，计算输入)：公式中的输入`target`，Device侧的aclTensor。数据类型要与self、gradOutput满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)）。shape需要与gradOutput、self满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
   - reduction (int64_t, 计算输入)：用于指定损失函数的计算方式，Host侧的整型。取值支持 0('none') | 1('mean') | 2('sum')。'none' 表示不应用减少，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
-  - gradInput (aclTensor*，计算输出)：公式中的输出`gradInput`，Device侧的aclTensor。数据类型要与self满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)）。shape需要与target、self、gradOutput满足broadcast关系[broadcast关系](../../../docs/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - gradInput (aclTensor*，计算输出)：公式中的输出`gradInput`，Device侧的aclTensor。数据类型要与self满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)）。shape需要与target、self、gradOutput满足broadcast关系[broadcast关系](../../../docs/zh/context/broadcast关系.md)，且小于9维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
   - workspaceSize (uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
@@ -45,7 +45,7 @@
   
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -70,14 +70,14 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 无
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

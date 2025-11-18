@@ -25,7 +25,7 @@
 
 ## 函数原型
 
-- [两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnWeightQuantBatchMatmulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnWeightQuantBatchMatmul”接口执行计算。
+- [两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnWeightQuantBatchMatmulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnWeightQuantBatchMatmul”接口执行计算。
   - `aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *diagonalMatrix, const aclTensor *deqOffset, const aclTensor *deqScale, const aclTensor *addOffset, const aclTensor *mulScale, const aclTensor *bias, bool transposeX1, bool transposeX2, float antiquantScale, float antiquantOffset, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
   - `aclnnStatus aclnnWeightQuantBatchMatmul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
 
@@ -33,25 +33,25 @@
 
 - **参数说明**
 
-  - x1(aclTensor\*, 计算输入)：公式中的输入`self`，数据类型支持FLOAT16，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。维度仅支持2维不支持batch轴，与x2需满足[broadcast关系](../../../docs/context/broadcast关系.md)。
-  - x2(aclTensor\*, 计算输入)：经处理能得到公式中的输入`mat2`，数据类型支持INT8，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。维度仅支持2维不支持batch轴，但与x1需满足[broadcast关系](../../../docs/context/broadcast关系.md)。
-  - diagonalMatrix(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持INT8，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。维度固定为2维，shape为（32, 32），为单位矩阵，m > 64时不参与计算且可以为空。
-  - deqOffset(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码，数据类型支持INT32，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/context/broadcast关系.md)。m > 64时不参与计算且可以为空。
-  - deqScale(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，由接口aclnnTransQuantParam计算得到，计算方式见示例代码，数据类型支持UINT64，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1） 或者（1, n） 或者（n, 1），需和x2满足[broadcast关系](../../../docs/context/broadcast关系.md)。m > 64时不参与计算且可以为空。
-  - addOffset(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持FLOAT16，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/context/broadcast关系.md)。m < 64时不参与计算, 任意情况都可以为空。
-  - mulScale(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持FLOAT16，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/context/broadcast关系.md)。m < 64时不参与计算, 任意情况都可以为空。
-  - bias(aclTensor\*, 计算输入)：公式中的输入`bias`，数据类型支持FLOAT，[数据格式](../../../docs/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。维度为1维且值等于N，可以为空。
+  - x1(aclTensor\*, 计算输入)：公式中的输入`self`，数据类型支持FLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度仅支持2维不支持batch轴，与x2需满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
+  - x2(aclTensor\*, 计算输入)：经处理能得到公式中的输入`mat2`，数据类型支持INT8，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度仅支持2维不支持batch轴，但与x1需满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
+  - diagonalMatrix(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持INT8，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度固定为2维，shape为（32, 32），为单位矩阵，m > 64时不参与计算且可以为空。
+  - deqOffset(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码，数据类型支持INT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m > 64时不参与计算且可以为空。
+  - deqScale(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，由接口aclnnTransQuantParam计算得到，计算方式见示例代码，数据类型支持UINT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1） 或者（1, n） 或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m > 64时不参与计算且可以为空。
+  - addOffset(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持FLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m < 64时不参与计算, 任意情况都可以为空。
+  - mulScale(aclTensor\*, 计算输入)：对x2反量化得到公式中的输入`mat2`，数据类型支持FLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。m < 64时不参与计算, 任意情况都可以为空。
+  - bias(aclTensor\*, 计算输入)：公式中的输入`bias`，数据类型支持FLOAT，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度为1维且值等于N，可以为空。
   - transposeX1(bool, 计算输入)：用于描述x1是否转置。
   - transposeX2(bool, 计算输入)：用于描述x2是否转置。
   - antiquantScale(float, 计算输入)：对x2反量化得到公式中的输入`mat2`。
   - antiquantOffset(float, 计算输入)：对x2反量化得到公式中的输入`mat2`。
-  - out(aclTensor\*, 计算输出)：公式中的`result`，数据类型支持FLOAT16和INT8，且数据类型需要是x1与x2推导之后可转换的数据类型，shape需要是x1与x2 broadcast之后的shape。[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - out(aclTensor\*, 计算输出)：公式中的`result`，数据类型支持FLOAT16和INT8，且数据类型需要是x1与x2推导之后可转换的数据类型，shape需要是x1与x2 broadcast之后的shape。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - workspaceSize(uint64_t\*, 出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor\**, 出参)：返回op执行器，包含了算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -70,7 +70,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 
 ## 约束说明
@@ -79,7 +79,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

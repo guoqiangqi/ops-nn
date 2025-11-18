@@ -27,7 +27,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnScaledMaskedSoftmaxGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScaledMaskedSoftmax”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnScaledMaskedSoftmaxGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScaledMaskedSoftmax”接口执行计算。
 
 + `aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(const aclTensor* x, const aclTensor* mask, double scale, bool fixedTriuMask, aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)`
 + `aclnnStatus aclnnScaledMaskedSoftmax(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -36,17 +36,17 @@
 
 - **参数说明：**
   
-  * x (aclTensor\*, 计算输入)：公式中的输入张量x，Device侧的aclTensor，表示输入的数据，维度需要为4维，数据类型支持FLOAT32、FLOAT16、BFLOAT16，x与mask的shape满足[broadcast关系](../../../docs/context/broadcast关系.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-  * mask (aclTensor\*, 计算输入)：公式中的输入张量mask，Device侧的aclTensor，表示需要需要对x执行的掩码，数据类型支持Bool，mask在前两维上需要可以broadcast成x的shape，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  * x (aclTensor\*, 计算输入)：公式中的输入张量x，Device侧的aclTensor，表示输入的数据，维度需要为4维，数据类型支持FLOAT32、FLOAT16、BFLOAT16，x与mask的shape满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+  * mask (aclTensor\*, 计算输入)：公式中的输入张量mask，Device侧的aclTensor，表示需要需要对x执行的掩码，数据类型支持Bool，mask在前两维上需要可以broadcast成x的shape，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
   * scale (double, 计算输入)：公式中的scale，表示数据缩放的大小。
   * fixedTriuMask (bool, 计算输入)：表示是否需要从在算子内生成上三角的mask Tensor，仅支持False。
-  * y (aclTensor\*, 计算输出)：输出Tensor，Device侧的aclTensor，scaledMaskedX的Softmax结果，数据类型支持BFLOAT16、FLOAT16、FLOAT，数据类型和shape与x相同，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  * y (aclTensor\*, 计算输出)：输出Tensor，Device侧的aclTensor，scaledMaskedX的Softmax结果，数据类型支持BFLOAT16、FLOAT16、FLOAT，数据类型和shape与x相同，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
   * workspaceSize (uint64_t\*, 出参)：返回需要在Device侧申请的workspace大小。
   * executor (aclOpExecutor\**, 出参)：返回op执行器，包含算子计算流程。
 
 - **返回值：**
   
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -69,16 +69,16 @@
   * stream(aclrtStream, 入参)：指定执行任务的Stream。
 - **返回值：**
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
 - x的第四维需要在$(0,4096]$。
-- mask的shape支持前两维和x不同，但需要满足[broadcast关系](../../../docs/context/broadcast关系.md)。
+- mask的shape支持前两维和x不同，但需要满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ## 调用示例
 ```c++
 #include <iostream>

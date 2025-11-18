@@ -14,13 +14,13 @@
 
 ## 功能说明
 
-算子功能：对输入weight数据做预处理，实现低比特数据由稀疏存储到紧密存储的排布转换。输出weightInt4Pack的[数据格式](../../../docs/context/数据格式.md)声明为FRACTAL_NZ时，该算子将[数据格式](../../../docs/context/数据格式.md)从ND转为FRACTAL_NZ。
+算子功能：对输入weight数据做预处理，实现低比特数据由稀疏存储到紧密存储的排布转换。输出weightInt4Pack的[数据格式](../../../docs/zh/context/数据格式.md)声明为FRACTAL_NZ时，该算子将[数据格式](../../../docs/zh/context/数据格式.md)从ND转为FRACTAL_NZ。
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：将INT32类型的weight输入数据打包为紧密排布的INT4数据。
 - <term>昇腾910_95 AI处理器</term>：将INT32类型的weight打包为紧密排布的INT4类型，将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1类型。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnConvertWeightToINT4PackGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvertWeightToINT4Pack”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnConvertWeightToINT4PackGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvertWeightToINT4Pack”接口执行计算。
 
   - `aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, aclTensor *weightInt4Pack, uint64_t *workspaceSize, aclOpExecutor **executor)`
   - `aclnnStatus aclnnConvertWeightToINT4Pack(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -28,14 +28,14 @@
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
 
 - **参数说明**
-  - weight（aclTensor*，计算输入）：输入数据，Matmul类算子的低比特量化后的权重，由32bit类型承载4bit的权重值，是Device侧的aclTensor。维度支持2维或3维并支持转置，shape支持(dim0, dim1)或(dim1, dim0)或(dim0, dim1, dim2)，维度为3维时不支持转置。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-  - weightInt4Pack（aclTensor*，计算输出）：输出数据，Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布。不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - weight（aclTensor*，计算输入）：输入数据，Matmul类算子的低比特量化后的权重，由32bit类型承载4bit的权重值，是Device侧的aclTensor。维度支持2维或3维并支持转置，shape支持(dim0, dim1)或(dim1, dim0)或(dim0, dim1, dim2)，维度为3维时不支持转置。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+  - weightInt4Pack（aclTensor*，计算输出）：输出数据，Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
   - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -62,7 +62,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 
 ## 约束说明
@@ -90,7 +90,7 @@
 ## 调用示例
 
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-  示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+  示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
   伪量化有aclnnWeightQuantBatchMatmulV2和aclnnWeightQuantBatchMatmulV3接口，这里以aclnnWeightQuantBatchMatmulV2为例。
 
   ```Cpp
@@ -426,7 +426,7 @@
   ```
 
 - <term>昇腾910_95 AI处理器</term>：
-  示例代码如下（INT32输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+  示例代码如下（INT32输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
   伪量化有aclnnWeightQuantBatchMatmulV2和aclnnWeightQuantBatchMatmulV3接口， 这里以aclnnWeightQuantBatchMatmulV2为例
 
   ```Cpp
@@ -762,7 +762,7 @@
   ```
   
 - <term>昇腾910_95 AI处理器</term>：
-  示例代码如下（FLOAT输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+  示例代码如下（FLOAT输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
   伪量化有aclnnWeightQuantBatchMatmulV2和aclnnWeightQuantBatchMatmulV3接口， 这里以aclnnWeightQuantBatchMatmulV2为例
 
   ```Cpp

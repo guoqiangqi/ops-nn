@@ -18,7 +18,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnInplaceQuantScatterV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceQuantScatterV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnInplaceQuantScatterV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceQuantScatterV2”接口执行计算。
 
 * `aclnnStatus aclnnInplaceQuantScatterV2GetWorkspaceSize(aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates, const aclTensor* quantScales, const aclTensor* quantZeroPoints, int64_t axis, int64_t quantAxis, int64_t reduction, const char* roundMode, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnInplaceQuantScatterV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -27,13 +27,13 @@
 
 - **参数说明**：
 
-  - selfRef（aclTensor*, 计算输入|计算输出）：Device侧的Tensor，源数据张量，数据类型支持INT8、FLOAT8_E4M3FN、FLOAT_E5M2、HIFLOAT8，支持3-8维，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-  - indices（aclTensor*, 计算输入）：Device侧的Tensor，索引张量，数据类型支持INT32、INT64类型，仅支持1维或2维，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。 \
+  - selfRef（aclTensor*, 计算输入|计算输出）：Device侧的Tensor，源数据张量，数据类型支持INT8、FLOAT8_E4M3FN、FLOAT_E5M2、HIFLOAT8，支持3-8维，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+  - indices（aclTensor*, 计算输入）：Device侧的Tensor，索引张量，数据类型支持INT32、INT64类型，仅支持1维或2维，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。 \
   当indices shape为1维时，indices的取值范围为[0, selfRef.shape(axis) - updates.shape(axis))； \
   当indices shape为2维时，indices每项的第0个数据取值范围[0, selfRef.shape(0))，indices每项的第1个数据取值范围[0, selfRef.shape(axis) - updates.shape(axis))。
-  - updates（aclTensor*, 计算输入）：Device侧的Tensor，更新数据张量，数据类型支持BFLOAT16、FLOAT16，updates的维数需要与selfRef的维数一样，其第1维的大小等于indices的第1维的大小，且不大于selfRef的第1维的大小；其axis轴的大小不大于selfRef的axis轴的大小；其余维度的大小要跟selfRef对应维度的大小相等。[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
-  - quantScales（aclTensor*, 计算输入）：Device侧的Tensor，量化缩放张量，数据类型支持BFLOAT16、FLOAT32，支持1-8维，quantScales的元素个数需要等于updates在quantAxis轴的大小。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - quantZeroPoints（aclTensor*, 计算输入）：Device侧的Tensor，量化偏移张量，数据类型支持BFLOAT16、INT32，支持1-8维，quantZeroPoints的元素个数需要等于updates在quantAxis轴的大小。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，可选参数。
+  - updates（aclTensor*, 计算输入）：Device侧的Tensor，更新数据张量，数据类型支持BFLOAT16、FLOAT16，updates的维数需要与selfRef的维数一样，其第1维的大小等于indices的第1维的大小，且不大于selfRef的第1维的大小；其axis轴的大小不大于selfRef的axis轴的大小；其余维度的大小要跟selfRef对应维度的大小相等。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
+  - quantScales（aclTensor*, 计算输入）：Device侧的Tensor，量化缩放张量，数据类型支持BFLOAT16、FLOAT32，支持1-8维，quantScales的元素个数需要等于updates在quantAxis轴的大小。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - quantZeroPoints（aclTensor*, 计算输入）：Device侧的Tensor，量化偏移张量，数据类型支持BFLOAT16、INT32，支持1-8维，quantZeroPoints的元素个数需要等于updates在quantAxis轴的大小。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，可选参数。
   - axis（int64_t, 计算输入）：updates上用来更新的轴，数据类型为INT64，取值范围[-len(updates.shape) + 1, -1)或者[1, len(updates.shape) - 1)。
   - quantAxis（int64_t, 计算输入）：updates上用来量化的轴，数据类型为INT64，取值支持-1或者len(updates.shape) - 1。
   - reduction（int64_t, 计算输入）：指定数据操作方式，数据类型为INT64，取值支持1（update）。
@@ -44,7 +44,7 @@
 
 - **返回值：**
 
-  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   ```
   第一段接口完成入参校验，出现以下场景时报错: 
   161001 (ACLNN_ERR_PARAM_NULLPTR)：如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。
@@ -65,7 +65,7 @@
 
 - **返回值**：
 
-  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -82,7 +82,7 @@
 
 ## 调用示例
 
-仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

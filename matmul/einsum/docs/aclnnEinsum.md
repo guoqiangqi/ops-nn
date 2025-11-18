@@ -21,7 +21,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnEinsumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEinsum”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEinsumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEinsum”接口执行计算。
 
 - `aclnnStatus aclnnEinsumGetWorkspaceSize(const aclTensorList *tensors, const char * equation, aclTensor *output, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnEinsum(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -30,18 +30,18 @@
 
 - **参数说明**
   
-  - tensors(aclTensorList*, 计算输入)：包含两个tensor，tensors[0]表示公式中的term1，tensors[1]表示公式中的term2。Device侧的aclTensorList。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，不支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - tensors(aclTensorList*, 计算输入)：包含两个tensor，tensors[0]表示公式中的term1，tensors[1]表示公式中的term2。Device侧的aclTensorList。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，不支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT16、UINT16、INT32、UINT32、INT64、UINT64 
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、INT16、UINT16、INT32、UINT32、INT64、UINT64 
   - equation(char*, 计算输入)：当前取值只支持"abcd,abced->abce"、"a,b->ab"。Host侧表达式字符串。表示爱因斯坦求和约定的简写公式。
-  - output(aclTensor*, 计算输出)：Device侧的输出tensor。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，不支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - output(aclTensor*, 计算输出)：Device侧的输出tensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，不支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT16、UINT16、INT32、UINT32、INT64、UINT64 
     - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、INT16、UINT16、INT32、UINT32、INT64、UINT64 
   - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
 - **返回值**:
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
   ```
   第一段接口完成入参校验，出现以下场景时报错:
@@ -73,7 +73,7 @@
 
 - **返回值**:
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -81,7 +81,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

@@ -135,9 +135,7 @@
 
 ## 约束说明
 
-无
-
-<!--aclnnAdaLayerNormQuant默认为确定性实现，暂不支持非确定性实现，[确定性计算](common/确定性计算.md)配置后不会生效。-->
+aclnnAdaLayerNormQuant默认为确定性实现，暂不支持非确定性实现。
 
 ## 调用说明
 

@@ -101,7 +101,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用`aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFusedLinearCrossEntropyLossGrad`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnFusedLinearCrossEntropyLossGrad`接口执行计算。
 
 - `aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(const aclTensor *grad, const aclTensor *input, const aclTensor *weight, const aclTensor *targetMask, const aclTensor *maskedTarget, float labelSmoothing, const aclTensor *logitsMaxOptional, const aclTensor *sumExpLogitsOptional, const aclTensor *softmaxOptional, aclTensor *inputGradOut, aclTensor *weightGradOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnFusedLinearCrossEntropyLossGrad(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -110,22 +110,22 @@ $$
 
 - **参数说明：**
   
-  - grad(aclTensor*, 计算输入)：当前节点的梯度，公式中的grad，Device侧的aclTensor。数据类型支持FLOAT32，shape支持1维。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - input(aclTensor*, 计算输入)：矩阵乘的输入矩阵，公式中的input，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，shape支持2维，其中第1维长度与输入grad的长度相同。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - weight(aclTensor*, 计算输入)：矩阵乘的权重矩阵，公式中的weight，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，数据类型与输入input相同，shape支持2维，其中第1维长度不支持小于128，第2维长度与输入input的第2维长度相同。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - targetMask(aclTensor*, 计算输入)：中间变量，代表对应词ID是否在目标范围内，公式中的target_mask，Device侧的aclTensor。数据类型支持UINT8，其中每1bit数据代表1个布尔值，0代表false，1代表true。shape支持1维，长度乘以8须不小于输入grad的长度。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - maskedTarget(aclTensor*, 计算输入)：中间变量，代表对应词ID映射到当前设备词汇表分片的局部索引，无效目标会被掩码targetMask处理，公式中的masked_target，Device侧的aclTensor。数据类型支持INT64、INT32，shape支持1维，长度与输入grad相同。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - grad(aclTensor*, 计算输入)：当前节点的梯度，公式中的grad，Device侧的aclTensor。数据类型支持FLOAT32，shape支持1维。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - input(aclTensor*, 计算输入)：矩阵乘的输入矩阵，公式中的input，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，shape支持2维，其中第1维长度与输入grad的长度相同。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - weight(aclTensor*, 计算输入)：矩阵乘的权重矩阵，公式中的weight，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，数据类型与输入input相同，shape支持2维，其中第1维长度不支持小于128，第2维长度与输入input的第2维长度相同。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - targetMask(aclTensor*, 计算输入)：中间变量，代表对应词ID是否在目标范围内，公式中的target_mask，Device侧的aclTensor。数据类型支持UINT8，其中每1bit数据代表1个布尔值，0代表false，1代表true。shape支持1维，长度乘以8须不小于输入grad的长度。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - maskedTarget(aclTensor*, 计算输入)：中间变量，代表对应词ID映射到当前设备词汇表分片的局部索引，无效目标会被掩码targetMask处理，公式中的masked_target，Device侧的aclTensor。数据类型支持INT64、INT32，shape支持1维，长度与输入grad相同。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - labelSmoothing(float, 计算输入)：标签平滑系数，用于缓解过拟合，目前仅支持取值为0，属性参数。
-  - logitsMaxOptional(aclTensor*, 可选输入)：中间变量，全局logits的最大值，公式中的logits_max，Device侧的aclTensor。可选输入，支持输入nullptr，输入nullptr的场景需要提供有效的softmaxOptional输入。数据类型支持FLOAT32，shape支持1维，长度与输入grad相同。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - sumExpLogitsOptional(aclTensor*, 可选输入)：中间变量，处理后的logits，公式中的sum_exp_logits，Device侧的aclTensor。可选输入，支持输入nullptr，输入nullptr的场景需要提供有效的softmaxOptional输入。数据类型支持FLOAT32，shape支持1维，长度与输入grad相同。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - softmaxOptional(aclTensor*, 计算输入)：中间变量，矩阵乘的结果，公式中的softmax，Device侧的aclTensor。可选输入，支持输入nullptr，输入nullptr时须提供有效的logitsMaxOptional、sumExpLogitsOptional输入；输入非nullptr时，logitsMaxOptional、sumExpLogitsOptional输入无效。数据类型支持FLOAT32，shape支持2维，其中第1维长度与输入grad长度相同，第二维长度与输入weight的第1维长度相同。支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - inputGradOut(aclTensor*, 计算输出)：对应叶子节点input的梯度，公式中的grad_input，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，数据类型与输入input相同，shape支持2维，第1维长度与输入grad长度相同，第2维长度与输入weight的第2维长度相同。[数据格式](../../../docs/context/数据格式.md)支持ND。
-  - weightGradOut(aclTensor*, 计算输出)：对应叶子节点weight的梯度，公式中的grad_weight，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，数据类型与输入input相同，shape支持2维，第1维长度与输入weight的第1维长度相同，第2维长度与输入grad长度相同。[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - logitsMaxOptional(aclTensor*, 可选输入)：中间变量，全局logits的最大值，公式中的logits_max，Device侧的aclTensor。可选输入，支持输入nullptr，输入nullptr的场景需要提供有效的softmaxOptional输入。数据类型支持FLOAT32，shape支持1维，长度与输入grad相同。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - sumExpLogitsOptional(aclTensor*, 可选输入)：中间变量，处理后的logits，公式中的sum_exp_logits，Device侧的aclTensor。可选输入，支持输入nullptr，输入nullptr的场景需要提供有效的softmaxOptional输入。数据类型支持FLOAT32，shape支持1维，长度与输入grad相同。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - softmaxOptional(aclTensor*, 计算输入)：中间变量，矩阵乘的结果，公式中的softmax，Device侧的aclTensor。可选输入，支持输入nullptr，输入nullptr时须提供有效的logitsMaxOptional、sumExpLogitsOptional输入；输入非nullptr时，logitsMaxOptional、sumExpLogitsOptional输入无效。数据类型支持FLOAT32，shape支持2维，其中第1维长度与输入grad长度相同，第二维长度与输入weight的第1维长度相同。支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - inputGradOut(aclTensor*, 计算输出)：对应叶子节点input的梯度，公式中的grad_input，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，数据类型与输入input相同，shape支持2维，第1维长度与输入grad长度相同，第2维长度与输入weight的第2维长度相同。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - weightGradOut(aclTensor*, 计算输出)：对应叶子节点weight的梯度，公式中的grad_weight，Device侧的aclTensor。数据类型支持FLOAT16、BFLOAT16，数据类型与输入input相同，shape支持2维，第1维长度与输入weight的第1维长度相同，第2维长度与输入grad长度相同。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
 - **返回值：**
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -148,7 +148,7 @@ $$
   - stream(aclrtStream, 入参)：指定执行任务的Stream。
 - **返回值：**
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -156,7 +156,7 @@ $$
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```c++
 #include <iostream>

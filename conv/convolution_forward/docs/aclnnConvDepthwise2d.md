@@ -53,7 +53,7 @@
 
 ## 函数原型
 
-每个算子分为<a href="../../../docs/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnConvDepthwise2dGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnConvDepthwise2d 接口执行计算。
+每个算子分为<a href="../../../docs/zh/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnConvDepthwise2dGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnConvDepthwise2d 接口执行计算。
 
 ```cpp
 aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
@@ -97,7 +97,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>self</td>
   <td>输入</td>
   <td>公式中的 self，表示卷积输入。</td>
-  <td><ul><li>shape 为 (N,C<sub>in</sub>,H<sub>in</sub>,W<sub>in</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，H≥0，W≥0。</li></ul></td>
+  <td><ul><li>shape 为 (N,C<sub>in</sub>,H<sub>in</sub>,W<sub>in</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，H≥0，W≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>NCHW</td>
   <td>4</td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>weight</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
-  <td><ul><li>shape 为 (C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>weight 第一维的数值应等于 self 通道数的整数倍，第二维仅能为1。</li><li>所有维度≥1，H、W 维度应小于 self 的 H、W 维度。</li></ul></td>
+  <td><ul><li>shape 为 (C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>)。</li><li>支持空 Tensor。</li><li>数据类型与 self 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>weight 第一维的数值应等于 self 通道数的整数倍，第二维仅能为1。</li><li>所有维度≥1，H、W 维度应小于 self 的 H、W 维度。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>NCHW</td>
   <td>4</td>
@@ -208,7 +208,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 - **返回值：**
 
-  `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/context/aclnn返回码.md">aclnn 返回码</a>。
+  `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -279,7 +279,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 - **返回值：**
 
-  `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/context/aclnn返回码.md">aclnn 返回码</a>。
+  `aclnnStatus`：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
 ## 约束说明
 
@@ -385,7 +385,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考 <a href="../../../docs/context/编译与运行样例.md">编译与运行样例</a>。
+示例代码如下，仅供参考，具体编译和执行过程请参考 <a href="../../../docs/zh/context/编译与运行样例.md">编译与运行样例</a>。
 ```cpp
 #include <iostream>
 #include <memory>

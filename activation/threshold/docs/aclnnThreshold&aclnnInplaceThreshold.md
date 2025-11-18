@@ -26,7 +26,7 @@ $$
   - aclnnThreshold：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceThreshold：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnThresholdGetWorkspaceSize”或者“aclnnInplaceThresholdGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnThreshold”或者“aclnnInplaceThreshold”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnThresholdGetWorkspaceSize”或者“aclnnInplaceThresholdGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnThreshold”或者“aclnnInplaceThreshold”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnThresholdGetWorkspaceSize(
@@ -104,7 +104,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>threshold</td>
       <td>输入</td>
       <td>表示阈值，公式中的输入threshold。</td>
-      <td>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
+      <td>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>value</td>
       <td>输入</td>
       <td>表示输入self的元素小于阈值时的返回值，公式中的输入value。</td>
-      <td>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
+      <td>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>out</td>
       <td>输出</td>
       <td>表示输出张量，公式中的输出out。</td>
-      <td><ul><li>数据类型是self与threshold、value推导之后可转换的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md" target="_blank">互推导关系</a>）。</li><li>shape需要与self一致。</li></ul></td>
+      <td><ul><li>数据类型是self与threshold、value推导之后可转换的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li><li>shape需要与self一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -158,7 +158,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -236,7 +236,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 
 ## aclnnInplaceThresholdGetWorkspaceSize
@@ -279,7 +279,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>threshold</td>
       <td>输入</td>
       <td>表示阈值，公式中的输入threshold。</td>
-      <td>数据类型与self的数据类型需满足数据类型推导规则（参见[互推导关系]（../../../docs/context/互推导关系.md））。</td>
+      <td>数据类型与self的数据类型需满足数据类型推导规则（参见[互推导关系]（../../../docs/zh/context/互推导关系.md））。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -289,7 +289,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>value</td>
       <td>输入</td>
       <td>表示输入self的元素小于阈值时的返回值，公式中的输入value。</td>
-      <td>数据类型与self的数据类型需满足数据类型推导规则（参见[互推导关系]（../../../docs/context/互推导关系.md））。</td>
+      <td>数据类型与self的数据类型需满足数据类型推导规则（参见[互推导关系]（../../../docs/zh/context/互推导关系.md））。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -323,7 +323,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -399,14 +399,14 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
 无。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

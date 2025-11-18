@@ -25,7 +25,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnBatchMatmulQuantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchMatmulQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchMatmulQuantGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchMatmulQuant”接口执行计算。
 
 - `aclnnStatus aclnnBatchMatmulQuantGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* quantParam, const aclTensor* bias, bool transposeX1, bool transposeX2, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnBatchMatmulQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
@@ -33,21 +33,21 @@
 ## aclnnBatchMatmulQuantGetWorkspaceSize
 
 - **参数说明：**
-  * x1(aclTensor*, 计算输入): 公式中的输入x1, 数据类型只支持float16。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md), 维度支持2维。
-  * x2(aclTensor*, 计算输入): 公式中的输入x2, 数据类型只支持float16。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md), 维度支持2维。
-  * bias(aclTensor*, 计算输入): 公式中的输入bias, 数据类型支持float16。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md), 维度只支持一维。shape的大小等于输出tensor(out)最后一个维度的大小，输入可以为空。
-  * quantParam(aclTensor*, 计算输入): 硬件完成量化计算的量化参数，可以通过aclnnTransQuantParam接口获取, 数据类型支持uint64, [数据格式](../../../docs/context/数据格式.md)支持NC1HWC0。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。维度只支持一维, shape的大小（即元素个数）需要满足以下场景中任意一种:
+  * x1(aclTensor*, 计算输入): 公式中的输入x1, 数据类型只支持float16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md), 维度支持2维。
+  * x2(aclTensor*, 计算输入): 公式中的输入x2, 数据类型只支持float16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md), 维度支持2维。
+  * bias(aclTensor*, 计算输入): 公式中的输入bias, 数据类型支持float16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md), 维度只支持一维。shape的大小等于输出tensor(out)最后一个维度的大小，输入可以为空。
+  * quantParam(aclTensor*, 计算输入): 硬件完成量化计算的量化参数，可以通过aclnnTransQuantParam接口获取, 数据类型支持uint64, [数据格式](../../../docs/zh/context/数据格式.md)支持NC1HWC0。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。维度只支持一维, shape的大小（即元素个数）需要满足以下场景中任意一种:
     1. shape的大小为1。
     2. shape的大小等于输出tensor(out)最后一个维度的大小向上对齐到16的倍数。
   * transposeX1(bool, 计算输入): 用于描述x1是否转置。
   * transposeX2(bool, 计算输入): 用于描述x2是否转置。
-  * out(aclTensor \*, 计算输出): 输出Tensor，是Device侧aclTensor。数据类型支持int8。[数据格式](../../../docs/context/数据格式.md)支持ND，与x1保持一致。
+  * out(aclTensor \*, 计算输出): 输出Tensor，是Device侧aclTensor。数据类型支持int8。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，与x1保持一致。
   * workspaceSize(uint64_t \*, 出参): 返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor \*\*, 出参): 返回op执行器，包含了算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -70,13 +70,13 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 无
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

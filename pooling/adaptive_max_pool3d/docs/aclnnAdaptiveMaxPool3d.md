@@ -52,7 +52,7 @@
 
 
 ## 函数原型
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAdaptiveMaxPool3dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveMaxPool3d”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAdaptiveMaxPool3dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveMaxPool3d”接口执行计算。
 
 - `aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indicesOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnAdaptiveMaxPool3d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -61,15 +61,15 @@
 
 - **参数说明：**
   
-  - self（aclTensor*，计算输入）：输入Tensor，Device侧的aclTensor。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持NCDHW，当输入是4维时，在0维度处补1，内部按照NCDHW处理。D轴H轴W轴3个维度的乘积$D*H*W$不能大于int32的最大表示。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且数据类型与outputOut的数据类型保持一致。
+  - self（aclTensor*，计算输入）：输入Tensor，Device侧的aclTensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持NCDHW，当输入是4维时，在0维度处补1，内部按照NCDHW处理。D轴H轴W轴3个维度的乘积$D*H*W$不能大于int32的最大表示。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且数据类型与outputOut的数据类型保持一致。
   - outputSize（aclIntArray\*，计算输入）：Host侧的aclIntArray，size大小为3。表示输出结果在$D_o$，$H_o$，$W_o$维度上的空间大小。数据类型支持INT32和INT64。outputSize中元素值不可小于0。
-  - outputOut（aclTensor\*，计算输出）：输出Tensor，是Device侧的aclTensor。池化后的结果。shape与indicesOut保持一致。[数据格式](../../../docs/context/数据格式.md)支持NCDHW。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且数据类型与self的数据类型一致。
-  - indicesOut（aclTensor\*，计算输出）：输出Tensor，是Device侧的aclTensor。indicesOut表示outputOut元素在输入self中的索引位置。shape与outputOut保持一致，[数据格式](../../../docs/context/数据格式.md)支持NCDHW。数据类型支持INT32。
+  - outputOut（aclTensor\*，计算输出）：输出Tensor，是Device侧的aclTensor。池化后的结果。shape与indicesOut保持一致。[数据格式](../../../docs/zh/context/数据格式.md)支持NCDHW。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且数据类型与self的数据类型一致。
+  - indicesOut（aclTensor\*，计算输出）：输出Tensor，是Device侧的aclTensor。indicesOut表示outputOut元素在输入self中的索引位置。shape与outputOut保持一致，[数据格式](../../../docs/zh/context/数据格式.md)支持NCDHW。数据类型支持INT32。
   - workspaceSize（uint64_t*，出参）：返回用户需要在npu Device侧申请的workspace大小。
   - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -92,7 +92,7 @@
   - stream（aclrtStream，入参）：指定执行任务的Stream。
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 Shape描述：
@@ -103,7 +103,7 @@ Shape描述：
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

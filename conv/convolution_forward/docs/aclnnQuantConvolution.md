@@ -57,7 +57,7 @@
   $$
 
 ## 函数原型
-每个算子分为<a href="../../../docs/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnQuantConvolutionGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnQuantConvolution 接口执行计算。
+每个算子分为<a href="../../../docs/zh/context/两段式接口.md">两段式接口</a>，必须先调用 aclnnQuantConvolutionGetWorkspaceSize 接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用 aclnnQuantConvolution 接口执行计算。
 ```cpp
 aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(
     const aclTensor       *input,
@@ -104,7 +104,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>input</td>
   <td>输入</td>
   <td>公式中的 input，表示卷积输入。</td>
-  <td><ul><li>input、weight、output 的维度需要相同。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，D≥0，H≥0，W≥0。</li></ul></td>
+  <td><ul><li>input、weight、output 的维度需要相同。</li><li>支持空 Tensor。</li><li>数据类型与 weight 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>N≥0，C≥1，D≥0，H≥0，W≥0。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
   <td>4-5</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>weight</td>
   <td>输入</td>
   <td>公式中的 weight，表示卷积权重。</td>
-  <td><ul><li>其 shape 的 C 维度需要与 input 的 C 维度保持一致。</li><li>支持空 Tensor。</li><li>数据类型与 input 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/context/互推导关系.md">互推导关系</a>）。</li><li>所有维度≥1。</li></ul></td>
+  <td><ul><li>其 shape 的 C 维度需要与 input 的 C 维度保持一致。</li><li>支持空 Tensor。</li><li>数据类型与 input 的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>）。</li><li>所有维度≥1。</li></ul></td>
   <td>INT8、FLOAT8_E4M3FN、HIFLOAT8</td>
   <td>NCHW、NCDHW</td>
   <td>4-5</td>
@@ -264,7 +264,7 @@ aclnnStatus aclnnQuantConvolution(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见 <a href="../../../docs/context/aclnn返回码.md">aclnn 返回码</a>。
+  aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
   一段接口完成入参校验，出现以下场景时报错：
 
@@ -339,7 +339,7 @@ aclnnStatus aclnnQuantConvolution(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见 <a href="../../../docs/context/aclnn返回码.md">aclnn 返回码</a>。
+  aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn返回码.md">aclnn 返回码</a>。
 
 ## 约束说明
 
@@ -483,7 +483,7 @@ aclnnStatus aclnnQuantConvolution(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考 <a href="../../../docs/context/编译与运行样例.md">编译与运行样例</a>。
+示例代码如下，仅供参考，具体编译和执行过程请参考 <a href="../../../docs/zh/context/编译与运行样例.md">编译与运行样例</a>。
 不同产品型号请参考使用不同的 main 函数。
 
 ```Cpp

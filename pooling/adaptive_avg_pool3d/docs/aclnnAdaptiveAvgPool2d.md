@@ -17,7 +17,7 @@
 算子功能：在指定二维输出shape信息（outputSize）的情况下，完成张量self的2D自适应平均池化计算。aclnnAdaptiveAvgPool2d与aclnnAvgPool2d不同的是，aclnnAdaptiveAvgPool2d只需要指定输出的大小，就可以自动推导出kernel的大小与对应的步长。
 
 ## 函数原型
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnAdaptiveAvgPool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveAvgPool2d”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAdaptiveAvgPool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveAvgPool2d”接口执行计算。
 
 - `aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnAdaptiveAvgPool2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
@@ -25,12 +25,12 @@
 ## aclnnAdaptiveAvgPool2dGetWorkspaceSize
 
 - **参数说明：**
-  - self(aclTensor*, 计算输入)：Device侧的aclTensor；支持[非连续Tensor](../../../docs/context/非连续的Tensor.md)；[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hin, Win)处理。
+  - self(aclTensor*, 计算输入)：Device侧的aclTensor；支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)；[数据格式](../../../docs/zh/context/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hin, Win)处理。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 
   - outputSize(aclIntArray*, 计算输入)：输出Tensor在HW维度上的Size大小，数据类型为int数组，数组长度恒为2。
-  - out(aclTensor*, 计算输出)：Device侧的aclTensor；Shape由self和outputsize共同指定；[数据格式](../../../docs/context/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hout, Wout)处理。
+  - out(aclTensor*, 计算输出)：Device侧的aclTensor；Shape由self和outputsize共同指定；[数据格式](../../../docs/zh/context/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hout, Wout)处理。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 
@@ -39,7 +39,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ```
 第一段接口完成入参校验，出现以下场景时报错：
@@ -61,7 +61,7 @@
   - stream(aclrtStream, 入参)：指定执行任务的Stream。
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 Shape描述：
@@ -72,7 +72,7 @@ Shape描述：
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

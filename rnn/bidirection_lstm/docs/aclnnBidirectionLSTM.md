@@ -38,7 +38,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnBidirectionLSTMGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBidirectionLSTM”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBidirectionLSTMGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBidirectionLSTM”接口执行计算。
 
 - `aclnnStatus aclnnBidirectionLSTMGetWorkspaceSize(const aclTensor *x, const aclTensor *initH, const aclTensor *initC, const aclTensor *wIh, const aclTensor *wHh, const aclTensor *bIhOptional, const aclTensor *bHhOptional, const aclTensor *wIhReverseOptional, const aclTensor *wHhReverseOptional, const aclTensor *bIhReverseOptional, const aclTensor *bHhReverseOptional, int64_t numLayers, bool isbias, bool batchFirst, bool bidirection, const aclTensor *yOut, const aclTensor *outputHOut, const aclTensor *outputCOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnBidirectionLSTM(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -46,30 +46,30 @@
 ## aclnnBidirectionLSTMGetWorkspaceSize
 
 - **参数说明：**
-  - x（aclTensor\*，计算输入）：Device侧的aclTensor，LSTM单元的输入向量，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持三维（time_step, batch_size, input_size）。其中，`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。支持空Tensor。
-  - initH（aclTensor\*，计算输入）：Device侧的aclTensor，初始化hidden状态，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。其中，`num_layers`对应参数`numLayers`，表示LSTM层数；`hidden_size`表示隐藏状态的特征数量。支持空Tensor。
-  - initC（aclTensor\*，计算输入）：Device侧的aclTensor，初始化cell状态，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。支持空Tensor。
-  - wIh（aclTensor\*，计算输入）：Device侧的aclTensor，input-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
-  - wHh（aclTensor\*，计算输入）：Device侧的aclTensor，hidden-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, hidden_size）。支持空Tensor。
-  - bIhOptional（aclTensor\*，计算输入）：Device侧的aclTensor，input-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
-  - bHhOptional（aclTensor\*，计算输入）：Device侧的aclTensor，hidden-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
-  - wIhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向input-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
-  - wHhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向hidden-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
-  - bIhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向input-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
-  - bHhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向hidden-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
+  - x（aclTensor\*，计算输入）：Device侧的aclTensor，LSTM单元的输入向量，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（time_step, batch_size, input_size）。其中，`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。支持空Tensor。
+  - initH（aclTensor\*，计算输入）：Device侧的aclTensor，初始化hidden状态，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。其中，`num_layers`对应参数`numLayers`，表示LSTM层数；`hidden_size`表示隐藏状态的特征数量。支持空Tensor。
+  - initC（aclTensor\*，计算输入）：Device侧的aclTensor，初始化cell状态，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。支持空Tensor。
+  - wIh（aclTensor\*，计算输入）：Device侧的aclTensor，input-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
+  - wHh（aclTensor\*，计算输入）：Device侧的aclTensor，hidden-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, hidden_size）。支持空Tensor。
+  - bIhOptional（aclTensor\*，计算输入）：Device侧的aclTensor，input-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
+  - bHhOptional（aclTensor\*，计算输入）：Device侧的aclTensor，hidden-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
+  - wIhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向input-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
+  - wHhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向hidden-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
+  - bIhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向input-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
+  - bHhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向hidden-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
   - numLayers（int64\_t，计算输入）：Host侧的整型，表示LSTM层数，当前只支持1，类型支持int64\_t。
   - isbias（bool，计算输入）：Host侧的bool，表示是否有bias，类型支持bool。
   - batchFirst（bool，计算输入）：Host侧的bool，表示batch是否是第一维，当前只支持false，类型支持bool。
   - bidirection（bool，计算输入）：Host侧的bool，表示是否是双向，类型支持bool。
-  - yOut（aclTensor\*，计算输出）：Device侧的aclTensor，LSTM单元的输出向量，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持三维（time_step, batch_size, hidden_size）或者当bidirection为True时（time_step, batch_size, 2 * hidden_size）。
-  - outputHOut（aclTensor\*，计算输出）：Device侧的aclTensor，最终hidden状态，数据类型支持FLOAT16，只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。
-  - outputCOut（aclTensor\*，计算输出）：Device侧的aclTensor，最终cell状态，数据类型支持FLOAT16，只支持连续Tensor，[数据格式](../../../docs/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。
+  - yOut（aclTensor\*，计算输出）：Device侧的aclTensor，LSTM单元的输出向量，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（time_step, batch_size, hidden_size）或者当bidirection为True时（time_step, batch_size, 2 * hidden_size）。
+  - outputHOut（aclTensor\*，计算输出）：Device侧的aclTensor，最终hidden状态，数据类型支持FLOAT16，只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。
+  - outputCOut（aclTensor\*，计算输出）：Device侧的aclTensor，最终cell状态，数据类型支持FLOAT16，只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。
   - workspaceSize（uint64_t \*，出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor \*，出参）：返回op执行器，包含了算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
 ```
 第一段接口完成入参校验，出现以下场景时报错：
@@ -88,7 +88,7 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -96,7 +96,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

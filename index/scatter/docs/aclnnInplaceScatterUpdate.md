@@ -49,7 +49,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnInplaceScatterUpdateGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceScatterUpdate”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnInplaceScatterUpdateGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceScatterUpdate”接口执行计算。
 
 * `aclnnStatus aclnnInplaceScatterUpdateGetWorkspaceSize(aclTensor *data, const aclTensor *indices, const aclTensor *updates, int64_t axis, uint64_t *workspaceSize, aclOpExecutor **executor)`
 * `aclnnStatus aclnnInplaceScatterUpdate(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -58,12 +58,12 @@
 
 - **参数说明**：
 
-  * data(aclTensor*, 计算输入|计算输出)：data只支持2-8维，且维度数需要与updates一致。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。[数据格式](../../../docs/context/数据格式.md)支持ND。不支持空Tensor。
+  * data(aclTensor*, 计算输入|计算输出)：data只支持2-8维，且维度数需要与updates一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持空Tensor。
     * <term>Atlas 训练系列产品</term>：数据类型支持INT8、FLOAT16、FLOAT32、INT32。 
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8、FLOAT16、FLOAT32、INT32、BFLOAT16。 
     * <term>昇腾910_95 AI处理器</term>：数据类型支持INT8、UINT8、FLOAT16、FLOAT32、BFLOAT16、INT32。 
-  * indices(aclTensor*, 计算输入)：数据类型支持INT32、INT64。目前仅支持零维、一维、二维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。[数据格式](../../../docs/context/数据格式.md)支持ND。不支持空Tensor。仅支持非负索引。indices中的索引数据不支持越界。
-  * updates(aclTensor*, 计算输入)：数据类型需要与data相同，shape的维度数需要与data shape的维度数相同。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。[数据格式](../../../docs/context/数据格式.md)支持ND。不支持空Tensor。
+  * indices(aclTensor*, 计算输入)：数据类型支持INT32、INT64。目前仅支持零维、一维、二维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持空Tensor。仅支持非负索引。indices中的索引数据不支持越界。
+  * updates(aclTensor*, 计算输入)：数据类型需要与data相同，shape的维度数需要与data shape的维度数相同。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。不支持空Tensor。
     * <term>Atlas 训练系列产品</term>：数据类型支持INT8、FLOAT16、FLOAT32、INT32。 
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT8、FLOAT16、FLOAT32、INT32、BFLOAT16。 
     * <term>昇腾910_95 AI处理器</term>：数据类型支持INT8、UINT8、FLOAT16、FLOAT32、BFLOAT16、INT32。
@@ -72,7 +72,7 @@
   * executor(aclOpExecutor **，出参)：返回op执行器，包含了算子计算流程。
 
 - **返回值**：
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -94,7 +94,7 @@
   * stream(aclrtStream，入参)：指定执行任务的Stream。
 
 - **返回值**：
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -108,7 +108,7 @@
 
 ## 调用示例
 
-仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <iostream>

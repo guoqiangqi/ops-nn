@@ -25,7 +25,7 @@ out = (x1@x2 + bias) * deqScale
 $$
 
 ## 函数原型
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnQuantMatmulV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantMatmulV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV2”接口执行计算。
 
 - `aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *bias, const aclTensor *deqScale, bool adjX1, bool adjX2, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 
@@ -34,19 +34,19 @@ $$
 ## aclnnQuantMatmulV2GetWorkspaceSize
 
 - **参数说明：**
-  - x1（aclTensor*， 计算输入）：公式中的输入x1，device侧的aclTensor。数据类型支持INT8，不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，shape支持2~3维，在adjX1为false情况下各个维度表示：（batch，m，k），在adjX1为true情况下各个维度表示：（batch，k，m），batch可不存在。
-  - x2（aclTensor*， 计算输入）：公式中的输入x2，device侧的aclTensor。数据类型支持INT8，不支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，shape支持2~3维，在adjX2为false情况下各个维度表示：（batch，k，n），在adjX2为true情况下各个维度表示：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。
-  - bias（aclTensor*， 计算输入）：公式中的输入bias，device侧的aclTensor。数据类型支持INT32，[数据格式](../../../docs/context/数据格式.md)支持ND，shape是1维（n，），n与x2的n一致。
-  - deqScale（aclTensor*， 计算输入）：表示量化参数，公式中的输入deqScale，device侧的aclTensor。数据类型支持UINT64，[数据格式](../../../docs/context/数据格式.md)支持ND，shape是1维（t，），t = align（n， 16）， 其中n与x2的n一致。
+  - x1（aclTensor*， 计算输入）：公式中的输入x1，device侧的aclTensor。数据类型支持INT8，不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持2~3维，在adjX1为false情况下各个维度表示：（batch，m，k），在adjX1为true情况下各个维度表示：（batch，k，m），batch可不存在。
+  - x2（aclTensor*， 计算输入）：公式中的输入x2，device侧的aclTensor。数据类型支持INT8，不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持2~3维，在adjX2为false情况下各个维度表示：（batch，k，n），在adjX2为true情况下各个维度表示：（batch，n，k），batch可不存在，其中k与x1的shape中的k一致。
+  - bias（aclTensor*， 计算输入）：公式中的输入bias，device侧的aclTensor。数据类型支持INT32，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape是1维（n，），n与x2的n一致。
+  - deqScale（aclTensor*， 计算输入）：表示量化参数，公式中的输入deqScale，device侧的aclTensor。数据类型支持UINT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape是1维（t，），t = align（n， 16）， 其中n与x2的n一致。
   - adjX1（bool， 计算输入）：表示x1的输入shape是否包含transpose。在adjX1为false情况下各个维度表示：（batch，m，k），在adjX1为true情况下各个维度表示：（batch，k，m），batch可不存在。
   - adjX2（bool， 计算输入）：表示x2的输入shape是否包含transpose。在adjX2为false情况下各个维度表示：（batch，k，n），在adjX2为true情况下各个维度表示：（batch，n，k），batch可不存在。
-  - out（aclTensor*， 计算输出）：公式中的输出out，device侧的aclTensor。数据类型支持FLOAT16，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND，shape支持2~3维，（batch，m，n），batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m、n分别与x1的m、x2的n一致。
+  - out（aclTensor*， 计算输出）：公式中的输出out，device侧的aclTensor。数据类型支持FLOAT16，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持2~3维，（batch，m，n），batch可不存在，支持x1与x2的batch维度broadcast，输出batch与broadcast之后的batch一致，m、n分别与x1的m、x2的n一致。
   - workspaceSize（uint64_t*， 出参）：返回需要在Device侧申请的workspace大小。
   - executor（aclOpExecutor**， 出参）：返回op执行器，包含了算子计算流程。
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ```
 第一段接口完成入参校验，出现以下场景时报错：
@@ -68,7 +68,7 @@ $$
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 该接口迁移到aclnnQuantMatmulV4接口的方法：
@@ -78,7 +78,7 @@ $$
 - 接口参数设置为`aclnnQuantMatmulV4GetWorkspaceSize(x1, x2, scale, nullptr, nullptr, bias, adjX1, adjX2, out, workspaceSize, executor)`。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <memory>
 #include <iostream>

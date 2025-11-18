@@ -34,7 +34,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnEmbeddingRenormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbeddingRenorm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEmbeddingRenormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbeddingRenorm”接口执行计算。
 
 - `aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef, const aclTensor *indices, double maxNorm, double normType, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnEmbeddingRenorm(void *workspace, uint64_t workspace_size, aclOpExecutor *executor, const aclrtStream stream)`
@@ -43,10 +43,10 @@
 
 - **参数说明：**
 
-  - selfRef（aclTensor\*，计算输入/输出）：待进行renorm计算的入参，公式中的x，dim必须为2。Device侧的aclTensor，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - selfRef（aclTensor\*，计算输入/输出）：待进行renorm计算的入参，公式中的x，dim必须为2。Device侧的aclTensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  - indices（aclTensor\*，计算输入）：selfRef中第0维上待进行renorm计算的索引。Device侧的aclTensor，shape不超过8维，数据类型支持int32、int64类型，[数据格式](../../../docs/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。indices中的索引数据不支持越界。
+  - indices（aclTensor\*，计算输入）：selfRef中第0维上待进行renorm计算的索引。Device侧的aclTensor，shape不超过8维，数据类型支持int32、int64类型，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。indices中的索引数据不支持越界。
   - maxNorm（double，计算输入）：指定范数的最大值，超出此值需要对embedding的结果进行归一化处理，仅支持double类型。
   - normType（double，计算输入）：指定L_P范数的类型，公式中的p，仅支持double类型。
   - workspaceSize（uint64_t\*，出参）：返回需要在Device侧申请的workspace大小。
@@ -54,7 +54,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -74,13 +74,13 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 无
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>

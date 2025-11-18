@@ -27,7 +27,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScaledMaskedSoftmaxBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScaledMaskedSoftmaxBackward”接口执行计算。
 
 - `aclnnStatus aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *y, const aclTensor *mask, double scale, bool fixTriuMask, aclTensor* out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 
@@ -37,17 +37,17 @@
 
 - **参数说明：**
 
-  - gradOutput（aclTensor*，计算输入）：反向传播的梯度值，即上一层的输出梯度，公式中的gradOutput，Device侧的aclTensor。shape仅支持4维，最后一维范围是[0, 4096]，数据类型支持FLOAT16、FLOAT32、BFLOAT16，gradOutput与mask满足[broadcast关系](../../../docs/context/broadcast关系.md)。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - gradOutput（aclTensor*，计算输入）：反向传播的梯度值，即上一层的输出梯度，公式中的gradOutput，Device侧的aclTensor。shape仅支持4维，最后一维范围是[0, 4096]，数据类型支持FLOAT16、FLOAT32、BFLOAT16，gradOutput与mask满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
 
-  - y（aclTensor*，计算输入）：softmax函数的输出值，公式中的y，Device侧的aclTensor。shape和dtype与gradOutput一致，数据类型支持FLOAT16、FLOAT32、BFLOAT16。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - y（aclTensor*，计算输入）：softmax函数的输出值，公式中的y，Device侧的aclTensor。shape和dtype与gradOutput一致，数据类型支持FLOAT16、FLOAT32、BFLOAT16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
 
-  - mask(aclTensor*，计算输入): 用于对计算结果进行掩码，公式中的mask，Device侧的aclTensor。shape支持4维，数据类型支持BOOL，mask后两维与gradOutput一致，且mask可以broadcast成gradOutput。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - mask(aclTensor*，计算输入): 用于对计算结果进行掩码，公式中的mask，Device侧的aclTensor。shape支持4维，数据类型支持BOOL，mask后两维与gradOutput一致，且mask可以broadcast成gradOutput。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
 
   - scale（double，计算输入）：用于对输出进行缩放，公式中的scale。
 
   - fixTriuMask（bool，计算输入）：表示是否需要在算子内生成上三角的mask Tensor，仅支持false。
 
-  - out（aclTensor*，计算输出）：函数的输出是输入的梯度值，即对输入进行求导后的结果，公式中的out，Device侧的aclTensor。shape和dtype与gradOutput一致，数据类型支持FLOAT16、FLOAT32、BFLOAT16。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，[数据格式](../../../docs/context/数据格式.md)支持ND。
+  - out（aclTensor*，计算输出）：函数的输出是输入的梯度值，即对输入进行求导后的结果，公式中的out，Device侧的aclTensor。shape和dtype与gradOutput一致，数据类型支持FLOAT16、FLOAT32、BFLOAT16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
 
   - workspaceSize（uint64_t *，出参）：返回需要在Device侧申请的workspace大小。
 
@@ -55,7 +55,7 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -85,11 +85,11 @@
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```c++
 #include <iostream>
 #include <vector>

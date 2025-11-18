@@ -24,7 +24,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnTransposeBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
 
 - `aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* scale, const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY, int8_t cubeMathType, const int32_t batchSplitFactor, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnTransposeBatchMatMul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
@@ -32,17 +32,17 @@
 ## aclnnTransposeBatchMatMulGetWorkSpaceSize
 
 - **参数说明：**
-  - x1（aclTensor*，计算输入）：表示矩阵乘的第一个矩阵，Device侧aclTensor。数据类型需要与x2满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/context/数据格式.md)支持ND，shape维度支持3维{B, M, K}或者{M，B，K}, B的取值范围为[1, 65536)。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - x1（aclTensor*，计算输入）：表示矩阵乘的第一个矩阵，Device侧aclTensor。数据类型需要与x2满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持3维{B, M, K}或者{M，B，K}, B的取值范围为[1, 65536)。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。同时x1的-1轴（末轴）<=65535。
-  - x2（aclTensor*，计算输入）：表示矩阵乘的第二个矩阵，Device侧aclTensor，数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/context/数据格式.md)支持ND，shape维度支持3维，{B, K, N}, N的取值范围为[1, 65536)。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。x2的Reduce维度需要与x1的Reduce维度大小相等。
+  - x2（aclTensor*，计算输入）：表示矩阵乘的第二个矩阵，Device侧aclTensor，数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持3维，{B, K, N}, N的取值范围为[1, 65536)。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。x2的Reduce维度需要与x1的Reduce维度大小相等。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。同时x2的-1轴（末轴）<=65535。
-  - bias（aclTensor*，可选计算输入）：表示矩阵乘的偏置矩阵，Device侧aclTensor，数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/context/数据格式.md)支持ND，shape维度支持3维。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)，目前不支持该输入。
+  - bias（aclTensor*，可选计算输入）：表示矩阵乘的偏置矩阵，Device侧aclTensor，数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持3维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，目前不支持该输入。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-  - scale（aclTensor*，可选计算输入）：表示量化输入，Device侧aclTensor，数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/context/数据格式.md)支持ND，shape维度支持1维(B * N)。支持[非连续的Tensor](../../../docs/context/非连续的Tensor.md)。
+  - scale（aclTensor*，可选计算输入）：表示量化输入，Device侧aclTensor，数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持1维(B * N)。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT64、UINT64。
-  - permX1（aclIntArray*, 计算输入）：表示矩阵乘的第一个矩阵的转置序列，host侧的aclIntArray，size大小为3，数据类型为INT64，[数据格式](../../../docs/context/数据格式.md)支持ND。支持{0, 1, 2}、{1, 0, 2}。
-  - permX2（aclIntArray*, 计算输入）：表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray，size大小为3，数据类型为INT64，[数据格式](../../../docs/context/数据格式.md)支持ND。仅支持{0, 1, 2}。
-  - permY（aclIntArray*, 计算输入）：表示矩阵乘输出矩阵的转置序列，host侧的aclIntArray，size大小为3，数据类型为INT64，[数据格式](../../../docs/context/数据格式.md)支持ND。仅支持{1, 0, 2}。
+  - permX1（aclIntArray*, 计算输入）：表示矩阵乘的第一个矩阵的转置序列，host侧的aclIntArray，size大小为3，数据类型为INT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。支持{0, 1, 2}、{1, 0, 2}。
+  - permX2（aclIntArray*, 计算输入）：表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray，size大小为3，数据类型为INT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。仅支持{0, 1, 2}。
+  - permY（aclIntArray*, 计算输入）：表示矩阵乘输出矩阵的转置序列，host侧的aclIntArray，size大小为3，数据类型为INT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。仅支持{1, 0, 2}。
   - cubeMathType（int8_t，计算输入）：用于指定Cube单元的计算逻辑，Host侧的整型。数据类型支持INT8。注意：如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：
     * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
     * 1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。
@@ -53,7 +53,7 @@
       * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
   - batchSplitFactor（int32_t，计算输入）：用于指定矩阵乘输出矩阵中N维的切分大小，Host侧的整型。数据类型支持INT32。取值范围为[1, N]且能被N整除。
       * 当scale不为空时，batchSplitFactor只能等于1。
-  - out（aclTensor *，计算输出）：表示矩阵乘的输出矩阵，公式中的out，Device侧aclTensor。数据类型需要与x1与x2推导之后的数据类型保持一致（参见[互推导关系](../../../docs/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/context/数据格式.md)支持ND，shape维度支持3维，{M, B, N}。
+  - out（aclTensor *，计算输出）：表示矩阵乘的输出矩阵，公式中的out，Device侧aclTensor。数据类型需要与x1与x2推导之后的数据类型保持一致（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持3维，{M, B, N}。
     * 当scale有值时，输出shape为{M, 1, B*N}。
     * 当batchSplitFactor大于1时，out的输出shape为{batchSplitFactor, M, B*N/batchSplitFactor}。      
       * 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为{2, 32, 1024}。
@@ -64,7 +64,7 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   ```
   第一段接口完成入参校验，出现以下场景时报错：
@@ -86,7 +86,7 @@
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -97,7 +97,7 @@
   * 当scale不为空时，仅支持输出为INT8的类型推导。
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>
