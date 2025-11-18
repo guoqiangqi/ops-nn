@@ -170,7 +170,7 @@ static ge::graphStatus TilingForExpandIntoJaggedPermute(gert::TilingContext* con
     }
     ExpandIntoJaggedPermuteParam param;
     Init(context, param);
-    SetTilingKey(context, param);
+    SetTilingKey(param);
     SetTilingData(context, param);
     PrintTilingData(context, param);
     return context->SetTilingKey(param.tilingKey);
