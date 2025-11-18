@@ -94,7 +94,7 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             "and run again, then check kernel log in build/binary/${soc_version}/bin/build_logs\n"
             )
             print(message)
-
+            continue
             failed_json_file_name = opc_json_file_name + "_failed"
             failed_json_file = kernel_output + failed_json_file_name + ".json"
             if os.path.exists(failed_json_file):
