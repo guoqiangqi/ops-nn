@@ -39,18 +39,24 @@ LogSoftmax 反向算子在分类网络（`LogSoftmax + NLLLoss`）、注意力�
 
 ##### 1.2.2.1 TBE 算子支持的数据类型和数据格式
 
-结合 TBE 源码 `logsoftmax_grad`，其能力范围大体如下：
+结合当前 TBE 源码 `log_softmax_grad`，其能力范围大体如下：
 
 - **数据类型（dtype）**
   - 支持：`float16`、`float32`；
-  - 在计算过程中可将 `float16` 提升为 `float32` 做乘加与归约，再根据需要 cast 回 `float16`。
+  - 计算阶段：当输入为 `float16` 且平台支持 `tbe.dsl.vexp` 的 `float32` 实现时，会将 `input_x`、`input_dy` 提升为 `float32` 做指数、归约和乘加运算（`has_improve_precision = True`）；
+  - 写回阶段：若启用了精度提升，则在得到 `result` 后再 cast 回 `float16`，保持输出 dtype 与输入一致。
+
 - **数据格式（format）**
-  - 支持：`ND`、`NC1HWC0`、`NDC1HWC0`、`FRACTAL_NZ` 等多种格式；
-  - 对于非 `ND` 格式，通过内部 shape 转换与广播逻辑，将输入统一映射到逻辑上的 ND 视图进行计算。
+  - 源码中仅对 `input_dy` / `input_x` 的 shape 进行校验与精简，未显式区分多种物理格式；
+  - 结合前端调用约定，可认为 TBE 实现逻辑上按 **ND 连续布局** 进行处理，NCHW / NHWC 等格式均由上游在进入 TBE 之前完成 layout 转换；
+  - 因此，在本设计文档中统一将 TBE 版本的 `log_softmax_grad` 视为 **仅支持 ND 逻辑格式**。
+
 - **形状与 axis 能力**
-  - `output`（LogSoftmax 前向输出）与 `grad_output`（对 LogSoftmax 输出的梯度）的 shape 可不一致，TBE 通过 `shape_util.broadcast_shapes` 进行广播，计算逻辑在广播后的 `shape_max` 上完成；
-  - `axis` 支持单轴或多轴（`int` 或 `list[int]`），可为负轴，内部通过规范化将负轴转换为正轴；
-  - 广播与多轴归约提升了算子适配能力，但也增加了实现复杂度。
+  - `input_dy["shape"]` 与 `input_x["shape"]` 必须完全一致，否则通过 `error_manager_vector.raise_err_two_input_shape_invalid` 直接报错，不支持输入之间的 shape 广播；
+  - `axis` 支持单轴或多轴（`int` 或 `list[int]`），可为负轴；在进入计算前会经过：
+    - `shape_util.axis_check` 做合法性检查与负轴归一化；
+    - `shape_util.shape_refine` / `shape_util.simplify_axis_shape` 做维度折叠，简化为更适合计算的 shape / axis 组合；
+  - 在 `log_softmax_grad_compute` 中，沿归约轴调用 `tbe.sum(input_dy, axis, True)` 得到保持归约维度为 1 的 `data_sum`，再 broadcast 到 `shape1`，从而完成梯度公式中 `∑_j grad_output_j` 的实现。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
@@ -92,32 +98,35 @@ grad_input=grad_output−exp⁡(output)⋅∑axis(grad_output)  \mathrm{grad\_in
 
 ```mermaid
 flowchart TD
-    A0["输入：output(logsoftmax结果), grad_output, axis, attrs(format, dtype)"] --> A1["shape 校验与广播"]
-    A1 --> A2{"shape 是否一致？"}
-    A2 -- 否 --> A3["shape_util.broadcast_shapes<br/>得到广播后 shape_max"]
-    A2 -- 是 --> A4["直接使用原始 shape"]
-    A3 --> A5["tbe.broadcast(output, shape_max)"]
-    A3 --> A6["tbe.broadcast(grad_output, shape_max)"]
-    A4 --> A5
-    A4 --> A6
-    A5 --> B0["根据 dtype 判断是否提升精度<br/>float16 -> float32"]
-    A6 --> B0
+    A0["输入：input_dy, input_x, output_z, axis, kernel_name"] --> A1["获取 SHORT_SOC_VERSION 并判断 is_support"]
+    A1 --> A2{"is_support 且<br/>is_white_shape(input_x.shape) ?"}
+    A2 -- 是 --> A3["进入 static 上下文<br/>调用 dyn_impl.log_softmax_grad(...)"]
+    A3 --> AEND["返回（动态算子路径）"]
+    A2 -- 否 --> B0["规范化 axis（int→list 可选）<br/>读取 shape1=input_dy.shape, shape2=input_x.shape"]
+    B0 --> B1["check_shape / check_dtype 检查<br/>axis_check 规范化 axis"]
+    B1 --> B2{"shape1 与 shape2 是否完全一致？"}
+    B2 -- 否 --> B3["raise_err_two_input_shape_invalid<br/>报错退出"]
+    B3 --> BEND["结束"]
+    B2 -- 是 --> B4["shape_refine / simplify_axis_shape<br/>得到精简后的 shape 与 axis"]
+    B4 --> B5["根据 shape 构造 data1, data2<br/>调用 log_softmax_grad_compute"]
 
-    B0 --> B1["data_sum = reduce_sum(grad_output, axis, keepdims=True)"]
-    B1 --> B2{"是否广播过？"}
-    B2 -- 是 --> B3["data_sum_tmp = broadcast(data_sum, shape_max)"]
-    B2 -- 否 --> B4["data_sum_tmp = broadcast(data_sum, 原始 shape)"]
-    B3 --> B5
-    B4 --> B5
+    %% 进入 compute 流程
+    B5 --> C0["读取 dtype 与 shape1"]
+    C0 --> C1{"dtype == float16 且<br/>vexp 支持 float32 ?"}
+    C1 -- 是 --> C2["cast input_x / input_dy → float32<br/>has_improve_precision = True"]
+    C1 -- 否 --> C3["保持原始 dtype<br/>has_improve_precision = False"]
+    C2 --> C4
+    C3 --> C4
 
-    B5["data_exp = exp(output)"] --> C0["data_mul = data_exp * data_sum_tmp"]
-    C0 --> C1["res = grad_output - data_mul"]
-    C1 --> C2{"是否需要 cast 回输出 dtype？"}
-    C2 -- 是 --> C3["cast(res, output_dtype)"]
-    C2 -- 否 --> C4["保持当前 dtype"]
-    C3 --> C5["返回 grad_input"]
-    C4 --> C5
-
+    C4["data_exp = vexp(input_x)"] --> C5["data_sum = sum(input_dy, axis, keepdims=True)"]
+    C5 --> C6["data_sum_broadcast = broadcast(data_sum, shape1)"]
+    C6 --> C7["data_softmax = vmul(data_exp, data_sum_broadcast)"]
+    C7 --> C8["result = vsub(input_dy, data_softmax)"]
+    C8 --> C9{"has_improve_precision 为 True ?"}
+    C9 -- 是 --> C10["cast(result → float16)"]
+    C9 -- 否 --> C11["保持当前 dtype"]
+    C10 --> CEND["返回 result 作为输出"]
+    C11 --> CEND["返回 result 作为输出"]
 ```
 
 > 后续 L0 版本不再支持输入广播与多轴归约，但在数值公式与单轴 `dim` 语义上与上述 TBE 实现保持一致。
@@ -188,9 +197,30 @@ aclTensor* LogSoftmaxGrad(const aclTensor* gradOutput,
 
 ### 2.3 需求模块设计
 
-#### 2.3.1 AscendC 算子原型
+#### 2.3.1 TBE / AscendC 算子原型
 
-Ascend C 内核的原型如下（简化后的逻辑形式）：
+**TBE Python 端算子原型**（与当前 TBE 源码一致）：
+
+```python
+@register_operator_compute("log_softmax_grad", op_mode="static", support_fusion=True)
+def log_softmax_grad_compute(input_dy, input_x, output_z, axis,
+                             kernel_name="log_softmax_grad"):
+    """TVM 计算图构建函数，核心实现 dy - exp(x) * sum(dy)。"""
+    ...
+
+@para_check.check_op_params(para_check.REQUIRED_INPUT, para_check.REQUIRED_INPUT,
+                            para_check.REQUIRED_OUTPUT,
+                            (para_check.OPTION_ATTR_INT, para_check.OPTION_ATTR_LIST_INT),
+                            para_check.KERNEL_NAME)
+def log_softmax_grad(input_dy, input_x, output_z, axis=-1,
+                     kernel_name="log_softmax_grad"):
+    """TBE 对外接口，负责 shape/dtype/axis 校验及 white_list 分支选择。"""
+    ...
+```
+
+其中：`log_softmax_grad` 为图模式对外暴露的算子入口，完成参数检查、形状精简和白名单形状的动态路径选择；`log_softmax_grad_compute` 则在 TVM 中构建具体的计算图，通过 `vexp`、`sum`、`broadcast`、`vmul` 和 `vsub` 等算子完成梯度公式：`dy - exp(x) * sum(dy)`。
+
+**Ascend C 内核原型** 与 TBE 接口解耦，通过 L0 OP 封装调用，其内核形式如下（简化后的逻辑形式）：
 
 ```c++
 __aicore__ inline void logsoftmax_grad(
@@ -204,50 +234,10 @@ __aicore__ inline void logsoftmax_grad(
     // 2. 根据输入 dtype 选择对应的模板实例 LogSoftmaxGradND<half/float/bfloat16_t>
     // 3. 完成两遍扫描：第一次计算每行 sum_dy，第二次计算最终 grad_input 并写回
 }
-
 ```
 
 内部通过模板类 `LogSoftmaxGradND<T>` 针对不同数据类型（`half/float/bfloat16_t`）分别实例化，`LogSoftmaxGradTilingData` 则描述逻辑上的 `[N, D]` 视图及每个核负责的行区间。
 
-#### 2.3.1 AscendC 算子相关约束
-
-Ascend C 内核在设计上有以下关键约束：
-
-- **维度约束**
-  - 通过 `OP_CHECK_MAX_DIM` 将 Tensor 维度数限制在不超过 8 维；
-  - 逻辑上将 ND Tensor 展开为 `[N, D]`，其中 `D` 为沿 `dim` 的长度，`N` 为其余维度乘积。
-- **形状约束**
-  - 要求 `gradOutput`、`output` 与 `out` 三者的 shape 完全一致，不再支持 TBE 中的广播场景；
-  - 不支持多轴归约，`dim` 为单轴。
-- **axis / dim 约束**
-  - `dim` 取值范围为 `[-rank, rank-1]`，支持负轴；
-  - 内部在 Host 侧统一将 `dim` 规范化为非负整型。
-- **dtype 约束**
-  - 内核支持 `float16`、`float32`、`bfloat16` 三种数据类型；
-  - BF16 仅在 Ascend 910B~910E 等支持 BF16 的 SoC 上启用。
-
-------
-
-## 三、需求详细设计
-
-### 3.1 使能方式
-
-LogSoftmaxGrad 在 L0 端主要通过 acLNN 框架使能，整体调用关系如下：
-
-- 上层框架（如 PyTorch 前端）调用 `aclnnLogSoftmaxBackward`；
-- acLNN 接口内部构建 `aclOpExecutor`，完成参数检查、Contiguous 处理与中间 Tensor 分配；
-- 通过 `l0op::LogSoftmaxGrad` 将算子封装为 AICore kernel 任务，并加入执行队列；
-- 由 Runtime 在指定 `aclrtStream` 上调度执行。
-
-当前主要使能方式为 **ACLNN + L0 + Ascend C** 链路，不再依赖图模式下的 TBE 调度。
-
-### 3.2 需求总体设计
-
-LogSoftmaxGrad L0 实现整体采用“三层结构”：
-
-1. acLNN 接口层：负责 API 对接与通用参数检查；
-2. L0 OP 封装层：负责构造 AICore kernel 调用、Contiguous/Cast/ViewCopy 等辅助算子调用；
-3. Ascend C 内核层：负责具体的逐元素运算与归约，实现核心数学公式。
 
 #### 3.2.1 host 侧设计
 
@@ -375,11 +365,10 @@ flowchart TD
 
 ### 3.3 支持硬件
 
-LogSoftmaxGrad L0 算子计划支持如下 Ascend 硬件平台（以算子任务书为准）：
+LogSoftmaxGrad L0 算子当前主要面向 **Ascend 910B 系列** AI 处理器进行适配和优化，依赖 910B 上提供的 BF16 指令集以及 L0 运行时环境：
 
-- Ascend 910 系列（910、910A 等）：支持 FP16 / FP32 计算路径；
-- Ascend 910B~910E 系列：在 FP16 / FP32 的基础上新增 BF16 计算路径；
-- 其他支持 L0 + Ascend C 的 SoC 平台，可在后续验证通过后补充到支持列表中。
+- Ascend 910B 系列（如 910B1 / 910B2 等）：支持 FP16 / FP32 / BF16 计算路径；
+- 其他 SoC 平台如需支持本算子，需要在后续版本中补充适配与验证，再更新至支持列表。
 
 硬件支持列表需与算子任务书保持一致，后续若有新增或下线平台，需要同步更新本设计文档。
 
