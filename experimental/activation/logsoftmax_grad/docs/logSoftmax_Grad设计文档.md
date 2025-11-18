@@ -238,10 +238,14 @@ __aicore__ inline void logsoftmax_grad(
 
 内部通过模板类 `LogSoftmaxGradND<T>` 针对不同数据类型（`half/float/bfloat16_t`）分别实例化，`LogSoftmaxGradTilingData` 则描述逻辑上的 `[N, D]` 视图及每个核负责的行区间。
 
+## 三、需求详细设计
 
-#### 3.2.1 host 侧设计
+### 3.1 需求总体设计
 
-##### 3.2.1.1 核策略
+
+#### 3.1.1 host 侧设计
+
+#### 3.1.2 核策略
 
 核数策略由 tiling 模块统一规划，Host 侧不显式指定每个核的行数，而是：
 
@@ -252,7 +256,7 @@ __aicore__ inline void logsoftmax_grad(
 
 Host 侧仅负责将 `tiling_data` 传递给 Ascend C 内核，AICore 在 `LogSoftmaxGradND<T>::Process` 中根据 `batchSize` 和 `needCoreNum` 动态计算每个核的 `rowStart/rowEnd`，实现负载均衡。
 
-##### 3.2.1.2 数据分块和内存优化策略
+##### 3.1.2.1 数据分块和内存优化策略
 
 Host 侧与 LocalMemory 相关的优化主要体现在：
 
@@ -267,7 +271,7 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
   - 内部通过 tiling 将每行 `[D]` 切分为多个 `tileSize` 大小的块；
   - Ascend C 内核在 UB 中以 tile 为单位进行加载和计算，从而提高带宽利用率。
 
-##### 3.2.1.3 tilingKey 规划策略
+##### 3.1.2.2 tilingKey 规划策略
 
 当前版本的 Ascend C 头文件中不再显式保存 `tilingKey` 字段，而是通过模板参数 `T` 对不同数据类型进行静态实例化：
 
@@ -277,9 +281,9 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 这种设计兼顾了接口的简洁性和后续扩展空间，与当前头文件中的定义保持一致。
 
-#### 3.2.2 kernel 侧设计
+#### 3.1.3 kernel 侧设计
 
-##### 3.2.2.1 kernel 侧实现描述
+##### 3.1.3.1 kernel 侧实现描述
 
 Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式：
 
@@ -317,7 +321,7 @@ grad_input[i,j]=grad_output[i,j]−exp⁡(output[i,j])⋅∑k=0D−1(grad_output
    - 当 `D` 不是 `tileSize` 的整数倍时，通过向量掩码或标量路径处理最后一个不足一块的尾部；
    - 确保不会访问越界，同时保证每个元素都参与计算。
 
-##### 3.2.2.2 AscendC 实现流程图
+##### 3.1.3.2 AscendC 实现流程图
 
 ```mermaid
 flowchart TD
@@ -342,7 +346,7 @@ flowchart TD
 
 ```
 
-##### 3.2.2.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
+##### 3.1.3.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
 
 与 1.2.2.3 中的 TBE 流程图相比，Ascend C 实现存在以下差异：
 
@@ -363,7 +367,7 @@ flowchart TD
 
 整体而言，Ascend C 实现以 **对齐数值公式** 为前提，适当收缩了 TBE 的广播与多轴能力，以换取更简单的内核逻辑和更好的性能。
 
-### 3.3 支持硬件
+### 3.2 支持硬件
 
 LogSoftmaxGrad L0 算子当前主要面向 **Ascend 910B 系列** AI 处理器进行适配和优化，依赖 910B 上提供的 BF16 指令集以及 L0 运行时环境：
 
@@ -372,7 +376,7 @@ LogSoftmaxGrad L0 算子当前主要面向 **Ascend 910B 系列** AI 处理器�
 
 硬件支持列表需与算子任务书保持一致，后续若有新增或下线平台，需要同步更新本设计文档。
 
-### 3.4 算子约束限制
+### 3.3 算子约束限制
 
 LogSoftmaxGrad L0 算子具有如下约束：
 
