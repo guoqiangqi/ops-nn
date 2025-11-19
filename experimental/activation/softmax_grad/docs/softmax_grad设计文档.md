@@ -4,8 +4,8 @@
 
 - 仓库：`ops-nn`（示例，实际以本 PR 所在仓库为准）。
 - TBE 源码：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/softmax_grad.py`（参考 `softmax_grad` 的 TBE Python 实现）。
-- acLNN 接口：`ops-nn/experimental/activation/softmax_grad/op_host/op_api/aclnn_softmax_backward.cpp`。
-- L0 OP：`ops-nn/experimental/activation/softmax_grad/op_host/op_api/softmax_grad.cpp`。
+- （本任务不改动）acLNN 接口：`ops-nn/experimental/activation/softmax_grad/op_host/op_api/aclnn_softmax_backward.cpp`。
+- （本任务不改动）L0 OP：`ops-nn/experimental/activation/softmax_grad/op_host/op_api/softmax_grad.cpp`。
 - Ascend C 内核：`ops-nn/experimental/activation/softmax_grad/op_kernel/softmax_grad.cpp` / `ops-nn/experimental/activation/softmax_grad/op_kernel/softmax_grad.h`。
 
 > 以上路径为示例性描述，用于说明本设计文档关联的源码位置，实际仓库结构请以 PR 中给出的目录为准。
@@ -54,6 +54,16 @@ Softmax 反向算子在分类网络、注意力机制、语言模型等训练场
   - `softmax` 与 `grad_softmax` 的 shape 可不一致，TBE 通过 `shape_util.broadcast_shapes` 进行广播，计算逻辑在广播后的 `shape_max` 上完成；
   - `axis` 支持单轴或多轴（`int` 或 `list[int]`），可为负轴，内部通过规范化将负轴转换为正轴；
   - 广播与多轴归约提升了算子适配能力，但也增加了实现复杂度。
+
+
+（与源码对齐补充）
+
+- `op_select_format` 显式给出 **FRACTAL_NZ / NC1HWC0 / ND / NDC1HWC0** 的组合，以及 `float16/float32/bfloat16` 的成对支持；当输入为 *unknown shape* 时退化为 ND 三路组合；当 `ori_shape == [4096,4096]` 的 2D 特例时也退化走 ND 路径（便于选择最优实现）。
+- 计算实现 `softmax_grad_compute` 中：
+  - **BF16** 输入会首先 **cast→FP32** 计算，输出阶段 `tbe.round(..., "bfloat16")` 再转换回 BF16；
+  - `impl_mode == "high_performance"` 且 FP16 时，归约在 FP32 计算、`data_sum` 临时回写为 FP16 再做差与乘；否则统一在 FP32 计算，最后按需 cast 回；
+  - 当 `axes` 为 **两个维度** 且 `format ∈ {NC1HWC0, NDC1HWC0, FRACTAL_NZ}` 时，源码对 **C 维 padding** 做了边界屏蔽（`tbe.set_value(...)=0`），避免对填充通道做无效累加。
+- `NC1HWC0` 的 **2/3 维 ori_shape** 会在脚本侧重写为 4 维，并相应平移 `axes`（例如 2D -> `[1,C,W,1]`，3D -> `[1,C,H,W]`），保证逻辑 ND 轴与物理块格式的映射正确。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
@@ -270,17 +280,28 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 ##### 3.2.1.3 tilingKey 规划策略
 
-当前版本的 Ascend C 头文件中不再显式保存 `tilingKey` 字段，而是通过模板参数 `T` 对不同数据类型进行静态实例化：
+当前 **kernel entry** 使用 `TILING_KEY_IS(1/2/3)` 进行 **dtype 派发**：
 
-- 编译阶段分别生成 `SoftmaxGradND<half>`、`SoftmaxGradND<float>` 和 `SoftmaxGradND<bfloat16_t>` 三个内核实现；
-- Host 侧在调用时根据 `gradOutput` 的 dtype 选择对应的模板实例，无需再在 `SoftmaxGradTilingData` 中传递 `tilingKey`；
-- 如后续需要引入更复杂的 tiling 场景（例如不同的 tileSize/UB 布局组合），可以在保持现有接口不变的前提下，在 tiling 结构或编译期宏中扩展类似 `tilingKey` 的标识位。
+- `1` → `SoftmaxGradND<half>`（FP16）
+- `2` → `SoftmaxGradND<float>`（FP32）
+- `3` → `SoftmaxGradND<bfloat16_t>`（BF16）
 
-这种设计兼顾了接口的简洁性和后续扩展空间，与当前头文件中的定义保持一致。
+> 说明：`tilingKey` 是随 **tiling bytes** 一并下发的标识，并**非** `SoftmaxGradTilingData` 的结构字段；Host/脚本在生成 tiling 时按输入 dtype 设置该 key。若在非 220 架构下，源码回退到 `SoftmaxGradND<float>` 的单一路径。
+
+该派发与模板实例化配合使用，避免在内核内部做分支判断，保持执行路径简洁高效。
 
 #### 3.2.2 kernel 侧设计
 
 ##### 3.2.2.1 kernel 侧实现描述
+
+（关键实现要点与源码对齐）
+
+- **入口派发**：`GET_TILING_DATA` 解析 tiling；`TILING_KEY_IS(1/2/3)` 选择 `SoftmaxGradND<T>` 模板实例。
+- **逻辑视图**：脚本层已将不同物理 `format` 还原到逻辑 ND，并展平为 `[N,D]`（`N=∏非归约维, D=∏归约维`）。
+- **两遍扫描**：第一遍计算 `s = Σ(dy * y)`（FP32），第二遍计算 `dx = y * (dy - s)`（FP32，回写前按需 cast）。
+- **UB ping-pong**：单核 UB 划分为两半，每半包含 `dy(T)/y(T)/dyFp32/yFp32` 四段；以事件 `EVENT_ID0/1` 进行 `MTE3↔MTE2` 与 `VEC` 的流水重叠。
+- **按块处理**：`tileSize` 控制每次处理的元素数，上限 `PP_ELEMENT_NUM=1024`，尾块使用掩码/循环保证不越界。
+
 
 Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式。这里 `[N,D]` 由 TBE 脚本根据不同物理 format（FRACTAL_NZ/NC1HWC0/ND/NDC1HWC0）统一映射得到：
 
@@ -313,6 +334,9 @@ Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下�
    - 确保不会访问越界，同时保证每个元素都参与计算。
 
 ##### 3.2.2.2 AscendC 实现流程图
+
+
+> 注：格式与轴映射在脚本侧完成，Ascend C 仅接收 `[N,D]` 与 tiling；因此支持 `FRACTAL_NZ/NC1HWC0/ND/NDC1HWC0` 四种 format 的关键在于脚本的还原与轴映射可靠。
 
 ```mermaid
 flowchart TD
