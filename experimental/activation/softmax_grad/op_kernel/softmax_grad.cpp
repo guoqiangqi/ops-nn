@@ -21,7 +21,6 @@ void softmax_grad(
 
     (void)workspace; // 当前未使用 workspace
 
-#if __CCE_AICORE__ == 220
     if (TILING_KEY_IS(1)) {
         SoftmaxGradND<half> op;
         // 注意：softmax 在前，gradSoftmax 在后
@@ -36,10 +35,9 @@ void softmax_grad(
         op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
         op.Process();
     }
-#else
-    SoftmaxGradND<float> op;
-    op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
-    op.Process();
-#endif
-
+    else {
+        SoftmaxGradND<float> op;
+        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+        op.Process();
+    }
 }
