@@ -78,6 +78,8 @@ else()
             -DCMAKE_INSTALL_LIBDIR=lib
             -DBUILD_TESTING=OFF
             -DBUILD_SHARED_LIBS=OFF
+            -DCMAKE_C_COMPILER_LAUNCHER=${CCACHE_PROGRAM}
+            -DCMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_PROGRAM}
             <SOURCE_DIR>
             BUILD_COMMAND $(MAKE)
             INSTALL_COMMAND $(MAKE) install

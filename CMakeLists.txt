@@ -12,6 +12,12 @@ cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
 project(${PKG_NAME} VERSION 1.0.0)
 
+find_program(CCACHE_PROGRAM ccache)
+if(CCACHE_PROGRAM)
+  set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+  set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+endif()
+
 if(PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   message(STATUS "compile project with library")
   option(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG
