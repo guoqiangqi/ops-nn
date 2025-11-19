@@ -123,7 +123,7 @@
       <td>y</td>
       <td>输出</td>
       <td>公式中的输出y。</td>
-      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HiFLOAT8、INT8</td>
+      <td>FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、INT8</td>
       <td>ND</td>
     </tr>
     <tr>

@@ -69,6 +69,7 @@
       <td>INT64</td>
       <td>-</td>
     </tr>
+      <tr>
       <td>activateLeft</td>
       <td>属性</td>
       <td><ul><li>激活函数操作数据块的方向。</li><li>false表示对右边做activate。</li></ul></td>
