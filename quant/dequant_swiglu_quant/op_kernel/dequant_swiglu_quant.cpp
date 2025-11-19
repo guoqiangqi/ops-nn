@@ -25,6 +25,7 @@
 #include "dequant_swiglu_quant_dynamic_bf16.hpp"
 #include "dequant_swiglu_quant_dynamic_bias_int32.hpp"
 #include "dequant_swiglu_quant_dynamic_bias_float.hpp"
+#include "dequant_swiglu_quant_dynamic_performance.hpp"
 
 using namespace AscendC;
 
@@ -278,6 +279,13 @@ extern "C" __global__ __aicore__ void dequant_swiglu_quant(GM_ADDR xGM, GM_ADDR 
     GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
     const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
     DequantSwigluQuant::DequantSwigluQuantDynamicBiasFloat<int32_t, float, float, int8_t, 1, 1> op;
+    op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
+            tilingData, &(pipe));
+    op.Process();
+  } else if (TILING_KEY_IS(30013)) {
+    GET_TILING_DATA_WITH_STRUCT(SwiGluTilingData, tilingDataIn, tiling);
+    const SwiGluTilingData* __restrict__ tilingData = &tilingDataIn;
+    DequantSwigluQuant::DequantSwigluQuantDynamicPerformance<int32_t, float, float, int8_t, 1, 0> op;
     op.Init(xGM, weightSscaleGM, activationScaleGM, biasGM, quantScaleGM, quantOffsetGM, yGM, scaleGM, userspace,
             tilingData, &(pipe));
     op.Process();

@@ -1425,6 +1425,55 @@ TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_36) {
     free(path_);
 }
 
+TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_36_perf) {
+    size_t inputByteSize = 64 * 1536 * 2 * sizeof(int32_t);
+    size_t input2ByteSize = 1536 * 2 * sizeof(int32_t);
+    size_t input3ByteSize = 64 * sizeof(int32_t);
+    size_t input4ByteSize = 1536 * sizeof(int32_t);
+    size_t outputByteSize = 64 * 1536 * sizeof(int8_t);
+    size_t output2ByteSize = 64 * sizeof(int32_t);
+    size_t tiling_data_size = sizeof(SwiGluTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(input2ByteSize);
+    uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(input3ByteSize);
+    uint8_t* x4 = (uint8_t*)AscendC::GmAlloc(input4ByteSize);
+
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+    uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(output2ByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 32;
+
+    char* path_ = get_current_dir_name();
+    string path(path_);
+
+    SwiGluTilingData* tilingDatafromBin = reinterpret_cast<SwiGluTilingData*>(tiling);
+
+    tilingDatafromBin->is32BAligned = 1;
+    tilingDatafromBin->isDoubleBuffer = 0;
+    tilingDatafromBin->rowLen = 64;
+    tilingDatafromBin->colLen = 1536;
+    tilingDatafromBin->baseRowLen = 1;
+    tilingDatafromBin->baseColLen = 1536;
+    tilingDatafromBin->activateLeft = 0;
+
+    ICPU_SET_TILING_KEY(30013);
+    ICPU_RUN_KF(dequant_swiglu_quant, blockDim, x, x2, x3, nullptr, x4, nullptr, nullptr,
+                y, y1,
+                workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(x3);
+    AscendC::GmFree(x4);
+    AscendC::GmFree(y);
+    AscendC::GmFree(y1);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+    free(path_);
+}
+
 TEST_F(dequant_swiglu_quant_test, test_case_DynamicBiasInt32_37) {
     size_t inputByteSize = 256 * 640 * 2 * sizeof(int32_t);
     size_t input2ByteSize = 1 * sizeof(int32_t);
