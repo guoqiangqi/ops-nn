@@ -124,23 +124,21 @@ flowchart TD
 ```
 
 
-为补充 TBE 在不同 format 下对 `axis` 的处理方式，给出如下子流程图（与上面的主流程配合使用）：
+
+为补充 TBE 在 **ND 语义 + 不同物理 format** 下对 `axis` 的处理方式，这里给出一个子流程图说明从“逻辑 ND 维度”到“物理 format 维度”的映射关系（与上面的主流程配合使用）：
 
 ```mermaid
 flowchart TD
-    F0["输入：softmax, grad_softmax, axis, format"] --> F1["获取原始 shape 与 format"]
-    F1 --> F2{"format == ND ?"}
-    F2 -- 是 --> F3["逻辑 ND 视图 shape_nd = 原始 shape"]
-    F2 -- 否 --> F4["根据 format (NC1HWC0/NDC1HWC0/FRACTAL_NZ 等)<br/>构造逻辑 ND 视图 shape_nd"]
-    F3 --> F5["规范化 axis：axis = axis % rank(shape_nd)"]
-    F4 --> F5
-    F5 --> F6{"是否为块格式？"}
-    F6 -- 是 --> F7["根据 format 映射 axis<br/>例如 C1/C0 展开后对应 C 维"]
-    F6 -- 否 --> F8["axis 直接作为 reduce 维度 dim_nd 使用"]
-    F7 --> F9["输出：shape_nd, dim_nd"]
-    F8 --> F9
-    F9 --> F10["将 shape_nd 和 dim_nd 传入主流程中的<br/>broadcast/reduce_sum 计算"]
+    F0["输入：softmax, grad_softmax, axis(按ND语义定义), format"] --> F1["根据 format 解析逻辑 ND 视图<br/>如: ND → [N, C, ...]; NC1HWC0/NDC1HWC0/FRACTAL_NZ → 还原出 [N, C, H, W, ...]"]
+    F1 --> F2["规范化 ND 轴: axis_nd = axis % rank(shape_nd)"]
+    F2 --> F3{"format 是否为 ND ?"}
+    F3 -- 是 --> F4["axis_phys = axis_nd<br/>直接在 ND 维度上做 reduce_sum"]
+    F3 -- 否 --> F5["根据具体物理 format<br/>将 axis_nd 映射到物理维度 axis_phys<br/>例如: C 维对应到 C1/C0 组合或 FRACTAL_NZ 中的矩阵维度"]
+    F4 --> F6["输出：shape_nd, axis_phys"]
+    F5 --> F6
+    F6 --> F7["将 shape_nd 和 axis_phys 传入主流程中的<br/>broadcast/reduce_sum 计算"]
 ```
+
 
 
 > 后续 L0 版本不再支持输入广播与多轴归约，但在数值公式与单轴 `dim` 语义上与上述 TBE 实现保持一致。
