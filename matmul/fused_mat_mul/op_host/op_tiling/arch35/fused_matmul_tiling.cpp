@@ -4,12 +4,13 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /* !
- * \file fused_matmul_tiling.cc
+ * \file fused_matmul_tiling.cpp
  * \brief
  */
 #include "fused_matmul_tiling.h"
@@ -35,11 +36,27 @@ constexpr uint64_t FOUR_BATCH_DIM = 4;
 constexpr uint64_t ALIGN_NUM = 16;
 constexpr uint64_t WORKSPACE_SIZE = 1024;
 
-const std::unordered_map<platform_ascendc::SocVersion, std::vector<std::string>> SocFusedOpSupport = {
-    {platform_ascendc::SocVersion::ASCEND910_95, {"", "add", "mul", "gelu_erf", "gelu_tanh"}},
-    {platform_ascendc::SocVersion::RESERVED_VERSION, {"relu"}}};
+// soc_version, built-in, others
+const std::unordered_map<platform_ascendc::SocVersion, std::array<std::vector<std::string>, 2>> SocFusedOpSupport = {
+    {platform_ascendc::SocVersion::ASCEND910_95,
+     std::array<std::vector<std::string>, 2>{
+         std::vector<std::string>{"", "relu"}, std::vector<std::string>{"add", "mul", "gelu_erf", "gelu_tanh"}}},
+    {platform_ascendc::SocVersion::RESERVED_VERSION,
+     std::array<std::vector<std::string>, 2>{std::vector<std::string>{"relu"}, std::vector<std::string>{}}}};
 
-const std::initializer_list<std::string> BuiltInFusedOpType = {"relu"};
+const std::initializer_list<std::string> FusedOpTypeSupportF32 = {"", "relu"};
+
+const std::vector<std::vector<ge::DataType>> DavidDtypeSupportListB16 = {
+    // x1,              x2,             bias,              x3,           y
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16} // david supports bias-bf16
+};
+
+const std::vector<ge::DataType> DtypeSupportF32 = {
+    // x1,              x2,             bias,              x3,           y
+    {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
 
 FusedMatmulTrans GetTrans(bool aTrans, bool bTrans)
 {
@@ -89,18 +106,20 @@ bool CheckDtype(const gert::TilingContext& context, bool hasX3Input, bool hasBia
     }
     dtype.push_back(context.GetOutputDesc(0)->GetDataType());
 
-    const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
-        // x1,              x2,             bias,              x3,           y
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16},
-        {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16},
-        {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16} // david supports bias-bf16
-    };
-    for (auto& supported : dtypeSuportList) {
+    auto attrs = context.GetAttrs();
+    std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    bool isSupportF32 = std::find(FusedOpTypeSupportF32.begin(), FusedOpTypeSupportF32.end(), fusedOpType) !=
+                        FusedOpTypeSupportF32.end();
+
+    for (auto& supported : DavidDtypeSupportListB16) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return true;
         }
     }
+    if (isSupportF32 && std::equal(dtype.begin(), dtype.end(), DtypeSupportF32.begin())) {
+        return true;
+    }
+
     OP_LOGE(
         "FusedMatMul", "Unsupported data type: x1[%s], x2[%s], bias[%s], x3[%s], y[%s]",
         Ops::Base::ToString(dtype[INPUT_X1_IDX]).c_str(), Ops::Base::ToString(dtype[INPUT_X2_IDX]).c_str(),
@@ -200,9 +219,7 @@ bool CheckShape(const gert::TilingContext& context, bool hasX3Input, bool hasBia
         return false;
     }
 
-    auto isValidDimValue = [](int64_t dim) -> bool {
-        return (dim > 0) && (dim <= INT32_MAX);
-    };
+    auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(m) || !isValidDimValue(k) || !isValidDimValue(n)) {
         OP_LOGE("FusedMatMul", "illegal value: m[%ld], k[%ld], n[%ld]", m, k, n);
         return false;
@@ -217,6 +234,27 @@ bool CheckShape(const gert::TilingContext& context, bool hasX3Input, bool hasBia
     return OpSpecificCheck(context, m, n, hasX3Input, hasBias);
 }
 
+bool CheckFusedOpType(const gert::TilingContext& context)
+{
+    // get fused op type
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+
+    // get available fused op type
+    platform_ascendc::SocVersion socVersion;
+    OP_TILING_CHECK(
+        GetSocVersion(&context, socVersion) == ge::GRAPH_FAILED,
+        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "fail to get soc version"), return false);
+    auto it = SocFusedOpSupport.find(socVersion);
+    OP_TILING_CHECK(
+        it == SocFusedOpSupport.end(),
+        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "unsupported platform(impossible situation)"), return false);
+
+    // check op type support
+    const auto& builtInSupportedOps = (it->second)[1];
+    return std::find(builtInSupportedOps.begin(), builtInSupportedOps.end(), fusedOpType) != builtInSupportedOps.end();
+}
 
 /*
     Check if the current fused op type can use built-in tiling of BatchMatMulV3
@@ -227,27 +265,22 @@ ge::graphStatus BuiltInTilingCheck(gert::TilingContext* context, bool& useBuiltI
     auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
     std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+
+    // get available fused op type
     platform_ascendc::SocVersion socVersion;
     OP_TILING_CHECK(
-        (GetSocVersion(context, socVersion) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get soc version"), return ge::GRAPH_FAILED);
-
+        GetSocVersion(context, socVersion) == ge::GRAPH_FAILED,
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get soc version"), return ge::GRAPH_FAILED);
     auto it = SocFusedOpSupport.find(socVersion);
     OP_TILING_CHECK(
-        it == SocFusedOpSupport.end(), CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported platform"),
+        it == SocFusedOpSupport.end(),
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported platform(impossible situation)"),
         return ge::GRAPH_FAILED);
 
     // check op type support
-    const auto& supportedOps = it->second;
-    bool isSupported = std::find(supportedOps.begin(), supportedOps.end(), fusedOpType) != supportedOps.end();
-    OP_TILING_CHECK(
-        !isSupported, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fused op type not supported on current platform"),
-        return ge::GRAPH_FAILED);
-
-    // check built-in op type
-    if (std::find(BuiltInFusedOpType.begin(), BuiltInFusedOpType.end(), fusedOpType) != BuiltInFusedOpType.end()) {
-        useBuiltInTiling = true;
-    }
+    const auto& builtInSupportedOps = (it->second)[0];
+    useBuiltInTiling =
+        std::find(builtInSupportedOps.begin(), builtInSupportedOps.end(), fusedOpType) != builtInSupportedOps.end();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -260,9 +293,9 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     bool useBuiltInTiling = false;
-    OP_TILING_CHECK(BuiltInTilingCheck(context, useBuiltInTiling),
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to check built-in tiling"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        BuiltInTilingCheck(context, useBuiltInTiling),
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to check built-in tiling"), return ge::GRAPH_FAILED);
     if (useBuiltInTiling) {
         return fused_matmul::FusedMatMulBuiltInTiling(context).DoTiling();
     }
@@ -277,11 +310,12 @@ IMPL_OP_OPTILING(FusedMatMul)
 
 namespace optiling {
 namespace fused_matmul {
+
 bool FusedMatMulTiling::CheckArgs() const
 {
     return (
         CheckFormat(*context_, hasX3Input_) && CheckDtype(*context_, hasX3Input_, hasBias_) &&
-        CheckShape(*context_, hasX3Input_, hasBias_));
+        CheckShape(*context_, hasX3Input_, hasBias_) && CheckFusedOpType(*context_));
 }
 
 ge::graphStatus FusedMatMulTiling::CheckArgsPtr()
@@ -341,8 +375,10 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
 
+    // high level, trans, mm basic, no fullload, on the fly, fuse_op_type
     uint64_t tilingKey = GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
+        0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0,
+        static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
 
     int64_t m = 0L;
     int64_t n = 0L;

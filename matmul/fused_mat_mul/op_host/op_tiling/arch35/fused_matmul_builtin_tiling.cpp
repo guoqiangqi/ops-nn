@@ -16,12 +16,12 @@
 #include "fused_matmul_builtin_tiling.h"
 
 #include "fused_matmul_common.h"
-#include "fused_matmul_tiling_cfg.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
+#include "fused_matmul_tiling_key.h"
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_strategy.h"
-#include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "register/op_def_registry.h"
 #include "tiling_base/tiling_templates_registry.h"
 
@@ -29,7 +29,20 @@ namespace {
 using namespace optiling;
 using namespace optiling::fused_matmul;
 
-inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
+static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_RESERVED = {
+    // x1,              x2,             y,              bias
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+};
+
+static const std::vector<std::vector<ge::DataType>> DTYPE_SUPPORT_LIST_91095 = {
+    // x1,              x2,             y,               bias
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT},
+    {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
+
+inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args, platform_ascendc::SocVersion socVersion)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
     args.bType = context.GetInputDesc(1)->GetDataType();
@@ -42,22 +55,22 @@ inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
     args.isHf32 = *((context.GetAttrs())->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX));
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
-    if (args.isHf32) {
+    if (args.isHf32 && socVersion != platform_ascendc::SocVersion::ASCEND910_95) {
         OP_LOGW(args.opName, "Hf32 flag is: %d, which is not support yet", args.isHf32);
     }
 }
 
-ge::graphStatus IsValidDtype(const MatMulV3Args& args)
+ge::graphStatus IsValidDtype(const MatMulV3Args& args, platform_ascendc::SocVersion socVersion)
 {
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
     if (args.hasBias) {
         dtype.push_back(args.biasType);
     }
-    const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
-        // x1,              x2,             y,              bias
-        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-    };
-    for (auto& supported : dtypeSuportList) {
+
+    // check dtype
+    auto supportList = socVersion == platform_ascendc::SocVersion::ASCEND910_95 ? DTYPE_SUPPORT_LIST_91095 :
+                                                                                  DTYPE_SUPPORT_LIST_RESERVED;
+    for (auto& supported : supportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
         }
@@ -65,23 +78,20 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args)
 
     if (args.hasBias) {
         OP_LOGE(
-            args.opName,
-            "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s], input dtype of x1 and x2 and output dtype "
-            "must be same, only support[DT_FLOAT16], and bias dtype must be same to input type",
-            std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str(),
+            args.opName, "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s]", std::to_string(args.aType).c_str(),
+            std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str(),
             std::to_string(args.biasType).c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE(
-            args.opName,
-            "Unsupported data type: x1[%s], x2[%s], y[%s], input dtype of x1 and x2 and output dtype must be same, "
-            "only support[DT_FLOAT16]",
-            std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str());
+            args.opName, "Unsupported data type: x1[%s], x2[%s], y[%s]", std::to_string(args.aType).c_str(),
+            std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str());
         return ge::GRAPH_FAILED;
     }
 }
 
-ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const MatMulV3Args& args)
+ge::graphStatus OpSpecificCheck(
+    const gert::TilingContext& context, const MatMulV3Args& args, platform_ascendc::SocVersion socVersion)
 {
     // check bias
     if (args.hasBias) {
@@ -96,7 +106,7 @@ ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const MatMul
     }
 
     // dtype check
-    return IsValidDtype(args);
+    return IsValidDtype(args, socVersion);
 }
 } // namespace
 
@@ -112,24 +122,27 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
         (GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
         CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
-    FusedMatMulTilingCfg tilingCfg(context_, context_->GetCompileInfo(), reinterpret_cast<void*>(&args_));
+    FusedMatmulTilingKey fusedMatmulTilingKey;
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    fusedMatmulTilingKey.SetFusedOpType(FUSED_OP_TYPE_MAP.at(opType));
+    MatMulTilingCfg tilingCfg(
+        false, context_->GetCompileInfo(), reinterpret_cast<void*>(&args_), &fusedMatmulTilingKey);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
-    platform_ascendc::SocVersion socVersion;
-    OP_TILING_CHECK(
-        (GetSocVersion(context_, socVersion) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "failed to get soc version"), return ge::GRAPH_FAILED);
-    MMRegisterCfg registerCfg{"FusedMatMul", socVersion, strategy::GetFusedMatMulPriorities(socVersion)};
+
+    MMRegisterCfg registerCfg{"FusedMatMul", socVersion_, strategy::GetFusedMatMulPriorities(socVersion_)};
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 
 ge::graphStatus FusedMatMulBuiltInTiling::GetArgs()
 {
     GetFormat();
-    GetDtype(*context_, args_);
+    GetDtype(*context_, args_, socVersion_);
     if (GetShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    return OpSpecificCheck(*context_, args_);
+    return OpSpecificCheck(*context_, args_, socVersion_);
 }
 
 ge::graphStatus FusedMatMulBuiltInTiling::CheckArgs()
@@ -159,16 +172,10 @@ ge::graphStatus FusedMatMulBuiltInTiling::CheckArgs()
 
 ge::graphStatus FusedMatMulBuiltInTiling::GetShapeAttrsInfo()
 {
-    if (MatMulV3Tiling::GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    auto attrs = context_->GetAttrs();
-    auto fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     OP_TILING_CHECK(
-        (FUSED_OP_TYPE_MAP.find(fusedOpType) == FUSED_OP_TYPE_MAP.end()),
-        CUBE_INNER_ERR_REPORT(args_.opName, "invalid opType_ %s", fusedOpType), return ge::GRAPH_FAILED);
-    args_.fusedOpType = static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(fusedOpType));
-    return ge::GRAPH_SUCCESS;
+        GetSocVersion(context_, socVersion_) == ge::GRAPH_FAILED,
+        CUBE_INNER_ERR_REPORT("FusedMatMul", "fail to get soc version"), return ge::GRAPH_FAILED);
+    return MatMulV3Tiling::GetShapeAttrsInfo();
 }
 } // namespace fused_matmul
 } // namespace optiling

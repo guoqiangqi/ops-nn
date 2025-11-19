@@ -14,7 +14,7 @@
  */
 #ifndef __OP_HOST_FUSED_MATMUL_COMMON_H__
 #define __OP_HOST_FUSED_MATMUL_COMMON_H__
-
+#include <map>
 #include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tilingkey.h"
 
 namespace optiling {

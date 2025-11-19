@@ -22,6 +22,8 @@ using namespace gert;
 namespace {
 const size_t kMatMulX1Idx = 0;
 const size_t kMatMulX2Idx = 1;
+const size_t kMatMulX3Idx = 2;
+const size_t kMatmulV2BiasShapeSize = 1;
 const size_t kMatmulV2MinShapeSize = 2;
 const size_t kFusedMatMulX3Idx = 3;
 const size_t kOutputIdx = 0;
@@ -32,6 +34,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     auto op_name = context->GetNodeName();
     auto shape_a = context->GetInputShape(kMatMulX1Idx);
     auto shape_b = context->GetInputShape(kMatMulX2Idx);
+    auto shape_bias = context->GetOptionalInputShape(kMatMulX3Idx);
     auto shape_c = context->GetOptionalInputShape(kFusedMatMulX3Idx);
     auto shape_out = context->GetOutputShape(kOutputIdx);
     auto attrs = context->GetAttrs();
@@ -47,12 +50,17 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
         CUBE_INNER_ERR_REPORT(op_name, "attribute is null"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        strcmp(fused_op_type, "") == 0, CUBE_INNER_ERR_REPORT(op_name, "the fused_op_type must have input!"),
+        (strcmp(fused_op_type, "") != 0 && strcmp(fused_op_type, "add") != 0 && strcmp(fused_op_type, "mul") != 0 &&
+         strcmp(fused_op_type, "gelu_erf") != 0 && strcmp(fused_op_type, "gelu_tanh") != 0 &&
+         strcmp(fused_op_type, "relu") != 0),
+        CUBE_INNER_ERR_REPORT(op_name, "fusedOpType must be in the type of /add/mul/gelu_erf/gelu_tanh/relu"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (strcmp(fused_op_type, "add") != 0 && strcmp(fused_op_type, "mul") != 0 &&
-         strcmp(fused_op_type, "gelu_erf") != 0 && strcmp(fused_op_type, "gelu_tanh") != 0),
-        CUBE_INNER_ERR_REPORT(op_name, "the input fused_op_type is illegal"), return ge::GRAPH_FAILED);
+    if (strcmp(fused_op_type, "") != 0 && strcmp(fused_op_type, "relu") != 0) {
+        OP_CHECK_IF(
+            shape_bias != nullptr && shape_bias->GetDimNum() != 0,
+            CUBE_INNER_ERR_REPORT(op_name, "not support bias in fused_op_type add/mul/gelu_erf/gelu_tanh"),
+            return ge::GRAPH_FAILED);
+    }
     if (strcmp(fused_op_type, "add") == 0 || strcmp(fused_op_type, "mul") == 0) {
         OP_CHECK_IF(
             shape_c == nullptr, CUBE_INNER_ERR_REPORT(op_name, "shape or attrs is null"), return ge::GRAPH_FAILED);
@@ -61,10 +69,12 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
             CUBE_INNER_ERR_REPORT(op_name, "shape c must have some data when fused_op_type is add or mul "),
             return ge::GRAPH_FAILED);
     }
-    if (strcmp(fused_op_type, "gelu_tanh") == 0 || strcmp(fused_op_type, "gelu_erf") == 0) {
+    if (strcmp(fused_op_type, "") == 0 || strcmp(fused_op_type, "gelu_tanh") == 0 ||
+        strcmp(fused_op_type, "gelu_erf") == 0 || strcmp(fused_op_type, "relu") == 0) {
         OP_CHECK_IF(
             shape_c != nullptr && shape_c->GetDimNum() != 0,
-            CUBE_INNER_ERR_REPORT(op_name, "shape c must have no data when fused_op_type is gelu_tanh or gelu_erf"),
+            CUBE_INNER_ERR_REPORT(
+                op_name, "shape c must have no data when fused_op_type is '', gelu_tanh, gelu_erf or relu"),
             return ge::GRAPH_FAILED);
     }
 
@@ -90,6 +100,18 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
             op_name, "The k-axis of a(%ld) and b(%ld) tensors must be the same", shape_a->GetDim(idx_k_a),
             shape_b->GetDim(idx_k_b)),
         return ge::GRAPH_FAILED);
+
+    if (shape_bias != nullptr && shape_bias->GetDimNum() != 0) {
+        OP_CHECK_IF(
+            (shape_bias->GetDimNum() != kMatmulV2BiasShapeSize),
+            CUBE_INNER_ERR_REPORT(op_name, "input dim num[%zu] of bias is not 1!", shape_bias->GetDimNum()),
+            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            shape_b->GetDim(idx_n) != shape_bias->GetDim(0),
+            CUBE_INNER_ERR_REPORT(
+                op_name, "The n(%ld) tensors must be the same bias(%ld,)", shape_b->GetDim(idx_n), shape_c->GetDim(0)),
+            return ge::GRAPH_FAILED);
+    }
 
     if (shape_c != nullptr && shape_c->GetDimNum() != 0) {
         OP_LOGD(context->GetNodeName(), "c_shape: %s", Shape2String(*shape_c).c_str());

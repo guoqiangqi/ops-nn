@@ -48,6 +48,7 @@ ops-nn:
       - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_2d.h
       - index/embedding_bag/op_kernel/embedding_bag_apt.cpp
       - index/embedding_bag/op_host/embedding_bag_def.cpp
+      - matmul/fused_mat_mul/op_kernel/fused_mat_mul.cpp
   llt:
     ut_check: true
     st_check: false

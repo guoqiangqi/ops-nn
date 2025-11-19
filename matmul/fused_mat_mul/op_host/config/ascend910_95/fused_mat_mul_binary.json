@@ -323,6 +323,86 @@
           }
 
         ]
+      },
+      {
+        "bin_filename": "FusedMatMul_ND_ND_ND_ND_ND_FP32_FP32_FP32_FP32_FP32",
+        "simplified_key": "diy,2/2/2/2/2/0/0/0/0/0",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          },
+          {
+            "name": "bias",
+            "index": 2,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [
+              -2
+            ]
+          },
+          {
+            "name": "x3",
+            "index": 3,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        "attrs": [
+          {
+            "name": "transpose_x1",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "transpose_x2",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "enable_hf32",
+            "dtype": "bool",
+            "value": false
+          },
+          {
+            "name": "fused_op_type",
+            "dtype": "string",
+            "value": ""
+          }
+        ]
       }
     ]
 }

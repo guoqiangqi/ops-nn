@@ -24,17 +24,28 @@
 
 #include "aclnn_kernels/reshape.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/cube_util.h"
+
 using namespace op;
 using namespace Ops::NN;
 namespace {
-const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
+const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
+const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
+    op::DataType::DT_BF16, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 static constexpr size_t DIM_LEN = 2;
+
+bool IsBuiltInScene(const char* fusedOpType) {
+    return std::strcmp(fusedOpType, "") == 0 || std::strcmp(fusedOpType, "relu") == 0;
+}
+
 // 校验fusedOpType是否合法
 bool CheckFusedOpType(const char* fusedOpType)
 {
-    if (std::strcmp(fusedOpType, "add") != 0 && std::strcmp(fusedOpType, "mul") != 0 &&
-        std::strcmp(fusedOpType, "gelu_erf") != 0 && std::strcmp(fusedOpType, "gelu_tanh") != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedOpType must be in the type of add/mul/gelu_erf/gelu_tanh");
+    if (std::strcmp(fusedOpType, "") != 0 && std::strcmp(fusedOpType, "add") != 0 &&
+        std::strcmp(fusedOpType, "mul") != 0 && std::strcmp(fusedOpType, "gelu_erf") != 0 &&
+        std::strcmp(fusedOpType, "gelu_tanh") != 0 && std::strcmp(fusedOpType, "relu") != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedOpType must be in the type of /add/mul/gelu_erf/gelu_tanh/relu");
         return false;
     }
     return true;
@@ -46,7 +57,7 @@ bool CheckNotNull(
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(x2, return false);
-    if (bias != nullptr) {
+    if (bias != nullptr && !IsBuiltInScene(fusedOpType)) {
         OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "bias is not supported right now");
         return false;
     }
@@ -56,28 +67,31 @@ bool CheckNotNull(
     OP_CHECK_NULL(y, return false);
     return true;
 }
-inline bool CheckMathType(int8_t cubeMathType)
+
+static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
 {
-    if (cubeMathType != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cubeMathType should be 0 , other input is not supported right now");
-        return false;
-    }
-    return true;
+    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
+    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
+    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
+    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-} // namespace
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 // 校验是否是ND格式
-static bool CheckFormat(const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const aclTensor* y)
+static bool CheckFormat(
+    const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const aclTensor* y)
 {
     // self格式是ND
     if (x->GetStorageFormat() != Format::FORMAT_ND || x2->GetStorageFormat() != Format::FORMAT_ND ||
         y->GetStorageFormat() != Format::FORMAT_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
         return false;
+    }
+
+    if (bias != nullptr) {
+        if (bias->GetStorageFormat() != Format::FORMAT_ND) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND");
+            return false;
+        }
     }
 
     if (x3 != nullptr) {
@@ -89,22 +103,29 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* x2, const aclTensor
     return true;
 }
 // 校验数据类型是否合法
-static bool CheckDtypeValid(const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const aclTensor* y)
+static bool CheckDtypeValid(
+    const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType,
+    const aclTensor* y)
 {
+    auto dtypeSupportList = IsBuiltInScene(fusedOpType) ? DTYPE_SUPPORT_LIST_BUILT_IN : DTYPE_SUPPORT_LIST;
     // 检查x的数据类型是否在fusedmatmul算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(x, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x, dtypeSupportList, return false);
     // 检查x2的数据类型是否在fusedmatmul算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, dtypeSupportList, return false);
     // 检查y的数据类型是否在fusedmatmul算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(y, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(y, dtypeSupportList, return false);
 
     // x和x2数据类型必须一样
     OP_CHECK_DTYPE_NOT_MATCH(x2, x->GetDataType(), return false);
     // x和y数据类型必须一样
     OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
+    if (bias != nullptr) {
+        std::initializer_list<op::DataType> biasDtypeSupportList{x->GetDataType(), op::DataType::DT_FLOAT};
+        OP_CHECK_DTYPE_NOT_SUPPORT(bias, biasDtypeSupportList, return false);
+    }
     if (x3 != nullptr) {
         // 检查x3的数据类型是否在fusedmatmul算子的支持列表内
-        OP_CHECK_DTYPE_NOT_SUPPORT(x3, DTYPE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x3, dtypeSupportList, return false);
         OP_CHECK_DTYPE_NOT_MATCH(x3, x->GetDataType(), return false);
     }
     return true;
@@ -141,16 +162,16 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckNotNull(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在支持的数据类型之内
-    CHECK_RET(CheckFormat(x, x2, x3, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(x, x2, bias, x3, y), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查Format是否支持
-    CHECK_RET(CheckDtypeValid(x, x2, x3, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
     CHECK_RET(CheckShape(x, x2, x3, y), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查cubeMathType
-    CHECK_RET(CheckMathType(cubeMathType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckMathType(x, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -214,6 +235,12 @@ static const aclTensor* BuildFusedMatMulGraph(
     CHECK_RET(matReshape != nullptr, nullptr);
     return matReshape;
 }
+
+} // namespace
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 aclnnStatus aclnnFusedMatmulGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType,

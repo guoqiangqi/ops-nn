@@ -17,13 +17,14 @@
 #define __OP_HOST_FUSED_MATMUL_BUILTIN_TILING_H__
 
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_advanced.h"
+#include "platform/platform_ascendc.h"
 
 namespace optiling {
 namespace fused_matmul {
 using namespace batch_matmul_v3_advanced;
 class FusedMatMulBuiltInTiling : public BatchMatMulV3Tiling {
 public:
-    explicit FusedMatMulBuiltInTiling(gert::TilingContext* context) : BatchMatMulV3Tiling(context) {};
+    explicit FusedMatMulBuiltInTiling(gert::TilingContext* context) : BatchMatMulV3Tiling(context){};
 
     ~FusedMatMulBuiltInTiling() override = default;
 
@@ -33,6 +34,9 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus GetArgs() override;
     ge::graphStatus CheckArgs() override;
+
+private:
+    platform_ascendc::SocVersion socVersion_;
 };
 } // namespace fused_matmul
 } // namespace optiling

@@ -8,19 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
- * \file fused_matmul_tiling_strategy.h
+ * \file fused_matmul_builtin_tiling_strategy.h
  * \brief
  */
-#ifndef __OP_HOST_FUSED_MATMUL_TILING_STRATEGY_H__
-#define __OP_HOST_FUSED_MATMUL_TILING_STRATEGY_H__
+#ifndef __OP_HOST_FUSED_MATMUL_BUILTIN_TILING_STRATEGY_H__
+#define __OP_HOST_FUSED_MATMUL_BUILTIN_TILING_STRATEGY_H__
 
 #include <map>
 #include <vector>
 #include <cstdint>
 
 #include "tiling/platform/platform_ascendc.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_strategy.h"
 
 namespace optiling {
 namespace fused_matmul {
@@ -28,7 +28,9 @@ namespace strategy {
 constexpr int32_t BASE = 999;
 
 const static std::map<platform_ascendc::SocVersion, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
-    {platform_ascendc::SocVersion::RESERVED_VERSION, {strategy::BASE}}, //supportMmadS8S4平台
+    {platform_ascendc::SocVersion::ASCEND910_95,
+     {matmul_v3_advanced::strategy::BASIC_STREAM_K, matmul_v3_advanced::strategy::BASIC_ASWT}},
+    {platform_ascendc::SocVersion::RESERVED_VERSION, {strategy::BASE}}, // supportMmadS8S4平台
 };
 
 inline std::vector<int32_t> GetFusedMatMulPriorities(platform_ascendc::SocVersion socVersion)
@@ -39,8 +41,8 @@ inline std::vector<int32_t> GetFusedMatMulPriorities(platform_ascendc::SocVersio
     }
     return priorities;
 };
-}
-}
-}
+} // namespace strategy
+} // namespace fused_matmul
+} // namespace optiling
 
-#endif // __OP_HOST_FUSED_MATMUL_STRATEGY_H__
+#endif // __OP_HOST_FUSED_MATMUL_BUILTIN_TILING_STRATEGY_H__
