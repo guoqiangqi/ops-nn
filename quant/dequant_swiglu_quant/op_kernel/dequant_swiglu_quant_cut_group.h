@@ -45,11 +45,12 @@ __aicore__ inline void DequantSwigluQuantGroup<TEMPLATE_DSQ_ARGS>::Process() {
                            static_cast<int64_t>(this->groupIndexGm_(groupIdx*GROUPINDEX_STRIDE));
     this->realDimx_ = this->tl_->speGroupType == 0 ? static_cast<int64_t>(this->groupIndexGm_(groupIdx)) : 
                       static_cast<int64_t>(this->groupIndexGm_(groupIdx*GROUPINDEX_STRIDE + 1));
-    if (this->realDimx_ <= 0) {
-      break;
-    }
     if (groupIdx == cuGroupIdx) {
-      this->ProcessSingleGroupPerCore(realGroupIdx, this->realDimx_, this->groupOffset_);
+      if (this->realDimx_ > 0){
+        this->ProcessSingleGroupPerCore(realGroupIdx, this->realDimx_, this->groupOffset_);
+      } else if (this->tl_->speGroupType){
+          break;
+      }
       cuGroupIdx += this->tl_->maxCoreNum;
     }
     this->groupOffset_ += this->realDimx_;
