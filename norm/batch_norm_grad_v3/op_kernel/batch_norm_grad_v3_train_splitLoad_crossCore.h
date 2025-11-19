@@ -92,7 +92,7 @@ public:
         if constexpr (SPLIT_MODE == BNGV3SplitMode::R0_SPLIT_MODE) {
             computeR0SplitMode(cIndex, coreIndex);
         } else {
-            this->GetCrossCoreR1Param(cIndex, morehalfChannel);
+            this->GetCrossCoreR1Param(coreIndex, morehalfChannel);
             computeR1SplitMode(cIndex, coreIndex);
         }
         this->ComputeAndCopyOutBiasAndWeight(cIndex, coreIndex);
@@ -115,7 +115,8 @@ private:
             int64_t hwIndexCopyIn = (coreIndex * this->usedGroupBlockNum + i) % this->bUbLoop; // 计算的H和W索引
 
             // 找到offset
-            int64_t dyOffset = cIndex * this->b1Dim + nIndexCopyIn * this->aDim * this->b1Dim + hwIndexCopyIn * this->cUbBlock;
+            int64_t dyOffset =
+                cIndex * this->b1Dim + nIndexCopyIn * this->aDim * this->b1Dim + hwIndexCopyIn * this->cUbBlock;
 
             if (hwIndexCopyIn != this->bUbLoop - 1) {
                 this->cBlockLength = this->cUbBlock;
@@ -204,6 +205,7 @@ private:
 
     __aicore__ inline void ComputeCrossCoreDBias(int64_t cIndex, int64_t coreIndex)
     {
+        TPipeSetWaitFlag<HardEvent::MTE3_MTE2>();
         DataCopyExtParams extParam;
         extParam.blockCount = 1;
         extParam.blockLen = B32_BLOCK_ALIGN_NUM * this->usedGroupCore * sizeof(float);
@@ -234,6 +236,7 @@ private:
 
     __aicore__ inline void ComputeCrossCoreDWeight(int64_t cIndex, int64_t coreIndex)
     {
+        TPipeSetWaitFlag<HardEvent::MTE3_MTE2>();
         DataCopyExtParams extParam;
         extParam.blockCount = 1;
         extParam.blockLen = B32_BLOCK_ALIGN_NUM * this->usedGroupCore * sizeof(float);

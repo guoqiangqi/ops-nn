@@ -45,8 +45,8 @@ public:
         this->epsilon = crossCoreTilingData_->epsilon;
 
         this->blockIdx = GetBlockIdx();
-        if (this->blockIdx > this->needCoreNum) {
-            return;
+        if (this->blockIdx < this->needCoreNum) {
+            this->totalChannel = this->coreChannelNum;
         }
 
         this->totalChannel = this->coreChannelNum;
@@ -73,7 +73,7 @@ public:
         this->b0UbBlockTailMulti = crossCoreTilingData_->b0UbBlockTailMulti;
 
         this->wsReduceOffset = this->blockIdx * B32_BLOCK_ALIGN_NUM;
-        if (this->morehalfChannel) {
+        if (this->morehalfChannel || this->moreMultiChannel) {
             this->wsReduceInputOffset = this->coreNum * B32_BLOCK_ALIGN_NUM + this->blockIdx * B32_BLOCK_ALIGN_NUM;
         } else {
             this->wsReduceInputOffset = this->needCoreNum * B32_BLOCK_ALIGN_NUM + this->blockIdx * B32_BLOCK_ALIGN_NUM;

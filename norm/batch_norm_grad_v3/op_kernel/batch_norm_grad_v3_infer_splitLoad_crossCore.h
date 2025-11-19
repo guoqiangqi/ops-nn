@@ -86,7 +86,7 @@ public:
         if constexpr (SPLIT_MODE == BNGV3SplitMode::R0_SPLIT_MODE) {
             ComputeR0SplitMode(cIndex, coreIndex);
         } else {
-            this->GetCrossCoreR1Param(cIndex, morehalfChannel);
+            this->GetCrossCoreR1Param(coreIndex, morehalfChannel);
             computeR1SplitMode(cIndex, coreIndex);
         }
         this->ComputeAndCopyOutBiasAndWeight(cIndex, coreIndex);
@@ -146,6 +146,7 @@ private:
 
     __aicore__ inline void ComputeCrossCoreDBias(int64_t cIndex)
     {
+        TPipeSetWaitFlag<HardEvent::MTE3_MTE2>();
         DataCopyExtParams extParam;
         extParam.blockCount = 1;
         extParam.blockLen = B32_BLOCK_ALIGN_NUM * this->usedGroupCore * sizeof(float);
@@ -173,6 +174,7 @@ private:
 
     __aicore__ inline void ComputeCrossCoreDWeight(int64_t cIndex)
     {
+        TPipeSetWaitFlag<HardEvent::MTE3_MTE2>();
         DataCopyExtParams extParam;
         extParam.blockCount = 1;
         extParam.blockLen = B32_BLOCK_ALIGN_NUM * this->usedGroupCore * sizeof(float);
