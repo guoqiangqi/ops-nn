@@ -59,84 +59,98 @@ LogSoftmax 算子在分类网络、语言模型以及序列建模任务中被大
 
 - **数据类型（dtype）**
   - 支持：`float16`、`float32`（库中记为 `float`）、`bfloat16`。
-  - 计算精度：当输入为 `float16` 或 `bfloat16` 时，中间计算可在 `float32` 上进行，再按输入类型回写，以提升数值稳定性。
 
 - **数据格式（format）**
-  - **仅支持：`ND`**（库侧 `format: ND,ND,ND` / `unknownshape_format: ND,ND,ND`），即静/动态图均为 `ND`。
+  - **仅支持：`ND`**（静/动态均为 `ND,ND,ND`）。
 
 - **属性与 axis 能力**
-  - `axes`：类型 `listInt`，**可选**，默认值 `-1`；允许取任意合法维度（含负轴，内部会统一到正轴）。
+  - `axes`：类型 `listInt`，**可选**，默认值 `-1`；允许负轴并在内部统一为正轴。
 
 - **动态能力**
-  - `dynamicShapeSupport: true`，`dynamicRankSupport: true`，`dynamicCompileStatic: true`（算子支持动态图/动秩及静态编译切换）。
+  - `dynamicShapeSupport: true`，`dynamicRankSupport: true`，`dynamicCompileStatic: true`。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
-TBE `logsoftmax_v2` 的核心数学公式为：
+TBE `logsoftmax_v2` 的实现以下述源码逻辑为准（变量名与源码一致）：
 
-\[
-  y_i = x_i - \log\sum\nolimits_{\text{axis}} e^{x_i}
-\]
+1. **计算 `vcmax_flag`**
+   - `last_dim = len(input_x.shape) - 1`；遍历 `axes`，只要出现 `-1` 或 `last_dim`，置 `vcmax_flag = True`。
 
-为提升数值稳定性，实现中采用 Log-Sum-Exp 技巧，可整理为：
+2. **`reduce_max` 的两条路径**
+   - **高性能特殊分支**（仅当 *同时满足* `inp_dtype == "float32"`、`impl_mode == OpImplMode.HIGH_PERFORMANCE`、`vcmax_flag == True`）：
+     1) `data_max_input = tbe.cast_to(input_x, "float16")`
+     2) `data_max_output = tbe.reduce_max(data_max_input, axis=axes, keepdims=True)`
+     3) `data_max = tbe.cast_to(data_max_output, "float32")`
+   - **常规分支**（其它情况）：
+     1) `data_max = tbe.reduce_max(input_x, axis=axes, keepdims=True)`
 
-1. **输入检查与广播**
-   - 校验输入 Tensor 的 dtype、format 和 shape；
-   - 若存在广播需求，先通过 `shape_util.broadcast_shapes` 获得公共 shape，并将输入广播到 `shape_max`。
+3. **中心化与广播**
+   - `data_max_broadcast = tbe.broadcast(data_max, input_x.shape)`
+   - `data_sub = tbe.vsub(input_x, data_max_broadcast)`
 
-2. **计算行/轴上的最大值**
-   - 沿 `axis` 执行 `reduce_max(x, axis, keepdims=True)` 得到 `x_max`；
-   - `x_max` 的形状在 `axis` 上保持维度 1，便于后续广播。
+4. **精度提升（仅 FP16 且平台支持 `vexp(fp32)` 时）**
+   - `has_improve_precision = False`
+   - 若 `inp_dtype == "float16"` 且 `tbe_platform.api_check_support("te.lang.cce.vexp", "float32")`：
+     1) `data_sub = tbe.cast_to(data_sub, "float32")`
+     2) `has_improve_precision = True`
 
-3. **中心化与指数运算**
-   - 计算 `x_shift = x - x_max`，消除大数导致的指数溢出；
-   - 计算 `exp_x = exp(x_shift)`。
+5. **指数 / 求和 / 取对数与输出**
+   - `data_exp = tbe.vexp(data_sub)`
+   - `data_sum = tbe.reduce_sum(data_exp, axis=axes, keepdims=True)`
+   - `data_log = tbe.vlog(data_sum)`
+   - `data_log_broadcast = tbe.broadcast(data_log, input_x.shape)`
+   - `res = tbe.vsub(data_sub, data_log_broadcast)`
 
-4. **归约求和与取对数**
-   - 沿 `axis` 执行 `reduce_sum(exp_x, axis, keepdims=True)` 得到 `sum_exp`；
-   - 计算 `log_sum_exp = log(sum_exp)`。
-
-5. **最终输出**
-   - 计算 `y = x_shift - log_sum_exp`；
-   - 视需求 cast 为输出 dtype，得到最终 `logsoftmax` 结果。
-
-整体实现逻辑与上述公式完全一致，重点在于对广播、多轴归约和数值稳定性的处理。
+6. **按需回写为输入类型**
+   - 若 `has_improve_precision`：`res = tbe.cast_to(res, "float16")`；否则保持当前 dtype。
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
-下图完全对齐当前 TBE 源码的执行顺序（**白名单 SoC+形状判断在参数检查之前**；随后才是 `axis` 归一化与 compute）：
+**严格按 TBE 源码绘制**（含 `check_op_impl_mode/shape&dtype 检查 → classify → compute 核心分支 → auto_schedule/build`）：
 
 ```mermaid
 flowchart TD
-  I0["输入: input_x(dict{shape,dtype}), output_y, axis, kernel_name, impl_mode"] --> P0["获取 SHORT_SOC_VERSION & shape"]
-  P0 --> C0{"SoC∈{Ascend610, BS9SX1A, Ascend310P, Ascend910}<br/>且 shape∈[[2105352,21],[8,81,25276],[1003520,11]]?"}
-  C0 -- 是 --> S0["OpContext('static')"]
-  S0 --> S1["调用 dyn_impl.log_softmax_v2()"] --> RET["返回"]
-  C0 -- 否 --> N0{"axis 是否为 int?"}
-  N0 -- 否 --> N1["axis = list(axis)"]
-  N0 -- 是 --> N2["保持原 axis"]
-  N1 --> CHK
-  N2 --> CHK
-  CHK["para_check.check_shape & check_dtype"] --> AX["axis = shape_util.axis_check(shape_len, axis)"]
-  AX --> SIM["shape, axis = shape_refine(shape, axis) / simplify_axis_shape(...)"]
-  SIM --> PH["data_input = tvm.placeholder(shape, dtype)"]
-  PH --> M0{"impl_mode == 'high_precision' ?"}
-  M0 -- 是 --> R0["data_max = reduce_max(x, axis, keepdims=True, priority_flag=True)"]
-  M0 -- 否 --> R1["data_max = reduce_max(x, axis, keepdims=True)"]
-  R0 --> SUB
-  R1 --> SUB
-  SUB["data_max_broadcast = broadcast(data_max, shape); data_sub = x - data_max_broadcast"] --> ACC{"inp_dtype=='float16' 且支持 vexp(fp32) ?"}
-  ACC -- 是 --> CAST1["data_sub = cast_to(data_sub, 'float32')"]
-  ACC -- 否 --> K0["保持原 dtype"]
-  CAST1 --> EXP
-  K0 --> EXP
-  EXP["data_exp = vexp(data_sub); data_sum = sum(data_exp, axis, keepdims=True); data_log = vlog(data_sum)"] --> OUT["res = data_sub - broadcast(data_log, shape)"]
-  OUT --> CAST2{"是否从 fp32 回写为 fp16 ?"}
-  CAST2 -- 是 --> CAST3["res = cast_to(res, 'float16')"]
-  CAST2 -- 否 --> KEEP["保持当前 dtype"]
-  CAST3 --> BUILD
-  KEEP --> BUILD
-  BUILD["auto_schedule(result) → build(sch, config)"] --> RET
+  S0["输入: input_x(dict), output_y, axes(可 int/list/tuple), kernel_name, impl_mode"] --> S1["check_op_impl_mode(impl_mode, {HIGH_PERFORMANCE,HIGH_PRECISION})"]
+  S1 --> S2["shape = input_x['shape']; dtype = lower(input_x['dtype'])"]
+  S2 --> S3["para_check.check_shape(shape); para_check.check_dtype(dtype, {'float16','float32','bfloat16'})"]
+  S3 --> AX0{"axes is None ?"}
+  AX0 -- 是 --> AX1["list_axis = NormPattern.REDUCE_UNKNOWN_MODE; extra_params += NormPattern.REDUCE_SINGLE_TYPE(axes)"]
+  AX0 -- 否 --> AX2{"axes 是 int ?"}
+  AX2 -- 是 --> AX3["list_axis = [axes]"]
+  AX2 -- 否 --> AX4["list_axis = list(axes)"]
+  AX1 --> C0
+  AX3 --> C0
+  AX4 --> C0
+  C0["ins = classify([input_x, list_axis], OpPatternMode.NORM, extra_params)"] --> L0{"遍历 (x, reduce_axis) ∈ ins"}
+
+  L0 --> T0["with tbe.compute(): shape_var = shape_util.variable_shape([x],'norm')[0]; ph = tvm.placeholder(shape_var,dtype,'input_x')"]
+  T0 --> CMP["output = log_softmax_v2_compute(ph, output_y, reduce_axis, kernel_name, impl_mode)"]
+  CMP --> SCH["with tvm.target.cce(): sch = tbe.auto_schedule(output)"]
+  SCH --> APP["收集 schedules & tensors"]
+  APP --> L0
+
+  L0 --> B0["tbe.build(schedules, {'name':kernel_name,'tensor_list':tensors})"]
+
+  %% --- inner compute ---
+  subgraph compute: log_softmax_v2_compute
+    C1["inp_dtype = input_x.dtype; vcmax_flag=False; last_dim=len(input_x.shape)-1; 遍历 axes 若含(-1或last_dim)置 True"]
+    C1 --> C2{"inp_dtype=='float32' 且 impl_mode==HIGH_PERFORMANCE 且 vcmax_flag ?"}
+    C2 -- 是 --> HP0["data_max_input = cast(input_x,'float16')"]
+    HP0 --> HP1["data_max_output = reduce_max(data_max_input, axis=axes, keepdims=True)"]
+    HP1 --> HP2["data_max = cast(data_max_output,'float32')"]
+    C2 -- 否 --> NRM0["data_max = reduce_max(input_x, axis=axes, keepdims=True)"]
+    HP2 --> BR
+    NRM0 --> BR
+    BR["data_max_broadcast = broadcast(data_max, input_x.shape); data_sub = vsub(input_x, data_max_broadcast)"] --> ACC{"inp_dtype=='float16' 且 支持 vexp('float32') ?"}
+    ACC -- 是 --> ACC1["data_sub = cast(data_sub,'float32'); has_improve_precision=True"]
+    ACC -- 否 --> ACC0["has_improve_precision=False"]
+    ACC1 --> E0
+    ACC0 --> E0
+    E0["data_exp = vexp(data_sub) → data_sum = reduce_sum(..., keepdims=True) → data_log = vlog(data_sum)"] --> OUT["res = vsub(data_sub, broadcast(data_log, shape))"]
+    OUT --> CAST{"has_improve_precision ?"}
+    CAST -- 是 --> CAST1["res = cast(res,'float16')"]
+    CAST -- 否 --> OUT2["保持当前 dtype"]
+  end
 ```
 
 ## 二、需求分析
@@ -355,6 +369,9 @@ flowchart TD
 ```
 
 ##### 3.2.2.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
+
+
+**补充**：TBE 在 `inp_dtype==float32` 且 `impl_mode==HIGH_PERFORMANCE` 且归约维为最后一维时，采用 `cast(fp32→fp16) → reduce_max → cast(fp16→fp32)` 的特化路径；AscendC 不包含该路径，统一两遍扫描实现。
 
 与 1.2.2.3 中的 TBE 流程图相比，Ascend C 实现存在以下差异：
 
