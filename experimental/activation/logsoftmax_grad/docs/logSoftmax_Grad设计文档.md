@@ -278,7 +278,7 @@ void logsoftmax_grad(GM_ADDR y, GM_ADDR gy, GM_ADDR gx,
 
 #### 3.1.1 host 侧设计
 
-#### 3.1.2 核策略
+##### 3.1.1.1 核策略
 
 核数策略由 tiling 模块统一规划，Host 侧不显式指定每个核的行数，而是：
 
@@ -289,7 +289,7 @@ void logsoftmax_grad(GM_ADDR y, GM_ADDR gy, GM_ADDR gx,
 
 Host 侧仅负责将 `tiling_data` 传递给 Ascend C 内核，AICore 在 `LogSoftmaxGradND<T>::Process` 中根据 `batchSize` 和 `needCoreNum` 动态计算每个核的 `rowStart/rowEnd`，实现负载均衡。
 
-##### 3.1.2.1 数据分块和内存优化策略
+##### 3.1.1.2 数据分块和内存优化策略
 
 Host 侧与 LocalMemory 相关的优化主要体现在：
 
@@ -304,7 +304,7 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
   - 内部通过 tiling 将每行 `[D]` 切分为多个 `tileSize` 大小的块；
   - Ascend C 内核在 UB 中以 tile 为单位进行加载和计算，从而提高带宽利用率。
 
-##### 3.1.2.2 tilingKey 规划策略
+##### 3.1.1.3 tilingKey 规划策略
 
 在本算子实现中，tilingKey 主要用于 **区分数据类型**，以便在 AICore 侧选择合适的模板实例：
 
@@ -325,9 +325,9 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 因此，tilingKey 在本算子中只承担 “dtype → 模板实例” 的选择作用，形状与并行度相关的信息全部由 `LogSoftmaxGradTilingData` 携带，不再额外编码在 tilingKey 中。
 
 
-#### 3.1.3 kernel 侧设计
+#### 3.1.2 kernel 侧设计
 
-##### 3.1.3.1 kernel 侧实现描述
+##### 3.1.2.1 kernel 侧实现描述
 
 Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式：
 
@@ -365,7 +365,7 @@ grad_input[i,j]=grad_output[i,j]−exp⁡(output[i,j])⋅∑k=0D−1(grad_output
    - 当 `D` 不是 `tileSize` 的整数倍时，通过向量掩码或标量路径处理最后一个不足一块的尾部；
    - 确保不会访问越界，同时保证每个元素都参与计算。
 
-##### 3.1.3.2 AscendC 实现流程图
+##### 3.1.2.2 AscendC 实现流程图
 
 ```mermaid
 flowchart TD
@@ -390,7 +390,7 @@ flowchart TD
 
 ```
 
-##### 3.1.3.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
+##### 3.1.2.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
 
 与 1.2.2.3 中的 TBE 流程图相比，Ascend C 实现存在以下差异（和一致点）：
 
@@ -411,8 +411,6 @@ flowchart TD
    - L0 实现则显式管理 GM/UB 数据搬运、tile 大小和 ping/pong 缓冲，通过 `DataCopy` / `DataCopyStrided`、tile 对齐和双遍扫描（先 `PassReduceSum` 再 `PassGradOut`）进一步榨取带宽和 AICore 利用率。
 
 整体而言，Ascend C 实现以 **对齐 TBE 数值公式** 为前提，在更强的 dtype 区分和显式访存控制下，对单轴归约场景做了针对性的性能优化。
-
-### 3.2 支持硬件
 
 ### 3.2 支持硬件
 
