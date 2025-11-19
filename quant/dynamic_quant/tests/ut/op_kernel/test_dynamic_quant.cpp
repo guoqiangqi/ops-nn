@@ -102,6 +102,7 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16)
     tilingDatafromBin->numTailTimes = 0;
     tilingDatafromBin->numLastTailRow = 0;
     tilingDatafromBin->alignType = 0;
+    tilingDatafromBin->ubSize = 191*1024;
 
     // bf16
     ICPU_SET_TILING_KEY(201);
@@ -178,6 +179,8 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16_no_smooth)
     tilingDatafromBin->numTailTimes = 0;
     tilingDatafromBin->numLastTailRow = 0;
     tilingDatafromBin->alignType = 0;
+    tilingDatafromBin->ubSize = 191*1024;
+
     // bf16
     ICPU_SET_TILING_KEY(200);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -250,6 +253,8 @@ TEST_F(dynamic_quant_test, test_case_fp16_bf16_no_smooth_use_db)
     tilingDatafromBin->numTailTimes = 0;
     tilingDatafromBin->numLastTailRow = 0;
     tilingDatafromBin->alignType = 0;
+    tilingDatafromBin->ubSize = 191*1024;
+
     // bf16
     ICPU_SET_TILING_KEY(100);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -324,6 +329,7 @@ TEST_F(dynamic_quant_test, test_case_largeShape_fp16_int8_1)
     tilingDatafromBin->numTailTimes = 0;
     tilingDatafromBin->numLastTailRow = 0;
     tilingDatafromBin->alignType = 0;
+    tilingDatafromBin->ubSize = 191*1024;
     ICPU_SET_TILING_KEY(211);
     ICPU_RUN_KF(
         dynamic_quant, blockDim, input, smooth_scales, group_index, output, scale, workSpace,
@@ -396,6 +402,7 @@ TEST_F(dynamic_quant_test, test_case_largeShape_fp16_int8_2)
     tilingDatafromBin->numTailTimes = 0;
     tilingDatafromBin->numLastTailRow = 0;
     tilingDatafromBin->alignType = 0;
+    tilingDatafromBin->ubSize = 191*1024;
     ICPU_SET_TILING_KEY(210);
     ICPU_RUN_KF(
         dynamic_quant, blockDim, input, smooth_scales, group_index, output, scale, workSpace,
@@ -454,6 +461,7 @@ TEST_F(dynamic_quant_test, test_case_310_01)
     tilingDatafromBin->innerLoopTimes = 0;
     tilingDatafromBin->innerLoopTail = 0;
     tilingDatafromBin->alignType = 0;
+    tilingDatafromBin->ubSize = 191*1024;
 
     // bf16
     ICPU_SET_TILING_KEY(10100);
@@ -514,6 +522,7 @@ TEST_F(dynamic_quant_test, test_case_310_02)
     tilingDatafromBin->innerLoopTimes = 0;
     tilingDatafromBin->innerLoopTail = 0;
     tilingDatafromBin->alignType = 1;
+    tilingDatafromBin->ubSize = 191*1024;
 
     // bf16
     ICPU_SET_TILING_KEY(11000);
@@ -574,6 +583,7 @@ TEST_F(dynamic_quant_test, test_case_310_03)
     tilingDatafromBin->innerLoopTimes = 1;
     tilingDatafromBin->innerLoopTail = 3072;
     tilingDatafromBin->alignType = 1;
+    tilingDatafromBin->ubSize = 191*1024;
 
     // bf16
     ICPU_SET_TILING_KEY(11001);

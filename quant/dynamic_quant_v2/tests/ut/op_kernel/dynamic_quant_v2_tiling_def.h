@@ -47,6 +47,7 @@ struct DynamicQuantTilingData {
     uint32_t numTailTimes;
     uint32_t numLastTailRow;
     uint32_t alignType;
+    uint32_t ubSize;
 };
 
 #pragma pack()
@@ -84,5 +85,6 @@ struct DynamicQuantTilingData {
     (tilingData).numHeadTimes = tilingDataPointer->numHeadTimes;                \
     (tilingData).numTailTimes = tilingDataPointer->numTailTimes;                \
     (tilingData).numLastTailRow = tilingDataPointer->numLastTailRow;            \
-    (tilingData).alignType = tilingDataPointer->alignType; 
+    (tilingData).alignType = tilingDataPointer->alignType;                      \
+    (tilingData).ubSize = tilingDataPointer->ubSize;
 #endif
