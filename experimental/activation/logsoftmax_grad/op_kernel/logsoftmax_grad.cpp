@@ -11,7 +11,6 @@ void logsoftmax_grad(GM_ADDR y, GM_ADDR gy, GM_ADDR gx, GM_ADDR workspace, GM_AD
     optiling::LogSoftmaxGradTilingData td;
     GET_TILING_DATA(td, tiling);
 
-#if __CCE_AICORE__ == 220
     if (TILING_KEY_IS(1)) {            // fp16
         Kernel<half> op;  op.Init(y, gy, gx, workspace, &td);  op.Process();
     } else if (TILING_KEY_IS(2)) {     // fp32
@@ -21,7 +20,7 @@ void logsoftmax_grad(GM_ADDR y, GM_ADDR gy, GM_ADDR gx, GM_ADDR workspace, GM_AD
     } else {
         Kernel<float> op; op.Init(y, gy, gx, workspace, &td);  op.Process();
     }
-#else
-    Kernel<float> op; op.Init(y, gy, gx, workspace, &td); op.Process();
-#endif
+    else {
+        Kernel<float> op; op.Init(y, gy, gx, workspace, &td); op.Process();
+    }
 }
