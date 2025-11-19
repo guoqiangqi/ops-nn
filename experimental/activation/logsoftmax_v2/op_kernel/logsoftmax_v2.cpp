@@ -11,7 +11,7 @@
  */
 
 /*!
- * \file logsoftmax_v2.cpp
+ * \file logsoftmax_v2.cpp11
  * \brief LogSoftmaxV2 aicore kernel entry
  */
 
@@ -31,30 +31,26 @@ void logsoftmax_v2(GM_ADDR input,
     // 从 tiling buffer 中解析 LogSoftmaxV2TilingData
     GET_TILING_DATA(tilingData, tiling);
 
-#if __CCE_AICORE__ == 220
-    if (TILING_KEY_IS(1)) { // fp16
-        LogSoftmaxV2ND<half> op;
+    if (TILING_KEY_IS(1)) {          // fp16
+        LogSoftmaxV2DNZFloat16 op;
         op.Init(input, output, workspace,
                 reinterpret_cast<const LogSoftmaxV2TilingData *>(&tilingData));
         op.Process();
-    } else if (TILING_KEY_IS(2)) { // fp32
-        LogSoftmaxV2ND<float> op;
+    } else if (TILING_KEY_IS(2)) {   // fp32
+        LogSoftmaxV2DNZFloat op;
         op.Init(input, output, workspace,
                 reinterpret_cast<const LogSoftmaxV2TilingData *>(&tilingData));
         op.Process();
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-    } else if (TILING_KEY_IS(3)) { // bf16
-        LogSoftmaxV2ND<bfloat16_t> op;
+    } else if (TILING_KEY_IS(3)) {   // bf16
+        LogSoftmaxV2DNZBfloat16 op;
         op.Init(input, output, workspace,
                 reinterpret_cast<const LogSoftmaxV2TilingData *>(&tilingData));
         op.Process();
-#endif
+    } else {
+        // 兜底：出于兼容性考虑，未知 key 走 fp32 kernel
+        LogSoftmaxV2DNZFloat op;
+        op.Init(input, output, workspace,
+                reinterpret_cast<const LogSoftmaxV2TilingData *>(&tilingData));
+        op.Process();
     }
-#else
-    // 其它架构简单按 fp32 跑
-    LogSoftmaxV2ND<float> op;
-    op.Init(input, output, workspace,
-            reinterpret_cast<const LogSoftmaxV2TilingData *>(&tilingData));
-    op.Process();
-#endif
 }
