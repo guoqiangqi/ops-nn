@@ -89,9 +89,17 @@ graphStatus InferShape4KvRmsNormRopeCache(gert::InferShapeContext* context)
     }
     // 根据gamma和cos的最后1维设置kRopeShape和cKvShape的最后1维
     if (!Ops::Base::IsUnknownRank(*cosInputShape)) {
+        if (cosInputShape->GetDim(cosDimSize - 1) != HEAD_SIZE_SHAPE_IDX) {
+            OP_LOGE(context, "don't support cos dimSize != 4 , infershape failed");
+            return ge::GRAPH_FAILED;
+        }
         kRopeShape->SetDim(HEAD_SIZE_SHAPE_IDX, cosInputShape->GetDim(cosDimSize - 1));
     }
     if (!Ops::Base::IsUnknownRank(*gammaInputShape)) {
+        if (gammaInputShape->GetDim(gammaDimSize - 1) != HEAD_SIZE_SHAPE_IDX) {
+            OP_LOGE(context, "don't support gamma dimSize != 4 , infershape failed");
+            return ge::GRAPH_FAILED;
+        }
         cKvShape->SetDim(HEAD_SIZE_SHAPE_IDX, gammaInputShape->GetDim(gammaDimSize - 1));
     }
     OP_LOGD(context, "End to do InferShape4KvRmsNormRopeCache.");
