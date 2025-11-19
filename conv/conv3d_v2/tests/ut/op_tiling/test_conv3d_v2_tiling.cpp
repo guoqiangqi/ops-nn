@@ -446,7 +446,7 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BlockDimEqualToHoDim)
     conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
     conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
     conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
-    conv3dBT.outputOrder_ = optiling::Conv3dOpsTiling::HW_Mode;
+    conv3dBT.outputOrder_ = 1;
 
     conv3dBT.BlockDimDecision();
     optiling::Conv3dOpsTiling::BlockDimRes res = {1, static_cast<uint32_t>(shapeInfo.ho), 1, 1, 1, 1};
@@ -455,6 +455,67 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BlockDimEqualToHoDim)
     ASSERT_EQ(conv3dBT.blockDimRes.nDim, res.nDim);
     ASSERT_EQ(conv3dBT.blockDimRes.doDim, res.doDim);
     ASSERT_EQ(conv3dBT.blockDimRes.groupDim, res.groupDim);
+}
+
+TEST_F(Conv3DV2TilingRuntime, TestConv3DV2InitOutputOrderMMode)
+{
+    uint32_t aicoreNum = 20;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Conv3DV2")
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
+                      .Build();
+    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+
+    optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
+    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    opInfo.aicoreNum = aicoreNum;
+    opInfo.l2Rate = 110;
+    opInfo.l1Size = 64; // make sure M_MODE fits into L1
+
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    shapeInfo.batch = 1;
+    shapeInfo.cIn = 1;
+    shapeInfo.di = 1;
+    shapeInfo.hi = 1;
+    shapeInfo.wi = 1;
+    shapeInfo.cOut = 16;
+    shapeInfo.kd = 1;
+    shapeInfo.kh = 1;
+    shapeInfo.kw = 1;
+    shapeInfo.dOut = 1;
+    shapeInfo.ho = 1;
+    shapeInfo.wo = 1;
+
+    conv3dBT.attrInfo_.groups = 1;
+    conv3dBT.attrInfo_.groupOpt = conv3dBT.attrInfo_.groups;
+    conv3dBT.shapeInfo_.cinOpt = shapeInfo.cIn;
+    conv3dBT.shapeInfo_.coutOpt = shapeInfo.cOut;
+
+    ge::graphStatus ret = conv3dBT.InitOutputOrder();
+    ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+    // outputOrder_ should be M_MODE (0)
+    ASSERT_EQ(conv3dBT.outputOrder_, 0);
+
+    uint64_t minL1LoadSize = conv3dBT.CalcMinL1LoadSize(0);
+    ASSERT_LE(minL1LoadSize, opInfo.l1Size);
+
+    conv3dBT.blockDimRes.batchDim = 1;
+    conv3dBT.blockDimRes.mDim = 4;
+    conv3dBT.blockDimRes.nDim = 1;
+    conv3dBT.blockDimRes.doDim = 1;
+    conv3dBT.blockDimRes.groupDim = 1;
+    conv3dBT.SetSingleOutputShapeByMode();
+    EXPECT_EQ(conv3dBT.conv3dApiTiling_.shapeInfo.singleCo, static_cast<int64_t>(shapeInfo.cOut));
+    EXPECT_EQ(conv3dBT.conv3dApiTiling_.shapeInfo.singleDo, static_cast<int64_t>(shapeInfo.dOut));
+    uint64_t expectedSingleM = optiling::Conv3dOpsTiling::CeilDiv(
+        static_cast<uint64_t>(shapeInfo.ho * shapeInfo.wo),
+        static_cast<uint64_t>(conv3dBT.blockDimRes.mDim));
+    EXPECT_EQ(conv3dBT.conv3dApiTiling_.shapeInfo.singleM, static_cast<uint64_t>(expectedSingleM));
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2CheckPointWiseSuccess)
