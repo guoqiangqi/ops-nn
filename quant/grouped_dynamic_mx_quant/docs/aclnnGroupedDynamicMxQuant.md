@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：根据传入的分组索引的起始值，对传入的数据进行分组的float8的动态量化。
+- 接口功能：根据传入的分组索引的起始值，对传入的数据进行分组的float8的动态量化。
 
 - 计算公式：
   - 将输入x在第0维上先按照groupIndex进行分组，每个group内按k = blocksize个数分组，一组k个数 {{x<sub>i</sub>}<sub>i=1</sub><sup>k</sup>} 计算出这组数对应的量化尺度mxscale_pre, {mxscale_pre, {P<sub>i</sub>}<sub>i=1</sub><sup>k</sup>}, 计算公式为下面公式(1)(2)。

@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入张量进行量化处理。
+- 接口功能：对输入张量进行量化处理。
 - 计算公式：
   
   $$
@@ -254,7 +254,7 @@ aclnnStatus aclnnQuantize(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-无。
+无
 
 ## 调用示例
 

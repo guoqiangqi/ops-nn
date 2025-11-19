@@ -13,7 +13,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
-- 算子功能：实现AddLayerNorm功能。
+- 接口功能：实现AddLayerNorm功能。
 - 计算公式：
 
   $$

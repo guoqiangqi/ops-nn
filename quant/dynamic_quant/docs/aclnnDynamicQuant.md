@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入张量进行per-token对称动态量化。
+- 接口功能：对输入张量进行per-token对称动态量化。
 
 - 计算公式：
   - 若不输入smoothScalesOptional，则

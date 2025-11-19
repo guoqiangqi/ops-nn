@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：替换在swinTransformer中使用window attention计算softmax的部分。
+- 接口功能：替换在swinTransformer中使用window attention计算softmax的部分。
 
 - 计算公式：
 

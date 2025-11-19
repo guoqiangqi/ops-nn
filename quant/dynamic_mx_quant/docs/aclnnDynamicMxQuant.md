@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：目的数据类型为FLOAT4类、FLOAT8类的动态对称量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y作为输出yOut的对应部分。
+- 接口功能：目的数据类型为FLOAT4类、FLOAT8类的动态对称量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y作为输出yOut的对应部分。
 
 - 计算公式：
 

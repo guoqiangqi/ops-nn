@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
   
   将输入Tensor做一个反量化的计算，再根据输入的weight、bias、epsilon做归一化，最后根据输出的outputScale以及outputZeroPoint做量化。
 - 计算公式：
@@ -301,7 +301,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

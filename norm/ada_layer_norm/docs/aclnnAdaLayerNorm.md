@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：AdaLayerNorm算子将LayerNorm和下游的Add、Mul融合起来，通过自适应参数scale和shift来调整归一化过程。
+- 接口功能：AdaLayerNorm算子将LayerNorm和下游的Add、Mul融合起来，通过自适应参数scale和shift来调整归一化过程。
 
 - 计算公式：
   $$
@@ -258,7 +258,7 @@ aclnnStatus aclnnAdaLayerNorm(
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

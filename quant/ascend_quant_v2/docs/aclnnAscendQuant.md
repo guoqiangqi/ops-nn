@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入x进行量化操作，且scale和offset的size需要是x的最后一维或1。
+- 接口功能：对输入x进行量化操作，且scale和offset的size需要是x的最后一维或1。
 - 计算公式：
   - sqrtMode为false时，计算公式为:
     
@@ -267,7 +267,7 @@ aclnnStatus aclnnAscendQuant(
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

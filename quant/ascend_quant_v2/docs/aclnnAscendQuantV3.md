@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入x进行量化操作，支持设置axis以指定scale和offset对应的轴，scale和offset的shape需要满足和axis指定x的轴相等或1。axis当前支持设置最后两个维度。
+- 接口功能：对输入x进行量化操作，支持设置axis以指定scale和offset对应的轴，scale和offset的shape需要满足和axis指定x的轴相等或1。axis当前支持设置最后两个维度。
 - 计算公式：
   - sqrtMode为false时，计算公式为：
     
@@ -302,7 +302,7 @@ aclnnStatus aclnnAscendQuantV3(
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

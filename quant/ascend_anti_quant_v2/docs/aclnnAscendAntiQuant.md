@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入x进行反量化操作。
+- 接口功能：对输入x进行反量化操作。
 - 计算公式：
   - sqrtMode为false时，计算公式为：
     
@@ -250,7 +250,7 @@ aclnnStatus aclnnAscendAntiQuant(
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

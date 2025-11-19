@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)的反向传播（高性能版本）。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
+- 接口功能：[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)的反向传播（高性能版本）。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
 - 计算公式：
   
   - 当training为true时：
@@ -380,7 +380,7 @@ aclnnStatus aclnnFastBatchNormBackward(
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

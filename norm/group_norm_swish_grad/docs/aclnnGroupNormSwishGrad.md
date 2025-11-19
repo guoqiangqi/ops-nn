@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-算子功能：[aclnnGroupNormSwish](../../group_norm_swish/docs/aclnnGroupNormSwish.md)的反向操作。
+接口功能：[aclnnGroupNormSwish](../../group_norm_swish/docs/aclnnGroupNormSwish.md)的反向操作。
 
 ## 函数原型
 
