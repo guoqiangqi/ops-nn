@@ -55,62 +55,36 @@ LogSoftmax 算子在分类网络、语言模型以及序列建模任务中被大
 
 ##### 1.2.2.1 TBE 算子支持的数据类型和数据格式
 
-**与算子信息库保持一致**（以库侧为准，库侧更新时本节随之更新）：
+**与算子信息库保持一致**：
 
-- **数据类型（dtype）**
-  - 支持：`float16`、`float32`（库中记为 `float`）、`bfloat16`。
-
-- **数据格式（format）**
-  - **仅支持：`ND`**（静/动态均为 `ND,ND,ND`）。
-
-- **属性与 axis 能力**
-  - `axes`：类型 `listInt`，**可选**，默认值 `-1`；允许负轴并在内部统一为正轴。
-
-- **动态能力**
-  - `dynamicShapeSupport: true`，`dynamicRankSupport: true`，`dynamicCompileStatic: true`。
+- **数据类型（dtype）**：`float16`、`float32`、`bfloat16`。
+- **数据格式（format）**：仅 `ND`（静/动态均为 `ND,ND,ND`）。
+- **属性**：`axes` 为 `listInt`，可选，默认 `-1`，支持负轴；内部统一到非负轴。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
-TBE `logsoftmax_v2` 的实现以下述源码逻辑为准（变量名与源码一致）：
+TBE `logsoftmax_v2` 的实现以源码为准：
 
-1. **计算 `vcmax_flag`**
-   - `last_dim = len(input_x.shape) - 1`；遍历 `axes`，只要出现 `-1` 或 `last_dim`，置 `vcmax_flag = True`。
+1. **`vcmax_flag` 判定**：`last_dim = len(input_x.shape) - 1`，若 `axes` 中包含 `-1` 或 `last_dim`，置 `vcmax_flag=True`。
 
-2. **`reduce_max` 的两条路径**
-   - **高性能特殊分支**（仅当 *同时满足* `inp_dtype == "float32"`、`impl_mode == OpImplMode.HIGH_PERFORMANCE`、`vcmax_flag == True`）：
-     1) `data_max_input = tbe.cast_to(input_x, "float16")`
-     2) `data_max_output = tbe.reduce_max(data_max_input, axis=axes, keepdims=True)`
-     3) `data_max = tbe.cast_to(data_max_output, "float32")`
-   - **常规分支**（其它情况）：
-     1) `data_max = tbe.reduce_max(input_x, axis=axes, keepdims=True)`
+2. **`reduce_max` 两路径**：
+   - 高性能特化（需同时满足 `inp_dtype=="float32"`、`impl_mode==HIGH_PERFORMANCE`、`vcmax_flag`）：
+     `cast(input_x,"float16") → reduce_max(keepdims=True) → cast(...,"float32")`。
+   - 常规路径：`reduce_max(input_x, axis=axes, keepdims=True)`。
 
-3. **中心化与广播**
-   - `data_max_broadcast = tbe.broadcast(data_max, input_x.shape)`
-   - `data_sub = tbe.vsub(input_x, data_max_broadcast)`
+3. **中心化与广播**：`broadcast(data_max, shape) → vsub` 得 `data_sub`。
 
-4. **精度提升（仅 FP16 且平台支持 `vexp(fp32)` 时）**
-   - `has_improve_precision = False`
-   - 若 `inp_dtype == "float16"` 且 `tbe_platform.api_check_support("te.lang.cce.vexp", "float32")`：
-     1) `data_sub = tbe.cast_to(data_sub, "float32")`
-     2) `has_improve_precision = True`
+4. **精度提升（条件）**：若 `inp_dtype=="float16"` 且 `api_check_support("vexp","float32")`，则 `data_sub → cast("float32")`，并置 `has_improve_precision=True`。
 
-5. **指数 / 求和 / 取对数与输出**
-   - `data_exp = tbe.vexp(data_sub)`
-   - `data_sum = tbe.reduce_sum(data_exp, axis=axes, keepdims=True)`
-   - `data_log = tbe.vlog(data_sum)`
-   - `data_log_broadcast = tbe.broadcast(data_log, input_x.shape)`
-   - `res = tbe.vsub(data_sub, data_log_broadcast)`
+5. **主计算**：`vexp → reduce_sum(keepdims=True) → vlog → broadcast → vsub` 得 `res`。
 
-6. **按需回写为输入类型**
-   - 若 `has_improve_precision`：`res = tbe.cast_to(res, "float16")`；否则保持当前 dtype。
+6. **回写类型**：若启用了精度提升，则 `cast(res,"float16")`；否则保持当前 dtype。
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
-**严格按 TBE 源码绘制**（含 `check_op_impl_mode/shape&dtype 检查 → classify → compute 核心分支 → auto_schedule/build`）：
-
 ```mermaid
 flowchart TD
-  S0["输入: input_x(dict), output_y, axes(可 int/list/tuple), kernel_name, impl_mode"] --> S1["check_op_impl_mode(impl_mode, {HIGH_PERFORMANCE,HIGH_PRECISION})"]
+  S0["输入: input_x(dict), output_y, axes(int/list), kernel_name, impl_mode"] --> S1["check_op_impl_mode(impl_mode, {HIGH_PERFORMANCE,HIGH_PRECISION})"]
   S1 --> S2["shape = input_x['shape']; dtype = lower(input_x['dtype'])"]
   S2 --> S3["para_check.check_shape(shape); para_check.check_dtype(dtype, {'float16','float32','bfloat16'})"]
   S3 --> AX0{"axes is None ?"}
@@ -131,9 +105,9 @@ flowchart TD
 
   L0 --> B0["tbe.build(schedules, {'name':kernel_name,'tensor_list':tensors})"]
 
-  %% --- inner compute ---
+  %% inner compute
   subgraph compute: log_softmax_v2_compute
-    C1["inp_dtype = input_x.dtype; vcmax_flag=False; last_dim=len(input_x.shape)-1; 遍历 axes 若含(-1或last_dim)置 True"]
+    C1["inp_dtype=input_x.dtype; vcmax_flag=False; last_dim=len(input_x.shape)-1; 遍历 axes 若含(-1或last_dim)置 True"]
     C1 --> C2{"inp_dtype=='float32' 且 impl_mode==HIGH_PERFORMANCE 且 vcmax_flag ?"}
     C2 -- 是 --> HP0["data_max_input = cast(input_x,'float16')"]
     HP0 --> HP1["data_max_output = reduce_max(data_max_input, axis=axes, keepdims=True)"]
@@ -281,116 +255,66 @@ LogSoftmaxV2 L0 实现整体采用“三层结构”：
 
 ##### 3.2.1.1 核策略
 
-核数策略由 tiling 模块统一规划，Host 侧不显式指定每个核的行数，而是：
+**Tiling 数据结构（与代码一致）**：`LogSoftmaxV2TilingData` 包含字段：`totalSize`、`outerSize`、`axisSize`、`innerSize`、`needCoreNum`、`axis`。
 
-- 在编译 / Tiling 阶段，根据张量规模等因素填充 `LogSoftmaxV2TilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`）：
-  - 将逻辑形状展开为 `[N, D]`，并分别写入 `batchSize = N`、`lastDimSize = D`；
-  - 根据参与计算的 AICore 数量设置 `needCoreNum`；
-  - 同时预估合适的 `tileSize`，保证单核在 UB 和 LocalMemory 约束下有足够的并行度。
+**三元展开**：将 ND 视图按 `axis` 展为 `[outerSize, axisSize, innerSize]`；每个 `(outerIdx,innerIdx)` 上对长度为 `axisSize` 的行执行 logsoftmax。
 
-Host 侧仅负责将 `tiling_data` 传递给 Ascend C 内核，AICore 在 `LogSoftmaxV2ND<T>::Process` 中根据 `batchSize` 和 `needCoreNum` 动态计算每个核的 `rowStart/rowEnd`，实现负载均衡。
+**核数与行段**：`needCoreNum = min(totalLines, coreNum)`（`totalLines=outerSize*innerSize`，兜底为 1）。每核行段：`linesPerCore = ceil(totalLines/needCoreNum)`，据 `blockIdx` 计算 `[rowStart,rowEnd)`。
 
 ##### 3.2.1.2 数据分块和内存优化策略
 
-Host 侧与 LocalMemory 相关的优化主要体现在：
+**UB 分块与两遍扫描**：沿 `axis` 方向以常量 `LOGSOFTMAX_AXIS_TILE_MAX`（当前为 1024）分块；第一遍求 `rowMax` 与 `sumExp`（经 `rowMax` 归一化），第二遍计算 `y = x - (rowMax + log(sumExp))` 并回写。
 
-- **Contiguous 规整**
-  - 通过 `l0op::Contiguous` 将输入 Tensor 转为连续布局，简化内核访问逻辑；
-  - 避免在 Ascend C 内核中处理复杂的 stride 逻辑，降低访存开销。
-- **workspace 与中间 Tensor 管理**
-  - 所有中间 Tensor 均通过 `aclOpExecutor` 进行统一分配和回收；
-  - 中间 Tensor 尽量复用已有 buffer，避免多次分配释放造成的额外开销；
-  - Ascend C 内核不强依赖 `workspace_gm`，但保留参数以支持后续可能的优化（如多次调用间复用中间结果）。
-- **数据分块策略**
-  - 内部通过 tiling 将每行 `[D]` 切分为多个 `tileSize` 大小的块；
-  - Ascend C 内核在 UB 中以 tile 为单位进行加载和计算，从而提高带宽利用率。
+**Contiguous/Workspace**：Host 侧进行连续化（如需）；本算子当前不需要额外 workspace（设置为 0）。
 
 ##### 3.2.1.3 tilingKey 规划策略
 
-当前版本的 Ascend C 头文件中不再显式保存 `tilingKey` 字段，而是通过模板参数 `T` 对不同数据类型进行静态实例化：
+**tilingKey 映射**：由 optiling 按输入 dtype 设置 `tilingKey`：`1=FP16`、`2=FP32`、`3=BF16`。
 
-- 编译阶段分别生成 `LogSoftmaxV2ND<half>`、`LogSoftmaxV2ND<float>` 和 `LogSoftmaxV2ND<bfloat16_t>` 三个内核实现；
-- Host 侧在调用时根据 `input` 的 dtype 选择对应的模板实例，无需再在 `LogSoftmaxV2TilingData` 中传递 `tilingKey`；
-- 如后续需要引入更复杂的 tiling 场景（例如不同的 tileSize/UB 布局组合），可以在保持现有接口不变的前提下，在 tiling 结构或编译期宏中扩展类似 `tilingKey` 的标识位。
-
-这种设计兼顾了接口的简洁性和后续扩展空间，与当前头文件中的定义保持一致。
+**Kernel 派发**：入口使用 `TILING_KEY_IS(1/2/3)` 将计算派发到 `LogSoftmaxV2DNZFloat16/Float/Bfloat16` 对应模板实例；未知 key 兜底到 FP32 实例。
 
 #### 3.2.2 kernel 侧设计
 
 ##### 3.2.2.1 kernel 侧实现描述
 
-Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式：
+Ascend C 内核在逻辑二维视图 `[outerSize*innerSize, axisSize]` 上工作。关键实现：
 
-y[i,j]=x[i,j]−log⁡∑k=0D−1ex[i,k]  y[i,j] =  x[i,j] - \log\sum\nolimits_{k=0}^{D-1} e^{x[i,k]}y[i,j]=x[i,j]−log∑k=0D−1ex[i,k]
-
-其中 `i ∈ [0, N)` 表示行索引，`j ∈ [0, D)` 表示列索引。实现流程可分为两遍扫描：
-
-1. **第一遍：计算每行 log_sum_exp**
-   - 对于每个 AICore：
-     - 根据 `LogSoftmaxV2TilingData` 读取该核负责的行区间 `[rowStart, rowEnd)`；
-     - 对于每一行，按 `tileSize` 从 GM 加载 `x_tile` 至 UB；
-     - 根据 dtype 选择是否将数据提升为 `float32`；
-     - 在第一遍中，先沿行方向计算 `rowMax`，再使用 Log-Sum-Exp 技巧累加 `sumExp`：
-       - `rowMax = max(rowMax, x_tile)`；
-       - 对于每个元素，累加 `sumExp += exp(x - rowMax)`；
-     - 一行处理完毕后，计算该行的 `log_sum_exp = rowMax + log(sumExp)`。
-2. **第二遍：计算最终输出**
-   - 对同一行区间再次遍历：
-     - 从 GM 加载 `x_tile`；
-     - 在 FP32 中计算 `y_tile = x_tile - log_sum_exp`；
-     - 若目标 dtype 为 FP16/BF16，则在写回前 cast 为目标类型；
-     - 将 `y_tile` 写回 GM 对应的 `output` 位置。
-3. **尾块处理**
-   - 当 `D` 不是 `tileSize` 的整数倍时，通过向量掩码或标量路径处理最后一个不足一块的尾部；
-   - 确保不会访问越界，同时保证每个元素都参与计算。
+- **索引映射**：一行的第 `i` 个元素 flat 下标  
+  `idx = outerIdx * axisSize * innerSize + i * innerSize + innerIdx`（`baseOffset = outerIdx*axisSize*innerSize + innerIdx`）。
+- **行分配**：由 `needCoreNum` 和 `blockIdx` 计算每核的 `[rowStart,rowEnd)`。
+- **两遍扫描**：第一遍统计 `rowMax` 和 `sumExp`，第二遍计算 `y = x - (rowMax + log(sumExp))` 并写回。
+- **UB 分块**：每行按 `LOGSOFTMAX_AXIS_TILE_MAX` 分块处理；UB 中以 `float` 累加（模板提供 ToFloat/FromFloat 转换）。
 
 ##### 3.2.2.2 AscendC 实现流程图
 
 ```mermaid
 flowchart TD
-  H0["Host 侧：规范 dim 到 [0, rank-1]，并将 ND 视图展平为 [N,D]；准备 LogSoftmaxV2TilingData(N,D,needCoreNum,tileSize)"] --> K0["Kernel 读取 TilingData"]
-  K0 --> K1["根据核号计算 rowStart,rowEnd"]
-  K1 --> LOOP{"遍历行 row ∈ [rowStart,rowEnd)"}
-  LOOP --> INIT["初始化 rowMax=-INF, sumExp=0 (fp32)"]
-  INIT --> PASS1{"第一遍: col=0..D-1, step=tileSize"}
-  PASS1 --> L1["GM→UB 读入 x_tile"]
-  L1 --> C1["必要时 cast x_tile→fp32"]
-  C1 --> U1["更新 rowMax；累加 sumExp=∑exp(x_tile - rowMax)"]
-  U1 --> PASS1
-  PASS1 --> LSE["log_sum_exp = rowMax + log(sumExp)"]
-  LSE --> PASS2{"第二遍: col=0..D-1, step=tileSize"}
-  PASS2 --> L2["GM→UB 读入 x_tile"]
-  L2 --> C2["y_tile = x_tile - log_sum_exp (在 fp32)"]
-  C2 --> C3["如需 cast 回目标 dtype (fp16/bf16/fp32) (fp16/bf16/fp32)"]
-  C3 --> W1["UB→GM 写回 y_tile"]
+  H0["Host：规范 dim→axis∈[0,rank-1]，optiling 计算三元展开与 needCoreNum，填充 LogSoftmaxV2TilingData 并设置 tilingKey(1/2/3)"] --> K0["Kernel 入口：依据 tilingKey 派发 FP16/FP32/BF16 模板"]
+  K0 --> K1["读取 TilingData，totalLines=outerSize*innerSize"]
+  K1 --> K2["linesPerCore=ceil(totalLines/needCoreNum); 由 blockIdx 计算 rowStart,rowEnd"]
+  K2 --> LOOP{"row ∈ [rowStart,rowEnd)"}
+  LOOP --> INIT["rowMax=-INF, sumExp=0 (fp32 累加)"]
+  INIT --> PASS1{"第一遍: a=0..axisSize-1, step=LOGSOFTMAX_AXIS_TILE_MAX"}
+  PASS1 --> L1["GM→UB 读 x_tile（步长 innerSize）"]
+  L1 --> RMAX["tileMax = max(x_tile); rowMax = max(rowMax,tileMax)"]
+  RMAX --> PASS1
+  PASS1 --> LSE1["sumExp += ∑ exp(x_tile - rowMax)"]
+  LSE1 --> PASS2{"第二遍: a=0..axisSize-1, step=LOGSOFTMAX_AXIS_TILE_MAX"}
+  PASS2 --> L2["GM→UB 读 x_tile"]
+  L2 --> Y0["y_tile = x_tile - (rowMax + log(sumExp))"]
+  Y0 --> CAST["模板 FromFloat<T> 回写目标 dtype"]
+  CAST --> W1["UB→GM 写回 y_tile"]
   W1 --> PASS2
   PASS2 --> LOOP
-  LOOP --> END["该核完成（不涉及 dyn_impl/白名单路径）"]
+  LOOP --> END["该核完成"]
 ```
 
 ##### 3.2.2.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
 
 
-**补充**：TBE 在 `inp_dtype==float32` 且 `impl_mode==HIGH_PERFORMANCE` 且归约维为最后一维时，采用 `cast(fp32→fp16) → reduce_max → cast(fp16→fp32)` 的特化路径；AscendC 不包含该路径，统一两遍扫描实现。
-
-与 1.2.2.3 中的 TBE 流程图相比，Ascend C 实现存在以下差异：
-
-1. **广播能力**
-   - TBE 支持输入在不同 shape 之间的广播；
-   - Ascend C 内核要求输入与输出 shape 完全一致，不再支持广播逻辑；
-   - 这样可以简化 kernel 实现，避免在 AICore 中处理复杂的广播索引。
-2. **多轴归约**
-   - TBE 允许 `axis` 为多轴列表；
-   - Ascend C 内核仅支持单轴 `dim`，通过将 ND 视图展开为 `[N, D]`，所有归约沿 `D` 进行；
-   - 多轴场景由上层框架拆分或改写。
-3. **dtype 支持范围**
-   - TBE 仅支持 FP16/FP32；
-   - Ascend C 内核在此基础上新增 BF16 支持（限 Ascend 910B~910E），通过模板类 `LogSoftmaxV2ND<T>` 对 `half/float/bfloat16_t` 分别实例化完成派发，而不再依赖 `tilingKey` 字段。
-4. **数据布局处理**
-   - TBE 内部处理多种 format 的 shape 转换与广播；
-   - L0 实现则依赖 Host 侧的 `Contiguous` 将输入规整为连续 ND 布局，Ascend C 内核只需处理简单的 `[N, D]` 访问逻辑。
-
-整体而言，Ascend C 实现在 **对齐数值公式** 的前提下，适当收缩了 TBE 的广播与多轴能力，以换取更简单的内核逻辑和更好的性能。
+- **维度/广播**：TBE 支持多轴与广播；AscendC 统一为单轴（经三元展开）且输入/输出 shape 必须一致。
+- **特化分支**：TBE 在 `inp_dtype==float32` 且 `impl_mode==HIGH_PERFORMANCE` 且归约为最后一维时，采用 `fp32→fp16 reduce_max→fp32` 的特化；AscendC 不包含该分支，统一两遍扫描。
+- **分块方式**：TBE 由调度决定算子图层次；AscendC 在内核中以固定常量 `LOGSOFTMAX_AXIS_TILE_MAX` 沿 `axis` 分块处理。
 
 ### 3.3 支持硬件
 
