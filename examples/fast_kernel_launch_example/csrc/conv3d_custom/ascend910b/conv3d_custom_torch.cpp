@@ -284,6 +284,9 @@ void Conv3dCustomApi(
     __gm__ uint8_t* bias_ptr = nullptr;
     __gm__ uint8_t* output_ptr = (__gm__ uint8_t*)output.data_ptr<T>();
     Conv3dTilingEngine conv3dTilingEngine;
+    if (!conv3dTilingEngine.Init()) {
+        throw std::runtime_error("Failed to initialize Conv3dTilingEngine!");
+    }
     conv3dTilingEngine.SetOrgWeightShape(oriWeightShapeList);
     conv3dTilingEngine.SetOrgFmapShape(oriInputShapeList);
     conv3dTilingEngine.SetOrgOutputShape(oriOutputShapeList);
