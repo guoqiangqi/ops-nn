@@ -23,15 +23,10 @@ OP_TYPE_REGISTER(LayerNormGradV3);
 
 const std::array<aclTensor*, GRAD_V3_OUT_NUM> LayerNormGradV3(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* rstd, const aclTensor* mean,
-    const aclTensor* weight, const aclBoolArray* outputMask, aclOpExecutor* executor)
+    const aclTensor* weight, const aclBoolArray* outputMask, const DataType gradWeightType, aclOpExecutor* executor)
 {
-    L0_DFX(LayerNormGradV3, gradOut, input, rstd, mean, weight, outputMask);
+    L0_DFX(LayerNormGradV3, gradOut, input, rstd, mean, weight, outputMask, gradWeightType);
     auto gradInputOut = executor->AllocTensor(input->GetViewShape(), input->GetDataType(), Format::FORMAT_ND);
-
-    DataType gradWeightType= DataType::DT_FLOAT;
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
-        gradWeightType = weight->GetDataType();
-    }
     auto gradWeight = executor->AllocTensor(weight->GetViewShape(), gradWeightType, Format::FORMAT_ND);
     auto gradBias = executor->AllocTensor(weight->GetViewShape(), gradWeightType, Format::FORMAT_ND);
 
