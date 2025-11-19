@@ -673,6 +673,16 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
         return true;
     }
 
+    if (opInfo.opType == ConvOptype::CONV2DV2 && groups == 1 && opInfo.ic != 0 && opInfo.kc != 0) {
+        if (opInfo.ic % opInfo.kc == 0) {
+            groups = opInfo.ic / opInfo.kc;
+            OP_LOGD(context->GetNodeName(), "Attr groups is implicitly changed.");
+        } else {
+            OP_LOGE(context->GetNodeName(), "In_channels(>0) should be divisible by kernel_channels when groups = 1.");
+            return false;
+        }
+    }
+
     if (opInfo.ic != opInfo.kc * groups) {
         OP_LOGE(context->GetNodeName(),
                 "The input channel should be equal to filter_channel*groups. input channel is %ld, "
