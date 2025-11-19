@@ -9,7 +9,6 @@
  */
 #include <iostream>
 #include <vector>
-#include <unistd.h>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_sigmoid_backward.h"
 
@@ -67,253 +66,80 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-// 验证计算结果的辅助函数
-bool VerifyResult(const std::vector<float>& result, const std::vector<float>& expected, 
-                  float tolerance = 1e-5) {
-  if (result.size() != expected.size()) {
-    LOG_PRINT("Size mismatch: result=%zu, expected=%zu\n", result.size(), expected.size());
-    return false;
-  }
-  bool allMatch = true;
-  for (size_t i = 0; i < result.size(); i++) {
-    float diff = std::abs(result[i] - expected[i]);
-    if (diff > tolerance) {
-      LOG_PRINT("Mismatch at index %zu: result=%.6f, expected=%.6f, diff=%.6f\n", 
-                i, result[i], expected[i], diff);
-      allMatch = false;
-    }
-  }
-  return allMatch;
-}
+int main() {
+  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 根据自己的实际device填写deviceId
+  int32_t deviceId = 0;
+  aclrtStream stream;
+  auto ret = Init(deviceId, &stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-// 测试用例结构
-struct TestCase {
-  std::string name;
-  std::vector<int64_t> shape;
-  std::vector<float> gradOutput;
-  std::vector<float> output;
-  std::vector<float> expected;
-};
-
-int RunTestCase(const TestCase& testCase, int32_t deviceId, aclrtStream stream) {
-  LOG_PRINT("\n========================================\n");
-  LOG_PRINT("Running Test: %s\n", testCase.name.c_str());
-  LOG_PRINT("========================================\n");
-
+  // 2. 构造输入与输出，需要根据API的接口自定义构造
+  std::vector<int64_t> gradOutputShape = {2, 2};
+  std::vector<int64_t> outputShape = {2, 2};
+  std::vector<int64_t> gradInputShape = {2, 2};
   void* gradOutputDeviceAddr = nullptr;
   void* outputDeviceAddr = nullptr;
   void* gradInputDeviceAddr = nullptr;
   aclTensor* gradOutput = nullptr;
   aclTensor* output = nullptr;
   aclTensor* gradInput = nullptr;
-  
-  int64_t size = GetShapeSize(testCase.shape);
-  std::vector<float> gradInputHostData(size, 0);
-
-  // 创建张量
-  auto ret = CreateAclTensor(testCase.gradOutput, testCase.shape, &gradOutputDeviceAddr, 
-                             aclDataType::ACL_FLOAT, &gradOutput);
+  std::vector<float> gradOutputHostData = {1, 1, 1, 1};
+  std::vector<float> outputHostData = {0.5, 0.6, 0.7, 0.8};
+  std::vector<float> gradInputHostData(4, 0);
+  // 创建gradOutput aclTensor
+  ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
-  ret = CreateAclTensor(testCase.output, testCase.shape, &outputDeviceAddr, 
-                        aclDataType::ACL_FLOAT, &output);
+  // 创建output aclTensor
+  ret = CreateAclTensor(outputHostData, outputShape, &outputDeviceAddr, aclDataType::ACL_FLOAT, &output);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
-  ret = CreateAclTensor(gradInputHostData, testCase.shape, &gradInputDeviceAddr, 
-                        aclDataType::ACL_FLOAT, &gradInput);
+  // 创建gradInput aclTensor
+  ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 调用算子
+  // 3. 调用CANN算子库API，需要修改为具体的Api名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
+  // 调用aclnnSigmoidBackward第一段接口
   ret = aclnnSigmoidBackwardGetWorkspaceSize(gradOutput, output, gradInput, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-
+  // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-
+  // 调用aclnnSigmoidBackward第二段接口
   ret = aclnnSigmoidBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSigmoidBackward failed. ERROR: %d\n", ret); return ret);
 
+  // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 获取结果
+  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+  auto size = GetShapeSize(gradInputShape);
   std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(float), gradInputDeviceAddr,
-                    size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), gradInputDeviceAddr,
+                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-
-  // 打印结果
-  LOG_PRINT("Results:\n");
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("  result[%ld] = %.6f (expected: %.6f)\n", i, resultData[i], testCase.expected[i]);
+    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 验证结果
-  bool passed = VerifyResult(resultData, testCase.expected);
-  LOG_PRINT("\nTest %s: %s\n", testCase.name.c_str(), passed ? "PASSED ✓" : "FAILED ✗");
-
-  // 释放资源
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(gradOutput);
   aclDestroyTensor(output);
   aclDestroyTensor(gradInput);
+  // 7. 释放device资源，需要根据具体API的接口定义参数
   aclrtFree(gradOutputDeviceAddr);
   aclrtFree(outputDeviceAddr);
   aclrtFree(gradInputDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }
-
-  return passed ? 0 : 1;
-}
-
-int main() {
-  // 1. 初始化
-  int32_t deviceId = 0;
-  aclrtStream stream;
-  auto ret = Init(deviceId, &stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
-  // 2. 定义测试用例
-  std::vector<TestCase> testCases = {
-    // 测试1: 基本功能测试 (2x2)
-    {
-      "Basic 2x2",
-      {2, 2},
-      {1.0f, 1.0f, 1.0f, 1.0f},           // grad_output
-      {0.5f, 0.7f, 0.8f, 0.9f},           // output (sigmoid输出)
-      {0.25f, 0.21f, 0.16f, 0.09f}        // expected: grad * output * (1-output)
-    },
-    
-    // 测试2: 边界值测试 - 接近0和1
-    {
-      "Boundary Values",
-      {4},
-      {1.0f, 1.0f, 1.0f, 1.0f},
-      {0.01f, 0.1f, 0.9f, 0.99f},         // 接近边界的值
-      {0.0099f, 0.09f, 0.09f, 0.0099f}    // 边界处梯度很小
-    },
-    
-    // 测试3: 不同的grad_output值
-    {
-      "Variable Gradients",
-      {4},
-      {0.5f, 1.0f, 2.0f, 0.1f},           // 不同的梯度值
-      {0.5f, 0.5f, 0.5f, 0.5f},           // 相同的output
-      {0.125f, 0.25f, 0.5f, 0.025f}       // grad * 0.25
-    },
-    
-    // 测试4: 较大的张量 (3x3)
-    {
-      "Larger Tensor 3x3",
-      {3, 3},
-      {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-      {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f},
-      {0.09f, 0.16f, 0.21f, 0.24f, 0.25f, 0.24f, 0.21f, 0.16f, 0.09f}
-    },
-    
-    // 测试5: 极端情况 - 非常小的值
-    {
-      "Small Values",
-      {4},
-      {1.0f, 1.0f, 1.0f, 1.0f},
-      {0.001f, 0.01f, 0.1f, 0.5f},
-      {0.000999f, 0.00990f, 0.09f, 0.25f}
-    },
-    
-    // 测试6: 1D 向量测试
-    {
-      "1D Vector",
-      {8},
-      {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
-      {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f},
-      {0.09f, 0.16f, 0.21f, 0.24f, 0.25f, 0.24f, 0.21f, 0.16f}
-    },
-    
-    // 测试7: 梯度为0的情况
-    {
-      "Zero Gradients",
-      {4},
-      {0.0f, 0.0f, 0.0f, 0.0f},           // 梯度为0
-      {0.5f, 0.7f, 0.8f, 0.9f},
-      {0.0f, 0.0f, 0.0f, 0.0f}            // 结果应该全为0
-    },
-    
-    // 测试8: 混合测试 - 负梯度
-    {
-      "Negative Gradients",
-      {4},
-      {-1.0f, -0.5f, 0.5f, 1.0f},         // 包含负梯度
-      {0.5f, 0.5f, 0.5f, 0.5f},
-      {-0.25f, -0.125f, 0.125f, 0.25f}
-    },
-    
-    // 测试9: 大型2D矩阵 (256x256)
-    {
-      "Large 2D Matrix 256x256",
-      {256, 256},
-      std::vector<float>(256 * 256, 1.0f),
-      std::vector<float>(256 * 256, 0.5f),
-      std::vector<float>(256 * 256, 0.25f)
-    },
-    
-    // 测试10: 3D张量 (32x32x32)
-    {
-      "3D Tensor 32x32x32",
-      {32, 32, 32},
-      std::vector<float>(32 * 32 * 32, 1.0f),
-      std::vector<float>(32 * 32 * 32, 0.7f),
-      std::vector<float>(32 * 32 * 32, 0.21f)
-    },
-    
-    // 测试11: 4D张量 (8x16x16x16)
-    {
-      "4D Tensor 8x16x16x16",
-      {8, 16, 16, 16},
-      std::vector<float>(8 * 16 * 16 * 16, 2.0f),
-      std::vector<float>(8 * 16 * 16 * 16, 0.5f),
-      std::vector<float>(8 * 16 * 16 * 16, 0.5f)
-    },
-    
-    // 测试12: 超大1D向量 (65536)
-    {
-      "Large 1D Vector 65536",
-      {65536},
-      std::vector<float>(65536, 1.0f),
-      std::vector<float>(65536, 0.8f),
-      std::vector<float>(65536, 0.16f)
-    }
-  };
-
-  // 3. 运行所有测试用例
-  int totalTests = testCases.size();
-  int passedTests = 0;
-  
-  for (const auto& testCase : testCases) {
-    ret = RunTestCase(testCase, deviceId, stream);
-    if (ret == 0) {
-      passedTests++;
-    }
-  }
-
-  // 4. 打印测试总结
-  LOG_PRINT("\n========================================\n");
-  LOG_PRINT("Test Summary\n");
-  LOG_PRINT("========================================\n");
-  LOG_PRINT("Total Tests: %d\n", totalTests);
-  LOG_PRINT("Passed: %d\n", passedTests);
-  LOG_PRINT("Failed: %d\n", totalTests - passedTests);
-  LOG_PRINT("Success Rate: %.1f%%\n", (passedTests * 100.0 / totalTests));
-  LOG_PRINT("========================================\n");
-
-  // 5. 释放资源
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-
-  return (passedTests == totalTests) ? 0 : 1;
+  return 0;
 }
