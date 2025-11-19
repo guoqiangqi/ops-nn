@@ -75,6 +75,7 @@ void KvRmsNormRopeCacheTilingDs::DoOpTilingPaBlkNz()
 {
     int64_t batchSize = tilingData_.get_batchSize();
     int64_t seqLen = tilingData_.get_seqLength();
+    // 真的可能超过2^63吗?  2^23 TB = 8 * 1024 * 1024 TB
     int64_t bs = batchSize * seqLen;
     int64_t blockFactor = (bs + coreNum_ - 1) / coreNum_;
     int64_t blockDim = (bs + blockFactor - 1) / blockFactor;

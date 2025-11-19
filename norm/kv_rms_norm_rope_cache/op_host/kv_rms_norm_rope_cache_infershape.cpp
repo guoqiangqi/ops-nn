@@ -89,9 +89,11 @@ graphStatus InferShape4KvRmsNormRopeCache(gert::InferShapeContext* context)
     }
     // 根据gamma和cos的最后1维设置kRopeShape和cKvShape的最后1维
     if (!Ops::Base::IsUnknownRank(*cosInputShape)) {
+        // 检查获取的纬度是否一致， 不一致怎么处理？
         kRopeShape->SetDim(HEAD_SIZE_SHAPE_IDX, cosInputShape->GetDim(cosDimSize - 1));
     }
     if (!Ops::Base::IsUnknownRank(*gammaInputShape)) {
+        // 检查获取的纬度是否一致， 不一致怎么处理？
         cKvShape->SetDim(HEAD_SIZE_SHAPE_IDX, gammaInputShape->GetDim(gammaDimSize - 1));
     }
     OP_LOGD(context, "End to do InferShape4KvRmsNormRopeCache.");
