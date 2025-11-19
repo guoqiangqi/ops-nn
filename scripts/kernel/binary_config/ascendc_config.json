@@ -366,6 +366,7 @@
     {"name":"QuantConv3D", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ExtendConv2D", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"LayerNormGradV3", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false},
+    {"name":"LeakyReluGradV2", "compute_units": ["ascend910b"], "auto_sync":true, "impl_mode" : "high_performance"},
     {"name":"MaxPool3DWithArgmaxV2", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"MaxPool3DGradWithArgmax", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"AdaptiveMaxPool3DGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
