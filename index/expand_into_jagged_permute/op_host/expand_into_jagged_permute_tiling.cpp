@@ -115,10 +115,9 @@ static inline void Init(gert::TilingContext *context, ExpandIntoJaggedPermutePar
     param.numTail = param.permute - SIZE * (param.taskNum - 1);
 }
 
-static ge::graphStatus SetTilingKey(const gert::TilingContext* context, ExpandIntoJaggedPermuteParam& param) {
+static ge::graphStatus SetTilingKey(ExpandIntoJaggedPermuteParam& param) {
     uint64_t tilingkey = 0;
     int64_t limitedSize = 512;
-    OP_LOGD(context->GetNodeName(), ">>> [ExpandIntoJaggedPermuteTilingData] tilingKey: %ld", tilingkey);
     if(param.inputoffset <= limitedSize){
         param.tilingKey = tilingkey;
     }else{
@@ -130,14 +129,14 @@ static ge::graphStatus SetTilingKey(const gert::TilingContext* context, ExpandIn
 static ge::graphStatus SetTilingData(gert::TilingContext *context, const ExpandIntoJaggedPermuteParam& param)
 {
     ExpandIntoJaggedPermuteTilingData tilingData;
-    tilingData.set_offsetLen(param.permute + 1);
-    tilingData.set_inputLen(param.permute);
-    tilingData.set_oneTaskLen(param.oneTaskLen);
-    tilingData.set_oneTaskOffsetLen(param.oneTaskInputOffsetLen);
-    tilingData.set_blockFactor(param.taskNum);
     tilingData.set_outputSize(param.outputSize);
-    tilingData.set_lastTaskLen(param.numTail);
     context->SetBlockDim(param.blockDim);
+    tilingData.set_blockFactor(param.taskNum);
+    tilingData.set_inputLen(param.permute);
+    tilingData.set_offsetLen(param.permute + 1);
+    tilingData.set_lastTaskLen(param.numTail);
+    tilingData.set_oneTaskOffsetLen(param.oneTaskInputOffsetLen); 
+    tilingData.set_oneTaskLen(param.oneTaskLen);
     auto rawTilingData = context->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context, rawTilingData);
     tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
@@ -170,7 +169,7 @@ static ge::graphStatus TilingForExpandIntoJaggedPermute(gert::TilingContext* con
     }
     ExpandIntoJaggedPermuteParam param;
     Init(context, param);
-    SetTilingKey(context, param);
+    SetTilingKey(param);
     SetTilingData(context, param);
     PrintTilingData(context, param);
     return context->SetTilingKey(param.tilingKey);
@@ -179,6 +178,9 @@ static ge::graphStatus TilingForExpandIntoJaggedPermute(gert::TilingContext* con
 
 ge::graphStatus TilingPrepareExpandIntoJaggedPermute(gert::TilingParseContext *context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
