@@ -441,6 +441,19 @@ static ge::graphStatus TilingPrepare4AddLayerNormQuant(gert::TilingParseContext*
     return ge::GRAPH_SUCCESS;
 }
 
+static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& tmp_cols, uint32_t& tmp_rows){
+    auto x1Shape = context->GetInputShape(X1_IDX)->GetStorageShape();
+    auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
+    auto x1_dim_num = x1Shape.GetDimNum();
+    auto gamma_dim_num = gammaShape.GetDimNum();
+    for (size_t i = 0; i < x1_dim_num - gamma_dim_num; i++) {
+        tmp_rows *= x1Shape.GetDim(i);
+    }
+    for (size_t i = 0; i < gamma_dim_num; i++) {
+        tmp_cols *= gammaShape.GetDim(i);
+    }
+}
+
 static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
 {
     OP_CHECK_IF(
@@ -451,6 +464,14 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
         CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "Check SocInfo Failed"), return ge::GRAPH_FAILED);
     if (useRegbase) {
+        uint32_t tmp_cols = 1;
+        uint32_t tmp_rows = 1;
+        UpdateShapeInfo(context, tmp_cols, tmp_rows);
+        if(tmp_cols == 0 && tmp_rows != 0){
+            OP_LOGW(context, "AddLayerNormQuant Empty Input tiling start");
+            AddLayerNormQuantEmptyTiling addLayerNormEmptyTiling(context);
+            return addLayerNormEmptyTiling.DoTiling();
+        }
         OP_LOGW(context, "AddLayerNormQuant Regbase tiling start");
         AddLayerNormQuantRegbaseTiling addLayerNormQuantRegTiling(context);
         OP_CHECK_IF(

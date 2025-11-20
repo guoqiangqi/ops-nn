@@ -16,6 +16,7 @@
 #include "./arch35/add_layer_norm_static_quant_regbase_welford_kernel.h"
 #include "./arch35/add_layer_norm_dynamic_quant_regbase_full_load_kernel.h"
 #include "./arch35/add_layer_norm_dynamic_quant_regbase_welford_kernel.h"
+#include "./arch35/add_layer_norm_quant_empty_input_kernel.h"
 
 #define TILING_FULL_LOAD_BIAS_NONE_MUL_SCALE 8000
 #define TILING_FULL_LOAD_BIAS_ELEWISE_MUL_SCALE 8001
@@ -23,6 +24,7 @@
 #define TILING_WELFORD_BIAS_NONE_MUL_SCALE 8100
 #define TILING_WELFORD_BIAS_ELEWISE_MUL_SCALE 8101
 #define TILING_WELFORD_BIAS_BRC_MUL_SCALE 8102
+#define TILING_EMPTY_INPUT 9
 
 #define TILING_FULL_LOAD_BIAS_NONE_DIV_SCALE 8010
 #define TILING_FULL_LOAD_BIAS_ELEWISE_DIV_SCALE 8011
@@ -70,13 +72,20 @@
 
 #define OPT_STATUS ((SCALES1_STATUS) | (SCALES2_STATUS) | (ZERO_OFFSET1_STATUS) | (ZERO_OFFSET2_STATUS))
 
-#define CREATE_STATIC_QUANT_KRENEL(tilingKeyNum, KernelClass)                                               \
+#define CREATE_EMPTY_INPUT_KRENEL(tilingKeyNum, KernelClass)                                               \
     do {                                                                                                    \
-        KernelClass<DTYPE_X1, DTYPE_SCALES1, tilingKeyNum, OPT_STATUS, SUCCESSOR_NUMBER_OF_ONE> op(&pipe);  \
-        op.Init(                                                                                            \
-            x1, x2, gamma, beta, bias, scales1, scales2, zeroOffset1, zeroOffset2, y1, y2, x, usrWorkspace, \
-            tilingData);                                                                                    \
+        KernelClass<SUCCESSOR_NUMBER_OF_ONE> op(&pipe, tilingData);  \
+        op.Init(outScale1, outScale2);                                                                      \
         op.Process();                                                                                       \
+    } while (0)
+
+#define CREATE_STATIC_QUANT_KRENEL(tilingKeyNum, KernelClass)                                               \	
+    do {                                                                                                    \	
+        KernelClass<DTYPE_X1, DTYPE_SCALES1, tilingKeyNum, OPT_STATUS, SUCCESSOR_NUMBER_OF_ONE> op(&pipe);  \	
+        op.Init(                                                                                            \	
+            x1, x2, gamma, beta, bias, scales1, scales2, zeroOffset1, zeroOffset2, y1, y2, x, usrWorkspace, \	
+            tilingData);                                                                                    \	
+        op.Process();                                                                                       \	
     } while (0)
 
 #define CREATE_DYNAMIC_QUANT_KRENEL(tilingKeyNum, KernelClass)                                                       \
@@ -170,5 +179,10 @@ extern "C" __global__ __aicore__ void add_layer_norm_quant(
     } else if (TILING_KEY_IS(TILING_WELFORD_BIAS_BRC_DYN_QUANT)) {
         CREATE_DYNAMIC_QUANT_KRENEL(
             TILING_WELFORD_BIAS_BRC_DYN_QUANT, AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseWelford);
+    } else if(TILING_KEY_IS(TILING_EMPTY_INPUT)) {
+        GET_TILING_DATA_WITH_STRUCT(AddLayerNormQuantEmptyTilingData, tilingDataIn, tiling);
+        const AddLayerNormQuantEmptyTilingData* __restrict tilingData = &tilingDataIn;
+        CREATE_EMPTY_INPUT_KRENEL(
+            TILING_EMPTY_INPUT, AddLayerNormQuantEmptyInput::KernelAddLayerNormQuantEmptyInput);
     }
 }
