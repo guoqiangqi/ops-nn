@@ -179,12 +179,16 @@ flowchart TD
 
 #### 2.3.1 算子原型表
 
-| 名称         | 类别 | dtype              | format                            | shape      | 介绍                                                         |
-| ------------ | ---- | ------------------ | --------------------------------- | ---------- | ------------------------------------------------------------ |
-| softmax      | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all        | 输入，Softmax 前向输出，作为反向计算的基础概率分布           |
-| grad_softmax | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同 softmax | 输入，来自上游损失对 Softmax 输出的梯度                      |
-| axis         | 属性 | list_int           | /                                 | /          | 可选属性，指定 Softmax 计算的维度轴，默认 {-1}（最后一维），支持多轴写法 |
-| grad_x       | 输出 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | 同输入     | 输出，损失对 Softmax 输入的梯度，与 softmax/grad_softmax 形状一致 |
+> 以下定义与算子信息库 SoftmaxGrad 条目保持一致，其中属性名为 **axes**，类型为 listInt，默认值为 -1。:contentReference[oaicite:2]{index=2}
+
+| 名称         | 类别 | dtype              | format                            | shape | 介绍                                                         |
+| ------------ | ---- | ------------------ | --------------------------------- | ----- | ------------------------------------------------------------ |
+| softmax      | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all   | 输入，Softmax 前向输出，作为反向计算的基础概率分布           |
+| grad_softmax | 输入 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all   | 输入，来自上游损失对 Softmax 输出的梯度，运行时要求与 softmax 形状一致 |
+| axes         | 属性 | listInt            | /                                 | /     | 可选属性，类型为 listInt，默认值为 [-1]，取值范围为 all 维度索引；用于指定 Softmax 计算的维度轴（支持单轴或多轴），缺省表示在最后一维上计算 |
+| grad_x       | 输出 | fp16 / fp32 / bf16 | FRACTAL_NZ, NC1HWC0, ND, NDC1HWC0 | all   | 输出，损失对 Softmax 输入的梯度，shape 为 all，运行时与 softmax/grad_softmax 保持一致 |
+
+> 根据算子信息库定义，SoftmaxGrad 仅包含一个可选属性 **axes**（listInt，默认 -1），支持动态 shape / 动态 rank / 动态 format，输入输出 `softmax`、`grad_softmax`、`grad_x` 的 shape 均标记为 `all`。
 
 #### 2.3.2 AscendC 算子原型
 
