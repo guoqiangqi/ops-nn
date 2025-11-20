@@ -192,7 +192,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
     <tr>
       <td>y2Out</td>
       <td>输出</td>
-      <td>表示量化输出Tensort，对应公式中的`y2Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
       <td><ul><li>支持空Tensor。</li><li>当smoothScale2Optional不存在时，此输出无意义。</li><li>shape需要与`y1Out`保持一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>

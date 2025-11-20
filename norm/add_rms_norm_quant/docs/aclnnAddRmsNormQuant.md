@@ -211,7 +211,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>y2Out</td>
       <td>输出</td>
-      <td>表示量化输出Tensort，对应公式中的`y2`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2`。</td>
       <td><ul><li>支持空Tensor。</li><li>预留参数，实际未使用，输出为随机值。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
