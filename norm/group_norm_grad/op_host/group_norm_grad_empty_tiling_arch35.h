@@ -15,10 +15,9 @@
 #pragma once
 
 #include "group_norm_grad_tiling.h"
-using namespace Ops::NN::Optiling;
 
 namespace optiling {
-class GroupNormGradEmptyTiling : public TilingBaseClass {
+class GroupNormGradEmptyTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit GroupNormGradEmptyTiling(gert::TilingContext* context) : TilingBaseClass(context)
     {}
