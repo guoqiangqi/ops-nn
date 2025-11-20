@@ -18,6 +18,7 @@
 
 #include "lib/matmul_intf.h"
 #include "quant_batch_matmul_v4_constant.h"
+#include "quant_batch_matmul_v4_tiling_data.h"
 #include "quant_batch_matmul_v4_vf.h"
 #include "../../common/anti_quant.h"
 
@@ -205,7 +206,7 @@ public:
     }
 
     TPipe* pipe_;
-    const QuantBatchMatmulV4TilingData* tiling_;
+    const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams* tiling_;
 
     scaleType scaleValue_;
     xType offsetValue_;

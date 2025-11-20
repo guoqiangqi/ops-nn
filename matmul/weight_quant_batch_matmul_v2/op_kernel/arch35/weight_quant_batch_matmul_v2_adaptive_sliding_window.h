@@ -17,8 +17,8 @@
 #define WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_H
 
 #include "weight_quant_batch_matmul_v2_asw_block.h"
-#include "../weight_quant_batch_matmul_v2_common.h"
 #include "../weight_quant_batch_matmul_v2_constant.h"
+#include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"
@@ -75,7 +75,7 @@ protected:
     __aicore__ inline void SetMMParaAndCompute();
 
     uint32_t blockIdx_;
-    const WeightQuantBatchMatmulV2ASWTilingData *tiling_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams *tiling_;
 
     GlobalTensor<xType> aGlobal_;
     GlobalTensor<wType> bGlobal_;
@@ -97,7 +97,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     if ASCEND_IS_AIV {
         return;
     }
-    tiling_ = static_cast<const WeightQuantBatchMatmulV2ASWTilingData *>(tilingData);
+    tiling_ = static_cast<const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams*>(tilingData);
     blockIdx_ = GetBlockIdx();
     UpdateGlobalAddr(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace);
     mm_.SetSubBlockIdx(0);

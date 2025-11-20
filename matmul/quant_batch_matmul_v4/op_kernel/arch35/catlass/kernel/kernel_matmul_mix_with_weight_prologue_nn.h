@@ -17,6 +17,7 @@
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PROLOGUE_NN_H
 
 #include "include/matmul/kernel/kernel_matmul_mix_with_weight_prologue.h"
+#include "../../quant_batch_matmul_v4_tiling_data.h"
 
 namespace Act {
 namespace Gemm {
@@ -35,8 +36,8 @@ public:
 
     __aicore__ inline KernelMatmulMixWeightPrologueNN() = default;
     __aicore__ inline KernelMatmulMixWeightPrologueNN(const Params &params) : KernelAct(params) {}
-    __host_aicore__ static Params ToUnderlyingArguments(Arguments const &args,
-                                                        const QuantBatchMatmulV4TilingData *tiling)
+    __host_aicore__ static Params ToUnderlyingArguments(
+        Arguments const& args, const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams* tiling)
     {
         return {.problemShape = args.problemShape,
                 .mmad = BlockMmad::ToUnderlyingArguments(args.problemShape, args.mmad, tiling),

@@ -17,6 +17,7 @@
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_MMAD_MX_WEIGHT_FROM_UB_H
 
 #include "include/matmul/block/block_mmad_b_prologue_mx.h"
+#include "../../quant_batch_matmul_v4_tiling_data.h"
 
 namespace Act {
 namespace Gemm {
@@ -33,8 +34,9 @@ public:
     __aicore__ inline BlockMmadNN() = delete;
     __aicore__ inline BlockMmadNN(const Params &params) : MmadAct(params) {}
     template <typename ProblemShape>
-    __aicore__ inline static Params ToUnderlyingArguments(ProblemShape const &problemShape, Arguments const &args,
-                                                          QuantBatchMatmulV4TilingData const *tiling)
+    __aicore__ inline static Params ToUnderlyingArguments(
+        ProblemShape const& problemShape, Arguments const& args,
+        qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams const* tiling)
     {
         auto stepKa = static_cast<uint32_t>(tiling->matmulTiling.stepKa);
         auto stepKb = static_cast<uint32_t>(tiling->matmulTiling.stepKa);

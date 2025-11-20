@@ -23,6 +23,7 @@
 #include "act/prologue/block/block_prologue.h"
 #include "act/prologue/dispatch_policy.h"
 #include "act/kernel/kernel_matmul_a_prefetch_b_antiquant.h"
+#include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 #include "include/utils/integral_constant.h"
 
 using AscendC::int4b_t;
@@ -331,7 +332,8 @@ DEVICE void InvokeActA16W4PergroupKernel(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
     GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2ASTilingData, tilingDataIn, tiling);
+    GET_TILING_DATA_WITH_STRUCT(
+        wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
 
 #if defined(__DAV_310R6__)
     constexpr int SUB_BLOCK_NUM = 1;
@@ -482,7 +484,7 @@ struct ScmcKernel {
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
     {
-        GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2ASTilingData, tilingDataIn, tiling);
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
         auto problemShape = AscendC::Std::make_tuple(tilingDataIn.mSize, tilingDataIn.nSize, tilingDataIn.kSize);
 
         typename BlockMmad::Arguments mmadArgs{

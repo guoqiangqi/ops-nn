@@ -16,6 +16,7 @@
 #ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_PROLOGUE_BLOCK_PROLOGUE_B_CAST_SCSC_NN_H
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_PROLOGUE_BLOCK_PROLOGUE_B_CAST_SCSC_NN_H
 #include "include/prologue/block_prologue_b_cast_scsc.h"
+#include "../../quant_batch_matmul_v4_tiling_data.h"
 
 namespace Act {
 namespace Prologue {
@@ -30,8 +31,9 @@ public:
     __aicore__ inline BlockPrologueNN(const Params &params) : PrologueAct(params) {}
 
     template <class ProblemShape>
-    __aicore__ inline static Params ToUnderlyingArguments(ProblemShape const &problemShape, Arguments const &args,
-                                                          const QuantBatchMatmulV4TilingData *tiling)
+    __aicore__ inline static Params ToUnderlyingArguments(
+        ProblemShape const& problemShape, Arguments const& args,
+        const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams* tiling)
     {
         auto stepKa = static_cast<uint32_t>(tiling->matmulTiling.stepKa);
         auto stepKb = static_cast<uint32_t>(tiling->matmulTiling.stepKa);

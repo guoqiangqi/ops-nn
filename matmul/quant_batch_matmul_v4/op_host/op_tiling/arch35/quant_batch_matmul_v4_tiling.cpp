@@ -32,6 +32,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "platform/platform_infos_def.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data.h"
 
 using AscendC::BLOCK_CUBE;
 using namespace Ops::NN;
@@ -718,15 +719,15 @@ bool QuantBatchMatmulV4TilingBase::GetTilingFromCache()
 ge::graphStatus QuantBatchMatmulV4TilingBase::PostTiling()
 {
 #ifdef A8W4_TILING
-    OP_LOGD(inputParams_.opName, "final tiling data size: %zu", tilingData_->GetDataSize());
+    OP_LOGD(inputParams_.opName, "final tiling data size: %zu", tilingDataSize_);
 
-    OP_TILING_CHECK(tilingData_->GetDataSize() % sizeof(uint64_t) != 0,
+    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingData_->GetDataSize()),
+            inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
         return ge::GRAPH_FAILED);
-    context_->GetRawTilingData()->SetDataSize(tilingData_->GetDataSize());
-    uint32_t usedAicNum = tilingData_->get_cubeBlockDimM() * tilingData_->get_cubeBlockDimN();
-    uint32_t usedAivNum = tilingData_->get_vecBlockDimK() * tilingData_->get_vecBlockDimN();
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
+    uint32_t usedAicNum = tilingData_->cubeBlockDimM * tilingData_->cubeBlockDimN;
+    uint32_t usedAivNum = tilingData_->vecBlockDimK * tilingData_->vecBlockDimN;
     context_->SetBlockDim(std::max(usedAicNum, CalcTschBlockDim(usedAivNum, aicNum_, aivNum_)));
 
     OP_TILING_CHECK(
@@ -749,11 +750,11 @@ void QuantBatchMatmulV4TilingBase::PrintTilingData(bool debugLevel)
     }
 
     std::stringstream ss;
-    ss << "kAlign: " << tilingData_->get_kAlign() << " nAlign: " << tilingData_->get_nAlign()
-       << " kSize: " << tilingData_->get_kSize() << " nSize: " << tilingData_->get_nSize()
-       << " mSize: " << tilingData_->get_mSize() << " groupSize: " << tilingData_->get_groupSize()
-       << " cubeBlockDimN: " << static_cast<uint32_t>(tilingData_->get_cubeBlockDimN())
-       << " cubeBlockDimM: " << static_cast<uint32_t>(tilingData_->get_cubeBlockDimM());
+    ss << "kAlign: " << tilingData_->kAlign << " nAlign: " << tilingData_->nAlign
+       << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
+       << " mSize: " << tilingData_->mSize << " groupSize: " << tilingData_->groupSize
+       << " cubeBlockDimN: " << static_cast<uint32_t>(tilingData_->cubeBlockDimN)
+       << " cubeBlockDimM: " << static_cast<uint32_t>(tilingData_->cubeBlockDimM);
 
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
@@ -767,19 +768,19 @@ void QuantBatchMatmulV4TilingBase::PrintMatMulTiling() const
 {
     std::stringstream ss;
     auto &matmulTiling = tilingData_->matmulTiling;
-    ss << "usedCoreNum " << matmulTiling.get_usedCoreNum() << " M " << matmulTiling.get_M() << " N "
-       << matmulTiling.get_N() << " Ka " << matmulTiling.get_Ka() << " Kb " << matmulTiling.get_Kb() << " singleCoreM "
-       << matmulTiling.get_singleCoreM() << " singleCoreN " << matmulTiling.get_singleCoreN() << " singleCoreK "
-       << matmulTiling.get_singleCoreK() << " baseM " << matmulTiling.get_baseM() << " baseN "
-       << matmulTiling.get_baseN() << " baseK " << matmulTiling.get_baseK() << " depthA1 " << matmulTiling.get_depthA1()
-       << " depthB1 " << matmulTiling.get_depthB1() << " stepM " << matmulTiling.get_stepM() << " stepN "
-       << matmulTiling.get_stepN() << " isBias " << matmulTiling.get_isBias() << " transLength "
-       << matmulTiling.get_transLength() << " iterateOrder " << matmulTiling.get_iterateOrder() << " shareMode "
-       << matmulTiling.get_shareMode() << " shareL1Size " << matmulTiling.get_shareL1Size() << " shareL0CSize "
-       << matmulTiling.get_shareL0CSize() << " shareUbSize " << matmulTiling.get_shareUbSize() << " batchM "
-       << matmulTiling.get_batchM() << " batchN " << matmulTiling.get_batchN() << " stepKa "
-       << matmulTiling.get_stepKa() << " stepKb " << matmulTiling.get_stepKb() << " dbL0A " << matmulTiling.get_dbL0A()
-       << " dbL0B " << matmulTiling.get_dbL0B() << " dbL0C " << matmulTiling.get_dbL0C();
+    ss << "usedCoreNum " << matmulTiling.usedCoreNum << " M " << matmulTiling.M << " N "
+       << matmulTiling.N << " Ka " << matmulTiling.Ka << " Kb " << matmulTiling.Kb << " singleCoreM "
+       << matmulTiling.singleCoreM << " singleCoreN " << matmulTiling.singleCoreN << " singleCoreK "
+       << matmulTiling.singleCoreK << " baseM " << matmulTiling.baseM << " baseN "
+       << matmulTiling.baseN << " baseK " << matmulTiling.baseK << " depthA1 " << matmulTiling.depthA1
+       << " depthB1 " << matmulTiling.depthB1 << " stepM " << matmulTiling.stepM << " stepN "
+       << matmulTiling.stepN << " isBias " << matmulTiling.isBias << " transLength "
+       << matmulTiling.transLength << " iterateOrder " << matmulTiling.iterateOrder << " shareMode "
+       << matmulTiling.shareMode << " shareL1Size " << matmulTiling.shareL1Size << " shareL0CSize "
+       << matmulTiling.shareL0CSize << " shareUbSize " << matmulTiling.shareUbSize << " batchM "
+       << matmulTiling.batchM << " batchN " << matmulTiling.batchN << " stepKa "
+       << matmulTiling.stepKa << " stepKb " << matmulTiling.stepKb << " dbL0A " << matmulTiling.dbL0A
+       << " dbL0B " << matmulTiling.dbL0B << " dbL0C " << matmulTiling.dbL0C;
 
     OPS_LOG_I(inputParams_.opName, "matmul tiling: %s", ss.str().c_str());
 }
@@ -787,7 +788,7 @@ void QuantBatchMatmulV4TilingBase::PrintMatMulTiling() const
 ge::graphStatus QuantBatchMatmulV4TilingBase::InstantiateTilingData()
 {
     if (tilingData_ == nullptr) {
-        tilingDataManager_ = std::make_unique<QuantBatchMatmulV4TilingData>();
+        tilingDataManager_ = std::make_unique<qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams>();
         OP_TILING_CHECK(tilingDataManager_ == nullptr,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData"),
                         return ge::GRAPH_FAILED);
@@ -796,11 +797,11 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::InstantiateTilingData()
     OP_TILING_CHECK(tilingData_ == nullptr,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData"),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(context_->GetRawTilingData()->GetCapacity() < tilingData_->GetDataSize(),
+    OP_TILING_CHECK(context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
             "tiling data capacity %zu < actual tiling data size %zu",
             context_->GetRawTilingData()->GetCapacity(),
-            tilingData_->GetDataSize()),
+            tilingDataSize_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

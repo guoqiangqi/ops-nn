@@ -30,14 +30,14 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-        const WeightQuantBatchMatmulV2ASTilingData* tilingData, TPipe* tPipe);
+        const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams* tilingData, TPipe* tPipe);
     __aicore__ inline void Process();
 
 private:
     uint64_t curBlockIdx_;
     uint64_t mDimIdx_;
     uint64_t nDimIdx_;
-    const WeightQuantBatchMatmulV2ASTilingData* tiling_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams* tiling_;
     WeightQuantMatmulBasicBlock<xType, wType, antiQuantScaleType, biasType, yType, wqmmCfg, vecCfg> wqmmBasicBlock_;
     BasicBlockOffsetParam basicBlockOffsetParam_;
 };
@@ -48,7 +48,8 @@ template <
 __aicore__ inline void
 WeightQuantBatchMatmulV2BasicBlockController<xType, wType, antiQuantScaleType, biasType, yType, wqmmCfg, vecCfg>::Init(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
-    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const WeightQuantBatchMatmulV2ASTilingData* tilingData, TPipe* tPipe)
+    GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams* tilingData, TPipe* tPipe)
 {
     tiling_ = tilingData;
     curBlockIdx_ = GetBlockIdx();

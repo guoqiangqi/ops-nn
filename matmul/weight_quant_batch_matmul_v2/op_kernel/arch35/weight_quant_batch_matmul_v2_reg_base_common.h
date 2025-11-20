@@ -179,7 +179,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-        const WeightQuantBatchMatmulV2RegBaseTilingData* tilingData, TPipe* tPipe);
+        const wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams* tilingData, TPipe* tPipe);
     __aicore__ inline void CopyInWeight(int64_t bubKOffset, int64_t bubNOffset, int32_t bubKLen, int32_t bubNLen);
     __aicore__ inline void CopyInScaleOffset(
         int64_t bubNOffset, int32_t bubNLen, int32_t bubNLoopIdx, int32_t bubKLoopIdx, int64_t bubKOffset,
@@ -360,7 +360,7 @@ public:
     MatmulImpl<inputXType, inputWType, outputYType, inputBiasType, CFG_MDL> mmObj_;
 
     TPipe* pipe_;
-    const WeightQuantBatchMatmulV2RegBaseTilingData* tiling_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams* tiling_;
 
     xType scaleValue_;
     xType offsetValue_;
@@ -618,7 +618,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-        const WeightQuantBatchMatmulV2RegBaseTilingData* tilingData, TPipe* tPipe)
+        const wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams* tilingData, TPipe* tPipe)
 {
     tiling_ = tilingData;
     pipe_ = tPipe;

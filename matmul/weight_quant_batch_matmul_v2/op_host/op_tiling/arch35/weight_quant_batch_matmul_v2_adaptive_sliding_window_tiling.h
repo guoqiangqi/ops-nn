@@ -17,21 +17,10 @@
 #define WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_TILING_H
 
 #include "../weight_quant_batch_matmul_v2_tiling.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
-
-BEGIN_TILING_DATA_DEF(WeightQuantBatchMatmulV2ASWTilingData)
-    TILING_DATA_FIELD_DEF(uint32_t, hasBias); //预留参数，当前不支持有Bias的场景
-    TILING_DATA_FIELD_DEF(uint32_t, mTailTile);
-    TILING_DATA_FIELD_DEF(uint32_t, nTailTile);
-    TILING_DATA_FIELD_DEF(uint32_t, reserved1);
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
-END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_285229571, WeightQuantBatchMatmulV2ASWTilingData)
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_302006787, WeightQuantBatchMatmulV2ASWTilingData)
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2ASWTilingDataOp, WeightQuantBatchMatmulV2ASWTilingData)
-
 struct AdaptiveSlidingWindow {
     uint64_t baseM = 0;            // 主窗口基本块大小
     uint64_t baseN = 0;            // 主窗口基本块大小
@@ -82,7 +71,8 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    std::unique_ptr<WeightQuantBatchMatmulV2ASWTilingData> tilingData_;
+    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams> tilingData_;
+    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams);
 
     ge::graphStatus InstantiateTilingData();
     void AnalyseSlidingWinInfo();

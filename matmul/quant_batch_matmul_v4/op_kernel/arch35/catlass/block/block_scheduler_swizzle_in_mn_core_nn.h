@@ -16,6 +16,7 @@
 #ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
 #include "include/matmul/block/block_scheduler_swizzle_in_mn_core.h"
+#include "../../quant_batch_matmul_v4_tiling_data.h"
 /*
 iterateOrder = 0
 scheduler diagram c:core b:block
@@ -49,9 +50,9 @@ public:
     {
     }
 
-    __aicore__ inline static Params ToUnderlyingArguments(ProblemShape const &problemShape,
-                                                          [[maybe_unused]] Arguments const &args,
-                                                          const QuantBatchMatmulV4TilingData *tiling)
+    __aicore__ inline static Params ToUnderlyingArguments(
+        ProblemShape const& problemShape, [[maybe_unused]] Arguments const& args,
+        const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams* tiling)
     {
         auto baseM = static_cast<uint32_t>(tiling->matmulTiling.baseM);
         auto baseN = static_cast<uint32_t>(tiling->matmulTiling.baseN);

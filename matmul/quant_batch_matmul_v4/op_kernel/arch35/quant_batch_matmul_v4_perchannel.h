@@ -17,6 +17,7 @@
 #define QUANT_BATCH_MATMUL_V4_PERCHANNEL_H
 
 #include "quant_batch_matmul_v4_reg_base_common.h"
+#include "quant_batch_matmul_v4_tiling_data.h"
 
 using matmul::MatmulImpl;
 
@@ -31,32 +32,32 @@ class QuantBatchMatmulV4PerChannelKernel
 {
 public:
     __aicore__ inline QuantBatchMatmulV4PerChannelKernel(){};
-    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale,
-                                GM_ADDR y_scale, GM_ADDR x1_offset, GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y,
-                                GM_ADDR workspace, const QuantBatchMatmulV4TilingData* tilingData, TPipe* tPipe);
+    __aicore__ inline void Init(
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+        GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace,
+        const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams* tilingData, TPipe* tPipe);
     __aicore__ inline void CopyND2NZ(int aL1Idx);
     __aicore__ inline void GetAL1(int64_t kFactorIdx, AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM]);
     __aicore__ inline void GetBL1(int64_t kFactorIdx);
     __aicore__ inline void IterateMatmul(int64_t kFactorIdx);
     __aicore__ inline void Process();
 
-    using inputXType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, xType, aTrans>;                        
-    using inputWType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, xType, bTrans>; 
+    using inputXType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, xType, aTrans>;
+    using inputWType = MatmulL1GmType<TPosition::TSCM, CubeFormat::NZ, xType, bTrans>;
     using outputYType = MatmulType<TPosition::GM, CubeFormat::ND, yType>;
     using inputBiasType = MatmulType<TPosition::GM, CubeFormat::ND, biasType>;
     MatmulImpl<inputXType, inputWType, outputYType, inputBiasType, CFG_MDL> mmObj_;
 };
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, weightNz>::Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                              GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-                                                              GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y,
-                                                              GM_ADDR workspace,
-                                                              const QuantBatchMatmulV4TilingData *tilingData,
-                                                              TPipe *tPipe)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::
+    Init(
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+        GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace,
+        const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams* tilingData, TPipe* tPipe)
 {
     this->tiling_ = tilingData;
     this->pipe_ = tPipe;

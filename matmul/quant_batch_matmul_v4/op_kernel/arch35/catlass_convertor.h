@@ -24,6 +24,7 @@
 #include "include/utils/integral_constant.h"
 #include "kernel_operator.h"
 #include "lib/std/type_traits.h"
+#include "quant_batch_matmul_v4_tiling_data.h"
 
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
@@ -110,7 +111,7 @@ __aicore__ inline void InvokeActKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_
                                        const GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4TilingData, tilingDataIn, tiling);
+    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
     using LayoutB = AscendC::Layout<typename ShapeWeight<IS_WEIGHT_NZ>::type, typename StrideWeight<IS_WEIGHT_NZ>::type>;
     using BType = Act::Gemm::GemmType<DTYPE_X2, LayoutB>;
     using DispatchPolicy = Act::Gemm::UbAntiquantWithScSc;

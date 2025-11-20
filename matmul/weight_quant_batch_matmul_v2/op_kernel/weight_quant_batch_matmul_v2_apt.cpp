@@ -19,15 +19,14 @@
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"
 #include "arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
+#include "arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 #if !defined(__DAV_310R6__) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
 #if defined(A16) && (defined(S4) || defined(F4) || defined(S8))
 #include "arch35/weight_quant_batch_matmul_v2_reg_base.h"
 #endif
 
-#if defined(A16) && (defined(S4) || defined(S8) || defined(WEIGHT_F8_INPUT) || defined(MICROSCALING))
 #include "arch35/n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
-#endif
 
 #if defined(A16) && (defined(S4) || defined(S8) || defined(WEIGHT_F8_INPUT))
 #include "arch35/act_convertor.h"
@@ -59,10 +58,11 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIGS[] = {
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_0 = VEC_ANTIQUANT_CONFIGS[0];
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_1 = VEC_ANTIQUANT_CONFIGS[1];
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFIGS[5];
-#define INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, templateClass, ...)                                       \
+#define INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, templateClass, ...)                            \
     do {                                                                                                         \
-        GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2ASTilingData, tilingDataIn, tiling);                 \
-        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DtypeBias, DTYPE_Y, __VA_ARGS__> op;        \
+        GET_TILING_DATA_WITH_STRUCT(                                                                             \
+            wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);     \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DtypeBias, DTYPE_Y, __VA_ARGS__> op;         \
         op.Init(                                                                                                 \
             x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
             &tPipe);                                                                                             \
@@ -71,25 +71,28 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 #endif
 
 #if !defined(__DAV_310R6__) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-#define INVOKE_WEIGHT_QUANT_BMM_OP_REG_BASE_IMPL(DtypeBias, templateClass, ...)                                  \
-    do {                                                                                                         \
-        GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2RegBaseTilingData, tilingDataIn, tiling);            \
-        templateClass<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_Y, __VA_ARGS__> op;                                \
-        op.Init(                                                                                                 \
-            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
-            &tPipe);                                                                                             \
-        op.Process();                                                                                            \
+#define INVOKE_WEIGHT_QUANT_BMM_OP_REG_BASE_IMPL(DtypeBias, templateClass, ...)                                   \
+    do {                                                                                                          \
+        GET_TILING_DATA_WITH_STRUCT(                                                                              \
+            wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams, tilingDataIn, tiling); \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_Y, __VA_ARGS__> op;                                 \
+        op.Init(                                                                                                  \
+            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn,  \
+            &tPipe);                                                                                              \
+        op.Process();                                                                                             \
     } while (0)
 #endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-#define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                      \
-    do {                                                                                                             \
-        GET_TILING_DATA_WITH_STRUCT(WeightQuantBatchMatmulV2ASWTilingData, tilingDataIn, tiling);                    \
-        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                                   \
-        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
-                &tPipe);                                                                                             \
-        op.Process();                                                                                                \
+#define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                  \
+    do {                                                                                                         \
+        GET_TILING_DATA_WITH_STRUCT(                                                                             \
+            wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn, tiling);    \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                               \
+        op.Init(                                                                                                 \
+            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn, \
+            &tPipe);                                                                                             \
+        op.Process();                                                                                            \
     } while (0)
 #endif
 
@@ -109,6 +112,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
 
 #if !defined(__DAV_310R6__) && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
     static constexpr QuantType antiquantType = static_cast<QuantType>(ANTIQUANT_TYPE);
     if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ANTI_REG_SCSC) {
@@ -150,6 +154,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
     // 该分支处理bias与A类型一致的情况
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+    REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     #if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))
     if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT && ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 && API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true && ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL && QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false && HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
         static constexpr WqmmConfig wqmmCfg = {
@@ -202,6 +207,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
 #else
     #undef DTYPE_BIAS
     #define DTYPE_BIAS DTYPE_X
+    REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams);
     #if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))
     if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT && ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 && API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false && ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR && QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false && HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
         INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(WeightQuantBatchMatmulV2ASWKernel, false, false, QuantType::PER_TENSOR,

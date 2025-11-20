@@ -19,6 +19,7 @@
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"
 #include "../tool.h"
+#include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 struct ASWTilingParam {
@@ -54,7 +55,8 @@ public:
     __aicore__ inline WeightQuantBmmAswBlock()
     {
     }
-    __aicore__ inline void Init(const WeightQuantBatchMatmulV2ASWTilingData *tilingData, uint32_t blockIdx);
+    __aicore__ inline void Init(
+        const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams(uint64_t roundIdx);
     template <bool aTrans, bool bTrans, CubeFormat formatX2 = CubeFormat::ND>
@@ -64,15 +66,15 @@ public:
 public:
     ASWTilingParam params_;
     ASWOffsetParam offset_;
-    const WeightQuantBatchMatmulV2ASWTilingData *tilingData_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams *tilingData_;
 
 private:
     const uint64_t WINDOW_LEN = 4;
     uint32_t blockIdx_;
 };
 
-__aicore__ inline void WeightQuantBmmAswBlock::Init(const WeightQuantBatchMatmulV2ASWTilingData *tilingData,
-                                                    uint32_t blockIdx)
+__aicore__ inline void WeightQuantBmmAswBlock::Init(
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams* tilingData, uint32_t blockIdx)
 {
     params_.mSplitAddrOffset = 0;
     params_.nSplitAddrOffset = 0;
