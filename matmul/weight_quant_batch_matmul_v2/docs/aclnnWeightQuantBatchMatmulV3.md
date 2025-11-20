@@ -22,7 +22,7 @@
   ANTIQUANT(weight) = (weight + antiquantOffset) * antiquantScale
   $$
 
-  当客户配置quantScaleOptional输入时，会对输出进行量化处理, 其量化公式为
+  当用户配置quantScaleOptional输入时，会对输出进行量化处理, 其量化公式为
 
   $$
   \begin{aligned}
@@ -31,7 +31,7 @@
   \end{aligned}
   $$
 
-  当客户配置quantScaleOptional输入为nullptr, 则直接输出:
+  当用户配置quantScaleOptional输入为nullptr, 则直接输出:
 
   $$
   y = x @ ANTIQUANT(weight) + bias
