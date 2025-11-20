@@ -11,9 +11,6 @@
 /*!
  * \file weight_quant_batch_matmul_v2_tiling_msd_group.h
  * \brief
- * ATTENTION: MAKE SURE 'BEGIN_TILING_DATA_DEF' STAY IN THE SAME LINE (30) USING BLANK LINES.
- * 
- * 
  */
 
 #ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_TILING_MSD_GROUP_H
@@ -28,35 +25,6 @@ using Ops::NN::Optiling::RecursiveSum;
 
 namespace optiling {
 
-BEGIN_TILING_DATA_DEF(WeightQuantBatchMatmulV2MsdGroupTilingData)
-TILING_DATA_FIELD_DEF(uint8_t, vecBlockDimN);
-TILING_DATA_FIELD_DEF(uint8_t, cubeBlockDimK);
-TILING_DATA_FIELD_DEF(uint8_t, cubeBlockDimN);
-TILING_DATA_FIELD_DEF(uint8_t, vec1SingleCoreM);
-TILING_DATA_FIELD_DEF(uint8_t, hasBias);
-TILING_DATA_FIELD_DEF(uint8_t, reserve1);
-TILING_DATA_FIELD_DEF(uint16_t, reserve2);
-TILING_DATA_FIELD_DEF(uint32_t, reserve3);
-TILING_DATA_FIELD_DEF(uint32_t, singleCoreK);
-TILING_DATA_FIELD_DEF(uint32_t, vecSingleCoreN);
-TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
-TILING_DATA_FIELD_DEF(uint64_t, mSize);
-TILING_DATA_FIELD_DEF(uint64_t, kSize);
-TILING_DATA_FIELD_DEF(uint64_t, nSize);
-TILING_DATA_FIELD_DEF(uint64_t, groupSize);
-TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
-END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_365333139882753, WeightQuantBatchMatmulV2MsdGroupTilingData)
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_365058261975809, WeightQuantBatchMatmulV2MsdGroupTilingData)
-
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_367514982809857, WeightQuantBatchMatmulV2MsdGroupTilingData)
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_367240104902913, WeightQuantBatchMatmulV2MsdGroupTilingData)
-
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_365315960602881, WeightQuantBatchMatmulV2MsdGroupTilingData)
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_365041082695937, WeightQuantBatchMatmulV2MsdGroupTilingData)
-
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_367514983858433, WeightQuantBatchMatmulV2MsdGroupTilingData)
-REGISTER_TILING_DATA_CLASS(WeightQuantBatchMatmulV2_367240105951489, WeightQuantBatchMatmulV2MsdGroupTilingData)
 
 class WeightQuantBatchMatmulV2TilingMsdGroup : public WeightQuantBatchMatmulV2Tiling
 {
@@ -102,7 +70,6 @@ protected:
             // 在A16W4 pergroup 高性能/高精度 tilingkey
             TilingKeyConfigure tilingKeyConfigure;
             SetCommonTilingKeyElement(tilingKeyConfigure);
-
             uint64_t socVersionType = tilingKeyConfigure.socVersionType / 10UL;
             uint64_t subSocVersionType = 0UL;
             uint64_t antiquantScenario = tilingKeyConfigure.quantizationScenario;

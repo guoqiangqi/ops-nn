@@ -80,7 +80,6 @@ public:
     bool tilingStub; // 是否tililg打桩，只给kernel的用例，此时tiling ut里不校验tiling出参
 };
 
-#define GET_TILING_VALUE(obj, fieldName) *(int32_t *)(obj.data_ptr_ + obj.fieldName##_offset_)
 
 static string TilingData2Str(const void *tilingData, size_t tilingSize)
 {
@@ -651,15 +650,13 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             tilingDataInt.push_back(atoi(tilingValue.c_str()));
         }
 
-        QuantBatchMatmulV3TilingData actualTilingData;
-        QuantBatchMatmulV3TilingData expectTilingData;
-        actualTilingData.SetDataPtr(tilingContext->GetRawTilingData()->GetData());
-        expectTilingData.SetDataPtr(tilingDataInt.data());
+        QuantBatchMatmulV3TilingData& actualTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingContext->GetRawTilingData()->GetData());
+        QuantBatchMatmulV3TilingData& expectTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(tilingDataInt.data());
         // 这里通过重置预期结果里的部分字段来忽略不关心的tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
-        expectTilingData.matmulTiling.set_shareL1Size(GET_TILING_VALUE(actualTilingData.matmulTiling, shareL1Size));
+        expectTilingData.matmulTiling.shareL1Size = actualTilingData.matmulTiling.shareL1Size;
         // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
         if (biasFlag == false) {
-            expectTilingData.params.set_biasDtype(GET_TILING_VALUE(actualTilingData.params, biasDtype));
+            expectTilingData.params.biasDtype = actualTilingData.params.biasDtype;
         }
         string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
                                                     tilingContext->GetRawTilingData()->GetDataSize());

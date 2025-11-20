@@ -32,7 +32,6 @@ struct QuantBatchMatmulPergroupInfo : public QuantBatchMatmulInfo {
     ge::DataType x2OffsetDtype;
 };
 
-REGISTER_TILING_DATA_CLASS(QuantBatchMatmulV4, QuantBatchMatmulV3TilingData)
 
 class QuantBatchMatmulV4PergroupTiling : public QuantBatchMatmulV3BasicTiling {
 public:

@@ -29,6 +29,7 @@ using __bf16 = bfloat16_t;
 #include "utils/iterator.h"
 #include "utils/utils.h"
 #include "pp_matmul_common.h"
+#include "transpose_batch_mat_mul_tiling_data.h"
 
 namespace PpMatMulNS {
 

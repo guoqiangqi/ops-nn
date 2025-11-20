@@ -20,6 +20,8 @@
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"
 
+#include "quant_batch_matmul_v4_tiling_data.h"
+
 using AscendC::CrossCoreSetFlag;
 using AscendC::CrossCoreWaitFlag;
 using AscendC::DataCopyExtParams;

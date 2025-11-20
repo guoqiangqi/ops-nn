@@ -18,17 +18,6 @@
 #include "tiling/tiling_api.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_tiling.h"
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/batch_mat_mul_v3_tiling.h"
-#include "pp_matmul_tiling.h"
+#include "../../op_kernel/transpose_batch_mat_mul_tiling_data.h"
 
-namespace optiling {
-REGISTER_TILING_DATA_CLASS(TransposeBatchMatMul_36, PpMatmulTilingData)
-REGISTER_TILING_DATA_CLASS(TransposeBatchMatMul_292, PpMatmulTilingData)
-
-BEGIN_TILING_DATA_DEF(TBMMTilingData)
-  TILING_DATA_FIELD_DEF_STRUCT(MatmulTilingData, matmulTiling);
-  TILING_DATA_FIELD_DEF_STRUCT(MultiBatchInfo, multiBatchInfo);
-  TILING_DATA_FIELD_DEF(int32_t, batchSplitFactor);
-END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(TransposeBatchMatMul, TBMMTilingData)
-}
 #endif // __OP_HOST_TRANSPOSE_BATCH_MAT_MUL_TILING_H__

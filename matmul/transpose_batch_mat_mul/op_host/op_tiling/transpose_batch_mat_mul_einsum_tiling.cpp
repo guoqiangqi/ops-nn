@@ -99,25 +99,31 @@ bool TransposeBatchMatMulEinsumTiling::GetTilingKey()
 ge::graphStatus TransposeBatchMatMulEinsumTiling::PostTiling()
 {
     PpMatmulTilingData tilingData;
-    tilingData.set_batch(ppMatmulDefaultTilingData_.opShape.batchSize);
-    tilingData.set_m(ppMatmulDefaultTilingData_.opShape.m);
-    tilingData.set_k(ppMatmulDefaultTilingData_.opShape.k);
-    tilingData.set_n(ppMatmulDefaultTilingData_.opShape.n);
-    tilingData.set_m0(ppMatmulDefaultTilingData_.opShape.m0);
-    tilingData.set_k0(ppMatmulDefaultTilingData_.opShape.k0);
-    tilingData.set_n0(ppMatmulDefaultTilingData_.opShape.n0);
-    tilingData.set_mLoop(ppMatmulDefaultTilingData_.mLoop);
-    tilingData.set_kLoop(ppMatmulDefaultTilingData_.kLoop);
-    tilingData.set_nLoop(ppMatmulDefaultTilingData_.nLoop);
-    tilingData.set_coreLoop(ppMatmulDefaultTilingData_.coreLoop);
-    tilingData.set_swizzlCount(ppMatmulDefaultTilingData_.swizzlCount);
-    tilingData.set_tilingKey(ppMatmulDefaultTilingData_.tilingKey);
-    tilingData.set_blockDim(ppMatmulDefaultTilingData_.blockDim);
-    tilingData.set_swizzlDirect(ppMatmulDefaultTilingData_.swizzlDirect);
-    tilingData.set_splitk(ppMatmulDefaultTilingData_.splitk);
-    tilingData.set_enShuffleK(ppMatmulDefaultTilingData_.enShuffleK);
-    tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    size_t tilingDataSize = sizeof(PpMatmulTilingData);
+    tilingData.batch = ppMatmulDefaultTilingData_.opShape.batchSize;
+    tilingData.m = ppMatmulDefaultTilingData_.opShape.m;
+    tilingData.k = ppMatmulDefaultTilingData_.opShape.k;
+    tilingData.n = ppMatmulDefaultTilingData_.opShape.n;
+    tilingData.m0 = ppMatmulDefaultTilingData_.opShape.m0;
+    tilingData.k0 = ppMatmulDefaultTilingData_.opShape.k0;
+    tilingData.n0 = ppMatmulDefaultTilingData_.opShape.n0;
+    tilingData.mLoop = ppMatmulDefaultTilingData_.mLoop;
+    tilingData.kLoop = ppMatmulDefaultTilingData_.kLoop;
+    tilingData.nLoop = ppMatmulDefaultTilingData_.nLoop;
+    tilingData.coreLoop = ppMatmulDefaultTilingData_.coreLoop;
+    tilingData.swizzlCount = ppMatmulDefaultTilingData_.swizzlCount;
+    tilingData.tilingKey = ppMatmulDefaultTilingData_.tilingKey;
+    tilingData.blockDim = ppMatmulDefaultTilingData_.blockDim;
+    tilingData.swizzlDirect = ppMatmulDefaultTilingData_.swizzlDirect;
+    tilingData.splitk = ppMatmulDefaultTilingData_.splitk;
+    tilingData.enShuffleK = ppMatmulDefaultTilingData_.enShuffleK;
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(&tilingData), tilingDataSize);
+    if (ret != EOK){
+        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        return ge::GRAPH_FAILED;
+    }
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     context_->SetTilingKey(ppMatmulDefaultTilingData_.tilingKey);
     context_->SetBlockDim(ppMatmulDefaultTilingData_.blockDim);
     return ge::GRAPH_SUCCESS;

@@ -17,6 +17,7 @@
 
 #include "register/op_def_registry.h"
 #include "pp_matmul_info.h"
+#include "transpose_batch_mat_mul_tiling.h"
 
 namespace optiling {
 namespace pp_matmul {
@@ -31,7 +32,7 @@ public:
     void PrintTiling();
     gert::TilingContext *context_ = nullptr;
     MatMulInfo matMulInfo_;
-    PpMatmulDefaultTilingData ppMatmulDefaultTilingData_;
+    PpMatmulDefaultTilingData ppMatmulDefaultTilingData_{};
     HardwareInfo hardwareInfo_;
     uint64_t kernelKey_;
 };

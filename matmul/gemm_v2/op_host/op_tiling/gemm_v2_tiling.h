@@ -20,7 +20,4 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 
-namespace optiling {
-REGISTER_TILING_DATA_CLASS(GemmV2, MatmulTilingData)
-}
 #endif // __OP_HOST_GEMM_V2_TILING_H__

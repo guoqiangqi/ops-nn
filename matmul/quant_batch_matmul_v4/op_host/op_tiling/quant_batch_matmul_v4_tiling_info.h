@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../../op_kernel/quant_batch_matmul_v4_tiling_data.h"
 namespace optiling {
 
 // input IDX

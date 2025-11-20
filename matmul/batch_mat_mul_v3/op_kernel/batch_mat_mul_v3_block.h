@@ -18,6 +18,7 @@
 #include "kernel_operator.h"
 #include "../mat_mul_v3/mat_mul_v3_common.h"
 #include "lib/matmul_intf.h"
+#include "batch_mat_mul_v3_tiling_data.h"
 
 using namespace AscendC;
 using namespace matmul;

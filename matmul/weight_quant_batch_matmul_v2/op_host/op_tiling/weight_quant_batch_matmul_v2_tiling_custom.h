@@ -17,7 +17,6 @@
 #define WEIGHT_QUANT_BATCH_MATMUL_V2_TILING_CUSTOM_H
 
 #include "weight_quant_batch_matmul_v2_tiling.h"
-#include "weight_quant_batch_matmul_v2_tiling_data.h"
 
 namespace optiling {
 class WeightQuantBatchMatmulV2TilingCustom : public WeightQuantBatchMatmulV2Tiling

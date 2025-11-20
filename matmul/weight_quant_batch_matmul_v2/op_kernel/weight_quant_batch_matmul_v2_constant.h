@@ -14,6 +14,7 @@
  */
 #ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_CONSTANT_H
 #define WEIGHT_QUANT_BATCH_MATMUL_V2_CONSTANT_H
+
 namespace WeightQuantBatchMatmulV2 {
 using HighPreciseType = int32_t;
 using HighPerformanceType = half;

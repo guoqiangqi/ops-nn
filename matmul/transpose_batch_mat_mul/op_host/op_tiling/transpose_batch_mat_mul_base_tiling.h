@@ -90,7 +90,7 @@ private:
     uint64_t transA_;
     uint64_t transB_;
     int32_t batchSplitFactor_ = 1;
-    TBMMTilingData tbmmTilingDataSelf_;
+    TBMMTilingData tbmmTilingDataSelf_{};
     uint64_t aBatchDimAll_{1};
     uint64_t bBatchDimAll_{1};
     uint64_t cBatchDimAll_{1};

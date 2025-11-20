@@ -85,8 +85,8 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::CalcDequantTiling(uint32_t bas
     // 2MN + MK + M + 2MN = ubres
     float_t numGroupSizeK = 1.5;
     uint32_t ubCalcM = elesize / (4 * ubCalcN + numGroupSizeK * groupSizeK);
-    tilingData_.params.set_ubCalcN(ubCalcN);
-    tilingData_.params.set_ubCalcM(ubCalcM);
+    tilingData_.params.ubCalcN = ubCalcN;
+    tilingData_.params.ubCalcM = ubCalcM;
     OP_LOGD(inputParams_.opName, "UbTiling ubCalcM: %u,  ubCalcM: %u", ubCalcM, ubCalcN);
     return ge::GRAPH_SUCCESS;
 }
@@ -117,8 +117,8 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::DoOpTiling()
     basicTiling_.stepKa = STEP_KA;
     basicTiling_.stepKb = STEP_KB;
     basicTiling_.dbL0c = DB_L0C;
-    tilingData_.matmulTiling.set_dbL0A(DB_L0A);
-    tilingData_.matmulTiling.set_dbL0B(DB_L0B);
+    tilingData_.matmulTiling.dbL0A = DB_L0A;
+    tilingData_.matmulTiling.dbL0B = DB_L0B;
 
     QuantBatchMatmulV3BasicTiling::DoL2CacheTiling();
     if (basicTiling_.mTileCntl2 == 1UL && basicTiling_.nTileCntl2 == 1UL) {
@@ -126,7 +126,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::DoOpTiling()
         basicTiling_.nTileBlock = ops::CeilDiv(inputParams_.nSize, basicTiling_.baseN);
     }
     basicTiling_.usedCoreNum = std::min(basicTiling_.usedCoreNum, basicTiling_.mTileBlock * basicTiling_.nTileBlock);
-    tilingData_.params.set_groupSizeK(inputParams_.groupSizeK);
+    tilingData_.params.groupSizeK = inputParams_.groupSizeK;
     return CalcDequantTiling(basicTiling_.baseM, basicTiling_.baseN, inputParams_.groupSizeK);
 }
 

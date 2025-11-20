@@ -20,6 +20,7 @@
 #include "kernel_operator_intf.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
+#include "quant_batch_matmul_v3_kernel_tiling_data.h"
 
 #define TemplateBasicType typename x1Type, typename x2Type, typename scaleType, typename yType, int x1Format, \
     int x2Format, bool aTrans, bool bTrans, class UPDATE_TYPE

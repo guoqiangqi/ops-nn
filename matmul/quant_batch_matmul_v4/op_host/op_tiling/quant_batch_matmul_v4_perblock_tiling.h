@@ -8,13 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-// mc2编译依赖
-//
-//
-// mc2编译依赖
-//
-//
-// mc2编译依赖
 /*!
  * \file quant_batch_matmul_v4_perblock_tiling.h
  * \brief
@@ -45,20 +38,6 @@ constexpr int32_t CV_PARALL_NUM = 2;
 
 struct QuantBatchMatmulPerblockInfo: public QuantBatchMatmulMsdInfo {
 };
-
-BEGIN_TILING_DATA_DEF(QuantBatchMatmulV4PerblockTilingData)
-TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
-TILING_DATA_FIELD_DEF_STRUCT(L2cacheTileParam, tileL2cacheTiling);
-TILING_DATA_FIELD_DEF(uint32_t, groupSizeM);
-TILING_DATA_FIELD_DEF(uint32_t, groupSizeN);
-TILING_DATA_FIELD_DEF(uint32_t, groupSizeK);
-TILING_DATA_FIELD_DEF(uint32_t, ubCalcM);
-TILING_DATA_FIELD_DEF(uint32_t, ubCalcN);
-TILING_DATA_FIELD_DEF(bool, transA);
-TILING_DATA_FIELD_DEF(bool, transB);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(QuantBatchMatmulV4_529, QuantBatchMatmulV4PerblockTilingData)
 
 class QuantBatchMatmulV4PerblockTiling : public QuantBatchMatmulV3BasicTiling
 {

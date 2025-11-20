@@ -22,6 +22,7 @@
 #include "weight_quant_batch_matmul_v2_constant.h"
 #include "weight_quant_batch_matmul_v2_common.h"
 #include "tool.h"
+#include "weight_quant_batch_matmul_v2_tiling_data.h"
 
 using AscendC::AIC;
 using AscendC::AIV;
