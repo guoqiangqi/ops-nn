@@ -278,49 +278,49 @@ function(add_modules_sources)
 
     if(${ARG_ACLNNTYPE} STREQUAL "aclnn")
       set(ACLNN_PREFIX aclnn_${ARG_OPTYPE})
-      set(ACLNN_EXTRA_HEADERS ${ACLNN_PREFIX}.h)
-      set(ACLNN_EXTRA_SRCS ${ACLNN_PREFIX}.cpp)
+      set(ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}.h)
+      set(ACLNN_EXTRA_SRC ${ACLNN_PREFIX}.cpp)
 
       list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
       math(EXPR index "${AclnnExtraVersionLen} - 1")
       if (index GREATER_EQUAL 0)
         foreach(i RANGE ${index})
           list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-          list(APPEND ACLNN_EXTRA_HEADERS ${ACLNN_PREFIX}_${version}.h)
-          list(APPEND ACLNN_EXTRA_SRCS ${ACLNN_PREFIX}_${version}.cpp)
+          list(APPEND ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}_${version}.h)
+          list(APPEND ACLNN_EXTRA_SRC ${ACLNN_PREFIX}_${version}.cpp)
         endforeach()
       endif()
 
       set(ACLNN_EXTRA_HEADERS
-        ${ACLNN_EXTRA_HEADERS}
+        ${ACLNN_EXTRA_HEADERS} ${ACLNN_EXTRA_HEADER}
         CACHE STRING "Aclnn Extra Headers" FORCE
       )
       set(ACLNN_EXTRA_SRCS
-        ${ACLNN_EXTRA_SRCS}
+        ${ACLNN_EXTRA_SRCS} ${ACLNN_EXTRA_SRC}
         CACHE STRING "Aclnn Extra Sources" FORCE
       )
 
     elseif(${ARG_ACLNNTYPE} STREQUAL "aclnn_inner")
       set(ACLNNINNER_PREFIX aclnnInner_${ARG_OPTYPE})
-      set(ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_PREFIX}.h)
-      set(ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_PREFIX}.cpp)
+      set(ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}.h)
+      set(ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}.cpp)
 
       list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
       math(EXPR index "${AclnnExtraVersionLen} - 1")
       if (index GREATER_EQUAL 0)
         foreach(i RANGE ${index})
           list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-          list(APPEND ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_PREFIX}_${version}.h)
-          list(APPEND ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_PREFIX}_${version}.cpp)
+          list(APPEND ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}_${version}.h)
+          list(APPEND ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}_${version}.cpp)
         endforeach()
       endif()
 
       set(ACLNNINNER_EXTRA_HEADERS
-        ${ACLNNINNER_EXTRA_HEADERS}
+        ${ACLNNINNER_EXTRA_HEADERS} ${ACLNNINNER_EXTRA_HEADER}
         CACHE STRING "AclnnInner Extra Headers" FORCE
       )
       set(ACLNNINNER_EXTRA_SRCS
-        ${ACLNNINNER_EXTRA_SRCS}
+        ${ACLNNINNER_EXTRA_SRCS} ${ACLNNINNER_EXTRA_SRC}
         CACHE STRING "AclnnInner Extra Sources" FORCE
       )
 
