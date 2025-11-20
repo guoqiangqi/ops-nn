@@ -53,11 +53,11 @@
                                    2. gradOutput、self、indices、gradInput的数据格式不在支持的范围内。
                                    3. gradOutput与indices的shape不一致，self和gradInput的shape不一致。
                                    4. kernelSize的长度不等于1或者3。
-                                   5. kernelSize中的数值中存在小于等于0的数值。
+                                   5. kernelSize中存在小于等于0的数值。
                                    6. stride的长度不等于0，1或3。
-                                   7. stride的数值中存在小于等于0的值。
+                                   7. stride中存在小于等于0的数值。
                                    8. padding的长度不等于1或3.
-                                   9. padding的数值中存在小于0或者大于kernelSize/2的值。
+                                   9. padding中存在小于0或者大于kernelSize/2的数值。
                                    10. dilation的数值不等于1。
                                    11. 平台不支持
                                    12. depth * height * width > max int32，超出了indices的表示范围。

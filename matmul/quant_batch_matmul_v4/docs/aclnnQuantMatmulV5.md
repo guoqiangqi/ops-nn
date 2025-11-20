@@ -58,12 +58,12 @@
     
     - x1，x2为INT8，x1Scale, x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pertoken-pergroup量化):
       $$
-      out = (x1 @ x2) * x1scale * x2scale + bias
+      out = (x1 @ x2) * x1Scale * x2Scale + bias
       $$
 
     - x1，x2为INT4，x1Scale, x2Scale为FLOAT32，x2Offset为FLOAT16, out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化):
       $$
-      out = x1scale * x2scale @ (x1 @ x2 - x1 @ x2offset)
+      out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
       $$
 
   - <term>昇腾910_95 AI处理器</term>：
@@ -164,7 +164,7 @@
         - T-CG量化模式：预留参数，当前版本不支持，需要传入nullptr。
       - 当x1Scale数据类型为FLOAT32时，shape可为1维或多维。
         - shape可以为1维, 当输入为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8时，shape可为（1, ）或（m, ）;
-        - 当x2scale维度大于1时，x1Scale为2到6维, 即(batch, t, d), batch可不存在且与x1的batch保持一致。 transposeX1为false时t = ceil(m / 128)或 t = m, d = ceil(k / 128), transposeX1为true时t = ceil(k / 128), d = ceil(m / 128)或 d = m, 其中m与x1的m一致, k与x1的k一致。
+        - 当x2Scale维度大于1时，x1Scale为2到6维, 即(batch, t, d), batch可不存在且与x1的batch保持一致。 transposeX1为false时t = ceil(m / 128)或 t = m, d = ceil(k / 128), transposeX1为true时t = ceil(k / 128), d = ceil(m / 128)或 d = m, 其中m与x1的m一致, k与x1的k一致。
       - 在mx量化中，x1Scale数据类型为FLOAT8_E8M0,
         - 当输入为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，shape支持2维，shape为（m, ceil（k / groupSize））
         - 当x1和x2同为FLOAT8_E4M3FN/FLOAT8_E5M2或同为FLOAT4_E2M1/FLOAT4_E1M2时，shape支持3维。当transposeX1为false时，shape为(t, d, 2)；当transposeX1为true时，shape为(d, t, 2), t = m, d = ceil(k / 64)。其中m与x1的m一致, k与x1的k一致。

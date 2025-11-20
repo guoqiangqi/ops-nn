@@ -30,7 +30,7 @@
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 
   - outputSize(aclIntArray*, 计算输入)：输出Tensor在HW维度上的Size大小，数据类型为int数组，数组长度恒为2。
-  - out(aclTensor*, 计算输出)：Device侧的aclTensor；Shape由self和outputsize共同指定；[数据格式](../../../docs/zh/context/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hout, Wout)处理。
+  - out(aclTensor*, 计算输出)：Device侧的aclTensor；Shape由self和outputSize共同指定；[数据格式](../../../docs/zh/context/数据格式.md)支持NCHW、NCL。NCL输入时按照(C, Hout, Wout)处理。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 
@@ -43,7 +43,7 @@
 
 ```
 第一段接口完成入参校验，出现以下场景时报错：
-返回161001 (ACLNN_ERR_PARAM_NULLPTR)：1. 传入的self或outputsize或out是空指针。
+返回161001 (ACLNN_ERR_PARAM_NULLPTR)：1. 传入的self或outputSize或out是空指针。
 返回161002 (ACLNN_ERR_PARAM_INVALID)：1. self的数据类型和数据格式不在支持的范围之内。
                                       2. self和out数据类型或者数据格式不一致。
                                       3. outputSize非法, 出现除零，负数，越界等不满足算子正常逻辑的现象。

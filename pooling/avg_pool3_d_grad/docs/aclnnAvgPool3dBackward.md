@@ -28,7 +28,7 @@ $$
 $$
 W_{in} = (W_{out} - 1) * {stride[2]} + kernel\_size[2] - 2 * padding[2]
 $$
-若ceil_mode为ture，且满足
+若ceil_mode为true，且满足
 $$
 (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
 $$
