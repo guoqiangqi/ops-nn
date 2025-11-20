@@ -47,9 +47,9 @@ $$
 - **参数说明**：
   - gradOutput(aclTensor*, 计算输入)：输入梯度，npu device侧的aclTensor，支持4维（$C,D_{out},H_{out},W_{out}$）或者5维（$N,C,D_{out},H_{out},W_{out}$）, N代表batch size，C代表通道数，D、H和W分别代表深度、高度和宽度, 支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md),[数据格式](../../../docs/zh/context/数据格式.md)支持ND。数据类型支持BFLOAT16、FLOAT16、FLOAT32, 且需要与self一致。
   - self(aclTensor*, 计算输入)：输入数据，npu device侧的aclTensor，正向过程中的输入，对应公式中的$input$，支持4维（$C,D_{in},H_{in},W_{in}$）或者5维（$N,C,D_{in},H_{in},W_{in}$）, 支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md),[数据格式](../../../docs/zh/context/数据格式.md)支持ND。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且需要与gradOutput一致。
-  - kernelSize（aclIntArray*,计算输入）: Host侧的aclIntArray，表示池化窗口大小，INT32或者INT64类型数组，长度为1(KD = KH = KW)或3(KD, KH, KW)。数值必须大于0。
-  - stride（aclIntArray*,计算输入）: Host侧的aclIntArray，表示池化操作的步长，INT32或者INT64类型数组，长度为0（数值与kernelSize数值保持一致）或者1(SD = SH = SW)或者3(SD, SH, SW)。数值必须大于0。
-  - padding（aclIntArray*,计算输入）: Host侧的aclIntArray，表示在输入的D、H、W方向上padding补0的层数，INT32或者INT64类型数组，长度为1(PD = PH = PW)或3(PD, PH, PW)。数值在[0, kernelSize/2]的范围内。
+  - kernelSize（aclIntArray*,计算输入）: Host侧的aclIntArray，表示池化窗口大小，INT64类型数组，长度为1(KD = KH = KW)或3(KD, KH, KW)。数值必须大于0。
+  - stride（aclIntArray*,计算输入）: Host侧的aclIntArray，表示池化操作的步长，INT64类型数组，长度为0（数值与kernelSize数值保持一致）或者1(SD = SH = SW)或者3(SD, SH, SW)。数值必须大于0。
+  - padding（aclIntArray*,计算输入）: Host侧的aclIntArray，表示在输入的D、H、W方向上padding补0的层数，INT64类型数组，长度为1(PD = PH = PW)或3(PD, PH, PW)。数值在[0, kernelSize/2]的范围内。
   - ceilMode（bool，计算输入）: 表示正向平均池化过程中推导的输出的shape是否向上取整（True表示向上取整）。数据类型支持BOOL。
   - countIncludePad（bool，计算输入）: 计算正向平均池化时是否包括padding填充的0（True表示包括填充的0）。数据类型支持BOOL。
   - divisorOverride（int64_t，计算输入）: 表示取平均的除数。如果指定，它将用作平均计算中的除数，当值为0时，该属性不生效，数据类型支持INT64。

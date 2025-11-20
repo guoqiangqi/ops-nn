@@ -44,10 +44,10 @@
   * self(aclTensor*, 计算输入): 输入Tensor，Device侧aclTensor。数据类型支持BFLOAT16、FLOAT16、FLOAT32。shape支持3D（维度分别代表C，H，W）或4D（维度分别代表N，C，H，W），不支持其他shape。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
   * - <term>昇腾910_95 AI处理器</term>：[数据格式](../../../docs/zh/context/数据格式.md)支持NCHW，NHWC和ND。当数据格式为ND时，维度需要为3维。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：[数据格式](../../../docs/zh/context/数据格式.md)支持NCHW和ND。
-  * kernelSize(aclIntArray*, 计算输入): 表示最大池化的窗口大小，数据类型支持INT32、INT64，数组长度必须为1或2，且数组元素必须都大于0。
-  * stride(aclIntArray*, 计算输入): 窗口移动的步长，数据类型支持INT32、INT64，数组长度必须为0，1或2，且数组元素必须都大于0。当数组的长度为0时，内部会取kernelSize的值作为strides。
-  * padding(aclIntArray*, 计算输入): 每一条边补充的层数，补充的位置填写“负无穷”。数据类型支持INT32、INT64，数组长度必须为1或2，且数组元素必须都大于等于0或者小于等于kernelSize/2。
-  * dilation(aclIntArray*, 计算输入): 控制窗口中元素的步幅，数据类型支持INT32、INT64，数组长度必须为1或2。
+  * kernelSize(aclIntArray*, 计算输入): 表示最大池化的窗口大小，数据类型支持INT64，数组长度必须为1或2，且数组元素必须都大于0。
+  * stride(aclIntArray*, 计算输入): 窗口移动的步长，数据类型支持INT64，数组长度必须为0，1或2，且数组元素必须都大于0。当数组的长度为0时，内部会取kernelSize的值作为strides。
+  * padding(aclIntArray*, 计算输入): 每一条边补充的层数，补充的位置填写“负无穷”。数据类型支持INT64，数组长度必须为1或2，且数组元素必须都大于等于0或者小于等于kernelSize/2。
+  * dilation(aclIntArray*, 计算输入): 控制窗口中元素的步幅，数据类型支持INT64，数组长度必须为1或2。
   * - <term>昇腾910_95 AI处理器</term>：支持dilation中的元素值大于0。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：dilation中的元素值仅支持1。
   * ceilMode(bool, 计算输入): 为True时表示计算输出形状时用向上取整的方法，为False时则表示向下取整。

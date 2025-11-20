@@ -80,7 +80,7 @@
       <td>output_size</td>
       <td>属性</td>
       <td>表示输出结果在D，H，W维度上的空间大小。数据类型与入参`x`的保持一致。</td>
-      <td>INT32、INT64</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>

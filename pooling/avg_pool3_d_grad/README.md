@@ -65,21 +65,21 @@ $$
       <td>ksize</td>
       <td>属性</td>
       <td>表示池化窗口大小。数值必须大于0。</td>
-      <td>INT32、INT64</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>strides</td>
       <td>属性</td>
       <td>表示池化操作的步长。数值必须大于0。</td>
-      <td>INT32、INT64</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>pads</td>
       <td>属性</td>
       <td>表示在输入的D、H、W方向上pads补0的层数。数值必须大于等于0。</td>
-      <td>INT32、INT64</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>

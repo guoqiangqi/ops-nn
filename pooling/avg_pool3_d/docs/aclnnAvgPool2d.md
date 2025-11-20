@@ -44,11 +44,11 @@ $$
   - self（aclTensor*，计算输入）：表示待转换的张量，公式中的$input$，Device侧的tensor，不支持空tensor场景。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持[数据格式](../../../docs/zh/context/数据格式.md)为NCHW和NCL。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
-  - kernelSize（aclIntArray*，计算输入）：表示池化窗口大小，公式中的$k$，Host侧的aclIntArray，长度为1($kH=kW$)或2($kH, kW$)。数据类型支持INT32和INT64。数值必须大于0。
+  - kernelSize（aclIntArray*，计算输入）：表示池化窗口大小，公式中的$k$，Host侧的aclIntArray，长度为1($kH=kW$)或2($kH, kW$)。数据类型支持INT64。数值必须大于0。
 
-  - strides（aclIntArray*，计算输入）: 表示池化操作的步长，公式中的$strides$，Host侧的aclIntArray，长度为1（$sH=sW$）或2（$sH, sW$）。数据类型支持INT32和INT64。数值必须大于0。
+  - strides（aclIntArray*，计算输入）: 表示池化操作的步长，公式中的$strides$，Host侧的aclIntArray，长度为1（$sH=sW$）或2（$sH, sW$）。数据类型支持INT64。数值必须大于0。
 
-  - paddings（aclIntArray*，计算输入）: 表示在输入的H、W方向上padding补0的层数，公式中的$paddings$，Host侧的aclIntArray，长度为1（$padH=padW$）或2（$padH, padW$）。数据类型支持INT32和INT64。数值不能小于0。
+  - paddings（aclIntArray*，计算输入）: 表示在输入的H、W方向上padding补0的层数，公式中的$paddings$，Host侧的aclIntArray，长度为1（$padH=padW$）或2（$padH, padW$）。数据类型支持INT64。数值不能小于0。
 
   - ceilMode（bool，计算输入）: 表示推导的输出out的shape是否向上取整。数据类型支持BOOL。
 
