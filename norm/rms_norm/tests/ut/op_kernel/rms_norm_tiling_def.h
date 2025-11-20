@@ -37,6 +37,16 @@ struct RMSNormTilingData {
     float epsilon;
     float avg_factor;
     uint8_t is_gemma;
+    uint64_t last_block_factor;
+    uint64_t row_loop;
+    uint64_t last_block_row_loop;
+    uint64_t row_tail;
+    uint64_t last_block_row_tail;
+    uint32_t mul_loop;
+    uint32_t mul_tail;
+    uint8_t dst_rep_stride;
+    uint8_t is_performance;
+    uint8_t normal_flag;
 };
 #pragma pack()
 
@@ -67,7 +77,16 @@ struct RMSNormTilingData {
     (tilingData).is_nddma = tilingDataPointer->is_nddma;                   \
     (tilingData).epsilon = tilingDataPointer->epsilon;                     \
     (tilingData).avg_factor = tilingDataPointer->avg_factor;               \
-    (tilingData).is_gemma = tilingDataPointer->is_gemma;
+    (tilingData).is_gemma = tilingDataPointer->is_gemma;                   \
+    (tilingData).last_block_factor = tilingDataPointer->last_block_factor;                 \
+    (tilingData).row_loop = tilingDataPointer->row_loop;                   \
+    (tilingData).last_block_row_loop = tilingDataPointer->last_block_row_loop;             \
+    (tilingData).last_block_row_tail = tilingDataPointer->last_block_row_tail;             \
+    (tilingData).mul_loop = tilingDataPointer->mul_loop;                   \
+    (tilingData).mul_tail = tilingDataPointer->mul_tail;                   \
+    (tilingData).dst_rep_stride = tilingDataPointer->dst_rep_stride;       \
+    (tilingData).is_performance = tilingDataPointer->is_performance;       \
+    (tilingData).normal_flag = tilingDataPointer->normal_flag;
 
 #define DTYPE_X half
 #define DTYPE_GAMMA half

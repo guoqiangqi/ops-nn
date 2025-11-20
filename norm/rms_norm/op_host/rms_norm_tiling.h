@@ -46,6 +46,16 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avg_factor);
 TILING_DATA_FIELD_DEF(uint8_t, is_gemma);
 
+TILING_DATA_FIELD_DEF(uint64_t, last_block_factor);
+TILING_DATA_FIELD_DEF(uint64_t, row_loop);
+TILING_DATA_FIELD_DEF(uint64_t, last_block_row_loop);
+TILING_DATA_FIELD_DEF(uint64_t, row_tail);
+TILING_DATA_FIELD_DEF(uint64_t, last_block_row_tail);
+TILING_DATA_FIELD_DEF(uint32_t, mul_loop);
+TILING_DATA_FIELD_DEF(uint32_t, mul_tail);
+TILING_DATA_FIELD_DEF(uint8_t, dst_rep_stride);
+TILING_DATA_FIELD_DEF(uint8_t, is_performance);
+TILING_DATA_FIELD_DEF(uint8_t, normal_flag);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RmsNorm, RMSNormTilingData)
@@ -71,6 +81,9 @@ public:
     uint64_t ubSize{0};
     uint64_t numCol{0};
     uint64_t numRow{0};
+    uint32_t numCore{0};
+    uint64_t numColAlign{0};
+    uint32_t xDtypeKey{0};
 
     bool isSoc910B{false};
 };

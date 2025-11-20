@@ -121,48 +121,109 @@ TEST_F(rms_norm_test, test_case_1)
     free(path_);
 }
 
-// TEST_F(rms_norm_test, test_case_2)
-// {
-//     size_t inputByteSize = 2 * 256 * sizeof(int16_t);
-//     size_t gammaByteSize = 256 * sizeof(int16_t);
-//     size_t outputByteSize = 2 * 256 * sizeof(int16_t);
-//     size_t rstdByteSize = 2 * sizeof(float);
-//     size_t tiling_data_size = sizeof(RMSNormTilingData);
+TEST_F(rms_norm_test, test_case_2_1)
+{
+    size_t inputByteSize = 48 * 256 * sizeof(int16_t);
+    size_t gammaByteSize = 256 * sizeof(int16_t);
+    size_t outputByteSize = 48 * 256 * sizeof(int16_t);
+    size_t rstdByteSize = 48 * sizeof(float);
+    size_t tiling_data_size = sizeof(RMSNormTilingData);
 
-//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-//     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
-//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-//     uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
-//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
-//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 2;
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 1;
 
-//     char* path_ = get_current_dir_name();
-//     string path(path_);
+    char* path_ = get_current_dir_name();
+    string path(path_);
 
-//     RMSNormTilingData* tilingDatafromBin = reinterpret_cast<RMSNormTilingData*>(tiling);
+    RMSNormTilingData* tilingDatafromBin = reinterpret_cast<RMSNormTilingData*>(tiling);
+    tilingDatafromBin->num_row = 48;
+    tilingDatafromBin->num_col = 256;
+    tilingDatafromBin->num_col_align = 256;
+    tilingDatafromBin->block_factor = 2;
+    tilingDatafromBin->row_factor = 44;
+    tilingDatafromBin->ub_factor = 11264;
+    tilingDatafromBin->epsilon = 0.01;
+    tilingDatafromBin->avg_factor = 0.003906;
+    tilingDatafromBin->last_block_factor = 2;
+    tilingDatafromBin->row_loop = 1;
+    tilingDatafromBin->last_block_row_loop = 1;
+    tilingDatafromBin->row_tail = 2;
+    tilingDatafromBin->last_block_row_tail = 2;
+    tilingDatafromBin->mul_loop = 4;
+    tilingDatafromBin->mul_tail = 0;
+    tilingDatafromBin->dst_rep_stride = 32;
+    tilingDatafromBin->is_performance = 1;
+    tilingDatafromBin->normal_flag = 0;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
-//     tilingDatafromBin->num_row = 2;
-//     tilingDatafromBin->num_col = 256;
-//     tilingDatafromBin->num_col_align = 256;
-//     tilingDatafromBin->block_factor = 1;
-//     tilingDatafromBin->row_factor = 64;
-//     tilingDatafromBin->ub_factor = 1600;
-//     tilingDatafromBin->epsilon = 0.01;
-//     tilingDatafromBin->avg_factor = 0.01;
-//     AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(2);
+    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
 
-//     ICPU_SET_TILING_KEY(2);
-//     ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+    AscendC::GmFree(x);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(y);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+    free(path_);
+}
 
-//     AscendC::GmFree(x);
-//     AscendC::GmFree(gamma);
-//     AscendC::GmFree(y);
-//     AscendC::GmFree(rstd);
-//     AscendC::GmFree(workspace);
-//     AscendC::GmFree(tiling);
-//     free(path_);
-// }
+TEST_F(rms_norm_test, test_case_2_2)
+{
+    size_t inputByteSize = 48 * 2560 * sizeof(int16_t);
+    size_t gammaByteSize = 2560 * sizeof(int16_t);
+    size_t outputByteSize = 48 * 2560 * sizeof(int16_t);
+    size_t rstdByteSize = 48 * sizeof(float);
+    size_t tiling_data_size = sizeof(RMSNormTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 1;
+
+    char* path_ = get_current_dir_name();
+    string path(path_);
+
+    RMSNormTilingData* tilingDatafromBin = reinterpret_cast<RMSNormTilingData*>(tiling);
+    tilingDatafromBin->num_row = 48;
+    tilingDatafromBin->num_col = 2560;
+    tilingDatafromBin->num_col_align = 2560;
+    tilingDatafromBin->block_factor = 2;
+    tilingDatafromBin->row_factor = 44;
+    tilingDatafromBin->ub_factor = 10240;
+    tilingDatafromBin->epsilon = 0.01;
+    tilingDatafromBin->avg_factor = 0.000391;
+    tilingDatafromBin->last_block_factor = 2;
+    tilingDatafromBin->row_loop = 1;
+    tilingDatafromBin->last_block_row_loop = 1;
+    tilingDatafromBin->row_tail = 2;
+    tilingDatafromBin->last_block_row_tail = 2;
+    tilingDatafromBin->mul_loop = 40;
+    tilingDatafromBin->mul_tail = 0;
+    tilingDatafromBin->dst_rep_stride = 64;
+    tilingDatafromBin->is_performance = 1;
+    tilingDatafromBin->normal_flag = 1;
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+
+    ICPU_SET_TILING_KEY(2);
+    ICPU_RUN_KF(rms_norm, blockDim, x, gamma, y, rstd, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(y);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+    free(path_);
+}
 
 TEST_F(rms_norm_test, test_case_mixdtype_3)
 {
