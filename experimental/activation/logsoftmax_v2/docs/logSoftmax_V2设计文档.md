@@ -3,7 +3,7 @@
 ## 提交位置
 
 - 仓库：`ops-nn`（示例，实际以本 PR 所在仓库为准）。
-- TBE 源码：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/logsoftmax_v2.py`（参考 `logsoftmax_v2` 的 TBE Python 实现）。
+- TBE 源码：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/logsoftmax_v2.py`（参考 `logsoftmax_v2` 的 TBE Python 实现）。
 - acLNN 接口：`ops-nn/experimental/activation/logsoftmax_v2/op_host/op_api/aclnn_logsoftmax_v2.cpp`。
 - L0 OP：`ops-nn/experimental/activation/logsoftmax_v2/op_host/op_api/logsoftmax_v2.cpp`。
 - Ascend C 内核：`ops-nn/experimental/activation/logsoftmax_v2/op_kernel/logsoftmax_v2.cpp` / `ops-nn/experimental/activation/logsoftmax_v2/op_kernel/logsoftmax_v2.h`。
@@ -82,69 +82,75 @@ TBE `logsoftmax_v2` 的实现以源码为准：
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
+**（A）外层构建流程：`log_softmax_v2`**
+
 ```mermaid
 flowchart TD
-  S0["输入: input_x(dict), output_y, axes(int/list), kernel_name, impl_mode"] --> S1["check_op_impl_mode(impl_mode, {HIGH_PERFORMANCE,HIGH_PRECISION})"]
+  S0["输入: input_x(dict), output_y(dict), axes(int/list/tuple/None), kernel_name, impl_mode"] --> S1["check_op_impl_mode(impl_mode, {HIGH_PERFORMANCE, HIGH_PRECISION})"]
   S1 --> S2["shape = input_x['shape']; dtype = lower(input_x['dtype'])"]
-  S2 --> S3["para_check.check_shape(shape); para_check.check_dtype(dtype, {'float16','float32','bfloat16'})"]
-  S3 --> AX0{"axes is None ?"}
-  AX0 -- 是 --> AX1["list_axis = NormPattern.REDUCE_UNKNOWN_MODE; extra_params += NormPattern.REDUCE_SINGLE_TYPE(axes)"]
-  AX0 -- 否 --> AX2{"axes 是 int ?"}
-  AX2 -- 是 --> AX3["list_axis = [axes]"]
-  AX2 -- 否 --> AX4["list_axis = list(axes)"]
-  AX1 --> C0
-  AX3 --> C0
-  AX4 --> C0
-  C0["ins = classify([input_x, list_axis], OpPatternMode.NORM, extra_params)"] --> L0{"遍历 (x, reduce_axis) ∈ ins"}
+  S2 --> S3["para_check.check_shape(shape,'x'); para_check.check_dtype(dtype, {'float16','float32','bfloat16'}, 'x')"]
 
-  L0 --> T0["with tbe.compute(): shape_var = shape_util.variable_shape([x],'norm')[0]; ph = tvm.placeholder(shape_var,dtype,'input_x')"]
+  S3 --> AX0{"axes is None ?"}
+  AX0 -- 是 --> AX1["list_axis = NormPattern.REDUCE_UNKNOWN_MODE;<br/>extra_params.update(NormPattern.REDUCE_SINGLE_TYPE);<br/>operation.add_compile_info(REDUCE_ATTR_IDX=0, NAME='axes', DTYPE='ListInt')"]
+  AX0 -- 否 --> AXT{"axes 是 int ?"}
+  AXT -- 是 --> AXI["list_axis = [axes]"]
+  AXT -- 否 --> AXL["list_axis = list(axes)"]
+
+  AX1 --> C0
+  AXI --> C0
+  AXL --> C0
+
+  C0["ins = classify([input_x, list_axis], OpPatternMode.NORM, extra_params)"] --> L0{"for (x, reduce_axis) in ins"}
+  L0 --> T0["with tbe.compute():<br/>shape_var = shape_util.variable_shape([x], 'norm')[0];<br/>ph = tvm.placeholder(shape_var, dtype, name='input_x')"]
   T0 --> CMP["output = log_softmax_v2_compute(ph, output_y, reduce_axis, kernel_name, impl_mode)"]
   CMP --> SCH["with tvm.target.cce(): sch = tbe.auto_schedule(output)"]
-  SCH --> APP["收集 schedules & tensors"]
+  SCH --> APP["收集 schedules 与 tensors"]
   APP --> L0
 
-  L0 --> B0["tbe.build(schedules, {'name':kernel_name,'tensor_list':tensors})"]
+  L0 --> B0["config = {'name':kernel_name,'tensor_list':tensors}; tbe.build(schedules, config)"]
+```
 
-  %% inner compute
-  subgraph compute: log_softmax_v2_compute
-    C1["inp_dtype=input_x.dtype; vcmax_flag=False; last_dim=len(input_x.shape)-1; 遍历 axes 若含(-1或last_dim)置 True"]
-    C1 --> C2{"inp_dtype=='float32' 且 impl_mode==HIGH_PERFORMANCE 且 vcmax_flag ?"}
-    C2 -- 是 --> HP0["data_max_input = cast(input_x,'float16')"]
-    HP0 --> HP1["data_max_output = reduce_max(data_max_input, axis=axes, keepdims=True)"]
-    HP1 --> HP2["data_max = cast(data_max_output,'float32')"]
-    C2 -- 否 --> NRM0["data_max = reduce_max(input_x, axis=axes, keepdims=True)"]
-    HP2 --> BR
-    NRM0 --> BR
-    BR["data_max_broadcast = broadcast(data_max, input_x.shape); data_sub = vsub(input_x, data_max_broadcast)"] --> ACC{"inp_dtype=='float16' 且 支持 vexp('float32') ?"}
-    ACC -- 是 --> ACC1["data_sub = cast(data_sub,'float32'); has_improve_precision=True"]
-    ACC -- 否 --> ACC0["has_improve_precision=False"]
-    ACC1 --> E0
-    ACC0 --> E0
-    E0["data_exp = vexp(data_sub) → data_sum = reduce_sum(..., keepdims=True) → data_log = vlog(data_sum)"] --> OUT["res = vsub(data_sub, broadcast(data_log, shape))"]
-    OUT --> CAST{"has_improve_precision ?"}
-    CAST -- 是 --> CAST1["res = cast(res,'float16')"]
-    CAST -- 否 --> OUT2["保持当前 dtype"]
-  end
+**（B）计算核心流程：`log_softmax_v2_compute`**
+
+```mermaid
+flowchart TD
+  C0["inp_dtype = input_x.dtype;<br/>vcmax_flag=False;<br/>last_dim=len(input_x.shape)-1;<br/>遍历 axes 若含(-1 或 last_dim) 则 vcmax_flag=True"]
+  C0 --> HP{"inp_dtype=='float32' 且 impl_mode==HIGH_PERFORMANCE 且 vcmax_flag ?"}
+  HP -- 是 --> HP1["data_max_input = tbe.cast_to(input_x,'float16')"]
+  HP1 --> HP2["data_max_output = tbe.reduce_max(data_max_input, axis=axes, keepdims=True)"]
+  HP2 --> HP3["data_max = tbe.cast_to(data_max_output,'float32')"]
+  HP -- 否 --> RM["data_max = tbe.reduce_max(input_x, axis=axes, keepdims=True)"]
+
+  HP3 --> BR
+  RM --> BR
+  BR["data_max_broadcast = tbe.broadcast(data_max, input_x.shape)"] --> SUB["data_sub = tbe.vsub(input_x, data_max_broadcast)"]
+
+  SUB --> ACC{"inp_dtype=='float16' 且 tbe_platform.api_check_support('te.lang.cce.vexp','float32') ?"}
+  ACC -- 是 --> ACC1["data_sub = tbe.cast_to(data_sub,'float32'); has_improve_precision=True"]
+  ACC -- 否 --> ACC0["has_improve_precision=False"]
+
+  ACC1 --> EXP
+  ACC0 --> EXP
+
+  EXP["data_exp = tbe.vexp(data_sub)"] --> SUM["data_sum = tbe.reduce_sum(data_exp, axis=axes, keepdims=True)"]
+  SUM --> LOG["data_log = tbe.vlog(data_sum)"]
+  LOG --> LBR["data_log_broadcast = tbe.broadcast(data_log, input_x.shape)"]
+  LBR --> OUT["res = tbe.vsub(data_sub, data_log_broadcast)"]
+
+  OUT --> CAST{"has_improve_precision ?"}
+  CAST -- 是 --> CAST1["res = tbe.cast_to(res,'float16')"]
+  CAST -- 否 --> RET["保持当前 dtype"]
+  CAST1 --> RET
 ```
 
 
+#### 1.2.2.4 算子原型表（对齐算子信息库）
 
-
-##### 1.2.2.4 算子原型表（对齐算子信息库）
-
-> 本表 **严格来源于算子信息库**（原始字段名与取值保持一致）。
-
-| 类别         | 名称                 | 位置    | dtype                  | format   | unknownshape_format | shape/取值 | 可选性   | 默认值/说明                 |
-| ------------ | -------------------- | ------- | ---------------------- | -------- | ------------------- | ---------- | -------- | --------------------------- |
-| **输入**     | logits               | input0  | float16,float,bfloat16 | ND,ND,ND | ND,ND,ND            | –          | required | –                           |
-| **输出**     | logsoftmax           | output0 | float16,float,bfloat16 | ND,ND,ND | ND,ND,ND            | all        | required | –                           |
-| **属性**     | axes                 | attr    | –                      | –        | –                   | all        | optional | 默认值：-1（类型：listInt） |
-| **动态能力** | dynamicShapeSupport  | –       | –                      | –        | –                   | flag=true  | –        | –                           |
-| **动态能力** | dynamicRankSupport   | –       | –                      | –        | –                   | flag=true  | –        | –                           |
-| **动态能力** | dynamicCompileStatic | –       | –                      | –        | –                   | flag=true  | –        | –                           |
-| **其它**     | precision_reduce     | –       | –                      | –        | –                   | flag=false | –        | –                           |
-
-> 备注：上表中的 `float` 为算子信息库字段的原文表示。
+| 类别     | 名称       | 位置    | dtype                  | format   | unknownshape_format | shape/取值 | 可选性   | 默认值/说明                 |
+| -------- | ---------- | ------- | ---------------------- | -------- | ------------------- | ---------- | -------- | --------------------------- |
+| **输入** | logits     | input0  | float16,float,bfloat16 | ND,ND,ND | ND,ND,ND            | –          | required | –                           |
+| **输出** | logsoftmax | output0 | float16,float,bfloat16 | ND,ND,ND | ND,ND,ND            | all        | required | –                           |
+| **属性** | axes       | attr    | –                      | –        | –                   | all        | optional | 默认值：-1（类型：listInt） |
 
 ## 二、需求分析
 
@@ -328,8 +334,19 @@ flowchart TD
   LOOP --> END["该核完成"]
 ```
 
-##### 3.2.2.3 AscendC 实现流程图与 TBE 流程图存在的差异点总结
 
+
+##### 3.2.2.3 AscendC 算子原型表（L0）
+
+| 类别     | 名称   | 位置    | dtype                      | format | shape/取值                  | 可选性   | 说明                            |
+| -------- | ------ | ------- | -------------------------- | ------ | --------------------------- | -------- | ------------------------------- |
+| **输入** | input  | input0  | float16, float32, bfloat16 | ND     | 任意 ND，展开成 `[N,D]`     | required | Host 统一 `dim` 后生成 tiling。 |
+| **输出** | output | output0 | float16, float32, bfloat16 | ND     | 与输入 **相同 shape**       | required | 不支持广播。                    |
+| **属性** | dim    | attr    | –                          | –      | [-rank, rank-1]（支持负轴） | required | 内部统一到非负轴。              |
+
+> 说明：AscendC 内核两遍扫描，沿 `axis` 以 `LOGSOFTMAX_AXIS_TILE_MAX` 分块；模板实例化支持 FP16/FP32/BF16。
+
+##### 3.2.2.4 AscendC 实现流程图与 TBE 流程图存在的差异点总结
 
 - **维度/广播**：TBE 支持多轴与广播；AscendC 统一为单轴（经三元展开）且输入/输出 shape 必须一致。
 - **特化分支**：TBE 在 `inp_dtype==float32` 且 `impl_mode==HIGH_PERFORMANCE` 且归约为最后一维时，采用 `fp32→fp16 reduce_max→fp32` 的特化；AscendC 不包含该分支，统一两遍扫描。
@@ -422,4 +439,6 @@ LogSoftmaxV2 L0 算子具有如下约束：
    - 虽然本算子主要面向 L0 场景，但需要确认与图模式 pipeline 在同一工程中共存时不会引入编译与链接冲突。
 
 通过以上精度、性能与兼容性分析与测试，确保 LogSoftmaxV2 L0 算子在不同框架、不同硬件平台和不同训练/推理策略下均能稳定运行。
+
+
 
