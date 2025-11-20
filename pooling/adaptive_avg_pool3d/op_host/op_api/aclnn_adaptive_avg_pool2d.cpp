@@ -170,8 +170,8 @@ static bool CheckOutputSize(const aclIntArray* outputSize, const aclTensor* out)
     size_t outputDimNum = outputShape.GetDimNum();
     size_t offset = outputDimNum == chwShapeSize ? 1 : 2;
     for (size_t i = 0; i < size; ++i) {
-        if ((*outputSize)[i] != outputShape[i + offset]) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outputSize value should match the outputShape value.");
+        if ((*outputSize)[i] <= 0 || (*outputSize)[i] != outputShape[i + offset]) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outputSize value should match the outputShape value and greater than 0.");
             return false;
         }
     }

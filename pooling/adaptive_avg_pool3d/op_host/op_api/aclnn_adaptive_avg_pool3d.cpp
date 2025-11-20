@@ -124,8 +124,8 @@ static bool CheckOutShape(const aclTensor* self, const aclIntArray* outputSize, 
         }
     }
     for (size_t i = 0; i < size; ++i) {
-        if ((*outputSize)[i] != outputShape.GetDim(i + offset)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outShape value should match the outputSize value.");
+        if ((*outputSize)[i] <= 0 || (*outputSize)[i] != outputShape.GetDim(i + offset)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outShape value should match the outputSize value and greater than 0.");
             return false;
         }
     }
