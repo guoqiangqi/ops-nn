@@ -309,10 +309,12 @@ function(gen_ops_info_and_python)
   if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
     return()
   endif()
-  
-  add_custom_target(act_copy
+
+  add_custom_target(common_copy
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+    COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
   )
 
   if(ENABLE_PACKAGE)
@@ -335,7 +337,7 @@ function(gen_ops_info_and_python)
     OUT_DIR ${ASCEND_GRAPH_CONF_DST}
   )
 
-  set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all act_copy)
+  set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all common_copy)
   foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)
