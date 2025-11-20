@@ -137,9 +137,9 @@ template <class Intf>
 static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
 {
 #ifdef __CCE_KT_TEST__
-    ASCENDC_ASSERT((self->ctx.tiling_->hk == self->ctx.tiling_->strideH),
+    ascendc_assert((self->ctx.tiling_->hk == self->ctx.tiling_->strideH),
                     { KERNEL_LOG(KERNEL_ERROR, "kernelH should be EQ strideH"); });
-    ASCENDC_ASSERT((self->ctx.tiling_->wk == self->ctx.tiling_->strideW),
+    ascendc_assert((self->ctx.tiling_->wk == self->ctx.tiling_->strideW),
                     { KERNEL_LOG(KERNEL_ERROR, "kernelW should be EQ strideW"); });
 #endif
     self->ctx.splitWStartIndex_ = self->ctx.tiling_->padLeft % self->ctx.tiling_->strideW;

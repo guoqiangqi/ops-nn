@@ -54,10 +54,7 @@ TEST_F(conv3d_backprop_input_v2_test, test_case_1)
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
-    system(
-        "cp -r "
-        "../../../../conv/conv3d_backprop_filter_v2/tests/ut/op_kernel/"
-        "conv3d_backprop_input_v2_data ./");
+    system("cp -r ../../../../conv/conv3d_backprop_input_v2/tests/ut/op_kernel/conv3d_backprop_input_v2_data ./");
     system("chmod -R 755 ./conv3d_backprop_input_v2_data/");
     system("cd ./conv3d_backprop_input_v2_data/ && rm -rf ./*bin");
     system("cd ./conv3d_backprop_input_v2_data/ && python3 gen_data.py 1 512 512 5 32 32 5 32 32 1 1 1");
@@ -136,10 +133,7 @@ TEST_F(conv3d_backprop_input_v2_test, test_case_2)
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
-    system(
-        "cp -r "
-        "../../../../conv/conv3d_backprop_filter_v2/tests/ut/op_kernel/"
-        "conv3d_backprop_input_v2_data ./");
+    system("cp -r ../../../../conv/conv3d_backprop_input_v2/tests/ut/op_kernel/conv3d_backprop_input_v2_data ./");
     system("chmod -R 755 ./conv3d_backprop_input_v2_data/");
     system("cd ./conv3d_backprop_input_v2_data/ && rm -rf ./*bin");
     system("cd ./conv3d_backprop_input_v2_data/ && python3 gen_data.py 1 512 512 5 32 32 5 32 32 1 1 1");
@@ -220,7 +214,7 @@ TEST_F(conv3d_backprop_input_v2_test, test_case_3)
 
     system(
         "cp -r "
-        "../../../../conv/conv3d_backprop_filter_v2/tests/ut/op_kernel/"
+        "../../../../conv/conv3d_backprop_input_v2/tests/ut/op_kernel/"
         "conv3d_backprop_input_v2_data ./");
     system("chmod -R 755 ./conv3d_backprop_input_v2_data/");
     system("cd ./conv3d_backprop_input_v2_data/ && rm -rf ./*bin");

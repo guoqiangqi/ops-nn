@@ -53,7 +53,7 @@ TEST_F(conv3d_transpose_v2_test, test_conv3d_dx_17) {
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
-    system("cp -r ../../../../conv/conv3d_transpose_v2/tests/ut/op_kernel/conv3d_transpose_v2/conv3d_transpose_v2_data ./");
+    system("cp -r ../../../../conv/conv3d_transpose_v2/tests/ut/op_kernel/conv3d_transpose_v2_data ./");
     system("chmod -R 755 ./conv3d_transpose_v2_data/");
     system("cd ./conv3d_transpose_v2_data/ && rm -rf ./*bin");
     system("cd ./conv3d_transpose_v2_data/ && python3 gen_data.py 1 512 512 5 32 32 5 32 32 1 1 1");
@@ -136,7 +136,7 @@ TEST_F(conv3d_transpose_v2_test, params_conv3d_dx_17_hf32) {
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
-    system("cp -r ../../../../conv/conv3d_transpose_v2/tests/ut/op_kernel/conv3d_transpose_v2/conv3d_transpose_v2_data ./");
+    system("cp -r ../../../../conv/conv3d_transpose_v2/tests/ut/op_kernel/conv3d_transpose_v2_data ./");
     system("chmod -R 755 ./conv3d_transpose_v2_data/");
     system("cd ./conv3d_transpose_v2_data/ && rm -rf ./*bin");
     system("cd ./conv3d_transpose_v2_data/ && python3 gen_data.py 1 512 512 5 32 32 5 32 32 1 1 1");
@@ -219,7 +219,7 @@ TEST_F(conv3d_transpose_v2_test, test_group_1) {
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
-    system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/conv3d_transpose_v2/conv3d_transpose_v2_data ./");
+    system("cp -r ../../../../conv/conv3d_transpose_v2/tests/ut/op_kernel/conv3d_transpose_v2_data ./");
     system("chmod -R 755 ./conv3d_transpose_v2_data/");
     system("cd ./conv3d_transpose_v2_data/ && rm -rf ./*bin");
     system("cd ./conv3d_transpose_v2_data/ && python3 gen_data.py 2 256 256 1 4 4 1 8 8 1 2 2");

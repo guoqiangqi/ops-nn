@@ -52,70 +52,70 @@ template <class Intf>
 __aicore__ inline void CheckTiling(Intf* self)
 {
 #ifdef __CCE_KT_TEST__
-    ASCENDC_ASSERT((self->ctx.tiling_->batch > 0), {
+    ascendc_assert((self->ctx.tiling_->batch > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal batch is %d , which should be larger than 0", self->ctx.tiling_->batch);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->cin > 0), {
+    ascendc_assert((self->ctx.tiling_->cin > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal cin is %d , which should be larger than 0", self->ctx.tiling_->cin);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->cout > 0), {
+    ascendc_assert((self->ctx.tiling_->cout > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal cout is %d , which should be larger than 0", self->ctx.tiling_->cout);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->ho > 0), {
+    ascendc_assert((self->ctx.tiling_->ho > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal ho is %d , which should be larger than 0", self->ctx.tiling_->ho);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->wo > 0), {
+    ascendc_assert((self->ctx.tiling_->wo > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal wo is %d , which should be larger than 0", self->ctx.tiling_->wo);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->hi > 0), {
+    ascendc_assert((self->ctx.tiling_->hi > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal hi is %d , which should be larger than 0", self->ctx.tiling_->hi);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->wi > 0), {
+    ascendc_assert((self->ctx.tiling_->wi > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal wi is %d , which should be larger than 0", self->ctx.tiling_->wi);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->hk > 0), {
+    ascendc_assert((self->ctx.tiling_->hk > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal hk is %d , which should be larger than 0", self->ctx.tiling_->hk);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->wk > 0), {
+    ascendc_assert((self->ctx.tiling_->wk > 0), {
         KERNEL_LOG(KERNEL_ERROR, "orignal wk is %d , which should be larger than 0", self->ctx.tiling_->wk);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->stepM == 1 && self->ctx.tiling_->stepN == 1), {
+    ascendc_assert((self->ctx.tiling_->stepM == 1 && self->ctx.tiling_->stepN == 1), {
         KERNEL_LOG(KERNEL_ERROR, "stepM or stepN is invalid.");
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->singleCoreBatch > 0), {
+    ascendc_assert((self->ctx.tiling_->singleCoreBatch > 0), {
         KERNEL_LOG(
             KERNEL_ERROR, "singleCoreBatch is %d , which should be larger than 0", self->ctx.tiling_->singleCoreBatch);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->singleCoreCout > 0), {
+    ascendc_assert((self->ctx.tiling_->singleCoreCout > 0), {
         KERNEL_LOG(
             KERNEL_ERROR, "singleCoreCout is %d , which should be larger than 0", self->ctx.tiling_->singleCoreCout);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->singleCoreHo > 0), {
+    ascendc_assert((self->ctx.tiling_->singleCoreHo > 0), {
         KERNEL_LOG(KERNEL_ERROR, "singleCoreHo is %d , which should be larger than 0", self->ctx.tiling_->singleCoreHo);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->singleCoreCin > 0), {
+    ascendc_assert((self->ctx.tiling_->singleCoreCin > 0), {
         KERNEL_LOG(
             KERNEL_ERROR, "singleCoreCin is %d , which should be larger than 0", self->ctx.tiling_->singleCoreCin);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->baseM > 0), {
+    ascendc_assert((self->ctx.tiling_->baseM > 0), {
         KERNEL_LOG(KERNEL_ERROR, "baseM is %d , which should be larger than 0", self->ctx.tiling_->baseM);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->baseK > 0), {
+    ascendc_assert((self->ctx.tiling_->baseK > 0), {
         KERNEL_LOG(KERNEL_ERROR, "baseK is %d , which should be larger than 0", self->ctx.tiling_->baseK);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->baseN > 0), {
+    ascendc_assert((self->ctx.tiling_->baseN > 0), {
         KERNEL_LOG(KERNEL_ERROR, "baseN is %d , which should be larger than 0", self->ctx.tiling_->baseN);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->stepM > 0), {
+    ascendc_assert((self->ctx.tiling_->stepM > 0), {
         KERNEL_LOG(KERNEL_ERROR, "stepM is %d , which should be larger than 0", self->ctx.tiling_->stepM);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->stepN > 0), {
+    ascendc_assert((self->ctx.tiling_->stepN > 0), {
         KERNEL_LOG(KERNEL_ERROR, "stepN is %d , which should be larger than 0", self->ctx.tiling_->stepN);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->stepKa > 0), {
+    ascendc_assert((self->ctx.tiling_->stepKa > 0), {
         KERNEL_LOG(KERNEL_ERROR, "stepKa is %d , which should be larger than 0", self->ctx.tiling_->stepKa);
     });
-    ASCENDC_ASSERT((self->ctx.tiling_->stepKb > 0), {
+    ascendc_assert((self->ctx.tiling_->stepKb > 0), {
         KERNEL_LOG(KERNEL_ERROR, "stepKb is %d , which should be larger than 0", self->ctx.tiling_->stepKb);
     });
 #endif
@@ -132,7 +132,7 @@ __aicore__ inline void InitStepMParams(Intf* self)
         self->ctx.tailM_ = self->ctx.singleShapeM_ - (self->ctx.mIter_ - 1) * self->ctx.tiling_->baseM;
     }
 #ifdef __CCE_KT_TEST__
-    ASCENDC_ASSERT((self->ctx.mIter_ > 0), {
+    ascendc_assert((self->ctx.mIter_ > 0), {
         KERNEL_LOG(KERNEL_ERROR, "self->ctx.mIter_ is %d , which should be larger than 0", self->ctx.mIter_);
     });
 #endif
@@ -149,7 +149,7 @@ __aicore__ inline void InitStepKParams(Intf* self)
     self->ctx.kIter_ = kIter;
     self->ctx.tailK_ = tmpSingleCoreK - (kIter - 1) * self->ctx.tiling_->baseK;
 #ifdef __CCE_KT_TEST__
-    ASCENDC_ASSERT((self->ctx.kIter_ > 0), {
+    ascendc_assert((self->ctx.kIter_ > 0), {
         KERNEL_LOG(KERNEL_ERROR, "self->ctx.kIter_ is %d , which should be larger than 0", self->ctx.kIter_);
     });
 #endif
@@ -164,7 +164,7 @@ __aicore__ inline void InitStepNParams(Intf* self)
     self->ctx.nIter_ = Ceil(singleShapeCinAlign, self->ctx.tiling_->baseN);
     self->ctx.tailN_ = singleShapeCinAlign - (self->ctx.nIter_ - 1) * self->ctx.tiling_->baseN;
 #ifdef __CCE_KT_TEST__
-    ASCENDC_ASSERT((self->ctx.nIter_ > 0), {
+    ascendc_assert((self->ctx.nIter_ > 0), {
         KERNEL_LOG(KERNEL_ERROR, "self->ctx.nIter_ is %d , which should be larger than 0", self->ctx.nIter_);
     });
 #endif
@@ -193,10 +193,10 @@ __aicore__ inline void InitParams(Intf* self)
     }
     if constexpr (Intf::conv3dConfig.enableKernelSplit) {
 #ifdef __CCE_KT_TEST__
-        ASCENDC_ASSERT((self->ctx.tiling_->hk >= self->ctx.tiling_->strideH), {
+        ascendc_assert((self->ctx.tiling_->hk >= self->ctx.tiling_->strideH), {
             KERNEL_LOG(KERNEL_ERROR, "kernelH should be GE strideH");
         });
-        ASCENDC_ASSERT((self->ctx.tiling_->wk >= self->ctx.tiling_->strideW), {
+        ascendc_assert((self->ctx.tiling_->wk >= self->ctx.tiling_->strideW), {
             KERNEL_LOG(KERNEL_ERROR, "kernelW should be GE strideW");
         });
 #endif
