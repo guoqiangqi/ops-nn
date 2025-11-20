@@ -400,6 +400,8 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         return;
     }
 
+    SyncAll<false>();
+
     CVProcess();
 
     SyncAll<false>();
