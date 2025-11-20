@@ -161,7 +161,7 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeOnOnlyL0c2ub() const
     }
 
     OP_TILING_CHECK(
-        inputParams_.cDtype != ge::DT_INT8 && inputParams_.cDtype != ge::DT_FLOAT16,
+        inputParams_.cDtype != ge::DT_INT8 && inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_INT32,
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Output dtype should be INT8 or FLOAT16, actual dtype is %s.",
                               DType2Str(inputParams_.cDtype).c_str()),
         return false);
@@ -749,6 +749,9 @@ ge::graphStatus QuantBatchMatmulV3Tiling::DoOpTiling()
     tilingData_.params.set_biasDtype(static_cast<uint32_t>(inputParams_.biasDtype));
     if (isUbQuant_) {
         return CalcUbTiling();
+    } else {
+        tilingData_.params.set_ubSize(aicoreParams_.ubSize);
+        tilingData_.matmulTiling.set_transLength(static_cast<int32_t>(aicoreParams_.ubSize >> 1));
     }
     return ge::GRAPH_SUCCESS;
 }

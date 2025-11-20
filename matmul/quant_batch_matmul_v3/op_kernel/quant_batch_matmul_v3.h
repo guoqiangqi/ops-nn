@@ -267,8 +267,11 @@ protected:
         if (hasBias_ != 0UL && kCoreIndx == 0UL) {
             mm_.SetBias(biasGm_[offsetBias_]);
         }
-        mm_.IterateAll(yGm_[offsetC_], enAtomic);
-        mm_.End();
+
+        mm_.Iterate();
+        mm_.GetTensorC(yGm_[offsetC_], 0, false);
+        // mm_.IterateAll(yGm_[offsetC_], enAtomic);
+        // mm_.End();
     }
 };
 }
