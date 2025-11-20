@@ -1,26 +1,34 @@
+// op_kernel/logsoftmax_grad_kernel.cpp
 #include "logsoftmax_grad.h"
 #include "tiling/tiling_api.h"
+#include "logsoftmax_grad_tiling_key.h"  // 里面有 LOGSOFTMAX_GRAD_TPL_SCH_MODE_*
 
-using namespace logsoftmax_grad_k;
+using namespace NsLogSoftmaxGrad;
 
 extern "C" __global__ __aicore__
 void logsoftmax_grad(GM_ADDR y, GM_ADDR gy, GM_ADDR gx, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_VECTOR_CORE);
 
-    optiling::LogSoftmaxGradTilingData td;
+    LogSoftmaxGradTilingData td;
     GET_TILING_DATA(td, tiling);
 
-    if (TILING_KEY_IS(1)) {            // fp16
-        Kernel<half> op;  op.Init(y, gy, gx, workspace, &td);  op.Process();
-    } else if (TILING_KEY_IS(2)) {     // fp32
-        Kernel<float> op; op.Init(y, gy, gx, workspace, &td);  op.Process();
-    } else if (TILING_KEY_IS(3)) {     // bf16
-        Kernel<bfloat16_t> op; op.Init(y, gy, gx, workspace, &td); op.Process();
+    if (TILING_KEY_IS(LOGSOFTMAX_GRAD_TPL_SCH_MODE_FP16)) {
+        LogSoftmaxGrad<half> op;
+        op.Init(y, gy, gx, workspace, &td);
+        op.Process();
+    } else if (TILING_KEY_IS(LOGSOFTMAX_GRAD_TPL_SCH_MODE_FP32)) {
+        LogSoftmaxGrad<float> op;
+        op.Init(y, gy, gx, workspace, &td);
+        op.Process();
+    } else if (TILING_KEY_IS(LOGSOFTMAX_GRAD_TPL_SCH_MODE_BF16)) {
+        LogSoftmaxGrad<bfloat16_t> op;
+        op.Init(y, gy, gx, workspace, &td);
+        op.Process();
     } else {
-        Kernel<float> op; op.Init(y, gy, gx, workspace, &td);  op.Process();
-    }
-    else {
-        Kernel<float> op; op.Init(y, gy, gx, workspace, &td); op.Process();
+        // fallback：默认走 fp32 分支
+        LogSoftmaxGrad<float> op;
+        op.Init(y, gy, gx, workspace, &td);
+        op.Process();
     }
 }
