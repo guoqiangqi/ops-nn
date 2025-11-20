@@ -83,9 +83,9 @@ __aicore__ inline void SigmoidGrad<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, con
     pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(inputQueueY, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(outputQueueZ, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(tmpBuf1, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(tmpBuf2, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(float));
+    pipe.InitBuffer(tmpBuf1, this->tileDataNum * sizeof(float));
+    pipe.InitBuffer(tmpBuf2, this->tileDataNum * sizeof(float));
 }
 
 template <typename T>
@@ -110,12 +110,14 @@ __aicore__ inline void SigmoidGrad<T>::CopyOut(int32_t progress)
 template <typename T>
 __aicore__ inline void SigmoidGrad<T>::Compute(int32_t progress)
 {
+    int32_t align16 = (this->processDataNum + 15) / 16 * 16;
+    this->processDataNum = align16;
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = inputQueueY.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     auto tmpX = tmpBuf2.Get<float>();
     if constexpr (std::is_same_v<T, float>) {
-        AscendC::Duplicate(tmpX, float(1.0), this->processDataNum);
+        AscendC::Duplicate(tmpX, 1.0f, this->processDataNum);
         AscendC::Sub(tmpX, tmpX, yLocal, this->processDataNum);
         AscendC::Mul(tmpX, yLocal, tmpX, this->processDataNum);
         AscendC::Mul(zLocal, tmpX, xLocal, this->processDataNum);
