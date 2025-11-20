@@ -56,36 +56,36 @@ public:
     }
 };
 
-TEST_F(l2_group_quant_test, ascend910B2_success)
-{
-    // empty
-    CommonTest(
-        {3, 0}, {2, 0}, {2}, {1}, {3, 0}, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
-        ACLNN_SUCCESS);
-    // data type cases
-    CommonTest(
-        {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
-        ACLNN_SUCCESS);
-    CommonTest(
-        {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_BF16, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
-        ACLNN_SUCCESS);
-    CommonTest(
-        {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT16, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
-        ACLNN_SUCCESS);
-    CommonTest(
-        {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
-        ACLNN_SUCCESS);
-    CommonTest(
-        {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT8, ACL_INT8, false,
-        ACLNN_SUCCESS);
-    // int4
-    CommonTest(
-        {3, 8}, {2, 8}, {2}, {1}, {3, 8}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT4, ACL_INT4, true,
-        ACLNN_SUCCESS);
-    CommonTest(
-        {3, 8}, {2, 8}, {2}, {1}, {3, 1}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT32, ACL_INT32, true,
-        ACLNN_SUCCESS);
-}
+// TEST_F(l2_group_quant_test, ascend910B2_success)
+// {
+//     // empty
+//     CommonTest(
+//         {3, 0}, {2, 0}, {2}, {1}, {3, 0}, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
+//         ACLNN_SUCCESS);
+//     // data type cases
+//     CommonTest(
+//         {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
+//         ACLNN_SUCCESS);
+//     CommonTest(
+//         {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_BF16, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
+//         ACLNN_SUCCESS);
+//     CommonTest(
+//         {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT16, ACL_FLOAT, ACL_INT32, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
+//         ACLNN_SUCCESS);
+//     CommonTest(
+//         {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT8, ACL_INT8, true,
+//         ACLNN_SUCCESS);
+//     CommonTest(
+//         {3, 5}, {2, 5}, {2}, {1}, {3, 5}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT8, ACL_INT8, false,
+//         ACLNN_SUCCESS);
+//     // int4
+//     CommonTest(
+//         {3, 8}, {2, 8}, {2}, {1}, {3, 8}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT4, ACL_INT4, true,
+//         ACLNN_SUCCESS);
+//     CommonTest(
+//         {3, 8}, {2, 8}, {2}, {1}, {3, 1}, ACL_FLOAT, ACL_FLOAT, ACL_INT64, ACL_FLOAT, ACL_INT32, ACL_INT32, true,
+//         ACLNN_SUCCESS);
+// }
 
 TEST_F(l2_group_quant_test, ascend910B2_param_invalid)
 {

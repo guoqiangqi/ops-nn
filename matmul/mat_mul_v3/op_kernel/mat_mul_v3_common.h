@@ -62,6 +62,9 @@ constexpr MatmulConfig MM_CFG_MDL = GetMDLConfig();
 constexpr MatmulConfig MM_CFG_VEC_ND2NZ = GetMDLConfig(false, false, 0, true);
 // set enUnitFlag
 constexpr MatmulConfig MM_CFG_NO_PRELOAD = GetMDLConfig(false, false, 0, false, false, false, true);
+// enable K shift
+constexpr MatmulConfig MM_CFG_K_SHIFT =
+    GetMDLConfig(false, false, 0, false, false, false, true, true, true, false, false, true);
 // set doMTE2Preload
 constexpr MatmulConfig MM_CFG_PRELOAD_MK = GetMDLConfig(false, false, 2);
 constexpr MatmulConfig MM_CFG_PRELOAD_NK = GetMDLConfig(false, false, 1);

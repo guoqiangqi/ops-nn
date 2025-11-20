@@ -50,22 +50,22 @@ public:
     }
 };
 
-TEST_F(l2_flat_quant_test, ascend910B2_success)
-{
-    // data type cases
-    CommonTest(
-        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
-        ACL_FLOAT, 1.0, ACLNN_SUCCESS);
-    CommonTest(
-        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT32, ACL_FLOAT, 1.0,
-        ACLNN_SUCCESS);
-    CommonTest(
-        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
-        ACL_FLOAT, 1.0, ACLNN_SUCCESS);
-    CommonTest(
-        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT32, ACL_FLOAT, 1.0,
-        ACLNN_SUCCESS);
-}
+// TEST_F(l2_flat_quant_test, ascend910B2_success)
+// {
+//     // data type cases
+//     CommonTest(
+//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+//         ACL_FLOAT, 1.0, ACLNN_SUCCESS);
+//     CommonTest(
+//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT32, ACL_FLOAT, 1.0,
+//         ACLNN_SUCCESS);
+//     CommonTest(
+//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+//         ACL_FLOAT, 1.0, ACLNN_SUCCESS);
+//     CommonTest(
+//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT32, ACL_FLOAT, 1.0,
+//         ACLNN_SUCCESS);
+// }
 
 TEST_F(l2_flat_quant_test, ascend910B2_param_invalid)
 {

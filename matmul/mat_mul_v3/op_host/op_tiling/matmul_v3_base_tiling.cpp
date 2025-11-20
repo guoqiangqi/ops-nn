@@ -133,6 +133,13 @@ bool MatmulV3BaseTiling::CheckAoeTilingEnable(uint32_t aoeTilingEnable, const st
         return false;
     }
     tilingEnable_.tilingEnableFixOpti = static_cast<TilingEnableFixOpti>(tilingFixOpti);
+
+    uint32_t tilingSpecOpti = (aoeTilingEnable / 10000U) % 10U; // aoe 的tilingEnable的万位
+    if (tilingSpecOpti > static_cast<uint32_t>(TilingEnableSpecialOpti::ENABLE_K_SHIFT)) {
+        OP_LOGW(opName, "Invalid tilingEnable which the bit of spec-Opti %d is undefined", tilingSpecOpti);
+        return false;
+    }
+    tilingEnable_.tilingEnableSpecialOpti = static_cast<TilingEnableSpecialOpti>(tilingSpecOpti);    
     return true;
 }
 
@@ -545,6 +552,94 @@ ge::graphStatus MatmulV3BaseTiling::SelectNZTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+void MatmulV3BaseTiling::CalL1Tiling()
+{
+    if (!compileInfo_.supportL0c2out) {
+        CalL1TilingV200();
+        return;
+    }
+    uint64_t totalL1Size = compileInfo_.l1Size + 256; // 256B为预留给rpc使用，单算子不涉及
+    uint64_t reserveBTSize = args_.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0;
+    runInfo_.depthA1 = totalL1Size / NUM_HALF / runInfo_.baseM / runInfo_.baseK / aDtypeSize_; // 2: half of l1
+    runInfo_.depthB1 = totalL1Size / NUM_HALF / runInfo_.baseN / runInfo_.baseK / bDtypeSize_; // 2: half of l1
+
+    uint64_t depthASize = runInfo_.depthA1 * runInfo_.baseM * runInfo_.baseK * aDtypeSize_;
+    uint64_t depthBSize = runInfo_.depthB1 * runInfo_.baseN * runInfo_.baseK * bDtypeSize_;
+    if (depthASize + depthBSize > totalL1Size - reserveBTSize) {
+        if (runInfo_.baseM <= runInfo_.baseN) {
+            runInfo_.depthA1 = runInfo_.depthA1 / NUM_HALF; // 2: adjust deptch for l1 buffer
+        } else {
+            runInfo_.depthB1 = runInfo_.depthB1 / NUM_HALF; // 2: adjust deptch for l1 buffer
+        }
+    }
+    runInfo_.stepKa = runInfo_.depthA1 / DB_SIZE;
+    runInfo_.stepKb = runInfo_.depthB1 / DB_SIZE;
+
+    UpdateL1TilingStepK(runInfo_.stepKa);
+    UpdateL1TilingStepK(runInfo_.stepKb);
+
+    if (runInfo_.stepKa >= runInfo_.stepKb) {
+        runInfo_.stepKa = runInfo_.stepKa / runInfo_.stepKb * runInfo_.stepKb;
+    } else {
+        runInfo_.stepKb = runInfo_.stepKb / runInfo_.stepKa * runInfo_.stepKa;
+    }
+    runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE; // depth % (stepKa * stepM) == 0
+    runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE; // depth % (stepKb * stepN) == 0
+    runInfo_.singleCoreM = runInfo_.baseM;
+    runInfo_.singleCoreN = runInfo_.baseN;
+    return;
+}
+
+void MatmulV3BaseTiling::DoBasicTiling()
+{
+    runInfo_.needUpdate = true;
+    basicBlockBaseM_ = (compileInfo_.l0CSize == L0C_SIZE_256_KB) ? BASIC_BLOCK_SIZE_256 : BASIC_BLOCK_SIZE_128;
+    ResetBase(runInfo_, compileInfo_.l0CSize, aDtypeSize_);
+
+    runInfo_.singleCoreK = args_.kValue;
+    uint64_t alignedMValue = ops::CeilAlign(args_.mValue, basicBlockBaseM_);
+    uint64_t alignedNValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_256);
+    SetBaseBlockTiling();
+    bool smallBlockNum = (alignedMValue / runInfo_.baseM) * (alignedNValue / runInfo_.baseN) < runInfo_.usedCoreNum;
+    bool smallShape =
+        (args_.mValue < SMALL_SHAPE_THRES) || (args_.nValue < SMALL_SHAPE_THRES); // 256为界限判断是否小shape
+    if ((smallBlockNum || smallShape) && !compileInfo_.supportL12BtBf16) {
+        DoSmallShapeTiling();
+    }
+
+    if (!compileInfo_.supportL0c2out) {
+        runInfo_.baseM = std::min(runInfo_.baseM, args_.mValue);
+        runInfo_.baseN = std::min(runInfo_.baseN, args_.nValue);
+        runInfo_.baseK = std::min(runInfo_.baseK, args_.kValue);
+    }
+
+    if (compileInfo_.supportL12BtBf16) {
+        const gert::Shape &shapeA = context_->GetInputShape(0)->GetStorageShape();
+        const gert::Shape &shapeB = context_->GetInputShape(1)->GetStorageShape();
+        const uint64_t dimsA = shapeA.GetDimNum();
+        const uint64_t dimsB = shapeB.GetDimNum();
+        // isolate bmm which input dims over 2
+        if (smallBlockNum && (dimsA == 2 && dimsB == 2)) {
+            FormulateBasicBlockDavid();
+        }
+        CalcTailBasicBlock();
+    }
+
+    CalL1Tiling();
+    DoIncreTiling();
+    OptimizeLoadBalanceBasicKernel();
+    DoSelectTiling();
+    // add nd2nz tiling here
+    DoNd2NzVectorTiling();
+    if (args_.hasBias) {
+      runInfo_.baseN = std::min(256UL, runInfo_.baseN);  // 有bias时 baseN 小于256
+      if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
+          tilingEnable_.tilingEnableFullLoad != TilingEnableFullLoad::BL1_FULL_LOAD) {
+            runInfo_.singleCoreN = runInfo_.baseN;
+        }
+    }
+}
+
 ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
 {
     OP_TILING_CHECK(GetMoreArgs() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"),
@@ -672,7 +767,8 @@ void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
     tilingKey_ = GET_TPL_TILING_KEY(
         static_cast<uint64_t>(tilingEnable_.tilingEnableFullLoad),
         static_cast<uint64_t>(tilingEnable_.tilingEnableSplitCore),
-        static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz);
+        static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz,
+        static_cast<uint64_t>(TilingEnableSpecialOpti::BASE));
     if (tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BASE &&
         tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
         tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE && GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ &&
@@ -1258,56 +1354,6 @@ void MatmulV3BaseTiling::DoSelectTiling()
     }
 }
 
-void MatmulV3BaseTiling::DoBasicTiling()
-{
-    runInfo_.needUpdate = true;
-    basicBlockBaseM_ = (compileInfo_.l0CSize == L0C_SIZE_256_KB) ? BASIC_BLOCK_SIZE_256 : BASIC_BLOCK_SIZE_128;
-    ResetBase(runInfo_, compileInfo_.l0CSize, aDtypeSize_);
-
-    runInfo_.singleCoreK = args_.kValue;
-    uint64_t alignedMValue = ops::CeilAlign(args_.mValue, basicBlockBaseM_);
-    uint64_t alignedNValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_256);
-    SetBaseBlockTiling();
-    bool smallBlockNum = (alignedMValue / runInfo_.baseM) * (alignedNValue / runInfo_.baseN) < runInfo_.usedCoreNum;
-    bool smallShape =
-        (args_.mValue < SMALL_SHAPE_THRES) || (args_.nValue < SMALL_SHAPE_THRES); // 256为界限判断是否小shape
-    if ((smallBlockNum || smallShape) && !compileInfo_.supportL12BtBf16) {
-        DoSmallShapeTiling();
-    }
-
-    if (!compileInfo_.supportL0c2out) {
-        runInfo_.baseM = std::min(runInfo_.baseM, args_.mValue);
-        runInfo_.baseN = std::min(runInfo_.baseN, args_.nValue);
-        runInfo_.baseK = std::min(runInfo_.baseK, args_.kValue);
-    }
-
-    if (compileInfo_.supportL12BtBf16) {
-        const gert::Shape &shapeA = context_->GetInputShape(0)->GetStorageShape();
-        const gert::Shape &shapeB = context_->GetInputShape(1)->GetStorageShape();
-        const uint64_t dimsA = shapeA.GetDimNum();
-        const uint64_t dimsB = shapeB.GetDimNum();
-        // isolate bmm which input dims over 2
-        if (smallBlockNum && (dimsA == 2 && dimsB == 2)) {
-            FormulateBasicBlockDavid();
-        }
-        CalcTailBasicBlock();
-    }
-
-    CalL1Tiling();
-    DoIncreTiling();
-    OptimizeLoadBalanceBasicKernel();
-    DoSelectTiling();
-    // add nd2nz tiling here
-    DoNd2NzVectorTiling();
-    if (args_.hasBias) {
-      runInfo_.baseN = std::min(256UL, runInfo_.baseN);  // 有bias时 baseN 小于256
-      if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
-          tilingEnable_.tilingEnableFullLoad != TilingEnableFullLoad::BL1_FULL_LOAD) {
-            runInfo_.singleCoreN = runInfo_.baseN;
-        }
-    }
-}
-
 void MatmulV3BaseTiling::FormulateBasicBlockDavid()
 {
     uint64_t mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
@@ -1578,44 +1624,6 @@ void MatmulV3BaseTiling::CalL1TilingV200()
             }
         }
     }
-    return;
-}
-
-void MatmulV3BaseTiling::CalL1Tiling()
-{
-    if (!compileInfo_.supportL0c2out) {
-        CalL1TilingV200();
-        return;
-    }
-    uint64_t totalL1Size = compileInfo_.l1Size + 256; // 256B为预留给rpc使用，单算子不涉及
-    uint64_t reserveBTSize = args_.hasBias ? BIAS_TABLE_NUM * DATA_SIZE_FP32 : 0;
-    runInfo_.depthA1 = totalL1Size / NUM_HALF / runInfo_.baseM / runInfo_.baseK / aDtypeSize_; // 2: half of l1
-    runInfo_.depthB1 = totalL1Size / NUM_HALF / runInfo_.baseN / runInfo_.baseK / bDtypeSize_; // 2: half of l1
-
-    uint64_t depthASize = runInfo_.depthA1 * runInfo_.baseM * runInfo_.baseK * aDtypeSize_;
-    uint64_t depthBSize = runInfo_.depthB1 * runInfo_.baseN * runInfo_.baseK * bDtypeSize_;
-    if (depthASize + depthBSize > totalL1Size - reserveBTSize) {
-        if (runInfo_.baseM <= runInfo_.baseN) {
-            runInfo_.depthA1 = runInfo_.depthA1 / NUM_HALF; // 2: adjust deptch for l1 buffer
-        } else {
-            runInfo_.depthB1 = runInfo_.depthB1 / NUM_HALF; // 2: adjust deptch for l1 buffer
-        }
-    }
-    runInfo_.stepKa = runInfo_.depthA1 / DB_SIZE;
-    runInfo_.stepKb = runInfo_.depthB1 / DB_SIZE;
-
-    UpdateL1TilingStepK(runInfo_.stepKa);
-    UpdateL1TilingStepK(runInfo_.stepKb);
-
-    if (runInfo_.stepKa >= runInfo_.stepKb) {
-        runInfo_.stepKa = runInfo_.stepKa / runInfo_.stepKb * runInfo_.stepKb;
-    } else {
-        runInfo_.stepKb = runInfo_.stepKb / runInfo_.stepKa * runInfo_.stepKa;
-    }
-    runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE; // depth % (stepKa * stepM) == 0
-    runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE; // depth % (stepKb * stepN) == 0
-    runInfo_.singleCoreM = runInfo_.baseM;
-    runInfo_.singleCoreN = runInfo_.baseN;
     return;
 }
 
@@ -2680,7 +2688,8 @@ void MatmulV3BaseTiling::DoTilingKey()
     tilingKey_ = GET_TPL_TILING_KEY(
         static_cast<uint64_t>(tilingEnable_.tilingEnableFullLoad),
         static_cast<uint64_t>(tilingEnable_.tilingEnableSplitCore),
-        static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz);
+        static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz,
+        static_cast<uint64_t>(tilingEnable_.tilingEnableSpecialOpti));
     OP_LOGI(args_.opName, "Tiling Key is 0x%x", tilingKey_);
 }
 
