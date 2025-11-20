@@ -125,7 +125,7 @@ aclnnStatus aclnnInstanceNorm(
       <td>y</td>
       <td>输出</td>
       <td>表示InstanceNorm的输出结果，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape和数据类型与输入`x`的shap和数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape和数据类型与输入`x`的shape和数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>4</td>

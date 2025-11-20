@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 接口功能 ：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuant算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或是 DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。
+- 接口功能 ：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuant算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。
 - 计算公式：
   
   $$
@@ -25,7 +25,7 @@
   y = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * gamma + beta
   $$
   
-  - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义。取决于divMode的输入，融合的量化算子可能是Quantize或是AscendQuantV2：
+  - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义。取决于divMode的输入，融合的量化算子可能是Quantize或AscendQuantV2：
     - 当divMode输入为true时，融合的量化算子为Quantize，计算公式如下所示：
   
         $$
@@ -182,7 +182,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>beta</td>
       <td>输入</td>
       <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或是和`x1`/`x2`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -191,8 +191,8 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>biasOptional</td>
       <td>输入</td>
-      <td>可选输入参数，可以传入满足下述约束的aclTensor，或是使用nullptr占为表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或是和`x1`/`x2`一致。</li></ul></td>
+      <td>可选输入参数，可以传入满足下述约束的aclTensor，或使用nullptr占为表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -241,7 +241,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>quantMode</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是 "static"或是 "dynamic"。</td>
+      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是 "static"或 "dynamic"。</td>
       <td>-</td>
       <td>STRING</td>
       <td>-</td>
@@ -271,7 +271,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>divMode</td>
       <td>输入</td>
-      <td>仅在quantMode = "static"时有效。表示静态量化处理scale的方法是乘法或是除法，当传入true时，算子量化计算中会对scale作除法计算。对应公式描述中的`divMode`。</td>
+      <td>仅在quantMode = "static"时有效。表示静态量化处理scale的方法是乘法或除法，当传入true时，算子量化计算中会对scale作除法计算。对应公式描述中的`divMode`。</td>
       <td>-</td>
       <td>BOOL</td>
       <td>-</td>
@@ -381,7 +381,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>硬件平台不在支持的产品范围内。</td>
     </tr>
     <tr>
-      <td>quantMode的值不是"static"或是"dynamic"。</td>
+      <td>quantMode的值不是"static"或"dynamic"。</td>
     </tr>
     <tr>
       <td>输入数据类型组合不合法，合法的数据类型组合参见下文约束与说明。</td>
@@ -390,7 +390,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>x1、gamma、outScales1Out的shape满足如下条件：
       <ol>
       <li>gamma的维度和x1的维度的后几维不一致。</li>
-      <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，x1的维度小于2，或是gamma的维度不为1。</li>
+      <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，x1的维度小于2，或gamma的维度不为1。</li>
       <li>当量化模式为动态，即输入quantMode的值为"dynamic"时，outScales1Out的shape不为输入x1的shape剔除掉最后一维。</td>
     </tr>
     <tr>

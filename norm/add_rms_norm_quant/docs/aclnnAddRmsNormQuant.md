@@ -29,20 +29,20 @@
   - divMode为True时：
 
     $$
-    y1=round((y/scales1)+zero\_points1)
+    y1Out=round((y/scales1)+zero\_points1)
     $$
 
     $$
-    y2=round((y/scales2)+zero\_points2)
+    y2Out=round((y/scales2)+zero\_points2)
     $$
   - divMode为False时：
 
     $$
-    y1=round((y*scales1)+zero\_points1)
+    y1Out=round((y*scales1)+zero\_points1)
     $$
 
     $$
-    y2=round((y*scales2)+zero\_points2)
+    y2Out=round((y*scales2)+zero\_points2)
     $$
 
 ## 函数原型
@@ -137,7 +137,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>scales1</td>
       <td>输入</td>
-      <td>表示量化过程中得到y1进行的scales张量，对应公式中的`scales1`。</td>
+      <td>表示量化过程中得到y1Out进行的scales张量，对应公式中的`scales1`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与`gamma`保持一致，或者最后一维和`gamma`保持一致，其他维度为1。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>scales2Optional</td>
       <td>输入</td>
-      <td>表示量化过程中得到y2进行的scales张量。对应公式中的`scales2`。</td>
+      <td>表示量化过程中得到y2Out进行的scales张量。对应公式中的`scales2`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape需要与scales1保持一致，数据类型需要与`scales1`保持一致。<li>当参数`divMode`的值为True时，该参数的值不能为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>zeroPoints1Optional</td>
       <td>输入</td>
-      <td>表示量化过程中得到y1进行的offset张量。对应公式中的`zero_points1`。</td>
+      <td>表示量化过程中得到y1Out进行的offset张量。对应公式中的`zero_points1`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape需要与`scales1`保持一致。</li></ul></td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -166,7 +166,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>zeroPoints2Optional</td>
       <td>输入</td>
-      <td>表示量化过程中得到y2进行的offset张量。对应公式中的`zero_points2`。</td>
+      <td>表示量化过程中得到y2Out进行的offset张量。对应公式中的`zero_points2`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape需要与`scales1`保持一致，数据类型需要与`zeroPoints1Optional`保持一致。</li></ul></td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>y1Out</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`y1`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`/`x2`一致。</li></ul></td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
@@ -216,8 +216,8 @@ aclnnStatus aclnnAddRmsNormQuant(
     <tr>
       <td>y2Out</td>
       <td>输出</td>
-      <td>表示量化输出Tensort，对应公式中的`y2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输出`y1out`一致，数据类型需要与`y1out`保持一致。</li></ul></td>
+      <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与输出`y1Out`一致，数据类型需要与`y1Out`保持一致。</li></ul></td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>1-8</td>
@@ -261,8 +261,8 @@ aclnnStatus aclnnAddRmsNormQuant(
       - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16。
       - 入参`scales1`、`scales2Optional`仅支持FLOAT32。
       - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32。
-      - 出参`y1out`、`y2out`仅支持INT8。
-    - 出参`y2out`为预留参数，实际未使用，输出为随机值。
+      - 出参`y1Out`、`y2Out`仅支持INT8。
+    - 出参`y2Out`为预留参数，实际未使用，输出为随机值。
     - 入参`divMode`仅支持True。
   
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -270,8 +270,8 @@ aclnnStatus aclnnAddRmsNormQuant(
       - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16、BFLOAT16。
       - 入参`scales1`、`scales2Optional`仅支持FLOAT32、BFLOAT16。
       - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32、BFLOAT16。
-      - 出参`y1out`、`y2out`仅支持INT8。
-    - 出参`y2out`为预留参数，实际未使用，输出为随机值。
+      - 出参`y1Out`、`y2Out`仅支持INT8。
+    - 出参`y2Out`为预留参数，实际未使用，输出为随机值。
     - 入参`divMode`仅支持True。
 
 - **返回值：**
@@ -361,7 +361,7 @@ aclnnStatus aclnnAddRmsNormQuant(
 
 ## 约束说明
 
-- <term>Atlas 推理系列产品</term>：x1、x2、y1Out、y2Out、xOut的norm轴长度，以及gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional的长度必大于等于32Bytes。
+- <term>Atlas 推理系列产品</term>：x1、x2、y1Out、y2Out、xOut的norm轴长度，以及gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional的长度必须大于等于32Bytes。
 
 - **支持类型说明**
 

@@ -197,7 +197,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
     <tr>
       <td>y2Out</td>
       <td>输出</td>
-      <td>表示量化输出Tensort，对应公式中的`y2Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
       <td><ul><li>支持空Tensor。</li><li>当smoothScale2Optional不存在时，此输出无意义。</li><li>shape需要与`y1Out`保持一致。</li></ul></td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
@@ -258,7 +258,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
   </table>
 
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：
-    - 出参`y1out`、`y2out`仅支持INT8。
+    - 出参`y1Out`、`y2Out`仅支持INT8。
 
 - **返回值：**
 

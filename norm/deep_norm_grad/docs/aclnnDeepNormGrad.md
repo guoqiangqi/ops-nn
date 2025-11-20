@@ -16,39 +16,44 @@
 - 接口功能：[aclnnDeepNorm](../../deep_norm/docs/aclnnDeepNorm.md)的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。
 
 - 计算公式：
-
-    $$
-    dgx_i = tmpone_i * rstd + \frac{2}{D} * dvar * tmptwo_i + {\frac{1}{D}} * dmean
-    $$
-
-    $$
-    dx_i = alpha * {gx}_i
-    $$
-
-    $$
-    dbeta = \sum_{i=1}^{N} dy_i
-    $$
-
-    $$
-    dgamma =  \sum_{i=1}^{N} dy_i * rstd * {tmptwo}_i
-    $$
-
-    其中：
-    $$
-    tmpone_i = dy_i * gamma
-    $$
-
-    $$
-    tmptwo_i = alpha * x_i + {gx}_i - mean
-    $$
-
-    $$
-    dvar = \sum_{i=1}^{N} (-0.5) * {tmpone}_i * {tmptwo}_i * {rstd}^3
-    $$
-
-    $$
-    dmean = \sum_{i=1}^{N} (-1) * {tmpone}_i * rstd
-    $$
+  
+  $$
+  dgx_i = tmpone_i * rstd + dvar * tmptwo_i + dmean
+  $$
+  
+  $$
+  dx_i = alpha * {dgx}_i
+  $$
+  
+  $$
+  dbeta = \sum_{i=1}^{N} dy_i
+  $$
+  
+  $$
+  dgamma =  \sum_{i=1}^{N} dy_i * rstd * {tmptwo}_i
+  $$
+  
+  其中：
+  
+  $$
+  oneDiv=-1/SizeOf(gamma)
+  $$
+  
+  $$
+  tmpone_i = dy_i * gamma
+  $$
+  
+  $$
+  tmptwo_i = alpha * x_i + {gx}_i - mean
+  $$
+  
+  $$
+  dvar = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * {tmptwo}_i * {rstd}^3
+  $$
+  
+  $$
+  dmean = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * rstd
+  $$
 
 ## 函数原型
 
@@ -148,7 +153,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>mean</td>
       <td>输入</td>
       <td>表示正向输入x、gx之和的均值，对应公式中的`mean`。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -158,7 +163,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>rstd</td>
       <td>输入</td>
       <td>表示正向输入x、gx之和的rstd，对应公式中的`rstd`。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`mean`shape保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -178,7 +183,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>dxOut</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新输入数据x的梯度。对应公式中的`dx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -188,7 +193,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>dgxOut</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新输入数据gx的梯度。对应公式中的`dgx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -198,7 +203,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>dbetaOut</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新偏置参数的梯度。对应公式中的`dbeta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`gamma`保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -208,7 +213,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>dgammaOut</td>
       <td>输出</td>
       <td>表示计算输出的梯度，用于更新缩放参数的梯度。对应公式中的`dgamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape维度和输入`x`后几维的维度相同，后几维表示需要norm的维度。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与`gamma`保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -237,7 +242,7 @@ aclnnStatus aclnnDeepNormGrad(
   </tbody>
   </table>
 
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：参数`dy`、`x`、`gx`、`gamma`、`dxOut`、`dgxOut`的数据类型不支持BFLOAT16。
+  - <term>Atlas 训练系列产品</term>：参数`dy`、`x`、`gx`、`gamma`、`dxOut`、`dgxOut`的数据类型不支持BFLOAT16。
 
 - **返回值：**
 
@@ -332,6 +337,9 @@ aclnnStatus aclnnDeepNormGrad(
 - **边界值场景说明**
   * 当输入是Inf时，输出为Inf。
   * 当输入是NaN时，输出为NaN。
+- **确定性计算**
+  
+  aclnnDeepNormGrad默认确定性实现。
 
 ## 调用示例
 
