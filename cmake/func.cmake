@@ -283,11 +283,13 @@ function(add_modules_sources)
 
       list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
       math(EXPR index "${AclnnExtraVersionLen} - 1")
-      foreach(i RANGE ${index})
-        list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-        list(APPEND ACLNN_EXTRA_HEADERS ${ACLNN_PREFIX}_${version}.h)
-        list(APPEND ACLNN_EXTRA_SRCS ${ACLNN_PREFIX}_${version}.cpp)
-      endforeach()
+      if (index GREATER_EQUAL 0)
+        foreach(i RANGE ${index})
+          list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
+          list(APPEND ACLNN_EXTRA_HEADERS ${ACLNN_PREFIX}_${version}.h)
+          list(APPEND ACLNN_EXTRA_SRCS ${ACLNN_PREFIX}_${version}.cpp)
+        endforeach()
+      endif()
 
       set(ACLNN_EXTRA_HEADERS
         ${ACLNN_EXTRA_HEADERS}
@@ -305,11 +307,13 @@ function(add_modules_sources)
 
       list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
       math(EXPR index "${AclnnExtraVersionLen} - 1")
-      foreach(i RANGE ${index})
-        list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-        list(APPEND ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_PREFIX}_${version}.h)
-        list(APPEND ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_PREFIX}_${version}.cpp)
-      endforeach()
+      if (index GREATER_EQUAL 0)
+        foreach(i RANGE ${index})
+          list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
+          list(APPEND ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_PREFIX}_${version}.h)
+          list(APPEND ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_PREFIX}_${version}.cpp)
+        endforeach()
+      endif()
 
       set(ACLNNINNER_EXTRA_HEADERS
         ${ACLNNINNER_EXTRA_HEADERS}
