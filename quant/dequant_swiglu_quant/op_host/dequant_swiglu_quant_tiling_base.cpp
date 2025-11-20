@@ -57,6 +57,7 @@ static const size_t INDEX_IN_QUANT_OFFSET = 5;
 static const size_t NUMBER_OF_INPUT_SIZE = 10;
 static const size_t USER_WORKSPACE = 16777216; // 16 * 1024 * 1024
 constexpr uint32_t PERFORMANCE_COL_LEN = 1536;
+const int64_t DYNAMIC_INT_X_FLOAT32_BIAS_QUANT_D_PERFORMANCE = 30013;
 
 // Tiling优选参数
 struct GluSingleTilingOptParam {

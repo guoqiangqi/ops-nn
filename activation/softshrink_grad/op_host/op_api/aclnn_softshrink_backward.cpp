@@ -56,7 +56,7 @@ static inline bool CheckNotNull(const aclTensor *gradOutput, const aclTensor *se
 }
 
 static inline bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *self,
-                                   const aclScalar *lambd,
+                                   [[maybe_unused]] const aclScalar *lambd,
                                    const aclTensor *gradInput) {
   auto supportList = GetDtypeSupportList();
 
@@ -68,10 +68,6 @@ static inline bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor 
 
   // 检查gradInput的数据类型是否在支持列表内
   OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, supportList, return false);
-
-  // 检查lambd的数据类型是否在支持列表内
-  std::initializer_list<DataType> lambdDtypeSupportList = {DataType::DT_FLOAT};
-  OP_CHECK_DTYPE_NOT_SUPPORT(lambd, lambdDtypeSupportList, return false);
 
   return true;
 }
