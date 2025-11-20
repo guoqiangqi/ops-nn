@@ -69,20 +69,20 @@ graph LR
 <tr>
 <td>x1</td>
 <td>(32,4,4,4)</td>
-<td>float/int32</td>
+<td>FLOAT/INT32</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>x2</td>
 <td>(32,4,4,4)</td>
-<td>float/int32</td>
+<td>FLOAT/INT32</td>
 <td>ND</td>
 </tr>
 <tr>
 <th>算子输出</th>
 <td>y</td>
 <td>(32,4,4,4)</td>
-<td>float/int32</td>
+<td>FLOAT/INT32</td>
 <td>ND</td>
 </tr>
 <tr>
@@ -263,7 +263,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
 
 **2. InferShape推导实现。**
 
-Infershape函数的作用是根据输入的shape推导输出的shape。
+InferShape函数的作用是根据输入的shape推导输出的shape。
 
 **3. InferDataType推导实现。**
 

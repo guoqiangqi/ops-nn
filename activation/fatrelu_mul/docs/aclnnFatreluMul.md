@@ -16,9 +16,9 @@
 
 - 计算公式：
 
-  给定输入张量`input`，最后一维的长度为`2d`，进行以下计算：
+  给定输入张量input，最后一维的长度为2d，进行以下计算：
   
-  1. 将 `input` 分割为两部分：
+  1. 将input分割为两部分：
      $$
      x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
      $$
@@ -101,7 +101,7 @@ aclnnStatus aclnnFatreluMul(
       <td>threshold</td>
       <td>输入</td>
       <td>Threshold计算的边界值，公式中的threshold。</td>
-      <td><ul><li>数据类型和数据格式与input保持一致。</li><li>要求tensor中元素只有一个。</li><li>不支持nan和inf。</li></ul></td>
+      <td><ul><li>数据类型和数据格式与input保持一致。</li><li>要求tensor中元素只有一个。</li><li>不支持NaN和Inf。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -214,7 +214,7 @@ aclnnStatus aclnnFatreluMul(
 
 ## 约束说明
 
-典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。
+典型场景尾轴为16的倍数，当尾轴为非32Byte对齐时，建议走小算子拼接逻辑。
 
 ## 调用示例
 
@@ -300,7 +300,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> inputShape = {2, 4}; 
+  std::vector<int64_t> inputShape = {2, 4};
 
   std::vector<float> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7};
 
@@ -312,7 +312,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 创建threshold aclTensor
-  std::vector<int64_t> threShape = {1}; 
+  std::vector<int64_t> threShape = {1};
 
   std::vector<float> threData = {0.01};
 
@@ -364,6 +364,7 @@ int main() {
 
   // 7.释放device资源，需要根据具体API的接口定义修改
   aclrtFree(inputDeviceAddr);
+  aclrtFree(threDeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
