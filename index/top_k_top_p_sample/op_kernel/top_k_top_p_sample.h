@@ -31,6 +31,7 @@ constexpr uint32_t MRGSORT_PER_NUM = 4;
 constexpr uint32_t MRGSORT_PER_NUM_LAST = 2;
 constexpr uint32_t SORT32_PERGROUP_LEN = 2 * TOPK_MAX;
 constexpr float TOPP_MAX = 1.0f;
+constexpr float SEL_LOGITS_DEF_VAL = -340282346638528859811704183484516925440.0f;
 
 template <typename T>
 class TopKTopPSampleKernel
@@ -227,7 +228,10 @@ private:
 
         // Init top_kp_selected_logits GM to zeros when if isNeedLogits
         if(this->isNeedLogits){
-            AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(0.0));
+            AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(SEL_LOGITS_DEF_VAL));
+            // Sync single core I/O steps
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
+            // Prevent dirty write under multi-core scenarios
             SyncAll();
         } 
 
