@@ -84,7 +84,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/level2/aclnn_scaled_masked_softmax.h"
+#include "aclnnop/aclnn_scaled_masked_softmax.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -191,7 +191,7 @@ int main() {
   aclOpExecutor *executor;
 
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
-  // aclnnScaledMaskSoftmax
+  // aclnnScaledMaskedSoftmax
   ret = aclnnScaledMaskedSoftmaxGetWorkspaceSize(x, mask, scale, triuMask, y, &workspaceSize, &executor);
   CHECK_RET(
       ret == ACL_SUCCESS,
@@ -207,7 +207,7 @@ int main() {
               return ret);
   }
 
-  // aclnnScaledMaskSoftmax
+  // aclnnScaledMaskedSoftmax
   ret = aclnnScaledMaskedSoftmax(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("aclnnScaledMaskedSoftmax failed. ERROR: %d\n", ret);

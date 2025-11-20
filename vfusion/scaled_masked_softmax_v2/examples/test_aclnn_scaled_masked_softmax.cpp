@@ -117,7 +117,7 @@ int main() {
   aclOpExecutor *executor;
 
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
-  // aclnnScaledMaskSoftmax
+  // aclnnScaledMaskedSoftmax
   ret = aclnnScaledMaskedSoftmaxGetWorkspaceSize(x, mask, scale, triuMask, y, &workspaceSize, &executor);
   CHECK_RET(
       ret == ACL_SUCCESS,
@@ -133,7 +133,7 @@ int main() {
               return ret);
   }
 
-  // aclnnScaledMaskSoftmax
+  // aclnnScaledMaskedSoftmax
   ret = aclnnScaledMaskedSoftmax(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("aclnnScaledMaskedSoftmax failed. ERROR: %d\n", ret);
