@@ -240,7 +240,7 @@ endmacro()
 # ACLNNEXTRAVERSION 算子版本(ex., v2, v3, 5, etc.)
 # 需一一对应
 function(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES ACLNN_EXTRA_VERSION)
+  set(multiValueArgs OPTYPE ACLNNTYPE ACLNN_EXTRA_VERSION DEPENDENCIES)
   set(oneValueArgs DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
