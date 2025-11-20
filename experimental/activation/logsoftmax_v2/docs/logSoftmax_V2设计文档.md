@@ -127,6 +127,25 @@ flowchart TD
   end
 ```
 
+
+
+
+##### 1.2.2.4 算子原型表（对齐算子信息库）
+
+> 本表 **严格来源于算子信息库**（原始字段名与取值保持一致）。
+
+| 类别         | 名称                 | 位置    | dtype                  | format   | unknownshape_format | shape/取值 | 可选性   | 默认值/说明                 |
+| ------------ | -------------------- | ------- | ---------------------- | -------- | ------------------- | ---------- | -------- | --------------------------- |
+| **输入**     | logits               | input0  | float16,float,bfloat16 | ND,ND,ND | ND,ND,ND            | –          | required | –                           |
+| **输出**     | logsoftmax           | output0 | float16,float,bfloat16 | ND,ND,ND | ND,ND,ND            | all        | required | –                           |
+| **属性**     | axes                 | attr    | –                      | –        | –                   | all        | optional | 默认值：-1（类型：listInt） |
+| **动态能力** | dynamicShapeSupport  | –       | –                      | –        | –                   | flag=true  | –        | –                           |
+| **动态能力** | dynamicRankSupport   | –       | –                      | –        | –                   | flag=true  | –        | –                           |
+| **动态能力** | dynamicCompileStatic | –       | –                      | –        | –                   | flag=true  | –        | –                           |
+| **其它**     | precision_reduce     | –       | –                      | –        | –                   | flag=false | –        | –                           |
+
+> 备注：上表中的 `float` 为算子信息库字段的原文表示。
+
 ## 二、需求分析
 
 ### 2.1 外部组件依赖
