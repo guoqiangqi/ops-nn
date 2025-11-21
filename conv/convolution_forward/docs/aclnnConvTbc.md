@@ -39,7 +39,7 @@
 
 ## 功能说明
 
-- 算子功能：实现输入输出维度为 **T**（时间或空间维度）、**B**（批次）、**C**（通道）的一维卷积。
+- 接口功能：实现输入输出维度为 **T**（时间或空间维度）、**B**（批次）、**C**（通道）的一维卷积。
 - 计算公式：
   假定输入（self）的 shape 是($H_{\text{in}},N,C_{\text{in}}$)，输出（out）的 shape 是($H_{\text{out}},N,C_{\text{out}}$)，那输出将被表示为：
 
@@ -82,7 +82,7 @@ aclnnStatus aclnnConvTbc(
   <th style="width:170px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
-  <th style="width:420px">使用说明</th>
+  <th style="width:400px">使用说明</th>
   <th style="width:212px">数据类型</th>
   <th style="width:100px">数据格式</th>
   <th style="width:100px">维度（shape）</th>
@@ -191,7 +191,7 @@ aclnnStatus aclnnConvTbc(
   <tr>
   <td rowspan="9" align="left">ACLNN_ERR_PARAM_INVALID</td>
   <td rowspan="9" align="left">161002</td>
-  <td align="left">self、weight、bias、output 的数据类型和格式不在支持的范围内。</td>
+  <td align="left">self、weight、bias、out 的数据类型和格式不在支持的范围内。</td>
   </tr>
   <tr><td align="left">self、weight、output 数据类型不一致。</td></tr>
   <tr><td align="left">out 的 shape 不满足 infershape 结果。</td></tr>
@@ -305,7 +305,7 @@ aclnnStatus aclnnConvTbc(
      </td>
    </tr>
    <tr>
-     <th scope="row">output</th>
+     <th scope="row">out</th>
      <td colspan="3">
         <ul>
           out 支持 N、C、L 维度大于等于 0（等于 0 的场景仅在 self 的 N 或 C 或 L 维度等于 0 时支持）。

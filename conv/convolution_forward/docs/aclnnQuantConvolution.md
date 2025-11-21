@@ -39,7 +39,7 @@
 
 ## 功能说明
 
-- 算子功能：完成 per-channel 量化的 2D、3D 卷积计算，其中卷积计算过程与 aclnnConvolution 接口一致。
+- 接口功能：完成 per-channel 量化的 2D、3D 卷积计算，其中卷积计算过程与 aclnnConvolution 接口一致。
 
 - 计算公式：
   我们假定输入（input）的 shape 是 $(N, C_{\text{in}}, D, H, W)$，weight 的 shape 是 $(C_{\text{out}}, C_{\text{in}}, K_d, K_h, K_w)$，scale 的 shape 是 $(C_{\text{out}})$，bias 的 shape 是 $C_{\text{out}}$，输出（output）的 shape 是 $(N, C_{\text{out}}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}})$，其中 $N$ 表示批次大小（batch size），$C$ 是通道数，$D$、$H$ 和 $W$ 分别是样本的深度、高度和宽度，$K_d$、$K_h$ 和 $K_w$ 分别是卷积核的深度、高度和宽度，那输出将被表示为：
@@ -95,7 +95,7 @@ aclnnStatus aclnnQuantConvolution(
   <th style="width:170px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
-  <th style="width:420px">使用说明</th>
+  <th style="width:400px">使用说明</th>
   <th style="width:212px">数据类型</th>
   <th style="width:100px">数据格式</th>
   <th style="width:100px">维度（shape）</th>
@@ -469,7 +469,7 @@ aclnnStatus aclnnQuantConvolution(
         <ul>
           <li>算子仅支持在推理场景下调用。</li>
           <li>仅支持正向三维卷积。</li>
-          <li>input, weight, bias, scale, offset 中每一组 tensor 的每一维大小都应小于 1000000。</li>
+          <li>input, weight, bias, scale 中每一组 tensor 的每一维大小都应小于 1000000。</li>
         </ul>
      </td>
      <td>

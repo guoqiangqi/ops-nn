@@ -39,7 +39,7 @@
 
 ## 功能说明
 
-- 算子功能：实现卷积功能，支持 1D 卷积、2D 卷积、3D 卷积，同时支持转置卷积、空洞卷积、分组卷积。
+- 接口功能：实现卷积功能，支持 1D 卷积、2D 卷积、3D 卷积，同时支持转置卷积、空洞卷积、分组卷积。
   对于入参 `transposed = True` 时，表示使用转置卷积或者分数步长卷积。它可以看作是普通卷积的梯度或者逆向操作，即从卷积的输出形状恢复到输入形状，同时保持与卷积相容的连接模式。它的参数和普通卷积类似，包括输入通道数、输出通道数、卷积核大小、步长、填充、输出填充、分组、偏置、扩张等。
 
 - 计算公式：
@@ -107,7 +107,7 @@ aclnnStatus aclnnConvolution(
   <th style="width:170px">参数名</th>
   <th style="width:120px">输入/输出</th>
   <th style="width:300px">描述</th>
-  <th style="width:420px">使用说明</th>
+  <th style="width:400px">使用说明</th>
   <th style="width:212px">数据类型</th>
   <th style="width:100px">数据格式</th>
   <th style="width:100px">维度（shape）</th>
@@ -443,7 +443,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          conv3d transposed=true场景，dialtionD、dilationH、dilationW应该大于等于1。conv3d transposed=false场景，dilationH、dilationW应该在[1,255]范围内，dialtionD应该在[1, 1000000]的范围内。
+          conv3d transposed=true场景，dilationD、dilationH、dilationW应该大于等于1。conv3d transposed=false场景，dilationH、dilationW应该在[1,255]范围内，dilationD应该在[1, 1000000]的范围内。
         </ul>
      </td>
    </tr>
