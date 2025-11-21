@@ -39,18 +39,23 @@ LogSoftmax 反向算子在分类网络（`LogSoftmax + NLLLoss`）、注意力�
 
 ##### 1.2.2.1 TBE 算子支持的数据类型和数据格式
 
-结合 TBE 源码 `logsoftmax_grad`，其能力范围大体如下：
-
-- **数据类型（dtype）**
-  - 支持：`float16`、`float32`；
-  - 在计算过程中可将 `float16` 提升为 `float32` 做乘加与归约，再根据需要 cast 回 `float16`。
-- **数据格式（format）**
-  - 支持：`ND`、`NC1HWC0`、`NDC1HWC0`、`FRACTAL_NZ` 等多种格式；
-  - 对于非 `ND` 格式，通过内部 shape 转换与广播逻辑，将输入统一映射到逻辑上的 ND 视图进行计算。
-- **形状与 axis 能力**
-  - `output`（LogSoftmax 前向输出）与 `grad_output`（对 LogSoftmax 输出的梯度）的 shape 可不一致，TBE 通过 `shape_util.broadcast_shapes` 进行广播，计算逻辑在广播后的 `shape_max` 上完成；
-  - `axis` 支持单轴或多轴（`int` 或 `list[int]`），可为负轴，内部通过规范化将负轴转换为正轴；
-  - 广播与多轴归约提升了算子适配能力，但也增加了实现复杂度。
+- - 结合当前 TBE 源码 `log_softmax_grad` 以及算子信息库配置，其数据类型和数据格式能力如下：
+  
+    - **数据类型（dtype）**
+      - 算子信息库中 `input0` / `input1` / `output0` 的 `dtype` 字段均为 `"float16,float,bfloat16"`，即算子对外支持 `float16`、`float32`、`bfloat16` 三种数据类型；
+      - 在 TBE 接口 `log_softmax_grad` 中，通过 `para_check.check_dtype(dtype, ("float16", "float32", "bfloat16"), param_name="x")` 对输入类型进行统一校验；
+      - 在计算函数 `log_softmax_grad_compute` 中，若 `input_dy.dtype == "float16"` 且 `tbe_platform.api_check_support("te.lang.cce.vexp", "float32")` 为真，则将 `input_x`、`input_dy` 临时提升为 `float32` 参与 `vexp`、`reduce_sum` 等运算，计算完成后再将结果 cast 回 `float16`，以提升 FP16 场景下的数值稳定性；对于 `float32` 和 `bfloat16`，则直接在原始数据类型上完成计算，不再做额外类型转换。
+  
+    - **数据格式（format）**
+      - 算子信息库中 `input0`、`input1`、`output0` 的 `format` 字段均配置为 `"ND,ND,ND"`，`unknownshape_format` 也统一为 `"ND,ND,ND"`，并开启了 `dynamicRankSupport` / `dynamicShapeSupport` 标志，表示该算子在静态形状和动态形状场景下均按 ND 逻辑格式处理；
+      - TBE 源码侧仅依赖 `classify` 与 `shape_util.variable_shape` 处理形状与归约轴，并未对 `NC1HWC0`、`FRACTAL_NZ` 等物理格式做显式分支判断，因此可以认为算子实现逻辑上工作在 ND 连续布局的视图上，外部物理格式差异由框架和前置算子负责统一到 ND 视图后再进入本算子。
+  
+    - **形状与 axis 能力**
+      - `input_dy["shape"]` 与 `input_x["shape"]` 必须完全一致，否则通过 `error_manager_vector.raise_err_two_input_shape_invalid` 直接报错，不支持输入之间的 shape 广播；
+      - `axis` 支持单轴或多轴（`int` 或 `list[int]` / `tuple`），允许负轴写法；在进入计算前会经过：
+        - `shape_util.axis_check` 做轴合法性检查与负轴归一化；
+        - `shape_util.variable_shape` / `shape_util.simplify_axis_shape` 做维度折叠，精简出更适合计算的 shape / axis 组合；
+      - 在 `log_softmax_grad_compute` 中，沿归约轴调用 `tbe.reduce_sum(input_dy, axis, True)` 得到保持归约维度为 1 的 `data_sum`，再广播到 `input_dy.shape`，从而完成梯度公式中 `∑_j grad_output_j` 的实现。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
