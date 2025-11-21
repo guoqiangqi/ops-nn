@@ -429,9 +429,6 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         uint32_t need = (inputOneTime + dataAlign - 1) / dataAlign; // 每个核至少处理32个数，每个任务需要多少个核
         eachPiece = coreNum / times;                                // 每个任务可用的核数
         eachPiece = eachPiece > need ? need : eachPiece;
-        if (isDeterministicKey == 1) {
-            eachPiece = 1;
-        }
         eachNum = eachPiece == 1 ? 1 : 0;
         extraTaskCore = 0;
         inputOnePiece = (inputOneTime + eachPiece - 1) / eachPiece; // 每个核需要处理的数量
