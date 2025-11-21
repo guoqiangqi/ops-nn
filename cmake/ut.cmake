@@ -198,7 +198,7 @@ endfunction()
 
 if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
   set(AICPU_OP_KERNEL_MODULE_NAME ${PKG_NAME}_aicpu_op_kernel_ut CACHE STRING "aicpu_op_kernel ut module name" FORCE)
-  message("******************* ${AICPU_OP_KERNEL_MODULE_NAME}" )
+  message("******************* AICPU_OP_KERNEL_MODULE_NAME is ${AICPU_OP_KERNEL_MODULE_NAME}" )
   function(add_aicpu_opkernel_ut_modules AICPU_OP_KERNEL_MODULE_NAME)
     ## add opkernel ut common object: nn_aicpu_op_kernel_ut_common_obj
     add_library(${AICPU_OP_KERNEL_MODULE_NAME}_common_obj OBJECT)
@@ -214,6 +214,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         gtest
         c_sec
+        Eigen3::EigenNn
     )
 
     ## add opkernel ut cases object: nn_aicpu_op_kernel_ut_cases_obj
@@ -695,9 +696,9 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
     file(GLOB KernelFile "${PROJECT_SOURCE_DIR}/*/${opName}/op_kernel_aicpu/${opName}_aicpu.cpp")
 
     ## add object: ${opName}_cases_obj
-    file(GLOB OPKERNEL_CASES_SRC ${UT_DIR}/tests/ut/op_kernel_aicpu/test_${opName}*.cpp)
+    file(GLOB OPKERNEL_CASES_SRC ${UT_DIR}/tests/ut/op_kernel_aicpu/test_${opName}*.cpp ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel_aicpu/utils/*.cpp)
 
-    message(STATUS "aicpu kernel info: {opName}, ${KernelFile}, ${OPKERNEL_CASES_SRC}")
+    message(STATUS "aicpu kernel info: ${opName}, ${KernelFile}, ${OPKERNEL_CASES_SRC}")
 
     add_library(${opName}_cases_obj OBJECT
             ${KernelFile}
@@ -707,10 +708,12 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
             -g
             )
     message(STATUS "111******************** ${AICPU_INCLUDE}")
+    ## add op_kernel_aicpu test header file search path, so that header files can be referenced based on relative path
     target_include_directories(${opName}_cases_obj PRIVATE
             ${AICPU_INCLUDE}
             ${OPBASE_INC_DIRS}
             ${AICPU_INC_DIRS}
+            ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel_aicpu
             )
     target_link_libraries(${opName}_cases_obj PRIVATE
             $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>

@@ -434,6 +434,10 @@ set_ut_mode() {
     UT_TEST_ALL=FALSE
   fi
 
+  if [[ "$OP_KERNEL_AICPU_UT" == "TRUE" ]]; then
+    UT_TEST_ALL=FALSE
+  fi
+
   # 检查测试项，至少有一个
   if [[ "$UT_TEST_ALL" == "FALSE" && "$OP_HOST_UT" == "FALSE" && "$OP_API_UT" == "FALSE" && "$OP_KERNEL_UT" == "FALSE" && "$OP_KERNEL_AICPU_UT" == "FALSE" ]]; then
     print_error "At least one test target must be specified (ophost test, opapi test, opgraph test, opkernel test, opkernel_aicpu_test)"
@@ -640,6 +644,7 @@ checkopts() {
           ;;
         opkernel_aicpu_test)
           OP_KERNEL_AICPU_UT=TRUE
+          ENABLE_TEST=TRUE
           ;;
         pkg)
           ENABLE_PACKAGE=TRUE
@@ -689,7 +694,7 @@ checkopts() {
     esac
   done
 
-  if [[ "$ENABLE_TEST" == "TRUE" && "$OP_HOST" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then
+  if [[ "$OP_KERNEL_AICPU_UT" != "TRUE" && "$ENABLE_TEST" == "TRUE" && "$OP_HOST" == "FALSE" && "$OP_API" == "FALSE" && "$OP_KERNEL" == "FALSE" ]]; then
     OP_HOST=TRUE
     OP_API=TRUE
     OP_KERNEL=TRUE
