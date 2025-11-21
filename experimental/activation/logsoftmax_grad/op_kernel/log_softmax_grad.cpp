@@ -1,7 +1,7 @@
 // op_kernel/logsoftmax_grad_kernel.cpp
-#include "logsoftmax_grad.h"
+#include "log_softmax_grad.h"
 #include "tiling/tiling_api.h"
-#include "logsoftmax_grad_tiling_key.h"  // 里面有 LOGSOFTMAX_GRAD_TPL_SCH_MODE_*
+#include "log_softmax_grad_tiling_key.h"  // 里面有 LOGSOFTMAX_GRAD_TPL_SCH_MODE_*
 
 using namespace NsLogSoftmaxGrad;
 

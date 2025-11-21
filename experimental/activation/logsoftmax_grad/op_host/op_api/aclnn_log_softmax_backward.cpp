@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "aclnn_logsoftmax_backward.h"
-#include "logsoftmax_grad.h"
+#include "aclnn_log_softmax_backward.h"
+#include "log_softmax_grad.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn/aclnn_base.h"

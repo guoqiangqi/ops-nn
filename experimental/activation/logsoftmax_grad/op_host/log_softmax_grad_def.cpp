@@ -11,7 +11,7 @@
  */
 
 /*!
- * \file logsoftmax_grad.cpp
+ * \file log_softmax_grad.cpp
  * \brief OpDef for LogSoftmaxGrad AscendC implementation
  */
 #include "register/op_def_registry.h"
@@ -20,7 +20,7 @@ namespace ops {
 
 class LogSoftmaxGrad : public OpDef {
 public:
-    explicit LogSoftmaxGrad(const char* name) : OpDef(name)
+    explicit LogSoftmaxGradsconst char* name) : OpDef(name)
     {
         // 注意：这里的名字要和 op_info / TBE 对齐：
         //   input0: x    （前向 logsoftmax 的输出，TBE 那边叫 x）

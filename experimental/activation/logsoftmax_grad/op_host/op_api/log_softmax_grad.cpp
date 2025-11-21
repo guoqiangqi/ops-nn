@@ -11,7 +11,7 @@
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
-#include "logsoftmax_grad.h"
+#include "log_softmax_grad.h"
 
 using namespace op;
 namespace l0op {

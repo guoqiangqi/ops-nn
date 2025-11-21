@@ -10,12 +10,12 @@
  */
 
 /*!
- * \file logsoftmax_grad_tiling_key.h
+ * \file log_softmax_grad_tiling_key.h
  * \brief LogSoftmaxGrad tiling key declare
  */
 
-#ifndef LOGSOFTMAX_GRAD_TILING_KEY_H_
-#define LOGSOFTMAX_GRAD_TILING_KEY_H_
+#ifndef LOG_SOFTMAX_GRAD_TILING_KEY_H_
+#define LOG_SOFTMAX_GRAD_TILING_KEY_H_
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -62,4 +62,4 @@ ASCENDC_TPL_SEL(
             LOGSOFTMAX_GRAD_TPL_SCH_MODE_FP32,
             LOGSOFTMAX_GRAD_TPL_SCH_MODE_BF16)));
 
-#endif  // LOGSOFTMAX_GRAD_TILING_KEY_H_
+#endif  // LOG_SOFTMAX_GRAD_TILING_KEY_H_

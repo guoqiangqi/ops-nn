@@ -10,12 +10,12 @@
  */
 
 /*!
- * \file logsoftmax_grad_tiling_data.h
+ * \file log_softmax_grad_tiling_data.h
  * \brief tiling data struct for LogSoftmaxGrad
  */
 
-#ifndef LOGSOFTMAX_GRAD_TILING_DATA_H_
-#define LOGSOFTMAX_GRAD_TILING_DATA_H_
+#ifndef LOG_SOFTMAX_GRAD_TILING_DATA_H_
+#define LOG_SOFTMAX_GRAD_TILING_DATA_H_
 
 #include <cstdint>
 
@@ -35,4 +35,4 @@ struct LogSoftmaxGradTilingData {
     int64_t needCoreNum;  // 实际参与计算的 AICore 数（tiling 决策）
 };
 
-#endif  // LOGSOFTMAX_GRAD_TILING_DATA_H_
+#endif  // LOG_SOFTMAX_GRAD_TILING_DATA_H_

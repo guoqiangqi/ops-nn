@@ -31,7 +31,7 @@
   - g++ / CMake 等通用 C++ 编译工具
 - **算子接口头文件**：
   - `acl/acl.h`
-  - `aclnnop/aclnn_logsoftmax_backward.h`
+  - `aclnnop/aclnn_log_softmax_backward.h`
 
 ## 3. 测试用例设计
 
@@ -57,7 +57,7 @@
    \]
 
 2. **CPU 参考实现**  
-   在 `test_aclnn_logsoftmax_grad.cpp` 中实现了 `LogSoftmaxBackwardCpu`，使用双重循环 + 展开为 `outerSize × axisSize × innerSize` 的方式，在 CPU 上按上述公式计算参考梯度。GPU 结果需与该参考实现通过 `AllClose` 检验。
+   在 `test_aclnn_log_softmax_grad.cpp` 中实现了 `LogSoftmaxBackwardCpu`，使用双重循环 + 展开为 `outerSize × axisSize × innerSize` 的方式，在 CPU 上按上述公式计算参考梯度。GPU 结果需与该参考实现通过 `AllClose` 检验。
 
 3. **覆盖不同形状 / 维度 / 格式**  
    - ND：覆盖 1D / 2D / 3D / 4D 多种维度及正负 dim。
