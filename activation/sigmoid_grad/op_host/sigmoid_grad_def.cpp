@@ -16,8 +16,10 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class SigmoidGrad : public OpDef{
-public:
+
+    class SigmoidGrad : public OpDef
+    {
+    public:
         explicit SigmoidGrad(const char* name) : OpDef(name)
         {
             // 输入1: x - 损失函数对sigmoid输出的梯度
@@ -85,6 +87,8 @@ public:
             this->AICore().AddConfig("ascend910b", aicoreConfig);
             this->AICore().AddConfig("ascend910_93", aicoreConfig);
         }
-};
-OP_ADD(SigmoidGrad);  // 添加算子信息库
+    };
+
+    OP_ADD(SigmoidGrad);  // 添加算子信息库
+
 } // namespace ops
