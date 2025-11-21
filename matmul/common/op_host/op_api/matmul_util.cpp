@@ -1111,6 +1111,7 @@ bool IsSupportNzNzNd(const aclTensor* self, const aclTensor* mat2) {
 }
 
 bool IsNdToNzOnTheFly(const aclTensor *self, const aclTensor *mat2) {
+  uint64_t kInnerAxisMinLimit = 128U;
   uint64_t kInnerAxisMaxLimit = 65535U;
   uint64_t kAxisLengthOne = 1U;
   // 如果self或mat2的维度数量小于2，则不符合判断是否16对齐的条件，返回失败
@@ -1150,7 +1151,10 @@ bool IsNdToNzOnTheFly(const aclTensor *self, const aclTensor *mat2) {
     return true;
   }
 
-  return (selfInnerAxis <= kInnerAxisMaxLimit) && (mat2InnerAxis <= kInnerAxisMaxLimit);
+  return ((selfInnerAxis >= kInnerAxisMinLimit && selfInnerAxis <= kInnerAxisMaxLimit) ||
+          (selfInnerAxis < kInnerAxisMinLimit && ((selfInnerAxis & 0xF) == 0))) &&
+          ((mat2InnerAxis >= kInnerAxisMinLimit && mat2InnerAxis <= kInnerAxisMaxLimit) ||
+          (mat2InnerAxis < kInnerAxisMinLimit && ((mat2InnerAxis & 0xF) == 0)));
 }
 
 bool IsTransposeLastTwoDims(const aclTensor *tensor) {
