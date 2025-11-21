@@ -68,7 +68,6 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
     foreach(file ${module_sources})
       get_filename_component(name_without_ext ${file} NAME_WE)
       string(REGEX REPLACE "_def$" "" _op_name ${name_without_ext})
-      string(REGEX REPLACE "_v[0-9]+$" "" _op_name_no_ver ${_op_name})
       list(APPEND in_srcs ${file})
       file(GLOB out_src_with_ver ${out_src_path}/${file_prefix}_${_op_name}_v*.cpp)
       file(GLOB out_headers_with_ver ${out_src_path}/${file_prefix}_${_op_name}_v*.h)
