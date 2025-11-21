@@ -66,6 +66,11 @@ public:
         .Format({ge::FORMAT_ND, ge::FORMAT_ND})
         .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
         .AutoContiguous();
+
+    config910A.DynamicCompileStaticFlag(true)
+        .DynamicRankSupportFlag(true)
+        .DynamicShapeSupportFlag(true);
+
     this->AICore().AddConfig("ascend910", config910A);
   }
 };
