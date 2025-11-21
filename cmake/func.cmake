@@ -261,6 +261,61 @@ macro(add_category_subdirectory_experimental)
   endforeach()
 endmacro()
 
+function(concat_op_names)
+  set(multiValueArgs OPTYPE ACLNNTYPE ACLNN_EXTRA_VERSION)
+  cmake_parse_arguments(ARG "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+  if(${ARG_ACLNNTYPE} STREQUAL "aclnn")
+    set(ACLNN_PREFIX aclnn_${ARG_OPTYPE})
+    set(ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}.h)
+    set(ACLNN_EXTRA_SRC ${ACLNN_PREFIX}.cpp)
+
+    list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
+    math(EXPR index "${AclnnExtraVersionLen} - 1")
+    if (index GREATER_EQUAL 0)
+      foreach(i RANGE ${index})
+        list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
+        list(APPEND ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}_${version}.h)
+        list(APPEND ACLNN_EXTRA_SRC ${ACLNN_PREFIX}_${version}.cpp)
+      endforeach()
+    endif()
+
+    set(ACLNN_EXTRA_HEADERS
+      ${ACLNN_EXTRA_HEADERS} ${ACLNN_EXTRA_HEADER}
+      CACHE STRING "Aclnn Extra Headers" FORCE
+    )
+    set(ACLNN_EXTRA_SRCS
+      ${ACLNN_EXTRA_SRCS} ${ACLNN_EXTRA_SRC}
+      CACHE STRING "Aclnn Extra Sources" FORCE
+    )
+
+  elseif(${ARG_ACLNNTYPE} STREQUAL "aclnn_inner")
+    set(ACLNNINNER_PREFIX aclnnInner_${ARG_OPTYPE})
+    set(ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}.h)
+    set(ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}.cpp)
+
+    list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
+    math(EXPR index "${AclnnExtraVersionLen} - 1")
+    if (index GREATER_EQUAL 0)
+      foreach(i RANGE ${index})
+        list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
+        list(APPEND ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}_${version}.h)
+        list(APPEND ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}_${version}.cpp)
+      endforeach()
+    endif()
+
+    set(ACLNNINNER_EXTRA_HEADERS
+      ${ACLNNINNER_EXTRA_HEADERS} ${ACLNNINNER_EXTRA_HEADER}
+      CACHE STRING "AclnnInner Extra Headers" FORCE
+    )
+    set(ACLNNINNER_EXTRA_SRCS
+      ${ACLNNINNER_EXTRA_SRCS} ${ACLNNINNER_EXTRA_SRC}
+      CACHE STRING "AclnnInner Extra Sources" FORCE
+    )
+
+  endif()
+endfunction()
+
 # useage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # ACLNNEXTRAVERSION 算子版本(ex., v2, v3, 5, etc.)
@@ -277,61 +332,6 @@ function(add_modules_sources)
   if((AclnnExtraVersionLen GREATER 1) AND (OpTypeLen GREATER 1))
     message(FATAL_ERROR "There should be only 1 optype if there are more than 1 aclnn extra versions!")
   endif()
-
-  function(concat_op_names)
-    set(multiValueArgs OPTYPE ACLNNTYPE ACLNN_EXTRA_VERSION)
-    cmake_parse_arguments(ARG "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-
-    if(${ARG_ACLNNTYPE} STREQUAL "aclnn")
-      set(ACLNN_PREFIX aclnn_${ARG_OPTYPE})
-      set(ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}.h)
-      set(ACLNN_EXTRA_SRC ${ACLNN_PREFIX}.cpp)
-
-      list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
-      math(EXPR index "${AclnnExtraVersionLen} - 1")
-      if (index GREATER_EQUAL 0)
-        foreach(i RANGE ${index})
-          list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-          list(APPEND ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}_${version}.h)
-          list(APPEND ACLNN_EXTRA_SRC ${ACLNN_PREFIX}_${version}.cpp)
-        endforeach()
-      endif()
-
-      set(ACLNN_EXTRA_HEADERS
-        ${ACLNN_EXTRA_HEADERS} ${ACLNN_EXTRA_HEADER}
-        CACHE STRING "Aclnn Extra Headers" FORCE
-      )
-      set(ACLNN_EXTRA_SRCS
-        ${ACLNN_EXTRA_SRCS} ${ACLNN_EXTRA_SRC}
-        CACHE STRING "Aclnn Extra Sources" FORCE
-      )
-
-    elseif(${ARG_ACLNNTYPE} STREQUAL "aclnn_inner")
-      set(ACLNNINNER_PREFIX aclnnInner_${ARG_OPTYPE})
-      set(ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}.h)
-      set(ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}.cpp)
-
-      list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
-      math(EXPR index "${AclnnExtraVersionLen} - 1")
-      if (index GREATER_EQUAL 0)
-        foreach(i RANGE ${index})
-          list(GET ARG_ACLNN_EXTRA_VERSION ${i} version)
-          list(APPEND ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}_${version}.h)
-          list(APPEND ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}_${version}.cpp)
-        endforeach()
-      endif()
-
-      set(ACLNNINNER_EXTRA_HEADERS
-        ${ACLNNINNER_EXTRA_HEADERS} ${ACLNNINNER_EXTRA_HEADER}
-        CACHE STRING "AclnnInner Extra Headers" FORCE
-      )
-      set(ACLNNINNER_EXTRA_SRCS
-        ${ACLNNINNER_EXTRA_SRCS} ${ACLNNINNER_EXTRA_SRC}
-        CACHE STRING "AclnnInner Extra Sources" FORCE
-      )
-
-    endif()
-  endfunction()
 
   # opapi 默认全部编译
   file(GLOB OPAPI_SRCS ${SOURCE_DIR}/op_api/*.cpp)
