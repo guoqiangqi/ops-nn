@@ -133,20 +133,17 @@ static ge::graphStatus SigmoidGradTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(needCoreNum);
     uint64_t tilingKey = 0;
-    // 区分dtype走不同得tiling key分支.
     if (dataType == ge::DT_FLOAT) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
-        context->SetTilingKey(tilingKey);
     } else if (dataType == ge::DT_FLOAT16) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1);
-        context->SetTilingKey(tilingKey);
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_2);
-        context->SetTilingKey(tilingKey);
     } else {
-        OP_LOGE(context, "get dtype error");
+        OP_LOGE(context, "LogSoftmaxGrad: unsupported dtype when setting tilingKey");
         return ge::GRAPH_FAILED;
     }
+    context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
 

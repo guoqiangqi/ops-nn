@@ -17,8 +17,8 @@
 #define SIGMOID_GRAD_H
 
 #include <type_traits>
-#include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "sigmoid_grad_tiling_data.h"
 #include "sigmoid_grad_tiling_key.h"
 

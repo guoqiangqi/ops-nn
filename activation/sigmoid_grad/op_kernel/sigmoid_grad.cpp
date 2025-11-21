@@ -15,31 +15,30 @@
 
 #include "sigmoid_grad.h"
 
-enum class SigmoidGradTilingKey : uint32_t
-{
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_HALF = 1,
-    TILING_KEY_EXAMPLE_BF16 = 2,
-};
+using namespace AscendC;
 
-template <uint32_t schMode>
-__global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+using namespace NsSigmoidGrad;
+
+extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(SigmoidGradTilingData);
-    GET_TILING_DATA_WITH_STRUCT(SigmoidGradTilingData, tilingData, tiling);
-    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_FLOAT)) {
-        NsSigmoidGrad::SigmoidGrad<float> op; // 算子kernel实例获取
-        op.Init(y, x, z, &tilingData);      // 算子kernel实例初始化
-        op.Process();                       // 算子kernel实例执行
+    GET_TILING_DATA(tilingData, tiling);
+
+    GM_ADDR userWs = nullptr;
+
+#if __CCE_AICORE__ == 220
+    if (TILING_KEY_IS(1)) {
+        SigmoidGrad<half> op;
+        op.Init(y, x, z, userWs, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(0)) {
+        SigmoidGrad<float> op;
+        op.Init(y, x, z, userWs, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(2)) {
+        SigmoidGrad<bfloat16_t> op;
+        op.Init(y, x, z, userWs, &tilingData);
+        op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_HALF)) {
-        NsSigmoidGrad::SigmoidGrad<half> op; // 算子kernel实例获取
-        op.Init(y, x, z, &tilingData);        // 算子kernel实例初始化
-        op.Process();                         // 算子kernel实例执行
-    }
-    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_BF16)) {
-        NsSigmoidGrad::SigmoidGrad<bfloat16_t> op; // 算子kernel实例获取
-        op.Init(y, x, z, &tilingData);        // 算子kernel实例初始化
-        op.Process();                         // 算子kernel实例执行
-    }
+#else
+#endif
 }
