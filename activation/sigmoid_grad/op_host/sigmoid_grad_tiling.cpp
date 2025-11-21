@@ -27,6 +27,7 @@ const int64_t TILE_NUM = 8;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 const int32_t DIMS_LIMIT = 4;
 constexpr int32_t ATTRPOS0 = 0;
+constexpr int64_t MAX_ELEMENT_NUM_EACH_CORE = 8 * 1024;
 constexpr uint32_t INDEXZERO = 0;
 constexpr uint32_t INDEXONE = 1;
 constexpr uint32_t INDEXTWO = 2;
@@ -124,7 +125,7 @@ static ge::graphStatus SigmoidGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(
         memset_s(tiling, sizeof(SigmoidGradTilingData), 0, sizeof(SigmoidGradTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    int64_t needCoreNum = Ops::Base::CeilDiv(totalIdx, 8 * 1024);
+    int64_t needCoreNum = Ops::Base::CeilDiv(totalIdx, MAX_ELEMENT_NUM_EACH_CORE);
     if (needCoreNum == 0) needCoreNum = 1;
     if (needCoreNum > coreNum) needCoreNum = coreNum;
     tiling->elementNum = totalIdx;
