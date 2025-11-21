@@ -68,13 +68,13 @@ static ge::graphStatus CheckMixRegBase(const gert::TilingContext* context)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
     if (compileInfo->isRegbase) {
-        auto out1Ptr = context->GetOutputDesc(INPUT_IDX_GAMMA);
-        OP_CHECK_NULL_WITH_CONTEXT(context, out1Ptr);
-        auto out1Dtype = out1Ptr->GetDataType();
-        auto out2Ptr = context->GetOutputDesc(INPUT_IDX_BETA);
-        OP_CHECK_NULL_WITH_CONTEXT(context, out2Ptr);
-        auto out2Dtype = out2Ptr->GetDataType();
-        if ((out1Dtype == out2Dtype) && (out1Dtype == ge::DT_FLOAT)) {
+        auto gammaShapePtr = context->GetOptionalInputDesc(INPUT_IDX_GAMMA);
+        OP_CHECK_NULL_WITH_CONTEXT(context, gammaShapePtr);
+        auto gammaDtype = gammaShapePtr->GetDataType();
+        auto betaShapePtr = context->GetOptionalInputDesc(INPUT_IDX_BETA);
+        OP_CHECK_NULL_WITH_CONTEXT(context, betaShapePtr);
+        auto betaDtype = betaShapePtr->GetDataType();
+        if ((gammaDtype == betaDtype) && (gammaDtype == ge::DT_FLOAT)) {
             return ge::GRAPH_SUCCESS;
         }
         return ge::GRAPH_FAILED;
