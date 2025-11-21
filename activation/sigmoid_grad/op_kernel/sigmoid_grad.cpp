@@ -15,38 +15,31 @@
 
 #include "sigmoid_grad.h"
 
-using namespace AscendC;
-
-using namespace NsSigmoidGrad;
-
 enum class SigmoidGradTilingKey : uint32_t
 {
     TILING_KEY_EXAMPLE_FLOAT = 0,
     TILING_KEY_EXAMPLE_HALF = 1,
-    TILING_KEY_EXAMPLE_BFLOAT16 = 2,
+    TILING_KEY_EXAMPLE_BF16 = 2,
 };
 
-extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+template <uint32_t schMode>
+__global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SigmoidGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SigmoidGradTilingData, tilingData, tiling);
-
-    GM_ADDR userWs = nullptr;
-
-#if __CCE_AICORE__ == 220
     if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_FLOAT)) {
-        SigmoidGrad<float> op;
-        op.Init(y, x, z, userWs, &tilingData);
-        op.Process();
-    } else if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_HALF)) {
-        SigmoidGrad<half> op;
-        op.Init(y, x, z, userWs, &tilingData);
-        op.Process();
-    } else if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_BFLOAT16)) {
-        SigmoidGrad<bfloat16_t> op;
-        op.Init(y, x, z, userWs, &tilingData);
-        op.Process();
+        NsSigmoidGrad::SigmoidGrad<float> op; // 算子kernel实例获取
+        op.Init(y, x, z, &tilingData);      // 算子kernel实例初始化
+        op.Process();                       // 算子kernel实例执行
     }
-#else
-#endif
+    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_HALF)) {
+        NsSigmoidGrad::SigmoidGrad<half> op; // 算子kernel实例获取
+        op.Init(y, x, z, &tilingData);        // 算子kernel实例初始化
+        op.Process();                         // 算子kernel实例执行
+    }
+    if constexpr (schMode == static_cast<uint32_t>(SigmoidGradTilingKey::TILING_KEY_EXAMPLE_BF16)) {
+        NsSigmoidGrad::SigmoidGrad<bfloat16_t> op; // 算子kernel实例获取
+        op.Init(y, x, z, &tilingData);        // 算子kernel实例初始化
+        op.Process();                         // 算子kernel实例执行
+    }
 }
