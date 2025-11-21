@@ -106,7 +106,7 @@ static int CreateAclTensorWithFormat(const std::vector<float> &hostData,
                               ACL_FLOAT,             // dataType
                               strides.data(),        // strides
                               0,                     // offset
-                              format,                // ⭐ ND / NCHW / NHWC
+                              format,                // ND / NCHW / NHWC
                               shape.data(),          // storage shape
                               shape.size(),
                               *deviceAddr);
