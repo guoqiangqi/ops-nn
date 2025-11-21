@@ -67,6 +67,8 @@ template <typename T>
 __aicore__ inline void KernelMish<T>::Init(GM_ADDR x, GM_ADDR y, const MishTilingData* tilingData)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
+    printf("#########++++++++++++++++++ my kernel ++++++++++++++########################");
+    printf("#########++++++++++++++++++ flag ++++++++++++++########################");
     tilelength = tilingData->tilelength;
     corelength = tilingData->corelength;
     tailcorelength = tilingData->tailcorelength;

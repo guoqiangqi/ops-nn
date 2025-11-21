@@ -38,13 +38,13 @@ __global__ __aicore__ void mish(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR
     //     op.Process();                         // 算子kernel实例执行
     // }
 
-    #if defined(SUPER_PERFORMANCE) && SUPER_PERFORMANCE == 1 
-        MyMish::::KernelMishPerformace<DTYPE_X> op;
-        op.Init(x, y, &tilingData);
-        op.Process();
-    #else
+    // #if defined(SUPER_PERFORMANCE) && SUPER_PERFORMANCE == 1 
+    //     MyMish::::KernelMishPerformace<DTYPE_X> op;
+    //     op.Init(x, y, &tilingData);
+    //     op.Process();
+    // #else
         MyMish::KernelMish<DTYPE_X> op;
         op.Init(x, y, &tilingData);
         op.Process();
-    #endif  
+    // #endif  
 }
