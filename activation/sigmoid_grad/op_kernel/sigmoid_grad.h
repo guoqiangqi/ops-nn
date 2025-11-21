@@ -22,7 +22,7 @@
 #include "sigmoid_grad_tiling_data.h"
 #include "sigmoid_grad_tiling_key.h"
 
-namespace NsSigmoidGrad {
+namespace SigmoidGrad {
 
 using namespace AscendC;
 
@@ -32,7 +32,7 @@ constexpr int64_t ONE_REPEAT_ELE_NUM_FP32 = 64;
 constexpr int64_t ALIGN = 16;
 
 template <typename T>
-class SigmoidGrad
+class SigmoidGradND
 {
 public:
     TPipe pipe;
@@ -73,7 +73,7 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void SigmoidGrad<T>::Init(
+__aicore__ inline void SigmoidGradND<T>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, const SigmoidGradTilingData* tilingData)
 {
     inputGMX.SetGlobalBuffer((__gm__ T*)x);
@@ -89,7 +89,7 @@ __aicore__ inline void SigmoidGrad<T>::Init(
 }
 
 template <typename T>
-__aicore__ inline void SigmoidGrad<T>::Process()
+__aicore__ inline void SigmoidGradND<T>::Process()
 {
     if (blockIdx >= needCoreNum) {
         return;
@@ -140,7 +140,7 @@ __aicore__ inline void SigmoidGrad<T>::Process()
 }
 
 template <typename T>
-__aicore__ inline void SigmoidGrad<T>::CopyInAndCast(int64_t inputOffset, int64_t dataCount)
+__aicore__ inline void SigmoidGradND<T>::CopyInAndCast(int64_t inputOffset, int64_t dataCount)
 {
     x1Tensor = pingPongFlag ? tmpTensor[MAX_UB_SIZE / 2].ReinterpretCast<T>() : tmpTensor[0].ReinterpretCast<T>();
     x2Tensor = pingPongFlag ? tmpTensor[PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
@@ -177,7 +177,7 @@ __aicore__ inline void SigmoidGrad<T>::CopyInAndCast(int64_t inputOffset, int64_
 }
 
 template <typename T>
-__aicore__ inline void SigmoidGrad<T>::ComputeStep(int64_t dataCount)
+__aicore__ inline void SigmoidGradND<T>::ComputeStep(int64_t dataCount)
 {
     // 分配临时缓冲区用于计算
     // 使用 tmpTensor 中未被占用的区域（在 x1/x2 的 FP32 和 FP16/BF16 临时缓冲之后）
@@ -199,7 +199,7 @@ __aicore__ inline void SigmoidGrad<T>::ComputeStep(int64_t dataCount)
 }
 
 template <typename T>
-__aicore__ inline void SigmoidGrad<T>::CastAndCopyOut(int64_t outputOffset, int64_t dataCount)
+__aicore__ inline void SigmoidGradND<T>::CastAndCopyOut(int64_t outputOffset, int64_t dataCount)
 {
     // 结果在 x1TensorFp32 中，需要转换并写回到 x1Tensor
     if (std::is_same_v<T, half>) {

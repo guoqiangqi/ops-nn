@@ -17,7 +17,7 @@
 
 using namespace AscendC;
 
-using namespace NsSigmoidGrad;
+using namespace SigmoidGrad;
 
 extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -26,16 +26,16 @@ extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR
     GM_ADDR userWs = nullptr;
 
 #if __CCE_AICORE__ == 220
-    if (TILING_KEY_IS(1)) {
-        SigmoidGrad<half> op;
+    if (TILING_KEY_IS(0)) {
+        SigmoidGradND<float> op;
         op.Init(y, x, z, userWs, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(0)) {
-        SigmoidGrad<float> op;
+    } else if (TILING_KEY_IS(1)) {
+        SigmoidGradND<half> op;
         op.Init(y, x, z, userWs, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
-        SigmoidGrad<bfloat16_t> op;
+        SigmoidGradND<bfloat16_t> op;
         op.Init(y, x, z, userWs, &tilingData);
         op.Process();
     }
