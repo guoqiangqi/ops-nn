@@ -1688,8 +1688,8 @@ bool MatmulV3BaseTiling::CalcTile(uint64_t &outTile, uint64_t &innerTile, uint64
     MatmulV3L2SplitParams l2SplitParams;
     InitL2SplitParams(l2SplitParams);
     uint64_t innerMaxConflict = isInnerBad ? l2SplitParams.minConflictDim : l2SplitParams.maxConflictDim;
-    uint64_t outerMinUseDim = compileInfo_.aicNum / l2SplitParams.maxConflictDim;
-    uint64_t innerMinUseDim = compileInfo_.aicNum / innerMaxConflict;
+    uint64_t outerMinUseDim = std::max(compileInfo_.aicNum / l2SplitParams.maxConflictDim, 1UL);
+    uint64_t innerMinUseDim = std::max(compileInfo_.aicNum / innerMaxConflict, 1UL);
     uint64_t outOriShape = outL2Split;
     uint64_t innerOriShape = innerL2Split;
     uint64_t outConflict = 0;
