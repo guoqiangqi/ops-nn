@@ -10,6 +10,8 @@
 #include <vector>
 #include <cmath>
 #include <cstring>
+#include <chrono>  // 新增：用于性能计时
+
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_logsoftmax_backward.h"
@@ -321,6 +323,176 @@ static bool RunSingleCaseFmt(const char *name,
     return ok;
 }
 
+
+// ======================= 大规模性能 + 精度测试 =======================
+//
+// 与 floordiv 的 perf 思路一致：
+//  - shape = [256, 4096]，dim = 1（在“类数”维上做 logsoftmax）
+//  - H2D 一次，warmup 若干次，repeat 多次计时
+//  - 最后将 gradInput 回读，与 CPU 参考结果比较误差（Max abs diff）
+//
+static int RunLogSoftmaxBackwardPerf(aclrtStream stream)
+{
+    const char *caseName = "LogSoftmaxBackward_perf_float32_large";
+
+    // 与 benchmark 保持一致的大 case：总元素约 1M
+    std::vector<int64_t> shape = {256, 4096};
+    int64_t dim = 1;  // 在第二维上做 logsoftmax（常见分类 dim）
+
+    int64_t elemNum = GetElementCount(shape);
+    int warmup = 10;
+    int repeat = 200;
+
+    LOG_PRINT("\n========== %s ==========\n", caseName);
+    LOG_PRINT("  shape = [%ld, %ld], dim = %ld, elemNum = %ld, warmup = %d, repeat = %d\n",
+              shape[0], shape[1], dim, elemNum, warmup, repeat);
+
+    // ---------- 构造 host 侧数据 ----------
+    // grad_output 用 offset=0, output(log_softmax 输出) 用 offset=1
+    std::vector<float> gradOutputHost = GenData(shape, 0.0f);
+    std::vector<float> outputHost     = GenData(shape, 1.0f);
+    std::vector<float> gradInit(elemNum, 0.0f);  // 仅用作占位，实际会被算子写入
+
+    void *gDev  = nullptr;
+    void *yDev  = nullptr;
+    void *dxDev = nullptr;
+    aclTensor *gTen  = nullptr;
+    aclTensor *yTen  = nullptr;
+    aclTensor *dxTen = nullptr;
+
+    // ND format，大 case 只测 ND，便于与 benchmark 对齐
+    int ret = CreateAclTensorWithFormat(gradOutputHost, shape, ACL_FORMAT_ND, &gDev, &gTen);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("[%s] Create gradOutput tensor failed\n", caseName);
+              return ret);
+
+    ret = CreateAclTensorWithFormat(outputHost, shape, ACL_FORMAT_ND, &yDev, &yTen);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("[%s] Create output tensor failed\n", caseName);
+              return ret);
+
+    ret = CreateAclTensorWithFormat(gradInit, shape, ACL_FORMAT_ND, &dxDev, &dxTen);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("[%s] Create gradInput tensor failed\n", caseName);
+              return ret);
+
+    // 单次调用封装：GetWorkspaceSize + malloc workspace + backward + sync + free
+    auto run_once = [&](const char *tag) -> int {
+        uint64_t workspaceSize = 0;
+        aclOpExecutor *executor = nullptr;
+
+        auto nnRet = aclnnLogSoftmaxBackwardGetWorkspaceSize(
+            gTen, yTen, dim, dxTen, &workspaceSize, &executor);
+        if (nnRet != ACL_SUCCESS) {
+            LOG_PRINT("[%s][%s] GetWorkspaceSize failed, ret=%d\n", caseName, tag, nnRet);
+            return nnRet;
+        }
+
+        void *workspace = nullptr;
+        if (workspaceSize > 0) {
+            aclError wret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            if (wret != ACL_SUCCESS) {
+                LOG_PRINT("[%s][%s] aclrtMalloc workspace failed, ret=%d\n", caseName, tag, wret);
+                return wret;
+            }
+        }
+
+        nnRet = aclnnLogSoftmaxBackward(workspace, workspaceSize, executor, stream);
+        if (nnRet != ACL_SUCCESS) {
+            LOG_PRINT("[%s][%s] aclnnLogSoftmaxBackward failed, ret=%d\n", caseName, tag, nnRet);
+            if (workspace) {
+                (void)aclrtFree(workspace);
+            }
+            return nnRet;
+        }
+
+        aclError sret = aclrtSynchronizeStream(stream);
+        if (sret != ACL_SUCCESS) {
+            LOG_PRINT("[%s][%s] aclrtSynchronizeStream failed, ret=%d\n", caseName, tag, sret);
+            if (workspace) {
+                (void)aclrtFree(workspace);
+            }
+            return sret;
+        }
+
+        if (workspace) {
+            (void)aclrtFree(workspace);
+        }
+        return ACL_SUCCESS;
+    };
+
+    // ---------- warmup，不计时 ----------
+    for (int i = 0; i < warmup; ++i) {
+        int r = run_once("warmup");
+        CHECK_RET(r == ACL_SUCCESS, return r);
+    }
+
+    // ---------- 正式计时 ----------
+    auto t0 = std::chrono::high_resolution_clock::now();
+    for (int i = 0; i < repeat; ++i) {
+        int r = run_once("loop");
+        CHECK_RET(r == ACL_SUCCESS, return r);
+    }
+    auto t1 = std::chrono::high_resolution_clock::now();
+
+    double totalUs = std::chrono::duration<double, std::micro>(t1 - t0).count();
+    double avgUs   = totalUs / static_cast<double>(repeat);
+    double avgMs   = avgUs / 1000.0;
+
+    LOG_PRINT("[%s] Total time: %.3f ms for %d runs, avg = %.3f ms (%.3f us)\n",
+              caseName, totalUs / 1000.0, repeat, avgMs, avgUs);
+
+    // ---------- 回读 gradInput，做 CPU 精度对比 ----------
+    std::vector<float> dxDevice;
+    ret = CopyTensorToHost(dxDev, shape, dxDevice);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("[%s] CopyTensorToHost failed, ret=%d\n", caseName, ret);
+              return ret);
+
+    std::vector<float> dxRef;
+    LogSoftmaxBackwardCpu(gradOutputHost, outputHost, shape, dim, dxRef);
+
+    // 计算 Max abs diff + 是否 AllClose
+    double maxDiff = 0.0;
+    int64_t maxIdx = -1;
+    for (int64_t i = 0; i < elemNum; ++i) {
+        double diff = std::fabs(static_cast<double>(dxDevice[static_cast<size_t>(i)]) -
+                                static_cast<double>(dxRef[static_cast<size_t>(i)]));
+        if (diff > maxDiff) {
+            maxDiff = diff;
+            maxIdx = i;
+        }
+    }
+
+    bool ok = AllClose(dxDevice, dxRef);
+    LOG_PRINT("[%s] Max abs diff (ACLNN vs CPU) = %.8f at index %ld, AllClose = %s\n",
+              caseName, maxDiff, maxIdx, ok ? "true" : "false");
+
+    LOG_PRINT("[%s] Sample outputs (idx: g, y, dx_nn, dx_ref, diff):\n", caseName);
+    for (int i = 0; i < 8 && i < elemNum; ++i) {
+        double g   = gradOutputHost[static_cast<size_t>(i)];
+        double y   = outputHost[static_cast<size_t>(i)];
+        double dxn = dxDevice[static_cast<size_t>(i)];
+        double dxr = dxRef[static_cast<size_t>(i)];
+        double d   = std::fabs(dxn - dxr);
+        LOG_PRINT("  [%d]: g=%f, y=%f, nn=%f, ref=%f, diff=%.8f\n",
+                  i, g, y, dxn, dxr, d);
+    }
+
+    // ---------- 清理资源 ----------
+    aclDestroyTensor(gTen);
+    aclDestroyTensor(yTen);
+    aclDestroyTensor(dxTen);
+    aclrtFree(gDev);
+    aclrtFree(yDev);
+    aclrtFree(dxDev);
+
+    LOG_PRINT("[%s] perf +精度 test finished, status = %s\n\n",
+              caseName, ok ? "PASS" : "FAIL");
+
+    return ok ? ACL_SUCCESS : ACL_ERROR_INVALID_PARAM;
+}
+
 int main()
 {
     // 1. 初始化 device / stream
@@ -361,6 +533,12 @@ int main()
     allPass &= RunSingleCaseFmt("NHWC_dimC", {2, 4, 5, 3}, 3, ACL_FORMAT_NHWC, stream);  // 沿 C
     allPass &= RunSingleCaseFmt("NHWC_dimH", {2, 4, 5, 3}, 1, ACL_FORMAT_NHWC, stream);  // 沿 H
     allPass &= RunSingleCaseFmt("NHWC_dimW", {2, 4, 5, 3}, 2, ACL_FORMAT_NHWC, stream);  // 沿 W
+
+    //  新增：大规模性能 + 精度测试（不影响 allPass）
+    int perfRet = RunLogSoftmaxBackwardPerf(stream);
+    if (perfRet != ACL_SUCCESS) {
+        LOG_PRINT("LogSoftmaxBackward perf test FAILED, ret=%d\n", perfRet);
+    }
 
     // 3. 收尾
     aclrtDestroyStream(stream);
