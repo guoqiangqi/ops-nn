@@ -13,7 +13,7 @@
  #include <float.h>
  #include <gmock/gmock.h>
  #include "gtest/gtest.h"
- #include "../../../op_host/op_api/aclnn_transpose_batch_mat_mul.h"
+ #include "../../../op_api/aclnn_transpose_batch_mat_mul.h"
 
  #include "op_api_ut_common/array_desc.h"
  #include "op_api_ut_common/inner/types.h"
