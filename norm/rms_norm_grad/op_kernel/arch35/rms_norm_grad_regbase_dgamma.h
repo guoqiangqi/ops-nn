@@ -157,6 +157,7 @@ public:
             for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddNumLevel2); i++) {
                 reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32_, i * vlFp32_);
             }
+            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
             // 计算二分累加level1
             if (BinaryAddNumLevel1 == 1) {
                 if (BinaryAddNumLevel2 == REDUCEBY8ELENUM) {
@@ -281,7 +282,7 @@ public:
         LocalTensor<DY_TYPE> dyLocal = dyQueue_.template AllocTensor<DY_TYPE>();
         LocalTensor<X_TYPE> xLocal = xQueue_.template AllocTensor<X_TYPE>();
         LocalTensor<float> dgammaOutLocal = dgammaQueue_.template AllocTensor<float>();
-
+        int64_t cacheID = GetCacheID(i);
         uint32_t rstdOffset = i * rowsPerUB_;
 
         CopyInputsToUB(dyLocal, xLocal, rstdLocal, inputOffset, colsPerUB_, rowsPerUB_, rstdOffset);
@@ -304,7 +305,6 @@ public:
         rstdQueue_.FreeTensor(rstdLocal);
 
         VFBinaryReduceSumWithoutTail(dgammaOutAddr, currentCols, rowsPerUB_);
-        int64_t cacheID = GetCacheID(i);
         UpdateCache(binaryAddCacheLocal, dgammaOutAddr, cacheID, vlFp32_);
         dgammaQueue_.FreeTensor(dgammaOutLocal);
     }
@@ -317,7 +317,7 @@ public:
         LocalTensor<DY_TYPE> dyLocal = dyQueue_.template AllocTensor<DY_TYPE>();
         LocalTensor<X_TYPE> xLocal = xQueue_.template AllocTensor<X_TYPE>();
         LocalTensor<float> dgammaOutLocal = dgammaQueue_.template AllocTensor<float>();
-
+        int64_t cacheID = GetCacheID(i);
         uint32_t rstdOffset = i * rowsPerUB_;
 
         CopyInputsToUB(dyLocal, xLocal, rstdLocal, inputOffset, colsPerUB_, rowsPerUB_, rstdOffset);
@@ -373,7 +373,6 @@ public:
         dgammaQueue1_.FreeTensor(dgammaOutLocal1);
 
         VFBinaryReduceSumWithoutTail(dgammaOutAddr, currentCols, rowsPerUB_);
-        int64_t cacheID = GetCacheID(i);
         UpdateCache(binaryAddCacheLocal, dgammaOutAddr, cacheID, vlFp32_);
         dgammaQueue_.FreeTensor(dgammaOutLocal);
     }
