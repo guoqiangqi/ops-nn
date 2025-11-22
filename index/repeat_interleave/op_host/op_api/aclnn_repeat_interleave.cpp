@@ -234,10 +234,18 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
 // 将int64_t 转为为1维tensor
 static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 {
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion != SocVersion::ASCEND910_95) {
+        auto repeatsScalar = executor->AllocScalar(repeats);
+        auto repeatsTensor = executor->ConvertToTensor(repeatsScalar, op::DataType::DT_INT64);
+        auto baseShape = getBaseShape(executor);
+        repeatsTensor = l0op::BroadcastTo(repeatsTensor, baseShape, executor);
+        return repeatsTensor;
+    }
+
+    FVector<int64_t> tmpVector = {static_cast<int64_t>(repeats)};
     auto repeatsScalar = executor->AllocScalar(repeats);
-    auto repeatsTensor = executor->ConvertToTensor(repeatsScalar, op::DataType::DT_INT64);
-    auto baseShape = getBaseShape(executor);
-    repeatsTensor = l0op::BroadcastTo(repeatsTensor, baseShape, executor);
+    auto repeatsTensor = executor->ConvertToTensor(tmpVector.data(), tmpVector.size(), op::DataType::DT_INT64);
     return repeatsTensor;
 }
 
