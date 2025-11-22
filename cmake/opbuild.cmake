@@ -88,6 +88,16 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
     set(${opbuild_out_srcs} ${ori_out_srcs} ${out_srcs} PARENT_SCOPE)
     set(${opbuild_out_headers} ${ori_out_headers} ${out_headers} PARENT_SCOPE)
 
+    function(filter_ops input_list pattern output_list)
+      set(filtered_list "")
+      foreach(item ${input_list})
+        if("${item}" MATCHES "${pattern}")
+          list(APPEND filtered_list "${item}")
+        endif()
+      endforeach()
+      set(${output_list} "${filtered_list}" PARENT_SCOPE)
+    endfunction()
+
     set(${opbuild_out_srcs} ${ori_out_srcs} ${ACLNN_EXTRA_SRCS} PARENT_SCOPE)
     set(${opbuild_out_headers} ${ori_out_headers} ${ACLNN_EXTRA_HEADERS} PARENT_SCOPE)
 
