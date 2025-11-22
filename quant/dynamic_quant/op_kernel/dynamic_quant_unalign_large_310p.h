@@ -126,7 +126,7 @@ private:
             scaleLocal.SetValue(i, maxValue);
             Muls(inLocal[idx], inLocal[idx], static_cast<half>(scale), calCol);
             AscendC::PipeBarrier<PIPE_V>();
-            Cast(outLocal[idx], inLocal[idx], AscendC::RoundMode::CAST_ROUND, calCol);
+            Cast(outLocal[idx], inLocal[idx], AscendC::RoundMode::CAST_NONE, calCol);
         }
         // enque the output tensor to VECOUT queue
         outQueue_.EnQue<int8_t>(outLocal);
@@ -157,7 +157,7 @@ private:
             }
             Muls(inLocal[idx], inLocal[idx], static_cast<half>(scale), calCol);
             AscendC::PipeBarrier<PIPE_V>();
-            Cast(outLocal[idx], inLocal[idx], AscendC::RoundMode::CAST_ROUND, calCol);
+            Cast(outLocal[idx], inLocal[idx], AscendC::RoundMode::CAST_NONE, calCol);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
         }
