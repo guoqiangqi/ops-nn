@@ -153,6 +153,7 @@ static aclnnStatus AdaLayerNormCalculate(
     CHECK_RET(resultTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto outResult = l0op::ViewCopy(resultTensor, outputTensor.out, executor);
     CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
 }
 }; // namespace
 
@@ -171,7 +172,8 @@ aclnnStatus aclnnAdaLayerNormGetWorkspaceSize(
     auto ret = CheckParams(inputTensor, outputTensor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    AdaLayerNormCalculate(inputTensor, outputTensor, epsilon, uniqueExecutor.get());
+    ret = AdaLayerNormCalculate(inputTensor, outputTensor, epsilon, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

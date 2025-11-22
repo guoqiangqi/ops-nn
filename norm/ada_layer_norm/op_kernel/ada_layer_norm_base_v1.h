@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file ada_layer_norm_base.cpp
+ * \file ada_layer_norm_base_v1.h
  * \brief
  */
 #include "ada_layer_norm_base.h"

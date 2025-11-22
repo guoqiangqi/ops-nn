@@ -14,7 +14,7 @@
  */
 
 #include "ada_layer_norm_base.h"
-#include "ada_layer_norm_base.cpp"
+#include "ada_layer_norm_base_v1.h"
 
 using namespace AdaLayerNormNS;
 

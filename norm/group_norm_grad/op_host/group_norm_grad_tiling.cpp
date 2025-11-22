@@ -170,7 +170,13 @@ bool GroupNormGradTiling::CheckInputShape()
         return false);
     attrs = tilingContext->GetAttrs();
     OP_TILING_CHECK((attrs == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get attrs Failed."), return false);
-    tilingParams->g = *(attrs->GetAttrPointer<int32_t>(0));
+    if (attrs->GetAttrPointer<int32_t>(0) != nullptr) {
+        tilingParams->g = *(attrs->GetAttrPointer<int32_t>(0));
+    } else {
+        OP_LOGE(tilingContext->GetNodeName(), "group is nullptr");
+        return false;
+    }
+    
     OP_TILING_CHECK(
         meanShape.GetDim(DIM1) != tilingParams->g,
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, group_num shuold be same with mean.shape[1]"),
@@ -558,8 +564,8 @@ bool TilingShapeEmptyJudge(gert::TilingContext* context)
     const gert::Shape xShape = context->GetInputShape(INPUT_3)->GetStorageShape();
     const gert::Shape gammaShape = context->GetInputShape(INPUT_4)->GetStorageShape();
 
-    int xShapeDimValue = 1;
-    int gammaShapeDimValue = 1;
+    int64_t xShapeDimValue = 1;
+    int64_t gammaShapeDimValue = 1;
     size_t index;
 
     for (index = 0; index < xShape.GetDimNum(); index++) {

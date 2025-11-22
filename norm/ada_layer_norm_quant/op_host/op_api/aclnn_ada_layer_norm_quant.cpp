@@ -133,7 +133,10 @@ static bool CheckShape(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQu
 
 static bool CheckAttr(const char* quantMode)
 {
-    const std::string mode = std::string(quantMode);
+    std::string mode = "dynamic";
+    if (quantMode != nullptr) {
+        mode = std::string(quantMode);
+    }
     if (mode != "dynamic") {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantMode only support dynamic.");
         return false;
