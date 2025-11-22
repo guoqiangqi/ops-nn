@@ -280,28 +280,19 @@ function(concat_op_names)
       endforeach()
     endif()
 
+    list(APPEND ACLNN_EXTRA_HEADERS ${ACLNN_EXTRA_HEADER})
+    list(REMOVE_DUPLICATES ACLNN_EXTRA_HEADERS)
+    list(APPEND ACLNN_EXTRA_SRCS ${ACLNN_EXTRA_SRC})
+    list(REMOVE_DUPLICATES ACLNN_EXTRA_SRCS)
+
     set(ACLNN_EXTRA_HEADERS
-      ${ACLNN_EXTRA_HEADERS} ${ACLNN_EXTRA_HEADER}
+      ${ACLNN_EXTRA_HEADERS}
       CACHE STRING "Aclnn Extra Headers" FORCE
     )
     set(ACLNN_EXTRA_SRCS
-      ${ACLNN_EXTRA_SRCS} ${ACLNN_EXTRA_SRC}
+      ${ACLNN_EXTRA_SRCS}
       CACHE STRING "Aclnn Extra Sources" FORCE
     )
-  
-    foreach(item IN LISTS ACLNN_EXTRA_HEADER)
-      list(FIND ACLNN_EXTRA_HEADERS ${item} index)
-      if(index EQUAL -1)
-        list(APPEND ACLNN_EXTRA_HEADERS ${item})
-      endif()
-    endforeach()
-
-    foreach(item IN LISTS ACLNN_EXTRA_SRC)
-      list(FIND ACLNN_EXTRA_SRCS ${item} index)
-      if(index EQUAL -1)
-        list(APPEND ACLNN_EXTRA_SRCS ${item})
-      endif()
-    endforeach()
 
   elseif(${ARG_ACLNNTYPE} STREQUAL "aclnn_inner")
     set(ACLNNINNER_PREFIX aclnnInner_${ARG_OPTYPE})
@@ -318,19 +309,10 @@ function(concat_op_names)
       endforeach()
     endif()
 
-    foreach(item IN LISTS ACLNNINNER_EXTRA_HEADER)
-      list(FIND ACLNNINNER_EXTRA_HEADERS ${item} index)
-      if(index EQUAL -1)
-        list(APPEND ACLNNINNER_EXTRA_HEADERS ${item})
-      endif()
-    endforeach()
-
-    foreach(item IN LISTS ACLNNINNER_EXTRA_SRC)
-      list(FIND ACLNNINNER_EXTRA_SRCS ${item} index)
-      if(index EQUAL -1)
-        list(APPEND ACLNNINNER_EXTRA_SRCS ${item})
-      endif()
-    endforeach()
+    list(APPEND ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_EXTRA_HEADER})
+    list(REMOVE_DUPLICATES ACLNNINNER_EXTRA_HEADERS)
+    list(APPEND ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_EXTRA_SRC})
+    list(REMOVE_DUPLICATES ACLNNINNER_EXTRA_SRCS)
 
     set(ACLNNINNER_EXTRA_HEADERS
       ${ACLNNINNER_EXTRA_HEADERS}
