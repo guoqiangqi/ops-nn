@@ -98,11 +98,16 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
       set(${output_list} "${filtered_list}" PARENT_SCOPE)
     endfunction()
 
-    set(${opbuild_out_srcs} ${ori_out_srcs} ${ACLNN_EXTRA_SRCS} PARENT_SCOPE)
-    set(${opbuild_out_headers} ${ori_out_headers} ${ACLNN_EXTRA_HEADERS} PARENT_SCOPE)
+    filter_ops("${ACLNN_EXTRA_SRCS}" "${_op_name}" FILTERED_ACLNN_EXTRA_SRCS)
+    filter_ops("${ACLNN_EXTRA_HEADERS}" "${_op_name}" FILTERED_ACLNN_EXTRA_HEADERS)
+    filter_ops("${ACLNNINNER_EXTRA_SRCS}" "${_op_name}" FILTERED_ACLNNINNER_EXTRA_SRCS)
+    filter_ops("${ACLNNINNER_EXTRA_HEADERS}" "${_op_name}" FILTERED_ACLNNINNER_EXTRA_HEADERS)
 
-    set(${opbuild_out_srcs} ${ori_out_srcs} ${ACLNNINNER_EXTRA_SRCS} PARENT_SCOPE)
-    set(${opbuild_out_headers} ${ori_out_headers} ${ACLNNINNER_EXTRA_HEADERS} PARENT_SCOPE)
+    set(${opbuild_out_srcs} ${ori_out_srcs} ${FILTERED_ACLNN_EXTRA_SRCS} PARENT_SCOPE)
+    set(${opbuild_out_headers} ${ori_out_headers} ${FILTERED_ACLNN_EXTRA_HEADERS} PARENT_SCOPE)
+    
+    set(${opbuild_out_srcs} ${ori_out_srcs} ${FILTERED_ACLNNINNER_EXTRA_SRCS} PARENT_SCOPE)
+    set(${opbuild_out_headers} ${ori_out_headers} ${FILTERED_ACLNNINNER_EXTRA_HEADERS} PARENT_SCOPE)
   endif()
 endfunction()
 
