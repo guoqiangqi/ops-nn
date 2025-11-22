@@ -92,7 +92,7 @@ public:
             scaleLocal.SetValue(i, maxValue);
             Muls(inLocal[idx], inLocal[idx], static_cast<half>(scale), sizeH_);
             AscendC::PipeBarrier<PIPE_V>();
-            Cast(outLocal[i * sizeZ], inLocal[idx], AscendC::RoundMode::CAST_ROUND, sizeH_);
+            Cast(outLocal[i * sizeZ], inLocal[idx], AscendC::RoundMode::CAST_NONE, sizeH_);
         }
         Muls(scaleLocal, scaleLocal, static_cast<float>(1.0f / DYNAMIC_QUANT_MAX_VALUE), calRow);
         // enque the output tensor to VECOUT queue
