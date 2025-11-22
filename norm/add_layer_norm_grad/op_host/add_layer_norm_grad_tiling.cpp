@@ -284,25 +284,26 @@ static inline bool CheckDyGammaMean(
 
 static bool CheckInputOutputShape(const gert::TilingContext* context)
 {
-    const gert::StorageShape* dyShape = context->GetInputShape(INPUT_DY_INDEX);
-    const gert::StorageShape* x1Shape = context->GetInputShape(INPUT_X1_INDEX);
-    const gert::StorageShape* x2Shape = context->GetInputShape(INPUT_X2_INDEX);
-    const gert::StorageShape* meanShape = context->GetInputShape(INPUT_MEAN_INDEX);
-    const gert::StorageShape* rstdShape = context->GetInputShape(INPUT_RSTD_INDEX);
-    const gert::StorageShape* gammaShape = context->GetInputShape(INPUT_GAMMA_INDEX);
     const gert::StorageShape* dxShape = context->GetOutputShape(OUTPUT_DX_INDEX);
     const gert::StorageShape* dgammaShape = context->GetOutputShape(OUTPUT_DGAMMA_INDEX);
     const gert::StorageShape* dbetaShape = context->GetOutputShape(OUTPUT_DBETA_INDEX);
+    const gert::StorageShape* meanShape = context->GetInputShape(INPUT_MEAN_INDEX);
+    const gert::StorageShape* rstdShape = context->GetInputShape(INPUT_RSTD_INDEX);
+    const gert::StorageShape* gammaShape = context->GetInputShape(INPUT_GAMMA_INDEX);
+    const gert::StorageShape* dyShape = context->GetInputShape(INPUT_DY_INDEX);
+    const gert::StorageShape* x1Shape = context->GetInputShape(INPUT_X1_INDEX);
+    const gert::StorageShape* x2Shape = context->GetInputShape(INPUT_X2_INDEX);
     bool noNullShape =
         CheckAllNotNull({dyShape, x1Shape, x2Shape, meanShape, rstdShape, gammaShape, dgammaShape, dbetaShape});
     OP_CHECK_IF(!noNullShape, OP_LOGE("CheckShape", "Tensor's shape have nullptr"), return false);
-    size_t dyDimNum = dyShape->GetStorageShape().GetDimNum();
-    size_t x1DimNum = dyShape->GetStorageShape().GetDimNum();
-    size_t meanDimNum = meanShape->GetStorageShape().GetDimNum();
-    size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
     size_t dgammaDimNum = dgammaShape->GetStorageShape().GetDimNum();
     size_t dbetaDimNum = dbetaShape->GetStorageShape().GetDimNum();
+    size_t dyDimNum = dyShape->GetStorageShape().GetDimNum();
+    size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
+    size_t meanDimNum = meanShape->GetStorageShape().GetDimNum();
+    size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
+
     OP_CHECK_IF(!CheckDimNumLimit(x1DimNum, gammaDimNum), OP_LOGE("CheckShape", "Bad x1/gamma dim"), return false);
     OP_CHECK_IF(
         !CheckEqualsAll<size_t>({dyDimNum, rstdDimNum, meanDimNum}),
@@ -335,18 +336,18 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     return true;
 }
 
-ge::graphStatus BasicCheck(const gert::TilingContext* context, TilingStruct& tilingStruct, bool& hasDxInput)
+bool BasicCheck(const gert::TilingContext* context, TilingStruct& tilingStruct, bool& hasDxInput)
 {
     const gert::StorageShape* dyShape = context->GetInputShape(0);
     const gert::StorageShape* gammaShape = context->GetInputShape(5);
     if (dyShape == nullptr) {
         OP_LOGE(context, "dyShape is empty");
-        return ge::GRAPH_FAILED;
+        return false;
     }
     auto dyTensor = context->GetInputDesc(0);
     if (dyTensor == nullptr) {
         OP_LOGE(context, "dyTensor is empty");
-        return ge::GRAPH_FAILED;
+        return false;
     }
     uint32_t gammaDims = gammaShape->GetStorageShape().GetDimNum();
     uint32_t numLastDim = 1;
@@ -362,7 +363,7 @@ ge::graphStatus BasicCheck(const gert::TilingContext* context, TilingStruct& til
     tilingStruct.numLastDim = numLastDim;
     if (tilingStruct.numLastDim == 0) {
         OP_LOGE(context, "numLastDim is 0");
-        return ge::GRAPH_FAILED;
+        return false;
     }
 
     auto dxInputShape = context->GetOptionalInputShape(6);
@@ -374,7 +375,7 @@ ge::graphStatus BasicCheck(const gert::TilingContext* context, TilingStruct& til
             DxInputSize *= dxInputShape->GetStorageShape().GetDim(i);
         }
     }
-    return ge::GRAPH_SUCCESS;
+    return true;
 }
 
 static void CalNInUb(const uint32_t blockNumberTdtype, TilingStruct& tilingStruct)
@@ -419,31 +420,32 @@ void SetTiling(
     tiling.set_numFirstDim(numFirstDim);
     tiling.set_nInOneCoreLength(tilingStruct.nInOneCoreLength);
     tiling.set_nInOneCoreLengthTail(tilingStruct.nInOneCoreLengthTail);
-    tiling.set_ndInOneCoreLength(tilingStruct.ndInOneCoreLength);
-    tiling.set_nAvailInUb(tilingStruct.nAvailInUb);
-    tiling.set_dInnerLength(tilingStruct.dInnerLength);
-    tiling.set_dInnerLengthTail(tilingStruct.dInnerLengthTail);
-    tiling.set_dOuterLength(tilingStruct.dOuterLength);
-    tiling.set_nInOneCoreNorm(tilingStruct.nInOneCoreNorm);
-    tiling.set_gmOneCoreElemXYNorm(tilingStruct.gmOneCoreElemXYNorm);
-    tiling.set_nAvailInUbNorm(tilingStruct.nAvailInUbNorm);
-    tiling.set_nMiddleCountNorm(tilingStruct.nMiddleCountNorm);
-    tiling.set_ndRoundUpDtypeNorm(tilingStruct.ndRoundUpDtypeNorm);
-    tiling.set_n1RoundUpFloatNorm(tilingStruct.n1RoundUpFloatNorm);
-    tiling.set_nInUbTotalNormTail(tilingStruct.nInUbTotalNormTail);
-    tiling.set_nInOneCoreTail(tilingStruct.nInOneCoreTail);
     tiling.set_gmOneCoreElemXYTail(tilingStruct.gmOneCoreElemXYTail);
     tiling.set_nAvailInUbTail(tilingStruct.nAvailInUbTail);
     tiling.set_nMiddleCountTail(tilingStruct.nMiddleCountTail);
-    tiling.set_ndRoundUpDtypeTail(tilingStruct.ndRoundUpDtypeTail);
-    tiling.set_n1RoundUpFloatTail(tilingStruct.n1RoundUpFloatTail);
-    tiling.set_nInUbTotalTailTail(tilingStruct.nInUbTotalTailTail);
+    tiling.set_ndInOneCoreLength(tilingStruct.ndInOneCoreLength);
+    tiling.set_nAvailInUb(tilingStruct.nAvailInUb);
     tiling.set_dyPadRight(tilingStruct.dyPadRight);
     tiling.set_rstdPadRight(tilingStruct.rstdPadRight);
     tiling.set_roundUpNumLastDim(tilingStruct.roundUpNumLastDim);
     tiling.set_roundUpNumLastDimDtype(roundUpNumLastDimDtype);
     tiling.set_roundUp1Dtype(tilingStruct.roundUp1Dtype);
     tiling.set_roundUpNumLastDimFloat(tilingStruct.roundUpNumLastDimFloat);
+    tiling.set_dInnerLength(tilingStruct.dInnerLength);
+    tiling.set_dInnerLengthTail(tilingStruct.dInnerLengthTail);
+    tiling.set_dOuterLength(tilingStruct.dOuterLength);
+    tiling.set_nAvailInUbNorm(tilingStruct.nAvailInUbNorm);
+    tiling.set_nMiddleCountNorm(tilingStruct.nMiddleCountNorm);
+    tiling.set_ndRoundUpDtypeNorm(tilingStruct.ndRoundUpDtypeNorm);
+    tiling.set_n1RoundUpFloatNorm(tilingStruct.n1RoundUpFloatNorm);
+    tiling.set_nInUbTotalNormTail(tilingStruct.nInUbTotalNormTail);
+    tiling.set_nInOneCoreTail(tilingStruct.nInOneCoreTail);
+    tiling.set_ndRoundUpDtypeTail(tilingStruct.ndRoundUpDtypeTail);
+    tiling.set_n1RoundUpFloatTail(tilingStruct.n1RoundUpFloatTail);
+    tiling.set_nInUbTotalTailTail(tilingStruct.nInUbTotalTailTail);
+    tiling.set_nInOneCoreNorm(tilingStruct.nInOneCoreNorm);
+    tiling.set_gmOneCoreElemXYNorm(tilingStruct.gmOneCoreElemXYNorm);
+
     tiling.set_isDeterministicKey(tilingStruct.isDeterministicKey);
 }
 
@@ -522,7 +524,8 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     TilingStruct tilingStruct;
     OP_LOGD(context, "Begin to do Tiling4AddLayerNormGrad");
     bool hasDxInput = false;
-    BasicCheck(context, tilingStruct, hasDxInput);
+    OP_CHECK_IF(!BasicCheck(context, tilingStruct, hasDxInput), OP_LOGE(context, "Basic check is Invaild."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         !CheckInputOutputShape(context), OP_LOGE(context, "Input shape is Invaild."),
         return ge::GRAPH_FAILED);

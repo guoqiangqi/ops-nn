@@ -24,7 +24,7 @@ OP_TYPE_REGISTER(AddLayerNormQuant);
 static inline void InferReduceShape(
     const op::Shape& xShape, const op::Shape& gammaShape, op::Shape& reduceShape, const char* quantMode)
 {
-    bool isDyn = (strncmp(quantMode, "dynamic", strlen("dynamic")) == 0);
+    bool isDyn = (strcmp(quantMode, "dynamic") == 0);
     if (isDyn) {
         size_t reduceShapeDim = xShape.GetDimNum() - gammaShape.GetDimNum();
         for (size_t i = 0; i < reduceShapeDim; i++) {

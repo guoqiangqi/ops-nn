@@ -53,7 +53,7 @@ bool CheckUbLimit(uint64_t ubSize, int32_t numCol, int32_t dtSize)
 
     OP_LOGI("CheckUbLimit", "maxUB: %lu, ubRequired: %u", ubSize, ubRequired);
     OP_CHECK_IF(
-        ubRequired >= ubSize, OP_LOGW("DuaQuantizeAddLayerNorm", "Reduce axis is too large, Tiling is not support."),
+        ubRequired > ubSize, OP_LOGW("DuaQuantizeAddLayerNorm", "Reduce axis is too large, Tiling is not support."),
         return false);
     return true;
 }

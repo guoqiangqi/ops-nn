@@ -314,8 +314,13 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
 
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    commonParams.eps = *(attrs->GetFloat(0));
-
+    if (attrs->GetFloat(0) != nullptr) {
+        commonParams.eps = *(attrs->GetFloat(0));
+    } else {
+        OP_LOGE(context_->GetNodeName(), "eps is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+    
     uint64_t normalizedShapeLen;
     const gert::Shape xShape = context_->GetInputShape(K_INPUT_IDX_X)->GetStorageShape();
     const gert::Shape normalizedShape = context_->GetInputShape(K_INPUT_IDX_NORM_SHAPE)->GetStorageShape();
