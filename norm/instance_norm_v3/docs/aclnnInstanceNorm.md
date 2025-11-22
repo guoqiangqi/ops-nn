@@ -278,7 +278,7 @@ aclnnStatus aclnnInstanceNorm(
     * x，gamma，beta，y，mean，variance支持：FLOAT32、FLOAT16。
   * 数据格式支持：ND。
   * x，y的shape要求4维，gamma/beta的维度要求1维，且和x，y的C轴一致。
-  * x，y的H\*W大小需要大于32Bytes，且C轴大于32Bytes。
+  * x，y的H\*W大小需要大于等于32Bytes，且C轴大于等于32Bytes。
   * 参数dataFormat仅支持"NHWC"和"NCHW"。
 - **边界值场景说明**
   * 当输入是Inf时，输出为Inf。

@@ -8,7 +8,7 @@
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品 </term>    |     √    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
@@ -113,7 +113,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>dy</td>
       <td>输入</td>
       <td>表示主要的grad输入，对应公式中的`dy`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnDeepNormGrad(
       <td>gx</td>
       <td>输入</td>
       <td>表示正向融合算子的输入张量，对应公式中的`gx`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape与`x`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -242,7 +242,7 @@ aclnnStatus aclnnDeepNormGrad(
   </tbody>
   </table>
 
-  - <term>Atlas 训练系列产品</term>：参数`dy`、`x`、`gx`、`gamma`、`dxOut`、`dgxOut`的数据类型不支持BFLOAT16。
+  - <term>Atlas 推理系列产品</term>：参数`dy`、`x`、`gx`、`gamma`、`dxOut`、`dgxOut`的数据类型不支持BFLOAT16。
 
 - **返回值：**
 

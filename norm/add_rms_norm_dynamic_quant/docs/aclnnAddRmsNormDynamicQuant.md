@@ -157,7 +157,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
     <tr>
       <td>smoothScale1Optional</td>
       <td>输入</td>
-      <td>表示量化过程中得到y1使用的smoothScale张量。对应公式中的`smoothScale1Optional`。</td>
+      <td>表示量化过程中得到`y1Out`使用的smoothScale张量。对应公式中的`smoothScale1Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -167,7 +167,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
     <tr>
       <td>smoothScale2Optional</td>
       <td>输入</td>
-      <td>表示量化过程中得到y2使用的smoothScale张量。对应公式中的`smoothScale2Optional`。</td>
+      <td>表示量化过程中得到`y2Out`使用的smoothScale张量。对应公式中的`smoothScale2Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。必须与smoothScale1Optional配套使用。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
