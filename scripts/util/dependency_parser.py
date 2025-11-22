@@ -18,7 +18,7 @@ import subprocess
 
 
 KEYS = ['OP_CATEGORY', 'OP_NAME', 'HOSTNAME', 'MODE', 'DIR', 'OPTYPE', 'ACLNNTYPE', 'DEPENDENCIES']
-OP_CATEGORY_SET = {'loss'}
+OP_CATEGORY_SET = {''}
 logger = logging.getLogger()
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 

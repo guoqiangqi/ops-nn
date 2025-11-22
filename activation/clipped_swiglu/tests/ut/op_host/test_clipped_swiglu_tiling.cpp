@@ -65,8 +65,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_half_ungrouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -158,8 +158,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_half_ungrouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -251,8 +251,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_half_ungrouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -344,8 +344,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_interleaved_ungrouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -437,8 +437,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_interleaved_ungrouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -530,8 +530,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_interleaved_ungrouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -624,8 +624,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_half_grouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -718,8 +718,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_half_grouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -812,8 +812,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_half_grouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -906,8 +906,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_interleaved_grouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1000,8 +1000,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_interleaved_grouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1094,8 +1094,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_interleaved_grouped)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1188,8 +1188,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_x_is_None_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1277,8 +1277,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_x_dim_div2_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1366,8 +1366,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_x_dtpye_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1455,8 +1455,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_groupindex_dtpye_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1544,8 +1544,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_groupindex_dims_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1633,8 +1633,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_y_dims_diff_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1722,8 +1722,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_y_dim_equal_x_dim_div2_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -1811,8 +1811,8 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_dim_value_wrong)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ClippedSwigluCompileInfo {};
-    ClippedSwigluCompileInfo compile_info;
+
+    optiling::ClippedSwigluCompileInfo compile_info{};
 
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);

@@ -36,7 +36,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
         using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
         TPipe pipe;                                                                      \
-                                                                                         \
         using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false>;    \
         using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false>;    \
         templateClass<aType, bType, cType, biasType, Mode, __VA_ARGS__> op;              \

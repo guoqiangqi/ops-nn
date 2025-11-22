@@ -28,6 +28,7 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/pkg_inc
+        ${ASCEND_DIR}/include/external
         ${ASCEND_DIR}/include/exe_graph
         ${OP_TILING_INCLUDE}
         ${ASCEND_DIR}/include/base/context_builder
@@ -84,6 +85,7 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/pkg_inc
+        ${ASCEND_DIR}/include/external
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/include/base/context_builder
     )

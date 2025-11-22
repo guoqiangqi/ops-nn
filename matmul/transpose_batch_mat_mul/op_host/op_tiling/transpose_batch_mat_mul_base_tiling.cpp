@@ -13,7 +13,6 @@
  * \brief
  */
 #include "transpose_batch_mat_mul_base_tiling.h"
-
 #include "util/math_util.h"
 #include "log/log.h"
 #include "tiling_base/tiling_key.h"
