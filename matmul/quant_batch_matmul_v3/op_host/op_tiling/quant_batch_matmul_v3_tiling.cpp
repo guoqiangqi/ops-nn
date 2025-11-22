@@ -921,7 +921,7 @@ uint64_t QuantBatchMatmulV3Tiling::GetTilingKey() const
 ge::graphStatus QuantBatchMatmulV3Tiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
-    if (isUbQuant_) {
+    if (isUbQuant_ && compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND910) {
         auto ret = GetUbDequantExtreSpace();
         OP_TILING_CHECK(!ret, CUBE_INNER_ERR_REPORT(inputParams_.opName, "GetUbDequantExtreSpace is failed"),
                         return ge::GRAPH_FAILED);
@@ -1417,7 +1417,7 @@ uint32_t QuantBatchMatmulV3Tiling::CalUbRestBytes(uint32_t baseM, uint32_t baseK
   uint32_t pertokenBrcbLocalSize = 0;
   uint32_t biasSize = 0;
   if (inputParams_.isPertoken) {
-    pertokenBrcbLocalSize = ubBaseM * 32;
+    pertokenBrcbLocalSize = ubBaseM * 32 * 2;
   }
 
   if (inputParams_.hasBias) {
