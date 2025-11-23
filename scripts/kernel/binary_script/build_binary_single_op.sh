@@ -21,6 +21,7 @@ main() {
   local op_type=$1
   local soc_version=$2
   local output_path=$3
+  local debug_level=$4
   local workdir=$(
     cd $(dirname $0)
     pwd
@@ -44,7 +45,7 @@ main() {
     thread_num=$(( thread_num / ASCENDC_PER_COMPILE_JOB))
   fi
 
-  bash build_binary_single_op_exe_task.sh $task_path $thread_num $output_path
+  bash build_binary_single_op_exe_task.sh $task_path $thread_num $output_path $debug_level
 }
 set -o pipefail
 main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'

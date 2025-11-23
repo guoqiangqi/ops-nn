@@ -26,6 +26,7 @@ main() {
     compile_thread_num=1
   fi
   local output_path="$3"
+  local debug_level=$4
   mkdir -p $output_path/build_logs/
 
   source build_env.sh
@@ -60,6 +61,9 @@ main() {
       set +e
       cmd_task=$(sed -n ''${i}'p;' ${opc_cmd_file})
       key=$(echo "${cmd_task}" | grep -oP '\w*\.json_\d*')
+      if [ "${debug_level}" == "TRUE" ]; then
+        cmd_task="${cmd_task} --op_debug_config=ccec_g"
+      fi
       echo "[INFO]exe_task: begin to build kernel with cmd: ${cmd_task}."
       start_time=$(date +%s)
       # avoid the opc processe from hanging
