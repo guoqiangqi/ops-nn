@@ -140,7 +140,7 @@ static ge::graphStatus SigmoidGradTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_2);
     } else {
-        OP_LOGE(context, "LogSoftmaxGrad: unsupported dtype when setting tilingKey");
+        OP_LOGE(context, "SigmoidGrad: unsupported dtype when setting tilingKey");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

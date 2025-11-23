@@ -14,6 +14,8 @@
  */
 
 #include "sigmoid_grad.h"
+#include "tiling/tiling_api.h   "
+#include "sigmoid_grad_tiling_key.h"
 
 using namespace AscendC;
 
@@ -21,24 +23,23 @@ using namespace SigmoidGrad;
 
 extern "C" __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_VECTOR_CORE);
+
     GET_TILING_DATA(tilingData, tiling);
 
     GM_ADDR userWs = nullptr;
 
-#if __CCE_AICORE__ == 220
-    if (TILING_KEY_IS(0)) {
+    if (TILING_KEY_IS(ELEMENTWISE_TPL_SCH_MODE_0)) {
         SigmoidGradND<float> op;
         op.Init(y, x, z, userWs, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if (TILING_KEY_IS(ELEMENTWISE_TPL_SCH_MODE_1)) {
         SigmoidGradND<half> op;
         op.Init(y, x, z, userWs, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if (TILING_KEY_IS(ELEMENTWISE_TPL_SCH_MODE_2)) {
         SigmoidGradND<bfloat16_t> op;
         op.Init(y, x, z, userWs, &tilingData);
         op.Process();
     }
-#else
-#endif
 }

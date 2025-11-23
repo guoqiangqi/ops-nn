@@ -18,6 +18,6 @@
 
 struct SigmoidGradTilingData {
     int64_t elementNum;
-    uint64_t needCoreNum;
+    int64_t needCoreNum;
 };
 #endif

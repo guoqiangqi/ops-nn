@@ -18,9 +18,7 @@
 
 #include <type_traits>
 #include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
 #include "sigmoid_grad_tiling_data.h"
-#include "sigmoid_grad_tiling_key.h"
 
 namespace SigmoidGrad {
 
@@ -36,7 +34,7 @@ class SigmoidGradND
 {
 public:
     TPipe pipe;
-    __aicore__ inline SigmoidGrad(){};
+    __aicore__ inline SigmoidGradND(){};
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, const SigmoidGradTilingData* tilingData);
     __aicore__ inline void Process();
@@ -216,5 +214,5 @@ __aicore__ inline void SigmoidGradND<T>::CastAndCopyOut(int64_t outputOffset, in
     SetFlag<HardEvent::MTE3_MTE2>(eventId);
 }
 
-} // namespace NsSigmoidGrad
+} // namespace SigmoidGrad
 #endif // SIGMOID_GRAD_H
