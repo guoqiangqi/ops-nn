@@ -67,7 +67,6 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_half_ungrouped)
     // compile info
 
     optiling::ClippedSwigluCompileInfo compile_info{};
-
     std::string op_type("ClippedSwiglu");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
