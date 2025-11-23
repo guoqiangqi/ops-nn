@@ -31,7 +31,11 @@ main() {
   rm -f $task_path/*
 
   result=$(bash build_binary_single_op_gen_task.sh $op_type $soc_version $output_path $task_path)
-
+  local gen_res=$?
+  if [ $gen_res -ne 0 ]; then
+    echo "[ERROR] [$op_type]build binary single op gen task failed ErrorCode[$gen_res].\n"
+    exit 1
+  fi
   #ASCENDC_PAR_COMPILE_JOB为AscendC内部称呼，在这里使用ASCENDC_PER_COMPILE_JOB存储其数值
   echo "$result"
   ASCENDC_PER_COMPILE_JOB=$(echo "$result" | grep "ascendc_per_compile_job=" | cut -d= -f2)

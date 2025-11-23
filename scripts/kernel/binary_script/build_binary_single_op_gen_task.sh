@@ -135,8 +135,8 @@ main() {
   local opc_info_list=$(${cmd})
   echo "[INFO] op:${op_type} get the opc info from ${opc_info_csv} is ${opc_info_list}"
   if [ "${opc_info_list}" == "" ]; then
-    echo "[WARNING] op:${op_type} do not get the opc info from ${opc_info_csv}, will ignore"
-    exit 0
+    echo "[ERROR] op:${op_type} do not get the opc info from ${opc_info_csv}, will ignore"
+    exit 2
   fi
 
   # step2: get op function name from opc_info_csv
@@ -145,7 +145,7 @@ main() {
   local op_python_path="${binary_param_dir}/${op_python_file}" # generated dynamic python file path
   if ! test -f $op_python_path; then
     echo "[ERROR] op:${op_python_path} do not get python script, will ignore"
-    exit 1
+    exit 3
   fi
   # step 3: get binary_config_file, file with _binary.json suffix
   local op_file_name=${op_python_path##*/}
@@ -179,8 +179,8 @@ main() {
   echo "[INFO] op:${op_type} binary bin path is ${binary_bin_path}"
   echo "[INFO] op:${op_type} binary json file path is ${binary_compile_json_file}"
   if [ ! -f "${binary_config_file}" ]; then
-    echo "[WARNING] ${FILE_NAME} op:${op_type} do not find the binary config file for ${binary_config_file}, will ignore"
-    exit 0
+    echo "[ERROR] ${FILE_NAME} op:${op_type} do not find the binary config file for ${binary_config_file}, will ignore"
+    exit 4
   fi
   if [ ! -d "${binary_bin_path}" ]; then
     echo "[INFO] op:${op_type} create binary bin path ${binary_bin_path}"
@@ -202,7 +202,7 @@ main() {
     if file "$simplified_key_file" | grep -q "CRLF"; then
       if ! command -vv dos2unix &> /dev/null; then
         echo "[ERROR] dos2unix is not installed. Cannot convert simplified_key_file to unix line endings !"
-        exit 1
+        exit 5
       fi
       dos2unix $simplified_key_file
     fi
@@ -293,6 +293,7 @@ main() {
       }
     done
   done
+  exit 0
 }
 set -o pipefail
 main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
