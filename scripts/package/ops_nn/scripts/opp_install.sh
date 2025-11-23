@@ -446,18 +446,6 @@ logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Instal
 # done
 # chmod -R "${_BUILTIN_PERM}" "${atvoss_dst_dir}" 2> /dev/null
 
-# create aicpu link
-src_path=${_TARGET_INSTALL_PATH}/latest/ops-nn/built-in/op_impl/aicpu
-dir_mode=""
-dst_path=${_TARGET_INSTALL_PATH}/latest/opp/built-in/op_impl/aicpu
-if [ -d "${dst_path}" ]; then
-  dir_mode=$(stat -c %a ${dst_path})
-  if [ "$(id -u)" != 0 ] && [ ! -w "${dir_mode}" ]; then
-    chmod u+w "${dst_path}" 2>/dev/null
-  fi
-fi
-createsoftlink "${src_path}" "${dst_path}"
-
 #chmod to support copy
 if [ -d "${version_install_dir}/${ops_nn_platform_dir}/vendors" ] && [ "$(id -u)" != "0" ]; then
     chmod -R "${_CUSTOM_PERM}" ${version_install_dir}/${ops_nn_platform_dir}/vendors
