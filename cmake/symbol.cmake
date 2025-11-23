@@ -218,11 +218,7 @@ function(gen_aicpu_kernel_symbol enable_built_in)
   endif()
 
   set(ARM_CXX_COMPILER ${ASCEND_DIR}/toolkit/toolchain/hcc/bin/aarch64-target-linux-gnu-g++)
-  set(ARM_SO_OUTPUT ${CMAKE_BINARY_DIR}/libaicpu_kernels.so)
-
-  if(enable_built_in)
-    set(ARM_SO_OUTPUT ${CMAKE_BINARY_DIR}/libnn_aicpu_kernels.so)
-  endif()
+  set(ARM_SO_OUTPUT ${CMAKE_BINARY_DIR}/libnn_aicpu_kernels.so)
 
   set(ALL_OBJECTS "")
   foreach(tgt IN LISTS AICPU_CUST_OBJ_TARGETS)
