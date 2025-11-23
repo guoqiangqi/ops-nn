@@ -156,8 +156,6 @@ Host侧在调用时根据dtype选择对应的模板实例，如`SwishGrad<half>`
 
 ##### 3.2.2.1 kernel侧设计
 
-进行Init和Process两个阶段，其中Process包括数据搬入（CopyIn）、计算（Compute）、搬出（CopyOut）三个阶段。由于支持Ascend C开发的硬件中AscendC::SwishGrad支持float16、float32和int32数据的输入，可以直接将bfloat16的数据都转成float32进行计算，其余数据类型保持原类型计算。Ascend C的SwishGrad算子具体计算思路和tbe中计算思路保持一致。
-
 1. 每个AICore根据SwishGradTilingData读取该核负责data区间，再按tileSize从GM加载至UB，如果dtype是float16，还要将数据提升为float32
 
 2. 根据如下公式按TBE实现中的计算流程逐元素计算
