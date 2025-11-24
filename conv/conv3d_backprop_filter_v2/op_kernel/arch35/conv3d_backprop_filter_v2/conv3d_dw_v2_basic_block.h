@@ -31,7 +31,7 @@ constexpr uint64_t SINGLE_BLOCK_ADD_THRESHHOLD = 65536;
 namespace AscendC {
 using Conv3ddwConfig = typename ConvolutionBackprop::Conv3ddwConfig;
 template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-ConvolutionBackprop::L0cCondition l0cCondition = ConvolutionBackprop::L0cCondition::DETERMINISTIC>
+uint32_t l0cCondition = TPL_STREAM_DFL>
 class Conv3dDwBasicBlock : public Conv3dDw<xType, xFormat, dedyType, dedyFormat, yType, yFormat, l0cCondition> {
 public:
     __aicore__ inline Conv3dDwBasicBlock() {};

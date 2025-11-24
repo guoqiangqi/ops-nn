@@ -37,7 +37,7 @@ __aicore__ inline constexpr ConvolutionBackprop::CubeFormat GetFormat(int format
 }
 
 template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-ConvolutionBackprop::L0cCondition l0cCondition>
+uint32_t l0cCondition>
 class Conv3dDw {
 public:
     __aicore__ inline Conv3dDw(){};
@@ -50,7 +50,7 @@ public:
         dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType*)y);
         dw_.Init(&(tilingData->dwTiling), seperateDk_);
-        if constexpr (conv3ddwConfig.l0cCondition == ConvolutionBackprop::L0cCondition::DETERMINISTIC) {
+        if constexpr (conv3ddwConfig.l0cCondition == TPL_MN_STREAM_K) {
             workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
         }
     }
@@ -59,7 +59,7 @@ public:
     */
     __aicore__ inline void Process() {
 if ASCEND_IS_AIV {
-    if constexpr (conv3ddwConfig.l0cCondition == ConvolutionBackprop::L0cCondition::NORMAL) {
+    if constexpr (conv3ddwConfig.l0cCondition == TPL_STREAM_DFL) {
         return;
     }
     if (GetSubBlockIdx() > 0) {
@@ -102,7 +102,7 @@ if ASCEND_IS_AIC {
     }
 
     __aicore__ inline void ProcessWithDeterministic() {
-        if constexpr (conv3ddwConfig.l0cCondition != ConvolutionBackprop::L0cCondition::DETERMINISTIC) {
+        if constexpr (conv3ddwConfig.l0cCondition != TPL_MN_STREAM_K) {
             return;
         }
 
@@ -271,7 +271,7 @@ protected:
         groupFlag_ = group_ > 1;
         basicBlockFlag_ = isBasicBlock;
         // 当分组卷积或dilation时，cin和dk分轴，需标志位
-        if constexpr (conv3ddwConfig.l0cCondition != ConvolutionBackprop::L0cCondition::DETERMINISTIC) {
+        if constexpr (conv3ddwConfig.l0cCondition != TPL_MN_STREAM_K) {
             // 当分组卷积或dilation时，cin和dk分轴，需标志位
             seperateDk_ = groupFlag_ || (dilationD_ > 1) || isSeperateDk;
         } else {
@@ -408,7 +408,7 @@ protected:
         if constexpr (yCubeFormat == ConvolutionBackprop::CubeFormat::NCDHW) {
             uint64_t cinDkOffset = cinCoreIndx_ * singleCoreCin_ * dk_ * hk_ * wk_ + dkIdx * hk_ * wk_;
             offsetC_ = groupOffsetC + cinDkOffset + coutOffsetC;
-            if constexpr (conv3ddwConfig.l0cCondition != ConvolutionBackprop::L0cCondition::DETERMINISTIC) {
+            if constexpr (conv3ddwConfig.l0cCondition != TPL_MN_STREAM_K) {
                 if (dinCurIdx < padFront_ && !seperateDk_) {
                     offsetC_ += static_cast<uint64_t>(padFront_ - dinCurIdx) * hk_ * wk_;
                 }

@@ -25,6 +25,7 @@
  #include "common/op_host/op_tiling/platform_util.h"
  #include "common/op_host/op_tiling/math_util.h"
  #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
+ #include "conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -775,7 +776,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
 
 uint64_t Conv3DDWV2BasicBlockTilingArch35::GetTilingKey() const
 {
-    return RecursiveSum(blockTiling_.coreBindDirection);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection);
+    OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
+    OP_LOGD(context_->GetNodeName(), "coreBindDirection is: [%u]", blockTiling_.coreBindDirection);
+    return tilingKey;
 }
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()

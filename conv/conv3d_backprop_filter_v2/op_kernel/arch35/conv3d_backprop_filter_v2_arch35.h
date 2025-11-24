@@ -14,13 +14,15 @@
  */
 #ifndef CONV3D_BACKPROP_FILTER_V2_ARCH_35_H
 #define CONV3D_BACKPROP_FILTER_V2_ARCH_35_H
-#include "./arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2.h"
-#include "./arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_init_output.h"
-#include "./arch35/conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block.h"
-#include "./arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
+#include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2.h"
+#include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_init_output.h"
+#include "conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block.h"
+#include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 
 using namespace AscendC;
-extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop,
+
+template <uint32_t conv3DDWTemplateId>
+__global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop,
                                                                 GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling) {
     if (workSpace == nullptr) {
         return;
@@ -45,27 +47,21 @@ extern "C" __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x
     opInitOutput.Process();
     opInitOutput.Destroy();
 
-    if (TILING_KEY_IS(0)) {
+    if (conv3DDWTemplateId == TPL_STREAM_DFL) {
         Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
-                 ConvolutionBackprop::L0cCondition::NORMAL> op;
+                 conv3DDWTemplateId> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(1)) {
+    } else if (conv3DDWTemplateId == TPL_STREAM_K) {
         KERNEL_TASK_TYPE(1, KERNEL_TYPE_MIX_AIC_1_2);  // cube: 1 vector: 2
         Conv3dDwBasicBlockStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
+    } else if (conv3DDWTemplateId == TPL_MN_STREAM_K) {
         KERNEL_TASK_TYPE(2, KERNEL_TYPE_MIX_AIC_1_2);  // cube: 1 vector: 2
         Conv3dDwBasicBlockMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
         op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(20)) {
-        KERNEL_TASK_TYPE(20, KERNEL_TYPE_MIX_AIC_1_2);  // cube: 1 vector: 2
-        Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
-                 ConvolutionBackprop::L0cCondition::DETERMINISTIC> op;
-        op.Init(x, out_backprop, y, user1, &tilingData);
-        op.ProcessWithDeterministic();
     }
 }
-#endif  // CONV3D_BACKPROP_FILTER_V2_310_H
+#endif  // CONV3D_BACKPROP_FILTER_V2_ARCH35_H
