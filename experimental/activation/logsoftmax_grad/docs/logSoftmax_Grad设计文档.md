@@ -4,9 +4,9 @@
 
 - 仓库：`ops-nn`（示例，实际以本 PR 所在仓库为准）。
 - TBE 源码：`/usr/local/Ascend/ascend-toolkit/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic/logsoftmax_grad.py`（参考 `logsoftmax_grad` 的 TBE Python 实现）。
-- acLNN 接口：`ops-nn/experimental/activation/logsoftmax_grad/op_host/op_api/aclnn_logsoftmax_backward.cpp`。
-- L0 OP：`ops-nn/experimental/activation/logsoftmax_grad/op_host/op_api/logsoftmax_grad.cpp`。
-- Ascend C 内核：`ops-nn/experimental/activation/logsoftmax_grad/op_kernel/logsoftmax_grad.cpp` / `ops-nn/experimental/activation/logsoftmax_grad/op_kernel/logsoftmax_grad.h`。
+- acLNN 接口：`ops-nn/experimental/activation/logsoftmax_grad/op_host/op_api/aclnn_log_softmax_backward.cpp`。
+- L0 OP：`ops-nn/experimental/activation/logsoftmax_grad/op_host/op_api/log_softmax_grad.cpp`。
+- Ascend C 内核：`ops-nn/experimental/activation/logsoftmax_grad/op_kernel/log_softmax_grad.cpp` / `ops-nn/experimental/activation/logsoftmax_grad/op_kernel/log_softmax_grad.h`。
 
 > 以上路径为示例性描述，用于说明本设计文档关联的源码位置，实际仓库结构请以 PR 中给出的目录为准。
 
@@ -203,7 +203,7 @@ LogSoftmaxGrad L0 实现依赖如下外部组件和基础库：
 
 这些模块在 CANN 中已有通用实现，本算子只需按规范接入和调用。
 
-为便于对照头文件，这里给出 acLNN 与 L0 公共接口的原型说明（与 `aclnn_logsoftmax_backward.h`、`logsoftmax_grad.h` 保持一致）：
+为便于对照头文件，这里给出 acLNN 与 L0 公共接口的原型说明（与 `aclnn_log_softmax_backward.h`、`log_softmax_grad.h` 保持一致）：
 
 ```c
 // level2: acLNN 接口

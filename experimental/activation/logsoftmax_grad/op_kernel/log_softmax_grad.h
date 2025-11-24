@@ -1,9 +1,9 @@
-// op_kernel/logsoftmax_grad.h
-#ifndef LOGSOFTMAX_GRAD_KERNEL_H_
-#define LOGSOFTMAX_GRAD_KERNEL_H_
+// op_kernel/log_softmax_grad.h
+#ifndef LOG_SOFTMAX_GRAD_KERNEL_H_
+#define LOG_SOFTMAX_GRAD_KERNEL_H_
 
 #include "kernel_operator.h"
-#include "logsoftmax_grad_tiling_data.h"
+#include "log_softmax_grad_tiling_data.h"
 
 namespace NsLogSoftmaxGrad {
 
@@ -280,4 +280,4 @@ private:
 
 }  // namespace NsLogSoftmaxGrad
 
-#endif  // LOGSOFTMAX_GRAD_KERNEL_H_
+#endif  // LOG_SOFTMAX_GRAD_KERNEL_H_
