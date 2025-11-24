@@ -934,6 +934,7 @@ build_ut() {
         cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
       else
         echo "Not need triger Ut: ${ut_args[0]}"
+        return
       fi
     done
   else
