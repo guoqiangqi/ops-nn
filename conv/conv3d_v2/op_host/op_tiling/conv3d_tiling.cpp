@@ -63,7 +63,7 @@ static ge::graphStatus TilingPrepareForConv3DV2(gert::TilingParseContext *contex
     ascendcPlatform.GetCoreMemBw(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Rate);
 
     OP_LOGD(context->GetNodeName(),
-            "compileInfoPtr->socVersion %s "
+            "compileInfoPtr->socVersion %s"
             " l1Size:%lu, l2Size:%lu, coreNum:%u, "
             "l0aSize:%lu, l0bSize:%lu, l0cSize:%lu, "
             "l2Rate:%lu, btSize:%lu",
