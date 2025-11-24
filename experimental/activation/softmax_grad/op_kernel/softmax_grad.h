@@ -27,12 +27,8 @@ namespace SoftmaxGrad {
 using namespace AscendC;
 
 // 和 Host 对齐的 tiling 结构（Host 负责填充）
-struct SoftmaxGradTilingData {
-    int64_t batchSize;    // N: 行数 = ∏(非归约维)
-    int64_t lastDimSize;  // D: 每行长度 = ∏(归约维)
-    uint32_t needCoreNum; // 使用的 AICORE 核数
-    uint32_t tileSize;    // D 方向每次处理的最大元素数（可由 Host 预估）
-};
+#include "softmax_grad_tiling_data.h"
+
 
 // UB / tile 相关配置（参考 heaviside/fatrelu_mul）
 constexpr int32_t MAX_UB_SIZE         = 192 * 1024;

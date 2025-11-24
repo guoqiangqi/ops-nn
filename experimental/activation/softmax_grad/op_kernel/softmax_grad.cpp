@@ -1,43 +1,46 @@
-/**
- * SoftmaxGrad aicore kernel entry
- */
+\
+    /**
+     * SoftmaxGrad aicore kernel entry (refactored to align with add_example template style)
+     */
 
-#include "softmax_grad.h"
-#include "kernel_tiling/kernel_tiling.h"
+    #include "softmax_grad.h"
+    #include "kernel_tiling/kernel_tiling.h"
+    #include "softmax_grad_tiling_key.h"
 
-using namespace SoftmaxGrad;
+    using namespace SoftmaxGrad;
 
-extern "C" __global__ __aicore__
-void softmax_grad(
-    GM_ADDR gradSoftmax,
-    GM_ADDR softmax,
-    GM_ADDR gradX,
-    GM_ADDR workspace,
-    GM_ADDR tiling)
-{
-    // 从 tiling bytes 解析出 SoftmaxGradTilingData
-    // 这里按 heaviside/fatrelu_mul 风格走 GET_TILING_DATA 宏
-    GET_TILING_DATA(tilingData, tiling);
+    enum class SoftmaxGradTilingKeyEnum : uint32_t {
+        TILING_KEY_FP16 = 0,
+        TILING_KEY_FP32 = 1,
+        TILING_KEY_BF16 = 2,
+    };
 
-    (void)workspace; // 当前未使用 workspace
+    template <uint32_t schMode>
+    __global__ __aicore__ void softmax_grad(GM_ADDR gradSoftmax,
+                                            GM_ADDR softmax,
+                                            GM_ADDR gradX,
+                                            GM_ADDR workspace,
+                                            GM_ADDR tiling)
+    {
+        REGISTER_TILING_DEFAULT(SoftmaxGradTilingData);
+        GET_TILING_DATA_WITH_STRUCT(SoftmaxGradTilingData, tilingData, tiling);
 
-    if (TILING_KEY_IS(1)) {
-        SoftmaxGradND<half> op;
-        // 注意：softmax 在前，gradSoftmax 在后
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(2)) {
-        SoftmaxGradND<float> op;
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(3)) {
-        SoftmaxGradND<bfloat16_t> op;
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
-        op.Process();
+        if constexpr (schMode == static_cast<uint32_t>(SoftmaxGradTilingKeyEnum::TILING_KEY_FP16)) {
+            SoftmaxGradND<half> op;
+            // 注意：softmax 在前，gradSoftmax 在后
+            op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+            op.Process();
+        } else if constexpr (schMode == static_cast<uint32_t>(SoftmaxGradTilingKeyEnum::TILING_KEY_FP32)) {
+            SoftmaxGradND<float> op;
+            op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+            op.Process();
+        } else if constexpr (schMode == static_cast<uint32_t>(SoftmaxGradTilingKeyEnum::TILING_KEY_BF16)) {
+            SoftmaxGradND<bfloat16_t> op;
+            op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+            op.Process();
+        } else {
+            SoftmaxGradND<float> op;
+            op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
+            op.Process();
+        }
     }
-    else {
-        SoftmaxGradND<float> op;
-        op.Init(softmax, gradSoftmax, gradX, workspace, &tilingData);
-        op.Process();
-    }
-}

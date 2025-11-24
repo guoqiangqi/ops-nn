@@ -13,8 +13,14 @@
 #include <cmath>
 #include <limits>
 #include <unistd.h>
+#include <chrono>      // 新增
+#include <functional>  // 新增
+#include <random>   // 新增：for std::mt19937 / uniform_real_distribution
 #include "acl/acl.h"
 #include "aclnnop/aclnn_softmax_backward.h"
+
+
+
 
 #define LOG_PRINT(message, ...)     \
   do {                              \
@@ -241,6 +247,26 @@ void SoftmaxBackwardHostRefFloat(const std::vector<float> &gradOutput,
         }
     }
 }
+
+// 简单计时工具：对给定函数多次运行求平均耗时（毫秒）
+double BenchmarkMs(const std::function<void()> &fn, int warmup = 3, int iters = 10)
+{
+    for (int i = 0; i < warmup; ++i) {
+        fn();
+    }
+
+    std::chrono::high_resolution_clock::time_point start =
+        std::chrono::high_resolution_clock::now();
+    for (int i = 0; i < iters; ++i) {
+        fn();
+    }
+    std::chrono::high_resolution_clock::time_point end =
+        std::chrono::high_resolution_clock::now();
+
+    double ms = std::chrono::duration<double, std::milli>(end - start).count();
+    return ms / static_cast<double>(iters);
+}
+
 
 // 仅运行一次 softmax backward，并把结果拷回 host
 int RunSoftmaxBackwardOnceFloat(const std::vector<float> &gradOutputHost,
@@ -1036,6 +1062,126 @@ FINAL:
     }
 }
 
+// case_012_perf_cpu_vs_npu
+// 使用大张量，比较 CPU 参考实现 与 NPU (aclnnSoftmaxBackward) 的精度和性能
+// - CPU: SoftmaxBackwardHostRefFloat
+// - NPU End-to-End: RunSoftmaxBackwardOnceFloat (H2D+op+D2H)
+// - NPU Device-only: 预先建好 device tensor，只反复调用 RunSoftmaxBackward
+int Case012PerfCpuVsNpu(aclrtStream stream)
+{
+    LOG_PRINT("=== case_012_perf_cpu_vs_npu START ===\n");
+
+    // 这里和 TBE Case0 对齐
+    std::vector<int64_t> shape = {4096, 1024};
+    int64_t dim = 1;
+
+    int64_t elemCnt = GetShapeSize(shape);
+    std::vector<float> gradOut(elemCnt);
+    std::vector<float> y(elemCnt);
+    // 提前定义 outTmp，避免 goto 跨越它的初始化
+    std::vector<float> outTmp(elemCnt, 0.0f);
+
+
+    // 构造 gradOut：简单周期性数据
+    for (int64_t i = 0; i < elemCnt; ++i) {
+        gradOut[i] = static_cast<float>((i % 113) - 56) * 0.01f;
+    }
+
+    // 构造 y：每行均匀分布（和为 1）
+    float val = 1.0f / static_cast<float>(shape[1]);
+    for (int64_t i = 0; i < elemCnt; ++i) {
+        y[i] = val;
+    }
+
+    LOG_PRINT("\n==== [SoftmaxGrad PERF - ACLNN] Case 0: shape=[%ld,%ld], axis=%ld ====\n",
+              shape[0], shape[1], dim);
+
+    // 1. 精度先校验一遍
+    int ret = RunSoftmaxBackwardAndCheck(gradOut, y, shape, dim, stream,
+                                         "case_012_perf_cpu_vs_npu_check",
+                                         5e-3f, 5e-3f);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("case_012: accuracy check FAILED, ret = %d\n", ret);
+        LOG_PRINT("=== case_012_perf_cpu_vs_npu FAILED ===\n\n");
+        return -1;
+    }
+
+    // 2. CPU 性能
+    std::vector<float> outCpu(elemCnt);
+    double cpuMs = BenchmarkMs([&]() {
+        SoftmaxBackwardHostRefFloat(gradOut, y, shape, dim, outCpu);
+    }, /*warmup*/ 3, /*iters*/ 10);
+    LOG_PRINT("[CPU] SoftmaxBackward avg time: %.6f ms\n", cpuMs);
+
+    // 3. NPU End-to-End 性能：H2D+op+D2H（保持和你当前逻辑一致）
+    std::vector<float> outNpu(elemCnt);
+    double npuEnd2EndMs = BenchmarkMs([&]() {
+        int retInner = RunSoftmaxBackwardOnceFloat(
+            gradOut, y, shape, dim, stream, outNpu,
+            "case_012_perf_cpu_vs_npu");
+        if (retInner != ACL_SUCCESS) {
+            LOG_PRINT("case_012: RunSoftmaxBackwardOnceFloat failed in perf loop, ret=%d\n",
+                      retInner);
+        }
+    }, /*warmup*/ 3, /*iters*/ 10);
+    LOG_PRINT("[ACLNN] End-to-End (H2D+op+D2H) avg time: %.6f ms, speedup=%.4fx\n",
+              npuEnd2EndMs, cpuMs / npuEnd2EndMs);
+
+    // 4. NPU Device-only 性能：预分配 & H2D 一次，只测 op+sync
+    void *gradDev = nullptr;
+    void *yDev    = nullptr;
+    void *outDev  = nullptr;
+    aclTensor *gradTensor = nullptr;
+    aclTensor *yTensor    = nullptr;
+    aclTensor *outTensor  = nullptr;
+
+    // 用 CreateAclTensor 已经包含了 H2D，这里只在 benchmark 前调用一次
+    ret = CreateAclTensor(gradOut, shape, &gradDev,
+                          aclDataType::ACL_FLOAT, &gradTensor);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("case_012: CreateAclTensor gradOut failed, ret=%d\n", ret);
+        goto DEVICE_CLEANUP;
+    }
+    ret = CreateAclTensor(y, shape, &yDev,
+                          aclDataType::ACL_FLOAT, &yTensor);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("case_012: CreateAclTensor y failed, ret=%d\n", ret);
+        goto DEVICE_CLEANUP;
+    }
+    // out 只需要分配，初值无所谓
+    // std::vector<float> outTmp(elemCnt, 0.0f);
+    ret = CreateAclTensor(outTmp, shape, &outDev,
+                          aclDataType::ACL_FLOAT, &outTensor);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("case_012: CreateAclTensor out failed, ret=%d\n", ret);
+        goto DEVICE_CLEANUP;
+    }
+
+    {
+        double npuDeviceOnlyMs = BenchmarkMs([&]() {
+            int retInner = RunSoftmaxBackward(
+                gradTensor, yTensor, dim, outTensor, stream);
+            if (retInner != ACL_SUCCESS) {
+                LOG_PRINT("case_012: RunSoftmaxBackward (device-only) failed, ret=%d\n",
+                          retInner);
+            }
+            (void)aclrtSynchronizeStream(stream);
+        }, /*warmup*/ 3, /*iters*/ 10);
+
+        LOG_PRINT("[ACLNN] Device-only (op only) avg time: %.6f ms, speedup=%.4fx\n",
+                  npuDeviceOnlyMs, cpuMs / npuDeviceOnlyMs);
+    }
+
+DEVICE_CLEANUP:
+    DestroyTensorAndFree(gradTensor, gradDev);
+    DestroyTensorAndFree(yTensor, yDev);
+    DestroyTensorAndFree(outTensor, outDev);
+
+    LOG_PRINT("=== case_012_perf_cpu_vs_npu DONE ===\n\n");
+    return ACL_SUCCESS;
+}
+
+
 // ================== main ==================
 
 int main()
@@ -1081,6 +1227,10 @@ int main()
         allPassed = false;
     }
     if (Case011NanInfPropagation(stream) != ACL_SUCCESS) {
+        allPassed = false;
+    }
+    // 新增：CPU vs NPU 性能对比用例
+    if (Case012PerfCpuVsNpu(stream) != ACL_SUCCESS) {
         allPassed = false;
     }
 
