@@ -163,7 +163,13 @@ bool GroupNormGradTiling::CheckInputShape()
         return false);
     attrs = tilingContext->GetAttrs();
     OP_TILING_CHECK((attrs == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get attrs Failed."), return false);
-    tilingParams->g = *(attrs->GetAttrPointer<int32_t>(0));
+    if (attrs->GetAttrPointer<int32_t>(0) != nullptr) {
+        tilingParams->g = *(attrs->GetAttrPointer<int32_t>(0));
+    } else {
+        OP_LOGE(tilingContext->GetNodeName(), "group is nullptr");
+        return false;
+    }
+    
     OP_TILING_CHECK(
         meanShape.GetDim(DIM1) != tilingParams->g,
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, group_num shuold be same with mean.shape[1]"),
