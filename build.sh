@@ -924,24 +924,26 @@ build_ut() {
     mkdir -p "${BUILD_PATH}"
   fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
+  local enable_cov=FALSE
   if [[ "$CI_MODE" == "TRUE" ]]; then
     # ci 模式
     for triger_option in "${TRIGER_UTS[@]}"; do
       ut_args=(${triger_option//:/ })
       if [[ "${UT_TARGES[@]}" =~ "${ut_args[0]}" ]]; then
+        enable_cov=TRUE
         echo "Triger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
         cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
         cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
       else
         echo "Not need triger Ut: ${ut_args[0]}"
-        return
       fi
     done
   else
+    enable_cov=TRUE
     cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
   fi
 
-  if [[ "$ENABLE_COVERAGE" =~ "TRUE" ]]; then
+  if [[ "$ENABLE_COVERAGE" =~ "TRUE" && "$enable_cov" == "TRUE" ]]; then
     cmake --build . --target generate_ops_cpp_cov -- ${VERBOSE} -j $THREAD_NUM
   fi
 }
