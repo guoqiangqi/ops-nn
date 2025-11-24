@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。
+- 接口功能：实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。
 
 - 计算公式：
   
@@ -31,11 +31,11 @@
   标准卷积计算采样点下标：
   
   $$
-  x = -padding[2] + ow*stride[3] + kw*dilation[3]
+  x = -padding[2] + ow*stride[3] + kw*dilation[3], kw的取值为(0, K\_W-1)
   $$
   
   $$
-  y = -padding[0] + oh*stride[2] + kh*dilation[2]
+  y = -padding[0] + oh*stride[2] + kh*dilation[2], kh的取值为(0, K\_H-1)
   $$
   
   根据传入的offset，进行变形卷积，计算偏移后的下标：
@@ -72,60 +72,303 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDeformableConv2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDeformableConv2d”接口执行计算。
 
-- `aclnnStatus aclnnDeformableConv2dGetWorkspaceSize(const aclTensor* x, const aclTensor* weight, const aclTensor* offset, const aclTensor* biasOptional, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, int64_t groups, int64_t deformableGroups, bool modulated, aclTensor* out, aclTensor* deformOutOptional, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnDeformableConv2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnDeformableConv2dGetWorkspaceSize(
+  const aclTensor*   x,
+  const aclTensor*   weight,
+  const aclTensor*   offset,
+  const aclTensor*   biasOptional,
+  const aclIntArray* kernelSize,
+  const aclIntArray* stride,
+  const aclIntArray* padding,
+  const aclIntArray* dilation,
+  int64_t            groups,
+  int64_t            deformableGroups,
+  bool               modulated,
+  aclTensor*         out,
+  aclTensor*         deformOutOptional,
+  uint64_t*          workspaceSize,
+  aclOpExecutor**    executor)
+```
+```Cpp
+aclnnStatus aclnnDeformableConv2d(
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
+  aclrtStream    stream)
+```
 
 ## aclnnDeformableConv2dGetWorkspaceSize
 
 - **参数说明**：
 
-  - x（aclTensor*，计算输入）：输入的原始数据，对应公式中的`input`，Device侧的aclTensor。shape为[N, inC, inH, inW]，其中inH * inW不能超过2147483647。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND、NCHW，数据类型支持FLOAT32、FLOAT16、BFLOAT16。
-  - weight（aclTensor*，计算输入）：可学习过滤器的4D张量，对应公式中的`weight`，Device侧的aclTensor。shape为[outC, inC/groups, K_H, K_W]，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND、NCHW，数据类型支持FLOAT32、FLOAT16、BFLOAT16。数据类型、数据格式与x保持一致。
-  - offset（aclTensor*，计算输入）：x-y坐标偏移和掩码的4D张量，对应公式中的`offset`，Device侧的aclTensor。当modulated为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]，当modulated为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND、NCHW，数据类型支持FLOAT32、FLOAT16、BFLOAT16。数据类型、数据格式与x保持一致。
-  - biasOptional（aclTensor*，计算输入）：过滤器输出附加偏置的1D张量，对应公式中的`bias`，Device侧的aclTensor。可选输入，不需要时为空指针，存在时shape为[outC]，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，数据类型支持FLOAT32、FLOAT16、BFLOAT16，数据类型与x保持一致。
-  - kernelSize（aclIntArray*，计算输入）：表示卷积核大小，对应公式中的`kernelSize`，Host侧的aclIntArray。size大小为2(K_H, K_W)，各元素均大于零，K_H\*K_W不能超过2048，K_H\*K_W\*inC/groups不能超过65535。
-  - stride（aclIntArray*，计算输入）：表示每个输入维度的滑动窗口步长，对应公式中的`stride`，Host侧的aclIntArray，size大小为4，各元素均大于零，维度顺序根据x的数据格式解释。N维和C维必须设置为1。
-  - padding（aclIntArray*，计算输入）：表示要添加到输入每侧（顶部、底部、左侧、右侧）的像素数，对应公式中的padding，Host侧的aclIntArray，size大小为4。
-  - dilation（aclIntArray*，计算输入）：表示输入每个维度的膨胀系数，对应公式中的`dilation`，Host侧的aclIntArray，size大小为4，各元素均大于零，维度顺序根据x的数据格式解释。N维和C维必须设置为1。
-  - groups（int64_t，计算输入）：表示从输入通道到输出通道的阻塞连接数，对应公式中的`groups`，数据类型支持int64_t，inC和outC需都可被groups数整除，groups数大于零。
-  - deformableGroups（int64_t，计算输入）：表示可变形组分区的数量，对应公式中的`deformableGroups`，数据类型支持int64_t，inC需可被deformableGroups数整除，deformableGroups数大于零。
-  - modulated（bool，计算输入）：预留参数，当前只支持true，若为true，offset中包含掩码，若为false，则不包含。
-  - out（aclTensor*，计算输出）：输出的数据，对应公式中的`out`，Device侧的aclTensor，shape为[N, outC, outH, outW]，支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND、NCHW，数据类型支持FLOAT32、FLOAT16、BFLOAT16。数据类型、数据格式与x保持一致。
-  - deformOutOptional（aclTensor\*，计算输出）：可选输出，对应公式中的`deformOut`，Device侧的aclTensor，shape为[N, inC, outH * K_H, outW * K_W]，支持[非连续Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND、NCHW，数据类型支持FLOAT32、FLOAT16、BFLOAT16。数据类型、数据格式与x保持一致。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示输入的原始数据。对应公式中的`input`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N, inC, inH, inW]，其中inH * inW不能超过2147483647。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND、NCHW</td>
+      <td>4</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>weight</td>
+      <td>输入</td>
+      <td>表示可学习过滤器的4D张量，对应公式中的`weight`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`x`保持一致。</li><li>shape为[outC, inC/groups, K_H, K_W]。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND、NCHW</td>
+      <td>4</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>offset</td>
+      <td>输入</td>
+      <td>表示x-y坐标偏移和掩码的4D张量。对应公式中的`offset`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与入参`x`保持一致。</li><li>当`modulated`为True时，shape为[N, 3 * deformableGroups * K_H * K_W, outH, outW]；当`modulated`为False时，shape为[N, 2 * deformableGroups * K_H * K_W, outH, outW]。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND、NCHW</td>
+      <td>4</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>biasOptional</td>
+      <td>输入</td>
+      <td>可选输入参数，表示过滤器输出附加偏置的1D张量，对应公式中的`bias`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`保持一致。</li><li>不需要时为空指针，存在时shape为[outC]。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>kernelSize</td>
+      <td>输入</td>
+      <td>表示卷积核大小，对应公式中的`K_H`、`K_W`。</td>
+      <td>size为2(K_H, K_W)，各元素均大于零，K_H * K_W不能超过2048，K_H * K_W * inC/groups不能超过65535。</td>
+      <td>aclIntArray</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>stride</td>
+      <td>输入</td>
+      <td>表示每个输入维度的滑动窗口步长，对应公式中的`stride`。</td>
+      <td>size为4，各元素均大于零，维度顺序根据`x`的数据格式解释。N维和C维必须设置为1。</td>
+      <td>aclIntArray</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>padding</td>
+      <td>输入</td>
+      <td>表示要添加到输入每侧（顶部、底部、左侧、右侧）的像素数，对应公式中的`padding`。</td>
+      <td>size为4。</td>
+      <td>aclIntArray</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dilation</td>
+      <td>输入</td>
+      <td>表示输入每个维度的膨胀系数，对应公式中的`dilation`。</td>
+      <td>size为4，各元素均大于零，维度顺序根据x的数据格式解释。N维和C维必须设置为1。</td>
+      <td>aclIntArray</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>groups</td>
+      <td>输入</td>
+      <td>表示从输入通道到输出通道的阻塞连接数。</td>
+      <td>inC和outC需都可被groups数整除，groups数大于零。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>deformableGroups</td>
+      <td>输入</td>
+      <td>表示可变形组分区的数量。</td>
+      <td>inC需可被deformableGroups数整除，deformableGroups数大于零。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>modulated</td>
+      <td>输入</td>
+      <td>预留参数，表示offset中是否包含掩码。若为true，`offset`中包含掩码；若为false，则不包含。</td>
+      <td>当前只支持true。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示输出的数据。对应公式中的`out`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`x`保持一致。</li><li>shape为[N, outC, outH, outW]。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND、NCHW</td>
+      <td>4</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>deformOutOptional</td>
+      <td>输出</td>
+      <td>可选输出，表示可变形卷积采样点。对应公式中的`deformOut`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型、数据格式与`x`的数据类型、数据格式保持一致。</li><li>shape为[N, inC, outH * K_H, outW * K_W]。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND、NCHW</td>
+      <td>4</td>
+      <td>√</td>
+    </tr>    
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值**：
 
-  **aclnnStatus**：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的x、weight、offset、out是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. x、weight、offset、out的数据类型或数据格式不在支持的范围之内。
-                                        2. deformOutOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。
-                                        3. biasOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。
-                                        4. x、weight、offset、biasOptional、out、deformOutOptional的shape与参数说明中不一致。
-                                        5. kernelSize、stride、padding、dilation的size与参数说明中不一致。
-                                        6. K_H*K_W超过2048，或者K_H*K_W*inC/groups超过65535。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的x、weight、offset、out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>x、weight、offset、out的数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>deformOutOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>biasOptional不为空指针场景，数据类型或数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x、weight、offset、biasOptional、out、deformOutOptional的shape与参数说明中不一致。</td>
+    </tr>
+    <tr>
+      <td>kernelSize、stride、padding、dilation的size与参数说明中不一致。</td>
+    </tr>
+    <tr>
+      <td>K_H*K_W超过2048，或者K_H*K_W*inC/groups超过65535。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnDeformableConv2d
 
-- **参数说明**：
+- **参数说明：**
 
-  - workspace（void*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnDeformableConv2dGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnDeformableConv2dGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
-- **返回值**：
+- **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

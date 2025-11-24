@@ -14,41 +14,185 @@
 
 ## 功能说明
 
-将输入scale数据从float类型转换为硬件需要的uint64_t类型，并存储到quantParam中。
+- 接口功能：将输入scale数据从FLOAT32类型转换为硬件需要的UNINT64类型，并存储到quantParam中。
+- 计算公式：
+  1. `out`为64位格式，初始为0。
+
+  2. `scale`按bit位取高19位截断，存储于`out`的bit位32位处，并将46位修改为1。
+     
+     $$
+     out = out\ |\ (scale\ \&\ 0XFFFFE000)\ |\ (1\ll46)
+     $$
+
+  3. 根据`offset`取值进行后续计算：
+     - 若`offset`不存在，不再进行后续计算。
+     - 若`offset`存在：
+       1. 将`offset`值处理为int，范围为[-256, 255]。
+     
+          $$
+          offset = Max(Min(INT(Round(offset)),255),-256)
+          $$
+
+       2. 再将`offset`按bit位保留9位并存储于out的37到45位。
+          $$
+          out = (out\ \&\ 0x4000FFFFFFFF)\ |\ ((offset\ \&\ 0X1FF)\ll37)
+          $$
 
 ## 函数原型
-`aclnnStatus aclnnTransQuantParam(const float *scaleArray, uint64_t scaleSize, const float *offsetArray, uint64_t offsetSize, uint64_t **quantParam, uint64_t *quantParamSize)`
+
+```Cpp
+aclnnStatus aclnnTransQuantParam(
+  const float  *scaleArray,
+  uint64_t      scaleSize,
+  const float  *offsetArray,
+  uint64_t      offsetSize,
+  uint64_t    **quantParam,
+  uint64_t     *quantParamSize)
+```
 
 ## aclnnTransQuantParam
 
 - **参数说明：**
-  - scaleArray(float*, 计算输入)：指向存储scale数据的内存，用户需要保证scale数据中不存在nan和inf。
-  - scaleSize(uint64_t, 计算输入)：scale数据的数量，用户需要自行保证scaleSize与scaleArray包含的元素个数相同。
-  - offsetArray(float*, 计算输入)：指向存储offset数据的内存，用户需要保证offset数据中不存在nan和inf。
-  - offsetSize(uint64_t, 计算输入)：offset数据的数量，用户需要自行保证offsetSize与offsetArray包含的元素个数相同。
-  - quantParam(uint64**, 计算输出)：指向存储转换得到的quantParam数据的内存的地址。
-  - quantParamSize(uint64_t*, 计算输出)：存储quantParam数据的数量。
+
+  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
+  <col style="width: 146px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 392px">
+  <col style="width: 228px">
+  <col style="width: 101px">
+  <col style="width: 100px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>scaleArray</td>
+      <td>输入</td>
+      <td>表示指向存储scale数据的内存，对应公式中的`scale`。</td>
+      <td>需要保证scale数据中不存在NaN和inf。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>scaleSize</td>
+      <td>输入</td>
+      <td>表示scale数据的数量。</td>
+      <td>需要自行保证`scaleSize`与`scaleArray`包含的元素个数相同。</li></ul></td>
+      <td>UINT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>offsetArray</td>
+      <td>输入</td>
+      <td>表示指向存储offset数据的内存，对应公式中的`offset`。</td>
+      <td>需要保证offset数据中不存在NaN和inf。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>offsetSize</td>
+      <td>输入</td>
+      <td>表示offset数据的数量。</td>
+      <td>需要自行保证`offsetSize`与`offsetArray`包含的元素个数相同。</li></ul></td>
+      <td>UINT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>quantParam</td>
+      <td>输出</td>
+      <td>表示指向存储转换得到的quantParam数据的内存的地址，对应公式中的`out`。</td>
+      <td>-</li></ul></td>
+      <td>UINT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>quantParamSize</td>
+      <td>输出</td>
+      <td>表示存储quantParam数据的数量。</td>
+      <td>需要自行保证`quantParamSize`与`quantParam`包含的元素个数相同。</li></ul></td>
+      <td>UINT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
+  接口完成入参校验，出现以下场景时报错：
 
-```
-第一段接口完成入参校验，出现以下场景时报错：
-161001(ACLNN_ERR_PARAM_NULLPTR)：1. 参数quantParam是空指针。
-                                 2. 参数scaleArray是空指针。
-                                 3. 参数quantParamSize是空指针。
-161002(ACLNN_ERR_PARAM_INVALID)：1. 当scaleArray不为空指针时，参数scaleSize < 1。
-                                 2. 当offsetArray不为空指针时，参数offsetSize < 1。
-                                 3. 当offsetArray为空指针时，参数offsetSize != 0。
-561103(ACLNN_ERR_INNER_NULLPTR): 1. *quantParam为空指针。
-```
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="3">161001</td>
+      <td>参数quantParam是空指针。</td>
+    </tr>
+    <tr>
+      <td>参数scaleArray是空指针。</td>
+    </tr>
+    <tr>
+      <td>参数quantParamSize是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>当scaleArray不为空指针时，参数scaleSize < 1。</td>
+    </tr>
+    <tr>
+      <td>当offsetArray不为空指针时，参数offsetSize < 1。</td>
+    </tr>
+    <tr>
+      <td>当offsetArray为空指针时，参数offsetSize != 0。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>*quantParam为空指针。</td>
+    </tr>
+  </tbody></table>
 
 ## 约束说明
-无。
+
+无
 
 ## 调用示例
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](common/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include "acl/acl.h"

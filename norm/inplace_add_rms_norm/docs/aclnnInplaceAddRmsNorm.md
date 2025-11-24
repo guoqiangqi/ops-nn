@@ -85,7 +85,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     </tr>
     <tr>
       <td>x2Ref</td>
-      <td>输入</td>
+      <td>输入/输出</td>
       <td>表示用于Add计算的第二个输入和Add计算的结果。分别对应公式中的`x2Ref`和`x`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape需要与`x1Ref`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
