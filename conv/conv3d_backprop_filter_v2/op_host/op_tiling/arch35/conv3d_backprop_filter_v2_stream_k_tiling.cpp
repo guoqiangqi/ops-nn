@@ -126,13 +126,22 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
             (blockBaseK < streamkCoreDim * runInfo_.wo)) {
             continue;
         }
-        OP_LOGD(opName_, "Adjust the block baseM from [%d] to [%ld]", blockTiling_.blockBaseM, singleShapeM);
 
+        if (singleShapeM * blockTiling_.blockBaseN * L0C_DTYPE_BYTE > L0C_SIZE) {
+            OP_LOGD(opName_, "base block after adjust exceed loC size,stop adjust block baseM");
+            break;
+        }
+
+        OP_LOGD(opName_, "Adjust the block baseM from [%d] to [%ld]", blockTiling_.blockBaseM, singleShapeM);
         blockTiling_.blockBaseK = blockBaseK;
         blockTiling_.blockBaseM = singleShapeM;
+
         if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= L0C_SIZE) {
             blockTiling_.dbL0C = DB_ON;
+        } else {
+            blockTiling_.dbL0C = DB_OFF;
         }
+
         SetStepK4SplitMN();
         if (!IsCurBlockL1Invalid()) {
             break;

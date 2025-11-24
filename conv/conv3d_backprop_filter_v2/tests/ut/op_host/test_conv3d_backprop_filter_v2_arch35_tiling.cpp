@@ -190,6 +190,18 @@ const string COMPILE_INFO_STR_910_95 = R"({"_pattern": "Conv3d_backprop_filter_v
                           "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
+const string COMPILE_INFO_STR_910_95_36_CORE = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
+                          "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
+                          "Intrinsic_fix_pipe_pre_conv_cast": true,
+                          "Intrinsic_data_move_l12bt": true,
+                          "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 36,
+                          "cube_core_cnt": 36, "vector_core_cnt": 72, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+
 Conv3DBpFilterV2TilingTestParam cases_params_910_95[] = {
     {"conv_stdit_01_fp16", "Ascend910_95", "Ascend910_95", COMPILE_INFO_STR_910_95,
      {33, 4, 1, 32, 32}, {33, 4, 1, 32, 32}, {1152, 4, 1, 2, 2}, {1152, 4, 1, 2, 2}, {33, 1152, 1, 16, 16}, {33, 1152, 1, 16, 16},
@@ -328,6 +340,12 @@ Conv3DBpFilterV2TilingTestParam cases_params_910_95[] = {
     ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::DT_BF16,
     {1, 1, 1, 64, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
     true, false, 32, 1, ""},
+
+    {"aclnnConvolutionBackward_3DDW_AdjustSmallBlock", "Ascend910_95", "Ascend910_95", COMPILE_INFO_STR_910_95_36_CORE,
+    {32, 1024, 1, 14, 14}, {32, 1024, 1, 14, 14}, {1024, 1024, 1, 1, 1}, {1024, 1024, 1, 1, 1}, {32, 1024, 1, 14, 14},{32, 1024, 1, 14, 14},
+    ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,ge::DT_FLOAT,
+    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
+    true, true, 36, 1, "1 0 1 1 1 1 1 524288 32 1024 1024 1024 1024 1 14 14 1 14 14 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 8 2 2 1 2 2 256 32 256 16 8 16 1 1 3 3 0 28672 24576 0 1 1 256 14 14 0 1 0 256 0 16 0 1 36 256 256 196 0 "},
 };
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam *params, size_t testcase_num, size_t thread_idx,
