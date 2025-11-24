@@ -132,24 +132,19 @@ bool GroupNormGradTiling::CheckInputDtype()
 bool GroupNormGradTiling::CheckInputShape()
 {
     auto InputShape0 = tilingContext->GetInputShape(INPUT_0);
-    OP_TILING_CHECK(
-        InputShape0 == nullptr,
+    OP_TILING_CHECK(InputShape0 == nullptr,
         OP_LOGE(tilingContext->GetNodeName(), "tilingContext->GetInputDesc(INPUT_0) is nullptr"), return false);
     auto InputShape1 = tilingContext->GetInputShape(INPUT_1);
-    OP_TILING_CHECK(
-        InputShape1 == nullptr,
+    OP_TILING_CHECK(InputShape1 == nullptr,
         OP_LOGE(tilingContext->GetNodeName(), "tilingContext->GetInputDesc(INPUT_1) is nullptr"), return false);
     auto InputShape2 = tilingContext->GetInputShape(INPUT_2);
-    OP_TILING_CHECK(
-        InputShape2 == nullptr,
+    OP_TILING_CHECK(InputShape2 == nullptr,
         OP_LOGE(tilingContext->GetNodeName(), "tilingContext->GetInputDesc(INPUT_2) is nullptr"), return false);
     auto InputShape3 = tilingContext->GetInputShape(INPUT_3);
-    OP_TILING_CHECK(
-        InputShape3 == nullptr,
+    OP_TILING_CHECK(InputShape3 == nullptr,
         OP_LOGE(tilingContext->GetNodeName(), "tilingContext->GetInputDesc(INPUT_3) is nullptr"), return false);
     auto InputShape4 = tilingContext->GetInputShape(INPUT_4);
-    OP_TILING_CHECK(
-        InputShape4 == nullptr,
+    OP_TILING_CHECK(InputShape4 == nullptr,
         OP_LOGE(tilingContext->GetNodeName(), "tilingContext->GetInputDesc(INPUT_4) is nullptr"), return false);
     const gert::Shape xShape = tilingContext->GetInputShape(INPUT_3)->GetStorageShape();
     const gert::Shape gammaShape = tilingContext->GetInputShape(INPUT_4)->GetStorageShape();
@@ -157,31 +152,31 @@ bool GroupNormGradTiling::CheckInputShape()
     const gert::Shape meanShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     const gert::Shape rstdShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     auto dimNum = dyShape.GetDimNum();
-    OP_TILING_CHECK(
-        dyShape != xShape,
+    OP_TILING_CHECK(dyShape != xShape,
         OP_LOGE(tilingContext->GetNodeName(), "Input shape check Failed, dy shape should be same with x shape"),
         return false);
     attrs = tilingContext->GetAttrs();
     OP_TILING_CHECK((attrs == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get attrs Failed."), return false);
-    tilingParams->g = *(attrs->GetAttrPointer<int32_t>(0));
-    OP_TILING_CHECK(
-        meanShape.GetDim(DIM1) != tilingParams->g,
+    if (attrs->GetAttrPointer<int32_t>(0) != nullptr) {
+        tilingParams->g = *(attrs->GetAttrPointer<int32_t>(0));
+    } else {
+        OP_LOGE(tilingContext->GetNodeName(), "group is nullptr");
+        return false;
+    }
+    
+    OP_TILING_CHECK(meanShape.GetDim(DIM1) != tilingParams->g,
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, group_num shuold be same with mean.shape[1]"),
         return false);
     tilingParams->n = dyShape.GetDim(DIM0);
     tilingParams->c = dyShape.GetDim(DIM1);
-    OP_TILING_CHECK(
-        meanShape.GetDim(DIM0) != tilingParams->n,
+    OP_TILING_CHECK(meanShape.GetDim(DIM0) != tilingParams->n,
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, mean.shape[0] should be same with N(x.shape[0])"),
         return false);
-    OP_TILING_CHECK(
-        meanShape != rstdShape,
+    OP_TILING_CHECK( meanShape != rstdShape,
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, Shape of mean and rstd not same."), return false);
-    OP_TILING_CHECK(
-        (meanShape.GetDimNum() != 2 || rstdShape.GetDimNum() != 2),
+    OP_TILING_CHECK((meanShape.GetDimNum() != 2 || rstdShape.GetDimNum() != 2),
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, Dim of mean and rstd should be 2."), return false);
-    OP_TILING_CHECK(
-        (gammaShape.GetDimNum() != 1 || gammaShape.GetDim(DIM0) != tilingParams->c),
+    OP_TILING_CHECK((gammaShape.GetDimNum() != 1 || gammaShape.GetDim(DIM0) != tilingParams->c),
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, Shape of gamma should be (C,)."), return false);
     tilingParams->nxg = tilingParams->n * tilingParams->g;
     OP_TILING_CHECK(
@@ -189,11 +184,9 @@ bool GroupNormGradTiling::CheckInputShape()
         return false);
     tilingParams->channelPerGroup = tilingParams->c / tilingParams->g;
     // C / G must not be zero, and C must be an integer multiple of G
-    OP_TILING_CHECK(
-        (tilingParams->channelPerGroup == 0 || tilingParams->c % tilingParams->g != 0),
+    OP_TILING_CHECK((tilingParams->channelPerGroup == 0 || tilingParams->c % tilingParams->g != 0),
         OP_LOGE(tilingContext->GetNodeName(), "Group_num or Channel num is invalid"), return false);
-    OP_TILING_CHECK(
-        (tilingParams->c > MAX_C_SIZE),
+    OP_TILING_CHECK((tilingParams->c > MAX_C_SIZE),
         OP_LOGE(tilingContext->GetNodeName(), "Check shape failed, C should not exceed 240000."), return false);
     tilingParams->hxw = 1;
     for (uint32_t dimIdx = 2; dimIdx < dimNum; dimIdx++) {
