@@ -26,10 +26,6 @@ main() {
   echo "[INFO] ${FILE_NAME}: arg1: ${soc_version}"
   echo "[INFO] ${FILE_NAME}: arg2: ${out_opcinfo_csv_file}"
   # check
-  if [ -e ${out_opcinfo_csv_file} ]; then
-    echo "[INFO] opcinfo exists: ${out_opcinfo_csv_file}"
-    exit 0
-  fi
   local output_file_extrnsion=${out_opcinfo_csv_file##*.}
   if [ "${output_file_extrnsion}" != "csv" ]; then
     echo "[ERROR]the output must be .csv, but is ${output_file_extrnsion}"
