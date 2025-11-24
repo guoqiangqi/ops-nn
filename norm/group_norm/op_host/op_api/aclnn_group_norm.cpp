@@ -333,7 +333,7 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(
         // 空Tensor情况下，meanOut输出0, rstdOut输出NAN
         ret = FillScalar(meanOut, 0, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        ret = FillScalar(rstdOut, NAN, uniqueExecutor.get());
+        ret = FillScalar(rstdOut, std::numeric_limits<float>::quiet_NaN(), uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
