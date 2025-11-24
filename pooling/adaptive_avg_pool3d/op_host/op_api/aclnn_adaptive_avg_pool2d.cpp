@@ -109,10 +109,10 @@ static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
     }
     // nc_dim index offset is 2
     for (uint64_t i = 0; i < outputDimNum - 2; i++) {
-        if (outputShape[i] != inputShape[i]) {
+        if (outputShape.GetDim(i) != inputShape.GetDim(i)) {
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Out_shape[%lu]: %ld should equal to input_shape[%lu]: %ld", i, outputShape[i],
-                i, inputShape[i]);
+                ACLNN_ERR_PARAM_INVALID, "Out_shape[%lu]: %ld should equal to input_shape[%lu]: %ld", i, outputShape.GetDim(i),
+                i, inputShape.GetDim(i));
             return false;
         }
     }
