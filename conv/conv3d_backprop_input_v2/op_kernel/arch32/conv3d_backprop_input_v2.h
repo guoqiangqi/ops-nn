@@ -268,7 +268,7 @@ protected:
         backpropPadDown_ = tilingData->conv3DDxTiling.backpropPadDown;
         singleCoreHi_ = singleCoreM_ / wi_;
 #ifdef __CCE_KT_TEST__
-        ASCENDC_ASSERT(singleCoreM_ % wi_ == 0, { KERNEL_LOG(KERNEL_ERROR, "singleCoreM_ % wi_ > 0"); });
+        ascendc_assert(singleCoreM_ % wi_ == 0, "singleCoreM_ % wi_ > 0");
 #endif
     }
 
