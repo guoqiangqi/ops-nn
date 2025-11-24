@@ -37,7 +37,7 @@
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEmbeddingRenormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbeddingRenorm”接口执行计算。
 
 - `aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef, const aclTensor *indices, double maxNorm, double normType, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnEmbeddingRenorm(void *workspace, uint64_t workspace_size, aclOpExecutor *executor, const aclrtStream stream)`
+- `aclnnStatus aclnnEmbeddingRenorm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
 
 ## aclnnEmbeddingRenormGetWorkspaceSize
 
@@ -68,7 +68,7 @@
 - **参数说明：**
 
   - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
-  - workspace_size（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnEmbeddingRenormGetWorkspaceSize获取。
+  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnEmbeddingRenormGetWorkspaceSize获取。
   - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
   - stream（aclrtStream，入参）：指定执行任务的Stream。
 

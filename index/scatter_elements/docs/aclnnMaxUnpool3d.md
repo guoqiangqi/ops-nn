@@ -69,7 +69,7 @@
                                         8. padding的size大小不等于3。
                                         9. self在C、D、H、W维度上的size大小不大于0。
                                         10. stride的元素值不大于0。
-                                        11. outRef在N、C维度上的size大小与self未完全相同。
+                                        11. outRef在N、C维度上的size大小与self不完全相同。
                                         12. outRef在D、H、W维度上的size大小与outputSize中的三个元素值不相等。
   ```
 

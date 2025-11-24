@@ -25,7 +25,7 @@
   |Sample采样|×|×|√|对输入logits按每个batch，进行Softmax后与q进行除法取最大结果|
   |topK-topP采样|√|√|×|对输入logits按每个batch，先进行topK采样，再进行topP采样后取最大结果|
   |topK-Sample采样|√|×|√|对输入logits按每个batch，先进行topK采样，再进行Sample采样后取最大结果|
-  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，在进行Sample采样后取最大结果|
+  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，再进行Sample采样后取最大结果|
   |topK-topP-Sample采样|√|√|√|对输入logits按每个batch，先进行topK采样，再进行topP采样，最后进行Sample采样后取最大结果|
 - 计算公式：
 
@@ -86,7 +86,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   * 按最后一轴计算累积概率（从最小的概率开始累加）
 
   $$
-  probsSum[b]=probsValue[b].cumcum (dim=-1)
+  probsSum[b]=probsValue[b].cumsum (dim=-1)
   $$
 
   TopP采样
@@ -113,7 +113,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   * 如果topKGuess失败，则对当前序logitsValue[b]进行全排序和cumsum，按topP[b]截断采样：
   $$
   sortedLogits[b] = sort(logitsValue[b], descendant) \\
-  probsSum[b]=sortedLogits[b].cumcum (dim=-1) \\
+  probsSum[b]=sortedLogits[b].cumsum (dim=-1) \\
   topPMask[b] = (probsSum[b] - sortedLogits[b])>topP[b] 
   $$
 

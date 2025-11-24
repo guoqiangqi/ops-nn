@@ -26,7 +26,7 @@
   |Sample采样|×|×|√|对输入logits按每个batch，进行Softmax后与q进行除法取最大结果|
   |topK-topP采样|√|√|×|对输入logits按每个batch，先进行topK采样，再进行topP采样后取最大结果|
   |topK-Sample采样|√|×|√|对输入logits按每个batch，先进行topK采样，再进行Sample采样后取最大结果|
-  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，在进行Sample采样后取最大结果|
+  |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，再进行Sample采样后取最大结果|
   |topK-topP-Sample采样|√|√|√|对输入logits按每个batch，先进行topK采样，再进行topP采样，最后进行Sample采样后取最大结果|
 
 - 计算公式：

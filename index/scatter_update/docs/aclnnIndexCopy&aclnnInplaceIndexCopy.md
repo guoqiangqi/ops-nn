@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-算子功能:将index张量中元素值作为索引，针对指定轴dim，把source中元素复制到selfRef的对应位置上。
+算子功能：将index张量中元素值作为索引，针对指定轴dim，把source中元素复制到selfRef的对应位置上。
 
 ## 函数原型
 
@@ -55,7 +55,7 @@
 
   (161002)ACLNN_ERR_PARAM_INVALID: 1. selfRef和index的数据类型不在支持的范围之内。
                                    2. selfRef和source的数据类型不同。
-                                   3. source在轴dim上的大小和index的元素数量不等时。
+                                   3. source在dim轴上的大小和index的元素数量不等时。
                                    4. selfRef和source的shape在非dim轴上的大小不同时。
                                    5. index的维度大于1时。
                                    6. 当source为scalar时，index元素数量不为1。

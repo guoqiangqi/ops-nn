@@ -42,7 +42,7 @@
 
   - dim(int64_t, 计算输入)：进行重复的维度，Host侧的int64_t类型。范围为[-self.dim(), self.dim() - 1]。
 
-  - outputSize(int64_t, 计算输入)：dim维度在进行重复后的最终大小。Host侧的int64_t类型。outputSize值必须为repeats * self的dim维度size。
+  - outputSize(int64_t, 计算输入)：dim维度再进行重复后的最终大小。Host侧的int64_t类型。outputSize值必须为repeats * self的dim维度size。
 
   - out(aclTensor*, 计算输出)：Device侧的aclTensor，功能说明中数据复制完成的输出tensor。数据类型需要与self一致，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度数量与self一致，out的shape在dim维度下的size等于repeats * self在dim维度下的size。
     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT类型。
