@@ -17,13 +17,7 @@
 #include "act/matmul/block/block_scheduler_policy.h"
 #include "act/matmul/policy/dispatch_policy.h"
 #include "act/matmul/kernel/kernel_qbmm_pertile.h"
-#include "qbmm_api_utils.h"
-#include "qbmm_perblock_api_utils.h"
 #include "quant_batch_matmul_v3_tiling_data.h"
-
-namespace QuantUtils {
-    constexpr uint32_t PER_BLOCK_SIZE = 128;
-}
 
 template <
     class xType, class wType, class biasType, class scaleType, class ptScaleType, class yType, class xLayout,
@@ -33,8 +27,6 @@ __aicore__ inline void QbmmActPerTileKernel(
     GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR y, GM_ADDR workSpace,
     const DequantBmm::QuantBatchMatmulV3TilingDataParams* tilingParamsIn, AscendC::TPipe* que)
 {
-    // 类型别名针对的是类型
-    // 定义 l1/l0 tileshape
     using L1Tileshape = AscendC::Shape<Act::Gemm::_0, Act::Gemm::_0, Act::Gemm::_0>;
     using L0Tileshape = AscendC::Shape<Act::Gemm::_0, Act::Gemm::_0, Act::Gemm::_0>;
 
@@ -46,7 +38,7 @@ __aicore__ inline void QbmmActPerTileKernel(
     using PtScaleType = ptScaleType;
     using YType = yType;
 
-    using LayoutA = xLayout; // xxx
+    using LayoutA = xLayout;
     using LayoutB = wLayout;
     using LayoutC = yLayout;
     using LayoutY = yLayout;
@@ -107,7 +99,7 @@ __aicore__ inline void QbmmActPerTileKernel(
         {y, scale, perTokenScale, nullptr, static_cast<uint32_t>(tilingParamsIn->matmulTiling.baseM),
          static_cast<uint32_t>(tilingParamsIn->matmulTiling.baseN),
          static_cast<uint32_t>(tilingParamsIn->matmulTiling.baseK), tilingParamsIn->params.groupSizeM,
-         QuantUtils::PER_BLOCK_SIZE, QuantUtils::PER_BLOCK_SIZE},
+         tilingParamsIn->params.groupSizeN, tilingParamsIn->params.groupSizeK},
         qbmmParams};
     QbmmKernel qbmm;
     qbmm(params);
