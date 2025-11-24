@@ -338,11 +338,11 @@ flowchart TD
 
 ##### 3.2.2.3 AscendC 算子原型表（L0）
 
-| 类别     | 名称   | 位置    | dtype                      | format | shape/取值                  | 可选性   | 说明                            |
-| -------- | ------ | ------- | -------------------------- | ------ | --------------------------- | -------- | ------------------------------- |
-| **输入** | input  | input0  | float16, float32, bfloat16 | ND     | 任意 ND，展开成 `[N,D]`     | required | Host 统一 `dim` 后生成 tiling。 |
-| **输出** | output | output0 | float16, float32, bfloat16 | ND     | 与输入 **相同 shape**       | required | 不支持广播。                    |
-| **属性** | dim    | attr    | –                          | –      | [-rank, rank-1]（支持负轴） | required | 内部统一到非负轴。              |
+| 类别     | 名称   | 位置    | dtype                      | format | shape/取值                                                 | 可选性   | 说明                                                         |
+| -------- | ------ | ------- | -------------------------- | ------ | ---------------------------------------------------------- | -------- | ------------------------------------------------------------ |
+| **输入** | input  | input0  | float16, float32, bfloat16 | ND     | 任意 ND，**展开为三元组 [outerSize, axisSize, innerSize]** | required | Host 统一 `dim` 后生成 tiling。                              |
+| **输出** | output | output0 | float16, float32, bfloat16 | ND     | 与输入 **相同 shape**                                      | required | 不支持广播。                                                 |
+| **属性** | dim    | attr    | –                          | –      | [-rank, rank-1]（支持负轴）                                | required | 内部统一到非负轴后生成 tiling；若 `dim` 不是最后一维，内核通过 `axis` 对输入 `ND` 展开为三元组 `[outerSize, axisSize, innerSize]`，并对每个 `(outerIdx, innerIdx)` 上的长度为 `axisSize` 的行执行 logsoftmax。 |
 
 > 说明：AscendC 内核两遍扫描，沿 `axis` 以 `LOGSOFTMAX_AXIS_TILE_MAX` 分块；模板实例化支持 FP16/FP32/BF16。
 
