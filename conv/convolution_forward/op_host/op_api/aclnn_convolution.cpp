@@ -597,7 +597,6 @@ constexpr size_t PAD_LEFT_INDEX = 2;
 constexpr size_t PAD_RIGHT_INDEX = 3;
 constexpr size_t CONVTBC_L_INDEX = 2;
 constexpr size_t CONVTBC_C_INDEX = 1;
-
 namespace {
 
 // 本函数的目的是给conv1d制造1维的pad数组，给conv2d制造2维的pad数组，其他类型的conv保留原数组不变
@@ -1991,8 +1990,12 @@ constexpr int64_t CI_DIM_CO_CI_DHW_INDEX = 1;
 constexpr int64_t D_DIM_NCDHW_INDEX = 2;
 constexpr int64_t H_DIM_NCDHW_INDEX = 3;
 constexpr int64_t W_DIM_NCDHW_INDEX = 4;
+constexpr int64_t N_DIM_NCHW_INDEX = 0;
+constexpr int64_t C_DIM_NCHW_INDEX = 1;
 constexpr int64_t H_DIM_NCHW_INDEX = 2;
 constexpr int64_t W_DIM_NCHW_INDEX = 3;
+constexpr int64_t C_DIM_NCHW_VALUE_TRANSPOSE1D = 768;
+constexpr int64_t W_DIM_NCHW_VALUE_TRANSPOSE1D = 4096;
 
 constexpr int64_t N_DIM_NCL_INDEX = 0;
 constexpr int64_t C_DIM_NCL_INDEX = 1;
@@ -2465,6 +2468,7 @@ constexpr int STRIDEH_DMA = 63;
 constexpr int DILATION_DMA = 255;
 constexpr int PAD_DMA = 255;
 constexpr int weight_DMA = 511;
+constexpr int CONV_2D_DIMS_NUM = 4;
 static bool isNotDMAFromPad(bool isDMASpec, const aclIntArray* padding)
 {
     if (padding->Size() == CONV_2D_PAD_DIM) {
@@ -2706,16 +2710,32 @@ static aclIntArray* ViewConv2dPad2dAs4d(const aclIntArray* intArray, aclOpExecut
     return newArray;
 }
 
-aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expendValue, aclOpExecutor* executor)
-{
+aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
+{   
+    //将1维改成2维
     constexpr uint64_t newDimSize = 2;
     int64_t data[newDimSize];
     uint64_t size = intArray->Size();
     if (size != static_cast<uint64_t>(1)) {
         return nullptr;
     }
-    data[0] = expendValue;
+    data[0] = expandValue;
     data[1] = (*intArray)[0];
+    aclIntArray* newArray = executor->AllocIntArray(data, newDimSize);
+    return newArray;
+}
+
+aclIntArray* View1dAs2dw(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
+{   
+    //将1维改成2维
+    constexpr uint64_t newDimSize = 2;
+    int64_t data[newDimSize];
+    uint64_t size = intArray->Size();
+    if (size != static_cast<uint64_t>(1)) {
+        return nullptr;
+    }
+    data[0] = (*intArray)[0];
+    data[1] = expandValue;
     aclIntArray* newArray = executor->AllocIntArray(data, newDimSize);
     return newArray;
 }
@@ -2768,15 +2788,74 @@ static const aclTensor* View3dAs4d(const aclTensor* input, aclOpExecutor* execut
     return reformatInput;
 }
 
+static const aclTensor* View3dAs4dw(const aclTensor* input, aclOpExecutor* executor)
+{
+    // input NCL->contigious->unsqueeze(2)->reshape->reformat NCHW
+    // 非连续转连续contigious
+    auto contiguousInput = l0op::Contiguous(input, executor);
+    CHECK_RET(contiguousInput != nullptr, nullptr);
+
+    // unsqeeze(2) 扩w维度
+    constexpr int64_t appendDim[] = {2};
+    aclIntArray* dim = executor->AllocIntArray(appendDim, 1);
+    auto unsqueezedInput = l0op::UnsqueezeNd(contiguousInput, dim, executor);
+    CHECK_RET(unsqueezedInput != nullptr, nullptr);
+
+    auto dims = unsqueezedInput->GetViewShape().GetDimNum();
+    CHECK_RET(dims == CONV_2D_DIMS_NUM, nullptr);
+    auto shape = op::ToShapeVector(unsqueezedInput->GetViewShape());
+    FVector<int64_t> newShape = {shape[0], shape[1], shape[3], shape[2]};
+    aclIntArray* shapeArray = executor->AllocIntArray(newShape.data(), newShape.size());
+    CHECK_RET(shapeArray != nullptr, nullptr);
+    unsqueezedInput = l0op::Reshape(unsqueezedInput, shapeArray, executor);
+    CHECK_RET(unsqueezedInput != nullptr, nullptr);
+
+    // reformat
+    auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCHW);
+    CHECK_RET(reformatInput != nullptr, nullptr);
+
+    return reformatInput;
+}
+
 static const aclTensor* View4dAs3d(const aclTensor* input, aclOpExecutor* executor)
 {
     // input NCL->contigious->unsqueeze(2)->reformat NCHW
     // 非连续转连续contigious
     auto contiguousInput = l0op::Contiguous(input, executor);
     CHECK_RET(contiguousInput != nullptr, nullptr);
-    // unsqeeze(2)
+    // sqeeze(2)
     constexpr int64_t appendDim[] = {2};
     aclIntArray* dim = executor->AllocIntArray(appendDim, 1);
+    CHECK_RET(dim != nullptr, nullptr);
+    auto squeezedInput = l0op::SqueezeNd(contiguousInput, dim, executor);
+    CHECK_RET(squeezedInput != nullptr, nullptr);
+
+    // reformat
+    auto reformatInput = l0op::ReFormat(squeezedInput, op::Format::FORMAT_NCL);
+    CHECK_RET(reformatInput != nullptr, nullptr);
+
+    return reformatInput;
+}
+
+static const aclTensor* View4dAs3dw(const aclTensor* input, aclOpExecutor* executor)
+{
+    // input NCL->contigious->Reshape->unsqueeze(2)->reformat NCHW
+    // 非连续转连续contigious
+    auto contiguousInput = l0op::Contiguous(input, executor);
+    CHECK_RET(contiguousInput != nullptr, nullptr);
+
+    auto dims = input->GetViewShape().GetDimNum();
+    CHECK_RET(dims == CONV_2D_DIMS_NUM, nullptr);
+    auto shape = op::ToShapeVector(contiguousInput->GetViewShape());
+    FVector<int64_t> newShape = {shape[0], shape[1], shape[3], shape[2]};
+    aclIntArray* shapeArray = executor->AllocIntArray(newShape.data(), newShape.size());
+    CHECK_RET(shapeArray != nullptr, nullptr);
+    contiguousInput = l0op::Reshape(contiguousInput, shapeArray, executor);
+    CHECK_RET(contiguousInput != nullptr, nullptr);
+    // sqeeze(3)
+    constexpr int64_t appendDim[] = {2};
+    aclIntArray* dim = executor->AllocIntArray(appendDim, 1);
+    CHECK_RET(dim != nullptr, nullptr);
     auto squeezedInput = l0op::SqueezeNd(contiguousInput, dim, executor);
     CHECK_RET(squeezedInput != nullptr, nullptr);
 
@@ -3609,30 +3688,50 @@ private:
 class ConvTransposed1dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed1d)
-
     aclnnStatus PreProcess() override
     {
         op::Format dataFormat = op::IsSupportND() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
         RegisterTransposedConvL0Functions(l0Functions, dataFormat);
+        
+        ConvTranspose1dSwapHW = isConvTransposed1dSwitchHW();
+        if (ConvTranspose1dSwapHW) {
+            stride = View1dAs2dw(stride, 1, executor);
+            CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        stride = View1dAs2d(stride, 1, executor);
-        CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            padding = View1dAs2dw(padding, 0, executor);
+            CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        padding = View1dAs2d(padding, 0, executor);
-        CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            dilation = View1dAs2dw(dilation, 1, executor);
+            CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        dilation = View1dAs2d(dilation, 1, executor);
-        CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            outputPadding = View1dAs2dw(outputPadding, 0, executor);
+            CHECK_RET(outputPadding != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        outputPadding = View1dAs2d(outputPadding, 0, executor);
-        CHECK_RET(outputPadding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            input = View3dAs4dw(input, executor);
+            CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        input = View3dAs4d(input, executor);
-        CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            weight = View3dAs4dw(weight, executor);
+            CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        } else {
+            stride = View1dAs2d(stride, 1, executor);
+            CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        weight = View3dAs4d(weight, executor);
-        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            padding = View1dAs2d(padding, 0, executor);
+            CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+            dilation = View1dAs2d(dilation, 1, executor);
+            CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            outputPadding = View1dAs2d(outputPadding, 0, executor);
+            CHECK_RET(outputPadding != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            input = View3dAs4d(input, executor);
+            CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            weight = View3dAs4d(weight, executor);
+            CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        
         GetConvOpInfo(input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
         // 调用静态函数PreProcess
         if (bias != nullptr &&
@@ -3678,7 +3777,11 @@ public:
         auto res = CommonPostProcess(groups, needChangeFormat, fakeOutput2d, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
         // 现在Conv1d转为conv2d来做，所以需要转换输出
-        convOut = View4dAs3d(convOut, executor);
+        if(ConvTranspose1dSwapHW) {
+            convOut = View4dAs3dw(convOut, executor);
+        } else {
+            convOut = View4dAs3d(convOut, executor);
+        }
         CHECK_RET(convOut != nullptr, ACLNN_ERR_PARAM_NULLPTR);
         auto result = l0op::ViewCopy(convOut, output, executor);
         CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -3686,11 +3789,23 @@ public:
         return ACLNN_SUCCESS;
     };
     ~ConvTransposed1dImpl() override = default;
+private:
+    bool ConvTranspose1dSwapHW = false;
+    bool isConvTransposed1dSwitchHW()
+    {   
+        //针对特定场景进行优化 pad=0 dilation=1 outputPadding=1 outW>4096 N=1 inC<=768
+        if(!op::IsSupportND() && (*padding)[0] == 0 && (*dilation)[0] == 1 && (*outputPadding)[0] == 0
+        && output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
+        && input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1 
+        && input->GetViewShape().GetDim(C_DIM_NCL_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
+            return true;
+        }
+        return false;
+    }
 };
 class ConvTransposed2dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed2d)
-
     aclnnStatus PreProcess() override
     {
         op::Format dataFormat = op::IsSupportND() ? op::Format::FORMAT_NCHW : op::Format::FORMAT_NC1HWC0;
@@ -3704,7 +3819,17 @@ public:
         REG_L0_FUNCTION(
             l0Functions, ConvTranspose2d5HdBf16, op::DataType::DT_BF16, op::Format::FORMAT_NHWC, op::DataType::DT_BF16,
             op::Format::FORMAT_NHWC);
-
+        ConvTransposed2dSwitchHW = isConvTransposed2dSwitchHW();
+        if (ConvTransposed2dSwitchHW)
+        {   
+            input = View4DSwapHWForTensor(input, executor);
+            weight = View4DSwapHWForTensor(weight, executor);
+            stride = View2DSwapHWForAttr(stride, executor);
+            padding = View2DSwapHWForAttr(padding, executor);
+            dilation = View2DSwapHWForAttr(dilation, executor);
+            outputPadding = View2DSwapHWForAttr(outputPadding, executor);
+        }
+        
         GetConvOpInfo(input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
         // 调用静态函数PreProcess
         if (bias != nullptr &&
@@ -3750,12 +3875,32 @@ public:
         auto res = CommonPostProcess(groups, needChangeFormat, output, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
 
+        if(ConvTransposed2dSwitchHW){
+            convOut = View4DSwapHWForTensor(convOut, executor);
+        }
+
         auto result = l0op::ViewCopy(convOut, output, executor);
         CHECK_RET(result != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
         return ACLNN_SUCCESS;
     };
     ~ConvTransposed2dImpl() override = default;
+private:
+    bool ConvTransposed2dSwitchHW = false;
+    bool isConvTransposed2dSwitchHW()
+    {   
+        //针对特定场景进行优化 pad=0 dilation=1 outputPadding=1 groups =1  outW>4096 N=1 inC<=768
+        if (!op::IsSupportND() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 && (*outputPadding)[0] == 0
+        && output->GetViewShape().GetDim(W_DIM_NCHW_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
+        && input->GetViewShape().GetDim(N_DIM_NCHW_INDEX) == 1 
+        && input->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1 
+        && weight->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1 
+        && input->GetViewShape().GetDim(C_DIM_NCHW_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D)
+        {
+            return true;
+        }
+        return false;
+    }
 };
 class ConvTransposed3dImpl : public ConvolutionImpl {
 public:
