@@ -56,6 +56,7 @@ LogSoftmax 反向算子在分类网络（`LogSoftmax + NLLLoss`）、注意力�
         - `shape_util.axis_check` 做轴合法性检查与负轴归一化；
         - `shape_util.variable_shape` / `shape_util.simplify_axis_shape` 做维度折叠，精简出更适合计算的 shape / axis 组合；
       - 在 `log_softmax_grad_compute` 中，沿归约轴调用 `tbe.reduce_sum(input_dy, axis, True)` 得到保持归约维度为 1 的 `data_sum`，再广播到 `input_dy.shape`，从而完成梯度公式中 `∑_j grad_output_j` 的实现。
+      - **如果 `axis` 不是最后一维（`axis != -1`）**，需要通过 `shape_util.axis_check(axis)` 确保 `axis` 的有效性，并通过 `shape_util.simplify_axis_shape(axis)` 进行归一化处理，确保 `axis` 对应的维度是合法的。
 
 ##### 1.2.2.2 TBE 算子实现描述
 
