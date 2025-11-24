@@ -10,6 +10,8 @@
 项目全量目录层级介绍如下：
 ```
 ├── cmake                                               # 项目工程编译目录
+│   ├── aclnn_ops_nn.h.in                               # aclnn汇总头文件模板
+│   └── ...
 ├── common                                              # 项目公共头文件和公共代码
 │   ├── CMakeLists.txt
 │   ├── inc                                             # 公共头文件目录
@@ -98,6 +100,7 @@
 │   │   └── tests                                       # 算子测试用例目录
 │   ├── CMakeLists.txt
 │   └── README.md                                       # 项目示例介绍文档
+├── experimental                                        # 用户自定义算子存放目录
 ├── scripts                                             # 脚本目录，包含自定义算子、Kernel构建相关配置文件
 ├── tests                                               # 项目级测试目录
 │   ├── requirements.txt                                # 测试用例依赖的第三方组件
