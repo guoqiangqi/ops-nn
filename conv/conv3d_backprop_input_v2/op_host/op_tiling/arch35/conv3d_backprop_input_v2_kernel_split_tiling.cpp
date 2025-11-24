@@ -64,7 +64,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
     uint64_t vecUseSize =
         tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w * dtypeByte_ * TWO;
     tilingRunInfo_.enableVecTransFlag =
-        runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_ && (vecUseSize <= UB_SIZE);
+        runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_ && (vecUseSize <= platformInfo_.ub_size);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -142,7 +142,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     uint32_t curBaseM = kernelSplitPara_.splitHiWi > bestBaseMN ? bestBaseMN : kernelSplitPara_.splitHiWi;
     int32_t curHo = CalFmapHForKernelSplit(curBaseM);
     uint64_t a1Size = static_cast<uint64_t>(dtypeByte_) * curHo * runInfo_.dedy_w * blockSize_;
-    uint64_t cout1A1 = std::max(static_cast<uint64_t>(1), L1_SIZE / BUFFER_NUM_DB / a1Size);
+    uint64_t cout1A1 = std::max(static_cast<uint64_t>(1), platformInfo_.l1_size / BUFFER_NUM_DB / a1Size);
     uint64_t cout1 = static_cast<uint64_t>(runInfo_.dedy_cout1_g);
     cout1A1 = cout1A1 >= cout1 ? cout1 : cout1A1;
 
@@ -150,7 +150,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
     uint64_t nValue = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
     uint32_t curBaseN = nValue > bestBaseMN ? bestBaseMN : nValue;
     uint64_t b1Size = static_cast<uint64_t>(dtypeByte_) * curBaseN * kernelSplitPara_.splitHkWkC0;
-    uint64_t cout1B1 = (L1_SIZE - cout1A1 * a1Size) / b1Size;
+    uint64_t cout1B1 = (platformInfo_.l1_size - cout1A1 * a1Size) / b1Size;
     uint64_t bestBlockCnt =
         static_cast<uint64_t>(kernelSplitPara_.splitHiWi / BASIC_BLOCK_SIZE_512) * runInfo_.dedx_d * runInfo_.batch_n;
     bool bestBlockEnable = bestBlockCnt >= static_cast<uint64_t>(coreNum_) &&
@@ -205,7 +205,7 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitH(const uint32_t best
     uint64_t minA1Size =
         static_cast<uint64_t>(dtypeByte_) * curHo * runInfo_.dedy_w * kernelSplitPara_.curStrideW * blockSize_;
     uint64_t minB1Size = static_cast<uint64_t>(dtypeByte_) * kernelSplitPara_.splitHkWkC0 * BLOCK_CUBE;
-    if ((minA1Size + minB1Size) > L1_SIZE) {
+    if ((minA1Size + minB1Size) > platformInfo_.l1_size) {
         return false; // coutA1 coutB1都为1时，需要的L1 Size 大于 L1 Buffer Size, 不走kernel拆分
     }
 
@@ -288,13 +288,13 @@ void Conv3DDXV2KernelSplitTiling::UpdateWorkSpaceSize(L0TilingParams& l0Params)
         }
 
         if (static_cast<uint64_t>(hi) * alignWi * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON >
-            L0C_SIZE) {
+            platformInfo_.l0_c_size) {
             l0Params.cl0Pbuffer = DB_OFF;
         }
 
         uint64_t curL0cSize = static_cast<uint64_t>(hi) * alignWi * dtypeByteL0c_ * dtypeRatio * l0Params.baseN *
                               4; // 4:输出重排时，需要4块HW_SIZE * baseN数据来实现
-        if (curL0cSize > UB_SIZE || kernelSplitPara_.curWi % BLOCK_CUBE != 0) {
+        if (curL0cSize > platformInfo_.ub_size || kernelSplitPara_.curWi % BLOCK_CUBE != 0) {
             usrSpaceSizeForKernelSplit_ = curL0cSize * coreNum_;
             kSUseWorkSpace_ = 1;
         }
@@ -472,9 +472,9 @@ bool Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(const L1TilingParams& l1Params
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
             ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
         uint64_t dtypeByteFPBuffer = ge::GetSizeByDataType(ge::DT_INT64);
-        return L1_SIZE - BT_BUFFER_SIZE * dtypeByteBtBuffer - FB_BUFFER_SIZE * dtypeByteFPBuffer >= aL1Size + bL1Size;
+        return platformInfo_.l1_size - BT_BUFFER_SIZE * dtypeByteBtBuffer - FB_BUFFER_SIZE * dtypeByteFPBuffer >= aL1Size + bL1Size;
     }
-    return aL1Size + bL1Size <= L1_SIZE;
+    return aL1Size + bL1Size <= platformInfo_.l1_size;
 }
 
 bool Conv3DDXV2KernelSplitTiling::ShrinkBaseMN(L1TilingParams& l1Params, L0TilingParams& l0Params)
@@ -489,7 +489,7 @@ bool Conv3DDXV2KernelSplitTiling::ShrinkBaseMN(L1TilingParams& l1Params, L0Tilin
     uint64_t minBL1Size = baseBL1Size * l1Params.stepN * l0Params.baseN;
     uint64_t baseAL1Size = runInfo_.dedy_w * kernelSplitPara_.curStrideW * tilingRunInfo_.k0 * dtypeByte_;
     uint32_t hoSize = 1;
-    bool isNstep = (minBL1Size >= L1_SIZE || baseBL1Size > baseAL1Size); // 此时L1B所需空间更大，需要先减少L1B大小
+    bool isNstep = (minBL1Size >= platformInfo_.l1_size || baseBL1Size > baseAL1Size); // 此时L1B所需空间更大，需要先减少L1B大小
     while (baseMStart > minBaseM || baseNStart > static_cast<uint32_t>(tilingRunInfo_.m0)) {
         if (baseMStart > minBaseM && baseMStart > baseNStart && !isNstep) {
             baseMStart = std::max(baseMStart - tilingRunInfo_.m0, static_cast<uint32_t>(tilingRunInfo_.m0));
@@ -499,7 +499,7 @@ bool Conv3DDXV2KernelSplitTiling::ShrinkBaseMN(L1TilingParams& l1Params, L0Tilin
         l0Params.baseM = baseMStart;
         l0Params.baseN = baseNStart;
         hoSize = CalFmapHForKernelSplit(l1Params.stepM * l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
-        if (baseAL1Size * hoSize + baseBL1Size * l1Params.stepN * l0Params.baseN <= L1_SIZE) {
+        if (baseAL1Size * hoSize + baseBL1Size * l1Params.stepN * l0Params.baseN <= platformInfo_.l1_size) {
             return true;
         }
     }
@@ -547,7 +547,7 @@ void Conv3DDXV2KernelSplitTiling::UpdateBaseKParams(
     }
     AlignCout1(coutA1, coutB1, false);
 
-    uint32_t l0MaxKNum = L0_AB_SIZE / l0Params.al0Pbuffer / dtypeByte_ / std::max(l0Params.baseM, l0Params.baseN);
+    uint32_t l0MaxKNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByte_ / std::max(l0Params.baseM, l0Params.baseN);
     l0Params.baseK = std::min(
         static_cast<uint64_t>(std::max(l0MaxKNum / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0),
         tilingRunInfo_.kValue);
@@ -557,7 +557,7 @@ void Conv3DDXV2KernelSplitTiling::UpdateBaseKParams(
 void Conv3DDXV2KernelSplitTiling::ShrinkCoutA1B1(
     L1TilingParams& l1Params, L0TilingParams& l0Params, const uint64_t minAl1Size, const uint64_t minBl1Size)
 {
-    if (minAl1Size + minBl1Size > L1_SIZE) {
+    if (minAl1Size + minBl1Size > platformInfo_.l1_size) {
         return; // 找不到需要的baseM baseN, shape太大，直接返回
     }
 
@@ -565,16 +565,16 @@ void Conv3DDXV2KernelSplitTiling::ShrinkCoutA1B1(
     uint32_t coutB1 = ONE_U32;
     bool isKbstep = (minBl1Size >= minAl1Size); // 此时L1B所需空间更大，需要先减少L1B大小
     if (isKbstep) {
-        coutB1 = std::max(L1_SIZE / TWO / minBl1Size, ONE_U64);
-        coutA1 = std::max((L1_SIZE - coutB1 * minBl1Size) / minAl1Size, ONE_U64);
+        coutB1 = std::max(platformInfo_.l1_size / TWO / minBl1Size, ONE_U64);
+        coutA1 = std::max((platformInfo_.l1_size - coutB1 * minBl1Size) / minAl1Size, ONE_U64);
     } else {
-        coutA1 = std::max(L1_SIZE / TWO / minAl1Size, ONE_U64);
-        coutB1 = std::max((L1_SIZE - coutA1 * minAl1Size) / minBl1Size, ONE_U64);
+        coutA1 = std::max(platformInfo_.l1_size / TWO / minAl1Size, ONE_U64);
+        coutB1 = std::max((platformInfo_.l1_size - coutA1 * minAl1Size) / minBl1Size, ONE_U64);
     }
     l1Params.al1Pbuffer = DB_OFF;
     l1Params.bl1Pbuffer = DB_OFF;
 
-    while (coutA1 * minAl1Size + coutB1 * minBl1Size > L1_SIZE) { // coutA1 B1=1时，一定可以满足条件
+    while (coutA1 * minAl1Size + coutB1 * minBl1Size > platformInfo_.l1_size) { // coutA1 B1=1时，一定可以满足条件
         if (isKbstep && coutB1 > ONE_U32) {
             coutB1--;
         } else if (coutA1 > ONE_U32) {
@@ -583,9 +583,9 @@ void Conv3DDXV2KernelSplitTiling::ShrinkCoutA1B1(
     }
 
     if (coutB1 == ONE_U32 && isKbstep) {
-        coutA1 = (L1_SIZE - minBl1Size) / minAl1Size;
+        coutA1 = (platformInfo_.l1_size - minBl1Size) / minAl1Size;
     } else if (coutA1 == ONE_U32 && !isKbstep) {
-        coutB1 = (L1_SIZE - minAl1Size) / minBl1Size;
+        coutB1 = (platformInfo_.l1_size - minAl1Size) / minBl1Size;
     }
     UpdateBaseKParams(l1Params, l0Params, coutA1, coutB1);
 }
@@ -604,11 +604,11 @@ void Conv3DDXV2KernelSplitTiling::LegalProtection(L1TilingParams& l1Params, L0Ti
         baseAl1Size * CalFmapHForKernelSplit(l1Params.stepM * l0Params.baseM, kernelSplitPara_.isKernelSplitOnlyH);
     uint64_t baseBl1Size = tilingRunInfo_.lenHkWkC0 * dtypeByte_ * l1Params.stepN;
     uint64_t minBl1Size = baseBl1Size * l0Params.baseN;
-    if (minAl1Size + minBl1Size > L1_SIZE) {
+    if (minAl1Size + minBl1Size > platformInfo_.l1_size) {
         // 当cout1最小时仍不满足要求，先减小baseM baseN，使cout1为1时L1Size合法
         if (ShrinkBaseMN(l1Params, l0Params)) {
             CalStepK(l1Params, l0Params); // 确定新的baseM baseN后，重新计算stepk
-            if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= L0C_SIZE) {
+            if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= platformInfo_.l0_c_size) {
                 l0Params.cl0Pbuffer = DB_ON;
             } else {
                 l0Params.cl0Pbuffer = DB_OFF;
@@ -653,6 +653,12 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         }
         coreParams.singleCoreCin = l0Params.baseN;
 
+        if (IsSocVersionFuse(context_) && totalCnt <= static_cast<uint64_t>(coreNum_) / TWO) {
+            // 耦合架构下，分核非常小时调整baseM大小
+            l0Params.baseM = std::min(BASIC_BLOCK_SIZE_128, l0Params.baseM);
+            mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
+            totalCnt = batchDepth * mCnt * nCnt;
+        }
         coreParams.singleCoreM = l0Params.baseM;
         uint32_t splitWi = Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         if (totalCnt <= static_cast<uint64_t>(coreNum_)) {

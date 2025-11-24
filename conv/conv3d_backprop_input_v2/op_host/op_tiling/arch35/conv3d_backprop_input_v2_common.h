@@ -83,6 +83,13 @@ struct TilingRunInfo {
     uint8_t tilingHkWkMode = 0;
 };
 
+struct PlatformInfo {
+    uint64_t l0_ab_size = 65536;
+    uint64_t l0_c_size = 256 * 1024;
+    uint64_t l1_size = 512 * 1024;
+    uint64_t ub_size = 248 * 1024;
+};
+
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

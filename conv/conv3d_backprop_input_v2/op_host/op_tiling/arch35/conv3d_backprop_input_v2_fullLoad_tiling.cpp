@@ -67,7 +67,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     uint64_t bestBaseN =
         runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_256;
     bestBaseN = std::min(bestBaseN, tilingRunInfo_.nValue);
-    if (tilingRunInfo_.kValue * bestBaseN * dtypeByte_ * TWO <= static_cast<uint64_t>(L1_SIZE)) {
+    if (tilingRunInfo_.kValue * bestBaseN * dtypeByte_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
         return true;
     }
     return false;
@@ -137,10 +137,10 @@ void Conv3DDXV2FullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
         }
         bestBaseN = (BASIC_BLOCK_SIZE_512 * TWO_U32) / dtypeByte_;
     }
-    bestBaseM = L0C_SIZE / (bestBaseN * FOUR_U32 * l0Params.cl0Pbuffer); // 4: size of float
-    uint32_t maxL0ABaseM = L0_AB_SIZE / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByte_);
+    bestBaseM = platformInfo_.l0_c_size / (bestBaseN * FOUR_U32 * l0Params.cl0Pbuffer); // 4: size of float
+    uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByte_);
     bestBaseM = std::min(bestBaseM, maxL0ABaseM); // L0A_SIZE的上界保护
-    bestBaseK = L0_AB_SIZE / (bestBaseN * dtypeByte_ * l0Params.bl0Pbuffer);
+    bestBaseK = platformInfo_.l0_ab_size / (bestBaseN * dtypeByte_ * l0Params.bl0Pbuffer);
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
     l0Params.baseK = bestBaseK;

@@ -40,6 +40,30 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
+{
+    OP_TILING_CHECK(context_ == nullptr,
+                    CUBE_INNER_ERR_REPORT(this->opName_, "context is null"),
+                return ge::GRAPH_FAILED);
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr,
+                    CUBE_INNER_ERR_REPORT(this->opName_, "platformInfoPtr is null"),
+                return ge::GRAPH_FAILED);
+    
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, platformInfo_.l0_ab_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, platformInfo_.l0_c_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, platformInfo_.l1_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformInfo_.ub_size);
+
+    OP_LOGD(opName_, "L0ab size:%d, L0c size:%d, L1 size:%d, UB size:%d", 
+            platformInfo_.l0_ab_size, 
+            platformInfo_.l0_c_size, 
+            platformInfo_.l1_size, 
+            platformInfo_.ub_size);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
 {
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
@@ -50,7 +74,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByte_) * curHo *
         runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
     uint64_t minB1Size = static_cast<uint64_t>(dtypeByte_) * tilingRunInfo_.lenHkWkC0 * minBaseN;
-    if ((minA1Size + minB1Size) <= L1_SIZE &&
+    if ((minA1Size + minB1Size) <= platformInfo_.l1_size &&
         runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP &&
         runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
         runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
@@ -67,7 +91,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
     curHo = CalFmapH(minBaseM, true);
     minA1Size = static_cast<uint64_t>(dtypeByte_) * curHo *
         runInfo_.dedy_w * runInfo_.stride_w * blockSize_;
-    if ((minA1Size + minB1Size) <= L1_SIZE && runInfo_.dilation_w <= PAD_DIM_UP &&
+    if ((minA1Size + minB1Size) <= platformInfo_.l1_size && runInfo_.dilation_w <= PAD_DIM_UP &&
         runInfo_.backprop_pad_l <= PAD_DIM_UP && bpPadRight <= PAD_DIM_UP) {
         tilingRunInfo_.tilingHkWkMode = TILING_HK;
         tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_w * tilingRunInfo_.k0;
@@ -173,7 +197,7 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
         return false;
     }
 
-    int64_t c04HalfUbSize = (UB_SIZE - VECTOR_REG_WIDTH - (VECTOR_REG_WIDTH >> 3) - ONE_BLOCK_SIZE) >> 1;
+    int64_t c04HalfUbSize = (platformInfo_.ub_size - VECTOR_REG_WIDTH - (VECTOR_REG_WIDTH >> 3) - ONE_BLOCK_SIZE) >> 1;
     int64_t minNdUbSize = static_cast<int64_t>(C04_COUT_SIZE) * BLOCK_CUBE * runInfo_.kernel_d * runInfo_.kernel_h *
                           runInfo_.kernel_w * dtypeByte_;
     int64_t minNzUbSize = Ops::Base::CeilAlign(
@@ -185,6 +209,14 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
     }
     OP_LOGD(opName_, "Enable c04 optimization");
     return true;
+}
+
+ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo()
+{
+    if (SetCoreMemSizeInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsCapable()
@@ -268,9 +300,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(
     uint64_t vecUseSize =
         tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w * dtypeByte_ * TWO;
     if (static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8)) {
-        return vecUseSize * TWO <= UB_SIZE; // 8bit时cin0会变成32，因此n需要再乘2
+        return vecUseSize * TWO <= platformInfo_.ub_size; // 8bit时cin0会变成32，因此n需要再乘2
     }
-    if (vecUseSize > UB_SIZE) {
+    if (vecUseSize > platformInfo_.ub_size) {
         return false;
     }
 
@@ -524,9 +556,9 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
             ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
         uint64_t dtypeByteFPBuffer = ge::GetSizeByDataType(ge::DT_INT64);
-        return L1_SIZE - BT_BUFFER_SIZE * dtypeByteBtBuffer - FB_BUFFER_SIZE * dtypeByteFPBuffer >= aL1Size + bL1Size;
+        return platformInfo_.l1_size - BT_BUFFER_SIZE * dtypeByteBtBuffer - FB_BUFFER_SIZE * dtypeByteFPBuffer >= aL1Size + bL1Size;
     }
-    return aL1Size + bL1Size <= L1_SIZE;
+    return aL1Size + bL1Size <= platformInfo_.l1_size;
 }
 
 void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
@@ -567,11 +599,11 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     uint32_t baseM = l0Params.baseM;
     uint32_t baseN = l0Params.baseN;
     uint32_t baseK = l0Params.baseK;
-    uint32_t maxL0ABaseM = L0_AB_SIZE / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByte_);
+    uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByte_);
     baseM = std::min(baseM, maxL0ABaseM); // L0A_SIZE的上界保护
     // only support al0Pbuffer == bl0Pbuffer = 2
-    uint32_t l0abMaxNum = L0_AB_SIZE / l0Params.al0Pbuffer / dtypeByte_;
-    uint32_t l0cMaxNum = L0C_SIZE / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByte_;
+    uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
 
     // K对齐约束大，优先做调整, 从最优基本块往下找到能满足搬运对齐的块
@@ -699,8 +731,8 @@ void Conv3DDXV2InnerProductTiling::EqualL1MatchStepMNKCore(
     L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize, bool isNeedShrinkStepKa)
 {
     uint64_t baseNHkWkC0Size = tilingRunInfo_.lenHkWkC0 * l0Params.baseN * dtypeByte_;
-    uint64_t l1BSize = L1_SIZE / TWO / l1Params.bl1Pbuffer;
-    uint64_t l1ASize = L1_SIZE / TWO / l1Params.al1Pbuffer;
+    uint64_t l1BSize = platformInfo_.l1_size / TWO / l1Params.bl1Pbuffer;
+    uint64_t l1ASize = platformInfo_.l1_size / TWO / l1Params.al1Pbuffer;
 
     // fp32场景下Cout0为16，c0为8，而tiling中的Cout1是以C0对其，因此需保证加载的cout1要为2的倍数
     uint32_t cout1B1 = std::max(ONE_U64, l1BSize / baseNHkWkC0Size);
@@ -803,7 +835,7 @@ void Conv3DDXV2InnerProductTiling::LadderMatchStepMNK(L1TilingParams& l1Params, 
         Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedy_cout1_g), static_cast<uint64_t>(l1Params.al1Pbuffer)) *
         tilingRunInfo_.lenHkWkC0);
     maxKL1 = std::min(
-        maxKL1, Ops::Base::CeilDiv(static_cast<uint32_t>(L1_SIZE) / dtypeByte_, l0Params.baseN * l1Params.al1Pbuffer));
+        maxKL1, Ops::Base::CeilDiv(static_cast<uint32_t>(platformInfo_.l1_size) / dtypeByte_, l0Params.baseN * l1Params.al1Pbuffer));
     uint32_t stepKa = Ops::Base::CeilDiv(maxKL1, l0Params.baseK);
     uint32_t stepKb = stepKa;
     while (stepKa > ONE_U32 && stepKb > ONE_U32) {
@@ -891,7 +923,7 @@ void Conv3DDXV2InnerProductTiling::ShrinkBasicBlock(L1TilingParams& l1Params, L0
 
     if (ShrinkBaseMN(l1Params, l0Params)) {
         // MN合法了，适当回调K
-        uint32_t l0MaxKNum = L0_AB_SIZE / l0Params.al0Pbuffer / dtypeByte_ / std::max(l0Params.baseM, l0Params.baseN);
+        uint32_t l0MaxKNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByte_ / std::max(l0Params.baseM, l0Params.baseN);
         uint32_t maxBaseK = std::min(
             static_cast<uint64_t>(std::max(l0MaxKNum / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0),
             tilingRunInfo_.kValue);

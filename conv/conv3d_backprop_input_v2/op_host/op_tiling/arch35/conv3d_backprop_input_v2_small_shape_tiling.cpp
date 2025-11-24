@@ -49,7 +49,7 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
     // 小shape的情况下, 负载均衡的矛盾占主导，优先保证分核的均匀性
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
                                   tilingRunInfo_.nValue * tilingRunInfo_.mValue * ge::GetSizeByDataType(ge::DT_FLOAT),
-                                  static_cast<uint64_t>(L0C_SIZE)) *
+                                  static_cast<uint64_t>(platformInfo_.l0_c_size)) *
                               runInfo_.batch_n * runInfo_.dedx_d;
     if (expectedMaxCnt < (static_cast<uint64_t>(coreNum_) * 5U / 2U) &&
         expectedMaxCnt % static_cast<uint64_t>(coreNum_) != 0U) {
@@ -128,7 +128,7 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
             }
             uint64_t tmpBaseN = Ops::Base::CeilAlign(
                 Ops::Base::CeilDiv(tilingRunInfo_.nValue, j), static_cast<uint64_t>(tilingRunInfo_.n0));
-            if (tmpBaseM * tmpBaseN * ge::GetSizeByDataType(ge::DT_FLOAT) > L0C_SIZE) {
+            if (tmpBaseM * tmpBaseN * ge::GetSizeByDataType(ge::DT_FLOAT) > platformInfo_.l0_c_size) {
                 continue;
             }
             uint64_t tmpTotalCnt = batchDepth * Ops::Base::CeilDiv(hwI, tmpSingleCoreM) *
