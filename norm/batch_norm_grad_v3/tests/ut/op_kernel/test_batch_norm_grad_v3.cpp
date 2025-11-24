@@ -48,7 +48,7 @@ protected:
     }
 };
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+inline int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     int64_t shapeSize = 1;
     for(auto i : shape) {
         shapeSize *= i;
