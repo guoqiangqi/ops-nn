@@ -335,7 +335,7 @@ public:
             AscendC::PipeBarrier<PIPE_V>();
             Adds(inLocal[idx], inLocal[idx], static_cast<half>(offset), sizeH_);
             AscendC::PipeBarrier<PIPE_V>();
-            Cast(outLocal[i * sizeZ], inLocal[idx], AscendC::RoundMode::CAST_ROUND, sizeH_);
+            Cast(outLocal[i * sizeZ], inLocal[idx], AscendC::RoundMode::CAST_NONE, sizeH_);
         }
         // enque the output tensor to VECOUT queue
         outQueue_.EnQue<int8_t>(outLocal);
