@@ -36,7 +36,7 @@ private:
     uint32_t wOutStart = 0;
 
 public:
-    __aicore__ KernelMaxPool3DWithArgmaxV2SplitW(const MaxPool3DWithArgmaxV2SplitWTilingData* __restrict__ tilingData_)
+    __aicore__ KernelMaxPool3DWithArgmaxV2SplitW(const MaxPool3DWithArgmaxV2SplitWTilingData* __restrict tilingData_)
         : KernelMaxPool3DWithArgmaxV2Base<T, S>(
               tilingData_->inputShapes[D_DIM], tilingData_->inputShapes[H_DIM], tilingData_->inputShapes[W_DIM],
               tilingData_->outShapes[D_DIM], tilingData_->outShapes[H_DIM], tilingData_->outShapes[W_DIM],
@@ -432,7 +432,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2SplitW<T, S>::Img2ColC0(
     Compare<T>(maskIndex, reduceMaxResult, reduceMaxResult, CMPMODE::EQ, alignedRowlen);
     PipeBarrier<PIPE_V>();
 
-    Select<T>(idxsT, maskIndex, idxsT, (T)-1.f, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
+    Select<T>(idxsT, maskIndex, idxsT, static_cast<T>(-1.f), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
     PipeBarrier<PIPE_V>();
 
     if (useRepeat) {

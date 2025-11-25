@@ -26,7 +26,7 @@ template <typename T, typename S>
 class KernelMaxPool3DWithArgmaxV2HugeKernel : public KernelMaxPool3DWithArgmaxV2Base<T, S> {
 public:
     __aicore__ KernelMaxPool3DWithArgmaxV2HugeKernel(
-        const MaxPool3DWithArgmaxV2HugeKernelTilingData* __restrict__ tilingData_)
+        const MaxPool3DWithArgmaxV2HugeKernelTilingData* __restrict tilingData_)
         : KernelMaxPool3DWithArgmaxV2Base<T, S>(
               tilingData_->inputShapes[D_DIM], tilingData_->inputShapes[H_DIM], tilingData_->inputShapes[W_DIM],
               tilingData_->outShapes[D_DIM], tilingData_->outShapes[H_DIM], tilingData_->outShapes[W_DIM],
@@ -429,7 +429,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2HugeKernel<T, S>::FinalMax(
     PipeBarrier<PIPE_V>();
 
     Select<T>(
-        transDataTensorUb2, maskIndex, transDataTensorUb2[indexStart], 1.f + this->kernelDHW,
+        transDataTensorUb2, maskIndex, transDataTensorUb2[indexStart], static_cast<T>(1.f + this->kernelDHW),
         SELMODE::VSEL_TENSOR_SCALAR_MODE, dCycleMax * hCycleMax * wCycleMax * this->blockLength);
     PipeBarrier<PIPE_V>();
     event0 = this->pipe->FetchEventID(HardEvent::V_S);
@@ -456,7 +456,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2HugeKernel<T, S>::FinalMax(
     }
 
     Select<T>(
-        transDataTensorUb2[indexStart], maskIndex, transDataTensorUb2[indexStart], -1.f,
+        transDataTensorUb2[indexStart], maskIndex, transDataTensorUb2[indexStart], static_cast<T>(-1.f),
         SELMODE::VSEL_TENSOR_SCALAR_MODE, this->blockLength, 1, {1, 1, 1, 0, 0, 0});
     PipeBarrier<PIPE_V>();
 
@@ -653,7 +653,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2HugeKernel<T, S>::Img2ColC0(
     this->queOutVals.template FreeTensor<S>(reduceMaxResultBf16);
 
     Select<T>(
-        transDataTensorUb2, maskIndex, this->kernelIndexes, (T)(1.f + this->kernelDHW),
+        transDataTensorUb2, maskIndex, this->kernelIndexes, static_cast<T>(1.f + this->kernelDHW),
         SELMODE::VSEL_TENSOR_SCALAR_MODE, wholeRow);
     PipeBarrier<PIPE_V>();
     event0 = this->pipe->FetchEventID(HardEvent::V_S);

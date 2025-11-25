@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file max_pool3_d_with_argmax_v2.cpp
+ * \file max_pool3d_with_argmax_v2_def.cpp
  * \brief
  */
 
@@ -59,6 +59,7 @@ public:
 
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
+        this->AICore().AddConfig("ascend910_95", aicore_config);
     }
 };
 

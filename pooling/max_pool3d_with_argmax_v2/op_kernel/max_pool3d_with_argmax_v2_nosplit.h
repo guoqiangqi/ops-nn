@@ -25,7 +25,7 @@ using namespace AscendC;
 template <typename T, typename S>
 class KernelMaxPool3DWithArgmaxV2NoSplit : public KernelMaxPool3DWithArgmaxV2Base<T, S> {
 public:
-    __aicore__ KernelMaxPool3DWithArgmaxV2NoSplit(const MaxPool3DWithArgmaxV2NoSplitTilingData* __restrict__ tilingData_)
+    __aicore__ KernelMaxPool3DWithArgmaxV2NoSplit(const MaxPool3DWithArgmaxV2NoSplitTilingData* __restrict tilingData_)
         : KernelMaxPool3DWithArgmaxV2Base<T, S>(
               tilingData_->inputShapes[D_DIM], tilingData_->inputShapes[H_DIM], tilingData_->inputShapes[W_DIM],
               tilingData_->outShapes[D_DIM], tilingData_->outShapes[H_DIM], tilingData_->outShapes[W_DIM],
@@ -283,7 +283,7 @@ __aicore__ void KernelMaxPool3DWithArgmaxV2NoSplit<T, S>::Img2ColC0(
             Compare<T>(maskIndex, reduceMaxResult[dhVal], reduceMaxResult[dhVal], CMPMODE::EQ, alignedRowlen);
             PipeBarrier<PIPE_V>();
 
-            Select<T>(idxsT, maskIndex, idxsT, (T)-1.f, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
+            Select<T>(idxsT, maskIndex, idxsT, static_cast<T>(-1.f), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedRowlen);
             PipeBarrier<PIPE_V>();
 
             this->FindMinRowPerKernel(curBuf, maxTmp, this->partOutW);
