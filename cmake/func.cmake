@@ -241,8 +241,8 @@ function(concat_op_names)
 
   if(${ARG_ACLNNTYPE} STREQUAL "aclnn")
     set(ACLNN_PREFIX aclnn_${ARG_OPTYPE})
-    set(ACLNN_EXTRA_HEADER ${ACLNN_PREFIX}.h)
-    set(ACLNN_EXTRA_SRC ${ACLNN_PREFIX}.cpp)
+    set(ACLNN_EXTRA_HEADER "")
+    set(ACLNN_EXTRA_SRC "")
 
     list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
     math(EXPR index "${AclnnExtraVersionLen} - 1")
@@ -270,8 +270,8 @@ function(concat_op_names)
 
   elseif(${ARG_ACLNNTYPE} STREQUAL "aclnn_inner")
     set(ACLNNINNER_PREFIX aclnnInner_${ARG_OPTYPE})
-    set(ACLNNINNER_EXTRA_HEADER ${ACLNNINNER_PREFIX}.h)
-    set(ACLNNINNER_EXTRA_SRC ${ACLNNINNER_PREFIX}.cpp)
+    set(ACLNNINNER_EXTRA_HEADER "")
+    set(ACLNNINNER_EXTRA_SRC "")
 
     list(LENGTH ARG_ACLNN_EXTRA_VERSION AclnnExtraVersionLen)
     math(EXPR index "${AclnnExtraVersionLen} - 1")
