@@ -479,7 +479,7 @@ make_clean_all() {
 }
 
 checkopts() {
-  THREAD_NUM=$(grep -c ^processor /proc/cpuinfo)
+  THREAD_NUM=16
   VERBOSE=""
   BUILD_MODE=""
   COMPILED_OPS=""
