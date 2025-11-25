@@ -79,7 +79,10 @@ __aicore__ inline void DequantSwigluQuantStaticBiasFloat<TEMPLATE_ARGS_STATIC>::
         this->pipe->InitBuffer(this->inQueueActivationScale, bufferNum, this->curCoreRowNum * sizeof(float));
     }
     if (this->biasIsEmpty == 0) {
-        this->pipe->InitBuffer(this->inQueueBias, bufferNum, alignNumCol * sizeof(BiasType) * NUM2);
+        int64_t biasAlignNumCol = this->curColNum == this->Align(this->curColNum, sizeof(BiasType))
+                             ? this->curColNum
+                             : this->Align(this->curColNum, sizeof(OutType));
+        this->pipe->InitBuffer(this->inQueueBias, bufferNum, biasAlignNumCol * sizeof(BiasType) * NUM2);
         if constexpr (std::is_same_v<BiasType, bfloat16_t> || std::is_same_v<BiasType, half>) {
             this->pipe->InitBuffer(this->inputBiasTempBuffer, alignNumCol * sizeof(float) * NUM2);
         }
