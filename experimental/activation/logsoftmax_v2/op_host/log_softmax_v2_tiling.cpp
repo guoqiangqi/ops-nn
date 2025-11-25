@@ -15,13 +15,18 @@
  * \brief LogSoftmaxV2 tiling source file
  */
 
-#include "log_softmax_v2_tiling.h"
-
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "tiling_base/tiling_util.h"
 #include "log/log.h"
 
+#include "../op_kernel/log_softmax_v2_tiling_data.h"
+#include "../op_kernel/log_softmax_v2_tiling_key.h"
+
+
 namespace optiling {
+
+struct LogSoftmaxV2CompileInfo {};
 
 constexpr uint64_t TILING_KEY_FP16 = 1;
 constexpr uint64_t TILING_KEY_FP32 = 2;
@@ -143,22 +148,23 @@ ge::graphStatus LogSoftmaxV2Tiling::DoTiling()
         needCoreNum = 1;
     }
 
-    // 5. 填充 tilingData
-    LogSoftmaxV2TilingData tilingData;
-    tilingData.set_totalSize(totalSize);
-    tilingData.set_outerSize(outerSize);
-    tilingData.set_axisSize(axisSize);
-    tilingData.set_innerSize(innerSize);
-    tilingData.set_needCoreNum(needCoreNum);
-    tilingData.set_axis(axis);
+    // 5. 填充 tilingData —— 直接使用 kernel 侧的 struct
+    LogSoftmaxV2TilingData *tilingData =
+        tilingCtx_->GetTilingData<LogSoftmaxV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, tilingData);
 
-    auto *raw = tilingCtx_->GetRawTilingData();
-    tilingData.SaveToBuffer(raw->GetData(), raw->GetCapacity());
-    raw->SetDataSize(tilingData.GetDataSize());
+    tilingData->totalSize   = totalSize;
+    tilingData->outerSize   = outerSize;
+    tilingData->axisSize    = axisSize;
+    tilingData->innerSize   = innerSize;
+    tilingData->needCoreNum = needCoreNum;
+    tilingData->axis        = axis;
 
     // 本算子不需要额外 workspace
     size_t *workspaceSizes = tilingCtx_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, workspaceSizes);
     workspaceSizes[0] = 0;
+
 
     OP_LOGD(tilingCtx_,
             "LogSoftmaxV2 tiling done. totalSize=%ld outer=%ld axis=%ld inner=%ld "
