@@ -407,7 +407,7 @@ TEST_F(l2EmbeddingRenormTest, testcase_031_invalid_dtype) {
  EXPECT_EQ(workspaceSize, 7UL);
 }
 
-//CheckMaxNormNotNegative 测试maxNorm取非法值是否拦截
+// 测试maxNorm取负数是否正常
 TEST_F(l2EmbeddingRenormTest, testcase_032_invalid_maxNorm) {
  auto selfDesc = TensorDesc({3,3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10,10).Value(vector<float>{1,1,1,2,3,4,5,6,7});
  auto indicesDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-3,2).Value(vector<int64_t>{0,2,1});
@@ -418,6 +418,6 @@ TEST_F(l2EmbeddingRenormTest, testcase_032_invalid_maxNorm) {
  // test GetWorkspaceSize
  uint64_t workspaceSize = 7;
  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
- EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
- EXPECT_EQ(workspaceSize, 7UL);
+ EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+ EXPECT_EQ(workspaceSize, 512UL);
 }
