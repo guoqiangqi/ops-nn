@@ -22,6 +22,7 @@
 constexpr uint64_t ADDR_BACK_STEP = 1;
 constexpr uint64_t FIRST_PROGRESS_FLAG = 0;
 
+
 namespace AscendC {
 template <typename T>
 class EmbeddingDenseGradV2DeterministKernel
