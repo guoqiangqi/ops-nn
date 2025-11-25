@@ -215,8 +215,8 @@ __aicore__ inline void softmax_grad(
 Ascend C 内核在设计上有以下关键约束：
 
 - **维度约束**
-  - 通过 `OP_CHECK_MAX_DIM` 将 Tensor 维度数限制在不超过 8 维；
-  - 逻辑上将 ND Tensor 展开为 `[N, D]`，其中 `D` 为沿 `dim` 的长度，`N` 为其余维度乘积。
+  - 通过 `OP_CHECK_MAX_DIM` 将 Tensor 维度数限制在不超过 8 维；:contentReference[oaicite:6]{index=6}  
+  - Host 侧在广播后的 `shapeMax` 与映射后的 `axes`（允许多个，要求在存储维上连续）上调用 `ComputeNAndDFromShapeAndAxes`，将 ND 视图折叠为逻辑二维 `[batchSize, lastDimSize]`：`lastDimSize` 为 **所有归约维度的乘积**，`batchSize` 为其余维度的乘积。Ascend C 内核只在 `lastDimSize` 方向做归约运算，而不直接依赖“最后一维”的位置。
 
 - **形状约束**
   - 要求 `gradOutput`、`output` 与 `out` 三者的 shape 完全一致，不再支持 TBE 中的广播场景；
@@ -236,13 +236,13 @@ Ascend C 内核在设计上有以下关键约束：
 
 ### 3.1 使能方式
 
-SoftmaxGrad Ascend C 内核由 TBE/AI Core 调度链路统一调用：
+SoftmaxGrad Ascend C 内核由 C++ tiling + Runtime 调度链路统一调用：
 
-- TBE 脚本根据算子原型与 format，将输入张量转换为逻辑 ND 视图，并计算归约 axis；
-- tiling 组件生成 `SoftmaxGradTilingData`，确定 batchSize、lastDimSize、needCoreNum 和 tileSize；
-- 运行时根据 tiling 信息在多核上调度 `softmax_grad` Ascend C 内核执行。
+- Host 侧 C++ tiling（`softmax_grad_tiling.cpp`）根据算子原型、输入 `format`、`axes` 属性以及算子信息库，在 **originShape（ND 语义）** 上先调用 `NormalizeAxes` 规范化 `axes`（处理负轴、排序、去重），再结合存储格式 `NC1HWC0/ND/NDC1HWC0/FRACTAL_NZ` 通过 `MapAxesByFormat` 将 ND 语义轴映射到存储维度；随后使用 `GetBroadcastShape` 和 `ComputeNAndDFromShapeAndAxes` 计算广播后的 `shapeMax`，并折叠为逻辑二维视图 `[batchSize, lastDimSize]`。  
+- C++ tiling 根据上一步得到的 `[batchSize, lastDimSize]` 和平台信息（UB 大小、核数等）填充 `SoftmaxGradTilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`），并通过模板参数 `schMode` 选择 FP16 / FP32 / BF16 三条 kernel 分支。  
+- 运行时根据 tiling 信息在多核上调度 `softmax_grad` Ascend C 内核执行，内核始终只看到展平后的连续视图 `[batchSize, lastDimSize]`。
 
-当前设计仅涉及 Ascend C kernel，本任务不改动 Host 或 acLNN 层实现。
+当前设计仅涉及 Ascend C kernel 及其 C++ tiling，本任务不改动 acLNN 接口。
 
 ### 3.2 需求总体设计
 
@@ -294,6 +294,15 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 该派发与模板实例化配合使用，避免在内核内部做分支判断，保持执行路径简洁高效。
 
+##### 3.2.1.4 axes 处理逻辑（含非最后一维场景）
+
+- Host 侧通过 `GetAxesAttr` 读取 `axes` 属性，如果用户未显式指定则默认为 `[-1]`。随后调用 `NormalizeAxes` 在 originShape（ND 语义）上规范化 `axes`：将负轴转换为非负索引、再排序去重，保证所有轴落在 `[0, rank)` 范围内。:contentReference[oaicite:8]{index=8}  
+- 对于 `NC1HWC0/NDC1HWC0/FRACTAL_NZ` 等非 ND 格式，`MapAxesByFormat` 会结合 `originFormat` 字符串（如 `"NCHW"`、`"NDHWC"`）把 ND 语义下的轴映射到存储维度。例如在 `NC1HWC0` 下，如果用户在 `C` 维上做 softmax，则内部会自动把 `C` 映射为 `[C1, C0]` 两个连续存储轴；在 `NDC1HWC0` 下还会考虑 `D` 维偏移。  
+- 映射完成后要求 `axes` 在存储维度上形成一个连续区间 `[k, k+1, ..., k+m-1]`。`ComputeNAndDFromShapeAndAxes` 在此基础上，把该区间内所有维度的尺寸乘积作为 `lastDimSize`，其余维度的乘积作为 `batchSize`，并写入 `SoftmaxGradTilingData`。  
+  - 当 `axes` 只包含最后一维时，`lastDimSize` 就是该维的长度；  
+  - 当 `axes` 包含多个维度或不在最后一维时，内核同样可以工作，只是 `lastDimSize` 变成这些归约维度尺寸的乘积，kernel 不再关心它们原来在第几维。
+- 因此，**Ascend C 内核本身不区分“axes 是否为最后一维”**，所有与维度位置相关的处理都统一收敛在 C++ tiling 的 axis 映射与折叠逻辑中，既与 TBE 的行为保持一致，又避免在 AICore 内部做复杂索引运算。
+
 #### 3.2.2 kernel 侧设计
 
 ##### 3.2.2.1 kernel 侧实现描述
@@ -306,8 +315,9 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 - **UB ping-pong**：单核 UB 划分为两半，每半包含 `dy(T)/y(T)/dyFp32/yFp32` 四段；以事件 `EVENT_ID0/1` 进行 `MTE3↔MTE2` 与 `VEC` 的流水重叠。
 - **按块处理**：`tileSize` 控制每次处理的元素数，上限 `PP_ELEMENT_NUM=1024`，尾块使用掩码/循环保证不越界。
 
+Ascend C 内核的核心目标是在逻辑二维视图 `[batchSize, lastDimSize]` 上实现如下公式。该二维视图并不是简单的“ND 展开成 `[N, D]`”，而是由 **算子内部的 C++ tiling** 根据输入的 `originShape`、`storageShape`、`format（FRACTAL_NZ/NC1HWC0/ND/NDC1HWC0）` 以及 `axes` 属性计算得到：先在 ND 语义下规范化 `axes`，再通过 `MapAxesByFormat` 将其映射到存储维度，并要求这些轴在存储维上形成一段连续区间；随后 `ComputeNAndDFromShapeAndAxes` 将该连续轴区间的尺寸乘积记为 `lastDimSize`，其余维度的乘积记为 `batchSize`。  
 
-Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式。这里 `[N,D]` 由 TBE 脚本根据不同物理 format（FRACTAL_NZ/NC1HWC0/ND/NDC1HWC0）统一映射得到：
+以下公式中的 `N`、`D` 分别对应 `batchSize` 和 `lastDimSize`：
 
 \[
   \mathrm{grad\_input}[i,j] =
@@ -338,9 +348,6 @@ Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下�
    - 确保不会访问越界，同时保证每个元素都参与计算。
 
 ##### 3.2.2.2 AscendC 实现流程图
-
-
-> 注：格式与轴映射在脚本侧完成，Ascend C 仅接收 `[N,D]` 与 tiling；因此支持 `FRACTAL_NZ/NC1HWC0/ND/NDC1HWC0` 四种 format 的关键在于脚本的还原与轴映射可靠。
 
 ```mermaid
 flowchart TD
@@ -373,17 +380,17 @@ flowchart TD
    - 这样可以简化 kernel 实现，避免在 AICore 中处理复杂的广播索引。
 
 2. **多轴归约**
-   - TBE 允许 `axis` 为多轴列表；
-   - Ascend C 内核仅支持单轴 `dim`，通过将 ND 视图展开为 `[N, D]`，所有归约沿 `D` 进行；
-   - 多轴场景由上层框架拆分或改写。
+   - TBE 允许 `axes` 为任意组合（不要求在存储维上连续），并直接在该列表上做 `reduce_sum`。:contentReference[oaicite:12]{index=12}  
+   - L0 实现仍然支持 `axes` 为多轴列表，但在 C++ tiling 中要求 **映射到存储维后的轴是一段连续区间**。`ComputeNAndDFromShapeAndAxes` 会把这段区间内所有维度的尺寸乘起来折叠到 `lastDimSize`，其余维度乘积作为 `batchSize`，从而在 Ascend C 内核中依旧以二维 `[batchSize, lastDimSize]` 的形式完成归约。  
+   - 对于不满足“连续轴”约束的复杂场景，可以退回 TBE 实现或由上层图做改写。
 
 3. **dtype 支持范围**
    - TBE 仅支持 FP16/FP32；
    - Ascend C 内核在此基础上新增 BF16 支持（限 Ascend 910B~910E），通过模板类 `SoftmaxGradND<T>` 对 `half/float/bfloat16_t` 分别实例化完成派发，而不再依赖 `tilingKey` 字段。
 
 4. **数据布局处理**
-   - TBE 内部处理多种 format 的 shape 转换与广播；
-   - L0 实现则依赖 Host 侧的 `Contiguous` 将输入规整为连续 ND 布局，Ascend C 内核只需处理简单的 `[N, D]` 访问逻辑。
+   - TBE 版本在 Python 脚本中直接处理多种 format（包括 5HD / FRACTAL_NZ）的 shape 转换、广播和轴映射。:contentReference[oaicite:15]{index=15}  
+   - L0 版本则在 C++ tiling（`softmax_grad_tiling.cpp`）中通过 `MapAxesByFormat`、`GetBroadcastShape` 等函数完成同样的 format / axes 映射，并在必要时配合 `AutoContiguous` 将输入规整为连续存储；Ascend C 内核看到的始终是按 `[batchSize, lastDimSize]` 展平后的连续内存，不再直接感知具体 format。
 
 整体而言，Ascend C 实现以 **对齐数值公式** 为前提，适当收缩了 TBE 的广播与多轴能力，以换取更简单的内核逻辑和更好的性能。
 
