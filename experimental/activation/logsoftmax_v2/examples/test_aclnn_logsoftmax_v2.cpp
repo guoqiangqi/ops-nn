@@ -3,16 +3,15 @@
 #include <cmath>
 #include <string>
 #include <cassert>
+#include <chrono>
 
 #include "acl/acl.h"
-#include "aclnn_logsoftmax.h"  // 你工程里的 acLNN 头文件路径，按实际改一下
+// 按你工程实际路径修改：有的环境是 "aclnnop/aclnn_logsoftmax.h"
+#include "aclnn_logsoftmax.h"
 
 // ====================== 工具函数：CPU 参考实现 ======================
 
-// 把下标 (flatIdx) 映射回 shape 上的坐标，然后按 dim 聚合太复杂，
-// 我们直接复用你算子里的展开逻辑：
-//   shape -> [outerSize, axisSize, innerSize]
-// 对每个 (outer, inner) 的 axisSize 长度向量做 logsoftmax
+// shape 展开成 [outerSize, axisSize, innerSize]
 struct ShapeInfo {
     std::vector<int64_t> dims;
     int64_t outerSize;
@@ -44,12 +43,12 @@ static ShapeInfo MakeShapeInfo(const std::vector<int64_t> &shape, int64_t dim)
         inner *= shape[i];
     }
     info.outerSize = outer;
-    info.axisSize = axisSize;
+    info.axisSize  = axisSize;
     info.innerSize = inner;
     return info;
 }
 
-// CPU 参考 logsoftmax：输入/输出都是 float32
+// CPU logsoftmax：输入/输出都是 float32
 static void CpuLogSoftmax(const std::vector<float> &x,
                           std::vector<float> &y,
                           const ShapeInfo &info)
@@ -109,7 +108,7 @@ static float MaxAbsDiff(const std::vector<float> &a,
     return maxDiff;
 }
 
-// ====================== ACL / acLNN 封装 ======================
+// ====================== ACL / acLNN 相关工具 ======================
 
 struct DeviceTensor {
     aclTensor *tensor = nullptr;
@@ -117,7 +116,6 @@ struct DeviceTensor {
     size_t byteSize = 0;
 };
 
-// 计算某个 shape 的总元素数
 static int64_t Numel(const std::vector<int64_t> &shape)
 {
     int64_t n = 1;
@@ -126,12 +124,7 @@ static int64_t Numel(const std::vector<int64_t> &shape)
 }
 
 // 用 float32 构造一个 aclTensor（数据在 Device 上）
-// 注意：这里使用的是你当前 ACL 版本的旧接口签名：
-// aclCreateTensor(const int64_t* dims, uint64_t dimNum, aclDataType dataType,
-//                 const int64_t* strides, int64_t strideNum,
-//                 aclFormat format,
-//                 const int64_t* shapeRange, uint64_t shapeRangeNum,
-//                 void* data);
+// 使用官方推荐的 aclCreateTensor 方式（viewDims+storageDims+stride）
 static DeviceTensor CreateDeviceTensorF32(const std::vector<int64_t> &shape,
                                           const std::vector<float> &hostData)
 {
@@ -140,31 +133,42 @@ static DeviceTensor CreateDeviceTensorF32(const std::vector<int64_t> &shape,
     dt.byteSize = static_cast<size_t>(numel * sizeof(float));
 
     // 1. 申请 device 内存
-    aclError ret = aclrtMalloc(&dt.devData, dt.byteSize, ACL_MEM_MALLOC_NORMAL_ONLY);
-    if (ret != ACL_ERROR_NONE) {
+    aclError ret = aclrtMalloc(&dt.devData, dt.byteSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    if (ret != ACL_SUCCESS) {
         std::cerr << "aclrtMalloc failed, ret=" << ret << std::endl;
         std::exit(1);
     }
 
     // 2. 拷贝 host → device
-    ret = aclrtMemcpy(dt.devData, dt.byteSize,
-                      hostData.data(), dt.byteSize,
-                      ACL_MEMCPY_HOST_TO_DEVICE);
-    if (ret != ACL_ERROR_NONE) {
-        std::cerr << "aclrtMemcpy H2D failed, ret=" << ret << std::endl;
-        std::exit(1);
+    if (!hostData.empty()) {
+        ret = aclrtMemcpy(dt.devData, dt.byteSize,
+                          hostData.data(), dt.byteSize,
+                          ACL_MEMCPY_HOST_TO_DEVICE);
+        if (ret != ACL_SUCCESS) {
+            std::cerr << "aclrtMemcpy H2D failed, ret=" << ret << std::endl;
+            std::exit(1);
+        }
     }
 
-    // 3. 直接用旧版 aclCreateTensor 接口（dims + data）
-    std::vector<int64_t> dims = shape;
+    // 3. 计算连续 tensor 的 strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    if (!shape.empty()) {
+        for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+            strides[i] = strides[i + 1] * shape[i + 1];
+        }
+    }
+
+    // 4. 创建 aclTensor（viewDims 与 storageDims 相同）
     dt.tensor = aclCreateTensor(
-        dims.data(),
-        static_cast<uint64_t>(dims.size()),
+        shape.data(),
+        static_cast<uint64_t>(shape.size()),
         ACL_FLOAT,
-        nullptr, 0,           // strides：连续存储
+        strides.data(),
+        0,                     // offset
         ACL_FORMAT_ND,
-        nullptr, 0,           // shapeRange：不指定
-        dt.devData);          // 设备数据指针
+        shape.data(),
+        static_cast<uint64_t>(shape.size()),
+        dt.devData);
 
     if (dt.tensor == nullptr) {
         std::cerr << "aclCreateTensor failed." << std::endl;
@@ -174,7 +178,6 @@ static DeviceTensor CreateDeviceTensorF32(const std::vector<int64_t> &shape,
     return dt;
 }
 
-// 从 device tensor 拷贝数据回 host
 static void CopyDeviceToHostF32(const DeviceTensor &dt,
                                 std::vector<float> &hostData)
 {
@@ -182,13 +185,12 @@ static void CopyDeviceToHostF32(const DeviceTensor &dt,
     aclError ret = aclrtMemcpy(hostData.data(), dt.byteSize,
                                dt.devData, dt.byteSize,
                                ACL_MEMCPY_DEVICE_TO_HOST);
-    if (ret != ACL_ERROR_NONE) {
+    if (ret != ACL_SUCCESS) {
         std::cerr << "aclrtMemcpy D2H failed, ret=" << ret << std::endl;
         std::exit(1);
     }
 }
 
-// 释放 device tensor 相关资源
 static void DestroyDeviceTensor(DeviceTensor &dt)
 {
     if (dt.tensor != nullptr) {
@@ -202,7 +204,57 @@ static void DestroyDeviceTensor(DeviceTensor &dt)
     dt.byteSize = 0;
 }
 
-// ====================== 单个用例：构造输入 & 调用 acLNN ======================
+// ====================== 单次 acLNN 调用（不复用 executor） ======================
+
+// 注意：根据官方说明，同一个 executor 不能调用第二段接口多次。
+// 所以我们把 GetWorkspaceSize + aclnnLogSoftmax 都放在这个函数里，
+// 每次执行都新建 executor，执行一次，然后由框架自动释放。
+static bool DoAclnnLogSoftmaxOnce(const DeviceTensor &xDev,
+                                  DeviceTensor &yDev,
+                                  int64_t dim,
+                                  aclrtStream stream)
+{
+    uint64_t workspaceSize = 0;
+    aclOpExecutor *executor = nullptr;
+
+    int ret = aclnnLogSoftmaxGetWorkspaceSize(
+        xDev.tensor, dim, yDev.tensor,
+        &workspaceSize, &executor);
+    if (ret != 0) {
+        std::cerr << "  aclnnLogSoftmaxGetWorkspaceSize failed, ret=" << ret << std::endl;
+        return false;
+    }
+
+    void *workspace = nullptr;
+    if (workspaceSize > 0) {
+        aclError e = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        if (e != ACL_SUCCESS) {
+            std::cerr << "  aclrtMalloc workspace failed, ret=" << e << std::endl;
+            return false;
+        }
+    }
+
+    ret = aclnnLogSoftmax(workspace, workspaceSize, executor, stream);
+    if (ret != 0) {
+        std::cerr << "  aclnnLogSoftmax failed, ret=" << ret << std::endl;
+        if (workspace) (void)aclrtFree(workspace);
+        return false;
+    }
+
+    aclError syncRet = aclrtSynchronizeStream(stream);
+    if (syncRet != ACL_SUCCESS) {
+        std::cerr << "  aclrtSynchronizeStream failed, ret=" << syncRet << std::endl;
+        if (workspace) (void)aclrtFree(workspace);
+        return false;
+    }
+
+    if (workspace) (void)aclrtFree(workspace);
+
+    // 非复用模式下，executor 会在第二段接口内部自动销毁，无需手动 destroy
+    return true;
+}
+
+// ====================== 单个用例：精度 + 性能 ======================
 
 struct LogSoftmaxCase {
     std::string name;
@@ -210,12 +262,13 @@ struct LogSoftmaxCase {
     int64_t dim;
 };
 
-static bool RunOneCase(const LogSoftmaxCase &cfg,
-                       aclrtStream stream,
-                       float atol = 1e-4f,
-                       float rtol = 1e-4f)
+static bool RunOneCaseACLNN(const LogSoftmaxCase &cfg,
+                            aclrtStream stream,
+                            int warmupIters = 5,
+                            int runIters = 50,
+                            float atol = 1e-4f)
 {
-    std::cout << "==== Case: " << cfg.name
+    std::cout << "==== ACLNN Case: " << cfg.name
               << ", shape=";
     for (auto d : cfg.shape) std::cout << d << " ";
     std::cout << ", dim=" << cfg.dim << " ====" << std::endl;
@@ -223,88 +276,25 @@ static bool RunOneCase(const LogSoftmaxCase &cfg,
     // 1. 生成 Host 输入数据（float32）
     int64_t numel = Numel(cfg.shape);
     std::vector<float> xHost(numel);
-    // 用一个稳定、非对称的分布，避免数值太极端：
     for (int64_t i = 0; i < numel; ++i) {
         xHost[i] = std::sin(static_cast<float>(i) * 0.13f) * 3.f
                  + std::cos(static_cast<float>(i) * 0.07f) * 0.5f;
     }
 
-    // 2. 创建 device 输入 tensor
+    // 2. 创建 device 输入输出 tensor
     DeviceTensor xDev = CreateDeviceTensorF32(cfg.shape, xHost);
+    std::vector<float> yInit(numel, 0.f);
+    DeviceTensor yDev = CreateDeviceTensorF32(cfg.shape, yInit);
 
-    // 3. 准备输出 tensor：shape 相同，dtype 为 float32
-    DeviceTensor yDev;
-    yDev.byteSize = numel * sizeof(float);
-    aclError ret = aclrtMalloc(&yDev.devData, yDev.byteSize, ACL_MEM_MALLOC_NORMAL_ONLY);
-    if (ret != ACL_ERROR_NONE) {
-        std::cerr << "aclrtMalloc out failed, ret=" << ret << std::endl;
-        std::exit(1);
-    }
-    {
-        std::vector<int64_t> dims = cfg.shape;
-        yDev.tensor = aclCreateTensor(
-            dims.data(),
-            static_cast<uint64_t>(dims.size()),
-            ACL_FLOAT,
-            nullptr, 0,           // strides
-            ACL_FORMAT_ND,
-            nullptr, 0,           // shapeRange
-            yDev.devData);        // 设备数据指针
-
-        if (yDev.tensor == nullptr) {
-            std::cerr << "aclCreateTensor for output failed." << std::endl;
-            std::exit(1);
-        }
-    }
-
-    // 4. 调用 acLNN 接口
-    uint64_t workspaceSize = 0;
-    aclOpExecutor *executor = nullptr;   // 注意：aclnn 里是 aclOpExecutor*，按你工程里的类型改
-    // 4.1 获取 workspace + executor
-    ret = aclnnLogSoftmaxGetWorkspaceSize(
-        xDev.tensor, cfg.dim, yDev.tensor,
-        &workspaceSize, &executor);
-    if (ret != ACL_ERROR_NONE) {
-        std::cerr << "aclnnLogSoftmaxGetWorkspaceSize failed, ret=" << ret << std::endl;
+    // 3. 先跑一次，做精度校验
+    bool ok = DoAclnnLogSoftmaxOnce(xDev, yDev, cfg.dim, stream);
+    if (!ok) {
+        std::cerr << "  First aclnnLogSoftmax failed, skip accuracy/perf." << std::endl;
         DestroyDeviceTensor(xDev);
         DestroyDeviceTensor(yDev);
         return false;
     }
 
-    void *workspace = nullptr;
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_NORMAL_ONLY);
-        if (ret != ACL_ERROR_NONE) {
-            std::cerr << "aclrtMalloc workspace failed, ret=" << ret << std::endl;
-            DestroyDeviceTensor(xDev);
-            DestroyDeviceTensor(yDev);
-            return false;
-        }
-    }
-
-    // 4.2 真正执行
-    ret = aclnnLogSoftmax(workspace, workspaceSize, executor, stream);
-    if (ret != ACL_ERROR_NONE) {
-        std::cerr << "aclnnLogSoftmax failed, ret=" << ret << std::endl;
-        if (workspace) aclrtFree(workspace);
-        DestroyDeviceTensor(xDev);
-        DestroyDeviceTensor(yDev);
-        return false;
-    }
-
-    // 需要同步一下 stream，确保计算结束
-    ret = aclrtSynchronizeStream(stream);
-    if (ret != ACL_ERROR_NONE) {
-        std::cerr << "aclrtSynchronizeStream failed, ret=" << ret << std::endl;
-        if (workspace) aclrtFree(workspace);
-        DestroyDeviceTensor(xDev);
-        DestroyDeviceTensor(yDev);
-        return false;
-    }
-
-    if (workspace) aclrtFree(workspace);
-
-    // 5. 拷回 Host，做 CPU 参考对比
     std::vector<float> yHost;
     CopyDeviceToHostF32(yDev, yHost);
 
@@ -312,17 +302,42 @@ static bool RunOneCase(const LogSoftmaxCase &cfg,
     std::vector<float> yRef;
     CpuLogSoftmax(xHost, yRef, info);
 
-    // 6. 计算误差
     float maxDiff = MaxAbsDiff(yHost, yRef);
-    std::cout << "  max |y_npu - y_ref| = " << maxDiff << std::endl;
+    std::cout << "  [Accuracy] max |y_npu - y_ref| = " << maxDiff << std::endl;
+    bool passAcc = (maxDiff <= atol);
+    std::cout << "  ==> accuracy " << (passAcc ? "PASS" : "FAIL") << std::endl;
 
-    // 简化：这里直接用绝对误差阈值
-    bool pass = maxDiff <= atol;
-    std::cout << "  ==> " << (pass ? "PASS" : "FAIL") << std::endl;
+    // 4. 性能测试：warmup + 多次执行
+    for (int i = 0; i < warmupIters; ++i) {
+        if (!DoAclnnLogSoftmaxOnce(xDev, yDev, cfg.dim, stream)) {
+            std::cerr << "  aclnnLogSoftmax warmup failed at iter " << i << std::endl;
+            DestroyDeviceTensor(xDev);
+            DestroyDeviceTensor(yDev);
+            return false;
+        }
+    }
+
+    auto t1 = std::chrono::high_resolution_clock::now();
+    for (int i = 0; i < runIters; ++i) {
+        if (!DoAclnnLogSoftmaxOnce(xDev, yDev, cfg.dim, stream)) {
+            std::cerr << "  aclnnLogSoftmax run failed at iter " << i << std::endl;
+            DestroyDeviceTensor(xDev);
+            DestroyDeviceTensor(yDev);
+            return false;
+        }
+    }
+    auto t2 = std::chrono::high_resolution_clock::now();
+    double elapsedMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    double avgMs = elapsedMs / runIters;
+    double qps   = runIters * 1000.0 / elapsedMs;
+
+    std::cout << "  [Perf ACLNN] total " << elapsedMs << " ms, "
+              << "avg " << avgMs << " ms, "
+              << "QPS " << qps << std::endl;
 
     DestroyDeviceTensor(xDev);
     DestroyDeviceTensor(yDev);
-    return pass;
+    return passAcc;
 }
 
 // ====================== main：汇总多组用例 ======================
@@ -331,14 +346,14 @@ int main()
 {
     // 1. 初始化 ACL 运行时
     aclError ret = aclInit(nullptr);
-    if (ret != ACL_ERROR_NONE) {
+    if (ret != ACL_SUCCESS) {
         std::cerr << "aclInit failed, ret=" << ret << std::endl;
         return 1;
     }
 
     int32_t deviceId = 0;
     ret = aclrtSetDevice(deviceId);
-    if (ret != ACL_ERROR_NONE) {
+    if (ret != ACL_SUCCESS) {
         std::cerr << "aclrtSetDevice failed, ret=" << ret << std::endl;
         (void)aclFinalize();
         return 1;
@@ -346,7 +361,7 @@ int main()
 
     aclrtContext context;
     ret = aclrtCreateContext(&context, deviceId);
-    if (ret != ACL_ERROR_NONE) {
+    if (ret != ACL_SUCCESS) {
         std::cerr << "aclrtCreateContext failed, ret=" << ret << std::endl;
         (void)aclrtResetDevice(deviceId);
         (void)aclFinalize();
@@ -355,7 +370,7 @@ int main()
 
     aclrtStream stream;
     ret = aclrtCreateStream(&stream);
-    if (ret != ACL_ERROR_NONE) {
+    if (ret != ACL_SUCCESS) {
         std::cerr << "aclrtCreateStream failed, ret=" << ret << std::endl;
         (void)aclrtDestroyContext(context);
         (void)aclrtResetDevice(deviceId);
@@ -363,7 +378,7 @@ int main()
         return 1;
     }
 
-    // 2. 构造一组“完备一点”的测试用例（你可以按需要继续加）
+    // 2. 构造测试用例
     std::vector<LogSoftmaxCase> cases = {
         {"1D_dim0",     {5},                 0},
         {"2D_dim0",     {2, 3},              0},
@@ -380,14 +395,17 @@ int main()
 
     bool allPass = true;
     for (const auto &c : cases) {
-        bool ok = RunOneCase(c, stream, /*atol=*/1e-4f, /*rtol=*/1e-4f);
+        bool ok = RunOneCaseACLNN(c, stream,
+                                  /*warmupIters=*/5,
+                                  /*runIters=*/50,
+                                  /*atol=*/1e-4f);
         if (!ok) {
             allPass = false;
         }
     }
 
     std::cout << "===============================" << std::endl;
-    std::cout << "All cases " << (allPass ? "PASS" : "FAIL") << std::endl;
+    std::cout << "[ACLNN] All cases " << (allPass ? "PASS" : "FAIL") << std::endl;
 
     // 3. 清理资源
     (void)aclrtDestroyStream(stream);

@@ -11,11 +11,11 @@
  */
 
 /*!
- * \file logsoftmax_v2.cpp11
+ * \file log_softmax_v2.cpp
  * \brief LogSoftmaxV2 aicore kernel entry
  */
 
-#include "logsoftmax_v2.h"
+#include "log_softmax_v2.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 using namespace LogSoftmaxV2;

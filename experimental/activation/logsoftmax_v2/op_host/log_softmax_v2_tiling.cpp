@@ -11,11 +11,11 @@
  */
 
 /*!
- * \file logsoftmax_v2_tiling.cpp
+ * \file log_softmax_v2_tiling.cpp
  * \brief LogSoftmaxV2 tiling source file
  */
 
-#include "logsoftmax_v2_tiling.h"
+#include "log_softmax_v2_tiling.h"
 
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"

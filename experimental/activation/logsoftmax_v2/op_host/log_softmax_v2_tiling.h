@@ -17,7 +17,7 @@
 #include "tiling/tiling_api.h"
 
 /*!
- * \file logsoftmax_v2_tiling.h
+ * \file log_softmax_v2_tiling.h
  * \brief LogSoftmaxV2 tiling data definition
  */
 

@@ -11,45 +11,24 @@
  */
 
 /*!
- * \file logsoftmax_v2.h
+ * \file log_softmax_v2.h
  * \brief LogSoftmaxV2 aicore kernel head file (UB tiled version)
  */
 
 #ifndef LOGSOFTMAX_V2_KERNEL_H
 #define LOGSOFTMAX_V2_KERNEL_H
 
+
+
 #include <cfloat>
 #include <cmath>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "log_softmax_v2_tiling_data.h"
 
 namespace LogSoftmaxV2 {
 
 using namespace AscendC;
-
-/*
- * 这里的 LogSoftmaxV2TilingData 结构体需要和 host 侧
- * op_host/logsoftmax_v2_tiling.h 中的定义一致：
- *
- * BEGIN_TILING_DATA_DEF(LogSoftmaxV2TilingData)
- *   TILING_DATA_FIELD_DEF(int64_t, totalSize);
- *   TILING_DATA_FIELD_DEF(int64_t, outerSize);
- *   TILING_DATA_FIELD_DEF(int64_t, axisSize);
- *   TILING_DATA_FIELD_DEF(int64_t, innerSize);
- *   TILING_DATA_FIELD_DEF(uint32_t, needCoreNum);
- *   TILING_DATA_FIELD_DEF(int32_t, axis);
- * END_TILING_DATA_DEF;
- *
- * 这里直接复用同名字段，类型保持一致即可。
- */
-struct LogSoftmaxV2TilingData {
-    int64_t totalSize;
-    int64_t outerSize;
-    int64_t axisSize;
-    int64_t innerSize;
-    uint32_t needCoreNum;
-    int32_t axis;
-};
 
 /*
  * ND + dim 的逻辑展开：
