@@ -149,24 +149,20 @@ protected:
     GlobalTensor<yType> yGm_;
     GlobalTensor<scaleType> scaleGm_;
     GlobalTensor<float> pertokenScaleGm_;
-    // LocalTensor<scaleType> scaleInUb;
     LocalTensor<half> pertokenBrcbLocal;
 
     TPipe *pipe_;
     // define the que
     TQue<QuePosition::VECIN, 1> vecQueSrc_;
     TQue<QuePosition::VECIN, 1> vecQueScale_;
-    // TQue<QuePosition::VECIN, 1> vecQuePertokenScale_;
     TQue<QuePosition::VECOUT, 1> vecQueOut_;
     TBuf<TPosition::VECCALC> ubBuf;
 
-    // uint32_t curBlockIdx_;
     uint32_t blockIdx_;
 
     uint32_t hasBias_;
     uint32_t biasDtype_ = 0;
     uint32_t biasDtypeSize_ = 0;
-    // scaleType scaleScalar_;
     uint64_t offsetM_;
     uint64_t offsetN_;
     uint64_t offsetA_;
@@ -204,7 +200,6 @@ protected:
     __aicore__ inline void InitTilingData(const QuantBatchMatmulV3TilingData *tilingData)
     {
         hasBias_ = tilingData->matmulTiling.isBias;
-        // isPerTensor_ = tilingData->params.isPerTensor;
         biasDtype_ = tilingData->params.biasDtype;
         if (biasDtype_ == DT_INT32 || biasDtype_ == DT_FLOAT) {
             biasDtypeSize_ = sizeof(int32_t);
@@ -228,7 +223,6 @@ protected:
 
         baseM_ = tilingData->matmulTiling.baseM;
         baseN_ = tilingData->matmulTiling.baseN;
-        // isMouter_ = tilingData->matmulTiling.iterateOrder == 0;
         ubCalcM_ = tilingData->params.ubCalcM;
         ubCalcN_ = tilingData->params.ubCalcN;
         ubTmpBuffer_ = tilingData->params.needUbBuffer;
@@ -453,7 +447,6 @@ protected:
         PipeBarrier<PIPE_V>();
         vecQueScale_.EnQue(scaleInUb);
         vecQueOut_.EnQue(yLocalInUb);
-        // vecQuePertokenScale_.FreeTensor(perTokenScaleLocal);
     }
 
     __aicore__ inline void DequantComputeImpl(LocalTensor<int32_t> &mmOutInUb,

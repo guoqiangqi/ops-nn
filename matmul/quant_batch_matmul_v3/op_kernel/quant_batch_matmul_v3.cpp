@@ -29,7 +29,6 @@
 #endif
 #endif
 
-
 #else
 #include "quant_batch_matmul_v3_v100.h"
 

@@ -268,10 +268,13 @@ protected:
             mm_.SetBias(biasGm_[offsetBias_]);
         }
 
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 100)
         mm_.Iterate();
         mm_.GetTensorC(yGm_[offsetC_], 0, false);
-        // mm_.IterateAll(yGm_[offsetC_], enAtomic);
-        // mm_.End();
+#else
+        mm_.IterateAll(yGm_[offsetC_], enAtomic);	
+        mm_.End();
+#endif
     }
 };
 }

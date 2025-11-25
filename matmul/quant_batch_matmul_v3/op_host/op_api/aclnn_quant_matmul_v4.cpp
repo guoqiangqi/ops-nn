@@ -1168,6 +1168,7 @@ static bool CheckWeightNzStorageShape(const op::Shape &nzShape, const op::Shape 
     for (uint64_t i = 0; i < storageDimNum; i++) {
         storageDimMultiply *= storageShape[i];
     }
+
     return nzDimMultiply == storageDimMultiply;
 }
 

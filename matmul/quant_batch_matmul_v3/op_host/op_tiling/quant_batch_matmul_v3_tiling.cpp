@@ -57,6 +57,9 @@ constexpr uint64_t UB_EXTRE_BYTE = 8;
 constexpr uint32_t SPACE_FOR_HELP_TENSOR = 256;
 constexpr uint32_t FP32_DATATYPE_SIZE = 4;
 constexpr uint32_t DB_ON = 2;
+constexpr uint32_t DOUBLE_SPACE = 2;
+constexpr uint32_t BLOCK_CUBE_INT8 = 32;
+constexpr uint32_t WORKSPACE_SIZE_910 = 16 * 1024 * 1024;
 
 const std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP =
 {
@@ -182,9 +185,11 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeOnOnlyL0c2ub() const
     actual format is %s",
                                           ge::TypeUtils::FormatToSerialString(x2Format).c_str()),
                     return false);
-    // OP_TILING_CHECK(context_->GetOptionalInputDesc(PERTOKEN_SCALE_INDEX) != nullptr &&
-    //                     context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX) != nullptr,
-    //                 CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input pertokenScale should be null"), return false);
+    if (compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND910) {
+        OP_TILING_CHECK(context_->GetOptionalInputDesc(PERTOKEN_SCALE_INDEX) != nullptr &&
+                            context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX) != nullptr,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input pertokenScale should be null"), return false);
+    }
     return true;
 }
 
@@ -749,7 +754,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::DoOpTiling()
     tilingData_.params.set_biasDtype(static_cast<uint32_t>(inputParams_.biasDtype));
     if (isUbQuant_) {
         return CalcUbTiling();
-    } else {
+    } else if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910) {
         tilingData_.params.set_ubSize(aicoreParams_.ubSize);
         tilingData_.matmulTiling.set_transLength(static_cast<int32_t>(aicoreParams_.ubSize >> 1));
     }
@@ -931,7 +936,9 @@ ge::graphStatus QuantBatchMatmulV3Tiling::GetWorkspaceSize()
     if (NeedAtomiClean() && !compileInfo_.supportL0c2Out) {
         workspaceSize_ += aicoreParams_.aicNum * ONE_BLK_SIZE;
     }
-    workspaceSize_ = 16 * 1024 * 1024;
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910) {
+        workspaceSize_ = WORKSPACE_SIZE_910;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1108,20 +1115,6 @@ bool QuantBatchMatmulV3Tiling::SetMatmulTilingFromTbeTiling()
     }
 
     tilingData_.tileL2cacheTiling.set_isBasicTiling(0U); // kernel分支控制
-
-    // mt.set_M(128);
-    // mt.set_N(256);
-    // mt.set_Ka(64);
-    // mt.set_Kb(64);
-    // mt.set_baseM(128);
-    // mt.set_baseN(128);
-    // mt.set_baseK(64);
-    // mt.set_depthA1(1);
-    // mt.set_depthB1(1);
-    // mt.set_stepM(1);
-    // mt.set_stepN(1);
-    // mt.set_stepKa(1);
-    // mt.set_stepKb(1);
     return true;
 }
 
@@ -1407,53 +1400,53 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcPertokenOptUbTiling()
 }
 
 uint32_t NdWithNzNeedSpace(uint32_t baseM, uint32_t baseK, uint32_t baseN) {
-  return std::max(baseM * baseK * 2, baseM * baseN * FP32_DATATYPE_SIZE);
+  return std::max(baseM * baseK * DOUBLE_SPACE, baseM * baseN * FP32_DATATYPE_SIZE);
 }
 
-uint32_t QuantBatchMatmulV3Tiling::CalUbRestBytes(uint32_t baseM, uint32_t baseK, uint32_t baseN,
-                                   uint32_t ubBaseM) {
-  uint32_t localTensorSize = NdWithNzNeedSpace(baseM, baseK, baseN);
-  constexpr uint32_t helpTensorOneSize = SPACE_FOR_HELP_TENSOR * 2;
-  uint32_t pertokenBrcbLocalSize = 0;
-  uint32_t biasSize = 0;
-  if (inputParams_.isPertoken) {
-    pertokenBrcbLocalSize = ubBaseM * 32 * 2;
-  }
+uint32_t QuantBatchMatmulV3Tiling::CalUbRestBytes(uint32_t baseM, uint32_t baseK,
+                                                  uint32_t baseN, uint32_t ubBaseM) {
+    uint32_t localTensorSize = NdWithNzNeedSpace(baseM, baseK, baseN);
+    constexpr uint32_t helpTensorOneSize = SPACE_FOR_HELP_TENSOR * DOUBLE_SPACE;
+    uint32_t pertokenBrcbLocalSize = 0;
+    uint32_t biasSize = 0;
+    if (inputParams_.isPertoken) {
+        pertokenBrcbLocalSize = ubBaseM * ONE_BLK_SIZE * DOUBLE_SPACE;
+    }
 
-  if (inputParams_.hasBias) {
-    biasSize = baseN * sizeof(int32_t);
-  }
-  return localTensorSize + helpTensorOneSize + pertokenBrcbLocalSize + biasSize;
+    if (inputParams_.hasBias) {
+        biasSize = baseN * sizeof(int32_t);
+    }
+    return localTensorSize + helpTensorOneSize + pertokenBrcbLocalSize + biasSize;
 }
 
 uint32_t QuantBatchMatmulV3Tiling::CalDequantUseUbSize(uint64_t baseM, uint64_t baseK, uint64_t baseN,
                                                        uint64_t ubBaseM, uint64_t ubBaseN) {
-  uint32_t restBytes = CalUbRestBytes(baseM, baseK, baseN, ubBaseM);
-  uint32_t mmToUbInSize = baseM * baseN * FP32_DATATYPE_SIZE;
-  uint32_t outputSize = ubBaseM * ubBaseN * FP32_DATATYPE_SIZE;
-  uint32_t scaleInSize = ubBaseN * FP32_DATATYPE_SIZE * DB_ON;
-  uint32_t perTokenSize = 0;
-  if (inputParams_.isPertoken) {
-    perTokenSize = ubBaseM * FP32_DATATYPE_SIZE * DB_ON;
-  }
-  return restBytes + mmToUbInSize + scaleInSize + perTokenSize + outputSize;
+    uint32_t restBytes = CalUbRestBytes(baseM, baseK, baseN, ubBaseM);
+    uint32_t mmToUbInSize = baseM * baseN * FP32_DATATYPE_SIZE;
+    uint32_t outputSize = ubBaseM * ubBaseN * FP32_DATATYPE_SIZE;
+    uint32_t scaleInSize = ubBaseN * FP32_DATATYPE_SIZE * DB_ON;
+    uint32_t perTokenSize = 0;
+    if (inputParams_.isPertoken) {
+        perTokenSize = ubBaseM * FP32_DATATYPE_SIZE * DB_ON;
+    }
+    return restBytes + mmToUbInSize + scaleInSize + perTokenSize + outputSize;
 }
 
 ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTilingV100(uint64_t &baseM, uint64_t &baseK, uint64_t &baseN) {
     while(CalDequantUseUbSize(baseM, baseK, baseN, 1, baseN) > compileInfo_.ubSize) {
         if (baseM >= baseN) {
-            baseM /= 2;
+            baseM /= DOUBLE_SPACE;
         } else {
-            baseN /= 2;
+            baseN /= DOUBLE_SPACE;
         }
     }
     uint64_t ubBaseN = baseN;
     uint64_t ubBaseM = baseM;
     while(CalDequantUseUbSize(baseM, baseK, baseN, ubBaseM, ubBaseN) > compileInfo_.ubSize) {
         if (ubBaseM > 1) {
-            ubBaseM /= 2;
+            ubBaseM /= DOUBLE_SPACE;
         } else {
-            ubBaseN /= 2;
+            ubBaseN /= DOUBLE_SPACE;
         }
     }
 
@@ -1470,11 +1463,11 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTiling()
 {
     if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910) {
         uint64_t baseM = tbeTiling_.m_l0 * BLOCK_CUBE;
-        uint64_t baseK = tbeTiling_.k_l0 * 32;
+        uint64_t baseK = tbeTiling_.k_l0 * BLOCK_CUBE_INT8;
         uint64_t baseN = tbeTiling_.n_l0 * BLOCK_CUBE;
         auto ret = CalcUbTilingV100(baseM, baseK, baseN);
         tbeTiling_.m_l0 = baseM / BLOCK_CUBE;
-        tbeTiling_.k_l0 = baseK / 32;
+        tbeTiling_.k_l0 = baseK / BLOCK_CUBE_INT8;
         tbeTiling_.n_l0 = baseN / BLOCK_CUBE;
         return ret;
     }
