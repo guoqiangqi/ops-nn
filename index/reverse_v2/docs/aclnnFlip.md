@@ -38,7 +38,7 @@ $$
      * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT16、INT64、BOOL、INT8、UINT8、FLOAT64、COMPLEX64、COMPLEX128、BFLOAT16
      * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT16、INT64、BOOL、INT8、UINT8、FLOAT64、COMPLEX64、COMPLEX128
      * <term>昇腾910_95 AI处理器</term>：数据类型支持INT8、UINT8、INT16、UINT16、INT32、UINT32、INT64、UINT64、FLOAT16、BFLOAT16、FLOAT、DOUBLE、BOOL、COMPLEX64、COMPLEX128
-  - dims(aclIntArray*, 计算输入)：aclIntArray类型，数值类型支持INT32、INT64，表示需要翻转的轴，取值范围为[-self.dim(), self.dim())。
+  - dims(aclIntArray*, 计算输入)：aclIntArray类型，数值类型支持INT64，表示需要翻转的轴，取值范围为[-self.dim(), self.dim())。
   - out(aclTensor*, 计算输出)：Device侧的aclTensor，执行翻转后的tensor。维度与输入一致，shape和dtype与输入一致。
     * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT16、INT64、BOOL、INT8、UINT8、FLOAT64、COMPLEX64、COMPLEX128、BFLOAT16
     * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT、INT32、INT16、INT64、BOOL、INT8、UINT8、FLOAT64、COMPLEX64、COMPLEX128
