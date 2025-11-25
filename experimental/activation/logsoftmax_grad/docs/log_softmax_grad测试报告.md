@@ -1,21 +1,21 @@
-# logsoftmax_grad 算子测试报告
+# log_softmax_grad 算子测试报告
 
 ## 1. 测试概述
 
-- **算子名称**：`logsoftmax_grad` / `aclnnLogSoftmaxBackward`
-- **测试目标**：验证 logsoftmax_grad 在 ND / NCHW / NHWC 三种数据格式、不同维度组合下，反向计算结果与 CPU 参考实现的一致性。
+- **算子名称**：`log_softmax_grad` / `aclnnLogSoftmaxBackward`
+- **测试目标**：验证 log_softmax_grad在 ND / NCHW / NHWC 三种数据格式、不同维度组合下，反向计算结果与 CPU 参考实现的一致性。
 - **测试模式**：eager 模式（L0 场景，通过 acLNN 接口直接调用 Ascend C 内核）。
 - **被测接口**：
   - `aclnnLogSoftmaxBackwardGetWorkspaceSize`
   - `aclnnLogSoftmaxBackward`
 
-测试程序文件：`test_aclnn_logsoftmax_grad.cpp`。程序中对 GPU 端计算结果与 CPU 端参考实现进行逐元素对比，并输出用例级结果。
+测试程序文件：`test_aclnn_log_softmax_grad.cpp`。程序中对 GPU 端计算结果与 CPU 端参考实现进行逐元素对比，并输出用例级结果。
 
 根据测试日志，所有用例均通过：
 
 ```text
-[2025-11-17 19:39:56] All logsoftmax_grad test cases PASS.
-[2025-11-17 19:39:56] Run test_aclnn_logsoftmax_grad success.
+[2025-11-17 19:39:56] All log_softmax_grad test cases PASS.
+[2025-11-17 19:39:56] Run test_aclnn_log_softmax_grad success.
 ```
 
 ## 2. 测试环境
@@ -171,7 +171,7 @@ ND 格式（`ACL_FORMAT_ND`）下的用例设计如下：
 根据测试日志，所有 ND / NCHW / NHWC 用例均通过：
 
 ```text
-[2025-11-17 19:39:47] Start to run example,op_name:logsoftmax_grad example_name:logsoftmax_grad mode:eager.
+[2025-11-17 19:39:47] Start to run example,op_name:log_softmax_grad example_name:log_softmax_grad mode:eager.
 [2025-11-17 19:39:56] ========== Case ND_1D_dim0 ==========
 [2025-11-17 19:39:56]   shape = [8], dim = 0, format = 2
 [2025-11-17 19:39:56]   Case ND_1D_dim0 result: PASS
@@ -252,13 +252,13 @@ ND 格式（`ACL_FORMAT_ND`）下的用例设计如下：
 [2025-11-17 19:39:56]   shape = [2,4,5,3], dim = 2, format = 1
 [2025-11-17 19:39:56]   Case NHWC_dimW result: PASS
 [2025-11-17 19:39:56] 
-[2025-11-17 19:39:56] All logsoftmax_grad test cases PASS.
+[2025-11-17 19:39:56] All log_softmax_grad test cases PASS.
 [2025-11-17 19:39:56] 
 [2025-11-17 19:39:56] ----------------------------------------------------------------
-[2025-11-17 19:39:56] Run test_aclnn_logsoftmax_grad success.
+[2025-11-17 19:39:56] Run test_aclnn_log_softmax_grad success.
 [2025-11-17 19:39:56] ----------------------------------------------------------------
 [2025-11-17 19:39:56] 
-[2025-11-17 19:39:56] Start to run example,op_name:logsoftmax_grad example_name:logsoftmax_grad mode:eager.
+[2025-11-17 19:39:56] Start to run example,op_name:log_softmax_grad example_name:log_softmax_grad mode:eager.
 [2025-11-17 19:40:03] result[0] is: -32.619381
 [2025-11-17 19:40:03] result[1] is: -42.492508
 [2025-11-17 19:40:03] result[2] is: -30.619381
@@ -269,10 +269,10 @@ ND 格式（`ACL_FORMAT_ND`）下的用例设计如下：
 [2025-11-17 19:40:03] result[7] is: -314.368591
 [2025-11-17 19:40:03] 
 [2025-11-17 19:40:03] ----------------------------------------------------------------
-[2025-11-17 19:40:03] Run test_aclnn_logsoftmax_grad success.
+[2025-11-17 19:40:03] Run test_aclnn_log_softmax_grad success.
 ```
 
-说明在如下覆盖范围内，`logsoftmax_grad` 的 GPU 计算结果与 CPU 参考实现完全一致：
+说明在如下覆盖范围内，`log_softmax_grad` 的 GPU 计算结果与 CPU 参考实现完全一致：
 
 - 维度等级：1D / 2D / 3D / 4D；
 - 归约维度：0 / 1 / 2 / 3 以及对应负轴写法（-1）；
@@ -295,12 +295,12 @@ ND 格式（`ACL_FORMAT_ND`）下的用例设计如下：
 
 这些值来源于给定输入 `gradOutput` / `output` 的具体数值以及上述反向公式，用于快速验证算子在固定输入下输出的稳定性。
 
-> 本测试报告可作为 `logsoftmax_grad` 算子的基础功能验证说明，配合设计文档和源码注释，可用于社区开发与后续维护的参考。
+> 本测试报告可作为 `log_softmax_grad` 算子的基础功能验证说明，配合设计文档和源码注释，可用于社区开发与后续维护的参考。
 
 ### 5.3 性能和精度对比
 
 TBE算子性能和精度
-Benchmark LogSoftmaxGrad (TBE) with shape=[256, 4096], dim=1, elemNum=1048576, warmup=10, repeat=200
+Benchmark log_softmax_grad(TBE) with shape=[256, 4096], dim=1, elemNum=1048576, warmup=10, repeat=200
 Total time: 16636.5 us for 200 runs.
 Average per run: 83.1826 us (0.0831826 ms).
 

@@ -1,4 +1,4 @@
-# 【社区任务】LogSoftmaxGrad 算子设计文档
+# 【社区任务】log_softmax_grad算子设计文档
 
 ## 提交位置
 
@@ -19,13 +19,13 @@ LogSoftmax 反向算子在分类网络（`LogSoftmax + NLLLoss`）、注意力�
 本次算子开发来自社区任务需求，目标是：
 
 - 在 **不改变框架调用语义** 的前提下，实现 `aclnnLogSoftmaxBackward` 接口；
-- 复用并对齐 **TBE `logsoftmax_grad` 源码** 的数值实现，保证精度与行为一致；
-- 提供 L0 端专用的 **LogSoftmaxGrad Ascend C 内核 + Host 封装**；
+- 复用并对齐 **TBE `log_softmax_grad` 源码** 的数值实现，保证精度与行为一致；
+- 提供 L0 端专用的 **log_softmax_grad Ascend C 内核 + Host 封装**；
 - 形成完整的设计文档，便于社区后续维护与性能优化。
 
 ### 1.2 背景介绍
 
-#### 1.2.1 LogSoftmaxGrad 算子实现优化
+#### 1.2.1 log_softmax_grad 算子实现优化
 
 在训练场景下，LogSoftmax 反向通常出现在：
 
@@ -33,7 +33,7 @@ LogSoftmax 反向算子在分类网络（`LogSoftmax + NLLLoss`）、注意力�
 - Transformer/语言模型中，对 logits 做对数归一化后计算序列损失；
 - 其他需要对数概率分布的模块中（提升数值稳定性，避免直接对很小概率取 log）。
 
-算子调用频率高且张量规模大，对 **算子性能、LocalMemory 利用率和数值稳定性** 都有较高要求。TBE 版本已经在图模式下经过长期验证，但其实现偏向 AI Core 图模式、支持广播和多轴归约，无法直接满足 L0 端 acLNN 的接口语义。因此，需要在继承 TBE 公式与思路的基础上，针对 L0 的运行时和内存模型重新设计 LogSoftmaxGrad 的 Host 封装与 Ascend C 内核。
+算子调用频率高且张量规模大，对 **算子性能、LocalMemory 利用率和数值稳定性** 都有较高要求。TBE 版本已经在图模式下经过长期验证，但其实现偏向 AI Core 图模式、支持广播和多轴归约，无法直接满足 L0 端 acLNN 的接口语义。因此，需要在继承 TBE 公式与思路的基础上，针对 L0 的运行时和内存模型重新设计 log_softmax_grad的 Host 封装与 Ascend C 内核。
 
 #### 1.2.2 LogSoftmaxGrad 算子现状分析
 
@@ -94,7 +94,7 @@ grad_input=grad_output−exp⁡(output)⋅∑axis(grad_output)  \mathrm{grad\_in
 
 ##### 1.2.2.3 TBE 算子实现流程图
 
-下图基于 TBE Python 源码整理了 `logsoftmax_grad` 的实现流程，用于后续与 Ascend C 内核进行对比：
+下图基于 TBE Python 源码整理了 `log_softmax_grad` 的实现流程，用于后续与 Ascend C 内核进行对比：
 
 ```mermaid
 flowchart TD
@@ -145,9 +145,9 @@ flowchart TD
 
 ##### 1.2.2.4 算子原型表
 
-本小节给出 LogSoftmaxGrad 在算子信息库中的原型配置，用于约束属性、输入输出的数据类型和数据格式。
+本小节给出 log_softmax_grad在算子信息库中的原型配置，用于约束属性、输入输出的数据类型和数据格式。
 
-**表 1-1 LogSoftmaxGrad 算子原型**
+**表 1-1 log_softmax_grad算子原型**
 
 - 属性（Attr）说明：
 
@@ -172,7 +172,7 @@ flowchart TD
 
 ### 2.1 外部组件依赖
 
-LogSoftmaxGrad L0 实现依赖如下外部组件和基础库：
+log_softmax_grad L0 实现依赖如下外部组件和基础库：
 
 - **CANN Runtime / ACL**
   - 依赖 ACL 运行时提供的 `aclTensor`、`aclrtStream`、workspace 分配及算子执行接口；
@@ -181,21 +181,21 @@ LogSoftmaxGrad L0 实现依赖如下外部组件和基础库：
   - 通过 `aclnnLogSoftmaxBackwardGetWorkspaceSize` 与 `aclnnLogSoftmaxBackward` 接口对外暴露算子能力；
   - 承接上层框架（如 PyTorch）传入的 Tensor、`dim` 与 stream 等运行时信息。
 - **编译与构建工具链**
-  - Ascend C 编译器，用于将 `logsoftmax_grad` Ascend C 源码编译为 AICore 可执行 kernel；
+  - Ascend C 编译器，用于将 `log_softmax_grad` Ascend C 源码编译为 AICore 可执行 kernel；
   - CMake / 编译脚本，用于将 Host 侧 C++ 源码编译并链接到算子库中。
 
 上述依赖组件均为 CANN 体系既有模块，本算子不再新增新的外部库依赖。
 
 ### 2.2 内部适配模块
 
-围绕 LogSoftmaxGrad，L0 需要适配的内部模块主要包括：
+围绕 log_softmax_grad，L0 需要适配的内部模块主要包括：
 
 - **Tensor 适配模块**
   - `l0op::Contiguous`：将输入 `gradOutput`、`output` 转换为连续内存布局，屏蔽外部 format 差异；
   - `l0op::Cast`：用于将 Ascend C 中间结果转换为用户期望的输出 dtype；
   - `l0op::ViewCopy`：用于在保持 View 语义的前提下，将计算结果拷贝到最终输出 Tensor。
 - **算子封装模块**
-  - `l0op::LogSoftmaxGrad`：封装 AICore kernel 的 Launch 参数与属性；
+  - `l0op::log_softmax_grad`：封装 AICore kernel 的 Launch 参数与属性；
   - `ADD_TO_LAUNCHER_LIST_AICORE` 宏：用于将 LogSoftmaxGrad kernel 加入执行队列。
 - **tiling 与调度模块**
   - `LogSoftmaxGradTilingData`：与 Ascend C 头文件保持一致，包含 `batchSize`（行数 N）、`lastDimSize`（每行长度 D）、`needCoreNum`（参与计算的 AICore 数量）、`tileSize`（D 方向单次处理的元素数）等字段；
@@ -224,7 +224,7 @@ ACLNN_API aclnnStatus aclnnLogSoftmaxBackward(void* workspace,
 ```c++
 // level0: L0 OP 封装接口
 namespace l0op {
-aclTensor* LogSoftmaxGrad(const aclTensor* gradOutput,
+aclTensor* log_softmax_grad(const aclTensor* gradOutput,
                           const aclTensor* output,
                           int64_t dim,
                           aclOpExecutor* executor);
@@ -239,7 +239,7 @@ aclTensor* LogSoftmaxGrad(const aclTensor* gradOutput,
 Ascend C 内核的原型如下（简化后的逻辑形式）：
 
 ```c++
-__aicore__ inline void logsoftmax_grad(
+__aicore__ inline void log_softmax_grad(
     GM_ADDR    grad_output_gm,
     GM_ADDR    output_gm,
     GM_ADDR    grad_input_gm,
@@ -291,18 +291,18 @@ Ascend C 内核在设计上有以下关键约束：
 
 ### 3.1 使能方式
 
-LogSoftmaxGrad 在 L0 端主要通过 acLNN 框架使能，整体调用关系如下：
+log_softmax_grad在 L0 端主要通过 acLNN 框架使能，整体调用关系如下：
 
 - 上层框架（如 PyTorch 前端）调用 `aclnnLogSoftmaxBackward`；
 - acLNN 接口内部构建 `aclOpExecutor`，完成参数检查、Contiguous 处理与中间 Tensor 分配；
-- 通过 `l0op::LogSoftmaxGrad` 将算子封装为 AICore kernel 任务，并加入执行队列；
+- 通过 `l0op::log_softmax_grad` 将算子封装为 AICore kernel 任务，并加入执行队列；
 - 由 Runtime 在指定 `aclrtStream` 上调度执行。
 
 当前主要使能方式为 **ACLNN + L0 + Ascend C** 链路，不再依赖图模式下的 TBE 调度。
 
 ### 3.2 需求总体设计
 
-LogSoftmaxGrad L0 实现整体采用“三层结构”：
+log_softmax_grad L0 实现整体采用“三层结构”：
 
 1. acLNN 接口层：负责 API 对接与通用参数检查；
 2. L0 OP 封装层：负责构造 AICore kernel 调用、Contiguous/Cast/ViewCopy 等辅助算子调用；
@@ -451,7 +451,7 @@ flowchart TD
 
 ### 3.3 支持硬件
 
-LogSoftmaxGrad L0 算子计划支持如下 Ascend 硬件平台（以算子任务书为准）：
+log_softmax_grad L0 算子计划支持如下 Ascend 硬件平台（以算子任务书为准）：
 
 - Ascend 910 系列（910、910A 等）：支持 FP16 / FP32 计算路径；
 - Ascend 910B~910E 系列：在 FP16 / FP32 的基础上新增 BF16 计算路径；
@@ -461,7 +461,7 @@ LogSoftmaxGrad L0 算子计划支持如下 Ascend 硬件平台（以算子任务
 
 ### 3.4 算子约束限制
 
-LogSoftmaxGrad L0 算子具有如下约束：
+log_softmax_grad L0 算子具有如下约束：
 
 - 输入 `gradOutput`、`output` 与输出 `out` 的 shape 必须完全一致；
 - 不支持广播与多轴归约，`dim` 为单轴，范围为 `[-rank, rank-1]`；
@@ -473,20 +473,20 @@ LogSoftmaxGrad L0 算子具有如下约束：
 
 ## 四、特性交叉分析
 
-从系统整体角度看，LogSoftmaxGrad L0 算子主要与以下模块存在交叉影响：
+从系统整体角度看，log_softmax_grad L0 算子主要与以下模块存在交叉影响：
 
 - **前向 LogSoftmax 算子**
   - 需要确保前向 LogSoftmax 与 `aclnnLogSoftmaxBackward` 使用相同的 `dim` 语义和 dtype 支持范围；
   - 前向输出 `output` 将直接作为本算子输入之一，必须在数值和形状上与框架约定保持一致；
-  - 在部分实现中，LogSoftmax 可能复用 Softmax 内部逻辑，因此需要整体验证“前向 LogSoftmax + 反向 LogSoftmaxGrad”链路的数值一致性。
+  - 在部分实现中，LogSoftmax 可能复用 Softmax 内部逻辑，因此需要整体验证“前向 LogSoftmax + 反向 log_softmax_grad”链路的数值一致性。
 - **训练链路与自动求导系统**
-  - LogSoftmaxGrad 是分类网络和语言模型训练中不可或缺的一环，数值精度和稳定性直接影响训练收敛；
+  - log_softmax_grad 是分类网络和语言模型训练中不可或缺的一环，数值精度和稳定性直接影响训练收敛；
   - 在梯度检查（gradient check）和混合精度训练（AMP）场景中，需要确保本算子与其他梯度算子的行为一致。
 - **性能与资源管理模块**
-  - LogSoftmaxGrad 的性能会影响整体训练吞吐，该算子需要在 AICore 利用率和 LocalMemory 占用之间进行权衡；
+  - log_softmax_grad的性能会影响整体训练吞吐，该算子需要在 AICore 利用率和 LocalMemory 占用之间进行权衡；
   - workspace 和中间 Tensor 的使用需与其他算子共享 Executor 资源，避免因单算子占用过多导致整体性能下降。
 
-综合来看，LogSoftmaxGrad 主要作用于 **训练阶段的后向传播链路**，不会改变前向推理结果，但会对训练速度和稳定性产生直接影响。
+综合来看，log_softmax_grad主要作用于 **训练阶段的后向传播链路**，不会改变前向推理结果，但会对训练速度和稳定性产生直接影响。
 
 ------
 
@@ -499,11 +499,11 @@ LogSoftmaxGrad L0 算子具有如下约束：
 - 与 CPU 参考实现（或高精度浮点实现）对齐：
   - FP32：最大绝对误差 `max_abs_err ≤ 1e-4`；
   - FP16 / BF16：最大绝对误差 `max_abs_err ≤ 1e-3`。
-- 在与 TBE `logsoftmax_grad` 对比测试中，随机输入数据下的输出差异需满足上述阈值，确保 L0 实现 **精度不低于 TBE**。
+- 在与 TBE `log_softmax_grad` 对比测试中，随机输入数据下的输出差异需满足上述阈值，确保 L0 实现 **精度不低于 TBE**。
 
 **性能标准**
 
-- 在典型训练场景下（如分类头、Transformer/语言模型中的 logits 归一化等），LogSoftmaxGrad L0 内核性能需满足：
+- 在典型训练场景下（如分类头、Transformer/语言模型中的 logits 归一化等），log_softmax_grad L0 内核性能需满足：
   - all-core 场景下，单次调用耗时不高于 TBE 版本的 105%（误差范围内），即 **性能不低于 TBE**；
   - 对关键形状（如 `[batch, class] = [256, 1000]`、`[batch, seq_len, vocab] = [32, 128, 50257]` 等）进行重点测试。
 
@@ -515,16 +515,16 @@ LogSoftmaxGrad L0 算子具有如下约束：
 
 ### 5.2 兼容性分析
 
-为了确保兼容性，LogSoftmaxGrad L0 需要通过以下方面验证：
+为了确保兼容性，log_softmax_grad L0 需要通过以下方面验证：
 
 1. **框架兼容性**
-   - 与 PyTorch 前端的 `LogSoftmax + NLLLoss` 等组合使用时，训练曲线与参考实现一致或差异可接受；
+   - 与 PyTorch 前端的 `log_softmax_grad + NLLLoss` 等组合使用时，训练曲线与参考实现一致或差异可接受；
    - 与现有 acLNN 算子组合使用时，不引入额外的 shape、dtype 或 dim 约束冲突。
 2. **平台兼容性**
    - 在 Ascend 910 与 910B~910E 等不同 SoC 上完成功能与性能回归，确认 BF16 分支仅在支持平台上启用；
    - 在不同固件版本和 CANN 版本下进行基础回归测试。
 3. **混合精度与图模式兼容性**
-   - 在 AMP / 混合精度训练场景下，确认 LogSoftmaxGrad 与其他精度转换算子协同工作，不产生溢出或数值异常；
+   - 在 AMP / 混合精度训练场景下，确认 log_softmax_grad与其他精度转换算子协同工作，不产生溢出或数值异常；
    - 虽然本算子主要面向 L0 场景，但需要确认与图模式 pipeline 在同一工程中共存时不会引入编译与链接冲突。
 
-通过以上兼容性分析与测试，确保 LogSoftmaxGrad L0 算子在不同框架、不同硬件平台和不同训练策略下均能稳定运行。
+通过以上兼容性分析与测试，确保 log_softmax_grad L0 算子在不同框架、不同硬件平台和不同训练策略下均能稳定运行。
