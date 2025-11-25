@@ -18,10 +18,10 @@
   将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。该算子为自定义算子语义，无对应的tensorflow或pytorch接口。
 
 - 示例：
-  该算子有3个输入和一个属性：data, updates, indices和axis,其中data是待更新的tensor,updates是存储更新数据的tensor,indices表示更新位置，
+  该算子有3个输入和一个属性：data，updates，indices和axis，其中data是待更新的tensor，updates是存储更新数据的tensor，indices表示更新位置，
   axis是指定的更新维度。当indices为1维，存在以下两种场景：
 
-  **场景一：** indices为1维，axis指定更新的维度shape为1, indices指定的是每个batch维度（最高维）在axis维度的偏移。
+  **场景一：** indices为1维，axis指定更新的维度shape为1，indices指定的是每个batch维度（最高维）在axis维度的偏移。
 
   ```
   样例输入：
@@ -34,7 +34,7 @@
       data[i][j][indices[i][k]] = updates[i][j][0][k] # if dim=-2
       data[i][j][k][indices[i]] = updates[i][j][k][0] # if dim=-1
 
-  **场景二：** indices为1维，axis指定更新的维度shape大于1, indices指定的是每个batch维度（最高维）在axis维度的偏移。
+  **场景二：** indices为1维，axis指定更新的维度shape大于1，indices指定的是每个batch维度（最高维）在axis维度的偏移。
 
   ```
   样例输入：

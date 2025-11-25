@@ -68,13 +68,13 @@
                                    2. self的数据格式不在支持的范围内。
                                    3. self的shape不是4维, 5维。
                                    4. 通过公式推导出的out的shape的某个轴为0。
-                                   5. kernelSize中的数值中存在小于等于0的数值。
+                                   5. kernelSize中存在小于等于0的数值。
                                    6. kernelSize的长度不等于1或3;
                                    7. stride的数值中存在小于等于0的值。
                                    8. stride的长度不等于0, 1或3(stride长度为0时，stride的数值等于kernelSize的值);
                                    9. padding的数值中存在小于0或者大于kernelSize/2的值。
                                    10. padding的长度不等于1或3;
-                                   11. dilation中的数值中存在不等于1的数值
+                                   11. dilation中存在不等于1的数值
                                    12. 平台不支持
                                    13. depth * height * width > max int32, 超出了Indices的表示范围
 

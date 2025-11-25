@@ -193,7 +193,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     - 参数`yOut`的数据类型仅支持INT8。
     
   - <term>昇腾910_95 AI处理器</term>：
-    - 参数`x`、`yOut`、`scaleOut`的shap仅支持2维。
+    - 参数`x`、`yOut`、`scaleOut`的shape仅支持2维。
     - 参数`minScale`的值需要不小于0。
     - 参数`roundModeOptional`的取值与参数`yOut`的数据类型存在对应关系：
       - 当输出`yOut`的数据类型是HIFLOAT8时，参数`roundModeOptional`支持设置为round。

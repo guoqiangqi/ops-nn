@@ -71,7 +71,7 @@
                                       2. x、y和mxscale的shape不满足校验条件。
                                       3. x、groupIndex、y和mxscale的维度不在支持的范围之内。
                                       4. roundMode、dstType、blocksize不符合当前支持的值。
-                                      5. mxscale不支持非连续
+                                      5. mxscale不支持非连续的Tensor。
   返回361001(ACLNN_ERR_RUNTIME_ERROR)：当前平台不在支持的平台范围内。
   ```
 

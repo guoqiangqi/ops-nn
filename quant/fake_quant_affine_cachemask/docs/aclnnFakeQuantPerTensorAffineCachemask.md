@@ -35,7 +35,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnFakeQuantPerTensorAffineCachemask”接口执行计算。
 
-* `aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(const aclTensor* self, const aclTensor* scale, const aclTensor* zeroPoint, float fakeQuantEnbled, int64_t quantMin, int64_t quantMax, aclTensor* out, aclTensor* mask, uint64_t* workspaceSize, aclOpExecutor** executor)`
+* `aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(const aclTensor* self, const aclTensor* scale, const aclTensor* zeroPoint, float fakeQuantEnabled, int64_t quantMin, int64_t quantMax, aclTensor* out, aclTensor* mask, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnFakeQuantPerTensorAffineCachemask(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
 
 ## aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize
@@ -44,7 +44,7 @@
   - self(aclTensor*, 计算输入)：公式中的`self`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - scale(aclTensor*, 计算输入)：公式中的`scale`，Device侧的aclTensor，表示输入伪量化的缩放系数。数据类型支持FLOAT16、FLOAT32，shape支持1维，size大小为1。
   - zeroPoint(aclTensor*, 计算输入)：公式中的`zero_point`，Device侧的aclTensor，表示输入伪量化的零基准参数。数据类型支持INT32，shape支持1维，size大小为1。
-  - fakeQuantEnbled(float, 计算输入)：Host侧的浮点型，表示是否进行伪量化计算。
+  - fakeQuantEnabled(float, 计算输入)：Host侧的浮点型，表示是否进行伪量化计算。
   - quantMin(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最小值。
   - quantMax(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最大值。
   - out(aclTensor\*, 计算输出)：Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32，维度和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
@@ -171,7 +171,7 @@ int main() {
   std::vector<char> maskHostData{1};
   int64_t quantMin = 1;
   int64_t quantMax = 3;
-  float fakeQuantEnbled;
+  float fakeQuantEnabled;
   // 创建 aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -188,7 +188,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnEye第一段接口
-  ret = aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(self, scale, zeroPoint, fakeQuantEnbled, quantMin, quantMax, out, mask, &workspaceSize, &executor);
+  ret = aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(self, scale, zeroPoint, fakeQuantEnabled, quantMin, quantMax, out, mask, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;

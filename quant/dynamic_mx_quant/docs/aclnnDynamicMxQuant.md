@@ -48,7 +48,7 @@
 
 - **参数说明：**
   
-  - x（aclTensor*，计算输入）：Device侧的aclTensor，计算公式中的输入x。数据类型支持FLOAT16、BFLOAT16，shape支持1-7维度，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND格式。目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。
+  - x（aclTensor*，计算输入）：Device侧的aclTensor，计算公式中的输入x。数据类型支持FLOAT16、BFLOAT16，shape支持1-7维度，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND格式。目标类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。
   - axis（int64_t，计算输入）：host侧的int64_t，公式中axis，量化发生的轴，取值范围为[-D, D-1]，D为x的shape的维数。
   - roundModeOptional（char*，计算输入）：host侧的string，公式中的round_mode，数据转换的模式，当dstType为40/41，对应输出yOut数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；当dstType为36/35，对应输出yOut数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。传入空指针时，采用"rint"模式。
   - dstType（int64_t，计算输入）：host侧的int64_t，公式中的dst_type，指定数据转换后yOut的类型，输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35: FLOAT8_E5M2, 36: FLOAT8_E4M3FN, 40: FLOAT4_E2M1, 41: FLOAT4_E1M2}。

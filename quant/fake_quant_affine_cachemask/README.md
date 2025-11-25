@@ -92,7 +92,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>公式中的`y`。维度和计算输入`x`一致。</td>
+      <td>公式中的`y`。维度和计算输入`x`的维度一致。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>

@@ -60,7 +60,7 @@
     - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32。
 
-  - reduction（int64_t，计算输入）：用于指定要应用到输出的缩减公式中的输入，公式中的`reduction`，Host侧的整型。取值支持0('none')|1('mean')|2('sum')，其中'none'表示不应用减少，'mean'表示输出的总和将除以输出中的元素数，'sum'表示输出将被求和。
+  - reduction（int64_t，计算输入）：用于指定要应用到输出的缩减公式中的输入，公式中的`reduction`，Host侧的整型。取值支持0('none')|1('mean')|2('sum')，其中'none'表示不应用缩减，'mean'表示输出的总和将除以输出中的元素数，'sum'表示输出将被求和。
 
   - beta（float，计算输入）：数据类型支持FLOAT。
 
