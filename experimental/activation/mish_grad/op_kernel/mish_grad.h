@@ -133,7 +133,6 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::CopyOut(int32_t progress)
 template <typename TYPE_X>
 __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
 {
-    AscendC::printf("这是自定义算子的运行! \n");
     AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
     AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
     AscendC::LocalTensor<TYPE_X> gradLocal = inQueueGrad.DeQue<TYPE_X>();
@@ -149,11 +148,9 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
             AscendC::LocalTensor<half> tmpMask1Local = tmpQueueMask3.AllocTensor<half>();
             AscendC::LocalTensor<half> tmpMask2Local = tmpQueueMask4.AllocTensor<half>();
-            //对masklocal初始化为0
             AscendC::Duplicate(tmpMask2Local, static_cast<half>(0.0), this->processDataNum);
             AscendC::Cast(mask1Local, tmpMask2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
             AscendC::Cast(mask2Local, tmpMask2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-            //mask初始化
             AscendC::Cast(tmp4Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::CompareScalar(mask1Local, tmp4Local, static_cast<float>(0), AscendC::CMPMODE::GT, this->processDataNum);
             AscendC::Muls(tmp1Local, tmp4Local, static_cast<float>(-1.0), this->processDataNum);
@@ -191,13 +188,11 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::Add(tmp1Local, tmp2Local, tmp1Local, this->processDataNum);
             AscendC::Select(tmp1Local, mask2Local, tmp1Local, static_cast<float>(0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
             AscendC::Add(tmp5Local, tmp5Local, tmp1Local, this->processDataNum);
-            ////mask部分
             AscendC::Cast(tmpMask1Local, mask1Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::Cast(tmpMask2Local, mask2Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::Add(tmpMask2Local, tmpMask1Local, tmpMask2Local, this->processDataNum);
             AscendC::Cast(mask2Local, tmpMask2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
             AscendC::Select(tmp5Local, mask2Local, tmp5Local, tmp4Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
-            ////mask部分
             AscendC::Cast(tmp4Local, gradLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::Mul(tmp5Local, tmp5Local, tmp4Local, this->processDataNum);
             if constexpr (std::is_same_v<TYPE_X, float16_t>) {
@@ -241,11 +236,9 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
             AscendC::LocalTensor<half> tmpMask1Local = tmpQueueMask3.AllocTensor<half>();
             AscendC::LocalTensor<half> tmpMask2Local = tmpQueueMask4.AllocTensor<half>();
-            //对masklocal初始化为0
             AscendC::Duplicate(tmpMask1Local, static_cast<half>(0.0), this->processDataNum);
             AscendC::Cast(mask1Local, tmpMask1Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
             AscendC::Cast(mask2Local, tmpMask1Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-            //mask初始化
             AscendC::CompareScalar(mask1Local, xLocal, static_cast<float>(0), AscendC::CMPMODE::GT, this->processDataNum);
             AscendC::Muls(tmp1Local, xLocal, static_cast<float>(-1.0), this->processDataNum);
             AscendC::Muls(tmp2Local, xLocal, static_cast<float>(-2.0), this->processDataNum);
@@ -282,13 +275,11 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::Add(tmp1Local, tmp2Local, tmp1Local, this->processDataNum);
             AscendC::Select(tmp1Local, mask2Local, tmp1Local, static_cast<float>(0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
             AscendC::Add(outLocal, outLocal, tmp1Local, this->processDataNum);
-            ////mask部分
             AscendC::Cast(tmpMask1Local, mask1Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::Cast(tmpMask2Local, mask2Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::Add(tmpMask2Local, tmpMask1Local, tmpMask2Local, this->processDataNum);
             AscendC::Cast(mask2Local, tmpMask2Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
             AscendC::Select(outLocal, mask2Local, outLocal, xLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
-            ////mask部分
             AscendC::Mul(outLocal, outLocal, gradLocal, this->processDataNum);
         } else {
             AscendC::LocalTensor<TYPE_X> tanhxLocal = inQueueTanhx.DeQue<TYPE_X>();
