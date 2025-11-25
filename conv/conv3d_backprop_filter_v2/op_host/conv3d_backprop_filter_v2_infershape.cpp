@@ -27,6 +27,7 @@ static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext
         const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
         return ge::GRAPH_FAILED);
     size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
+
     auto ret = ge::GRAPH_SUCCESS;
     if (const_tensor_dim_num == kConv2dDimSizeLimit) {
         ret = InferShapeForConvBackpropExtend3D(context, 1, "filter_size");
