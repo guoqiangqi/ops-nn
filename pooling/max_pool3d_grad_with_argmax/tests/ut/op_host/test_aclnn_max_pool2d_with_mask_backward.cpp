@@ -69,6 +69,40 @@ TEST_F(l2_max_pool2d_with_mask_backward_test, normal_float)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
+// 正常场景：数据类型为float
+TEST_F(l2_max_pool2d_with_mask_backward_test, normal_float2)
+{
+    vector<int64_t> self_dims = {2, 3, 2, 2};
+    vector<int64_t> kernel_dims = {2};
+    vector<int64_t> stride_dims = {1};
+    vector<int64_t> padding_dims = {0};
+    vector<int64_t> dilation_dims = {1};
+    vector<int64_t> out_dims = {2, 3, 1, 1};
+    vector<int64_t> indices_dims = {2, 3, 4, 64};
+
+    auto kernel_desc = IntArrayDesc(kernel_dims);
+    auto stride_desc = IntArrayDesc(stride_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    bool ceilMode = true;
+
+    auto tensor_gradOutput = TensorDesc(out_dims, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto tensor_self = TensorDesc(self_dims, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto indices_tensor_desc = TensorDesc(indices_dims, ACL_INT8, ACL_FORMAT_NCHW);
+    auto gradInput_tensor_desc = TensorDesc(self_dims, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto ut = OP_API_UT(
+        aclnnMaxPool2dWithMaskBackward,
+        INPUT(
+            tensor_gradOutput, tensor_self, indices_tensor_desc, kernel_desc, stride_desc, padding_desc, dilation_desc,
+            ceilMode),
+        OUTPUT(gradInput_tensor_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
 // 正常场景：数据类型是float16
 TEST_F(l2_max_pool2d_with_mask_backward_test, normal_float16)
 {
