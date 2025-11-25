@@ -832,16 +832,17 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // case check
     const aclTensor* gradBiasResult;
-    const int64_t ASCEND910B1_CORE_NUM = 48;
+    const int64_t ASCEND_CORE_NUM = GetCurrentPlatformInfo().GetCubeCoreNum();
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
         (gradReshapeND->GetDataType() == DataType::DT_FLOAT16 || gradReshapeND->GetDataType() == DataType::DT_BF16)&&
         (gradReshapeND->GetViewShape().GetDim(0) < 512 || gradReshapeND->GetViewShape().GetDim(2)>128) &&
-        (gradReshapeND->GetViewShape().GetDim(1) < ASCEND910B1_CORE_NUM))
+        (gradReshapeND->GetViewShape().GetDim(1) < ASCEND_CORE_NUM))
     {
-        int64_t newDim[] = {0};
-        const aclTensor* gradBiasTemp = l0op::ReduceSumOp(gradReshapeND, executor->AllocIntArray(newDim, 1), false, executor);
-        newDim[0] = 1;
-        gradBiasResult = l0op::ReduceSumOp(gradBiasTemp, executor->AllocIntArray(newDim, 1), false, executor);
+        FVector<int64_t> reduceDims = {0};
+        const aclTensor* gradBiasTemp = l0op::ReduceSumOp(gradReshapeND, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
+        CHECK_RET(gradBiasTemp != nullptr, ACLNN_ERR_INNER_NULLPTR)
+        reduceDims={1};
+        gradBiasResult = l0op::ReduceSumOp(gradBiasTemp, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
     } else {
         gradBiasResult = l0op::ReduceSumOp(gradReshapeND, pdim, false, executor);
     }
