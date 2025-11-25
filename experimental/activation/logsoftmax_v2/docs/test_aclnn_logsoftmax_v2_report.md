@@ -123,3 +123,119 @@ Run test_aclnn_logsoftmax_v2 success.
 ```
 
 该部分用于展示算子在实际业务输入上的典型数值输出，结果与运行日志完全一致，整体测试流程以 **“Run test_aclnn_logsoftmax_v2 success.”** 收尾，表明本次 `logsoftmax_v2` 单算子测试全部执行成功且无异常。
+
+## 6. 精度对比
+
+TBE性能与精度：
+
+[ma-user examples]$./test_tbe_logsoftmax_v2 
+==== [TBE] Case: 1D_dim0, shape=5 , dim=0 ====
+  [TBE] avg time over 50 runs = 0.0433861 ms
+  max |y_tbe - y_ref| = 0
+  ==> PASS
+==== [TBE] Case: 2D_dim0, shape=2 3 , dim=0 ====
+  [TBE] avg time over 50 runs = 0.0405259 ms
+  max |y_tbe - y_ref| = 2.98023e-08
+  ==> PASS
+==== [TBE] Case: 2D_dim1, shape=2 3 , dim=1 ====
+  [TBE] avg time over 50 runs = 0.0666099 ms
+  max |y_tbe - y_ref| = 0
+  ==> PASS
+==== [TBE] Case: 3D_dim0, shape=2 3 4 , dim=0 ====
+  [TBE] avg time over 50 runs = 0.0424431 ms
+  max |y_tbe - y_ref| = 0
+  ==> PASS
+==== [TBE] Case: 3D_dim1, shape=2 3 4 , dim=1 ====
+  [TBE] avg time over 50 runs = 0.0499946 ms
+  max |y_tbe - y_ref| = 2.38419e-07
+  ==> PASS
+==== [TBE] Case: 3D_dim2, shape=2 3 4 , dim=2 ====
+  [TBE] avg time over 50 runs = 0.0608627 ms
+  max |y_tbe - y_ref| = 0
+  ==> PASS
+==== [TBE] Case: 3D_dim-1, shape=2 3 4 , dim=-1 ====
+  [TBE] avg time over 50 runs = 0.0604521 ms
+  max |y_tbe - y_ref| = 0
+  ==> PASS
+==== [TBE] Case: 4D_dim1, shape=2 3 4 5 , dim=1 ====
+  [TBE] avg time over 50 runs = 0.0429821 ms
+  max |y_tbe - y_ref| = 1.19209e-07
+  ==> PASS
+==== [TBE] Case: 4D_dim-2, shape=2 3 4 5 , dim=-2 ====
+  [TBE] avg time over 50 runs = 0.0589887 ms
+  max |y_tbe - y_ref| = 1.19209e-07
+  ==> PASS
+==== [TBE] Case: 5D_dim3, shape=1 2 3 4 5 , dim=3 ====
+  [TBE] avg time over 50 runs = 0.0536474 ms
+  max |y_tbe - y_ref| = 1.19209e-07
+  ==> PASS
+==== [TBE] Case: 5D_dim-1, shape=1 2 3 4 5 , dim=-1 ====
+  [TBE] avg time over 50 runs = 0.0642647 ms
+  max |y_tbe - y_ref| = 1.19209e-07
+
+  ==> PASS
+
+[TBE] All cases PASS
+
+
+
+
+
+
+Ascend C性能与精度：
+
+[ma-user ops-nn]$bash build.sh --run_example logsoftmax_v2 eager cust 
+[2025-11-25 11:17:24] CMAKE_ARGS: -DBUILD_PATH=/home/ma-user/work/ops-nn/build -DENABLE_ASAN=FALSE -DENABLE_VALGRIND=FALSE -DENABLE_DEBUG=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=FALSE -UASCEND_OP_NAME -UVENDOR_NAME -DENABLE_BINARY=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_EXPERIMENTAL=FALSE -DBUILD_MODE= -DOP_HOST_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DUT_TEST_ALL=FALSE -UASCEND_COMPUTE_UNIT
+[2025-11-25 11:17:24] ----------------------------------------------------------------
+[2025-11-25 11:17:25] Start to run example,op_name:logsoftmax_v2 example_name:logsoftmax_v2 mode:eager.
+[2025-11-25 11:17:28] ==== ACLNN Case: 1D_dim0, shape=5 , dim=0 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 0
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 2.06699 ms, avg 0.0413397 ms, QPS 24189.8
+[2025-11-25 11:17:28] ==== ACLNN Case: 2D_dim0, shape=2 3 , dim=0 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 2.98023e-08
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 1.82803 ms, avg 0.0365605 ms, QPS 27351.9
+[2025-11-25 11:17:28] ==== ACLNN Case: 2D_dim1, shape=2 3 , dim=1 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 0
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 2.24155 ms, avg 0.044831 ms, QPS 22306
+[2025-11-25 11:17:28] ==== ACLNN Case: 3D_dim0, shape=2 3 4 , dim=0 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 0
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 1.91951 ms, avg 0.0383901 ms, QPS 26048.4
+[2025-11-25 11:17:28] ==== ACLNN Case: 3D_dim1, shape=2 3 4 , dim=1 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 2.98023e-08
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 2.00039 ms, avg 0.0400077 ms, QPS 24995.2
+[2025-11-25 11:17:28] ==== ACLNN Case: 3D_dim2, shape=2 3 4 , dim=2 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 0
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 2.21504 ms, avg 0.0443008 ms, QPS 22573
+[2025-11-25 11:17:28] ==== ACLNN Case: 3D_dim-1, shape=2 3 4 , dim=-1 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 0
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 2.13121 ms, avg 0.0426241 ms, QPS 23460.9
+[2025-11-25 11:17:28] ==== ACLNN Case: 4D_dim1, shape=2 3 4 5 , dim=1 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 1.19209e-07
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 1.88096 ms, avg 0.0376193 ms, QPS 26582.1
+[2025-11-25 11:17:28] ==== ACLNN Case: 4D_dim-2, shape=2 3 4 5 , dim=-2 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 1.19209e-07
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 1.9517 ms, avg 0.0390339 ms, QPS 25618.7
+[2025-11-25 11:17:28] ==== ACLNN Case: 5D_dim3, shape=1 2 3 4 5 , dim=3 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 1.19209e-07
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 1.98801 ms, avg 0.0397601 ms, QPS 25150.8
+[2025-11-25 11:17:28] ==== ACLNN Case: 5D_dim-1, shape=1 2 3 4 5 , dim=-1 ====
+[2025-11-25 11:17:28]   [Accuracy] max |y_npu - y_ref| = 2.38419e-07
+[2025-11-25 11:17:28]   ==> accuracy PASS
+[2025-11-25 11:17:28]   [Perf ACLNN] total 2.21385 ms, avg 0.044277 ms, QPS 22585.1
+[2025-11-25 11:17:28] ===============================
+[2025-11-25 11:17:28] [ACLNN] All cases PASS
+[2025-11-25 11:17:32] 
+[2025-11-25 11:17:32] ----------------------------------------------------------------
+[2025-11-25 11:17:32] Run test_aclnn_logsoftmax_v2 success.
+[2025-11-25 11:17:32] ----------------------------------------------------------------
+[2025-11-25 11:17:32] 
