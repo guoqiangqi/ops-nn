@@ -18,7 +18,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
-  "help" "ops=" "soc=" "vendor_name=" "debug" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test"
+  "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test"
    "jit" "pkg" "disable_asan" "make_clean_all" "make_clean"
   "ophost" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path="
 )
@@ -141,14 +141,14 @@ usage() {
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    -j[n]                  Compile thread nums, default is 8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
-        echo "    --debug                Build with debug mode"
+        echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo "    --experimental         Build experimental version"
         echo "    --cann_3rd_lib_path=<PATH>"
         echo "                           Set ascend third_party package install path, default ./third_party"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
-        echo "    bash build.sh --pkg --ops=add,sub --debug"
+        echo "    bash build.sh --pkg --ops=add,sub --build-type=Debug"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
         return
         ;;
@@ -203,11 +203,11 @@ usage() {
         echo "    --ophost               Build ophost library"
         echo "    -j[n]                  Compile thread nums, default is 8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
-        echo "    --debug                Build with debug mode"
+        echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --ophost -j16 -O3"
-        echo "    bash build.sh --ophost --debug"
+        echo "    bash build.sh --ophost --build-type=Debug"
         return
         ;;
       opapi)
@@ -216,11 +216,11 @@ usage() {
         echo "    --opapi                Build opapi library"
         echo "    -j[n]                  Compile thread nums, default is 8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
-        echo "    --debug                Build with debug mode"
+        echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opapi -j16 -O3"
-        echo "    bash build.sh --opapi --debug"
+        echo "    bash build.sh --opapi --build-type=Debug"
         return
         ;;
       run_example)
@@ -276,7 +276,7 @@ usage() {
   echo $dotted_line
   echo "    The following are all supported arguments:"
   echo $dotted_line
-  echo "    --debug build with debug mode"
+  echo "    --build-type=<TYPE> Specify build type (TYPE options: Release/Debug), Default: Release"
   echo "    --noexec Only compile ut, do not execute the compiled executable file"
   echo "    --make_clean make clean"
   echo "    --make_clean_all make clean and delete related file"
@@ -494,7 +494,7 @@ checkopts() {
   EXAMPLE_MODE=""
   USE_CMD="$*"
 
-  ENABLE_DEBUG=FALSE
+  BUILD_TYPE="Release"
   ENABLE_COVERAGE=FALSE
   ENABLE_UT_EXEC=TRUE
   ENABLE_ASAN=FALSE
@@ -634,7 +634,9 @@ checkopts() {
           CANN_3RD_LIB_PATH="$(realpath ${OPTARG#*=})"
           ;;
         example_name=*) EXAMPLE_NAME=${OPTARG#*=} ;;
-        debug) ENABLE_DEBUG=TRUE ;;
+        build-type=*)
+          BUILD_TYPE=${OPTARG#*=}
+          ;;
         noexec) ENABLE_UT_EXEC=FALSE ;;
         cov) ENABLE_COVERAGE=TRUE;;
         opkernel)
@@ -743,7 +745,7 @@ assemble_cmake_args() {
   CMAKE_ARGS="-DBUILD_PATH=${BUILD_PATH}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_ASAN=${ENABLE_ASAN}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_VALGRIND=${ENABLE_VALGRIND}"
-  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_DEBUG=${ENABLE_DEBUG}"
+  CMAKE_ARGS="$CMAKE_ARGS -DCMAKE_BUILD_TYPE=${BUILD_TYPE}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_COVERAGE=${ENABLE_COVERAGE}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_TEST=${ENABLE_TEST}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_UT_EXEC=${ENABLE_UT_EXEC}"

@@ -36,7 +36,6 @@ set(OPS_NN_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 # 外部传参
 option(ENABLE_ASAN "Enable asan" OFF)
 option(ENABLE_VALGRIND "Enable valgrind" OFF)
-option(ENABLE_DEBUG "Enable debug" OFF)
 option(ENABLE_TEST "Enable test" OFF)
 option(ENABLE_UT_EXEC "Enable exec ut" OFF)
 option(ENABLE_BINARY "Enable build binary" OFF)
@@ -50,6 +49,17 @@ option(OP_GRAPH_UT "Enable graph ut" OFF)
 option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
+
+if(ENABLE_TEST)
+    set(DEFAULT_BUILD_TYPE "Debug")
+else()
+    set(DEFAULT_BUILD_TYPE "Release")
+endif()
+
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE "${DEFAULT_BUILD_TYPE}" CACHE STRING "Choose the build type: Release/Debug" FORCE)
+endif()
+
 set(BUILD_MODE
     ""
     CACHE STRING "build mode -O0/O1/O2")
@@ -71,9 +81,6 @@ else()
   else()
     set(COMPILE_OP_MODE -O2)
   endif()
-endif()
-if(ENABLE_DEBUG OR ENABLE_TEST)
-  set(COMPILE_OP_MODE "-O0 -g")
 endif()
 
 # Cmake Compile配置
