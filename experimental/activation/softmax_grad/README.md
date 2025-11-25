@@ -1,111 +1,107 @@
-# SoftmaxGrad 算子目录说明
+# SoftmaxGrad
 
-本目录用于存放 **Softmax 梯度算子 `aclnnSoftmaxGrad`** 的相关代码与文档，包括：
+## 产品支持情况
 
-- acLNN 层两段式接口声明与 Host 封装
-- L0 层 SoftmaxGrad 算子封装
-- 使用示例与单元测试
-- API 说明文档
+| 产品                                                         | 是否支持 |
+| ------------------------------------------------------------ | :------: |
+| Atlas A3 训练系列产品/Atlas A3 推理系列产品                  |    √     |
+| Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件 |    √     |
 
-> 📌 详细接口与规格说明请参考：`docs/aclnnSoftmaxGrad.md`  
-> （包含产品支持情况、计算公式、参数说明、返回码、完整示例等）
+## 功能说明
 
----
+- **算子功能**：  
+  SoftmaxGrad 用于计算 Softmax 正向输入的梯度。给定 Softmax 正向输出 `softmax` 以及损失对其的梯度 `grad_softmax`，在指定 `axes` 维度上计算 `grad_x`。
 
-## 1. 目录结构
+- **计算公式**：  
 
-建议目录结构如下（实际以仓库为准）：
+  对任意位置的元素，有
+  \[
+  \text{grad\_x} = \text{softmax} \cdot \Big(\text{grad\_softmax} - \mathrm{sum}(\text{grad\_softmax} \cdot \text{softmax},\ \text{axes})\Big)
+  \]
 
-```text
-softmaxgrad/
-  README.md                         # 本文件
-  docs/
-    aclnnSoftmaxGrad.md             # acLNN SoftmaxGrad API 说明文档
-  op_host/
-    CMakeLists.txt                  # Host 侧构建脚本
-    op_api/
-      aclnn_softmax_grad.h          # aclnnSoftmaxGrad 两段式接口声明
-      aclnn_softmax_grad.cpp        # aclnnSoftmaxGrad Host 实现（参数校验 + 执行器构建）
-      softmax_grad.h                # L0 SoftmaxGrad 算子声明
-      softmax_grad.cpp              # L0 SoftmaxGrad 算子 Host 封装（加入执行队列）
-  tests/
-    CMakeLists.txt
-    ut/op_host/op_api/
-      test_aclnn_softmax_grad.cpp   # aclnnSoftmaxGrad 单元测试（功能/边界校验）
-  examples/
-    aclnn_softmax_grad_example.cpp  # 调用 aclnnSoftmaxGrad 的示例代码
-  CMakeLists.txt                    # 子目录聚合 CMake
-````
+  其中：
 
----
+  - `softmax` 为 Softmax 正向输出；
+  - `grad_softmax` 为损失对 `softmax` 的梯度；
+  - `axes` 为归约维度（可为单轴或多轴，支持负轴）；
+  - `grad_x` 为损失对 Softmax 正向输入的梯度。
 
-## 2. 算子功能概览
+## 参数说明
 
-* **算子名称：** `aclnnSoftmaxGrad`
-* **功能：** 计算 softmax 的输入梯度 `grad_x`
-  给定 softmax 正向输出 `softmax` 与输出梯度 `grad_softmax`，在指定轴 `axes` 上计算：
-  [
-  grad_x = softmax \cdot (grad_softmax - \mathrm{sum}(grad_softmax \cdot softmax,\ \mathrm{axes}))
-  ]
-* **典型应用：** 分类头、注意力机制等使用 softmax 的网络反向传播。
+<table style="table-layout: fixed; width: 100%;">
+  <colgroup>
+    <col style="width: 100px">
+    <col style="width: 150px">
+    <col style="width: 280px">
+    <col style="width: 260px">
+    <col style="width: 140px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>softmax</td>
+      <td>输入</td>
+      <td>Softmax 正向输出张量。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND、NC1HWC0、NDC1HWC0、FRACTAL_NZ</td>
+    </tr>
+    <tr>
+      <td>grad_softmax</td>
+      <td>输入</td>
+      <td>损失对 Softmax 正向输出的梯度张量，形状需与 softmax 保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND、NC1HWC0、NDC1HWC0、FRACTAL_NZ</td>
+    </tr>
+    <tr>
+      <td>axes</td>
+      <td>属性</td>
+      <td>
+        归约维度列表，类型为整型数组。<br/>
+        - 支持正轴与负轴写法，例如 [-1] 表示最后一维；<br/>
+        - 支持单轴或多轴归约；<br/>
+        - 未显式设置时，默认为 [-1]（在最后一维上计算）。
+      </td>
+      <td>LIST_INT（INT64）</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>grad_x</td>
+      <td>输出</td>
+      <td>损失对 Softmax 正向输入的梯度张量，形状与 softmax/grad_softmax 保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND、NC1HWC0、NDC1HWC0、FRACTAL_NZ</td>
+    </tr>
+  </tbody>
+</table>
 
-更多细节（广播规则、axes 取值范围、维度上限、支持的数据类型与数据格式等）请参见
-`docs/aclnnSoftmaxGrad.md` 中的「功能说明」与「参数说明」章节。
+## 约束说明
 
----
+- `softmax` 与 `grad_softmax` 的 shape 必须完全一致，`grad_x` 的 shape 与其保持一致。
+- 支持的张量维度数不超过 8 维。
+- `axes` 中的每个维度索引必须在 `[-rank, rank-1]` 范围内，rank 为输入张量的维度数。
+- 当 `axes` 包含多个维度时，内部会在存储格式对应的维度上进行多轴归约，并将这些轴折叠为一维进行计算。
+- 支持的数据类型与数据格式组合以 `aclnnSoftmaxGrad` API 文档为准。
 
-## 3. acLNN 两段式接口（快速参考）
+更多约束与边界条件说明可参考 `docs/aclnnSoftmaxGrad.md` 中的「约束说明」章节。
 
-SoftmaxGrad 采用 acLNN 通用的两段式接口调用方式：
+## 调用说明
 
-```cpp
-// 第一段：参数检查 + 计算 workspace 大小 + 构建执行器
-aclnnStatus aclnnSoftmaxGradGetWorkspaceSize(
-    const aclTensor   *grad_softmax,
-    const aclTensor   *softmax,
-    const aclIntArray *axes,
-    const aclTensor   *grad_x,
-    uint64_t          *workspaceSize,
-    aclOpExecutor    **executor);
+| 调用方式   | 调用样例                                                     | 说明                                                         |
+| ---------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| aclnn 调用 | [aclnn_softmax_grad_example](./examples/aclnn_softmax_grad_example.cpp) | 通过 [aclnnSoftmaxGrad](./docs/aclnnSoftmaxGrad.md) 接口方式调用 SoftmaxGrad 算子。 |
 
-// 第二段：使用执行器在指定 stream 上下发算子
-aclnnStatus aclnnSoftmaxGrad(
-    void          *workspace,
-    uint64_t       workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream    stream);
-```
-
-典型调用流程：
-
-1. 创建 `grad_softmax`、`softmax`、`grad_x` 的 `aclTensor`，以及 `axes` 的 `aclIntArray`；
-2. 调用 `aclnnSoftmaxGradGetWorkspaceSize` 获取 `workspaceSize` 和 `executor`；
-3. 在 Device 上按 `workspaceSize` 申请 workspace 内存；
-4. 调用 `aclnnSoftmaxGrad` 在指定 `stream` 上执行；
-5. 同步 stream，拷回 `grad_x` 做结果校验；
-6. 释放 tensor、workspace、executor、stream 等资源。
-
-完整示例代码见：`docs/aclnnSoftmaxGrad.md` 的「调用示例」章节或 `examples/aclnn_softmax_grad_example.cpp`。
-
----
-
-## 4. 面向开发者的说明
-
-* **接口使用者（框架 / 应用层）：**
-
-  * 直接依赖头文件 `aclnn_softmax_grad.h` 与文档 `aclnnSoftmaxGrad.md` 即可；
-  * 按两段式接口规范分配/释放 workspace 与 executor。
-
-* **算子开发者（后续优化 / AscendC 内核）：**
-
-  * 阅读 `op_host/op_api/aclnn_softmax_grad.cpp` 了解参数检查逻辑、axes 处理与 LaunchList 组装；
-  * 阅读 `op_host/op_api/softmax_grad.cpp` 了解 L0 SoftmaxGrad 的封装方式；
-  * 内核实现需满足文档中约定的：
-
-    * 广播语义（与前向 softmax 对齐）；
-    * axes 支持（包括负轴与多轴归约）；
-    * 支持的数据类型/数据格式及精度要求；
-    * 在典型训练场景下对标 TBE 的性能要求。
-
-当你开始实现或优化 SoftmaxGrad 内核时，推荐先阅读
-`docs/aclnnSoftmaxGrad.md` 中的计算公式与约束说明，再结合 `tests/ut/op_host/op_api/test_aclnn_softmax_grad.cpp` 中的用例进行自验证。
+> 典型调用流程为：  
+> 1. 创建 `softmax`、`grad_softmax`、`grad_x` 的 `aclTensor`，以及 `axes` 的 `aclIntArray`；  
+> 2. 调用 `aclnnSoftmaxGradGetWorkspaceSize` 获取 `workspaceSize` 和 `executor`；  
+> 3. 在 Device 上按 `workspaceSize` 申请 workspace 内存；  
+> 4. 调用 `aclnnSoftmaxGrad` 在指定 `stream` 上执行；  
+> 5. 同步 `stream`，拷回 `grad_x` 进行结果校验；  
+> 6. 释放 tensor、workspace、executor、stream 等资源（详见示例代码与文档）。
