@@ -18,7 +18,7 @@
 using namespace KvRmsNormRopeCache;
 extern "C" __global__ __aicore__ void kv_rms_norm_rope_cache(
     GM_ADDR kv, GM_ADDR gamma, GM_ADDR cos, GM_ADDR sin, GM_ADDR index, GM_ADDR k_cache, GM_ADDR ckv_cache,
-    GM_ADDR k_rope_scale, GM_ADDR c_kv_scale, GM_ADDR k_rope_offset, GM_ADDR c_kv_offset, GM_ADDR k_cache_out,
+    GM_ADDR k_rope_scale, GM_ADDR c_kv_scale, GM_ADDR k_rope_offset,GM_ADDR c_kv_offset, GM_ADDR v, GM_ADDR k_cache_out,
     GM_ADDR c_kv_cache_out, GM_ADDR k_rope, GM_ADDR c_kv, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
