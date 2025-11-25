@@ -109,8 +109,8 @@ aclnnStatus aclnnSoftshrinkBackward(
       <td>lambda</td>
       <td>输入</td>
       <td>公式中的输入λ。</td>
-      <td>取值范围应大于等于0。</td>
-      <td>FLOAT</td>
+      <td>数据类型支持常见的数值类型，如FLOAT类型，取值范围应大于等于0。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnSoftshrinkBackward(
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>gradOutput、self、lambda和gradInput的数据类型不在支持的范围之内。</td>
+      <td>gradOutput、self和gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>self和gradOutput的shape不满足broadcast规则。</td>
