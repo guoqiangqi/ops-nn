@@ -246,11 +246,7 @@ SoftmaxGrad Ascend C 内核由 C++ tiling + Runtime 调度链路统一调用：
 
 ### 3.2 需求总体设计
 
-SoftmaxGrad Ascend C 实现整体采用“脚本 + tiling + kernel”三段式结构：
-
-1. TBE 脚本层：负责格式映射、axis 处理与逻辑 ND 视图构建；
-2. tiling 生成层：根据形状与硬件约束生成 `SoftmaxGradTilingData`；
-3. Ascend C 内核层：在 `[N,D]` 视图上完成两遍扫描的乘加归约，实现核心数学公式。
+本任务仅涉及 **Ascend C 内核** 实现，所有格式解析、轴映射等操作均由 **Ascend C 内核** 处理，不涉及脚本侧的实现。Host 侧通过 C++ tiling 完成 `axes` 规范化、格式映射等工作，内核直接接收展平后的 `[batchSize, lastDimSize]` 视图进行计算。相关的内存管理、格式转换、归约逻辑都在内核层实现。
 
 #### 3.2.1 host 侧设计
 
@@ -259,7 +255,7 @@ SoftmaxGrad Ascend C 实现整体采用“脚本 + tiling + kernel”三段式�
 核数策略由 tiling 模块统一规划，Host 侧不显式指定每个核的行数，而是：
 
 - 在编译 / Tiling 阶段，根据张量规模等因素填充 `SoftmaxGradTilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`）：
-  - 将逻辑形状展开为 `[N, D]`，并分别写入 `batchSize = N`、`lastDimSize = D`；
+  - 逻辑视图为 `[batchSize, lastDimSize]`，其中 `lastDimSize` 为所有归约维度的尺寸乘积，`batchSize` 为其余维度的乘积。具体的 `lastDimSize` 是通过 `axes` 属性处理后，折叠所有归约维度得到的；而 `batchSize` 则为剩余维度的乘积。该逻辑视图由 C++ tiling 计算得出，而不是直接通过展平 `[N, D]` 得到。
   - 根据参与计算的 AICore 数量设置 `needCoreNum`；
   - 同时预估合适的 `tileSize`，保证单核在 UB 和 LocalMemory 约束下有足够的并行度。
 
