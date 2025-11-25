@@ -408,7 +408,11 @@ TEST_F(l2EmbeddingRenormTest, testcase_031_invalid_dtype) {
 }
 
 // 测试maxNorm取负数是否正常
+<<<<<<< HEAD
 TEST_F(l2EmbeddingRenormTest, testcase_032_invalid_maxNorm) {
+=======
+TEST_F(l2EmbeddingRenormTest, testcase_032_negative_maxNorm) {
+>>>>>>> 91d70de60 (aclnnEmbeddingRenorm支持maxNorm小于0)
  auto selfDesc = TensorDesc({3,3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10,10).Value(vector<float>{1,1,1,2,3,4,5,6,7});
  auto indicesDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-3,2).Value(vector<int64_t>{0,2,1});
  double normType = 1.;
