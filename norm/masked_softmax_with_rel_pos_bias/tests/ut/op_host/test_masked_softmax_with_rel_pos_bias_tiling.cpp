@@ -319,6 +319,7 @@ void testTilingShapeCheckFailed(gert::StorageShape &x_shape,
             ge::GRAPH_FAILED);
 }
 
+
 TEST_F(MaskedSoftmaxWithRelPosBiasTiling, B_tiling_50) {
   int32_t B = 48;
   int32_t W = 1;
