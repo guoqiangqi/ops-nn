@@ -170,6 +170,25 @@ protected:
         QueueY.template FreeTensor(yLocal);
     }
 
+    __aicore__ inline void PreProcess(
+        LocalTensor<T>& scaleLocal, LocalTensor<T>& shiftLocal, LocalTensor<float>& scaleLocalFp32,
+        LocalTensor<float>& shiftLocalFp32, int64_t opCopyLength)
+    { 
+        if constexpr (std::is_same<T, bfloat16_t>::value) {
+            Cast(scaleLocalFp32, scaleLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
+            PipeBarrier<PIPE_V>();
+            float oneValue = 1;
+            Adds(scaleLocalFp32, scaleLocalFp32, oneValue, opCopyLength);
+            PipeBarrier<PIPE_V>();
+            Cast(shiftLocalFp32, shiftLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
+            PipeBarrier<PIPE_V>();
+        }else {
+            T oneValue = 1;
+            Adds(scaleLocal, scaleLocal, oneValue, opCopyLength);
+            PipeBarrier<PIPE_V>();
+        }
+    }
+
     __aicore__ inline void Compute(
         int64_t BId, int64_t DId, int64_t BlockId, int64_t opCopyLength, int64_t DLength, int64_t BlockLength,
         int64_t loopLStart, int64_t loopLEnd)
@@ -180,16 +199,9 @@ protected:
         int64_t handleL = isDSmall ? min(loopLEnd - loopLStart, this->ubLength / this->alignedD) : 1; // 一次处理的行数
         LocalTensor<T> scaleLocal = this->QueueScale.template DeQue<T>();
         LocalTensor<T> shiftLocal = this->QueueShift.template DeQue<T>();
-        LocalTensor<float> scaleLocalFp32;
-        LocalTensor<float> shiftLocalFp32;
-        scaleLocalFp32 = scaleLocal.template ReinterpretCast<float>();
-        shiftLocalFp32 = shiftLocal.template ReinterpretCast<float>();
-        if constexpr (std::is_same<T, bfloat16_t>::value) {
-            Cast(scaleLocalFp32, scaleLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
-            PipeBarrier<PIPE_V>();
-            Cast(shiftLocalFp32, shiftLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
-            PipeBarrier<PIPE_V>();
-        }
+        LocalTensor<float> scaleLocalFp32 = scaleLocal.template ReinterpretCast<float>();
+        LocalTensor<float> shiftLocalFp32 = shiftLocal.template ReinterpretCast<float>();
+        PreProcess(scaleLocal, shiftLocal, scaleLocalFp32, shiftLocalFp32, opCopyLength);
         for (int64_t curL = loopLStart; curL < loopLEnd; ++curL) {
             handleL = (curL + handleL > loopLEnd) ? loopLEnd - curL : handleL;
             int64_t offset = CalcOffset(BId, curL, DId, DLength, BlockId, BlockLength);
@@ -233,8 +245,7 @@ protected:
         bool isDSmall = (!this->useDTiling) && (DId == 0) && (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
         int64_t handleL = isDSmall ? min(loopLEnd - loopLStart, this->ubLength / this->alignedD) : 1; // 一次处理的行数
         LocalTensor<T> shiftLocal = this->QueueShift.template DeQue<T>();
-        LocalTensor<float> shiftLocalFp32;
-        shiftLocalFp32 = shiftLocal.template ReinterpretCast<float>();
+        LocalTensor<float> shiftLocalFp32 = shiftLocal.template ReinterpretCast<float>();
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             Cast(shiftLocalFp32, shiftLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
             PipeBarrier<PIPE_V>();
@@ -277,10 +288,16 @@ protected:
         bool isDSmall = (!this->useDTiling) && (DId == 0) && (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
         int64_t handleL = isDSmall ? min(loopLEnd - loopLStart, this->ubLength / this->alignedD) : 1; // 一次处理的行数
         LocalTensor<T> scaleLocal = this->QueueScale.template DeQue<T>();
-        LocalTensor<float> scaleLocalFp32;
-        scaleLocalFp32 = scaleLocal.template ReinterpretCast<float>();
+        LocalTensor<float> scaleLocalFp32 = scaleLocal.template ReinterpretCast<float>();
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             Cast(scaleLocalFp32, scaleLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
+            PipeBarrier<PIPE_V>();
+            float oneValue = 1;
+            Adds(scaleLocalFp32, scaleLocalFp32, oneValue, opCopyLength);
+            PipeBarrier<PIPE_V>();
+        }else {
+            T oneValue = 1;
+            Adds(scaleLocal, scaleLocal, oneValue, opCopyLength);
             PipeBarrier<PIPE_V>();
         }
         for (int64_t i = loopLStart; i < loopLEnd; ++i) {

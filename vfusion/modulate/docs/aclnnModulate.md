@@ -18,7 +18,7 @@
 - 计算公式：
 
   $$
-  out = self \times scaleOptional + shiftOptional
+  out = self \times (1 + scaleOptional) + shiftOptional
   $$
 
   其中 $self \in R ^ {B \times L \times D}$，$scaleOptional \in R ^ {B \times 1 \times D}$，$shiftOptional \in R ^ {B \times 1 \times D}$（或者 $scaleOptional \in R ^ {B \times D}$，$shiftOptional \in R ^ {B \times D}$）
