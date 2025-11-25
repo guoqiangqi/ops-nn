@@ -43,7 +43,7 @@
                                         4. gradOutput、self和out的shape不匹配。
                                         5. gradOutput或self的shape的某一维不大于0。
                                         6. gradOutput和self的数据格式不一致。
-                                        7. gradOutput的shape不满足单向广播self的shape（仅支持HW维度，NC维度需要保持一致）。
+                                        7. NC维度不一致。
   ```
 
 ## aclnnAdaptiveAvgPool3dBackward
