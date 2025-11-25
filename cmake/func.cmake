@@ -237,13 +237,62 @@ endmacro()
 
 # useage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
+# ACLNNEXTRAVERSION 算子版本(ex., v2, v3, 5, etc.)
 # 需一一对应
 function(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES ACLNN_EXTRA_VERSION)
   set(oneValueArgs DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
   set(SOURCE_DIR ${MODULE_DIR})
+
+  function(concat_op_names OpType AclnnType AclnnExtraVersion)
+    if(${AclnnType} STREQUAL "aclnn")
+      set(ACLNN_PREFIX aclnn_${OpType})
+      set(ACLNN_EXTRA_HEADERS ${ACLNN_PREFIX}.h)
+      set(ACLNN_EXTRA_SRCS ${ACLNN_PREFIX}.cpp)
+
+      list(LENGTH AclnnExtraVersion AclnnExtraVersionLen)
+      math(EXPR index "${AclnnExtraVersionLen} - 1")
+      foreach(i RANGE ${index})
+        list(GET AclnnExtraVersion ${i} version)
+        list(APPEND ACLNN_EXTRA_HEADERS ${ACLNN_PREFIX}_${version}.h)
+        list(APPEND ACLNN_EXTRA_SRCS ${ACLNN_PREFIX}_${version}.cpp)
+      endforeach()
+
+      set(ACLNN_EXTRA_HEADERS
+        ${ACLNN_EXTRA_HEADERS}
+        CACHE STRING "Aclnn Extra Headers" FORCE
+      )
+      set(ACLNN_EXTRA_SRCS
+        ${ACLNN_EXTRA_SRCS}
+        CACHE STRING "Aclnn Extra Sources" FORCE
+      )
+
+    elseif(${AclnnType} STREQUAL "aclnn_inner")
+      set(ACLNNINNER_PREFIX aclnnInner_${OpType})
+      set(ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_PREFIX}.h)
+      set(ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_PREFIX}.cpp)
+
+      list(LENGTH AclnnExtraVersion AclnnExtraVersionLen)
+      math(EXPR index "${AclnnExtraVersionLen} - 1")
+      foreach(i RANGE ${index})
+        list(GET AclnnExtraVersion ${i} version)
+        list(APPEND ACLNNINNER_EXTRA_HEADERS ${ACLNNINNER_PREFIX}_${version}.h)
+        list(APPEND ACLNNINNER_EXTRA_SRCS ${ACLNNINNER_PREFIX}_${version}.cpp)
+      endforeach()
+
+      set(ACLNNINNER_EXTRA_HEADERS
+        ${ACLNNINNER_EXTRA_HEADERS}
+        CACHE STRING "AclnnInner Extra Headers" FORCE
+      )
+      set(ACLNNINNER_EXTRA_SRCS
+        ${ACLNNINNER_EXTRA_SRCS}
+        CACHE STRING "AclnnInner Extra Sources" FORCE
+      )
+
+    endif()
+  endfunction()
 
   # opapi 默认全部编译
   file(GLOB OPAPI_SRCS ${SOURCE_DIR}/op_api/*.cpp)
@@ -311,7 +360,8 @@ function(add_modules_sources)
         if(OPDEF_SRCS)
           target_sources(${OPHOST_NAME}_opdef_${AclnnType}_obj INTERFACE ${OPDEF_SRCS})
         endif()
-      elseif(${AclnnType} STREQUAL "no_need_aclnn")
+        concat_op_names(${OpType} ${AclnnType} ${ACLNN_EXTRA_VERSION})
+      elseif(${AclnnType} STREQUAL "no_need_alcnn")
         message(STATUS "aicpu or host aicpu no need aclnn.")
       else()
         message(FATAL_ERROR "ACLNN TYPE UNSPPORTED, ONLY SUPPORT aclnn/aclnn_inner/aclnn_exclude")
