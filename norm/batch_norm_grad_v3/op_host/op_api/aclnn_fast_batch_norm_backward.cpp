@@ -399,7 +399,7 @@ const aclTensor* TransposeRevert(const aclTensor* output, const aclTensor* input
 }
 
 bool FastBatchNormBackwardProcTransposeCalc(
-    const aclTensor* gradOut, const aclTensor* gradOutContiguous, const aclTensor* inputContiguous,
+    const aclTensor* gradOut, const aclTensor** gradOutContiguous, const aclTensor** inputContiguous,
     aclOpExecutor* executor)
 {
     auto gradOutShape = gradOut->GetViewShape();
@@ -410,11 +410,11 @@ bool FastBatchNormBackwardProcTransposeCalc(
         hwShape *= gradOutShape[i];
     }
     if (gradOutShape[0] > BN_TRANSPOSE_N_LIMIT && gradOutShape[1] > 1 && hwShape <= BN_TRANSPOSE_HW_LIMIT) {
-        gradOutContiguous = Transpose(gradOutContiguous, executor);
-        CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        *gradOutContiguous = Transpose(*gradOutContiguous, executor);
+        CHECK_RET(*gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        inputContiguous = Transpose(inputContiguous, executor);
-        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        *inputContiguous = Transpose(*inputContiguous, executor);
+        CHECK_RET(*inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return true;
     }
     return false;
@@ -430,7 +430,7 @@ aclnnStatus FastBatchNormBackwardProcForAscendC(
     auto inputContiguous = l0op::Contiguous(input, executor);
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool isTranspose = FastBatchNormBackwardProcTransposeCalc(gradOut, gradOutContiguous, inputContiguous, executor);
+    bool isTranspose = FastBatchNormBackwardProcTransposeCalc(gradOut, &gradOutContiguous, &inputContiguous, executor);
 
     auto weightContiguous = l0op::Contiguous(weight, executor);
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
