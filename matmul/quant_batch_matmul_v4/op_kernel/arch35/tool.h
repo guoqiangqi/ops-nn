@@ -64,19 +64,19 @@ constexpr uint32_t VEC_REPEAT_MAX_STRIDE = 8;
 
 template <typename T> __aicore__ inline T CeilAlign(T a, T b)
 {
-    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
+    ascendc_assert(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b * b;
 }
 
 template <typename T> __aicore__ inline T CeilDiv(T a, T b)
 {
-    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
+    ascendc_assert(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b;
 }
 
 template <typename T> __aicore__ inline T FloorDiv(T a, T b)
 {
-    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
+    ascendc_assert(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return a / b;
 }
 
@@ -108,7 +108,7 @@ __aicore__ inline void DataCopyPad2D(const LocalTensor<T> &dst, const GlobalTens
     uint32_t blockLen, uint32_t dstInnerLength, uint32_t srcInnerLength)
 {
 #if defined(__CCE_KT_TEST__)
-    ASCENDC_ASSERT(dstInnerLength >= blockLen, {
+    ascendc_assert(dstInnerLength >= blockLen, {
         KERNEL_LOG(KERNEL_ERROR, "dstInnerLength[%d] should be larger than blockLen[%d].", dstInnerLength, blockLen);
     });
 #endif

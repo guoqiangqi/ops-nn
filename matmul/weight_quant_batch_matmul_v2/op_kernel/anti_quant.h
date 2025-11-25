@@ -93,9 +93,9 @@ __aicore__ inline void AddMulWithBroadcastPerChannel(
     repeatParams.src1BlkStride = 0;
     repeatParams.src1RepStride = 1;
 #if defined(__CCE_KT_TEST__)
-    ASCENDC_ASSERT(n < 256, { KERNEL_LOG(KERNEL_ERROR, "repeatTimes must < 256, actual is %d", n); });
+    ascendc_assert(n < 256, { KERNEL_LOG(KERNEL_ERROR, "repeatTimes must < 256, actual is %d", n); });
     int32_t dstRepStride = kAlign / (ONE_BLK_SIZE / sizeof(T));
-    ASCENDC_ASSERT(dstRepStride < 256, {
+    ascendc_assert(dstRepStride < 256, {
         KERNEL_LOG(KERNEL_ERROR, "dstRepStride/src1RepStride(%d) must < 256, actual is %d", dstRepStride);
     });
 #endif
@@ -239,7 +239,7 @@ __aicore__ inline void AddMulWithoutBroadcastPerChannel(
     repeatParams.src1RepStride = 0;
 #if defined(__CCE_KT_TEST__)
     int32_t dstRepStride = n / (ONE_BLK_SIZE / sizeof(T));
-    ASCENDC_ASSERT(
+    ascendc_assert(
         dstRepStride < 256, { KERNEL_LOG(KERNEL_ERROR, "dstRepStride/src0RepStride(%d) must < 256", dstRepStride); });
 #endif
     AddMulWithoutBroadcastHelper<T, HasOffset>(dst, src, scale, offset, k, repeatParams, mainLoop, tailElements);
@@ -256,12 +256,12 @@ __aicore__ inline void AntiQuant(
 
 #if defined(__CCE_KT_TEST__)
     if (IsSameType<SrcDataType, float>::value) {
-        ASCENDC_ASSERT((IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value), {
+        ascendc_assert((IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value), {
             KERNEL_LOG(KERNEL_ERROR, "dtype of src, scale, offset, dst must be float");
         });
     }
     if (IsSameType<SrcDataType, half>::value) {
-        ASCENDC_ASSERT((IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value), {
+        ascendc_assert((IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value), {
             KERNEL_LOG(KERNEL_ERROR, "dtype of src, scale, offset, dst must be half");
         });
     }
@@ -278,7 +278,7 @@ __aicore__ inline void AntiQuant(
         PipeBarrier<PIPE_V>();
 #if defined(__CCE_KT_TEST__)
     } else {
-        ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
+        ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
 #endif
     }
 }
@@ -296,7 +296,7 @@ __aicore__ inline void AscendAntiQuantPerGroupWithTranspose(
         PipeBarrier<PIPE_V>();
 #if defined(__CCE_KT_TEST__)
     } else {
-        ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
+        ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
 #endif
     }
 }
@@ -313,7 +313,7 @@ __aicore__ inline void AscendAntiQuantPerChannelWithTranspose(
         PipeBarrier<PIPE_V>();
 #if defined(__CCE_KT_TEST__)
     } else {
-        ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
+        ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
 #endif
     }
 }
@@ -385,7 +385,7 @@ __aicore__ inline void AscendAntiQuantPerGroupWithoutTranspose(
         PipeBarrier<PIPE_V>();
 #if defined(__CCE_KT_TEST__)
     } else {
-        ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
+        ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
 #endif
     }
 }
@@ -402,7 +402,7 @@ __aicore__ inline void AscendAntiQuantPerChannelWithoutTranspose(
         PipeBarrier<PIPE_V>();
 #if defined(__CCE_KT_TEST__)
     } else {
-        ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
+        ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "not support this scenario"); });
 #endif
     }
 }
@@ -419,12 +419,12 @@ __aicore__ inline void AntiQuant(
 
 #if defined(__CCE_KT_TEST__)
     if (IsSameType<SrcDataType, float>::value) {
-        ASCENDC_ASSERT((IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value), {
+        ascendc_assert((IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value), {
             KERNEL_LOG(KERNEL_ERROR, "dtype of src, scale, offset, dst must be float");
         });
     }
     if (IsSameType<SrcDataType, half>::value) {
-        ASCENDC_ASSERT((IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value), {
+        ascendc_assert((IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value), {
             KERNEL_LOG(KERNEL_ERROR, "dtype of src, scale, offset, dst must be half");
         });
     }
@@ -449,7 +449,7 @@ __aicore__ inline void AntiQuant(
             //   full load group-count (n, gc, 32B)
             //   not full load group-count (n*gc, 32B)
 #if defined(__CCE_KT_TEST__)
-            ASCENDC_ASSERT(
+            ascendc_assert(
                 preGroupSize == 0, { KERNEL_LOG(KERNEL_ERROR, "preGroupSize must = 0, actual is %d", preGroupSize); });
 #endif
             AscendAntiQuantPerGroupWithTranspose<SrcDataType, ScaleOffsetDataType, DstDataType, HasOffset>(
