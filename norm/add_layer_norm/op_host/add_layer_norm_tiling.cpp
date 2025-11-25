@@ -230,7 +230,7 @@ inline TILING_TYPE AddLayerNormTilingImpl(
     // try normal tiling special case, 2 is fp16 or bf16 dtype size
     bool isSpecialTiling = (!is310P) && (isBroadcastBias) && isAllInputFP16;
     // beta, gamma, bias on ub, count(beta, gamma) = 2, mul(4, 64) required by mean and rstd
-    int32_t ubCacheSize = static_cast<int32_t>(sizeof(float)) * 2 * numColAligned * bufferNum +
+    int64_t ubCacheSize = static_cast<int32_t>(sizeof(float)) * 2 * numColAligned * bufferNum +
                           dtSize * numColAligned * bufferNum + 4 * 64 + UB_RESERVED_BYTE;
     // ubsize for one row compute, we have 3 TQue and 2 fp32 TBuf, and count(mean, rstd) = 2 TQues, which size is 4
     // Bytes
