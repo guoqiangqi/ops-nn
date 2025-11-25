@@ -108,7 +108,7 @@ public:
     const char *opName = nullptr;
     ge::Format aFormat = ge::FORMAT_ND;
     ge::Format bFormat = ge::FORMAT_ND;
-    ge::Format cFormat = ge::FORMAT_ND;  // 新增数据成员要修改Reset函数
+    ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
 };
 
 enum class QuantBatchMatmulV3Trans : uint32_t{
@@ -136,7 +136,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     bool IsCapable() override;
     void InitCompileInfo();
-    
+
     // 根据V3/V4原型获取输入index
     virtual uint32_t GetX1Idx() const;
     virtual uint32_t GetX2Idx() const;

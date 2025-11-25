@@ -297,7 +297,7 @@ int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape &x1Shap
         if (IsMicroScaling()) {
             return 0;
         }
-        OP_LOGD("QuantBatchMatmulV3", "CheckFusionBatchA success, start fusion batch A to m dimendion.");
+        OP_LOGD(inputParams_.opName, "CheckFusionBatchA success, start fusion batch A to m dimendion.");
         return OUTPUT_INFER_SUCCESS;
     }
     return 0;
@@ -530,7 +530,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     }
     auto isPerTensorStr = inputParams_.isPerTensor ? "true" : "false";
     auto isPertokenStr = inputParams_.isPertoken ? "true" : "false";
-    OP_LOGD("QuantBatchMatmulV3", "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %s, isPertoken: %s",
+    OP_LOGD(inputParams_.opName, "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %s, isPertoken: %s",
             inputParams_.batchA, inputParams_.batchB, inputParams_.batchC, isPerTensorStr, isPertokenStr);
     return true;
 }

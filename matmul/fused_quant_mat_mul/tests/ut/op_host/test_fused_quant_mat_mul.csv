@@ -1,0 +1,2 @@
+socVersion,caseName,coreNum,x1dim,x2dim,ydim,batchA,batchB,batchC,m,k,n,offsetFlag,biasFlag,transA,transB,quantMode,x1Dtype,x2Dtype,scaleDtype,biasDtype,yDtype,fusedTypeOp,result,tilingKey
+MC62CM12AA,FQBMM_01,8,3,3,3,8,8,8,32,32,32,0,0,0,0,0,INT8,INT8,UINT64,INT32,FLOAT16,relu,TRUE,4352
