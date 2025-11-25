@@ -88,7 +88,7 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
     function(add_parent_path input_list output_list)
       set(path_list "")
       foreach(item ${input_list})
-        list(APPEND filtered_list "${ASCEND_AUTOGEN_PATH}/${item}")
+        list(APPEND path_list "${ASCEND_AUTOGEN_PATH}/${item}")
       endforeach()
       set(${output_list} "${path_list}" PARENT_SCOPE)
     endfunction()
