@@ -89,7 +89,7 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
       set(filtered_list "")
       foreach(item ${input_list})
         if("${item}" MATCHES "${pattern}")
-          list(APPEND filtered_list "${item}")
+          list(APPEND filtered_list "${ASCEND_AUTOGEN_PATH}/${item}")
         endif()
       endforeach()
       set(${output_list} "${filtered_list}" PARENT_SCOPE)
