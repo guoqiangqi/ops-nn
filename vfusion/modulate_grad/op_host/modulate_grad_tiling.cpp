@@ -114,10 +114,10 @@ namespace optiling{
         ge::DataType dataType = context -> GetInputDesc(0) ->GetDataType();
         const gert::StorageShape* grad_output_shape = context->GetInputShape(GRAD_OUTPUT_INDEX);
         const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
-        const gert::StorageShape* scale_shape = context-> GetOptionalInputShape(SCALE_INDEX);
-        const gert::StorageShape* shift_shape = context-> GetOptionalInputShape(SHIFT_INDEX);
-        if (scale_shape) {has_scale = 1;}
-        if (shift_shape) {  has_shift = 1;}
+        auto scale_input = context->GetOptionalInputTensor(SCALE_INDEX);
+        auto shift_input = context->GetOptionalInputTensor(SHIFT_INDEX);
+        has_scale = scale_input == nullptr ? 0 : 1;
+        has_shift = shift_input == nullptr ? 0 : 1;
         const uint32_t B = input_shape -> GetStorageShape().GetDim(0);
         const uint32_t L = input_shape -> GetStorageShape().GetDim(1);
         const uint32_t D = input_shape -> GetStorageShape().GetDim(2);
