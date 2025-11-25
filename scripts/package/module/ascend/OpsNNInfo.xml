@@ -1,32 +1,62 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <block name="OpsNNInfO" copy_type="delivery" src_path="lib/" dst_path="" install_path="" install_own="$username:$usergroup" install_mod="550" install_type="all">
-    <file_info value="op_host" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)" install_path="ops_nn/built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)">
+    <file_info value="op_host" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)" install_path="opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)">
         <file value="libophost_nn.so" file_type="shared"/>
     </file_info>
 
-    <file_info value="op_graph" copy_type="delivery" src_path="" dst_path="built-in/op_graph/inc" install_path="ops_nn/built-in/op_graph/inc" install_type="devel">
+    <file_info value="op_graph" copy_type="delivery" src_path="" dst_path="built-in/op_graph/inc" install_path="opp/built-in/op_graph/inc" install_type="devel">
         <file value="nn_ops.h"/>
     </file_info>
 
-    <file_info value="aclnn_api" copy_type="delivery" src_path="built-in/op_api" dst_path="built-in/op_api/lib64/$(ARCH)" install_path="ops_nn/built-in/op_api/lib64/$(ARCH)">
+    <file_info value="aclnn_api" copy_type="delivery" src_path="built-in/op_api" dst_path="built-in/op_impl/ai_core/tbe/op_api/lib/linux/$(ARCH)" install_path="opp/built-in/op_impl/ai_core/tbe/op_api/lib/linux/$(ARCH)">
         <file value="libopapi_nn.so"/>
     </file_info>
 
-    <file_info value="aclnn_inc" copy_type="delivery" src_path="built-in/op_api" dst_path="built-in/op_api/include" install_path="ops_nn/built-in/op_api/include">
-        <file value="aclnnop" entity="true"/>
+    <file_info value="aclnn_api_lib64" copy_type="delivery" src_path="built-in/op_api" dst_path="built-in/op_impl/ai_core/tbe/op_api/lib/linux/$(ARCH)" install_path="opp/lib64">
+        <file value="libopapi_nn.so"/>
+    </file_info>
+
+    <file_info value="aclnn_inc" copy_type="delivery" src_path="built-in/op_api" dst_path="include/aclnnop" install_path="opp/include/aclnnop">
+        <file value="ops_nn" entity="true"/>
+    </file_info>
+
+    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend310b" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend310b">
+        <file value="aic-ascend310b-ops-info-nn.json" optional="true"/>
+    </file_info>
+
+    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend310p" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend310p">
+        <file value="aic-ascend310p-ops-info-nn.json" optional="true"/>
+    </file_info>
+
+    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910">
+        <file value="aic-ascend910-ops-info-nn.json" optional="true"/>
+    </file_info>
+
+    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910b" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910b">
+        <file value="aic-ascend910b-ops-info-nn.json" optional="true"/>
+    </file_info>
+
+    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910_93" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910_93">
+        <file value="aic-ascend910_93-ops-info-nn.json" optional="true"/>
+    </file_info>
+
+    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910_95" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910_95">
+        <file value="aic-ascend910_95-ops-info-nn.json" optional="true"/>
     </file_info>
 
     <dir_info value="OpsNNInfo" install_mod="750" install_type="all">
-        <path value="ops_nn/built-in/op_impl/ai_core/tbe/op_host"/>
-        <path value="ops_nn/built-in/op_impl/ai_core/tbe/op_host/lib"/>
-        <path value="ops_nn/built-in/op_impl/ai_core/tbe/op_host/lib/linux"/>
-        <path value="ops_nn/built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)"/>
-        <path value="ops_nn/built-in/op_graph"/>
-        <path value="ops_nn/built-in/op_graph/inc"/>
-        <path value="ops_nn/built-in/op_api"/>
-        <path value="ops_nn/built-in/op_api/lib64"/>
-        <path value="ops_nn/built-in/op_api/lib64/$(ARCH)"/>
-        <path value="ops_nn/built-in/op_api/include"/>
-        <path value="ops_nn/built-in/op_api/include/aclnnop"/>
+        <path value="opp/built-in/op_impl/ai_core/tbe/op_host"/>
+        <path value="opp/built-in/op_impl/ai_core/tbe/op_host/lib"/>
+        <path value="opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux"/>
+        <path value="opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)"/>
+        <path value="opp/built-in/op_graph"/>
+        <path value="opp/built-in/op_graph/inc"/>
+        <path value="opp/built-in/op_api"/>
+        <path value="opp/built-in/op_api/lib64"/>
+        <path value="opp/built-in/op_api/lib64/$(ARCH)"/>
+        <path value="opp/include/aclnnop"/>
+        <path value="opp/include/aclnnop/level2"/>
+        <path value="opp/include/aclnnop/ops_nn"/>
+        <path value="opp/include/aclnnop/ops_nn/level2"/>
     </dir_info>
 </block>

@@ -1,23 +1,81 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <block name="OpsNNKernel" copy_type="delivery" src_path="lib/" dst_path="" install_path="" install_own="$username:$usergroup" install_mod="550" install_type="all" pkg_feature="opp_binary">
-    <file_info value="tbe" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe" install_path="ops_nn/built-in/op_impl/ai_core/tbe">
-        <file value="config" entity="true"/>
-        <file value="impl" entity="true"/>
-        <file value="kernel" entity="true" optional="true"/>
+    <file_info value="kernel_src" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/impl/ops_nn" install_path="opp/built-in/op_impl/ai_core/tbe/impl/ops_nn">
+        <file value="ascendc" entity="true"/>
+        <file value="dynamic" entity="true"/>
     </file_info>
 
-    <file_info value="tbe" src_path="op_hst" dst_path="built-in/op_impl/aicpu" install_path="ops_nn/built-in/op_impl/aicpu">
-        <file value="config" install_mod="755" entity="true" optional="true"/>
-        <file value="kernel" install_mod="755" entity="true" optional="true"/>
+    <file_info value="kernel" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/ascend310b" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/ascend310b">
+        <file value="ops_nn" entity="true" optional="true"/>
     </file_info>
 
-    <file_info value="rtkb" copy_type="source" src_path="" dst_path="built-in/data" install_path="ops_nn/built-in/data">
+    <file_info value="kernel" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/ascend310p" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/ascend310p">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="kernel" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/ascend910" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/ascend910">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="kernel" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/ascend910b" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/ascend910b">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="kernel" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/ascend910_93" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/ascend910_93">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="kernel" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/ascend910_95" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/ascend910_95">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="config" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/config/ascend310b" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend310b">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="config" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/config/ascend310p" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend310p">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="config" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/config/ascend910" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="config" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/config/ascend910b" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910b">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="config" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/config/ascend910_93" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910_93">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="config" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/kernel/config/ascend910_95" install_path="opp/built-in/op_impl/ai_core/tbe/kernel/config/ascend910_95">
+        <file value="ops_nn" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="aicpu_config" src_path="op_host" dst_path="built-in/op_impl/aicpu/config" install_path="opp/built-in/op_impl/aicpu/config">
+        <file value="aicpu_nn.json" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="aicpu_kernel" src_path="op_host" dst_path="built-in/op_impl/aicpu/kernel" install_path="opp/built-in/op_impl/aicpu/kernel">
+        <file value="libnn_aicpu_kernels.so" entity="true" optional="true"/>
+    </file_info>
+
+    <file_info value="rtkb" copy_type="source" src_path="" dst_path="built-in/data" install_path="opp/built-in/data">
         <file value="op" entity="true" optional="true"/>
     </file_info>
 
     <dir_info value="OpsNNKernel" install_mod="750" install_type="all">
-        <path value="ops_nn/built-in/op_impl/ai_core/tbe"/>
-        <path value="ops_nn/built-in/data"/>
-        <path value="ops_nn/built-in/data/op"/>
+        <path value="opp/built-in/op_impl/ai_core/tbe"/>
+        <path value="opp/built-in/data"/>
+        <path value="opp/built-in/data/op"/>
+    </dir_info>
+    <dir_info value="OpsNNKernel" install_mod="550" install_type="all">
+        <path value="opp/built-in/op_impl/ai_core/tbe/impl/ascendc"/>
+        <path value="opp/built-in/op_impl/ai_core/tbe/impl/dynamic"/>
+    </dir_info>
+    <dir_info value="OpsNNAiCpuKernel" install_mod="755" install_type="all">
+        <path value="opp/built-in/op_impl/aicpu/kernel"/>
+        <path value="opp/built-in/op_impl/aicpu/config"/>
     </dir_info>
 </block>

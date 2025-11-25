@@ -91,7 +91,44 @@ create_ops_nn_opp_link_list() {
     done
 }
 
+link_dir_sub_dirs_files()
+{
+    local src_dir="$1"
+    local dst_dir="$2"
+    if [ ! -d "${src_dir}" ]; then
+        return 0
+    fi
+
+    local revertPermission=0
+    if [ "$(id -u)" != 0 ] && [ ! -w "${dst_dir}" ]; then
+        chmod u+w "${dst_dir}" 2>/dev/null
+        revertPermission=1
+    fi
+
+    for sub_item in $(ls ${src_dir}); do
+        if [ "$src_dir/$sub_item" == "$dst_dir" ];
+        then
+           continue
+        fi
+        createrelativelysoftlink "$src_dir/$sub_item" "$dst_dir/$sub_item"
+        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${src_dir}""/""${sub_item}"). "
+    done
+
+    if [ $revertPermission -eq 1 ]; then
+       chmod u-w "${dst_dir}" 2>/dev/null
+    fi
+}
+
 get_version_dir "ops_nn_version_dir" "$install_path/$version_dir/ops_nn/version.info"
+
+opp_dir=$install_path/$version_dir/opp
+link_dir_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/ascendc $opp_dir/built-in/op_impl/ai_core/tbe/impl/ascendc
+link_dir_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/dynamic $opp_dir/built-in/op_impl/ai_core/tbe/impl/dynamic
+
+link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $opp_dir/include/aclnnop/ops_nn/level2
+link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $opp_dir/include/aclnnop/
+link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn/level2 $opp_dir/include/aclnnop/level2
+rm -f $opp_dir/include/aclnnop/level2/level2
 
 if [ -n "$ops_nn_version_dir" ]; then
     logandprint "[INFO]: Start create latest ops_nn."
@@ -114,66 +151,52 @@ if [ -n "$ops_nn_version_dir" ]; then
     create_ops_nn_opp_link $install_path/latest "ops_nn" $install_path/$version_dir "ops_nn"
 
     PATTERN="ascend*"
-    opp_aic_info_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/config
-    ops_aic_info_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/config
-    files=( $ops_aic_info_path/$PATTERN )
+    src_aic_info_path=$opp_dir/built-in/op_impl/ai_core/tbe/config
+    dst_aic_info_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/config
+    files=( $src_aic_info_path/$PATTERN )
     for file_path in "${files[@]}"; do
-        filename=$(basename "$file_path")
-        json_file="aic-${filename}-ops-info-nn.json"
-        create_ops_nn_opp_link ${opp_aic_info_path}/${filename} $json_file ${ops_aic_info_path}/${filename} $json_file
+        soc_name=$(basename "$file_path")
+        json_file="aic-${soc_name}-ops-info-nn.json"
+        create_ops_nn_opp_link ${dst_aic_info_path}/${soc_name} $json_file ${src_aic_info_path}/${soc_name} $json_file
     done
 
-    opp_impl_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl
-    ops_impl_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe
-    create_ops_nn_opp_link ${opp_impl_path} "ops_nn" ${ops_impl_path} "impl"
+    link_dir_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/ascendc $install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc
+    link_dir_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/dynamic $install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic
 
-    opp_dynamic_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl/dynamic
-    ops_dynamic_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/impl/dynamic
-    create_ops_nn_opp_link_list ${opp_dynamic_path} ${ops_dynamic_path}
-
-    opp_ascendc_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/impl/ascendc
-    ops_ascendc_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/impl/ascendc
-    create_ops_nn_opp_link_list ${opp_ascendc_path} ${ops_ascendc_path}
-
-    opp_kernel_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel
-    ops_kernel_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/kernel
+    src_kernel_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel
+    dst_kernel_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel
     files=( $ops_kernel_path/$PATTERN )
     for file_path in "${files[@]}"; do
-        filename=$(basename "$file_path")
-        create_ops_nn_opp_link ${opp_kernel_path}/${filename} "ops_nn" ${ops_kernel_path} "$filename"
-        create_ops_nn_opp_link_list ${opp_kernel_path}/${filename} "${ops_kernel_path}/${filename}"
+        soc_name=$(basename "$file_path")
+        create_ops_nn_opp_link ${dst_kernel_path}/${soc_name} "ops_nn" ${src_kernel_path} "$soc_name"
+        link_dir_sub_dirs_files ${src_kernel_path}/${soc_name}/ops_nn "${dst_kernel_path}/${soc_name}"
     done
 
-    opp_config_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config
-    ops_config_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/kernel/config
-    files=( $ops_config_path/$PATTERN )
+    src_config_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel/config
+    dst_config_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/config
+    files=( $src_config_path/$PATTERN )
     for file_path in "${files[@]}"; do
-        filename=$(basename "$file_path")
-        create_ops_nn_opp_link ${opp_config_path}/${filename} "ops_nn" ${ops_config_path} "$filename"
-        create_ops_nn_opp_link_list ${opp_config_path}/${filename} "${ops_config_path}/${filename}"
+        soc_name=$(basename "$file_path")
+        create_ops_nn_opp_link ${dst_config_path}/${soc_name} "ops_nn" ${src_config_path} "$soc_name"
+        link_dir_sub_dirs_files ${src_config_path}/${soc_name}/ops_nn "${dst_config_path}/${soc_name}"
     done
 
-    opp_host_path=${opp_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
-    ops_host_path=${ops_nn_dst_dir}/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
-    create_ops_nn_opp_link ${opp_host_path} "libophost_nn.so" ${ops_host_path} "libophost_nn.so"
+    src_host_path=$opp_dir/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
+    dst_host_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
+    create_ops_nn_opp_link ${dst_host_path} "libophost_nn.so" ${src_host_path} "libophost_nn.so"
 
-    opp_graph_inc_path=${opp_dst_dir}/built-in/op_graph/inc
-    ops_graph_inc_path=${ops_nn_dst_dir}/built-in/op_graph/inc
-    create_ops_nn_opp_link ${opp_graph_inc_path} "nn_ops.h" ${ops_graph_inc_path} "nn_ops.h"
+    src_graph_inc_path=$opp_dir/built-in/op_graph/inc
+    dst_graph_inc_path=$install_path/latest/opp/built-in/op_graph/inc
+    create_ops_nn_opp_link ${dst_graph_inc_path} "nn_ops.h" ${src_graph_inc_path} "nn_ops.h"
 
-    latest_api_inc_path=${arch_dst_dir}/include/aclnnop
-    opp_api_inc_path=${opp_dst_dir}/include/aclnnop
-    opp_api_level2_inc_path=${opp_dst_dir}/include/aclnnop/level2
-    ops_api_inc_path=${ops_nn_dst_dir}/built-in/op_api/include/aclnnop
-    create_ops_nn_opp_link_list ${latest_api_inc_path} ${ops_api_inc_path}
-    create_ops_nn_opp_link_list ${opp_api_inc_path} ${ops_api_inc_path}
-    create_ops_nn_opp_link_list ${opp_api_level2_inc_path} ${ops_api_inc_path}
+    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $install_path/latest/include/aclnnop/
+    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn/level2 $install_path/latest/include/aclnnop/level2
+    rm -f $install_path/latest/include/aclnnop/level2/level2
 
-    latest_api_lib_path=${arch_dst_dir}/lib64
-    opp_api_lib_path=${opp_dst_dir}/lib64
-    ops_api_lib_path=${ops_nn_dst_dir}/built-in/op_api/lib64/${architecture}
-    create_ops_nn_opp_link_list ${opp_api_lib_path} ${ops_api_lib_path}
-    create_ops_nn_opp_link_list ${latest_api_lib_path} ${ops_api_lib_path}
+    create_ops_nn_opp_link $install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_api/lib/linux/${architecture} "libopapi_nn.so" $opp_dir/built-in/op_impl/ai_core/tbe/op_api/lib/linux/${architecture} "libopapi_nn.so"
+    create_ops_nn_opp_link $install_path/latest/opp/lib64/ "libopapi_nn.so" $opp_dir/lib64/ "libopapi_nn.so"
+    create_ops_nn_opp_link $install_path/latest/${architectureDir}/lib64/ "libopapi_nn.so" $opp_dir/lib64/ "libopapi_nn.so"
+
     chmod "${opp_original_perms}" "$opp_dst_dir"
     chmod "${arch_original_perms}" "$arch_dst_dir"
     logandprint "[INFO]:Create latest ops_nn successfully."
