@@ -255,19 +255,32 @@ __aicore__ inline void logsoftmax_grad(
 
 内部通过模板类 `LogSoftmaxGradND<T>` 针对不同数据类型（`half/float/bfloat16_t`）分别实例化，`LogSoftmaxGradTilingData` 则描述逻辑上的 `[N, D]` 视图及每个核负责的行区间。
 
-#### 2.3.1 AscendC 算子相关约束
+#### 2.3.2 AscendC 算子相关约束
 
 Ascend C 内核在设计上有以下关键约束：
 
 - **维度约束**
   - 通过 `OP_CHECK_MAX_DIM` 将 Tensor 维度数限制在不超过 8 维；
-  - 逻辑上将 ND Tensor 展开为 `[N, D]`，其中 `D` 为沿 `dim` 的长度，`N` 为其余维度乘积。
+  
+  - 逻辑上将 ND Tensor 折叠为 **三段式视图** `outer × axis × inner`：其中
+  
+    - `axis = dim` 对应长度为 **`axisSize`**；
+  
+    - `outer` 为 `dim` 之前各维度的乘积 **`outerSize`**；
+  
+    - `inner` 为 `dim` 之后各维度的乘积 **`innerSize`**；
+       在内核调度中进一步使用二维切片视图 **`[S, D]`**，其中 **`S = outerSize × innerSize`**（每个切片是一行），**`D = axisSize`**（沿归约轴的长度）。这些量在 tiling 数据结构中以 `outerSize/axisSize/innerSize/totalElems` 明确给出，`totalSlices = outerSize × innerSize` 用于分配 AICore 负载。
+  
+      > 说明：`outer/axis/inner` 的计算由 tiling 侧根据 `shape` 和 `axis` 得出；`axis` 先经负轴归一化再使用。
+  
 - **形状约束**
   - 要求 `gradOutput`、`output` 与 `out` 三者的 shape 完全一致，不再支持 TBE 中的广播场景；
   - 不支持多轴归约，`dim` 为单轴。
+  
 - **axis / dim 约束**
   - `dim` 取值范围为 `[-rank, rank-1]`，支持负轴；
   - 内部在 Host 侧统一将 `dim` 规范化为非负整型。
+  
 - **dtype 约束**
   - 内核支持 `float16`、`float32`、`bfloat16` 三种数据类型；
   - BF16 仅在 Ascend 910B~910E 等支持 BF16 的 SoC 上启用。
@@ -302,7 +315,11 @@ LogSoftmaxGrad L0 实现整体采用“三层结构”：
 核数策略由 tiling 模块统一规划，Host 侧不显式指定每个核的行数，而是：
 
 - 在编译 / Tiling 阶段，根据张量规模等因素填充 `LogSoftmaxGradTilingData`（`batchSize`、`lastDimSize`、`needCoreNum`、`tileSize`）：
-  - 将逻辑形状展开为 `[N, D]`，并分别写入 `batchSize = N`、`lastDimSize = D`；
+  - Host/Tiling 不使用 `batchSize/lastDimSize` 字段。Tiling 侧根据 `shape` 与 `axis` 计算并**写入**：
+    - `outerSize`（`dim` 之前维度乘积）、`axisSize`（沿 `dim` 的长度）、`innerSize`（`dim` 之后维度乘积）、`totalElems = outerSize × axisSize × innerSize`；
+    - `needCoreNum`（不超过物理核数且不超过 `totalSlices = outerSize × innerSize`）；
+    - `tileSize`（依据 `axisSize/innerSize/UB` 能力由 `ChooseTileSize` 估计，`innerSize>1` 时更保守）。
+       AICore 在运行时依据 `needCoreNum` 将 **`totalSlices = outerSize × innerSize`** 平均划分到各核处理（每个切片对应一行 `D = axisSize` 的计算）。
   - 根据参与计算的 AICore 数量设置 `needCoreNum`；
   - 同时预估合适的 `tileSize`，保证单核在 UB 和 LocalMemory 约束下有足够的并行度。
 
@@ -325,7 +342,7 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 ##### 3.2.1.3 tilingKey 规划策略
 
-当前版本的 Ascend C 头文件中不再显式保存 `tilingKey` 字段，而是通过模板参数 `T` 对不同数据类型进行静态实例化：
+Ascend C **通过 tilingKey 的 `schMode`** 选择 FP16/FP32/BF16 的模板实例（`LOGSOFTMAX_GRAD_TPL_SCH_MODE_FP16/FP32/BF16`），Kernel 入口处用 `TILING_KEY_IS(...)` 分派到对应 `LogSoftmaxGrad<T>` 实现。
 
 - 编译阶段分别生成 `LogSoftmaxGradND<half>`、`LogSoftmaxGradND<float>` 和 `LogSoftmaxGradND<bfloat16_t>` 三个内核实现；
 - Host 侧在调用时根据 `gradOutput` 的 dtype 选择对应的模板实例，无需再在 `LogSoftmaxGradTilingData` 中传递 `tilingKey`；
@@ -337,11 +354,11 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 ##### 3.2.2.1 kernel 侧实现描述
 
-Ascend C 内核的核心目标是在逻辑二维视图 `[N, D]` 上实现如下公式：
+Ascend C 内核的核心目标是在 **二维切片 × 轴长** 的视图上计算：将 ND 形状按 `outer × axis × inner` 折叠，形成切片数 **`S = outerSize × innerSize`**，每个切片长度 **`D = axisSize`**。内核对每个切片执行**两遍扫描**实现
 
-grad_input[i,j]=grad_output[i,j]−exp⁡(output[i,j])⋅∑k=0D−1(grad_output[i,k])  \mathrm{grad\_input}[i,j] =  \mathrm{grad\_output}[i,j] -  \exp(\mathrm{output}[i,j]) \cdot  \sum\nolimits_{k=0}^{D-1}(\mathrm{grad\_output}[i,k])grad_input[i,j]=grad_output[i,j]−exp(output[i,j])⋅∑k=0D−1(grad_output[i,k])
+grad_input[j]=grad_output[j]−exp⁡(output[j])⋅∑k=0D−1grad_output[k]\mathrm{grad\_input}[j] = \mathrm{grad\_output}[j] - \exp(\mathrm{output}[j]) \cdot \sum\nolimits_{k=0}^{D-1}\mathrm{grad\_output}[k]grad_input[j]=grad_output[j]−exp(output[j])⋅∑k=0D−1grad_output[k]
 
-其中 `i ∈ [0, N)` 表示行索引，`j ∈ [0, D)` 表示列索引。实现同样分为两遍扫描：
+第一遍在 FP32 中归约整行 `sum_dy`，第二遍用 `exp(output)` 与 `sum_dy` 逐元素计算并写回，必要时再 cast 至目标 dtype。切片在核内通过 `outerSize/innerSize` 计算 `sliceBeg/sliceEnd`，并根据是否**最后一维**决定连续/跨步拷贝路径（`contiguous_ = (innerSize == 1)`）。
 
 1. **第一遍：计算每行标量 sum_dy**
 
@@ -377,24 +394,37 @@ grad_input[i,j]=grad_output[i,j]−exp⁡(output[i,j])⋅∑k=0D−1(grad_output
 
 ```mermaid
 flowchart TD
-    K0["读取 LogSoftmaxGradTilingData<br/>(batchSize,lastDimSize,needCoreNum,tileSize)"] --> K1["计算当前核负责的<br/>rowStart,rowEnd"]
-    K1 --> K2{"遍历每一行 row∈[rowStart,rowEnd)"}
-    K2 --> K3["初始化 sum_dy = 0 (FP32)"]
-    K3 --> K4{"第一遍: col = 0..D-1<br/>步长 tileSize"}
-    K4 --> K5["GM→UB 加载 grad_output_tile"]
-    K5 --> K6["根据 dtype 做 cast<br/>(FP16/BF16→FP32)"]
-    K6 --> K7["向量归约: sum_dy += sum(grad_output_tile)"]
-    K7 --> K4
-    K4 --> K8["完成第一遍归约<br/>得到该行 sum_dy"]
-    K8 --> K9{"第二遍: col = 0..D-1<br/>步长 tileSize"}
-    K9 --> K10["GM→UB 再次加载 grad_output_tile, output_tile"]
-    K10 --> K11["计算 exp_y_tile = exp(output_tile) (FP32)"]
-    K11 --> K12["逐元素计算<br/>dx_tile = grad_output_tile - exp_y_tile * sum_dy"]
-    K12 --> K13["如需则 cast FP32→目的 dtype"]
-    K13 --> K14["UB→GM 写回 dx_tile 到 grad_input"]
-    K14 --> K9
-    K9 --> K2
-    K2 --> KEND["当前核处理完成，等待 Runtime 汇总"]
+    K0["读取 TilingData(outerSize, axisSize, innerSize, needCoreNum, tileSize)"] --> K1["根据 blockIdx 计算切片区间 sliceBeg/sliceEnd<br/>其中 totalSlices = outerSize × innerSize"]
+    K1 --> K2{"遍历切片 s ∈ [sliceBeg, sliceEnd)"}
+    K2 --> K2a["outerIdx = s / innerSize<br/>innerIdx = s % innerSize"]
+    K2a --> K3["计算该切片在 GM 的起始 base 与 innerStride<br/>(innerStride = innerSize，contiguous = (innerSize==1))"]
+
+    %% Pass 1: reduce_sum(dy) in FP32 with (contiguous vs strided) path
+    K3 --> P1S["第一遍：归约整行 sum_dy (长度 D=axisSize)"]
+    P1S --> P1L{"left > 0 ?"}
+    P1L -->|是| P1T["cnt = min(tileSize, left)；预取下一 tile（如有）"]
+    P1T --> P1C{"contiguous ?"}
+    P1C -->|是| P1B0["DataCopy(gy_tile, gyGm[base + k*innerStride], cnt)"]
+    P1C -->|否| P1B1["DataCopyStrided(gy_tile, gyGm, base + k*innerStride, innerStride, cnt)"]
+    P1B0 --> P1Cast["Cast gy_tile → FP32"] --> P1Acc["sum_dy += sum(gy_tile)"]
+    P1B1 --> P1Cast
+    P1Acc --> P1Upd["k += cnt；left -= cnt；若存在下一 tile：ping↔pong 切换"] --> P1L
+    P1L -->|否| P1E["完成该行 sum_dy (FP32 标量)"]
+
+    %% Pass 2: compute grad_input using sum_dy
+    P1E --> P2S["第二遍：逐元素计算 dx = gy - exp(y) * sum_dy"]
+    P2S --> P2L{"left > 0 ?"}
+    P2L -->|是| P2T["cnt = min(tileSize, left)；预取下一 tile（如有）"]
+    P2T --> P2C{"contiguous ?"}
+    P2C -->|是| P2B0["DataCopy(gy_tile, gyGm[...], cnt)；DataCopy(y_tile, yGm[...], cnt)"]
+    P2C -->|否| P2B1["DataCopyStrided(gy_tile, ... stride=innerStride)；同理 y_tile"]
+    P2B0 --> P2Cast["Cast gy/y → FP32"] --> P2Ops["exp(y_tile)；mul(sum_dy)；sub(gy - ...)"]
+    P2B1 --> P2Cast
+    P2Ops --> P2W["必要时 cast → 目标 dtype 并 DataCopy 写回 gx"]
+    P2W --> P2Upd["k += cnt；left -= cnt；若存在下一 tile：ping↔pong 切换"] --> P2L
+    P2L -->|否| K2
+
+    K2 --> KEND["该核完成，等待调度汇总"]
 
 ```
 
