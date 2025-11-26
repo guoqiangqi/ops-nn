@@ -215,29 +215,29 @@ static constexpr uint64_t VEC_MAX_ELEM_B16 = VECTOR_REG_WIDTH / sizeof(half);
 template <typename T>
 __aicore__ inline T CeilAlign(T a, T b)
 {
-    ascendc_assert(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
+    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b * b;
 }
 
 __aicore__ inline uint32_t CeilAlign(uint32_t a, uint32_t b)
 {
-    ascendc_assert(
+    ASCENDC_ASSERT(
         a <= (std::numeric_limits<uint32_t>::max() - b), { KERNEL_LOG(KERNEL_ERROR, "CeilAlign uint32 over limit."); });
-    ascendc_assert(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
+    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b * b;
 }
 
 template <typename T>
 __aicore__ inline T CeilDiv(T a, T b)
 {
-    ascendc_assert(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
+    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b;
 }
 
 template <typename T>
 __aicore__ inline T FloorDiv(T a, T b)
 {
-    ascendc_assert(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
+    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return a / b;
 }
 
@@ -271,7 +271,7 @@ __aicore__ inline void DataCopyPad2D(
     uint32_t dstInnerLength, uint32_t srcInnerLength)
 {
 #if defined(__CCE_KT_TEST__)
-    ascendc_assert(dstInnerLength >= blockLen, {
+    ASCENDC_ASSERT(dstInnerLength >= blockLen, {
         KERNEL_LOG(KERNEL_ERROR, "dstInnerLength[%d] should be larger than blockLen[%d].", dstInnerLength, blockLen);
     });
 #endif

@@ -16,14 +16,14 @@ namespace WeightQuantBatchMatmulV2::Arch35::Act {
 template <typename T>
 DEVICE constexpr T CeilDiv(T a, T b)
 {
-    ascendc_assert(b != 0, { X_LOG("Division by zero error!"); });
+    ASCENDC_ASSERT(b != 0, { X_LOG("Division by zero error!"); });
     return (a + b - 1) / b;
 }
 
 template <typename T>
 DEVICE constexpr T CeilAlign(T a, T b)
 {
-    ascendc_assert(b != 0, { X_LOG("Division by zero error!"); });
+    ASCENDC_ASSERT(b != 0, { X_LOG("Division by zero error!"); });
     return (a + b - 1) / b * b;
 }
 

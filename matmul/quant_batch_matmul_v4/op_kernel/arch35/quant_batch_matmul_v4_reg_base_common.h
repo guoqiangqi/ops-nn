@@ -590,7 +590,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else {
 #ifdef __CCE_KT_TEST__
-            ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
 #endif
         }
     } else {  // B 矩阵非转置
@@ -1125,7 +1125,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::CeilDiv(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
-    ascendc_assert(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
+    ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
 #endif
     if (y == 0) {
         return 0;
@@ -1140,7 +1140,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::CeilAlign(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
-    ascendc_assert(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
+    ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
 #endif
     if (y == 0) {
         return 0;
@@ -1155,7 +1155,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::FloorAlign(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
-    ascendc_assert(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
+    ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
 #endif
     if (y == 0) {
         return 0;
@@ -1222,7 +1222,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else {  // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
 #endif
         }
     } else {
@@ -1246,7 +1246,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else {  // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ascendc_assert(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
 #endif
         }
     }

@@ -25,7 +25,7 @@ DEVICE void CopyGmToUbIntervalDataCopy(
     uint32_t dstInnerLength, uint32_t srcInnerLength)
 {
 #if defined(__CCE_KT_TEST__)
-    ascendc_assert(dstInnerLength >= blockLen, {
+    ASCENDC_ASSERT(dstInnerLength >= blockLen, {
         X_LOG("dstInnerLength[%d] should be larger than blockLen[%d].", dstInnerLength, blockLen);
     });
 #endif
@@ -51,7 +51,7 @@ DEVICE void CopyGmToUbIntervalDataCopy(
         "DataCopyPad2D blockCount %d blockLen %d srcStride %d dstStride %d", params.blockCount, params.blockLen,
         params.srcStride, params.dstStride);
 #if defined(__CCE_KT_TEST__)
-    ascendc_assert(params.blockLen > 0, { X_LOG("blockLen[%d] should be larger than 0.", params.blockLen); });
+    ASCENDC_ASSERT(params.blockLen > 0, { X_LOG("blockLen[%d] should be larger than 0.", params.blockLen); });
 #endif
     DataCopyPad(dst, src, params, padParams);
 }
