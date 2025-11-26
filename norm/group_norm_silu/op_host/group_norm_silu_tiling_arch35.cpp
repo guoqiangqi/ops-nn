@@ -22,6 +22,8 @@ static const uint64_t INDEX_NUM_GROUPS = 0;
 static const uint64_t INDEX_EPSILON = 1;
 static const uint64_t INDEX_ACTIVATE_SILU = 2;
 static const uint64_t OUTPUT_IDX_Y = 0;
+static const uint64_t OUTPUT_IDX_MEAN = 1;
+static const uint64_t OUTPUT_IDX_RSTD = 2;
 static const uint64_t EMPTY_SHAPE_SIZE = 0;
 static const uint64_t DIM_0 = 0;
 static const uint64_t DIM_1 = 1;
@@ -68,10 +70,10 @@ static ge::graphStatus CheckMixRegBase(const gert::TilingContext* context)
 {	
     auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();	
     if (compileInfo->isRegbase) {	
-        auto out1Ptr = context->GetOutputDesc(INPUT_IDX_GAMMA);	
+        auto out1Ptr = context->GetOutputDesc(OUTPUT_IDX_MEAN);	
         OP_CHECK_NULL_WITH_CONTEXT(context, out1Ptr);	
         auto out1Dtype = out1Ptr->GetDataType();	
-        auto out2Ptr = context->GetOutputDesc(INPUT_IDX_BETA);	
+        auto out2Ptr = context->GetOutputDesc(OUTPUT_IDX_RSTD);	
         OP_CHECK_NULL_WITH_CONTEXT(context, out2Ptr);	
         auto out2Dtype = out2Ptr->GetDataType();	
         if ((out1Dtype == out2Dtype) && (out1Dtype == ge::DT_FLOAT)) {	
