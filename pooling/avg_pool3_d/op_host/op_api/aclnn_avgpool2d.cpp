@@ -140,6 +140,8 @@ const int64_t kKernelSizeWIdx = 1;
 const int64_t kPaddingUpIdx = 0;
 const int64_t kPaddingLeftIdx = 1;
 
+const int64_t cMaxDims = 65536;
+
 static const int64_t LONG_STRIP_MULTIPLIER = 2;
 
 static const char *FORMAT_NCHW_STR = "NCHW";
@@ -906,6 +908,7 @@ aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
     bool isSupport2dTo3d = IfSupport2dTo3d();
     OP_LOGD("Current isSupport2dTo3d flag is: %d", isSupport2dTo3d);
 
+    auto cDims = self4d->GetViewShape().GetDim(NCHW_C_IDX);
     // 计算图构建
     if (CheckGlobalPool(avgPoolInfo)) {
         const aclTensor *cast4dTensor = nullptr;
@@ -931,7 +934,7 @@ aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
                 ceilMode, exclusive, divisorOverride, out), ACLNN_ERR_INNER);
         }
     } else {
-        if (!CheckNeedChangeTo3D(avgPoolInfo) && CheckAvgPool(avgPoolInfo) && !ceilMode) {
+        if (!CheckNeedChangeTo3D(avgPoolInfo) && CheckAvgPool(avgPoolInfo) && !ceilMode && cDims < cMaxDims) {
             const aclTensor *cast4dTensor = nullptr;
             ret = ProcessDataTypeConvert(self, cubeMathType, uniqueExecutor, self4d, cast4dTensor);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
