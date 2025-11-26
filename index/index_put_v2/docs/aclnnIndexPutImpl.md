@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：根据索引 indices 将输入 x 对应坐标的数据与输入 value 进行替换或累加。
+- 算子功能：根据索引 indices 将输入 self 对应坐标的数据与输入 values 进行替换或累加。
 - 计算公式：
 
   - accumulate = False:

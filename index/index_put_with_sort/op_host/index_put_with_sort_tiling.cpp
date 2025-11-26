@@ -203,7 +203,7 @@ namespace optiling {
         tilingData.accumulate = accumulate;
         auto linearIdxShape = context->GetInputShape(1)->GetStorageShape();
         tilingData.indicesNums = linearIdxShape.GetDim(0);
-        if (tilingData.indicesNums <= tilingData.coreNums) { // todo: 索引和核相当，仍然会引入fp32劣化，因为搬入搬出cache有耗时
+        if (true) {
             ScatterBetweenKernelTiling();
         } else {
             if (tilingData.sliceSize > SMALL_TAIL_LENGTH) {
