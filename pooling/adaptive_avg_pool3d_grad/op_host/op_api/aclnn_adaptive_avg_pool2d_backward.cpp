@@ -92,12 +92,13 @@ static bool CheckInputDims(const aclTensor* gradOutput, const aclTensor* self, c
 }
 
 
-static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
+static bool CheckInputOutputShape(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
     size_t outDimNum = out->GetViewShape().GetDimNum();
     size_t selfDimNum = self->GetViewShape().GetDimNum();
     const op::Shape selfShape = self->GetViewShape();
     const op::Shape outShape = out->GetViewShape();
+    const op::Shape gradOutShape = gradOutput->GetViewShape();
 
     if (outDimNum != chwShapesizes && outDimNum != nchwShapesizes) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out dims %zu should be in 3 or 4.", outDimNum);
@@ -111,9 +112,16 @@ static bool CheckInputOutputShape(const aclTensor* self, const aclTensor* out)
     // 2 is dim offset
     if (outDimNum > 2U) {
         for (size_t i = 0; i < outDimNum - 2U; i++) {
-            if (outShape[i] != selfShape[i]) {
+            if (outShape.GetDim(i) != selfShape.GetDim(i)) {
                 OP_LOGE(
                     ACLNN_ERR_PARAM_INVALID, "Out_shape[%zu]: %ld should equal to input_shape[%zu]: %ld", i, outShape[i], i,
+                    selfShape[i]);
+                return false;
+            }
+
+            if (gradOutShape.GetDim(i) != selfShape.GetDim(i)) {
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "gradOut_Shape[%zu]: %ld should equal to input_shape[%zu]: %ld", i, gradOutShape[i], i,
                     selfShape[i]);
                 return false;
             }
@@ -179,7 +187,7 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
     CHECK_RET(CheckInputDims(gradOutput, self, y), ACLNN_ERR_PARAM_INVALID);
 
     // 检查输入输出参shape
-    CHECK_RET(CheckInputOutputShape(self, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckInputOutputShape(gradOutput, self, y), ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, self), ACLNN_ERR_PARAM_INVALID);
 
