@@ -12,9 +12,9 @@
  * \file dynamic_block_quant_apt.cpp
  * \brief
  */
-#include "v35/dynamic_block_quant_b8_kernel.h"
-#include "v35/dynamic_block_quant_bf16_b8_kernel.h"
-#include "v35/dynamic_block_quant_single_row_kernel.h"
+#include "arch35/dynamic_block_quant_b8_kernel.h"
+#include "arch35/dynamic_block_quant_bf16_b8_kernel.h"
+#include "arch35/dynamic_block_quant_single_row_kernel.h"
 
 // 千分位表示 RoundMode
 // 百位数为1、2，分别表示输入类型是float16、bfloat16;
