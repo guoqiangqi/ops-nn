@@ -48,31 +48,50 @@ private:
     GlobalTensor<T> outputGMZ;
 
     TBuf<QuePosition::VECCALC> tmpBuf0;
-    int64_t blockLength_ = 0;
-    int64_t tileNum_ = 0;
-    uint32_t tileLength_ = 0;
+    TBuf<QuePosition::VECCALC> tmpBuf1;
+    uint32_t coreDataNum;
+    uint32_t tileNum;
+    uint32_t tileDataNum;
+    uint32_t tailDataNum;
+    uint32_t processDataNum;
 };
 
 template <typename T>
 __aicore__ inline void HardSwish<T>::Init(GM_ADDR x, GM_ADDR z, const HardSwishTilingData* tilingData)
 {
-    blockLength_ = tilingData->totalLength / AscendC::GetBlockNum();
-    tileNum_ = tilingData->tileNum;
-    tileLength_ = blockLength_ / tileNum_ / BUFFER_NUM;
+    ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
+    uint32_t coreNum = AscendC::GetBlockIdx();
+    uint32_t globalBufferIndex = tilingData->bigCoreDataNum * AscendC::GetBlockIdx();
+    this->tileDataNum = tilingData->tileDataNum;
+    if (coreNum < tilingData->tailBlockNum) { 
+        this->coreDataNum = tilingData->bigCoreDataNum;
+        this->tileNum = tilingData->finalBigTileNum;
+        this->tailDataNum = tilingData->bigTailDataNum;
+    }
+    else { 
+        this->coreDataNum = tilingData->smallCoreDataNum;
+        this->tileNum = tilingData->finalSmallTileNum;
+        this->tailDataNum = tilingData->smallTailDataNum;
+        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (AscendC::GetBlockIdx() - tilingData->tailBlockNum);
+    }
+    inputGMX.SetGlobalBuffer((__gm__ T*)x + globalBufferIndex, this->coreDataNum);
+    outputGMZ.SetGlobalBuffer((__gm__ T*)z + globalBufferIndex, this->coreDataNum);
 
-    inputGMX.SetGlobalBuffer((__gm__ T*)x + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
-    outputGMZ.SetGlobalBuffer((__gm__ T*)z + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
-
-    pipe.InitBuffer(inputQueueX, BUFFER_NUM, tileLength_ * sizeof(T));
-    pipe.InitBuffer(outputQueueZ, BUFFER_NUM, tileLength_ * sizeof(T));
-    pipe.InitBuffer(tmpBuf0, tileLength_ * sizeof(T));
+    pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    pipe.InitBuffer(outputQueueZ, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value){
+        pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(float));
+        pipe.InitBuffer(tmpBuf1, this->tileDataNum * sizeof(float));
+    }else{
+        pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(T));
+    }
 }
 
 template <typename T>
 __aicore__ inline void HardSwish<T>::CopyIn(int32_t progress)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.AllocTensor<T>();
-    AscendC::DataCopy(xLocal, inputGMX[progress * tileLength_], tileLength_);
+    AscendC::DataCopy(xLocal, inputGMX[progress * this->tileDataNum], this->processDataNum);
     inputQueueX.EnQue(xLocal);
 }
 
@@ -80,7 +99,7 @@ template <typename T>
 __aicore__ inline void HardSwish<T>::CopyOut(int32_t progress)
 {
     AscendC::LocalTensor<T> zLocal = outputQueueZ.DeQue<T>();
-    AscendC::DataCopy(outputGMZ[progress * tileLength_], zLocal, tileLength_);
+    AscendC::DataCopy(outputGMZ[progress * this->tileDataNum], zLocal, this->processDataNum);
     outputQueueZ.FreeTensor(zLocal);
 }
 
@@ -89,13 +108,42 @@ __aicore__ inline void HardSwish<T>::Compute(int32_t progress)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
-    AscendC::LocalTensor<T> tmp0 = tmpBuf0.Get<T>();
-    AscendC::Adds(zLocal, xLocal, (T)3.0f,tileLength_);
-    AscendC::Maxs(zLocal, zLocal, (T)0.0f, tileLength_);
-    AscendC::Mins(zLocal, zLocal, (T)6.0f,tileLength_);
-    AscendC::Duplicate<T>(tmp0,(T)6.0, tileLength_);
-    AscendC::Div(zLocal, zLocal,tmp0,tileLength_);
-    AscendC::Mul(zLocal,xLocal, zLocal,tileLength_);
+    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
+        AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
+        AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>(); 
+        // 将输入从bfloat16转换为float
+        AscendC::Cast(tmp0, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        AscendC::Cast(tmp1, zLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        // 执行计算 (使用float类型)
+        AscendC::Adds(tmp1, tmp0, 3.0f, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Maxs(tmp1, tmp1, 0.0f, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Mins(tmp1, tmp1, 6.0f, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Duplicate<float>(tmp0, 6.0f, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Div(tmp1, tmp1, tmp0, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Mul(tmp1, tmp0, tmp1, this->processDataNum); // 使用原始x值
+        PipeBarrier<PIPE_V>();
+        // 将结果从float转换回bfloat16
+        AscendC::Cast(zLocal, tmp1,AscendC::RoundMode::CAST_RINT, this->processDataNum);
+    }else{
+        AscendC::LocalTensor<T> tmp0 = tmpBuf0.Get<T>();
+        AscendC::Adds(zLocal, xLocal, (T)3.0f,this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Maxs(zLocal, zLocal, (T)0.0f, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Mins(zLocal, zLocal, (T)6.0f,this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Duplicate<T>(tmp0,(T)6.0, this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Div(zLocal, zLocal,tmp0,this->processDataNum);
+        PipeBarrier<PIPE_V>();
+        AscendC::Mul(zLocal,xLocal, zLocal,this->processDataNum);
+    }    
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
 }
@@ -103,8 +151,12 @@ __aicore__ inline void HardSwish<T>::Compute(int32_t progress)
 template <typename T>
 __aicore__ inline void HardSwish<T>::Process()
 {
-    int32_t loopCount = tileNum_ * BUFFER_NUM;
+    int32_t loopCount = this->tileNum;
+    this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount; i++) {
+        if (i == this->tileNum - 1) {
+            this->processDataNum = this->tailDataNum;
+        }
         CopyIn(i);
         Compute(i);
         CopyOut(i);
