@@ -546,10 +546,10 @@ int main()
     aclFinalize();
 
     if (allPass) {
-        LOG_PRINT("All logsoftmax_grad test cases PASS.\n");
+        LOG_PRINT("All log_softmax_grad test cases PASS.\n");
         return 0;
     } else {
-        LOG_PRINT("Some logsoftmax_grad test cases FAIL.\n");
+        LOG_PRINT("Some log_softmax_grad test cases FAIL.\n");
         return 1;
     }
 }

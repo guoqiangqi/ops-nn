@@ -62,7 +62,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)      // fp16/bf16 用 fp32 提升精度，和 TBE 对齐
             .ExtendCfgInfo("opFile.value",
-                           "logsoftmax_grad");  // 要和 AscendC kernel 入口文件名一致
+                           "log_softmax_grad");  // 要和 AscendC kernel 入口文件名一致
 
         // Ascend 910B 配置，如果还有其它 SoC，可以按需再 AddConfig 一份
         this->AICore().AddConfig("ascend910b", aicoreConfig);

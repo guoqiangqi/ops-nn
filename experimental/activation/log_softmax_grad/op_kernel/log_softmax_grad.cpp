@@ -1,4 +1,4 @@
-// op_kernel/logsoftmax_grad_kernel.cpp
+// op_kernel/log_softmax_grad_kernel.cpp
 #include "log_softmax_grad.h"
 #include "tiling/tiling_api.h"
 #include "log_softmax_grad_tiling_key.h"  // 里面有 LOGSOFTMAX_GRAD_TPL_SCH_MODE_*
@@ -6,7 +6,7 @@
 using namespace NsLogSoftmaxGrad;
 
 extern "C" __global__ __aicore__
-void logsoftmax_grad(GM_ADDR y, GM_ADDR gy, GM_ADDR gx, GM_ADDR workspace, GM_ADDR tiling)
+void log_softmax_grad(GM_ADDR y, GM_ADDR gy, GM_ADDR gx, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_VECTOR_CORE);
 

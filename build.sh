@@ -671,16 +671,28 @@ set_example_opt() {
 custom_cmake_args() {
   if [[ -n $COMPILED_OPS ]]; then
     COMPILED_OPS="${COMPILED_OPS//,/;}"
-    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=${COMPILED_OPS}"
+    if [[ "$ENABLE_EXPERIMENTAL" == "TRUE" ]]; then
+      # experimental 模式：dependency_parser 不认识这些 op，
+      # 直接把要编译的算子列表传给 CMake。
+      CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=${COMPILED_OPS}"
+      CMAKE_ARGS="$CMAKE_ARGS -DASCEND_COMPILE_OPS=${COMPILED_OPS}"
+    else
+      # 普通路径：只传 ASCEND_OP_NAME，ASCEND_COMPILE_OPS 由 dependency_parser 生成
+      CMAKE_ARGS="$CMAKE_ARGS -DASCEND_OP_NAME=${COMPILED_OPS}"
+      CMAKE_ARGS="$CMAKE_ARGS -UASCEND_COMPILE_OPS"
+    fi
   else
-    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_OP_NAME"
+    # 没指定 --ops，两个变量全部取消，让 CMake 自己决定（默认编所有）
+    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_OP_NAME -UASCEND_COMPILE_OPS"
   fi
+
   if [[ -n $VENDOR_NAME ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DVENDOR_NAME=${VENDOR_NAME}"
   else
     CMAKE_ARGS="$CMAKE_ARGS -UVENDOR_NAME"
   fi
 }
+
 
 assemble_cmake_args() {
   CMAKE_ARGS="-DBUILD_PATH=${BUILD_PATH}"
@@ -1074,9 +1086,11 @@ main() {
 
   if [[ "$CI_MODE" == "TRUE" ]]; then
     set_ci_mode
-  elif [[ -n $COMPILED_OPS ]]; then
+  elif [[ -n $COMPILED_OPS && "$ENABLE_EXPERIMENTAL" != "TRUE" ]]; then
+    # normal path: 非 experimental 模式才解析依赖
     parse_op_dependencies
   fi
+
 
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
 
