@@ -1,11 +1,16 @@
+
+
+#include "log/log.h"
+#include "util/math_util.h"
+#include "tiling_base/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "register/op_impl_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "sigmoid_tiling.h"
-#include "register/op_def_registry.h"
-#include "graph/utils/type_utils.h"
-#include "aclnn/opdev/platform.h"
 #include "tiling_key_name.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 const uint32_t BUFFER_NUM = 2;
 #define HIGH_PERFORMANCE 0
 #define THRESHOLD_4K     4096
@@ -17,6 +22,14 @@ const uint32_t BUFFER_NUM = 2;
 #define CORES_TIER1     4
 #define CORES_TIER2     8
 #define CORES_TIER3     16
+
+struct SigmoidCompileInfo {};
+
+static ge::graphStatus TilingParseForSigmoid([[maybe_unused]] gert::TilingParseContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
 static int limitCoreNum(int maxCoreNum, int inputNum) {
     if (inputNum < THRESHOLD_4K) {
@@ -130,50 +143,5 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 
 }
-}
-
-
-namespace ge {
-static ge::graphStatus InferShape(gert::InferShapeContext* context)
-{
-    const gert::Shape* x1_shape = context->GetInputShape(0);
-    gert::Shape* y_shape = context->GetOutputShape(0);
-    *y_shape = *x1_shape;
-    return GRAPH_SUCCESS;
-}
-static ge::graphStatus InferDataType(gert::InferDataTypeContext *context)
-{
-const auto inputDataType = context->GetInputDataType(0);
-context->SetOutputDataType(0, inputDataType);
-return ge::GRAPH_SUCCESS;
-}
-}
-
-
-namespace ops {
-class Sigmoid : public OpDef {
-public:
-    explicit Sigmoid(const char* name) : OpDef(name)
-    {
-        this->Input("x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-
-        this->SetInferShape(ge::InferShape).SetInferDataType(ge::InferDataType);
-
-        this->AICore()
-            .SetTiling(optiling::TilingFunc);
-        this->AICore().AddConfig("ascend910b");
-
-    }
-};
-
-OP_ADD(Sigmoid);
+IMPL_OP_OPTILING(Sigmoid).Tiling(TilingFunc).TilingParse<SigmoidCompileInfo>(TilingParseForSigmoid);
 }
