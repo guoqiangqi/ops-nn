@@ -753,7 +753,7 @@ static void ReCalDilation(const gert::TilingContext *context, Conv3dBpInputV2Run
 
 static bool CalGroups(gert::TilingContext *context, OtherParams& otherParams, Conv3dBpInputV2RunInfo &runInfoV2) {
   if (otherParams.b_shape.c == 0 || otherParams.c_shape.c % otherParams.b_shape.c != 0) {
-    OP_LOGE(context, "fmap_channel(%ld) %% filter_channel(%ld) != 0", otherParams.c_shape.c,
+    OP_LOGE(context, "fmap_channel(%ld) mod filter_channel(%ld) != 0", otherParams.c_shape.c,
             otherParams.b_shape.c);
     return false;
   }
