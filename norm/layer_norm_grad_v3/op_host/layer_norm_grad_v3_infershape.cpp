@@ -25,8 +25,8 @@ static const int64_t INPUT_X_INDEX = 1;
 static const int64_t INPUT_RSTD_INDEX = 2;
 static const int64_t INPUT_GAMMA_INDEX = 4;
 static constexpr int OUTPUT_PD_X_INDEX = 0;
-static constexpr int OUTOUT_PD_GAMMA_INDEX = 1;
-static constexpr int OUTOUT_PD_BETA_INDEX = 2;
+static constexpr int OUTPUT_PD_GAMMA_INDEX = 1;
+static constexpr int OUTPUT_PD_BETA_INDEX = 2;
 
 static ge::graphStatus InferShapeLayerNormGradV3(gert::InferShapeContext* context)
 {
@@ -51,10 +51,10 @@ static ge::graphStatus InferShapeLayerNormGradV3(gert::InferShapeContext* contex
     gert::Shape* output_pd_x_shape = context->GetOutputShape(OUTPUT_PD_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_pd_x_shape);
 
-    gert::Shape* output_pd_gamma_shape = context->GetOutputShape(OUTOUT_PD_GAMMA_INDEX);
+    gert::Shape* output_pd_gamma_shape = context->GetOutputShape(OUTPUT_PD_GAMMA_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_pd_gamma_shape);
 
-    gert::Shape* output_pd_beta_shape = context->GetOutputShape(OUTOUT_PD_BETA_INDEX);
+    gert::Shape* output_pd_beta_shape = context->GetOutputShape(OUTPUT_PD_BETA_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_pd_beta_shape);
 
     if (Ops::Base::IsUnknownRank(*dy_shape)) {
@@ -77,8 +77,8 @@ static ge::graphStatus InferDataTypeLayerNormGradV3(gert::InferDataTypeContext* 
 {
     OP_LOGD(context, "Begin to do InferDataTypeLayerNormGradV3");
     context->SetOutputDataType(OUTPUT_PD_X_INDEX, context->GetInputDataType(INPUT_X_INDEX));
-    context->SetOutputDataType(OUTOUT_PD_GAMMA_INDEX, context->GetInputDataType(INPUT_GAMMA_INDEX));
-    context->SetOutputDataType(OUTOUT_PD_BETA_INDEX, context->GetInputDataType(INPUT_GAMMA_INDEX));
+    context->SetOutputDataType(OUTPUT_PD_GAMMA_INDEX, context->GetInputDataType(INPUT_GAMMA_INDEX));
+    context->SetOutputDataType(OUTPUT_PD_BETA_INDEX, context->GetInputDataType(INPUT_GAMMA_INDEX));
     OP_LOGD(context, "End to do InferDataType4GridSampler3DGrad");
     return GRAPH_SUCCESS;
 }

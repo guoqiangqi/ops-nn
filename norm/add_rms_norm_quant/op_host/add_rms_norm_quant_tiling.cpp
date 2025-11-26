@@ -289,7 +289,9 @@ ge::graphStatus Tiling4AddRmsNormQuant(gert::TilingContext* context)
 
 ge::graphStatus Tiling4AddRmsNormQuantV2(gert::TilingContext* context)
 {
-    Tiling4AddRmsNormQuantNotRegbase(context);
+    OP_CHECK_IF(
+        Tiling4AddRmsNormQuantNotRegbase(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Tiling4AddRmsNormQuantNotRegbase failed."),
+        return ge::GRAPH_FAILED);
     CalcTilingKeyWithOptionalInput(context);
     return ge::GRAPH_SUCCESS;
 }

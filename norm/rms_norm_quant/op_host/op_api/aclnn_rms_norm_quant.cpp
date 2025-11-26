@@ -248,6 +248,7 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(
     if (yType == op::DataType::DT_INT4) {
         ret = Int42Int32PackedTensor(resultTensor, outTensor, yType, uniqueExecutor.get());
         auto viewCopyY = l0op::ViewCopy(outTensor, y, uniqueExecutor.get());
+        CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         auto viewCopyY = l0op::ViewCopy(resultTensor, y, uniqueExecutor.get());
         CHECK_RET(viewCopyY != nullptr, ACLNN_ERR_INNER_NULLPTR);

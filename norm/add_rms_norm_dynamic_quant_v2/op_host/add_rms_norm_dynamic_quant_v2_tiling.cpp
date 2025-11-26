@@ -153,6 +153,7 @@ bool AddRmsNormDynamicQuantV2TilingHelper::GetBaseInfo()
     auto attrs = context_->GetAttrs();
     OP_CHECK_IF(nullptr == attrs, OP_LOGE(context_->GetNodeName(), "Get attrs nullptr, return false."), return false);
 
+    this->eps_ = 1e-6;
     const float* epsPtr = attrs->GetFloat(EPS_IDX);
     if (epsPtr != nullptr) {
         this->eps_ = *epsPtr;
