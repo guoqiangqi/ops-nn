@@ -290,14 +290,16 @@ Host 侧与 LocalMemory 相关的优化主要体现在：
 
 该派发与模板实例化配合使用，避免在内核内部做分支判断，保持执行路径简洁高效。
 
-##### 3.2.1.4 axes 处理逻辑（含非最后一维场景）
+- ##### 3.2.1.4 axes 处理逻辑（含非最后一维场景）
 
-- Host 侧通过 `GetAxesAttr` 读取 `axes` 属性，如果用户未显式指定则默认为 `[-1]`。随后调用 `NormalizeAxes` 在 originShape（ND 语义）上规范化 `axes`：将负轴转换为非负索引、再排序去重，保证所有轴落在 `[0, rank)` 范围内。:contentReference[oaicite:8]{index=8}  
-- 对于 `NC1HWC0/NDC1HWC0/FRACTAL_NZ` 等非 ND 格式，`MapAxesByFormat` 会结合 `originFormat` 字符串（如 `"NCHW"`、`"NDHWC"`）把 ND 语义下的轴映射到存储维度。例如在 `NC1HWC0` 下，如果用户在 `C` 维上做 softmax，则内部会自动把 `C` 映射为 `[C1, C0]` 两个连续存储轴；在 `NDC1HWC0` 下还会考虑 `D` 维偏移。  
-- 映射完成后要求 `axes` 在存储维度上形成一个连续区间 `[k, k+1, ..., k+m-1]`。`ComputeNAndDFromShapeAndAxes` 在此基础上，把该区间内所有维度的尺寸乘积作为 `lastDimSize`，其余维度的乘积作为 `batchSize`，并写入 `SoftmaxGradTilingData`。  
-  - 当 `axes` 只包含最后一维时，`lastDimSize` 就是该维的长度；  
-  - 当 `axes` 包含多个维度或不在最后一维时，内核同样可以工作，只是 `lastDimSize` 变成这些归约维度尺寸的乘积，kernel 不再关心它们原来在第几维。
-- 因此，**Ascend C 内核本身不区分“axes 是否为最后一维”**，所有与维度位置相关的处理都统一收敛在 C++ tiling 的 axis 映射与折叠逻辑中，既与 TBE 的行为保持一致，又避免在 AICore 内部做复杂索引运算。
+  - Host 侧通过 `GetAxesAttr` 读取 `axes` 属性，如果用户未显式指定则默认为 `[-1]`。随后调用 `NormalizeAxes` 在 originShape（ND 语义）上规范化 `axes`：将负轴转换为非负索引、再排序去重，保证所有轴落在 `[0, rank)` 范围内。  
+  - 对于 `NC1HWC0/NDC1HWC0/FRACTAL_NZ` 等非 ND 格式，`MapAxesByFormat` 会结合 `originFormat` 字符串（如 `"NCHW"`、`"NDHWC"`）把 ND 语义下的轴映射到存储维度。例如在 `NC1HWC0` 下，如果用户在 `C` 维上做 softmax，则内部会自动把 `C` 映射为 `[C1, C0]` 两个连续存储轴；在 `NDC1HWC0` 下还会考虑 `D` 维偏移。  
+  - 映射完成后要求 `axes` 在存储维度上形成一个连续区间 `[k, k+1, ..., k+m-1]`。`ComputeNAndDFromShapeAndAxes` 在此基础上，把该区间内所有维度的尺寸乘积作为 `lastDimSize`，其余维度的乘积作为 `batchSize`，并写入 `SoftmaxGradTilingData`。  
+    - 当 `axes` 只包含最后一维时，`lastDimSize` 就是该维的长度；  
+    - 当 `axes` 包含多个维度或不在最后一维时，内核同样可以工作，只是 `lastDimSize` 变成这些归约维度尺寸的乘积，kernel 不再关心它们原来在第几维。
+  - **示例：**
+    - 若输入形状为 `[batchSize, D1, D2, H, W]`，且 `axes = [-2]`，那么 `D1`、`D2`、`H`、`W` 会被折叠为 `batchSize`，`lastDimSize` 则是沿 `D2` 的所有尺寸的乘积，而 **不再是展平为 `[N, D]`**。此时就无法简单地在内存中连续读取，需要通过适当的分块策略来处理。
+  - 因此，**Ascend C 内核本身不区分“axes 是否为最后一维”**，所有与维度位置相关的处理都统一收敛在 C++ tiling 的 axis 映射与折叠逻辑中，既与 TBE 的行为保持一致，又避免在 AICore 内部做复杂索引运算。
 
 #### 3.2.2 kernel 侧设计
 
