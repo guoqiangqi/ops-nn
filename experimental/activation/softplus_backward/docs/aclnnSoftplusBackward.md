@@ -74,7 +74,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>输入</td>
       <td>输入的梯度。公式中的gradOutput。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与self、gradInput相同。</li><li>shape需要与self满足<a href="../../../docs/context/broadcast关系.md" target="_blank">broadcast关系</a>，且Broadcast后shape与self的shape相等。</li></ul></td>
-      <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -84,7 +84,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>输入</td>
       <td>输入数据。公式中的self。</td>
       <td><ul><li>支持空Tensor。</li><li>softplus的正向输入值。</li><li>shape需要与gradOutput、gradInput相同。</li></ul></td>
-      <td>INT8、INT16、INT32、INT64、UINT8、BOOL、FLOAT16、FLOAT、DOUBLE、BFLOAT16</td>
+      <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>输出</td>
       <td>公式中的gradInput。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput、self相同。</li><li>gradInput的shape和数据类型与self的相同。</li></ul></td>
-      <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>

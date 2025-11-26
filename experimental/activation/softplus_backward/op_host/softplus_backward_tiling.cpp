@@ -184,7 +184,8 @@ static ge::graphStatus SoftplusBackwardTilingFunc(gert::TilingContext* context) 
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
-
+    
+    context->SetTilingKey(0);
     context->SetBlockDim(coreNum);
     
     return ge::GRAPH_SUCCESS;
