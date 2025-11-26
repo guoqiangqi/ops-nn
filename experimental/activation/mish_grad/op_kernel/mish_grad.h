@@ -135,10 +135,10 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
 {
     AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
     AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
-    AscendC::LocalTensor<TYPE_X> gradLocal = inQueueGrad.DeQue<TYPE_X>();
-    AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
-    AscendC::LocalTensor<TYPE_X> outLocal = outQueueGrad.AllocTensor<TYPE_X>();
     if (std::is_same_v<TYPE_X, float16_t> || std::is_same_v<TYPE_X, bfloat16_t>) {
+        AscendC::LocalTensor<TYPE_X> gradLocal = inQueueGrad.DeQue<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> outLocal = outQueueGrad.AllocTensor<TYPE_X>();
         AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
         AscendC::LocalTensor<float> tmp3Local = tmpQueue3.AllocTensor<float>();
         if (this->haveTanhx == 0) {
@@ -229,6 +229,9 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
         inQueueGrad.FreeTensor(gradLocal);
         inQueueX.FreeTensor(xLocal);
     } else {
+        AscendC::LocalTensor<float> gradLocal = inQueueGrad.DeQue<float>();
+        AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
+        AscendC::LocalTensor<float> outLocal = outQueueGrad.AllocTensor<float>();
         if (this->haveTanhx == 0) {
             AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
             AscendC::LocalTensor<float> tmp3Local = tmpQueue3.AllocTensor<float>();
@@ -282,7 +285,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::Select(outLocal, mask2Local, outLocal, xLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
             AscendC::Mul(outLocal, outLocal, gradLocal, this->processDataNum);
         } else {
-            AscendC::LocalTensor<TYPE_X> tanhxLocal = inQueueTanhx.DeQue<TYPE_X>();
+            AscendC::LocalTensor<float> tanhxLocal = inQueueTanhx.DeQue<float>();
             AscendC::Exp(tmp0Local, xLocal, this->processDataNum);
             AscendC::Duplicate(tmp1Local, static_cast<float>(1.0), this->processDataNum);
             AscendC::Adds(outLocal, tmp0Local, static_cast<float>(1.0), this->processDataNum);
@@ -296,7 +299,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::Mul(outLocal, outLocal, gradLocal, this->processDataNum);
             inQueueTanhx.FreeTensor(tanhxLocal);
         }
-        outQueueGrad.EnQue<TYPE_X>(outLocal);
+        outQueueGrad.EnQue<float>(outLocal);
         inQueueGrad.FreeTensor(gradLocal);
         inQueueX.FreeTensor(xLocal);
     }
