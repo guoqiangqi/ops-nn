@@ -259,6 +259,7 @@ function(add_modules_sources)
   file(GLOB OPAPI_HEADERS ${SOURCE_DIR}/op_api/aclnn_*.h)
   if(OPAPI_HEADERS)
     target_sources(${OPHOST_NAME}_aclnn_exclude_headers INTERFACE ${OPAPI_HEADERS})
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${SOURCE_DIR}/op_api)
   endif()
 
   # op_api目录已移出的算子，SOURCE_DIR为算子根目录路径，路径不以op_host结尾；移出前SOURCE_DIR为算子op_host目录路径

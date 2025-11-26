@@ -118,7 +118,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
     auto* attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDstType);
     tilingParam.dstType = static_cast<int64_t>(*attrDstType);
-    
+
     auto* attrRoundMode = attrs->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrRoundMode);
     std::string roundModeStr = attrRoundMode;
@@ -129,7 +129,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
         OP_LOGE(context, "invalid dst_type: %ld. only support DT_HIFLOAT8, DT_FLOAT8_E4M3FN or DT_FLOAT8_E5M2",
             tilingParam.dstType),
         return ge::GRAPH_FAILED);
-        
+
     OP_CHECK_IF(tilingParam.dstType != static_cast<int64_t>(yDtype),
         OP_LOGE(context, "invalid attr dst_type is: %ld." "output y dtype is %s, correspond to %ld",
             tilingParam.dstType, Ops::Base::ToString(yDtype).c_str(), static_cast<int64_t>(yDtype)),
@@ -502,7 +502,7 @@ ge::graphStatus TilingPrepare4DynamicBlockQuant(gert::TilingParseContext* contex
 }
 
 // register tiling interface of the DynamicBlockQuant op.
-IMPL_OP(DynamicBlockQuant)
+IMPL_OP_OPTILING(DynamicBlockQuant)
     .Tiling(Tiling4DynamicBlockQuant)
     .TilingParse<DynamicBlockQuantCompileInfo>(TilingPrepare4DynamicBlockQuant);
 } // namespace optiling

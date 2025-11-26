@@ -98,6 +98,8 @@ ge::graphStatus InferShapeForGemmV3(InferShapeContext* context)
     OP_LOGI(op_name, "end infershape for gemmv3.");
     return ge::GRAPH_SUCCESS;
 }
-
-IMPL_OP_INFERSHAPE(GemmV3).InferShape(InferShapeForGemmV3);
 } // namespace
+
+namespace Ops::NN::MatMul {
+    IMPL_OP_INFERSHAPE(GemmV3).InferShape(InferShapeForGemmV3);
+}

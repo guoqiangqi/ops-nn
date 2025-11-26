@@ -128,13 +128,13 @@ ge::graphStatus TilingPrepareForGemmV3(gert::TilingParseContext* context)
     return InitCompileInfo(context);
 }
 
+} // namespace
+
+namespace optiling {
 IMPL_OP_OPTILING(GemmV3)
     .Tiling(GemmV3TilingFunc)
     .TilingParse<MatmulV3CompileInfo>(TilingPrepareForGemmV3)
     .GenSimplifiedKey(GenSimplifiedKey);
-} // namespace
-
-namespace optiling {
 namespace gemmv3 {
 ge::graphStatus GemmV3Tiling::GetArgs()
 {

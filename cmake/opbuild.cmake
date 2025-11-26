@@ -23,12 +23,13 @@ function(gen_opbuild_target)
   target_link_libraries(gen_op_host_${OPBUILD_PREFIX} PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17> exe_graph register
                                                               c_sec)
   target_compile_options(gen_op_host_${OPBUILD_PREFIX} PRIVATE -fno-common)
+  string(REPLACE ";" "\;" OPS_PRODUCT_NAME "${ASCEND_COMPUTE_UNIT}")
 
   add_custom_command(
     OUTPUT ${OPBUILD_OUT_SRCS} ${OPBUILD_OUT_HEADERS}
     COMMAND
       OPS_PROTO_SEPARATE=1 OPS_PROJECT_NAME=${OPBUILD_PREFIX} OPS_ACLNN_GEN=${OPBUILD_GENACLNN}
-      OPS_PRODUCT_NAME=\"${ASCEND_COMPUTE_UNIT}\"
+      OPS_PRODUCT_NAME=\"${OPS_PRODUCT_NAME}\"
       env LD_LIBRARY_PATH=${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64:$ENV{LD_LIBRARY_PATH} ${OP_BUILD_TOOL}
       $<TARGET_FILE:gen_op_host_${OPBUILD_PREFIX}> ${OPBUILD_OUT_DIR}/${OPBUILD_OUT_SUB_DIR})
 
@@ -136,6 +137,11 @@ function(gen_aclnn_with_opdef)
     install(FILES ${aclnn_master_header} DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
     install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_OP_INC_INSTALL_DIR} OPTIONAL)
     install(FILES ${aclnn_master_header} DESTINATION ${ACLNN_OP_INC_INSTALL_DIR} OPTIONAL)
+    if(ENABLE_STATIC)
+      # 将头文件安装到静态库目录
+      install(FILES ${opbuild_out_headers} DESTINATION ${CMAKE_BINARY_DIR}/static_library_files/include OPTIONAL)
+      install(FILES ${opbuild_out_headers} DESTINATION ${CMAKE_BINARY_DIR}/static_library_files/include/aclnnop OPTIONAL)
+    endif()
     foreach(aclnn_header_path ${opbuild_out_headers})
       string(REGEX REPLACE "^.*/" "" filename "${aclnn_header_path}")
       list(APPEND aclnn_header_file "${filename}")
@@ -157,7 +163,8 @@ function(gen_aclnn_with_opdef)
     message(STATUS "no operator info to generate")
     return()
   endif()
-  add_custom_target(opbuild_custom_gen_aclnn_all)
+  add_custom_target(opbuild_custom_gen_aclnn_all
+                    COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/modify_gen_aclnn_static.py ${CMAKE_BINARY_DIR})
   add_dependencies(opbuild_custom_gen_aclnn_all ${dependency_list})
   if(opbuild_out_srcs)
     set_source_files_properties(${opbuild_out_srcs} PROPERTIES GENERATED TRUE)

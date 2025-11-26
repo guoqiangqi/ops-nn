@@ -41,8 +41,10 @@ static ge::graphStatus InferShapeRangeForQuantBatchMatmulV4(gert::InferShapeRang
     return Ops::NN::InferShapeRangeForBatchMatMul(context, 2, 2);
 }
 
+} // namespace
+
+namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(QuantBatchMatmulV4)
     .InferShape(InferShapeForQuantBatchMatmulV4)
     .InferShapeRange(InferShapeRangeForQuantBatchMatmulV4);
-
-} // namespace
+}

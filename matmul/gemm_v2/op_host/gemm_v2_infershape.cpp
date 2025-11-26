@@ -89,8 +89,10 @@ static ge::graphStatus InferDataTypeForGemmV2(gert::InferDataTypeContext *contex
   ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
   return ret;
 }
-
-IMPL_OP_INFERSHAPE(GemmV2)
-    .InferShape(InferShapeForGemmV2)
-    .InferDataType(InferDataTypeForGemmV2);
 } // namespace
+
+namespace Ops::NN::MatMul {
+IMPL_OP_INFERSHAPE(GemmV2)
+  .InferShape(InferShapeForGemmV2)
+  .InferDataType(InferDataTypeForGemmV2);
+}

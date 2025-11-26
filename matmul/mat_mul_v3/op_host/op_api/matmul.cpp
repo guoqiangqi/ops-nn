@@ -19,10 +19,10 @@
 using namespace op;
 
 namespace l0op {
-namespace {
 OP_TYPE_REGISTER(MatMulV2);
 OP_TYPE_REGISTER(MatMulV3);
 OP_TYPE_REGISTER(GemmV3);
+namespace {
 
 static const aclTensor* MatMulV3Common(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const op::DataType output_dtype,

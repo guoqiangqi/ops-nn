@@ -134,5 +134,8 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FusedMatMul).InferShape(InferShapeForFusedMatMul);
 } // namespace
+
+namespace Ops::NN::MatMul {
+IMPL_OP_INFERSHAPE(FusedMatMul).InferShape(InferShapeForFusedMatMul);
+}

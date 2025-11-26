@@ -47,5 +47,5 @@ graphStatus InferDataTypeForMSELossV2(gert::InferDataTypeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP(MSELossV2).InferShape(InferShapeForMSELossV2).InferDataType(InferDataTypeForMSELossV2);
+IMPL_OP_INFERSHAPE(MSELossV2).InferShape(InferShapeForMSELossV2).InferDataType(InferDataTypeForMSELossV2);
 } // namespace ops

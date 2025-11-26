@@ -237,7 +237,7 @@ static ge::graphStatus TilingPrepare4MultiScaleDeformableAttnFunction(gert::Tili
   return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP(MultiScaleDeformableAttnFunction)
+IMPL_OP_OPTILING(MultiScaleDeformableAttnFunction)
     .Tiling(TilingFuncForMultiScaleDeformableAttn)
     .TilingParse<MultiScaleDeformableAttnFunctionCompileInfo>(TilingPrepare4MultiScaleDeformableAttnFunction);
 }  // namespace optiling

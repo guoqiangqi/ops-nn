@@ -214,6 +214,9 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext *cont
 }
 
 
-IMPL_OP_INFERSHAPE(TransposeBatchMatMul)
-    .InferShape(InferShapeForTransposeBatchMatMul);
 }  // namespace gert
+
+namespace Ops::NN::MatMul {
+  IMPL_OP_INFERSHAPE(TransposeBatchMatMul)
+    .InferShape(InferShapeForTransposeBatchMatMul);
+}

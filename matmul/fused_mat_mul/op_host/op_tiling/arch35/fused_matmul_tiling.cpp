@@ -302,13 +302,13 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     return fused_matmul::FusedMatMulTiling(context).DoTiling();
 }
 
+} // namespace
+
+namespace optiling {
 IMPL_OP_OPTILING(FusedMatMul)
     .Tiling(FusedMatMulTilingFunc)
     .TilingParse<MatmulV3CompileInfo>(matmul_v3_advanced::InitCompileInfo)
     .GenSimplifiedKey(fused_matmul::GenSimplifiedKey);
-} // namespace
-
-namespace optiling {
 namespace fused_matmul {
 
 bool FusedMatMulTiling::CheckArgs() const

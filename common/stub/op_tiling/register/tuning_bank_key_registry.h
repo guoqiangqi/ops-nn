@@ -24,7 +24,7 @@
 #define REGISTER_OP_BANK_KEY_CONVERT_FUN_UNIQ_HELPER(optype, opfunc) REGISTER_OP_BANK_KEY_UNIQ(optype, (opfunc))
 
 #define REGISTER_OP_BANK_KEY_UNIQ(optype, opfunc) \
-    static tuningtiling::OpBankKeyFuncRegistry g_##optype##BankKeyRegistryInterf(#optype, (opfunc))
+    tuningtiling::OpBankKeyFuncRegistry g_##optype##BankKeyRegistryInterf(#optype, (opfunc))
 
 #define REGISTER_OP_BANK_KEY_PARSE_FUN(op, parse_func, load_func) \
     REGISTER_OP_BANK_KEY_PARSE_FUN_UNIQ_HELPER(op, (parse_func), (load_func))
@@ -33,7 +33,7 @@
     REGISTER_OP_BANK_KEY_PARSE_UNIQ(optype, (parse_func), (load_func))
 
 #define REGISTER_OP_BANK_KEY_PARSE_UNIQ(optype, parse_func, load_func) \
-    static tuningtiling::OpBankKeyFuncRegistry g_##optype##BankParseInterf(#optype, (parse_func), (load_func))
+    tuningtiling::OpBankKeyFuncRegistry g_##optype##BankParseInterf(#optype, (parse_func), (load_func))
 
 // v2
 #define REGISTER_OP_BANK_KEY_CONVERT_FUN_V2(op, opfunc) REGISTER_OP_BANK_KEY_CONVERT_FUN_UNIQ_HELPER_V2(op, (opfunc))
@@ -41,7 +41,7 @@
 #define REGISTER_OP_BANK_KEY_CONVERT_FUN_UNIQ_HELPER_V2(optype, opfunc) REGISTER_OP_BANK_KEY_UNIQ_V2(optype, (opfunc))
 
 #define REGISTER_OP_BANK_KEY_UNIQ_V2(optype, opfunc) \
-    static tuningtiling::OpBankKeyFuncRegistryV2 g_##optype##BankKeyRegistryInterf(#optype, (opfunc))
+    tuningtiling::OpBankKeyFuncRegistryV2 g_##optype##BankKeyRegistryInterf(#optype, (opfunc))
 
 #define REGISTER_OP_BANK_KEY_PARSE_FUN_V2(op, parse_func, load_func) \
     REGISTER_OP_BANK_KEY_PARSE_FUN_UNIQ_HELPER_V2(op, (parse_func), (load_func))
@@ -50,7 +50,7 @@
     REGISTER_OP_BANK_KEY_PARSE_UNIQ_V2(optype, (parse_func), (load_func))
 
 #define REGISTER_OP_BANK_KEY_PARSE_UNIQ_V2(optype, parse_func, load_func) \
-    static tuningtiling::OpBankKeyFuncRegistryV2 g_##optype##BankParseInterf(#optype, (parse_func), (load_func))
+    tuningtiling::OpBankKeyFuncRegistryV2 g_##optype##BankParseInterf(#optype, (parse_func), (load_func))
 
 #define TUNING_TILING_MAKE_SHARED(exec_expr0, exec_expr1) \
     do {                                                  \

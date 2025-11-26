@@ -76,7 +76,10 @@ static ge::graphStatus InferDataTypeQuantMatmulReduceSum(gert::InferDataTypeCont
     return ge::GRAPH_SUCCESS;
 }
 
+} // namespace
+
+namespace ops {
 IMPL_OP_INFERSHAPE(QuantMatmulReduceSum)
     .InferShape(InferShapeQuantMatmulReduceSum)
     .InferDataType(InferDataTypeQuantMatmulReduceSum);
-} // namespace
+}

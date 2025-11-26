@@ -192,5 +192,7 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MatMulV3).InferShape(InferShapeForMatMulV3);
 } // namespace
+namespace ops {
+    IMPL_OP_INFERSHAPE(MatMulV3).InferShape(InferShapeForMatMulV3);
+}

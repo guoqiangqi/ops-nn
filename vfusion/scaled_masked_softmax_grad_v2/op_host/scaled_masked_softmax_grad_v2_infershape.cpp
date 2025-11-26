@@ -58,7 +58,10 @@ static graphStatus ScaledMaskedSoftmaxGradV2InferDtype(gert::InferDataTypeContex
     return GRAPH_SUCCESS;
 }
 
+} // namespace ops
+
+namespace ops {
 IMPL_OP_INFERSHAPE(ScaledMaskedSoftmaxGradV2)
     .InferShape(ScaledMaskedSoftmaxGradV2InferShape)
     .InferDataType(ScaledMaskedSoftmaxGradV2InferDtype);
-} // namespace ops
+}
