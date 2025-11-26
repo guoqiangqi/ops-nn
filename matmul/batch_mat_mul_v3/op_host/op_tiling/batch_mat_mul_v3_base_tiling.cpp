@@ -94,6 +94,7 @@ bool BatchMatmulV3BaseTiling::GetBatchInfo()
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
     size_t cDims = cShape.GetDimNum();
+    
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ) {
         aDims = context_->GetInputShape(0)->GetStorageShape().GetDimNum() - ND_NZ_DIM_DIFF;
     }

@@ -152,6 +152,7 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
     auto ptrCompileInfo = reinterpret_cast<const AddRmsNormCastCompileInfo*>(context->GetCompileInfo());
     uint32_t numCore;
     uint64_t ubSize;
+    
     platform_ascendc::SocVersion socVersion;
     if (nullptr == ptrCompileInfo) {
         auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
