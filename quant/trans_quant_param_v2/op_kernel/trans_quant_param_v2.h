@@ -133,7 +133,9 @@ public:
             return;
         }
         CalOffsetValueShapeOne();
+        PipeBarrier<PIPE_ALL>();
         CalScaleValueShapeOne();
+        PipeBarrier<PIPE_ALL>();
         uint32_t eachLength = SPLIT_SIZE / sizeof(uint64_t);
         uint32_t loops = Max<uint32_t>(scaleLength_, offsetLength_) / eachLength;
         uint32_t tailLength = Max<uint32_t>(scaleLength_, offsetLength_) - loops * eachLength;
@@ -166,6 +168,7 @@ public:
                 resTensor.SetValue(idx, resTensor.GetValue(idx) | offetInt9Bit_);
             }
         }
+        PipeBarrier<PIPE_ALL>();
         if (tailLength != 0) {
             if (offsetLength_ > 1) {
                 CalOffset(tailLength, eachLength * loops, resTensor);
@@ -330,7 +333,9 @@ protected:
         DataCopyParams gm2UbParams;
         gm2UbParams.blockLen = length * sizeof(float);
         SetCopyParams(gm2UbParams);
+        PipeBarrier<PIPE_ALL>();
         DataCopyLocal(offsetFp32_, offsetGm_[gmOffset], gm2UbParams);
+        PipeBarrier<PIPE_ALL>();
         SetOffsetValue(resTensor, offsetInt32_, offsetFp32_, length);
     }
 
