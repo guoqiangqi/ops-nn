@@ -1403,6 +1403,32 @@ uint32_t NdWithNzNeedSpace(uint32_t baseM, uint32_t baseK, uint32_t baseN) {
   return std::max(baseM * baseK * DOUBLE_SPACE, baseM * baseN * FP32_DATATYPE_SIZE);
 }
 
+bool QuantBatchMatmulV3Tiling::CheckCubeBufferSizeDequant(uint64_t baseM, uint64_t baseN, uint64_t baseK) {
+  uint64_t useL0ASize = baseM * baseK * DB_ON;
+  uint64_t useL0BSize = baseN * baseK * DB_ON;
+  uint64_t useL0CSize = baseM * baseN * tbeTiling_.db_l0c * FP32_DATATYPE_SIZE;
+
+  uint64_t useL1Size = tbeTiling_.kal1_16 * INT_REDUCE_FACTOR * baseM * tbeTiling_.db_al1 +
+                       tbeTiling_.kbl1_16 * INT_REDUCE_FACTOR * baseN * tbeTiling_.db_bl1;
+  return (useL0ASize <= compileInfo_.l0aSize) &&
+         (useL0BSize <= compileInfo_.l0bSize) &&
+         (useL0CSize <= compileInfo_.l0cSize) &&
+         (useL1Size <= compileInfo_.l1Size);
+}
+
+// 尝试取一个更大的baseK来提升性能
+void QuantBatchMatmulV3Tiling::CalBaseKTiling(uint64_t baseM, uint64_t baseN, uint64_t& baseK, uint64_t ubBaseN, uint64_t ubBaseM) {
+
+  uint32_t multiBaseK = 2;
+  while (CalDequantUseUbSize(baseM, baseK * multiBaseK, baseN, ubBaseM, ubBaseN) <= compileInfo_.ubSize &&
+         CheckCubeBufferSizeDequant(baseM, baseN, baseK * multiBaseK)) {
+    if (baseK * multiBaseK >= inputParams_.kSize) {
+      break;
+    }
+    baseK = baseK * multiBaseK;
+  }
+}
+
 uint32_t QuantBatchMatmulV3Tiling::CalUbRestBytes(uint32_t baseM, uint32_t baseK,
                                                   uint32_t baseN, uint32_t ubBaseM) {
     uint32_t localTensorSize = NdWithNzNeedSpace(baseM, baseK, baseN);
@@ -1449,6 +1475,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::CalcUbTilingV100(uint64_t &baseM, uint
             ubBaseN /= DOUBLE_SPACE;
         }
     }
+    CalBaseKTiling(baseM, baseN, baseK, ubBaseN, ubBaseM);
 
     uint32_t ubRestBytes = CalUbRestBytes(baseM, baseK, baseN, ubBaseM);
     uint32_t totalUseUb = CalDequantUseUbSize(baseM, baseK, baseN, ubBaseM, ubBaseN);
