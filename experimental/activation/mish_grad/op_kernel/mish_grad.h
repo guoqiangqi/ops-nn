@@ -133,6 +133,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::CopyOut(int32_t progress)
 template <typename TYPE_X>
 __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
 {
+    AscendC::printf("这是自定义算子! \n");
     AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
     AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
     AscendC::LocalTensor<TYPE_X> gradLocal = inQueueGrad.DeQue<TYPE_X>();
