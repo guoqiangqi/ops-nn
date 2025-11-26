@@ -481,7 +481,7 @@ function(gen_ops_info_and_python)
           COMPUTE_UNIT ${compute_unit}
         )
       else()
-        message(FATAL_ERROR "[ERROR] There is no operator support for ${compute_unit}.")
+        message(STATUS "[WARNING] There is no operator support for ${compute_unit}.")
       endif()
     endforeach()
   endif()
