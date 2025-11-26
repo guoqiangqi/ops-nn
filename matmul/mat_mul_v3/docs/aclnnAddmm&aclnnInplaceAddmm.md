@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：计算α 乘以mat1与mat2的乘积，再与β和self的乘积求和。
+- 接口功能：计算α 乘以mat1与mat2的乘积，再与β和self的乘积求和。
 - 计算公式：
 
   $$
@@ -33,11 +33,43 @@
   - aclnnAddmm：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceAddmm：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 - 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 “aclnnAddmmGetWorkspaceSize” 或者 “aclnnInplaceAddmmGetWorkspaceSize” 接口获取入参并根据计算流程计算所需workspace大小，再调用 “aclnnAddmm” 或者 “aclnnInplaceAddmm” 接口执行计算。
-
-  * `aclnnStatus aclnnAddmmGetWorkspaceSize(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)`
-  * `aclnnStatus aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
-  * `aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(const aclTensor* selfRef, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)`
-  * `aclnnStatus aclnnInplaceAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
+```cpp
+aclnnStatus aclnnAddmmGetWorkspaceSize(
+  const aclTensor *self, 
+  const aclTensor *mat1, 
+  const aclTensor *mat2, 
+  const aclScalar *beta, 
+  const aclScalar *alpha, 
+  aclTensor       *out, 
+  int8_t           cubeMathType, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor  **executor)
+```
+```cpp
+aclnnStatus aclnnAddmm(
+  void           *workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor  *executor,
+  aclrtStream     stream)
+```
+```cpp
+aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(
+  const aclTensor *selfRef, 
+  const aclTensor *mat1, 
+  const aclTensor *mat2, 
+  const aclScalar *beta, 
+  const aclScalar *alpha, 
+  int8_t           cubeMathType, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor  **executor)
+```
+```cpp
+aclnnStatus aclnnInplaceAddmm(
+  void           *workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor  *executor,
+  aclrtStream     stream)
+```
 
 ## aclnnAddmmGetWorkspaceSize
 
@@ -88,10 +120,43 @@
 
 - **参数说明：**
 
-  * workspace(void *, 入参)：在Device侧申请的workspace内存地址。
-  * workspaceSize(uint64_t,  入参)：在Device侧申请的workspace大小，由第一段接口aclnnAddmmGetWorkspaceSize获取。
-  * stream(aclrtStream, 入参)：指定执行任务的Stream。
-  * executor(aclOpExecutor *, 入参)：op执行器，包含了算子计算流程。
+  <div style="overflow-x: auto;">
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
+  </colgroup>
+  <table><thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnAddmmGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的stream。</td>
+    </tr>
+  </tbody>
+  </table>
+  </div>
+
 
 - **返回值：**
 
@@ -143,10 +208,44 @@
 
 - **参数说明：**
 
-  * workspace(void \*, 入参)：在Device侧申请的workspace内存地址。
-  * workspaceSize(uint64_t,  入参)：在Device侧申请的workspace大小，由第一段接口aclnnInplaceAddmmGetWorkspaceSize获取。
-  * stream(aclrtStream, 入参)：指定执行任务的Stream。
-  * executor(aclOpExecutor \*, 入参)：op执行器，包含了算子计算流程。
+
+  <div style="overflow-x: auto;">
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
+  </colgroup>
+  <table><thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnInplaceAddmmGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的stream。</td>
+    </tr>
+  </tbody>
+  </table>
+  </div>
+
 
 - **返回值：**
 
