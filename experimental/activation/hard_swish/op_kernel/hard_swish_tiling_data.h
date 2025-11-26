@@ -16,7 +16,13 @@
 #define _ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
 
 struct HardSwishTilingData {
-     int64_t  totalLength;
-     int64_t  tileNum;
+     int64_t smallCoreDataNum;
+     int64_t bigCoreDataNum;
+     int64_t finalBigTileNum;
+     int64_t finalSmallTileNum;
+     int64_t tileDataNum;
+     int64_t smallTailDataNum;
+     int64_t bigTailDataNum;
+     int64_t tailBlockNum;
 };
 #endif
