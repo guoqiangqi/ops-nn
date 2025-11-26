@@ -143,13 +143,13 @@ const int kNCLDIM = 3;
 const int kNCHWDIM = 4;
 const int kAvgpoolMinH = 10;
 const int kAvgpoolMinW = 10;
+const int64_t cMaxDims = 65536;
 
 static const int64_t DIM0 = 0;
 static const int64_t DIM1 = 1;
 static const int64_t DIM2 = 2;
 static const int64_t DIM3 = 3;
 static const int64_t DIM4 = 4;
-
 static const int64_t AVGV2_KERNEL_H_MAX = 255;
 static const int64_t AVGV2_KERNEL_W_MAX = 255;
 static const int64_t AVGV2_KERNEL_SIZE_H_MUL_W = 255;
@@ -1101,7 +1101,10 @@ static aclnnStatus BuildAvgPool2dBackwardGraph(
     OP_LOGD("Current isNoNeedMul flag is: %d", isNoNeedMul);
     bool isSupport2dTo3d = IfSupport2dTo3d();
     OP_LOGD("Current isSupport2dTo3d flag is: %d", isSupport2dTo3d);
-
+    auto cDims = 1;
+    if (gradOutput->GetViewShape().GetDimNum() == kNCHWDIM) {
+        cDims = gradOutput->GetViewShape().GetDim(kCDimNCHWIdx);
+    } 
     // 构造计算图 根据芯片不同走不通分支
     if (!isSupport2dTo3d) {
         if (CheckCubeSupport(divisorOverride, kernelSize)) {
@@ -1116,7 +1119,7 @@ static aclnnStatus BuildAvgPool2dBackwardGraph(
         }
     } else {
         if (CheckCubeSupport(divisorOverride, kernelSize) && countIncludePad && !ceilMode &&
-            !CheckNeedChangeTo3D(gradOutput, self)) {
+            !CheckNeedChangeTo3D(gradOutput, self) && cDims < cMaxDims) {
             auto ret = BuildCubeGraph(
                 gradOutput, self, kernelSize, stride, padding, divisorOverride, cubeMathType, gradInput, isNoNeedMul,
                 executor);
