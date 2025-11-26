@@ -35,9 +35,10 @@
   **请确保已根据算子包编译部署步骤完成本算子的编译部署动作。**
 
   - 进入样例代码所在路径
+  - 修改SoftplusBackwardTestCase.json中expect_func的绝对路径
 
 ```bash
-cd ${git_clone_path}/ops-nn/activation/softplus_v2_grad/examples/ascendoptest
+cd ${git_clone_path}/ops-nn/experimental/activation/softplus_backward/examples/ascendoptest
 ```
 
   - 精度测试

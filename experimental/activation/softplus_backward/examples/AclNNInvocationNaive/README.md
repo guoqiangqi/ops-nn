@@ -45,7 +45,7 @@ aclnnStatus aclnnSoftplusBackward(
   - 进入样例代码所在路径
   
   ```bash
-  cd ${git_clone_path}/ops-nn/activation/softplus_v2_grad/examples/AclNNInvocationNaive
+  cd ${git_clone_path}/ops-nn/experimental/activation/softplus_backward/examples/AclNNInvocationNaive
   ```
   
   - 环境变量配置
@@ -57,7 +57,7 @@ aclnnStatus aclnnSoftplusBackward(
     export NPU_HOST_LIB=/usr/local/Ascend/ascend-toolkit/latest/lib64
     ```
   - 样例执行
-    
+    前提：需要自行更改main.cpp中路径信息
     样例执行过程中会自动生成测试数据，然后编译与运行aclnn样例，最后打印运行结果。
     
     用户可参考run.sh脚本进行编译与运行。
