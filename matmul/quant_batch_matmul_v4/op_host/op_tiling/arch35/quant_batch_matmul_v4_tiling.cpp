@@ -737,7 +737,12 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::PostTiling()
     size_t *workspaces = context_->GetWorkspaceSizes(1);  // set workspace
     workspaces[0] = workspaceSize_;
 
-    tilingData_->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                           reinterpret_cast<void*>(tilingData_), tilingDataSize_);
+    if (ret != EOK) {
+        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        return ge::GRAPH_FAILED;
+    }
     PrintTilingData(true);
 #endif
     return ge::GRAPH_SUCCESS;
