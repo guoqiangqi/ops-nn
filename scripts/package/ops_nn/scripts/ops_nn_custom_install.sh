@@ -165,7 +165,7 @@ if [ -n "$ops_nn_version_dir" ]; then
 
     src_kernel_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel
     dst_kernel_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel
-    files=( $ops_kernel_path/$PATTERN )
+    files=( $src_kernel_path/$PATTERN )
     for file_path in "${files[@]}"; do
         soc_name=$(basename "$file_path")
         create_ops_nn_opp_link ${dst_kernel_path}/${soc_name} "ops_nn" ${src_kernel_path} "$soc_name"
