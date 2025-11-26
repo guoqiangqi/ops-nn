@@ -81,7 +81,12 @@ ge::graphStatus AdaLayerNormTiling::Init(uint8_t theCode = 0)
     }
     hasWeight = (weightTensor != nullptr);
     hasBias = (biasTensor != nullptr);
-    isWeightFloat = (hasWeight && weightTensor->GetDataType() == ge::DataType::DT_FLOAT) || (hasBias && biasTensor->GetDataType() == ge::DataType::DT_FLOAT);
+    if (hasWeight && weightTensor->GetDataType() != ge::DataType::DT_FLOAT) {
+        isWeightFloat = false;
+    }
+    if (hasBias && biasTensor->GetDataType() != ge::DataType::DT_FLOAT) {
+        isWeightFloat = false;
+    }
     hasSmooth = 0;
     if (opCode == QUANT_OP_CODE) {
         auto smoothTensor = tilingContext->GetOptionalInputTensor(INDEX_FIVE);
