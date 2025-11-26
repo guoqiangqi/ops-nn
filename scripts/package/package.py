@@ -28,7 +28,7 @@ from common.py.filelist import (
     get_transform_nested_path_func,
 )
 from common.py.packer import (
-    PackageName, create_makeself_pkg_params_factory, create_run_package_command
+    PackageName, create_makeself_pkg_params_factory, create_run_package_command, exec_pack_cmd
 )
 from common.py.pkg_parser import (
     ParseOption, XmlConfig, parse_xml_config, get_cann_version_info
@@ -45,25 +45,29 @@ from common.py.utils.comm_log import CommLog
 def get_comments(package_name: PackageName) -> str:
     """获取run包注释。"""
     comments = '_'.join(
-        [package_name.product_name.upper(), package_name.func_name.upper(), 'RUN_PACKAGE']
+        [package_name.chip_name.upper(), package_name.func_name.upper(), 'RUN_PACKAGE']
     )
     return f'"{comments}"'
 
 
-def get_compress_cmd(pkg_args: Namespace,
+def get_compress_cmd(delivery_dir: str,
+                     pkg_args: Namespace,
                      xml_config: XmlConfig) -> str:
     """获取makeself压缩命令"""
     suffix = xml_config.package_attr.get('suffix')
     if suffix == "run":
         package_name = PackageName(xml_config.package_attr, pkg_args, xml_config.version)
         factory = create_makeself_pkg_params_factory(
-            package_name.getvalue(), get_comments(package_name)
+            pkg_args.pkg_output_dir, package_name.getvalue(), get_comments(package_name)
         )
-        params = factory(xml_config.package_attr)
+        params = factory(pkg_args.makeself_dir, xml_config.package_attr, pkg_args.independent_pkg)
         pack_cmd, err_msg = create_run_package_command(params)
         if err_msg:
             CommLog.cilog_error(err_msg)
             CommLog.cilog_error("create_run_command failed!")
+            raise CompressError(package_name.getvalue())
+        if pkg_args.independent_pkg:
+            exec_pack_cmd(delivery_dir, pack_cmd, package_name.getvalue())
     else:
         CommLog.cilog_error("the repack type '%s' is not support!", suffix)
         sys.exit(FAIL)
@@ -321,7 +325,7 @@ def execute_repack_process(xml_config: XmlConfig,
             if not result:
                 return FAIL
     try:
-        package_name = get_compress_cmd(pkg_args, xml_config)
+        package_name = get_compress_cmd(pkg_args.pkg_output_dir, pkg_args, xml_config)
     except CompressError:
         return FAIL
 
@@ -665,6 +669,10 @@ def args_parse():
                         help="This parameter define package func name, has higher priority than func name in xml")
     parser.add_argument('--source_root', metavar='source_root', required=False, dest='source_root', nargs='?', const='',
                         help='source root dir.')
+    parser.add_argument('--makeself_dir', metavar='makeself_dir', required=False, dest='makeself_dir', 
+                        nargs='?', const='', help='makeself dir.')
+    parser.add_argument('--independent_pkg', action='store_true', help='Independent pkg.')                    
+    parser.add_argument('--pkg-output-dir', default='', help='Package dirpath.')
     parser.add_argument('--version_dir', nargs='?', const='', default='', help='Set version dir.')
     parser.add_argument('--tag', metavar='tag', nargs='?', const='', default='')
     parser.add_argument('--disable-multi-version', action='store_true', help='Disable multi version.')
@@ -691,3 +699,4 @@ if __name__ == "__main__":
         CommLog.cilog_info("%s", traceback.format_exc())
         status = FAIL
     sys.exit(status)
+open
