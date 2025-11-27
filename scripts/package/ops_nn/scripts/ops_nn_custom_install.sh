@@ -60,37 +60,6 @@ create_ops_nn_opp_link() {
     fi
 }
 
-create_ops_nn_opp_link_list() {
-    opp_path="$1"
-    ops_path="$2"
-    if [ ! -d "${opp_path}" ]; then
-        mkdir -p "${opp_path}"
-    fi
-    if [ ! -f "${ops_path}" ] && [ ! -d "${ops_path}" ]; then
-        return
-    fi
-    for file in $(find "$ops_path" -maxdepth 1 | grep -v "$ops_path$"); do
-        filename=$(basename "$file")
-        if [ -f ${opp_path}/${filename} ] || [ -L ${opp_path}/${filename} ] || [ -d ${opp_path}/${filename} ]; then
-            if [ "$filename" == "binary_info_config.json" ]; then
-                local binary_json_mode=$(stat -c %a ${opp_path}/${filename})
-                if [ "$(id -u)" != 0 ] && [ ! -w "${opp_path}/${filename}" ]; then
-                    chmod u+w "${opp_path}/${filename}" 2>/dev/null
-                fi
-                python3 ${curpath}/merge_binary_info_config.py --base-file ${opp_path}/${filename} \
-                    --update-file ${file} --output-file ${opp_path}/${filename}
-
-                chmod ${binary_json_mode} ${opp_path}/${filename} 2>/dev/null
-                continue
-            fi
-            rm -rf ${opp_path}/${filename}
-        fi
-
-        createrelativelysoftlink "$file" "$opp_path/$filename"
-        logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${opp_path}""/""${filename}"). "
-    done
-}
-
 link_dir_sub_dirs_files()
 {
     local src_dir="$1"
@@ -106,11 +75,29 @@ link_dir_sub_dirs_files()
     fi
 
     for sub_item in $(ls ${src_dir}); do
-        if [ "$src_dir/$sub_item" == "$dst_dir" ];
-        then
+        if [ "$src_dir/$sub_item" == "$dst_dir" ]; then
            continue
         fi
-        createrelativelysoftlink "$src_dir/$sub_item" "$dst_dir/$sub_item"
+
+        if [ "$sub_item" == "binary_info_config.json" ]; then
+            if [ ! -f $dst_dir/$sub_item ]; then
+                mkdir -p $dst_dir
+                cp $src_dir/$sub_item $dst_dir/
+            else
+                local binary_json_mode=$(stat -c %a $dst_dir/$sub_item)
+                if [ "$(id -u)" != 0 ] && [ ! -w "$dst_dir/$sub_item" ]; then
+                    chmod u+w "$dst_dir/$sub_item" 2>/dev/null
+                fi
+
+                python3 ${curpath}/merge_binary_info_config.py --base-file $dst_dir/$sub_item \
+                    --update-file $src_dir/$sub_item --output-file $dst_dir/$sub_item
+
+                chmod ${binary_json_mode} $dst_dir/$sub_item 2>/dev/null
+            fi
+
+            continue
+        fi
+        create_ops_nn_opp_link $dst_dir $sub_item $src_dir $sub_item
         logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link list for ("${src_dir}""/""${sub_item}"). "
     done
 
@@ -130,11 +117,26 @@ link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $opp_dir/include/aclnnop
 link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn/level2 $opp_dir/include/aclnnop/level2
 rm -f $opp_dir/include/aclnnop/level2/level2
 
-if [ -n "$ops_nn_version_dir" ]; then
+PATTERN="ascend*"
+kernel_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel
+files=( $kernel_path/$PATTERN )
+for file_path in "${files[@]}"; do
+    soc_name=$(basename "$file_path")
+    link_dir_sub_dirs_files ${kernel_path}/${soc_name}/ops_nn "${kernel_path}/${soc_name}"
+done
+
+config_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel/config
+files=( $config_path/$PATTERN )
+for file_path in "${files[@]}"; do
+    soc_name=$(basename "$file_path")
+    link_dir_sub_dirs_files ${config_path}/${soc_name}/ops_nn "${config_path}/${soc_name}"
+done
+
+opp_dst_dir=$install_path/latest/opp
+if [ -n "$ops_nn_version_dir" ] && [ ! -L ${opp_dst_dir} ]; then
     logandprint "[INFO]: Start create latest ops_nn."
     opp_original_perms="555"
     arch_original_perms="555"
-    opp_dst_dir=$install_path/latest/opp
     ops_nn_dst_dir=$install_path/latest/ops_nn
     arch_dst_dir=$install_path/latest/${architectureDir}
 
@@ -150,7 +152,6 @@ if [ -n "$ops_nn_version_dir" ]; then
 
     create_ops_nn_opp_link $install_path/latest "ops_nn" $install_path/$version_dir "ops_nn"
 
-    PATTERN="ascend*"
     src_aic_info_path=$opp_dir/built-in/op_impl/ai_core/tbe/config
     dst_aic_info_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/config
     files=( $src_aic_info_path/$PATTERN )
@@ -168,7 +169,6 @@ if [ -n "$ops_nn_version_dir" ]; then
     files=( $src_kernel_path/$PATTERN )
     for file_path in "${files[@]}"; do
         soc_name=$(basename "$file_path")
-        create_ops_nn_opp_link ${dst_kernel_path}/${soc_name} "ops_nn" ${src_kernel_path} "$soc_name"
         link_dir_sub_dirs_files ${src_kernel_path}/${soc_name}/ops_nn "${dst_kernel_path}/${soc_name}"
     done
 
@@ -177,7 +177,6 @@ if [ -n "$ops_nn_version_dir" ]; then
     files=( $src_config_path/$PATTERN )
     for file_path in "${files[@]}"; do
         soc_name=$(basename "$file_path")
-        create_ops_nn_opp_link ${dst_config_path}/${soc_name} "ops_nn" ${src_config_path} "$soc_name"
         link_dir_sub_dirs_files ${src_config_path}/${soc_name}/ops_nn "${dst_config_path}/${soc_name}"
     done
 

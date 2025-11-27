@@ -40,10 +40,5 @@
         <path value="ops_nn" install_mod="750"/>
         <path value="ops_nn/script"/>
         <path value="ops_nn/bin"/>
-        <path value="ops_nn/config"/>
-        <path value="ops_nn/built-in"/>
-        <path value="ops_nn/built-in/op_impl"/>
-        <path value="ops_nn/built-in/op_impl/ai_core"/>
-        <path value="ops_nn/built-in/op_impl/ai_core/tbe"/>
     </dir_info>
 </config>
