@@ -1,0 +1,33 @@
+[
+    {
+        "case_name": "Test_002",
+        "op_name": "Mish",
+        "case_path": "",
+        "expect_func":"./data_gen/test_mish.py:calc_expect_func",
+        "input_desc": [
+            {
+                "name": "x",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [71,133,263,67],
+                "data_path":"",
+                "value_range":[-1,1]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "y",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [71,133,263,67],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ],
+        "attr_desc": [
+        ]
+    }
+]
