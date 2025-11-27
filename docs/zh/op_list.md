@@ -1906,6 +1906,16 @@
   </tr>
   <tr>
     <td>matmul</td>
+    <td><a href="../../matmul/fused_mat_mul/README.md">fused_mat_mul</a></td>
+    <td><a href="../../matmul/fused_mat_mul/op_kernel">op_kernel</a></td>
+    <td><a href="../../matmul/fused_mat_mul/op_host">op_host</a></td>
+    <td><a href="../../matmul/fused_mat_mul/op_api">op_api</a></td>
+    <td><a href="../../matmul/fused_mat_mul/op_graph">op_graph</a></td>
+    <td>AI_CORE</td>
+    <td>矩阵乘与通用向量计算融合。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
     <td><a href="../../matmul/gemm/README.md">gemm</a></td>
     <td>✗</td>
     <td>✓</td>

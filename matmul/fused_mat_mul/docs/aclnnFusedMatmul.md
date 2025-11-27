@@ -2,15 +2,45 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
+<table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+    <col style="width: 600px">
+    <col style="width: 120px">
+    </colgroup>
+    <thread>
+      <tr>
+        <th>产品</th>
+        <th>是否支持</th>
+      </tr></thread>
+    <tbody>
+      <tr>
+        <td><term>昇腾910_95 AI处理器</term></td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
+        <td>×</td>
+      </tr>
+      <tr>
+        <td><term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term></td>
+        <td>×</td>
+      </tr>
+      <tr>
+        <td><term>Atlas 200I/500 A2 推理产品</term></td>
+        <td>×</td>
+      </tr>
+      <tr>
+        <td><term>Atlas 推理系列产品</term></td>
+        <td>×</td>
+      </tr>
+      <tr>
+        <td><term>Atlas 训练系列产品</term></td>
+        <td>×</td>
+      </tr>
+      <tr>
+        <td><term>Atlas 200/300/500 推理产品</term></td>
+        <td>×</td>
+      </tr>
+  </tbody></table> 
 
 ## 功能说明
 
@@ -23,71 +53,268 @@
 
   OP类型由fusedOpType输入定义，支持如下：
 
-  add运算：
+  add运算:
+
   $$
-  y=(x1@x2+bias)+x3
+  y=(x1 @ x2 + bias) + x3
   $$
+
   mul运算:
+
   $$
-  y=(x1@x2+bias)∗x3
+  y=(x1 @ x2 + bias) ∗ x3
   $$
+
   gelu_tanh运算:
+
   $$
   y = gelu\_tanh(x1 @ x2 + bias)
   $$
+
   gelu_erf运算:
+
   $$
   y = gelu\_erf(x1 @ x2 + bias)
+  $$
+
+  relu运算:
+
+  $$
+  y = relu(x1 @ x2 + bias)
   $$
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFusedMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedMatmul”接口执行计算。
 
-- `aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const char* fusedOpType, int8_t cubeMathType, const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)`
-
-- `aclnnStatus aclnnFusedMatmul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnFusedMatmulGetWorkspaceSize(
+  const aclTensor *x1, 
+  const aclTensor *x2, 
+  const aclTensor *bias, 
+  const aclTensor *x3, 
+  const char      *fusedOpType, 
+  int8_t           cubeMathType, 
+  const aclTensor *y, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
+```Cpp
+aclnnStatus aclnnFusedMatmul(
+  void            *workspace, 
+  uint64_t         workspaceSize, 
+  aclOpExecutor   *executor, 
+  aclrtStream      stream)
+```
 
 ## aclnnFusedMatmulGetWorkspaceSize
 
 - **参数说明：**
-  - x1（aclTensor*, 计算输入）：表示矩阵乘的第一个矩阵，公式中的x1，Device侧的aclTensor。数据类型需要与x2满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和 [约束说明](#约束说明)）。shape维度支持2维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。
-  - x2（aclTensor*, 计算输入）：表示矩阵乘的第二个矩阵，公式中的x2，Device侧的aclTensor。数据类型需要与x1满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md) 和 [约束说明](#约束说明)）。shape维度支持2维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。
-  - bias（aclTensor*, 计算可选输入）：公式中的输入bias, 数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。shape支持1维（n，）、2维（1，n），n与x2的n一致。当前版本暂不支持，传入空指针即可。
-  - x3（aclTensor*, 计算可选输入）：公式中的输入x3, 数据类型支持BFLOAT16、FLOAT16，数据格式支持ND。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持2维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - y（aclTensor*, 计算输出）：表示矩阵乘的输出矩阵，公式中的y, Device侧的aclTensor。数据类型需要与x1与x2推导后的数据类型一致（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和 [约束说明](#约束说明)）。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。shape维度支持2维。
-  - cubeMathType（INT8，计算输入）：用于指定Cube单元的计算逻辑，Host侧的整型。数据类型支持INT8。注意：如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。预留参数，当前版本不生效，传入0即可。
-    * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
-  - fusedOpType（char*，入参）：判断Cube单元使用哪种计算逻辑进行运算，支持输入必须是"add","mul","gelu_erf","gelu_tanh"中的一种。
-  - workspaceSize(uint64_t*, 出参)：返回用户需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+    <col style="width: 170px">
+    <col style="width: 120px">
+    <col style="width: 300px">
+    <col style="width: 330px">
+    <col style="width: 212px">
+    <col style="width: 100px">
+    <col style="width: 190px">
+    <col style="width: 145px">
+    </colgroup>
+    <thread>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度</th>
+        <th>非连续</th>
+      </tr></thread>
+    <tbody>
+      <tr>
+        <td>x1</td>
+        <td>输入</td>
+        <td>表示矩阵乘的第一个矩阵，对应公式中的x1。</td>
+        <td><ul><li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>x2</td>
+        <td>输入</td>
+        <td>表示矩阵乘的第二个矩阵，对应公式中的x2。</td>
+        <td><ul><li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
+        <td>数据类型与x1保持一致</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>bias</td>
+        <td>输入</td>
+        <td>表示偏置项，对应公式中的bias。</td>
+        <td><ul><li>仅当fusedOpType为""或"relu"时生效，其他情况传入空指针即可。</li></td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
+        <td>ND</td>
+        <td>1-2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>x3</td>
+        <td>输入</td>
+        <td>表示融合操作的第二个矩阵，对应公式中的x3。</td>
+        <td><ul>-</td>
+        <td>数据类型与x1保持一致</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>y</td>
+        <td>输出</td>
+        <td>表示计算的输出矩阵，对应公式中的y。</td>
+        <td><ul><li>数据类型需要与x1和x2推导后的数据类型一致（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li></td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>cubeMathType</td>
+        <td>输入</td>
+        <td>表示Cube单元的计算逻辑，Host侧的整型。</td>
+        <td><ul><li>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。</li>
+        <li>当前版本支持输入0和3。</li>
+        <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+        <li>3：USE_HF32，使能HF32。</li>
+        <li>当fusedOpType为add、mul、gelu_erf、gelu_tanh时，当前版本不生效，传入0即可。</li></td>
+        <td>INT8</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>fusedOpType</td>
+        <td>输入</td>
+        <td>表示指定Matmul算子支持的融合模式，对应公式中的OP。</td>
+        <td><ul><li>融合模式取值必须是""（表示不做融合）、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li></td>
+        <td>STRING</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回用户需要在Device侧申请的workspace大小。</td>
+        <td><ul>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td><ul>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+  </tbody></table>
+ 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
-  ACLNN_ERR_PARAM_NULLPTR：1. 传入的x1、x2、和y是空指针。
-                           2. fusedOpType为add、mul时，传入的x3为空指针。
-                           3. 传入的bias不是非空指针。
-  ACLNN_ERR_PARAM_INVALID：1. x1和x2的数据类型不在支持的范围之内。
-                           2. x1、x2或y的数据格式不在支持的范围内。
-                           3. x1 和x2的维度不是二维。
-                           4. fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。
-                           5. 传入的fusedOpType不属于"add","mul","gelu_tanh","gelu_erf"中的一种。
-                           6. 传入的cubeMathType只能是0,其他的值不支持。
-  ```
+  第一段接口完成入参校验，出现以下场景报错：
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+    <col style="width: 250px">
+    <col style="width: 130px">
+    <col style="width: 650px">
+    </colgroup>
+    <thread>
+      <tr>
+        <th>返回值</th>
+        <th>错误码</th>
+        <th>描述</th>
+      </tr></thread>
+    <tbody>
+      <tr>
+        <td rowspan="3">ACLNN_ERR_PARAM_NULLPTR</td>
+        <td rowspan="3">161001</td>
+        <td>传入的x1、x2、和y是空指针。</td>
+      </tr>
+      <tr>
+        <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
+      </tr>
+      <tr>
+        <td>fusedOpType为add、mul、gelu_tanh、gelu_erf，传入的bias不是非空指针。</td>
+      </tr>
+      <tr>
+        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="6">161002</td>
+        <td>x1和x2的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td>表x1、x2或y的数据格式不在支持的范围内。</td>
+      </tr>
+      <tr>
+        <td>x1和x2的维度不是二维。</td>
+      </tr>
+      <tr>
+        <td>fusedOpType为add、mul时，x3的shape不跟输出shape保持一致。</td>
+      </tr>
+      <tr>
+        <td>传入的fusedOpType不属于"add","mul","gelu_tanh","gelu_erf"中的一种。</td>
+      </tr>
+      <tr>
+        <td>传入的cubeMathType只能是0,其他的值不支持。</td>
+      </tr>
+  </tbody></table>
 
 
 ## aclnnFusedMatmul
 
 - **参数说明：**
-
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnFusedMatmulGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+    <col style="width: 250px">
+    <col style="width: 130px">
+    <col style="width: 650px">
+    </colgroup>
+    <thread>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+      </tr></thread>
+    <tbody>
+      <tr>
+        <td>workspace</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace大小，由第一段接口aclnnFusedMatmulGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输入</td>
+        <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+        <td>stream</td>
+        <td>输入</td>
+        <td>指定执行任务的Stream。</td>
+      </tr>
+  </tbody></table>
 
 - **返回值：**
 
@@ -95,7 +322,8 @@
 
 ## 约束说明
 
-- 无
+- 当fusedOpType取值为"add"、"mul"、"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16。
+- aclnnFusedMatmul默认确定性实现。
 
 ## 调用示例
 
