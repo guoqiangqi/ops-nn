@@ -199,6 +199,10 @@ macro(add_op_subdirectory)
           add_subdirectory(${OP_DIR}/${SUB_DIR})
       endif()
   endforeach()
+  # op_api目录已移出的算子，add_modules_sources在算子根路径CMakeLists中，且CMakeLists旧实现已删除
+  if(IS_DIRECTORY "${OP_DIR}/op_api")
+    add_subdirectory(${OP_DIR})
+  endif() 
 endmacro()
 
 # useage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
@@ -257,6 +261,11 @@ function(add_modules_sources)
     target_sources(${OPHOST_NAME}_aclnn_exclude_headers INTERFACE ${OPAPI_HEADERS})
   endif()
 
+  # op_api目录已移出的算子，SOURCE_DIR为算子根目录路径，路径不以op_host结尾；移出前SOURCE_DIR为算子op_host目录路径
+  if(NOT "${SOURCE_DIR}" MATCHES "/op_host$")
+    set(SOURCE_DIR ${SOURCE_DIR}/op_host)
+  endif()
+
   # 获取算子层级目录名称
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
@@ -311,7 +320,7 @@ function(add_modules_sources)
         if(OPDEF_SRCS)
           target_sources(${OPHOST_NAME}_opdef_${AclnnType}_obj INTERFACE ${OPDEF_SRCS})
         endif()
-      elseif(${AclnnType} STREQUAL "no_need_alcnn")
+      elseif(${AclnnType} STREQUAL "no_need_aclnn")
         message(STATUS "aicpu or host aicpu no need aclnn.")
       else()
         message(FATAL_ERROR "ACLNN TYPE UNSPPORTED, ONLY SUPPORT aclnn/aclnn_inner/aclnn_exclude")
