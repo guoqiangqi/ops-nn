@@ -15,14 +15,14 @@
  * \brief LogSoftmaxV2 tiling data struct definition for kernel side
  */
 
-#ifndef LOGSOFTMAX_V2_TILING_DATA_H
-#define LOGSOFTMAX_V2_TILING_DATA_H
+#ifndef LOG_SOFTMAX_V2_TILING_DATA_H
+#define LOG_SOFTMAX_V2_TILING_DATA_H
 
 #include <cstdint>
 
 /*
  * 这里的 LogSoftmaxV2TilingData 结构体需要和 host 侧
- * op_host/logsoftmax_v2_tiling.h 中的定义一致：
+ * op_host/log_softmax_v2_tiling.h 中的定义一致：
  *
  * BEGIN_TILING_DATA_DEF(LogSoftmaxV2TilingData)
  *   TILING_DATA_FIELD_DEF(int64_t, totalSize);
@@ -44,4 +44,4 @@ struct LogSoftmaxV2TilingData {
     int32_t  axis;
 };
 
-#endif // LOGSOFTMAX_V2_TILING_DATA_H
+#endif // LOG_SOFTMAX_V2_TILING_DATA_H

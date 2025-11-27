@@ -2,7 +2,7 @@
     "op_type": "LogSoftmaxV2",
     "op_list": [
       {
-        "bin_filename": "logsoftmax_v2_fp16_binary",
+        "bin_filename": "log_softmax_v2_fp16_binary",
         "inputs": [
           {
             "name": "logits",
@@ -20,7 +20,7 @@
         ],
         "outputs": [
           {
-            "name": "logsoftmax",
+            "name": "log_softmax",
             "index": 0,
             "dtype": "float16",
             "format": "ND",
@@ -33,7 +33,7 @@
         ]
       },
       {
-        "bin_filename": "logsoftmax_v2_fp32_binary",
+        "bin_filename": "log_softmax_v2_fp32_binary",
         "inputs": [
           {
             "name": "logits",
@@ -51,7 +51,7 @@
         ],
         "outputs": [
           {
-            "name": "logsoftmax",
+            "name": "log_softmax",
             "index": 0,
             "dtype": "float32",
             "format": "ND",
@@ -64,7 +64,7 @@
         ]
       },
       {
-        "bin_filename": "logsoftmax_v2_bf16_binary",
+        "bin_filename": "log_softmax_v2_bf16_binary",
         "inputs": [
           {
             "name": "logits",
@@ -82,7 +82,7 @@
         ],
         "outputs": [
           {
-            "name": "logsoftmax",
+            "name": "log_softmax",
             "index": 0,
             "dtype": "bfloat16",
             "format": "ND",

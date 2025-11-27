@@ -15,13 +15,13 @@
  * \brief LogSoftmaxV2 tiling key definition (dtype dispatch)
  */
 
-#ifndef LOGSOFTMAX_V2_TILING_KEY_H
-#define LOGSOFTMAX_V2_TILING_KEY_H
+#ifndef LOG_SOFTMAX_V2_TILING_KEY_H
+#define LOG_SOFTMAX_V2_TILING_KEY_H
 
 #include <cstdint>
 
 /*
- * kernel 侧使用的 tiling key 需要与 host 侧 logsoftmax_v2_tiling.cpp 中
+ * kernel 侧使用的 tiling key 需要与 host 侧 log_softmax_v2_tiling.cpp 中
  * 设置的数值保持一致：
  *
  *   constexpr uint64_t TILING_KEY_FP16 = 1;
@@ -37,4 +37,4 @@ struct LogSoftmaxV2TilingKey {
     static constexpr uint64_t TILING_KEY_BF16 = 3;
 };
 
-#endif // LOGSOFTMAX_V2_TILING_KEY_H
+#endif // LOG_SOFTMAX_V2_TILING_KEY_H

@@ -21,7 +21,7 @@
 using namespace LogSoftmaxV2;
 
 extern "C" __global__ __aicore__
-void logsoftmax_v2(GM_ADDR input,
+void log_softmax_v2(GM_ADDR input,
                    GM_ADDR output,
                    GM_ADDR workspace,
                    GM_ADDR tiling)

@@ -15,8 +15,8 @@
  * \brief LogSoftmaxV2 aicore kernel head file (UB tiled version)
  */
 
-#ifndef LOGSOFTMAX_V2_KERNEL_H
-#define LOGSOFTMAX_V2_KERNEL_H
+#ifndef LOG_SOFTMAX_V2_KERNEL_H
+#define LOG_SOFTMAX_V2_KERNEL_H
 
 
 
@@ -242,4 +242,4 @@ private:
 
 } // namespace LogSoftmaxV2
 
-#endif // LOGSOFTMAX_V2_KERNEL_H
+#endif // LOG_SOFTMAX_V2_KERNEL_H
