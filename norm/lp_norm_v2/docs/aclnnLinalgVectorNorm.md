@@ -40,7 +40,7 @@ $$
     - <term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 训练系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数值支持0.0、1.0、2.0、3.0，数据类型支持FLOAT。
     - <term>昇腾910_95 AI处理器</term>：数值支持0.0、1.0、2.0、3.0、2147483647.0、-2147483648.0、Inf、-Inf，数据类型支持FLOAT。
 
-  - dims（aclIntArray*，计算输入）：指定计算范数的维度，Device侧的aclIntArray。支持[-N, N-1]，且dims中的元素不能重复，N为self的维度。默认值为None，为None时self会被展平后计算。数据类型支持INT32。
+  - dims（aclIntArray*，计算输入）：指定计算范数的维度，Device侧的aclIntArray。支持[-N, N-1]，且dims中的元素不能重复，N为self的维度。默认值为None，为None时self会被展平后计算。数据类型支持INT64。
 
   - keepDims（bool，计算输入）：决定输出张量是否保留dims参数指定的轴，Host侧的bool常量。
 
