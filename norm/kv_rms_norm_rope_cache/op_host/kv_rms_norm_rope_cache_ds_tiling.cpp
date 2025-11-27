@@ -184,7 +184,7 @@ ge::graphStatus KvRmsNormRopeCacheTilingDs::DoOpTiling()
         tilingData_.set_isOutputKv(0);
     }
 
-    if ((!isRegbase_) && (quantMode_ > 0)) {
+    if ((!isRegbase_) && (quantMode_ == QUANT_MODE)) {
         OP_CHECK_IF(
             !CheckScaleValid(context_), OP_LOGE(context_->GetNodeName(), "quant scale shape check failed."),
             return ge::GRAPH_FAILED);
@@ -204,13 +204,8 @@ ge::graphStatus KvRmsNormRopeCacheTilingDs::DoOpTiling()
             
     if(methodMode_ == 0){
         OP_CHECK_IF(
-        (!isRegbase_) && (currentCacheMode_ == CacheMode::Norm) && (quantMode_ == SYMMETRIC_QUANT_MODE || quantMode_ == ASYMMETRIC_QUANT_MODE),
+        (!isRegbase_) && (currentCacheMode_ == CacheMode::Norm) && (quantMode_ == QUANT_MODE),
         OP_LOGE(context_->GetNodeName(), "CacheMode::Norm do not support quant!"), return ge::GRAPH_FAILED);
-
-        OP_CHECK_IF(
-        (!isRegbase_) && (quantMode_ != NON_QUANT_MODE && quantMode_ != SYMMETRIC_QUANT_MODE),
-        OP_LOGE(context_->GetNodeName(), "Only Support SYMMETRIC_QUANT or NON_QUANT."), return ge::GRAPH_FAILED);
-        
         OP_CHECK_IF(
         (!isRegbase_) && (kv_ != D_LENGTH),
         OP_LOGE(context_->GetNodeName(), "rms_norm last dim only support 576."), return ge::GRAPH_FAILED);
@@ -219,8 +214,8 @@ ge::graphStatus KvRmsNormRopeCacheTilingDs::DoOpTiling()
             (!isRegbase_) && (vlen_ != V_LENGTH),
             OP_LOGE(context_->GetNodeName(), "Tensor v last dim only support 128."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            (!isRegbase_) && (quantMode_ != NON_QUANT_MODE && quantMode_ != SYMMETRIC_QUANT_MODE && quantMode_ != ASYMMETRIC_QUANT_MODE),
-            OP_LOGE(context_->GetNodeName(), "Only Support SYMMETRIC_QUANT, ASYMMETRIC_QUANT_MODE or NON_QUANT."), return ge::GRAPH_FAILED);
+            (!isRegbase_) && (quantMode_ != NON_QUANT_MODE && quantMode_ != QUANT_MODE),
+            OP_LOGE(context_->GetNodeName(), "Only Support QUANT or NON_QUANT."), return ge::GRAPH_FAILED);
     }
     
     auto scale1Shape = context_->GetOptionalInputShape(K_ROPE_SCALE_IDX);
