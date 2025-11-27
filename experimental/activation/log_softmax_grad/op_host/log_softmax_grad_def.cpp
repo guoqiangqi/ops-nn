@@ -20,7 +20,7 @@ namespace ops {
 
 class LogSoftmaxGrad : public OpDef {
 public:
-    explicit LogSoftmaxGrad char* name) : OpDef(name)
+    explicit LogSoftmaxGrad (char* name) : OpDef(name)
     {
         // 注意：这里的名字要和 op_info / TBE 对齐：
         //   input0: x    （前向 logsoftmax 的输出，TBE 那边叫 x）
@@ -54,7 +54,7 @@ public:
             .Int();
 
         // Ascend 910B 配置，如果还有其它 SoC，可以按需再 AddConfig 一份
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 
