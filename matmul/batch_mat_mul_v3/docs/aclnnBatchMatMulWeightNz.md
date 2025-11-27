@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：完成张量self与张量mat2的矩阵乘计算，mat2仅支持AI处理器亲和数据排布格式，只支持self为3维，mat2为5维。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算，mat2仅支持AI处理器亲和数据排布格式，只支持self为3维，mat2为5维。
 
 - 计算公式：
 
@@ -26,52 +26,197 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchMatMulWeightNzGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchMatMulWeightNZ”接口执行计算。
 
-- `aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(const aclTensor *self, const aclTensor *mat2, aclTensor *out, int8_t cubeMathType, uint64_t *workspaceSize, aclOpExecutor **executor)`
-
-- `aclnnStatus aclnnBatchMatMulWeightNZ(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(
+  const aclTensor *self, 
+  const aclTensor *mat2, 
+  aclTensor       *out, 
+  int8_t           cubeMathType, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
+```cpp
+aclnnStatus aclnnBatchMatMulWeightNZ(
+  void            *workspace, 
+  uint64_t         workspaceSize, 
+  aclOpExecutor   *executor, 
+  aclrtStream      stream)
+```
 
 ## aclnnBatchMatMulWeightNzGetWorkspaceSize
 - **参数说明：**
-
-  - self（aclTensor*，计算输入）：表示矩阵乘的第一个矩阵，公式中的self，Device侧aclTensor。数据类型需要与mat2满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持3维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。数据类型支持BFLOAT16、FLOAT16。
-    - 在self不转置的情况下各个维度表示：（b, m，k）。
-    - 在self转置的情况下各个维度表示：（b, k，m）。
-    - self的第一个维度b需要与mat2第一个维度b满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
-  - mat2（aclTensor*，计算输入）：表示矩阵乘的第二个矩阵，公式中的mat2，Device侧aclTensor，数据类型需要与self满足数据类型推导规则（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持AI处理器亲和数据排布格式(NZ)，shape维度支持5维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。mat2的Reduce维度需要与self的Reduce维度大小相等。数据类型支持BFLOAT16、FLOAT16。
-    - 当B矩阵不转置时， AI处理器亲和数据排布格式各个维度表示：（b, n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。
-    - 当B矩阵转置时， AI处理器亲和数据排布格式各个维度表示：（b, k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。
-    - mat2的第一个维度b需要与mat2第一个维度b满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
-  - out（aclTensor *，计算输出）：表示矩阵乘的输出矩阵，公式中的out，Device侧aclTensor。数据类型需要与self与mat2推导之后的数据类型保持一致（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape维度支持3维。数据类型支持BFLOAT16、FLOAT16。
-    - 各个维度表示：（b, m，n），m与self的m一致，n与mat2的n1以及n0满足ceil(n / n0) = n1的关系，b要与self的b和mat2的b经过broadcast推导后一致。
-  - cubeMathType（INT8，计算输入）：用于指定Cube单元的计算逻辑，Host侧的整型。数据类型支持INT8。注意：如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：
-    * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
-    * 1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。不支持该选项。
-    * 2：USE_FP16，支持将输入降精度至FLOAT16计算。当输入数据类型为BFLOAT16时不支持该选项。
-    * 3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。不支持该选项。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor **，出参）：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
+  <col style="width: 151px">
+  <col style="width: 121px">
+  <col style="width: 200px">
+  <col style="width: 480px">
+  <col style="width: 200px">
+  <col style="width: 111px">
+  <col style="width: 111px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>表示矩阵乘的第一个矩阵，公式中的self。</td>
+      <td><ul><li>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+      <li>在self不转置的情况下各个维度表示：（b, m，k）。</li>
+      <li>在self转置的情况下各个维度表示：（b, k，m）。</li>
+      <li>self的第一个维度b需要与mat2第一个维度b满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li>
+      </ul></td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mat2</td>
+      <td>输入</td>
+      <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
+      <td><ul><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与self的Reduce维度大小相等。</li> 
+      <li>当B矩阵不转置时， AI处理器亲和数据排布格式各个维度表示：（b, n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</li>
+      <li>当B矩阵转置时， AI处理器亲和数据排布格式各个维度表示：（b, k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</li>
+      <li>mat2的第一个维度b需要与mat2第一个维度b满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li>
+      </ul></td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>NZ</td>
+      <td>5</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示矩阵乘的输出矩阵，公式中的out。</td>
+      <td><ul><li>数据类型需要与self与mat2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+      <li>各个维度表示：（b, m，n），m与self的m一致，n与mat2的n1以及n0满足ceil(n / n0) = n1的关系，b要与self的b和mat2的b经过broadcast推导后一致。</li>
+      </ul></td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>cubeMathType</td>
+      <td>输入</td>
+      <td>用于指定Cube单元的计算逻辑。</td>
+      <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
+        <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+        <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。不支持该选项。</li>
+        <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。当输入数据类型为BFLOAT16时不支持该选项。</li>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。不支持该选项。</li></ul>
+      </td>
+      <td></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR): 1. 传入的self、mat2或out是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID): 1. self和mat2的数据类型和数据格式不在支持的范围之内。
-                                   2. self和mat2无法做数据类型推导。
-                                   3. 推导出的数据类型无法转换为指定输出out的类型。
-  ```
+  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 200px">
+  <col style="width: 650px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self、mat2或out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>self和mat2无法做数据类型推导。</td>
+    </tr>
+    <tr>
+      <td>推导出的数据类型无法转换为指定输出out的类型。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnBatchMatMulWeightNZ
 
 - **参数说明：**
-
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnBatchMatMulWeightNzGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
-
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 150px">
+  <col style="width: 750px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnBatchMatMulWeightNzGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。

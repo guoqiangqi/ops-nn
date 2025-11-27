@@ -12,7 +12,7 @@
 | <term>Atlas 200/300/500 推理产品</term>                      |    ×     |
 
 ## 功能说明
-- 算子功能：使用爱因斯坦求和约定执行张量计算，形式为“term1, term2 -> output-term”，按照以下等式生成输出张量，其中reduce-sum对出现在输入项(term1, term2)中但未出现在输出项中的所有索引执行求和。
+- 接口功能：使用爱因斯坦求和约定执行张量计算，形式为“term1, term2 -> output-term”，按照以下等式生成输出张量，其中reduce-sum对出现在输入项(term1, term2)中但未出现在输出项中的所有索引执行求和。
 - 计算公式：
 
   $$
@@ -22,54 +22,189 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEinsumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEinsum”接口执行计算。
-
-- `aclnnStatus aclnnEinsumGetWorkspaceSize(const aclTensorList *tensors, const char * equation, aclTensor *output, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnEinsum(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnEinsumGetWorkspaceSize(
+  const aclTensorList *tensors, 
+  const char          *equation, 
+  aclTensor           *output, 
+  uint64_t            *workspaceSize, 
+  aclOpExecutor       **executor)
+```
+```cpp
+aclnnStatus aclnnEinsum(
+  void            *workspace, 
+  uint64_t         workspaceSize, 
+  aclOpExecutor   *executor, 
+  aclrtStream      stream)
+```
 
 ## aclnnEinsumGetWorkspaceSize
 
 - **参数说明**
-  
-  - tensors(aclTensorList*, 计算输入)：包含两个tensor，tensors[0]表示公式中的term1，tensors[1]表示公式中的term2。Device侧的aclTensorList。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，不支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT16、UINT16、INT32、UINT32、INT64、UINT64 
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、INT16、UINT16、INT32、UINT32、INT64、UINT64 
-  - equation(char*, 计算输入)：当前取值只支持"abcd,abced->abce"、"a,b->ab"。Host侧表达式字符串。表示爱因斯坦求和约定的简写公式。
-  - output(aclTensor*, 计算输出)：Device侧的输出tensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，不支持空tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT16、FLOAT、INT16、UINT16、INT32、UINT32、INT64、UINT64 
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、INT16、UINT16、INT32、UINT32、INT64、UINT64 
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
+  <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
+  <col style="width: 151px">
+  <col style="width: 121px">
+  <col style="width: 250px">
+  <col style="width: 220px">
+  <col style="width: 260px">
+  <col style="width: 111px">
+  <col style="width: 111px">
+  <col style="width: 111px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>tensors</td>
+      <td>输入</td>
+      <td>包含两个tensor，tensors[0]表示公式中的term1，tensors[1]表示公式中的term2。</td>
+      <td>不支持空tensor。</td>
+      <td>FLOAT16、FLOAT、INT16、UINT16、INT32、UINT32、INT64、UINT64</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>equation</td>
+      <td>输入</td>
+      <td>表示爱因斯坦求和约定的简写公式。</td>
+      <td>当前取值只支持"abcd,abced-&gt;abce"、"a,b-&gt;ab"。Host侧表达式字符串。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>output</td>
+      <td>输出</td>
+      <td>输出tensor。</td>
+      <td>不支持空tensor。</td>
+      <td>FLOAT16、FLOAT、INT16、UINT16、INT32、UINT32、INT64、UINT64</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
+
+  - <term>Atlas 推理系列产品</term>：tensors和output不支持数据类型FLOAT。
+
 - **返回值**:
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
-  ```
+
   第一段接口完成入参校验，出现以下场景时报错:
-  161001(ACLNN_ERR_PARAM_NULLPTR): 1. 传入的tensors、output是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID): 1. tensors和output的数据类型不在支持的范围内。
-                                   2. equation(可扩充) 不在注册表内。
-                                   3. 当equation=='abcd,abced->abce':
-                                      1) tensors 中包含2个Tensor (i.e. tensors[0] & tensors[1]);
-                                      2) tensors[0] 、tensors[1]、output三者数据类型需保持一致;
-                                      3) tensors[0] 必须为4维;
-                                      4) tensors[1] 必须为5维;
-                                      5) tensors[0] 前3维 必须等于 tensors[1] 前3维度;
-                                      6) tensors[0] 第4维 必须等于 tensors[1] 第5维度。
-                                   4. 当equation=='a,b->ab':
-                                      1) tensorList 中包含2个Tensor (i.e. tensors[0] & tensors[1]);
-                                      2) tensors[0] 、tensors[1]、output三者数据类型需保持一致;
-                                      3) tensors[0] 必须为1维;
-                                      4) tensors[1] 必须为1维。
-  ```
+  <table style="undefined;table-layout: fixed; width: 828px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 200px">
+  <col style="width: 650px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的tensors、output是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
+      <td>tensors和output的数据类型不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>equation(可扩充) 不在注册表内。</td>
+    </tr>
+    <tr>
+      <td>当equation=='abcd,abced-&gt;abce':
+      <ul><li>tensors 中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
+      <li>tensors[0] 、tensors[1]、output三者数据类型需保持一致;</li>
+      <li>tensors[0] 必须为4维;</li>
+      <li>tensors[1] 必须为5维;</li>
+      <li>tensors[0] 前3维 必须等于 tensors[1] 前3维度;</li>
+      <li>tensors[0] 第4维 必须等于 tensors[1] 第5维度。</li></ul>
+      </td>
+    </tr>
+    <tr>
+      <td>当equation=='a,b-&gt;ab':
+      <ul><li>tensorList 中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
+      <li>tensors[0] 、tensors[1]、output三者数据类型需保持一致;</li>
+      <li>tensors[0] 必须为1维;</li>
+      <li>tensors[1] 必须为1维。</li></ul>
+      </td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnEinsum
 
 - **参数说明**:
-  
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnEinsumGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 150px">
+  <col style="width: 750px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnEinsumGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值**:
   
