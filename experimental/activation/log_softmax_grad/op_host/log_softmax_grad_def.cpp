@@ -20,7 +20,7 @@ namespace ops {
 
 class LogSoftmaxGrad : public OpDef {
 public:
-    explicit LogSoftmaxGradsconst char* name) : OpDef(name)
+    explicit LogSoftmaxGrad char* name) : OpDef(name)
     {
         // 注意：这里的名字要和 op_info / TBE 对齐：
         //   input0: x    （前向 logsoftmax 的输出，TBE 那边叫 x）
@@ -52,17 +52,6 @@ public:
         this->Attr("axis")
             .AttrType(OPTIONAL)
             .Int();
-
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig
-            .DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)      // fp16/bf16 用 fp32 提升精度，和 TBE 对齐
-            .ExtendCfgInfo("opFile.value",
-                           "log_softmax_grad");  // 要和 AscendC kernel 入口文件名一致
 
         // Ascend 910B 配置，如果还有其它 SoC，可以按需再 AddConfig 一份
         this->AICore().AddConfig("ascend910b", aicoreConfig);
