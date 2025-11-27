@@ -837,6 +837,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     const aclTensor* gradBiasResult;
     const int64_t ASCEND_CORE_NUM = GetCurrentPlatformInfo().GetCubeCoreNum();
     // CHECK_GRAD_RESHAPE_ND_DIM_0 and CHECK_GRAD_RESHAPE_ND_DIM_2 is the situation gradReshapeND needs to check
+    // index = 2: get gradReshapeND dim 2
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
         (gradReshapeND->GetDataType() == DataType::DT_FLOAT16 || gradReshapeND->GetDataType() == DataType::DT_BF16)&&
         (gradReshapeND->GetViewShape().GetDim(0) < CHECK_GRAD_RESHAPE_ND_DIM_0 || gradReshapeND->GetViewShape().GetDim(2)>CHECK_GRAD_RESHAPE_ND_DIM_2) &&
