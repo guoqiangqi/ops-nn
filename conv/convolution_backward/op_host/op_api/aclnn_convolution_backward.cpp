@@ -47,6 +47,9 @@ using namespace Ops::NN;
 extern "C" {
 #endif
 
+constexpr int CHECK_GRAD_RESHAPE_ND_DIM_0 = 512;
+constexpr int CHECK_GRAD_RESHAPE_ND_DIM_2 = 128;
+
 const std::vector<DataType> REDUCESUM_SUPPORTED_DTYPES = {
   DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
 };
@@ -833,11 +836,9 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     // case check
     const aclTensor* gradBiasResult;
     const int64_t ASCEND_CORE_NUM = GetCurrentPlatformInfo().GetCubeCoreNum();
-    const int64_t checkGradReshapeND_0 = 512;
-    const int64_t checkGradReshapeND_2 = 128;
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
         (gradReshapeND->GetDataType() == DataType::DT_FLOAT16 || gradReshapeND->GetDataType() == DataType::DT_BF16)&&
-        (gradReshapeND->GetViewShape().GetDim(0) < checkGradReshapeND_0 || gradReshapeND->GetViewShape().GetDim(2)>checkGradReshapeND_2) &&
+        (gradReshapeND->GetViewShape().GetDim(0) < CHECK_GRAD_RESHAPE_ND_DIM_0 || gradReshapeND->GetViewShape().GetDim(2)>CHECK_GRAD_RESHAPE_ND_DIM_2) &&
         (gradReshapeND->GetViewShape().GetDim(1) < ASCEND_CORE_NUM))
     {
         FVector<int64_t> reduceDims = {0};
