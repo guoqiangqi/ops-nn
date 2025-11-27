@@ -310,11 +310,11 @@ static ge::graphStatus LogSoftmaxGradTilingFunc(gert::TilingContext *context)
 
     uint64_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(LOGSOFTMAX_GRAD_TPL_SCH_MODE_FP16);
+        tilingKey = GET_TPL_TILING_KEY(LOG_SOFTMAX_GRAD_TPL_SCH_MODE_FP16);
     } else if (dataType == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(LOGSOFTMAX_GRAD_TPL_SCH_MODE_FP32);
+        tilingKey = GET_TPL_TILING_KEY(LOG_SOFTMAX_GRAD_TPL_SCH_MODE_FP32);
     } else if (dataType == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(LOGSOFTMAX_GRAD_TPL_SCH_MODE_BF16);
+        tilingKey = GET_TPL_TILING_KEY(LOG_SOFTMAX_GRAD_TPL_SCH_MODE_BF16);
     } else {
         OP_LOGE(context, "LogSoftmaxGrad: unsupported dtype when setting tilingKey");
         return ge::GRAPH_FAILED;

@@ -7,8 +7,8 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_LOGSOFTMAX_GRAD_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_LOGSOFTMAX_GRAD_H_
+#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_LOG_SOFTMAX_GRAD_H_
+#define PTA_NPU_OP_API_INC_LEVEL0_OP_LOG_SOFTMAX_GRAD_H_
 
 #include "opdev/op_executor.h"
 
@@ -19,4 +19,4 @@ aclTensor *LogSoftmaxGrad(const aclTensor *grad_output,
                           aclOpExecutor *executor);
 }
 
-#endif  // PTA_NPU_OP_API_INC_LEVEL0_OP_LOGSOFTMAX_GRAD_H_
+#endif  // PTA_NPU_OP_API_INC_LEVEL0_OP_LOG_SOFTMAX_GRAD_H_
