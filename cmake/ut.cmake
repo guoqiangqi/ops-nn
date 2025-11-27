@@ -239,9 +239,9 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
         c_sec
         -ldl
         -Wl,--whole-archive
-            ${ASCEND_DIR}/ops_base/lib64/libaicpu_context_host.a
-            ${ASCEND_DIR}/ops_base/lib64/libaicpu_nodedef_host.a
-            ${ASCEND_DIR}/ops_base/lib64/libhost_ascend_protobuf.a
+            ${ASCEND_DIR}/lib64/libaicpu_context_host.a
+            ${ASCEND_DIR}/lib64/libaicpu_nodedef_host.a
+            ${ASCEND_DIR}/lib64/libhost_ascend_protobuf.a
         -Wl,--no-whole-archive
         -Wl,-Bsymbolic
         -Wl,--exclude-libs=libhost_ascend_protobuf.a

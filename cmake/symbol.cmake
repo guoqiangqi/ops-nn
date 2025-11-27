@@ -233,8 +233,8 @@ function(gen_aicpu_kernel_symbol enable_built_in)
     OUTPUT ${ARM_SO_OUTPUT}
     COMMAND ${ARM_CXX_COMPILER} -shared ${ALL_OBJECTS}
       -Wl,--whole-archive
-      ${ASCEND_DIR}/ops_base/lib64/libaicpu_context.a
-      ${ASCEND_DIR}/ops_base/lib64/libbase_ascend_protobuf.a
+      ${ASCEND_DIR}/lib64/libaicpu_context.a
+      ${ASCEND_DIR}/lib64/libbase_ascend_protobuf.a
       -Wl,--no-whole-archive
       -Wl,-Bsymbolic
       -Wl,--exclude-libs=libbase_ascend_protobuf.a
