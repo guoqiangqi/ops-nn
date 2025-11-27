@@ -21,6 +21,7 @@
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h"
+#include "conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_arch35_tiling_key.h"
 
 namespace Ops {
 namespace NN {

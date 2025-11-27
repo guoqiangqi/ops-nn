@@ -108,9 +108,9 @@ __aicore__ inline void InitStepKParams(Intf *self)
 {
     uint64_t tmpSingleCoreK = 0;
     // kernel拆分后，K方向去除无效计算
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         tmpSingleCoreK = static_cast<uint64_t>(self->ctx.tiling_->cout1) * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             RecalcStepForKernelSplit<Intf>(self);   // 当pad大于0时，子kernel顺序会变化，stepka需要重新计算
         }
     } else {
@@ -157,7 +157,7 @@ static __aicore__ inline void InitParamsForSplitDkSplit(Intf *self)
 template <class Intf>
 __aicore__ inline void InitFullLoadFlag(Intf *self)
 {
-    if constexpr (Intf::conv3dConfig.loadB1Condition != Convolution3DBackprop::B1Condition::LOAD_ORIGIN) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         self->ctx.isB1FullLoadFlag_ = false;
         self->ctx.isA1FullLoadFlag_ = false;
         return;
@@ -165,7 +165,7 @@ __aicore__ inline void InitFullLoadFlag(Intf *self)
 
     self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->stepN * self->ctx.tiling_->baseN >= self->ctx.tiling_->singleCoreCin) &&
         (self->ctx.tiling_->enlarge == 1);
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (!self->ctx.kSCoutFullLoad_) {
             self->ctx.isA1FullLoadFlag_ = false;
             self->ctx.isB1FullLoadFlag_ = false;
@@ -183,7 +183,7 @@ __aicore__ inline void InitFullLoadFlag(Intf *self)
         }
     } else {
         self->ctx.isA1FullLoadFlag_ = false;
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
                 self->ctx.tiling_->singleCoreCout * self->ctx.splitHkWkList_[0]) && self->ctx.isB1FullLoadFlag_ &&
                 (self->ctx.tiling_->dk == 1 || self->ctx.tiling_->dout == 1);
@@ -223,7 +223,7 @@ __aicore__ inline void InitParamsPart3(Intf *self)
     self->ctx.tailWi_ = 0;
     self->ctx.curBackPropPadUp_ = 0;
 #endif
-    if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
         self->ctx.groupIterIdx_ = 0;
         self->ctx.curEnlarge = 0;
     }
@@ -306,18 +306,18 @@ __aicore__ inline void InitParams(Intf *self)
     self->ctx.isFirstIter_ = true;
     self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HK) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
-    } else if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         self->ctx.singleShapeHWk_ = 1;
     }
     self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
     self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     InitParamsForSplitDkSplit<Intf>(self);
 
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
-    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         InitParamsForKernelSplitH<Intf>(self);
     } else  {
         InitParamsForNormal<Intf>(self);
@@ -334,7 +334,7 @@ __aicore__ inline void InitParams(Intf *self)
     InitC04Params<Intf>(self);
 #endif
     self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
@@ -350,7 +350,7 @@ __aicore__ inline void InitParams(Intf *self)
 template <class Intf>
 __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize, uint32_t &bMatrixByteSize)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         uint32_t hoSize = CalFmapHMaxForKernelSplit(self, self->ctx.tiling_->baseM);
         hoSize = self->ctx.tiling_->ho < hoSize ? self->ctx.tiling_->ho : hoSize;
         aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.channelSize_ * sizeof(typename Intf::SrcT);
@@ -361,7 +361,7 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
             bMatrixByteSize = self->ctx.tiling_->stepN * self->ctx.tiling_->baseN *
                 self->ctx.curStepKb_ * self->ctx.tiling_->baseK * sizeof(typename Intf::SrcT);
         }
-    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         uint32_t hoSize = self->ctx.tiling_->ho < self->ctx.curHoSize_ ? self->ctx.tiling_->ho : self->ctx.curHoSize_;
         aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW *
             self->ctx.channelSize_ * sizeof(typename Intf::SrcT);
@@ -373,7 +373,7 @@ __aicore__ inline void CalcMatrixByteSize(Intf *self, uint32_t &aMatrixByteSize,
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW *
                 C04_COUT_SIZE * sizeof(typename Intf::SrcT);
-        } else if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+        } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             // 不加载L1不加载完整的hkwk时, wo无需搬一整行
             aMatrixByteSize = self->ctx.tiling_->baseM *
                 DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) * sizeof(typename Intf::SrcT);
@@ -461,7 +461,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
 { 
     bool isFirstDk = true;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.groupIterIdx_ = 0;
         }
 
@@ -511,7 +511,7 @@ static __aicore__ inline void Compute(Intf *self)
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_ORIGIN) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
         ComputeForNoTilingHWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
         ComputeForTilingHkWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
@@ -537,7 +537,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
 {
     // 要从当前核hoStartIdx开始算，普通场景可以跨行，要从GM起点开始计算
     uint32_t curWi = self->ctx.tiling_->wi;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         curWi = self->ctx.splitWi_;
     }
 
@@ -547,7 +547,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
     self->ctx.load3d_.mStartPt = curWiIdx;
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tiling_->backpropPadUp;
         endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH);
     } else {
@@ -588,7 +588,7 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
         break;
     }
     self->ctx.needComputeFlag_ = isKNeedCompute;
-    if constexpr (Intf::conv3dConfig.loadB1Condition != Convolution3DBackprop::B1Condition::LOAD_ORIGIN) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
     }
 }
@@ -604,7 +604,7 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf *self)
     bool isLastDIter = (self->ctx.tiling_->dk == 1 && self->ctx.curDinIdx_ ==
         self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_ - 1) ||
         self->ctx.tiling_->dk > 1;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.isFreeB1_ = isLastMNIter && self->ctx.tiling_->dk > 1;
         bool isLastRearrangeHWIter = (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) &&
             (self->ctx.rearrangeHIndex_ == self->ctx.tiling_->strideH - 1);
@@ -695,7 +695,7 @@ struct SetSingleShape {
             InitStepNParams<Intf>(self);
         }
 
-        if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
             self->ctx.singleShapeCout_ = singleShapeK / self->ctx.singleShapeHWk_;
             InitStepKParams<Intf>(self);
         } else {
@@ -705,7 +705,7 @@ struct SetSingleShape {
             }
         }
 
-        if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.curEnlarge = self->ctx.singleShapeCout_ / (self->ctx.tiling_->cout / self->ctx.tiling_->oriGroup);
             self->ctx.curEnlargeCin1_ = DivCeil16(self->ctx.curEnlarge * (self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup));
             self->ctx.curEnlargeCout1_ = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
@@ -723,9 +723,9 @@ struct SetStartIdx {
         // 增加入参，传参判断
         self->ctx.curDinStartIdx_ = curDinStartIdx;
         self->ctx.curMStartIdx_ = curMStartIdx;
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
             self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / self->ctx.tiling_->wi) - self->ctx.tiling_->backpropPadUp;
-        } else if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             self->ctx.curBackPropPadUp_ = self->ctx.tiling_->backpropPadUp >> 1;
             self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / (self->ctx.splitWi_)) - self->ctx.curBackPropPadUp_;
         } else {
@@ -764,7 +764,7 @@ struct Iterate {
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
         if (unlikely(self->ctx.isFirstIter_)) {
-            if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+            if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
                 self->ctx.groupIterIdx_ = 0;
             }
             self->ctx.needComputeFlag_ = true;
@@ -784,7 +784,7 @@ struct Iterate {
             self->ctx.curStepN_ = (self->ctx.nIter_ - self->ctx.curNL0Idx_) > self->ctx.tiling_->stepN
                                       ? self->ctx.tiling_->stepN
                                       : (self->ctx.nIter_ - self->ctx.curNL1Idx_);
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 self->ctx.rearrangeHIndex_ = 0;
                 self->ctx.rearrangeWIndex_ = 0;
                 self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
@@ -798,7 +798,7 @@ struct Iterate {
                 self->ctx.isFreeB1_ = false;
             }
         } else if (likely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_N))) {
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
                     Compute<Intf>(self);
@@ -824,7 +824,7 @@ struct Iterate {
                 }
             }
         } else if (unlikely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_K))) {
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
                     Compute<Intf>(self);
@@ -855,7 +855,7 @@ struct Iterate {
                 }
             }
         } else {  // order_M
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (IterateForKernelSplit<Intf>(self)) {
                     UpdateFullLoadL1Status<Intf>(self);
                     Compute<Intf>(self);
@@ -898,7 +898,7 @@ struct IterateAll {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
 #endif
-        if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             while (self->template Iterate<sync>()) {
                 self->template VecPreProcess<sync>(output, enAtomic);
                 self->template GetTensorC<sync>(output, enAtomic);
@@ -952,7 +952,7 @@ struct VecPostProcess {
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                        uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             Rearrange2Gm<Intf>(self, output, enAtomic, enSequentialWrite);
         }
         if (unlikely(self->ctx.enableSplitDk_)) {

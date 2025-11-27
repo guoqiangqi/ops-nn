@@ -24,7 +24,7 @@ template <class Intf>
 static __aicore__ inline bool ComputeForWkLoop(Intf *self, uint32_t kwDilation,
     uint32_t woExpand, int32_t woStartIdx, int64_t curWkIdx)
 {
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HK) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         return true;
     }
 
@@ -57,7 +57,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
     int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curML0Idx_ * self->ctx.tiling_->baseM) % self->ctx.tiling_->wi; // M循环的起始Wi位置
     uint32_t curMStartPt = self->ctx.load3d_.mStartPt;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.groupIterIdx_ = 0;
         }
         int64_t curDoutIdx = 0;
@@ -79,7 +79,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
             }
 
             int64_t wkIter = self->ctx.tiling_->wk;
-            if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HK) {
+            if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
                 wkIter = 1;
             }
 
@@ -144,7 +144,7 @@ static __aicore__ inline void UpdateHkComputeStatus(Intf *self)
             curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
             continue;
         }
-        if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             if (curHoIdx > 0 && curHoIdx % self->ctx.tiling_->strideH != 0) {
                 curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
                 continue;
@@ -160,7 +160,7 @@ static __aicore__ inline void UpdateHkComputeStatus(Intf *self)
         break;
     }
     self->ctx.needComputeFlag_ = isKNeedCompute;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         UpdateWkComputeStatus<Intf>(self);
     }
 }

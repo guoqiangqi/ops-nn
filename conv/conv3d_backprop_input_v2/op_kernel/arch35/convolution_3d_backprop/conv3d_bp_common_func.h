@@ -19,6 +19,7 @@
 #include "conv3d_bp_util.h"
 #include "kernel_operator.h"
 #include "../conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
+#include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 #if defined(__DAV_C310__) || defined(__DAV_310R6__)
 #include "impl/dav_v310/conv_bp_sub_func.h"
@@ -58,11 +59,11 @@ __aicore__ inline uint32_t CalFmapH(Intf *self, uint32_t mL1Size)
         hiCal = self->ctx.tiling_->wi % mL1Size == 0 ? 1 : 2; // 不能整除要跨行搬运
     }
     uint32_t curHk = self->ctx.tiling_->hk;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         curHk = self->ctx.splitHkList_[0];
     }
 
-    if constexpr (Intf::conv3dConfig.loadB1Condition != Convolution3DBackprop::B1Condition::LOAD_ORIGIN) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         curHk = 1;
     }
 
@@ -219,7 +220,7 @@ template <class Intf>
 static __aicore__ inline void ComputeL0B(Intf *self, uint32_t l0bKIdx,
     uint64_t curKdIdx, uint32_t curStepKb, LocalTensor<typename Intf::SrcT> &l0b, uint64_t kIdx)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (self->ctx.kSCoutFullLoad_) {
             UpdateLoadToB2ParamsKForKernelSplit<Intf>(self, l0bKIdx);
         }
@@ -266,7 +267,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
             // kernel拆分后，A1全载处理
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
             } else {
                 ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);

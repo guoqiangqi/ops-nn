@@ -17,6 +17,7 @@
 #define CONV3D_BP_INPUT_SUB_FUNC_MIX_ADVANCE_H
 
 #include "../../../../../inc/platform.h"
+#include "../../../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -87,7 +88,7 @@ static __aicore__ inline uint32_t AlignUpC0(Intf *self, const uint32_t a)
 template <class Intf>
 static __aicore__ inline uint32_t DivHkWk(Intf *self, uint32_t a)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
             a / self->ctx.splitHkWkList_[self->ctx.splitIndex_] : a;
     } else {
@@ -98,7 +99,7 @@ static __aicore__ inline uint32_t DivHkWk(Intf *self, uint32_t a)
 template <class Intf>
 static __aicore__ inline uint32_t DivCeilHkWk(Intf *self, uint32_t a)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
             (a + self->ctx.splitHkWkList_[self->ctx.splitIndex_] - 1) /
             self->ctx.splitHkWkList_[self->ctx.splitIndex_] : a;
@@ -187,7 +188,7 @@ template <class Intf>
 __aicore__ inline void CalcCoutIndexAndSizeB1(Intf *self, uint64_t kIdx,
     uint32_t &curCoutIdx, uint32_t &curCoutSize)
 {
-   if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+   if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (self->ctx.kSCoutFullLoad_) {    // cout全载场景
             curCoutSize = self->ctx.tiling_->singleCoreCout;
             return;
@@ -202,7 +203,7 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf *self, uint64_t kIdx,
         kbL1Size = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
     }
 
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         curCoutIdx = kIdx * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[self->ctx.splitIndex_];
     } else {
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
@@ -1274,7 +1275,7 @@ template <class Intf>
 __aicore__ inline void InitUbByteSize(Intf *self)
 {
 #if __CCE_AICORE__ == 310
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (GetSubBlockIdx() != 0) {
             return;
         }
@@ -1285,7 +1286,7 @@ __aicore__ inline void InitUbByteSize(Intf *self)
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, UB_SIZE);
         }
-    } else if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+    } else if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
         if ASCEND_IS_AIV {
             constexpr uint32_t GROUP_UB_BUF_SIZE = (UB_SIZE - AscendC::VECTOR_REG_WIDTH) / HALF_FACTOR;
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, GROUP_UB_BUF_SIZE);
@@ -1312,7 +1313,7 @@ __aicore__ inline void InitUbByteSize(Intf *self)
 template <class Intf>
 __aicore__ inline bool IsL1bUseTQue(Intf *self)
 {
-    if constexpr (Intf::conv3dConfig.groupMode != Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE &&
+    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE &&
         !Intf::conv3dConfig.enableC04Flag) {
         return true;
     }
@@ -1324,7 +1325,7 @@ __aicore__ inline void CrossCoreSetHead(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIC {
-        if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE1>(FLAG_MTE1_ID_2);
         }
     }
@@ -1336,7 +1337,7 @@ __aicore__ inline void CrossCoreWaitTail(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIV {
-        if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             if (GetSubBlockIdx() == 0) {
                 CrossCoreWaitFlag<SYNC_MODE, PIPE_V>(FLAG_MTE1_ID_2);
             }
@@ -1350,7 +1351,7 @@ __aicore__ inline void CrossCoreSetHeadForMix(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIV {
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
         } else if (self->ctx.enableSplitDk_) {
             CrossCoreSetFlag<SYNC_MODE, PIPE_MTE3>(FLAG_FIXP_ID);
@@ -1370,7 +1371,7 @@ __aicore__ inline void CrossCoreWaitTailForMix(Intf *self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIC {
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);
         } else if (self->ctx.enableSplitDk_) {
             CrossCoreWaitFlag<SYNC_MODE, PIPE_FIX>(FLAG_FIXP_ID);

@@ -20,6 +20,7 @@
 #include "kernel_operator_intf.h"
 #include "kernel_type.h"
 #include "conv3d_backprop_input_v2.h"
+#include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 namespace AscendC {
 constexpr uint8_t LOOP_DNM = 1;
@@ -30,10 +31,8 @@ static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat,
-    Convolution3DBackprop::B2Condition b2Condition,
-    Convolution3DBackprop::KernelSplitMode kernelSplitMode = Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL,
-    Convolution3DBackprop::GroupMode groupMode = Convolution3DBackprop::GroupMode::GROUP_MODE_ORIGIN,
-    Convolution3DBackprop::B1Condition b1Condition = Convolution3DBackprop::B1Condition::LOAD_ORIGIN,
+    uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+    uint8_t b1Condition = TPL_GM_TO_L1,
     bool enableC04Flag = false>
 class Conv3dDxOswBlock : public Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
     b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag> {
@@ -180,11 +179,11 @@ protected:
         Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
             b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag>::InitTilingData(tilingData);
         this->singleShapeM_ = this->tiling_->singleCoreM;
-        if constexpr (b1Condition == Convolution3DBackprop::B1Condition::LOAD_ORIGIN) {
+        if constexpr (b1Condition == TPL_GM_TO_L1) {
             this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
-        } else if constexpr (b1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HK) {
+        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
             this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->wk;
-        } else if constexpr (b1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout);
         }
         this->singleShapeN_ = this->tiling_->singleCoreCin;

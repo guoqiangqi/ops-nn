@@ -27,6 +27,7 @@
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -202,7 +203,9 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoLibApiTiling()
 
 uint64_t Conv3DBackpropInputV2TilingArch35::GetTilingKey() const
 {
-    return RecursiveSum(loadB2Condition_, 0, groupConvMode_);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, false, 0);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, groupConvMode_ is: [%u, %u]", loadB2Condition_, groupConvMode_);
+    return tilingKey;
 }
 
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetWorkspaceSize()

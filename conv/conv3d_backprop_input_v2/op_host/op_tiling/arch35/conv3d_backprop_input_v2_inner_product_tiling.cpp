@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "conv3d_backprop_input_v2_inner_product_tiling.h"
 #include <map>
 #include <numeric>
 #include <log/log.h>
@@ -23,7 +24,7 @@
 #include "tiling_base/tiling_key.h"
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/platform_util.h"
-#include "conv3d_backprop_input_v2_inner_product_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 
@@ -497,7 +498,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
 {
-    return RecursiveSum(loadB2Condition_, 0, 0, true, loadB1Condition_);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, 0, true, loadB1Condition_);
+    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_ is: [%u, %u]", loadB2Condition_, loadB1Condition_);
+    return tilingKey;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsHkWkAligned(const L1TilingParams& l1Params, const L0TilingParams& l0Params)

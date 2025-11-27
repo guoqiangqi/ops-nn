@@ -90,24 +90,24 @@ static __aicore__ inline void InitLoadToA2Params(Intf *self)
     // 前放大预处理，统一转换成stride=1的操作
     self->ctx.load3d_.strideW = 1;
     self->ctx.load3d_.strideH = 1;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
         self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
         self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
         self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
-    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         self->ctx.load3d_.filterW = self->ctx.tiling_->wk;
         self->ctx.load3d_.filterH = self->ctx.tiling_->hk;
         self->ctx.load3d_.filterSizeW = (self->ctx.tiling_->wk >> 8) & 255;
         self->ctx.load3d_.filterSizeH = (self->ctx.tiling_->hk >> 8) & 255;
     }
 
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HK) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.load3d_.filterH = 1;
         self->ctx.load3d_.filterSizeH = (1 >> 8) & 255;
         self->ctx.load3d_.dilationFilterW = self->ctx.tiling_->dilationW;
         self->ctx.load3d_.dilationFilterH = 1;
-    } else if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         self->ctx.load3d_.filterW = 1;
         self->ctx.load3d_.filterH = 1;
         self->ctx.load3d_.filterSizeW = (1 >> 8) & 255;
@@ -181,8 +181,8 @@ static __aicore__ inline void InitLoadToB2Params(Intf *self)
     self->ctx.load2dv2_.ifTranspose = 0;
     self->ctx.load2dv2_.mStep = 1;
     self->ctx.load2dv2_.dstStride = 1;
-    if constexpr (Intf::conv3dConfig.loadB2Condition != Convolution3DBackprop::B2Condition::REVERSE_ONLY &&
-        Intf::conv3dConfig.loadB2Condition != Convolution3DBackprop::B2Condition::NO_TRANSPOSE_NO_REVERSE) {
+    if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY &&
+        Intf::conv3dConfig.loadB2Condition != TPL_NO_TRANSPOSE_NO_REVERSE) {
         self->ctx.load2dv2_.ifTranspose = 1;
     }
 }
@@ -192,12 +192,12 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf *self)
 {
     self->ctx.blockBaseN_ = DivCeil16(self->ctx.baseUseN_);
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
-    if constexpr (Intf::conv3dConfig.loadB2Condition != Convolution3DBackprop::B2Condition::REVERSE_ONLY) {
+    if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
         self->ctx.load2dv2_.kStep = self->ctx.blockBaseN_;
         self->ctx.baseB1Offset_ = 0;
         self->ctx.dstB2Stride_ = self->ctx.blockBaseN_ * blockSize;
     } else {
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.kSCoutFullLoad_) {
                 if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
                     self->ctx.load2dv2_.srcStride = self->ctx.blockBaseN_;
@@ -221,7 +221,7 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf *self)
 template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsK(Intf *self, uint32_t kPos)
 {
-    if constexpr (Intf::conv3dConfig.loadB2Condition != Convolution3DBackprop::B2Condition::REVERSE_ONLY) {
+    if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
         self->ctx.load2dv2_.srcStride = self->ctx.curLoadKbl1_ >> self->ctx.tiling_->c0Bits;
     }
 }
@@ -259,7 +259,7 @@ static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf *self, const LocalT
     // kkkkkkkkk  loop2: kStep=9
     // kkkkk****  loop3: kStep=5
     uint32_t curHkWkSize = self->ctx.singleShapeHWk_;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         curHkWkSize = self->ctx.splitHkWkList_[self->ctx.splitIndex_];
     }
     uint32_t kStartPos = kPos * (self->ctx.tiling_->baseK >> self->ctx.tiling_->c0Bits);
@@ -315,7 +315,7 @@ template <class Intf>
 static __aicore__ inline void LoadToB2ReverseOnly(Intf *self, const LocalTensor<typename Intf::SrcT> &l1B1Matrix,
     uint32_t blockSize, uint32_t srcB1Offset, uint32_t dstB2Offset, const uint32_t kPos, LocalTensor<typename Intf::SrcT> &l0b)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (self->ctx.kSCoutFullLoad_) {  // B1全载时，在load2b2阶段完成子kernel重排
             LoadToB2ForKernelSplitB1FullLoad(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, l0b);
         } else {
@@ -337,7 +337,7 @@ static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename In
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
     uint32_t srcB1Offset = 0;
     uint32_t dstB2Offset = 0;
-    if constexpr (Intf::conv3dConfig.loadB2Condition == Convolution3DBackprop::B2Condition::TRANSPOSE_ONLY) {
+    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0Bits;   // 转置逆序
         uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0Bits;
         for (uint32_t i = 0; i < curKRepeat; i++) {
@@ -346,9 +346,9 @@ static __aicore__ inline void LoadToB2(Intf *self, const LocalTensor<typename In
             srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize;
             LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
         }
-    } else if constexpr (Intf::conv3dConfig.loadB2Condition == Convolution3DBackprop::B2Condition::REVERSE_ONLY) {
+    } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
         LoadToB2ReverseOnly(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
-    } else if constexpr (Intf::conv3dConfig.loadB2Condition == Convolution3DBackprop::B2Condition::NO_TRANSPOSE_NO_REVERSE) {
+    } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
         LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
     } else {
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0Bits;
@@ -618,9 +618,9 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         LoadL0c2OutForKernelSplitHW<Intf>(self, useC1Buf);
-    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         LoadL0c2GmForKernelSplitH<Intf>(self, output, useC1Buf);
     } else {
         LoadL0c2GmForNz2Dn<Intf>(self, output, useC1Buf);
@@ -631,7 +631,7 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2Gm(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
                                          uint8_t enAtomic = 0, bool enSequentialWrite = false)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
         if ASCEND_IS_AIV {
             return;
         }

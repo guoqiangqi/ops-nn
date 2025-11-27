@@ -20,14 +20,13 @@
 #include "kernel_operator_intf.h"
 #include "kernel_type.h"
 #include "conv3d_dx_rowc_block.h"
+#include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 namespace AscendC {
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat,
-    Convolution3DBackprop::B2Condition b2Condition,
-    Convolution3DBackprop::KernelSplitMode kernelSplitMode = Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL,
-    Convolution3DBackprop::GroupMode groupMode = Convolution3DBackprop::GroupMode::GROUP_MODE_ORIGIN,
-    Convolution3DBackprop::B1Condition b1Condition = Convolution3DBackprop::B1Condition::LOAD_ORIGIN,
+    uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+    uint8_t b1Condition = TPL_GM_TO_L1,
     bool enableC04Flag = false>
 class Conv3dDxKsBlock : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
     b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag> {
@@ -36,7 +35,7 @@ public:
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
-        if constexpr (kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if ASCEND_IS_AIV {
                 return;
             }
@@ -61,7 +60,7 @@ public:
     }
 
     __aicore__ inline void Process() {
-        if constexpr (kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if ASCEND_IS_AIV {
                 return;
             }
@@ -85,7 +84,7 @@ protected:
 
     __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
     {
-        if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             if (this->kSUseWorkSpace_) {
                 this->dedx_.ctx.l0cOutWorkspace_.SetGlobalBuffer((__gm__ yType *)workSpace);
             }
@@ -95,7 +94,7 @@ protected:
     __aicore__ inline void CalBasicBlockCnt() {
         uint64_t kSCnt = static_cast<uint64_t>(this->tiling_->strideH);
         this->kSM_ = DivCeil(static_cast<uint64_t>(this->tiling_->hi), this->tiling_->strideH);
-        if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             kSCnt = 1;
             this->kSM_ *= DivCeil(static_cast<uint64_t>(this->tiling_->wi), this->tiling_->strideW);
         } else {	
@@ -148,7 +147,7 @@ protected:
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx) {
         uint64_t mnCnt = this->mCnt_ * this->nCnt_;
         uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
-        if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             uint64_t batchDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * depthMNCnt;
             this->kSCoreIdx_ = basicBlockIdx / batchDepthMNCnt;
             basicBlockIdx -= this->kSCoreIdx_ * batchDepthMNCnt;
@@ -297,7 +296,7 @@ protected:
         }
 
         uint64_t blockNum = this->usedCoreNum_;
-        if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             InitKernelSplitStrideB();
             CalBasicBlockCoreForSplitH(blockIdx, blockNum);
         } else {

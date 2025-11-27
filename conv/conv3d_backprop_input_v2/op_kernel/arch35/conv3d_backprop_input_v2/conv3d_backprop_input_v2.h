@@ -21,6 +21,7 @@
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
 #include "conv3d_backprop_input_v2_tiling_data.h"
+#include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS float
 #define FORMAT_BIAS FORMAT_MAX  // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
@@ -47,10 +48,8 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetFormat(int form
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
         typename biasType, int biasFormat,
-        Convolution3DBackprop::B2Condition b2Condition,
-        Convolution3DBackprop::KernelSplitMode kernelSplitMode = Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL,
-        Convolution3DBackprop::GroupMode groupMode = Convolution3DBackprop::GroupMode::GROUP_MODE_ORIGIN,
-        Convolution3DBackprop::B1Condition b1Condition = Convolution3DBackprop::B1Condition::LOAD_ORIGIN,
+        uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+        uint8_t b1Condition = TPL_GM_TO_L1,
         bool enableC04Flag = false>
 class Conv3dDx {
 public:
@@ -61,8 +60,8 @@ public:
         InitTilingData(tilingData);
         enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
 #if defined(__DAV_C310__) || defined(__DAV_310R6__)
-        if constexpr ((kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) &&
-            groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ORIGIN) {
+        if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
+            groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
                 if ASCEND_IS_AIV {
                     return;
@@ -95,8 +94,8 @@ public:
     __aicore__ inline void Process()
     {
 #if defined(__DAV_C310__) || defined(__DAV_310R6__)
-        if constexpr ((kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) &&
-            groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ORIGIN) {
+        if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
+            groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
                 if ASCEND_IS_AIV {
                     return;
@@ -257,13 +256,13 @@ protected:
         if (unlikely(tiling_->group > 1)) {
             groupStrideA_ = coutStrideA_ * tiling_->coutG;
             if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
-                if constexpr (groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+                if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->cinG / tiling_->enlarge * cinStrideB_;
                 } else {
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->cinG * cinStrideB_;
                 }
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
-                if constexpr (groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+                if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->dk * tiling_->hk * tiling_->wk *
                         tiling_->cinG / tiling_->enlarge;
                 } else {
@@ -280,14 +279,14 @@ protected:
     __aicore__ inline void CalcBlockOffsetA(uint32_t batchIdx)
     {
         uint32_t alignedHoStartIdx = 0;
-        if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+        if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
             alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : ((curHoStartIdx_ + tiling_->strideH - 1) / tiling_->strideH);
         } else {
             alignedHoStartIdx = curHoStartIdx_ < 0 ? 0 : curHoStartIdx_;
         }
 
         uint64_t mOffsetA = 0;
-        if constexpr (kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_H) {
             if constexpr (dedyCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
                 mOffsetA = static_cast<uint64_t>(alignedHoStartIdx) * tiling_->wo;
             } else {
@@ -301,7 +300,7 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetB()
     {
-        if constexpr (groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+        if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             offsetB_ = 0;
         } else {
             offsetB_ = cinStrideB_ * nCoreIdx_ * tiling_->singleCoreCin;
@@ -313,12 +312,12 @@ protected:
         uint64_t batchOffsetC = batchStrideC_ * batchIdx;
         uint64_t cinOffsetC = cinStrideC_ * nCoreIdx_ * tiling_->singleCoreCin;
         uint64_t mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
-        if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             // singleCoreM 不一定会对齐wi，当不对齐时，需要计算非整行时输出地址
             uint64_t curSkipMSize = (mOffsetC / tiling_->wi) *
                 static_cast<uint64_t>(tiling_->wi) * (tiling_->strideH - 1);
             mOffsetC += curSkipMSize;
-        } else if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        } else if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             uint64_t splitWi = DivCeil(tiling_->wi, tiling_->strideW);
             uint64_t curSingleHi = tiling_->singleCoreM / splitWi;
             uint64_t curSingleCoreM = curSingleHi * tiling_->strideH * tiling_->wi;
@@ -413,7 +412,7 @@ protected:
         groupCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim * params_->batchDim * params_->dDim)) % params_->groupDim;
         // 放大后的绝对坐标
         uint32_t backpropPadUp = tiling_->backpropPadUp;
-        if constexpr (kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+        if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             backpropPadUp >>= 1;
             curHoStartIdx_ = static_cast<int32_t>(mCoreIdx_ * (tiling_->singleCoreM / (tiling_->wi * tiling_->strideH))) - backpropPadUp;
         } else {
@@ -423,7 +422,7 @@ protected:
         uint64_t mTail = tiling_->hi * tiling_->wi - mCoreIdx_ * tiling_->singleCoreM;
         uint32_t dTail = tiling_->di - dCoreIdx_ * tiling_->singleCoreDin;
         uint32_t groupTail = tiling_->group - groupCoreIdx_ * tiling_->singleCoreGroup;
-        if constexpr (kernelSplitMode != Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_H) {
             ReCalSingleCoreShapeForOutputPad(mTail, dTail);
         }
 

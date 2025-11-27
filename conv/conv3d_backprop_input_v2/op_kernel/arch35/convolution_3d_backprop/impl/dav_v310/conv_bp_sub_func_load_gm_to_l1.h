@@ -224,7 +224,7 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf *self, uint32_t curCinSi
     if (self->ctx.tiling_->enableVecTrans) {
         cinOffset = AlignUp16(self->ctx.tiling_->cinG);
     }
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         out2B1SrcAddrOffset += (self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_) * cinOffset;
     } else {
         strideW = 1;
@@ -256,9 +256,9 @@ template <class Intf>
 __aicore__ inline void LoadGmDataToB1ForDn2Nz(Intf *self, uint32_t curCinSize, uint32_t curCoutSize,
     uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcT> &useB1Buf)
 {
-    if constexpr (Intf::conv3dConfig.loadB2Condition == Convolution3DBackprop::B2Condition::TRANSPOSE_ONLY) {
+    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
         LoadToB1Nd2NzForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-    } else if constexpr (Intf::conv3dConfig.loadB2Condition != Convolution3DBackprop::B2Condition::REVERSE_ONLY) {
+    } else if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
         LoadToB1Dn2Nz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
     } else {
         if (self->ctx.dkHkWk_ == 1) {
@@ -273,21 +273,21 @@ template <class Intf>
 __aicore__ inline void LoadGmDataToB1ForNd2Nz(Intf *self, uint32_t curCinSize, uint32_t curCoutSize,
     uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcT> &useB1Buf)
 {
-    if constexpr (Intf::conv3dConfig.loadB2Condition == Convolution3DBackprop::B2Condition::TRANSPOSE_ONLY) {
+    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
         LoadToB1Nd2NzForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-    } else if constexpr (Intf::conv3dConfig.loadB2Condition != Convolution3DBackprop::B2Condition::REVERSE_ONLY) {
+    } else if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
         LoadToB1Nd2Nz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
     } else {
         if (self->ctx.dkHkWk_ == 1) {
             LoadToB1TransposeForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         } else {
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 if (!self->ctx.kSCoutFullLoad_) { // B1若未全载，则在loadB1时完成子kernel重排
                     LoadToB1Nd2NzForKernelSplit(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
                 } else {
                     LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
                 }
-            } else if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+            } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
                 LoadToB1Nd2NzForKernelSplit(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
             } else {
                 LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
@@ -340,7 +340,7 @@ __aicore__ inline void LoadGmDataToB1(Intf *self, uint32_t kIdx, uint32_t curDkI
     if (self->ctx.tiling_->enableVecTrans) {
         uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * AlignUp16(self->ctx.tiling_->cinG) * self->ctx.dkHkWk_ +
             curCinIdx + curDkIdx * self->ctx.hkWk_ * AlignUp16(self->ctx.tiling_->cinG);
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::NO_SPLIT_KERNEL) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
             LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         } else {
             LoadToB1Nd2NzForKernelSplit(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
@@ -373,7 +373,7 @@ __aicore__ inline void LoadToB1(Intf *self, uint64_t kIdx, uint32_t curDkIdx, bo
         return;
     }
 
-    if constexpr (Intf::conv3dConfig.groupMode == Convolution3DBackprop::GroupMode::GROUP_MODE_ENLARGE) {
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
         if ASCEND_IS_AIV {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }

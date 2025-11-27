@@ -17,6 +17,7 @@
 #define CONV3D_BP_CONFIG_ADVANCE_H
 
 #include "conv3d_bp_util.h"
+#include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 using namespace AscendC;
 
@@ -75,35 +76,11 @@ struct ConvType {
     using Type = T;                               // Convolution输入或输出的数据类型
 };
 
-enum class B2Condition : uint8_t {
-    NO_TRANSPOSE_NO_REVERSE = 0,
-    TRANSPOSE_AND_REVERSE,
-    REVERSE_ONLY,
-    TRANSPOSE_ONLY
-};
-
-enum class GroupMode : uint8_t {
-    GROUP_MODE_ORIGIN = 0,
-    GROUP_MODE_ENLARGE,
-};
-
-enum class KernelSplitMode : uint8_t {
-    NO_SPLIT_KERNEL = 0,
-    SPLIT_KERNEL_HW,
-    SPLIT_KERNEL_H
-};
-
-enum class B1Condition : uint8_t {
-    LOAD_ORIGIN = 0,
-    LOAD_NO_HK,
-    LOAD_NO_HWK
-};
-
 struct Conv3dConfig {
-    B2Condition loadB2Condition = B2Condition::TRANSPOSE_AND_REVERSE;
-    KernelSplitMode kernelSplitMode = KernelSplitMode::NO_SPLIT_KERNEL;
-    GroupMode groupMode = GroupMode::GROUP_MODE_ORIGIN;
-    B1Condition loadB1Condition = B1Condition::LOAD_ORIGIN;
+    uint8_t loadB2Condition = TPL_TRANSPOSE_AND_REVERSE;
+    uint8_t kernelSplitMode = TPL_NO_SPLIT_KERNEL;
+    uint8_t groupMode = TPL_GROUP_MODE_ORIGIN;
+    uint8_t loadB1Condition = TPL_GM_TO_L1;
     bool enableC04Flag = false;
 };
 
@@ -111,10 +88,10 @@ struct Conv3dConfig {
 __aicore__ constexpr Conv3dConfig GetDefaultConfig()
 {
     return {
-        .loadB2Condition = B2Condition::TRANSPOSE_AND_REVERSE,
-        .kernelSplitMode = KernelSplitMode::NO_SPLIT_KERNEL,
-        .groupMode = GroupMode::GROUP_MODE_ORIGIN,
-        .loadB1Condition = B1Condition::LOAD_ORIGIN,
+        .loadB2Condition = TPL_TRANSPOSE_AND_REVERSE,
+        .kernelSplitMode = TPL_NO_SPLIT_KERNEL,
+        .groupMode = TPL_GROUP_MODE_ORIGIN,
+        .loadB1Condition = TPL_GM_TO_L1,
         .enableC04Flag = false,
     };
 }

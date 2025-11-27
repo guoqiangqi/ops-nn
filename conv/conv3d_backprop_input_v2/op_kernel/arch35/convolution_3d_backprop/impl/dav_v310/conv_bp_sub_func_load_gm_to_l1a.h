@@ -35,7 +35,7 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
     // H
     self->ctx.load3d_.l1H = fmapH;
     // 设置pad, pad列表[left, right, top, down], 默认是0, 范围[0, 255]
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
         self->ctx.load3d_.padList[0] =
             self->ctx.subPadLeftList_[splitIndex] < 0 ? 0 : self->ctx.subPadLeftList_[splitIndex];
@@ -56,7 +56,7 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
             self->ctx.load3d_.padList[2] = 0;
         }
 
-        if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             self->ctx.load3d_.padList[0] = self->ctx.curWoLeftIdx_ < 0 ? abs(self->ctx.curWoLeftIdx_) : 0;
             self->ctx.load3d_.padList[1] = self->ctx.curWoRightIdx_ > 0 ? abs(self->ctx.curWoRightIdx_) : 0;
         }
@@ -67,7 +67,7 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
 template <class Intf>
 static __aicore__ inline void CalcCurCoutSizeA1(Intf *self, const uint64_t kIdx, const uint32_t curCoutIdx, uint32_t &curCoutSize)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (self->ctx.kSCoutFullLoad_) {    // cout全载场景
             curCoutSize = self->ctx.tiling_->singleCoreCout;
             return;
@@ -190,7 +190,7 @@ static __aicore__ inline void CalcOutToA1DstAddr(Intf *self, const uint32_t stri
         out2A1DstAddrOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << self->ctx.tiling_->c0Bits;
     }
 
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         loadToA1HLoop = 1;  // 此时只需加载一行
         uint32_t allWoExpand = woExpand;
         woExpand = ((self->ctx.realWoSize_ - 1) * self->ctx.tiling_->strideW) + 1;
@@ -222,7 +222,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
     uint64_t &out2A1DstAddrOffset, uint32_t &curCoutIdx, uint32_t kIdx)
 {
     uint32_t strideH = self->ctx.tiling_->strideH;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         strideH = 1;
     }
 
@@ -263,7 +263,7 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf *self, Nd2NzParams &n
     uint32_t curHoSize = self->ctx.curHoSize_;
     uint32_t curCoutSize = 0;
     uint32_t strideH = self->ctx.tiling_->strideH;
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         strideH = 1;
     }
     CalcCurCoutSizeA1(self, kIdx, curCoutIdx, curCoutSize);
@@ -314,11 +314,11 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     }
     coOffset = curCoutIdx * self->ctx.doHoWo_;
 
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         CalcLoadToA1Dn2NzParams4KernelSplit(self, kIdx, dn2NzParams, curOriHoIdx, woOffset);
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
         }
         if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
@@ -335,7 +335,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
     }
 
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
@@ -363,11 +363,11 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
     // 换算回放大前的相对Ho坐标（以单核HoStartIdx为原点）
     int64_t curOriHoIdx = curHoIdx;
 
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_HW) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         CalcLoadToA1Nd2NzParams4KernelSplit(self, nd2NzParams);
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == Convolution3DBackprop::KernelSplitMode::SPLIT_KERNEL_H) {
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
         }
         if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
@@ -391,7 +391,7 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
 
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
     uint64_t woOffset = 0;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == Convolution3DBackprop::B1Condition::LOAD_NO_HWK) {
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset = (self->ctx.curWoLeftIdx_ <= 0 ? 0 :
             DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW) * self->ctx.tiling_->cout);
     }
