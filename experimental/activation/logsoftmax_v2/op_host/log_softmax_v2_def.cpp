@@ -47,19 +47,8 @@ public:
             .SetDefaultValue(defaultAxes);
         // “value: all” 语义上表示可以取任意合法轴，range 不再额外限制
 
-        // AICore 配置：对齐你给的算子信息 dynamicCompileStatic / dynamicRankSupport / dynamicShapeSupport / precision_reduce
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)     // dynamicCompileStatic: true
-            .DynamicFormatFlag(false)                   // 只支持 ND
-            .DynamicRankSupportFlag(true)               // dynamicRankSupport: true
-            .DynamicShapeSupportFlag(true)              // dynamicShapeSupport: true
-            .NeedCheckSupportFlag(false)                // 这里按 add_example 一样关闭
-            .PrecisionReduceFlag(false)                 // precision_reduce: false
-            // 这里指定 kernel 入口文件名（不含 .cpp），和 op_kernel/logsoftmax_v2.cpp 保持一致
-            .ExtendCfgInfo("opFile.value", "logsoftmax_v2");
-
         // Ascend910B 的 AICore 配置；其他 SoC 需要时可以仿照这里再补
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 
