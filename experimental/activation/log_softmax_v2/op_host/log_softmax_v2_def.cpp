@@ -40,11 +40,10 @@ public:
 
         // attr: axes (listInt, optional, default -1, "all")
         // 这里按 CANN 新接口写法，具体 AttrBuilder API 如有出入，按你本地版本小改一下即可
-        std::vector<int64_t> defaultAxes = { -1 };
         this->Attr("axes")
-            .SetType(ge::OpAttrType::LIST_INT)
-            .SetIsOptional(true)
-            .SetDefaultValue(defaultAxes);
+            .AttrType(OPTIONAL)
+            .ListInt({-1});
+
         // “value: all” 语义上表示可以取任意合法轴，range 不再额外限制
 
         // Ascend910B 的 AICore 配置；其他 SoC 需要时可以仿照这里再补
