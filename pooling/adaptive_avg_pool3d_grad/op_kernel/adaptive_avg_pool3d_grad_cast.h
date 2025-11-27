@@ -118,7 +118,7 @@ public:
         if (isAtomicAdd == 0) {
             return;
         }
-        Duplicate(inputLocalFloat, (float)0, yNumPerCalc * ncAlign);
+        Duplicate(outputLocalFloat, (float)0, yNumPerCalc * ncAlign);
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         for (uint64_t taskIdx = 0; taskIdx < loopNum; taskIdx++) {
@@ -127,7 +127,7 @@ public:
             if (taskIdx == loopNum - 1) {
                 clearCopyNum = clearTaskNumLastLoop * ncNum * sizeof(float);
             }
-            DataCopyPad(workspaceGm[clearOffset], inputLocalFloat, {1, (uint32_t)(clearCopyNum), 0, 0, 0});
+            DataCopyPad(workspaceGm[clearOffset], outputLocalFloat, {1, (uint32_t)(clearCopyNum), 0, 0, 0});
         }
 
         if ASCEND_IS_AIV {
