@@ -51,7 +51,7 @@ public:
         // 这里写成单个 int 轴，默认 -1（最后一维）
         this->Attr("axis")
             .AttrType(OPTIONAL)
-            .Int();
+            .Int(-1);
 
         // Ascend 910B 配置，如果还有其它 SoC，可以按需再 AddConfig 一份
         this->AICore().AddConfig("ascend910b");
