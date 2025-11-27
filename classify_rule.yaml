@@ -39,6 +39,7 @@ ops-nn:
       - "*/*/op_host/**/*.h"
       - "*/*/op_api/**/*.h"
       - "*/*/op_graph/**/*.h"
+      - scripts/kernel/binary_config/ascendc_config.json
       - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
       - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
       - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_common.h
@@ -48,6 +49,25 @@ ops-nn:
       - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_2d.h
       - index/embedding_bag/op_kernel/embedding_bag_apt.cpp
       - index/embedding_bag/op_host/embedding_bag_def.cpp
+      - optim/apply_ftrl/op_host/config/ascend910_95/apply_ftrl_binary.json
+      - optim/apply_ftrl/op_host/apply_ftrl_def.cpp
+      - optim/apply_ftrl/op_host/apply_ftrl_tiling.h
+      - optim/apply_ftrl/op_host/apply_ftrl_tiling.cpp
+      - optim/apply_ftrl/op_host/apply_ftrl_infershape.cpp
+      - optim/apply_ftrl/op_host/config/ascend910_95/apply_ftrl_simplified_key.ini
+      - optim/apply_ftrl/op_host/CMakeLists.txt
+      - optim/apply_ftrl/op_graph/apply_ftrl_proto.h
+      - optim/apply_ftrl/op_graph/CMakeLists.txt
+      - optim/apply_ftrl/CMakeLists.txt
+      - optim/apply_ftrl/op_kernel/arch35/apply_ftrl_dag.h
+      - optim/apply_ftrl/op_kernel/apply_ftrl_apt.cpp
+      - optim/apply_ftrl/op_kernel/arch35/apply_ftrl_tiling_data.h
+      - optim/apply_ftrl/op_kernel/arch35/apply_ftrl_tiling_key.h
+      - optim/apply_ftrl/tests/ut/CMakeLists.txt
+      - optim/apply_ftrl/tests/ut/op_host/CMakeLists.txt
+      - optim/apply_ftrl/tests/ut/op_host/test_apply_ftrl_infershape.cpp
+      - optim/apply_ftrl/tests/ut/op_host/test_apple_ftrl_tiling.cpp
+      - optim/apply_ftrl/tests/CMakeLists.txt
       - matmul/fused_mat_mul/op_kernel/fused_mat_mul.cpp
   llt:
     ut_check: true
