@@ -555,7 +555,7 @@ void DequantSwigluQuantDskTiling::CountTilingKey() {
   bool cond2 = !speGroupType_ &&
                (groupNum_ >= CUT_GROUP_LARGE_THAN_32) &&
                (inDimx_ / groupNum_ <= EACH_GROUP_TOKEN_LESS_THAN) &&
-               !tilingData_.get_biasDtype() && !tilingData_.get_quantScaleDtype() && 
+               !tilingData_.get_biasDtype() && !tilingData_.get_quantScaleDtype() &&
                (xDtype == ge::DT_INT32);
   if (cond1 || cond2) {
     tilingKey_ += TILING_KEY_CUT_GROUP;
