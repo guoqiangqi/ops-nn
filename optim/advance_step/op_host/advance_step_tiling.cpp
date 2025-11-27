@@ -342,8 +342,13 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
     OP_CHECK_IF(
         input1_storage_shape.GetDim(0) != this->numQueries_,
         OP_LOGE(
-            "CheckAdvTiling", "numQueries %ld should equal to sampledTokenIds's first dim %ld ", this->numSeqs_,
+            "CheckAdvTiling", "numQueries %ld should equal to sampledTokenIds's first dim %ld ", this->numQueries_,
             input1_storage_shape.GetDim(0)),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        input1_storage_shape.GetDim(1) != 1,
+        OP_LOGE(
+            "CheckAdvTiling", "sampledTokenIds's last dim should be 1"),
         return ge::GRAPH_FAILED);
     this->blockTablesStride_ = input5_storage_shape.GetShapeSize() / input5_storage_shape.GetDim(0);
 
