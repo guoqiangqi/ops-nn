@@ -45,10 +45,10 @@
   - scale(aclTensor*, 计算输入)：公式中的`scale`，Device侧的aclTensor，表示输入伪量化的缩放系数。数据类型支持FLOAT16、FLOAT32，shape支持1维，size大小为1。
   - zeroPoint(aclTensor*, 计算输入)：公式中的`zero_point`，Device侧的aclTensor，表示输入伪量化的零基准参数。数据类型支持INT32，shape支持1维，size大小为1。
   - fakeQuantEnabled(float, 计算输入)：Host侧的浮点型，表示是否进行伪量化计算。
-  - quantMin(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最小值。
-  - quantMax(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最大值。
-  - out(aclTensor\*, 计算输出)：Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32，维度和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - mask(aclTensor\*, 计算输出)：Device侧的aclTensor，数据类型支持BOOL，维度和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - quantMin(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最小值，需要小于等于quantMax。
+  - quantMax(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最大值，需要大于等于quantMin。
+  - out(aclTensor\*, 计算输出)：Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32，shape需要和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - mask(aclTensor\*, 计算输出)：Device侧的aclTensor，数据类型支持BOOL，shape需要和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - workspaceSize(uint64_t\*, 出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor\*\*, 出参)：返回op执行器，包含了算子计算流程。
 - **返回值：**
@@ -59,7 +59,8 @@
   返回161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的self、scale、zeroPoint、out或mask是空指针。
   返回161002 (ACLNN_ERR_PARAM_INVALID): 1. self、scale、zeroPoint、out或mask的数据类型不在支持的范围之内。
                                         2. scale或zeroPoint的size大小不是1。
-                                        3. quantMin大于quantMax。
+                                        3. out和mask的shape与self不一致
+                                        4. quantMin大于quantMax。
   ```
 
 ## aclnnFakeQuantPerTensorAffineCachemask

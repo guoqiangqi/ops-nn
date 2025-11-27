@@ -41,13 +41,13 @@
 - **参数说明：**
   
   - self(aclTensor\*, 计算输入)：公式中的`self`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - scale(aclTensor\*, 计算输入)：公式中的`scale`，Device侧的aclTensor，表示输入伪量化的缩放系数。数据类型支持FLOAT16、FLOAT32，shape只支持1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - zeroPoint(aclTensor\*, 计算输入)：公式中的`zero_point`，Device侧的aclTensor，表示输入伪量化的零基准参数。数据类型支持INT32，shape只支持1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - axis(int64_t, 计算输入)：Host侧的整型，表示计算维度。
-  - quantMin(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最小值。
-  - quantMax(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最大值。
-  - out(aclTensor\*, 计算输出)：公式中的`out`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32，维度和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - mask(aclTensor\*, 计算输出)：公式中的`mask`，Device侧的aclTensor，数据类型支持BOOL，维度和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - scale(aclTensor\*, 计算输入)：公式中的`scale`，Device侧的aclTensor，表示输入伪量化的缩放系数。数据类型支持FLOAT16、FLOAT32，shape只支持1维，size需要与zeroPoint一致且需要与self在axis轴的size一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - zeroPoint(aclTensor\*, 计算输入)：公式中的`zero_point`，Device侧的aclTensor，表示输入伪量化的零基准参数。数据类型支持INT32，shape只支持1维，size需要与scale一致且需要与self在axis轴的size一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - axis(int64_t, 计算输入)：Host侧的整型，表示计算维度，范围为[-self.dim(), self.dim()-1]。
+  - quantMin(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最小值，需要小于等于quantMax。
+  - quantMax(int64_t, 计算输入)：Host侧的整型，表示输入数据伪量化后的最大值，需要大于等于quantMin。
+  - out(aclTensor\*, 计算输出)：公式中的`out`，Device侧的aclTensor，数据类型支持FLOAT16、FLOAT32，shape需要和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+  - mask(aclTensor\*, 计算输出)：公式中的`mask`，Device侧的aclTensor，数据类型支持BOOL，shape需要和计算输入`self`一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - workspaceSize(uint64_t\*, 出参)：返回需要在Device侧申请的workspace大小。
   - executor(aclOpExecutor\*\*, 出参)：返回op执行器，包含了算子计算流程。
 - **返回值：**
@@ -58,11 +58,12 @@
   第一段接口完成入参校验，出现以下场景时报错：
   返回161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的self、scale、zeroPoint、out或mask是空指针。
   返回161002 (ACLNN_ERR_PARAM_INVALID): 1. self、scale、zeroPoint、out或mask的数据类型不在支持的范围之内。
-                                        2. scale或zeroPoint的shape不是1维。
-                                        3. scale和zeroPoint的size大小不一致。
-                                        4. dim指定的维度不在合法范围[0, self.dim()]内。
-                                        5. scale或zeroPoint的size与self在轴axis上的size大小不一致。
-                                        6. quantMin大于quantMax。
+                                        2. out和mask的shape与self不一致。
+                                        3. scale或zeroPoint的shape不是1维。
+                                        4. scale和zeroPoint的size大小不一致。
+                                        5. axis指定的维度不在合法范围[-self.dim(), self.dim()-1]内。
+                                        6. scale或zeroPoint的size与self在axis轴上的size大小不一致。
+                                        7. quantMin大于quantMax。
   ```
 
 ## aclnnFakeQuantPerChannelAffineCachemask
