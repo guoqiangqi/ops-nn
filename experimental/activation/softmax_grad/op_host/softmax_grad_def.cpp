@@ -72,16 +72,6 @@ public:
             .ListInt(std::vector<int64_t>{-1});        // 数据类型 = ListInt，默认值 = [-1]
 
 
-        // ==== AICore 配置 ====
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)      // 按 JSON: dynamicFormat=true
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)   // JSON: precision_reduce=false
-            // 内核入口文件 softmax_grad.cpp（Ascend C）
-            .ExtendCfgInfo("opFile.value", "softmax_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
