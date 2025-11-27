@@ -115,6 +115,7 @@ struct QBmmBaseBlockArgs {
 enum class FusedOpType : uint32_t {
     NONE = 0U,
     RELU = 1U,
+    SWIGLU = 2U
 };
 
 enum class BasicQuantMode : uint32_t {

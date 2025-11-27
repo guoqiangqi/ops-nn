@@ -36,6 +36,7 @@ namespace optiling {
 const std::unordered_map<std::string, FQMMFusedOpType> FUSED_OP_TYPE_STR_TO_ENUM_MAP = {
     {"", FQMMFusedOpType::NONE},
     {"relu", FQMMFusedOpType::RELU},
+    {"swiglu", FQMMFusedOpType::SWIGLU},
 };
 
 bool FusedQuantMatMulASWTiling::AnalyzeAttrs() {

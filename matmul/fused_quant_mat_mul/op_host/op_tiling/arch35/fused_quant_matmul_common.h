@@ -19,10 +19,11 @@
 #include <cstddef>
 #include <cstdint>
 
-// RELU当前以来QBMMV3实现, RELU的枚举值需要对齐nt_batch_matmul_v3_base.h中的FusedOpType
+// RELU当前以来QBMMV3实现, RELU的枚举值需要对齐quant_batch_matmul_v3_base.h中的FusedOpType
 enum class FQMMFusedOpType : uint64_t {
     NONE = 0UL,
     RELU = 1UL,
+    SWIGLU = 2UL,
 };
 
 namespace optiling {
@@ -42,5 +43,7 @@ constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_BATCH_DIM_INDEX = 3;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr uint32_t BIAS_THREE_DIM = 3;
+
+constexpr uint32_t FUSED_TYPE_ATTR_INDEX_FQMM = 5;
 } // namespace optiling
 #endif // __OP_HOST_FUSED_QUANT_MATMUL_COMMON_H__

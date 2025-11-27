@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "fused_quant_mat_mul_swiglu.h"
 #include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_abl1_full_load.h"
 #include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_al1_full_load.h"
 #include "../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_bl1_full_load.h"
@@ -103,5 +104,14 @@ __global__ __aicore__ void fused_quant_mat_mul(GM_ADDR x1, GM_ADDR x2, GM_ADDR b
             op.Init(x1, x2, bias, x2Scale, yScale, y, user, &tilingData, &tPipe);
             op.Process();
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    } else if (TPL_OPTYPE == F_OPTYPE_SWIGLU) {
+        GET_TILING_DATA_WITH_STRUCT(FusedQuantMatmulSwigluTilingData, tilingData, tiling);
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+        FusedQuantMatmulSwiglu<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
+                                static_cast<bool>(TPL_ATRANS),static_cast<bool>(TPL_BTRANS)> op;
+        op.Init(x1, x2, bias, x2Scale, x3, y, user, &tilingData, &tPipe);
+        op.Process();
+#endif
     }
 }

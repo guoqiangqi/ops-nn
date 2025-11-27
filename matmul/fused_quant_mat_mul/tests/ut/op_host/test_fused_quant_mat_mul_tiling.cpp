@@ -67,6 +67,7 @@ public:
     ge::DataType biasDtype;
     ge::DataType yDtype;
     int64_t quantMode = 0;
+    bool x2Nz;
     std::string fusedTypeOp;
     // output
     bool tilingResult;
@@ -90,6 +91,26 @@ static string TilingData2Str(const void *tilingData, size_t tilingSize) {
     }
 
     return result;
+}
+
+map<ge::DataType, int64_t> dtypeC0SizeMap = {
+    {ge::DT_FLOAT16, 16}, {ge::DT_FLOAT, 8}, {ge::DT_INT8, 32}, {ge::DT_INT4, 64}, {ge::DT_INT2, 64},
+};
+
+static gert::Shape TransNd2Nz(const gert::Shape &inShape, const ge::DataType &dtype) {
+    gert::Shape outShape;
+    for (size_t idx = 0; idx < inShape.GetDimNum() - 2; ++idx) {
+        outShape.AppendDim(inShape.GetDim(idx));
+    }
+
+    int64_t m = inShape.GetDim(inShape.GetDimNum() - 2);
+    int64_t n = inShape.GetDim(inShape.GetDimNum() - 1);
+    int64_t c0 = dtypeC0SizeMap[dtype];
+    outShape.AppendDim((n + c0 - 1) / c0);
+    outShape.AppendDim((m + 15) / 16);
+    outShape.AppendDim(16);
+    outShape.AppendDim(c0);
+    return outShape;
 }
 
 static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output) {
@@ -206,6 +227,7 @@ static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
         param.scaleDtype = dtypeMap[testParam[idx++]];
         param.biasDtype = dtypeMap[testParam[idx++]];
         param.yDtype = dtypeMap[testParam[idx++]];
+        param.x2Nz =  testParam[idx++] == "NZ";
         param.fusedTypeOp = testParam[idx++];
         param.tilingResult = (strcasecmp(testParam[idx++].c_str(), "true") == 0) ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
         param.tilingKey = stol(testParam[idx++]);
@@ -220,6 +242,7 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
 
     gert::StorageShape x1Shape;
     gert::StorageShape x2Shape;
+    gert::StorageShape x3Shape;
     gert::StorageShape biasShape;
     gert::StorageShape x2ScaleShape;
     auto m = param.m;
@@ -236,11 +259,24 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
     x1Shape.MutableOriginShape() = x1Shape.MutableStorageShape();
 
     if (param.transB) {
-        x2Shape.MutableStorageShape() = gert::Shape({n, k});
+        if (param.fusedTypeOp == "swiglu") {
+            x2Shape.MutableOriginShape() = gert::Shape({2, n, k});
+        } else {
+            x2Shape.MutableOriginShape() = gert::Shape({n, k});
+        }
     } else {
-        x2Shape.MutableStorageShape() = gert::Shape({k, n});
+        if (param.fusedTypeOp == "swiglu") {
+            x2Shape.MutableOriginShape() = gert::Shape({2, k, n});
+        } else {
+            x2Shape.MutableOriginShape() = gert::Shape({k, n});
+        }
     }
-    x2Shape.MutableOriginShape() = x2Shape.MutableStorageShape();
+
+    if (param.x2Nz) {
+        x2Shape.MutableStorageShape() = TransNd2Nz(x2Shape.MutableOriginShape(), param.x2Dtype);
+    } else {
+        x2Shape.MutableStorageShape() = x2Shape.MutableOriginShape();
+    }
 
     if (param.biasFlag) {
         biasShape.MutableStorageShape() = gert::Shape({n});
@@ -249,11 +285,14 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
 
     if (param.quantMode == 0) {
         x2ScaleShape.MutableStorageShape() = gert::Shape({1});
+        x3Shape.MutableStorageShape() = gert::Shape({1});
     } else if (param.quantMode == 1) {
         x2ScaleShape.MutableStorageShape() = gert::Shape({n});
+        x3Shape.MutableStorageShape() = gert::Shape({n});
     }
 
     x2ScaleShape.MutableOriginShape() = x2ScaleShape.MutableStorageShape();
+    x3Shape.MutableOriginShape() = x3Shape.MutableStorageShape();
 
     string compileInfoStr;
     InitPlatformInfo(param.socVersion, compileInfoStr);
@@ -288,15 +327,15 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
     auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
 
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(10, 1)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .NodeIoNum(11, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, param.biasFlag ? &biasShape : nullptr, nullptr, &x2ScaleShape,
-                                    nullptr, nullptr, nullptr, nullptr, nullptr})
+                                    nullptr, nullptr, nullptr, nullptr, nullptr, param.yDtype == ge::DT_INT8 ? &x3Shape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
                       .NodeInputTd(0, param.x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, param.x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, param.x2Dtype, ge::FORMAT_ND, param.x2Nz ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
                       .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, param.scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -305,13 +344,14 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
                       .NodeInputTd(7, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(8, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(9, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                                   {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(0)},
                                   {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transA)},
                                   {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transB)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<string>(param.fusedTypeOp)}})
+                                  {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(param.fusedTypeOp)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
