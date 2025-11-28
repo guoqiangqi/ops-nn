@@ -1104,7 +1104,9 @@ static aclnnStatus BuildAvgPool2dBackwardGraph(
     auto cDims = 1;
     if (gradOutput->GetViewShape().GetDimNum() == kNCHWDIM) {
         cDims = gradOutput->GetViewShape().GetDim(kCDimNCHWIdx);
-    } 
+    } else {
+        cDims = gradOutput->GetViewShape().GetDim(kCDimNCLIdx);
+    }
     // 构造计算图 根据芯片不同走不通分支
     if (!isSupport2dTo3d) {
         if (CheckCubeSupport(divisorOverride, kernelSize)) {
