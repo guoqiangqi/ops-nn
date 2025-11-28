@@ -30,7 +30,7 @@ ops_nn_platform_old_dir=ops_nn_$platform_data-linux
 ops_nn_platform_dir=ops_nn
 upper_ops_nn_platform=$(echo "${ops_nn_platform_dir}" | tr 'a-z' 'A-Z')
 
-_INSTALL_INFO_SUFFIX="${ops_nn_platform_dir}/ascend_install.info"
+_INSTALL_INFO_SUFFIX="share/info/${ops_nn_platform_dir}/ascend_install.info"
 common_func_path="${_CURR_PATH}/common_func.inc"
 version_cfg="${_CURR_PATH}/version_cfg.inc"
 common_fuc_v2="${_CURR_PATH}/common_func_v2.inc"
@@ -377,10 +377,10 @@ if [ "${_TARGET_INSTALL_PATH}" = "" ] || [ "${_TARGET_USERNAME}" = "" ] ||
 fi
 
 # init log file path
-_UNINSTALL_SHELL_FILE="${install_version_dir}""/${ops_nn_platform_dir}/script/opp_uninstall.sh"
+_UNINSTALL_SHELL_FILE="${install_version_dir}""/share/info/${ops_nn_platform_dir}/script/opp_uninstall.sh"
 # adpter for old version's path
 if [ ! -f "${_UNINSTALL_SHELL_FILE}" ]; then
-    _UNINSTALL_SHELL_FILE="${install_version_dir}""/${ops_nn_platform_dir}/scripts/opp_uninstall.sh"
+    _UNINSTALL_SHELL_FILE="${install_version_dir}""/share/info/${ops_nn_platform_dir}/scripts/opp_uninstall.sh"
 fi
 
 if [ "$pkg_is_multi_version" = "true" ] && [ "${is_upgrade}" = "y" ]; then

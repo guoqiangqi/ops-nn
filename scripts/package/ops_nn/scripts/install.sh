@@ -27,7 +27,7 @@ _FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _INSTALL_SHELL_FILE="${_CURR_PATH}""/opp_install.sh"
 _UPGRADE_SHELL_FILE="${_CURR_PATH}""/opp_upgrade.sh"
 _RUN_PKG_INFO_FILE="${_CURR_PATH}""/../scene.info"
-_VERSION_INFO_FILE="${_CURR_PATH}""/../../version.info"
+_VERSION_INFO_FILE="${_CURR_PATH}""/../version.info"
 _COMMON_INC_FILE="${_CURR_PATH}""/common_func.inc"
 _VERCHECK_FILE="${_CURR_PATH}""/ver_check.sh"
 _PRE_CHECK_FILE="${_CURR_PATH}""/../bin/prereq_check.bash"
@@ -283,7 +283,7 @@ precleanbeforeinstall() {
         return 1
     fi
     if [ "$pkg_is_multi_version" = "true" ]; then
-        _opp_sub_dir="${_path}/$pkg_version_dir""/${opp_platform_dir}"
+        _opp_sub_dir="${_path}/$pkg_version_dir""/share/info/${opp_platform_dir}"
     else
         _opp_sub_dir="${_path}""/${opp_platform_dir}"
     fi
@@ -382,7 +382,7 @@ path or clean the previous version ops_nn install info (/etc/ascend_install.info
             return 1
         fi
 #        aicpuinfofile "remove"
-        uninstall_file_path="${target_dir}/${opp_platform_dir}/script"
+        uninstall_file_path="${target_dir}/share/info/${opp_platform_dir}/script"
 	keyword=$(cat "${uninstall_file_path}/uninstall.sh" | grep function)
         if [ "${keyword}" != "" ];then
             #uninstall the file before compatible
@@ -668,7 +668,7 @@ check_version_file () {
 check_opp_version_file () {
     if [ -f "${_CURR_PATH}/../../version.info" ];then
         opp_ver_info="${_CURR_PATH}/../../version.info"
-    elif [ -f "${_DEFAULT_INSTALL_PATH}/${opp_platform_dir}/version.info" ];then
+    elif [ -f "${_DEFAULT_INSTALL_PATH}/${opp_platform_dir}/version.info" ];then #TODO:
         opp_ver_info="${_DEFAULT_INSTALL_PATH}/${opp_platform_dir}/version.info"
     else
         logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${opp_platform_dir}] version.info not exists."
@@ -1247,10 +1247,10 @@ if [ "${is_input_path}" = y ]; then
     RET_THE_NUM_LAST_NOT_EXISTDIR=$THE_NUM_LAST_NOT_EXISTDIR
 fi
 
-_UNINSTALL_SHELL_FILE="${target_dir}""/${opp_platform_dir}/script/opp_uninstall.sh"
+_UNINSTALL_SHELL_FILE="${target_dir}""/share/info/${opp_platform_dir}/script/opp_uninstall.sh"
 # adpter for old version's path
 if [ ! -f "${_UNINSTALL_SHELL_FILE}" ]; then
-    _UNINSTALL_SHELL_FILE="${target_dir}""/${opp_platform_dir}/scripts/opp_uninstall.sh"
+    _UNINSTALL_SHELL_FILE="${target_dir}""/share/info/${opp_platform_dir}/scripts/opp_uninstall.sh"
 fi
 
 # init log file path before installation

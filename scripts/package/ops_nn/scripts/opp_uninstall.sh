@@ -107,11 +107,11 @@ unsetenv() {
     else
         uninstall_option=""
     fi
-    checkfileexist "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/bin/setenv.bash"
+    checkfileexist "${_ABS_INSTALL_PATH}/share/info/${ops_nn_platform_dir}/bin/setenv.bash"
     logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
-    checkfileexist "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/bin/setenv.csh"
+    checkfileexist "${_ABS_INSTALL_PATH}/share/info/${ops_nn_platform_dir}/bin/setenv.csh"
     logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
-    checkfileexist "${_ABS_INSTALL_PATH}/${ops_nn_platform_dir}/bin/setenv.fish"
+    checkfileexist "${_ABS_INSTALL_PATH}/share/info/${ops_nn_platform_dir}/bin/setenv.fish"
     logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 }
 
@@ -142,9 +142,9 @@ ops_nn_platform_dir=ops_nn
 upper_opp_platform=$(echo "${ops_nn_platform_dir}" | tr 'a-z' 'A-Z')
 _FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _COMMON_PARSER_FILE="${_CURR_PATH}""/install_common_parser.sh"
-_TARGET_INSTALL_PATH="${_CURR_PATH}""/../.."
-_INSTALL_INFO_SUFFIX="${ops_nn_platform_dir}/ascend_install.info"
-_VERSION_INFO_SUFFIX="${ops_nn_platform_dir}/version.info"
+_TARGET_INSTALL_PATH="${_CURR_PATH}""/../../../../"
+_INSTALL_INFO_SUFFIX="share/info/${ops_nn_platform_dir}/ascend_install.info"
+_VERSION_INFO_SUFFIX="share/info/${ops_nn_platform_dir}/version.info"
 
 # avoid relative path casued errors by delete floders
 _ABS_INSTALL_PATH=$(cd ${_TARGET_INSTALL_PATH}; pwd)
@@ -255,7 +255,7 @@ fi
 chmod +w -R "${_COMMON_PARSER_FILE}"
 
 sh "${_COMMON_PARSER_FILE}" --package="${ops_nn_platform_dir}" --uninstall --recreate-softlink --username="${target_username}" --usergroup="${target_usergroup}" --version=$pkg_version \
-    --version-dir=$pkg_version_dir ${uninstall_option} "${installed_type}" "${FINAL_INSTALL_PATH}" "${_FILELIST_FILE}" "${_CHIP_TYPE}" --recreate-softlink
+    --use-share-info --version-dir=$pkg_version_dir ${uninstall_option} "${installed_type}" "${FINAL_INSTALL_PATH}" "${_FILELIST_FILE}" "${_CHIP_TYPE}" --recreate-softlink
 logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall ops_nn module failed."
 
 

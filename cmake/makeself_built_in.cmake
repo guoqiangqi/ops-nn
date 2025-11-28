@@ -61,17 +61,17 @@ set(NN_VERSION_OUT_PUT
 
 configure_file(
     ${SCENE_OUT_PUT}
-    ${STAGING_DIR}/ops_nn/
+    ${STAGING_DIR}/share/info/ops_nn/
     COPYONLY
 )
 configure_file(
     ${CSV_OUTPUT}
-    ${STAGING_DIR}/ops_nn/script/
+    ${STAGING_DIR}/share/info/ops_nn/script/
     COPYONLY
 )
 configure_file(
     ${NN_VERSION_OUT_PUT}
-    ${STAGING_DIR}/ops_nn/
+    ${STAGING_DIR}/share/info/ops_nn/
     COPYONLY
 )
 # makeself打包
@@ -85,8 +85,8 @@ message(STATUS "package: ${package_name}")
 
 execute_process(COMMAND bash ${MAKESELF_EXE}
         --header ${MAKESELF_HEADER_EXE}
-        --help-header ops_nn/script/help.info
-        ${makeself_param_string} ops_nn/script/install.sh
+        --help-header share/info/ops_nn/script/help.info
+        ${makeself_param_string} share/info/ops_nn/script/install.sh
         WORKING_DIRECTORY ${STAGING_DIR}
         RESULT_VARIABLE EXEC_RESULT
         ERROR_VARIABLE  EXEC_ERROR

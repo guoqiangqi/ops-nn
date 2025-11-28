@@ -40,30 +40,7 @@ while true; do
 done
 if [ -d "$install_path/$version_dir/opp" ]; then
     ln -srfn "$install_path/$version_dir/opp" "$install_path/$latest_dir/ops"
+    exit $?
 fi
 
-get_version_dir "ops_nn_version_dir" "$install_path/$latest_dir/ops_nn/version.info"
-
-# if [ -z "$latest_version_dir" ]; then
-#     # create op_api soft link
-#     logandprint "[INFO]: Start create opapi latest softlinks."
-#     createOpapiLatestSoftlink ${install_path}/${version_dir}
-#     return_code=$?
-#     if [ ${return_code} -eq 0 ]; then
-#         logandprint "[INFO]: Create opapi latest softlinks successfully!"
-#     elif [ ${return_code} -eq 3 ]; then
-#         logandprint "[WARNING]: opapi source file does not exist!"
-#     else
-#         logandprint "[ERROR]: Create opapi latest softlinks failed!"
-#     fi
-# fi
-
-# if [ -n "$latest_version_dir" ] && [ -d "$install_path/$latest_version_dir/opp" ]; then
-#     if [ "${latest_version_dir}" != "${version_dir}" ]; then
-#         logandprint "[INFO]: opp_kernel version is $latest_version_dir, the pkg version is $version_dir, and the opp_latest soft link is created."
-#         ln -srfn "$install_path/$latest_version_dir/opp" "$install_path/$latest_dir/opp_latest"
-#     else
-#         logandprint "[INFO]: opp_kernel version is $latest_version_dir, the pkg version is $version_dir, and the opp_latest soft link is deleted."
-#         rm -rf "$install_path/$latest_dir/opp_latest"
-#     fi
-# fi
+exit 0

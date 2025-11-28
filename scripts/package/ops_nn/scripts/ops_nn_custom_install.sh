@@ -136,26 +136,18 @@ for file_path in "${files[@]}"; do
     link_dir_sub_dirs_files ${config_path}/${soc_name}/ops_nn "${config_path}/${soc_name}"
 done
 
-if [ -n "$ops_nn_version_dir" ]; then
-    logandprint "[INFO]: Start create latest ops_nn."
-    opp_original_perms="555"
-    arch_original_perms="555"
-    ops_nn_dst_dir=$install_path/latest/ops_nn
+opp_original_perms="555"
+arch_original_perms="555"
+arch_dst_dir=$install_path/$version_dir/${architectureDir}
 
-    arch_dst_dir=$install_path/latest/${architectureDir}
-
-    if [ -d "${arch_dst_dir}" ]; then
-        arch_original_perms=$(stat -c "%a" "$arch_dst_dir")
-        chmod -R 770 ${arch_dst_dir} 2> /dev/null
-    fi
-
-    create_ops_nn_opp_link $install_path/latest "ops_nn" $install_path/$version_dir "ops_nn"
-
-    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $install_path/latest/${architectureDir}/include/aclnnop
-    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn/level2 $install_path/latest/${architectureDir}/include/aclnnop/level2
-    rm -f $install_path/latest/include/aclnnop/level2/level2
-
-    create_ops_nn_opp_link $install_path/latest/${architectureDir}/lib64/ "libopapi_nn.so" $opp_dir/lib64/ "libopapi_nn.so"
-    chmod "${arch_original_perms}" "$arch_dst_dir"
-    logandprint "[INFO]:Create latest ops_nn successfully."
+if [ -d "${arch_dst_dir}" ]; then
+    arch_original_perms=$(stat -c "%a" "$arch_dst_dir")
+    chmod -R 770 ${arch_dst_dir} 2> /dev/null
 fi
+
+link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn ${arch_dst_dir}/include/aclnnop
+link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn/level2 ${arch_dst_dir}/include/aclnnop/level2
+# rm -f $install_path/latest/include/aclnnop/level2/level2
+
+create_ops_nn_opp_link $install_path/$version_dir/${architectureDir}/lib64/ "libopapi_nn.so" $opp_dir/lib64/ "libopapi_nn.so"
+chmod "${arch_original_perms}" "$arch_dst_dir"

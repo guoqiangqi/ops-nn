@@ -20,28 +20,8 @@
         <file value="ops_nn" entity="true"/>
     </file_info>
 
-    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend310b" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend310b">
-        <file value="aic-ascend310b-ops-info-nn.json" optional="true"/>
-    </file_info>
-
-    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend310p" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend310p">
-        <file value="aic-ascend310p-ops-info-nn.json" optional="true"/>
-    </file_info>
-
-    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910">
-        <file value="aic-ascend910-ops-info-nn.json" optional="true"/>
-    </file_info>
-
-    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910b" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910b">
-        <file value="aic-ascend910b-ops-info-nn.json" optional="true"/>
-    </file_info>
-
-    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910_93" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910_93">
-        <file value="aic-ascend910_93-ops-info-nn.json" optional="true"/>
-    </file_info>
-
-    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/config/ascend910_95" install_path="opp/built-in/op_impl/ai_core/tbe/config/ascend910_95">
-        <file value="aic-ascend910_95-ops-info-nn.json" optional="true"/>
+    <file_info value="ops_info" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe" install_path="opp/built-in/op_impl/ai_core/tbe">
+        <file value="config"/>
     </file_info>
 
     <dir_info value="OpsNNInfo" install_mod="750" install_type="all">

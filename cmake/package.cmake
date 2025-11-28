@@ -13,7 +13,7 @@
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/third_party/makeself-fetch.cmake)
 
 function(pack_custom)
-  
+
   npu_op_package(${PACK_CUSTOM_NAME}
     TYPE RUN
     CONFIG
@@ -46,7 +46,7 @@ endfunction()
 
 macro(INSTALL_SCRIPTS src_path)
   install(DIRECTORY ${src_path}/
-      DESTINATION ops_nn/script
+      DESTINATION share/info/ops_nn/script
       FILE_PERMISSIONS
           OWNER_READ OWNER_WRITE OWNER_EXECUTE  # 文件权限
           GROUP_READ GROUP_EXECUTE
@@ -78,7 +78,7 @@ function(pack_built_in)
   )
 
   install(FILES ${SCRIPTS_FILES}
-      DESTINATION ops_nn/script
+      DESTINATION share/info/ops_nn/script
   )
   set(COMMON_FILES
       ${CMAKE_SOURCE_DIR}/scripts/package/common/sh/install_common_parser.sh
@@ -102,13 +102,13 @@ function(pack_built_in)
       ${CMAKE_SOURCE_DIR}/scripts/package/common/cfg/path.cfg
   )
   install(FILES ${CMAKE_SOURCE_DIR}/version.info
-      DESTINATION .
+      DESTINATION share/info/ops_nn
   )
   install(FILES ${CONF_FILES}
       DESTINATION ops_nn/conf
   )
   install(FILES ${PACKAGE_FILES}
-      DESTINATION ops_nn/script
+      DESTINATION share/info/ops_nn/script
   )
   install(FILES ${LATEST_MANGER_FILES}
       DESTINATION latest_manager
@@ -125,7 +125,7 @@ function(pack_built_in)
       ${CMAKE_SOURCE_DIR}/scripts/package/ops_nn/scripts/setenv.fish
   )
   install(FILES ${BIN_FILES}
-      DESTINATION ops_nn/bin
+      DESTINATION share/info/ops_nn/bin
   )
 
   string(FIND "${ASCEND_COMPUTE_UNIT}" ";" SEMICOLON_INDEX)

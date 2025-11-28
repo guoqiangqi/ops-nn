@@ -12,12 +12,12 @@
 param_mult_ver=$1
 REAL_SHELL_PATH=`realpath ${BASH_SOURCE[0]}`
 CANN_PATH=$(cd $(dirname ${REAL_SHELL_PATH})/../../ && pwd)
-if [ -d "${CANN_PATH}/ops_nn" ] && [ -d "${CANN_PATH}/../latest" ]; then
+if [ -d "${CANN_PATH}/ops_nn" ] && [ -d "${CANN_PATH}/../cann" ]; then
     INSATLL_PATH=$(cd $(dirname ${REAL_SHELL_PATH})/../../../ && pwd)
-    if [ -L "${INSATLL_PATH}/latest/ops_nn" ]; then
+    if [ -L "${INSATLL_PATH}/cann/ops_nn" ]; then
         _ASCEND_OPS_NN_PATH=`cd ${CANN_PATH}/ops_nn && pwd`
         if [ "$param_mult_ver" = "multi_version" ]; then
-            _ASCEND_OPS_NN_PATH=`cd ${INSATLL_PATH}/latest/ops_nn && pwd`
+            _ASCEND_OPS_NN_PATH=`cd ${INSATLL_PATH}/cann/ops_nn && pwd`
         fi
     fi
 elif [ -d "${CANN_PATH}/ops_nn" ]; then
