@@ -154,7 +154,7 @@ aclnnStatus aclnnQuantMatmulV4(
       <td>
         <ul>     
             <li>shape是1维（t，），t = 1或n，其中n与x2的n一致。</li>
-            <li>当原始输入类型不满足[约束说明](#约束说明)中类型组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
+            <li>当原始输入类型不满足<a href="#约束说明">约束说明</a>中类型组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
         </ul>
       </td>
       <td>UINT64、INT64、FLOAT32、BFLOAT16</td>

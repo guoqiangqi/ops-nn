@@ -196,7 +196,7 @@ aclnnStatus aclnnQuantMatmulV5(
       <td>
         <ul>
           <li>AI处理器亲和数据排布格式。</li>
-          <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)不支持。</li>
+          <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>不支持。</li>
           <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
         </ul>
       </td>
@@ -485,20 +485,20 @@ aclnnStatus aclnnQuantMatmulV5(
     - transposeX2为true时维度为：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。
     - transposeX2为false时维度为：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
     - 可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到AI处理器亲和数据排布格式的转换。
-    - 数据类型支持INT8、INT32、INT4。
-      - 当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持2维ND格式。ND格式下，shape支持2~6维，
-        - transposeX2为false情况下各个维度表示：（batch，k，n）。
-        - transposeX2为true情况下各个维度表示：（batch，n，k）。
-        - batch可不存在，其中k与x1的shape中的k一致。
-      - 数据类型为INT4时：
-        - transposeX2为true时维度为：（n，k），要求k为偶数。
-        - transposeX2为false时维度为：（k，n），要求n为偶数。
-      - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
-        - transposeX2为true时维度为：（n，k // 8），要求k为8的倍数。
-        - transposeX2为false时维度为：（k，n // 8），要求n为8的倍数。
-      - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
-      - 启用A8W8 perblock对称量化时，数据类型支持INT8，transposeX2为true，形状为(n, k)，目前n需与256对齐，k与128对齐且为4 * 128的倍数。
-      - 启用A4W4 pergroup非对称量化时，数据类型支持INT4，transposeX2为true，形状为(n, k)，目前k需与1024对称，目前n需与256对齐。
+  - x2数据类型支持INT8、INT32、INT4。
+    - 当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持2维ND格式。ND格式下，shape支持2~6维，
+      - transposeX2为false情况下各个维度表示：（batch，k，n）。
+      - transposeX2为true情况下各个维度表示：（batch，n，k）。
+      - batch可不存在，其中k与x1的shape中的k一致。
+    - 数据类型为INT4时：
+      - transposeX2为true时维度为：（n，k），要求k为偶数。
+      - transposeX2为false时维度为：（k，n），要求n为偶数。
+    - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
+      - transposeX2为true时维度为：（n，k // 8），要求k为8的倍数。
+      - transposeX2为false时维度为：（k，n // 8），要求n为8的倍数。
+    - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
+    - 启用A8W8 perblock对称量化时，数据类型支持INT8，transposeX2为true，形状为(n, k)，目前n需与256对齐，k与128对齐且为4 * 128的倍数。
+    - 启用A4W4 pergroup非对称量化时，数据类型支持INT4，transposeX2为true，形状为(n, k)，目前k需与1024对称，目前n需与256对齐。
   - x1Scale约束如下：
     - shape支持2维，形状为（m，1）。数据类型支持FLOAT32。
     - 启用A8W8 perblock对称量化时，数据类型为float32, 形状为(m, ceil(k / 128))。
