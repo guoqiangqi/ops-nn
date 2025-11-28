@@ -85,7 +85,7 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_batchmatmul_quant.h"
 #include "aclnnop/aclnn_trans_quant_param.h"
-#include "aclnnop/level2/aclnn_cast.h"
+#include "aclnnop/aclnn_cast.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
