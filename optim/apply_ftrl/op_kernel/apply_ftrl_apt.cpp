@@ -20,6 +20,7 @@
 
 using namespace AscendC;
 using namespace ApplyFtrlOp;
+using namespace ApplyFtrlOpTiling;
 
 template <uint64_t schMode>
 __global__ __aicore__ void apply_ftrl(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
