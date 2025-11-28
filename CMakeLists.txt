@@ -128,6 +128,7 @@ if(ENABLE_EXPERIMENTAL)
   add_category_subdirectory_experimental()
 else()
   add_category_subdirectory()
+add_subdirectory(experimental)
 endif()
 
 message(STATUS "Ops for this compilation contains: ${COMPILED_OPS}")
