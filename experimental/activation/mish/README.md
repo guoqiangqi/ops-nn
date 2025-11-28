@@ -59,7 +59,7 @@ x*(2e^x + e^{2x}) / (2 + 2e^x + e^{2x}), & \text{if $x \leq 0$}
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_is_finite](./examples/test_aclnn_mish.cpp) | 通过[aclnnMish](./docs/aclnnMish.md)接口方式调用Mish算子。    |
+| aclnn调用 | [test_aclnn_mish](./examples/test_aclnn_mish.cpp) | 通过[aclnnMish](./docs/aclnnMish.md)接口方式调用Mish算子。    |
 
 
 
