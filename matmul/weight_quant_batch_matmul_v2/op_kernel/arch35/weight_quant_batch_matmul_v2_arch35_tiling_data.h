@@ -64,12 +64,34 @@ struct WeightQuantBatchMatmulV2ASTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+struct WeightQuantBatchMatmulV2BatchParams {
+    uint64_t batchA = 0;
+    uint64_t batchB = 0;
+    uint64_t batchC = 0;
+    uint64_t batchA1 = 0;
+    uint64_t batchA2 = 0;
+    uint64_t batchA3 = 0;
+    uint64_t batchA4 = 0;
+    uint64_t batchB1 = 0;
+    uint64_t batchB2 = 0;
+    uint64_t batchB3 = 0;
+    uint64_t batchB4 = 0;
+    uint64_t batchC1 = 0;
+    uint64_t batchC2 = 0;
+    uint64_t batchC3 = 0;
+    uint64_t batchC4 = 0;
+    uint64_t biasWithBatch = 0;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
 struct WeightQuantBatchMatmulV2ASWTilingDataParams {
     uint32_t hasBias = 0; // 预留参数，当前不支持有Bias的场景
     uint32_t mTailTile = 0;
     uint32_t nTailTile = 0;
     uint32_t reserved1 = 0;
     AscendC::tiling::TCubeTiling matmulTiling;
+    WeightQuantBatchMatmulV2BatchParams params;
 };
 #pragma pack(pop)
 } // namespace wqbmmv2_tiling

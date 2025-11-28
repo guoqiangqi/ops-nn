@@ -46,6 +46,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
     AnalyseSlidingWinInfo();
     CalL1Tiling();
     SetTilingData();
+    SetBatchParams();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -280,9 +281,29 @@ bool WeightQuantBatchMatmulV2TilingASW::CheckAntiQuantScale(uint64_t baseN, uint
 
 void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
 {
-    tilingData_->hasBias = 0U;
+    tilingData_->hasBias = matmulInfoPtr_->hasBias;
     tilingData_->mTailTile = adaptiveWin_.mTailTile;
     tilingData_->nTailTile = adaptiveWin_.nTailTile;
+}
+
+void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
+{
+    tilingData_->params.batchA1 = matmulInfoPtr_->batchX0;
+    tilingData_->params.batchA2 = matmulInfoPtr_->batchX1;
+    tilingData_->params.batchA3 = matmulInfoPtr_->batchX2;
+    tilingData_->params.batchA4 = matmulInfoPtr_->batchX3;
+    tilingData_->params.batchA = matmulInfoPtr_->batchX;
+    tilingData_->params.batchB1 = matmulInfoPtr_->batchWeight0;
+    tilingData_->params.batchB2 = matmulInfoPtr_->batchWeight1;
+    tilingData_->params.batchB3 = matmulInfoPtr_->batchWeight2;
+    tilingData_->params.batchB4 = matmulInfoPtr_->batchWeight3;
+    tilingData_->params.batchB = matmulInfoPtr_->batchWeight;
+    tilingData_->params.batchC1 = matmulInfoPtr_->batchY0;
+    tilingData_->params.batchC2 = matmulInfoPtr_->batchY1;
+    tilingData_->params.batchC3 = matmulInfoPtr_->batchY2;
+    tilingData_->params.batchC4 = matmulInfoPtr_->batchY3;
+    tilingData_->params.batchC = matmulInfoPtr_->batchY;
+    tilingData_->params.biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
@@ -304,7 +325,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
     tilingData_->matmulTiling.stepN = basicTiling_.stepN;
     tilingData_->matmulTiling.stepKa = basicTiling_.stepKa;
     tilingData_->matmulTiling.stepKb = basicTiling_.stepKb;
-    tilingData_->matmulTiling.isBias = 0;
+    tilingData_->matmulTiling.isBias = matmulInfoPtr_->hasBias;
     tilingData_->matmulTiling.iterateOrder = basicTiling_.iterateOrder;
     tilingData_->matmulTiling.dbL0A = 2;  // db switch, 1: off, 2: on
     tilingData_->matmulTiling.dbL0B = 2;  // db switch, 1: off, 2: on
@@ -354,7 +375,7 @@ uint64_t WeightQuantBatchMatmulV2TilingASW::GetTilingKey() const
     uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
     uint64_t quantType = static_cast<uint64_t>(matmulInfoPtr_->quantType);
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
-    bool hasBias = 0;
+    bool hasBias = matmulInfoPtr_->hasBias;
     bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;
     bool isWeightNz = false;
     uint64_t tilingKey = GET_TPL_TILING_KEY(

@@ -104,6 +104,9 @@ struct WeightQuantBatchMatmulInfo {
     uint64_t batchY2 = 1L;
     uint64_t batchY3 = 1L;
     bool biasWithBatch = false;
+    uint64_t batchX = 1L;
+    uint64_t batchWeight = 1L;
+    uint64_t batchY = 1L;
 };
 
 struct WeightQuantBatchMatmulV2CompileInfo {

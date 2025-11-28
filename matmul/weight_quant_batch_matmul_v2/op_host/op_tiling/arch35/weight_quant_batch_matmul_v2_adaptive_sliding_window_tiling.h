@@ -88,6 +88,7 @@ protected:
     void CalStepKs();
     bool CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c = 1) const;
     void SetTilingData();
+    void SetBatchParams();
 
 private:
     OptimizationAlgorithmSubCategory algorithmSubCategory_ = OptimizationAlgorithmSubCategory::ASW;

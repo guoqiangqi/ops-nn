@@ -30,6 +30,14 @@ constexpr uint64_t MAX_SHAPE_DIM = 65535UL;
 constexpr uint64_t MIN_GROUP_SIZE = 32UL;
 constexpr uint64_t MAX_INT32 = 2147483647UL;
 constexpr uint64_t INT4_IN_INT32_NUMS = 8UL;
+constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+constexpr size_t LAST_BATCH_DIM_INDEX = 3;
+constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+constexpr int32_t IDX_K_LOW = 2;
+constexpr int32_t IDX_K_HIGH = 3;
+constexpr int32_t IDX_N_LOW = 4;
+constexpr int32_t IDX_N_HIGH = 5;
+constexpr int32_t IDX_B_LOW = 6;
 static const std::initializer_list<ge::DataType> WEIGHT_DTYPE_LIST = {
     ge::DT_INT32, ge::DT_INT8,        ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8,
     ge::DT_INT4,  ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT};
@@ -78,6 +86,59 @@ void GetAttrs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext*
     matmulInfo.transB = transposeWeight != nullptr && *transposeWeight;
 }
 
+uint64_t GetBatchSize(const gert::Shape &shape)
+{
+    uint64_t batch = 1;
+    auto shapeLen = shape.GetDimNum();
+    for (size_t i = LAST_BATCH_DIM_INDEX; i <= shape.GetDimNum(); i++) {
+        batch = batch * shape.GetDim(shapeLen - i);
+    }
+    return batch;
+}
+
+uint64_t InferOutBatchSize(const gert::Shape &x1Shape, const gert::Shape &x2Shape)
+{
+    uint64_t batchC = 1U;
+    auto x1DimNum = x1Shape.GetDimNum();
+    auto x2DimNum = x2Shape.GetDimNum();
+    auto outDimNum = std::max(x1DimNum, x2DimNum);
+    const gert::Shape &shapeLong = x1DimNum > x2DimNum ? x1Shape : x2Shape;
+    const gert::Shape &shapeShort = x1DimNum > x2DimNum ? x2Shape : x1Shape;
+    size_t validOffset = outDimNum - std::min(x1DimNum, x2DimNum);
+    for (size_t i = 0; i < outDimNum - LAST_SECOND_DIM_INDEX; i++) {
+        auto shortDim = i < validOffset ? 1 : shapeShort.GetDim(i - validOffset);
+        auto longDim = shapeLong.GetDim(i);
+        batchC = batchC * static_cast<uint64_t>(std::max(shortDim, longDim));
+    }
+    return batchC;
+}
+
+
+void GetBatchInfo(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext* context)
+{
+    auto oriShapeA = context->GetInputShape(0)->GetOriginShape();
+    auto oriShapeB = context->GetInputShape(1)->GetOriginShape();
+    int32_t numDimA = static_cast<int32_t>(oriShapeA.GetDimNum());
+    int32_t numDimB = static_cast<int32_t>(oriShapeB.GetDimNum());
+    matmulInfo.batchX3 = numDimA > IDX_K_LOW ? oriShapeA.GetDim(numDimA - IDX_K_HIGH) : 1;
+    matmulInfo.batchX2 = numDimA > IDX_K_HIGH ? oriShapeA.GetDim(numDimA - IDX_N_LOW) : 1;
+    matmulInfo.batchX1 = numDimA > IDX_N_LOW ? oriShapeA.GetDim(numDimA - IDX_N_HIGH) : 1;
+    matmulInfo.batchX0 = numDimA > IDX_N_HIGH ? oriShapeA.GetDim(numDimA - IDX_B_LOW) : 1;
+    matmulInfo.batchX = GetBatchSize(oriShapeA);
+    matmulInfo.batchWeight3 = numDimB > IDX_K_LOW ? oriShapeB.GetDim(numDimB - IDX_K_HIGH) : 1;
+    matmulInfo.batchWeight2 = numDimB > IDX_K_HIGH ? oriShapeB.GetDim(numDimB - IDX_N_LOW) : 1;
+    matmulInfo.batchWeight1 = numDimB > IDX_N_LOW ? oriShapeB.GetDim(numDimB - IDX_N_HIGH) : 1;
+    matmulInfo.batchWeight0 = numDimB > IDX_N_HIGH ? oriShapeB.GetDim(numDimB - IDX_B_LOW) : 1;
+    matmulInfo.batchWeight = GetBatchSize(oriShapeB);
+    auto outShape = context->GetOutputShape(0)->GetStorageShape();
+    int32_t numDimC = static_cast<int32_t>(outShape.GetDimNum());
+    matmulInfo.batchY3 = numDimC > IDX_K_LOW ? outShape.GetDim(numDimC - IDX_K_HIGH) : 1UL;
+    matmulInfo.batchY2 = numDimC > IDX_K_HIGH ? outShape.GetDim(numDimC - IDX_N_LOW) : 1UL;
+    matmulInfo.batchY1 = numDimC > IDX_N_LOW ? outShape.GetDim(numDimC - IDX_N_HIGH) : 1UL;
+    matmulInfo.batchY0 = numDimC > IDX_N_HIGH ? outShape.GetDim(numDimC - IDX_B_LOW) : 1UL;
+    matmulInfo.batchY = InferOutBatchSize(oriShapeA, oriShapeB);
+}
+
 void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext* context)
 {
     size_t idx = 0;
@@ -88,17 +149,20 @@ void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext
     auto quantScaleShape = context->GetOptionalInputShape(idx++);
     auto biasShape = context->GetOptionalInputShape(BIAS_INDEX);
     matmulInfo.bFormat = GetInputStorageFormat(context, 1);
-    uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(1);
+    auto xShapeLen = xShape->GetOriginShape().GetDimNum();
+    auto weightShapeLen = weightShape->GetOriginShape().GetDimNum();
+    uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_FIRST_DIM_INDEX);
+    uint64_t weightFirstDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_SECOND_DIM_INDEX);
     if (matmulInfo.bDtype == ge::DT_INT32 || matmulInfo.bDtype == ge::DT_FLOAT) {
         weightLastDim *= INT4_IN_INT32_NUMS;
     }
+    uint64_t xFirstDim = xShape->GetOriginShape().GetDim(xShapeLen- LAST_SECOND_DIM_INDEX);
+    uint64_t xLastDim = xShape->GetOriginShape().GetDim(xShapeLen- LAST_FIRST_DIM_INDEX);
     matmulInfo.hasBias = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
-    matmulInfo.mSize = static_cast<uint64_t>(
-        matmulInfo.transA ? xShape->GetOriginShape().GetDim(1) : xShape->GetOriginShape().GetDim(0));
-    matmulInfo.kSize = static_cast<uint64_t>(
-        matmulInfo.transA ? xShape->GetOriginShape().GetDim(0) : xShape->GetOriginShape().GetDim(1));
-    matmulInfo.nSize =
-        static_cast<uint64_t>(matmulInfo.transB ? weightShape->GetOriginShape().GetDim(0) : weightLastDim);
+    matmulInfo.biasWithBatch = matmulInfo.hasBias && biasShape->GetStorageShape().GetDimNum() > 1;
+    matmulInfo.mSize = static_cast<uint64_t>(matmulInfo.transA ? xLastDim : xFirstDim);
+    matmulInfo.kSize = static_cast<uint64_t>(matmulInfo.transA ? xFirstDim : xLastDim);
+    matmulInfo.nSize = static_cast<uint64_t>(matmulInfo.transB ? weightFirstDim : weightLastDim);
 
     if (CheckOptionalInputByShape(antiQuantOffsetShape)) {
         matmulInfo.hasAntiQuantOffset = true;
@@ -139,6 +203,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
     GetDtype(*matmulInfoPtr_, context_);
     GetAttrs(*matmulInfoPtr_, context_);
     GetInputs(*matmulInfoPtr_, context_);
+    GetBatchInfo(*matmulInfoPtr_, context_);
     opName_ = context_->GetNodeName();
     // int4pack输入场景修正dtype为int4
     if (matmulInfoPtr_->bDtype == ge::DT_INT32) {

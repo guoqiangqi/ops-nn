@@ -48,6 +48,10 @@ struct ASWOffsetParam {
     uint64_t offsetC;
     uint64_t offsetScale;
     uint64_t scaleScalar;
+    uint64_t offsetBias;
+    uint64_t batchAOffset;
+    uint64_t batchBOffset;
+    uint64_t batchCOffset;
 };
 
 class WeightQuantBmmAswBlock {
@@ -162,15 +166,24 @@ __aicore__ inline void WeightQuantBmmAswBlock::CalcGMOffset()
     } else {
         offset_.offsetA = mOffset * tilingData_->matmulTiling.Ka;
     }
+    offset_.offsetA += offset_.batchAOffset * tilingData_->matmulTiling.M * tilingData_->matmulTiling.Ka;
 
     if constexpr (bTrans) {
         offset_.offsetB = nOffset * tilingData_->matmulTiling.Kb;
     } else {
         offset_.offsetB = nOffset;
     }
+    offset_.offsetB += offset_.batchBOffset * tilingData_->matmulTiling.N * tilingData_->matmulTiling.Kb;
 
     offset_.offsetC = mOffset * tilingData_->matmulTiling.N + nOffset;
+    offset_.offsetC += offset_.batchCOffset * tilingData_->matmulTiling.M * tilingData_->matmulTiling.N;
     offset_.offsetScale = nOffset;
+    if (tilingData_->matmulTiling.isBias) {
+        offset_.offsetBias = nOffset;
+        if (static_cast<bool>(tilingData_->params.biasWithBatch)){
+            offset_.offsetBias += offset_.batchCOffset * tilingData_->matmulTiling.N;
+        }
+    }
 }
 
 }  // namespace WeightQuantBatchMatmulV2::Arch35
