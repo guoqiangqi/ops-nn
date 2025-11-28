@@ -844,7 +844,6 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     {
         FVector<int64_t> reduceDims = {0};
         const aclTensor* gradBiasTemp = l0op::ReduceSumOp(gradReshapeND, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
-        CHECK_RET(gradBiasTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
         reduceDims={1};
         gradBiasResult = l0op::ReduceSumOp(gradBiasTemp, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
     } else {
