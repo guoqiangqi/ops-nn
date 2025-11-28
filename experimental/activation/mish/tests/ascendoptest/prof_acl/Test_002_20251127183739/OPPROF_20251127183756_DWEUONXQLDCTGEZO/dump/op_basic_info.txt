@@ -1,9 +1,0 @@
-Op Name=Mish_a1532827238e1555db7b997c7bcx2929_high_performance_0
-Block Dim=40
-Run Soc Version=Ascend910B4
-Device Id=0
-Pid=284339
-Current Freq=N/A
-Rated Freq=1650
-Is MC2=0
-Is Lccl=0
