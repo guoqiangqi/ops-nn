@@ -79,6 +79,10 @@ link_dir_sub_dirs_files()
            continue
         fi
 
+        if [ "$sub_item" == "level2" ]; then
+            continue
+        fi
+
         if [ "$sub_item" == "binary_info_config.json" ]; then
             if [ ! -f $dst_dir/$sub_item ]; then
                 mkdir -p $dst_dir
@@ -132,18 +136,13 @@ for file_path in "${files[@]}"; do
     link_dir_sub_dirs_files ${config_path}/${soc_name}/ops_nn "${config_path}/${soc_name}"
 done
 
-opp_dst_dir=$install_path/latest/opp
-if [ -n "$ops_nn_version_dir" ] && [ ! -L ${opp_dst_dir} ]; then
+if [ -n "$ops_nn_version_dir" ]; then
     logandprint "[INFO]: Start create latest ops_nn."
     opp_original_perms="555"
     arch_original_perms="555"
     ops_nn_dst_dir=$install_path/latest/ops_nn
-    arch_dst_dir=$install_path/latest/${architectureDir}
 
-    if [ -d "${opp_dst_dir}" ]; then
-        opp_original_perms=$(stat -c "%a" "$opp_dst_dir")
-        chmod -R 770 ${opp_dst_dir} 2> /dev/null
-    fi
+    arch_dst_dir=$install_path/latest/${architectureDir}
 
     if [ -d "${arch_dst_dir}" ]; then
         arch_original_perms=$(stat -c "%a" "$arch_dst_dir")
@@ -152,51 +151,11 @@ if [ -n "$ops_nn_version_dir" ] && [ ! -L ${opp_dst_dir} ]; then
 
     create_ops_nn_opp_link $install_path/latest "ops_nn" $install_path/$version_dir "ops_nn"
 
-    src_aic_info_path=$opp_dir/built-in/op_impl/ai_core/tbe/config
-    dst_aic_info_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/config
-    files=( $src_aic_info_path/$PATTERN )
-    for file_path in "${files[@]}"; do
-        soc_name=$(basename "$file_path")
-        json_file="aic-${soc_name}-ops-info-nn.json"
-        create_ops_nn_opp_link ${dst_aic_info_path}/${soc_name} $json_file ${src_aic_info_path}/${soc_name} $json_file
-    done
-
-    link_dir_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/ascendc $install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc
-    link_dir_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/dynamic $install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic
-
-    src_kernel_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel
-    dst_kernel_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel
-    files=( $src_kernel_path/$PATTERN )
-    for file_path in "${files[@]}"; do
-        soc_name=$(basename "$file_path")
-        link_dir_sub_dirs_files ${src_kernel_path}/${soc_name}/ops_nn "${dst_kernel_path}/${soc_name}"
-    done
-
-    src_config_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel/config
-    dst_config_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/config
-    files=( $src_config_path/$PATTERN )
-    for file_path in "${files[@]}"; do
-        soc_name=$(basename "$file_path")
-        link_dir_sub_dirs_files ${src_config_path}/${soc_name}/ops_nn "${dst_config_path}/${soc_name}"
-    done
-
-    src_host_path=$opp_dir/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
-    dst_host_path=$install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${architecture}
-    create_ops_nn_opp_link ${dst_host_path} "libophost_nn.so" ${src_host_path} "libophost_nn.so"
-
-    src_graph_inc_path=$opp_dir/built-in/op_graph/inc
-    dst_graph_inc_path=$install_path/latest/opp/built-in/op_graph/inc
-    create_ops_nn_opp_link ${dst_graph_inc_path} "nn_ops.h" ${src_graph_inc_path} "nn_ops.h"
-
-    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $install_path/latest/include/aclnnop/
-    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn/level2 $install_path/latest/include/aclnnop/level2
+    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $install_path/latest/${architectureDir}/include/aclnnop
+    link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn/level2 $install_path/latest/${architectureDir}/include/aclnnop/level2
     rm -f $install_path/latest/include/aclnnop/level2/level2
 
-    create_ops_nn_opp_link $install_path/latest/opp/built-in/op_impl/ai_core/tbe/op_api/lib/linux/${architecture} "libopapi_nn.so" $opp_dir/built-in/op_impl/ai_core/tbe/op_api/lib/linux/${architecture} "libopapi_nn.so"
-    create_ops_nn_opp_link $install_path/latest/opp/lib64/ "libopapi_nn.so" $opp_dir/lib64/ "libopapi_nn.so"
     create_ops_nn_opp_link $install_path/latest/${architectureDir}/lib64/ "libopapi_nn.so" $opp_dir/lib64/ "libopapi_nn.so"
-
-    chmod "${opp_original_perms}" "$opp_dst_dir"
     chmod "${arch_original_perms}" "$arch_dst_dir"
     logandprint "[INFO]:Create latest ops_nn successfully."
 fi

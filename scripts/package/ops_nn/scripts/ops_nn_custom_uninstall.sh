@@ -94,15 +94,3 @@ for file_path in "${files[@]}"; do
     soc_name=$(basename "$file_path")
     remove_link_sub_dirs_files ${config_path}/${soc_name}/ops_nn "${config_path}/${soc_name}"
 done
-
-if [ -L $install_path/latest ]; then
-    remove_link_sub_dirs_files $opp_dir/include/aclnnop/ $install_path/latest/include/aclnnop/
-    remove_link_sub_dirs_files $opp_dir/include/aclnnop/level2 $install_path/latest/include/aclnnop/level2
-
-    remove_link_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/ascendc $install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc
-    remove_link_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/dynamic $install_path/latest/opp/built-in/op_impl/ai_core/tbe/impl/dynamic
-
-    rm -fr $install_path/latest/${architectureDir}/include/aclnnop/ops_nn
-    rm -fr $install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/config/*/ops_nn
-    rm -fr $install_path/latest/opp/built-in/op_impl/ai_core/tbe/kernel/*/ops_nn
-fi
