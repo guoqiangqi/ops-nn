@@ -8,5 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(ctc_loss_v3 "ascend910B1" "-DDTYPE_X1=float")
+    AddOpTestCase(ctc_loss_v3 "ascend910B1" "-DDTYPE_LOG_PROBS=float DDTYPE_TARGETS=int64_t")
 endif()
