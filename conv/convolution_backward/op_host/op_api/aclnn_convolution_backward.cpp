@@ -835,6 +835,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // case check
     const aclTensor* gradBiasResult;
+    const aclTensor* gradBiasTemp;
     const int64_t ASCEND_CORE_NUM = GetCurrentPlatformInfo().GetCubeCoreNum();
     // CHECK_GRAD_RESHAPE_ND_DIM_0 and CHECK_GRAD_RESHAPE_ND_DIM_2 is the situation gradReshapeND needs to check
     if ((socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
@@ -843,8 +844,8 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
         (gradReshapeND->GetViewShape().GetDim(1) < ASCEND_CORE_NUM))
     {
         FVector<int64_t> reduceDims = {0};
-        const aclTensor* gradBiasTemp = l0op::ReduceSumOp(gradReshapeND, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
-        reduceDims={1};
+        gradBiasTemp = l0op::ReduceSumOp(gradReshapeND, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
+        reduceDims[0] = 1;
         gradBiasResult = l0op::ReduceSumOp(gradBiasTemp, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
     } else {
         gradBiasResult = l0op::ReduceSumOp(gradReshapeND, pdim, false, executor);
