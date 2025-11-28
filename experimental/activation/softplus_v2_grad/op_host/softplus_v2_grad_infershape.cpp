@@ -9,24 +9,30 @@
  */
 
 /*!
- * \file softplus_backward_tiling_key.h
- * \brief softplus_backward tiling key declare
+ * \file softplus_backward_infer.cpp
+ * \brief
  */
 
- #ifndef __ADD_EXAMPLE_TILING_KEY_H__
-#define __ADD_EXAMPLE_TILING_KEY_H__
+ #include "register/op_impl_registry.h"
 
-#include "ascendc/host_api/tiling/template_argument.h"
 
-#define ELEMENTWISE_TPL_SCH_MODE_0 0
-#define ELEMENTWISE_TPL_SCH_MODE_1 1
+using namespace ge;
 
-ASCENDC_TPL_ARGS_DECL(SoftplusBackward,
-    ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1)
-);
+namespace ops {
+static constexpr int64_t IDX_0 = 0;
 
-ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1)));
+static ge::graphStatus InferShapeSoftplusV2Grad(gert::InferShapeContext* context)
+{
+    // get input shapes
+    const gert::Shape* xShape = context->GetInputShape(IDX_0);
 
-#endif
+    // get output shapes
+    gert::Shape* yShape = context->GetOutputShape(IDX_0);
+
+    // 填充输出shape大小
+    *yShape = *xShape;    
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(SoftplusV2Grad).InferShape(InferShapeSoftplusV2Grad);
+}

@@ -8,10 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file softplus_backward.h
- * \brief
- */
 
 
  #ifndef SOFTPLUS_BACKWARD_KERNEL_H
@@ -20,7 +16,7 @@
 // 仅保留Kernel端必要头文件，移除Host端依赖
 #include "kernel_operator.h"
 #include <cmath>
-#include "softplus_backward_tiling_data.h" // 改用Kernel端纯结构体
+#include "softplus_v2_grad_tiling_data.h" // 改用Kernel端纯结构体
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
@@ -32,13 +28,13 @@ using bfloat16 = uint16_t;
 using bfloat16 = uint16_t;
 #endif
 
-class KernelSoftplusBackward {
+class KernelSoftplusV2Grad {
 public:
-    __aicore__ inline KernelSoftplusBackward() {}
+    __aicore__ inline KernelSoftplusV2Grad() {}
 
     // 入参改为Kernel端纯结构体
     __aicore__ inline void Init(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
-                               const SoftplusBackwardTilingData& tilingData);
+                               const SoftplusV2GradTilingData& tilingData);
 
     __aicore__ inline void Process();
 
@@ -101,7 +97,7 @@ private:
 };
 
 // 全局Kernel入口函数声明
-extern "C" __global__ __aicore__ void softplus_backward(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput,
+extern "C" __global__ __aicore__ void softplus_v2_grad(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput,
                                                        GM_ADDR workspace, GM_ADDR tiling);
 
 #endif // SOFTPLUS_BACKWARD_KERNEL_H

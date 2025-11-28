@@ -19,7 +19,7 @@
 #include <cstdint>
 
 // Kernel端纯结构体：与Host端TilingData字段一一对应，但不依赖任何Host头文件
-struct SoftplusBackwardTilingData  {
+struct SoftplusV2GradTilingData  {
     uint32_t smallCoreDataNum;
     uint32_t bigCoreDataNum;
     uint32_t finalBigTileNum;

@@ -1,6 +1,6 @@
 # 概述
 
-通过ascendoptest调用的方式调用SoftplusBackward算子。
+通过ascendoptest调用的方式调用SoftplusV2Grad算子。
 
 # 目录结构介绍
 
@@ -38,7 +38,7 @@
   - 修改SoftplusBackwardTestCase.json中expect_func的绝对路径
 
 ```bash
-cd ${git_clone_path}/ops-nn/experimental/activation/softplus_backward/examples/ascendoptest
+cd ${git_clone_path}/ops-nn/experimental/activation/softplus_v2_grad/examples/ascendoptest
 ```
 
   - 精度测试

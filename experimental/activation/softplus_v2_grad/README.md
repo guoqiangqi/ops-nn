@@ -1,10 +1,10 @@
-## `SoftplusBackward`自定义算子样例说明 
+## `SoftplusV2Grad`自定义算子样例说明 
 
-本样例通过`Ascend C`编程语言实现了`SoftplusBackward`算子。
+本样例通过`Ascend C`编程语言实现了`SoftplusV2Grad`算子。
 
 ### 算子描述
 
-`SoftplusBackward`是Softplus算子的反向传播。。
+`SoftplusV2Grad`是Softplus算子的反向传播。。
 
 ### 算子规格描述
 
@@ -31,7 +31,7 @@
 ├── op_host                     // host目录
 ├── op_kernel                   // kernel目录
 └── tests                       // 测试用例目录
-└── SoftplusBackward.json       // SoftplusBackward算子原型定义json
+└── SoftplusBackward.json       // SoftplusV2Grad算子原型定义json
 ```
 
 ### 环境要求
@@ -49,7 +49,7 @@
   - 执行编译
 
     ```bash
-    bash build.sh --pkg --soc=ascend910b --ops=softplus_backward
+    bash build.sh --pkg --soc=ascend910b --ops=softplus_v2_grad
     ```
 
   - 部署算子包
@@ -63,10 +63,10 @@
 <table>
     <th>目录</th><th>描述</th>
     <tr>
-        <td><a href="./examples/AclNNInvocationNaive"> AclNNInvocationNaive</td><td>通过aclnn调用的方式调用SoftplusBackward算子。</td>
+        <td><a href="./examples/AclNNInvocationNaive"> AclNNInvocationNaive</td><td>通过aclnn调用的方式调用SoftplusV2Grad算子。</td>
     </tr>
     <tr>
-        <td><a href="./examples/ascendoptest"> ascendoptest</td><td>通过ascendoptest调用的方式调用SoftplusBackward算子。</td>
+        <td><a href="./examples/ascendoptest"> ascendoptest</td><td>通过ascendoptest调用的方式调用SoftplusV2Grad算子。</td>
     </tr>
 </table>
 

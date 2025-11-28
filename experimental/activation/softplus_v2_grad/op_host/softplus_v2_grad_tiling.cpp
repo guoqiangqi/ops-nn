@@ -12,7 +12,7 @@
  * \file softplus_backward_tiling.cpp
  * \brief
  */
-#include "../op_kernel/softplus_backward_tiling_data.h"
+#include "../op_kernel/softplus_v2_grad_tiling_data.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
@@ -31,9 +31,9 @@ static uint32_t AlignSize(uint32_t size, uint32_t alignment) {
     return (size + alignment - 1) / alignment * alignment;
 }
 
-struct SoftplusBackwardCompileInfo {};
+struct SoftplusV2GradCompileInfo {};
 
-static ge::graphStatus TilingParseForSoftplusBackward([[maybe_unused]] gert::TilingParseContext* context) {
+static ge::graphStatus TilingParseForSoftplusV2Grad([[maybe_unused]] gert::TilingParseContext* context) {
     return ge::GRAPH_SUCCESS;
 }
 
@@ -60,8 +60,8 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SoftplusBackwardTilingFunc(gert::TilingContext* context) {
-    SoftplusBackwardTilingData* tiling = context->GetTilingData<SoftplusBackwardTilingData>();
+static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
+    SoftplusV2GradTilingData* tiling = context->GetTilingData<SoftplusV2GradTilingData>();
     if (tiling == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -191,5 +191,5 @@ static ge::graphStatus SoftplusBackwardTilingFunc(gert::TilingContext* context) 
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SoftplusBackward).Tiling(SoftplusBackwardTilingFunc).TilingParse<SoftplusBackwardCompileInfo>(TilingParseForSoftplusBackward);
+IMPL_OP_OPTILING(SoftplusV2Grad).Tiling(SoftplusV2GradTilingFunc).TilingParse<SoftplusV2GradCompileInfo>(TilingParseForSoftplusV2Grad);
 } // namespace optiling

@@ -1,8 +1,8 @@
 {
-  "op_type": "SoftplusBackward",
+  "op_type": "SoftplusV2Grad",
   "op_list": [
     {
-      "bin_filename": "SoftplusBackward_a1532827238e1555db7b997c7bce2928",
+      "bin_filename": "SoftplusV2Grad_a1532827238e1555db7b997c7bce2928",
       "inputs": [
         {
           "name": "gradOutput",
@@ -53,7 +53,7 @@
       ]
     },
     {
-      "bin_filename": "SoftplusBackward_a1532827238e1555db7b997c7bce2930",
+      "bin_filename": "SoftplusV2Grad_a1532827238e1555db7b997c7bce2930",
       "inputs": [
         {
           "name": "gradOutput",
@@ -104,7 +104,7 @@
       ]
     },
     {
-      "bin_filename": "SoftplusBackward_a1532827238e1555db7b997c7bce2931",
+      "bin_filename": "SoftplusV2Grad_a1532827238e1555db7b997c7bce2931",
       "inputs": [
         {
           "name": "gradOutput",

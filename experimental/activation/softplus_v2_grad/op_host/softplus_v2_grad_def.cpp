@@ -17,9 +17,9 @@
 
 
 namespace ops {
-class SoftplusBackward : public OpDef {
+class SoftplusV2Grad : public OpDef {
 public:
-    explicit SoftplusBackward(const char* name) : OpDef(name) {
+    explicit SoftplusV2Grad(const char* name) : OpDef(name) {
         // 输入定义：gradOutput（梯度输入）、self（原输入）
         this->Input("gradOutput")
             .ParamType(REQUIRED)
@@ -51,12 +51,12 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "softplus_backward"); 
+            .ExtendCfgInfo("opFile.value", "softplus_v2_grad"); 
         
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
 
 // 注册算子
-OP_ADD(SoftplusBackward);
+OP_ADD(SoftplusV2Grad);
 } // namespace ops

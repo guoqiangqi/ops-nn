@@ -9,20 +9,20 @@
  */
 
 /*!
- * \file softplus_backward.cpp
+ * \file softplus_v2_grad.cpp
  * \brief
  */
 
 
-#include "softplus_backward.h"
+#include "softplus_v2_grad.h"
 
 // 对齐计算函数
 __aicore__ inline uint32_t AlignSize(uint32_t size, uint32_t alignment) {
     return (size + alignment - 1) / alignment * alignment;
 }
 
-__aicore__ inline void KernelSoftplusBackward::Init(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
-                                                   const SoftplusBackwardTilingData& tilingData) {
+__aicore__ inline void KernelSoftplusV2Grad::Init(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
+                                                   const SoftplusV2GradTilingData& tilingData) {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     
     uint32_t coreIdx = GetBlockIdx();
@@ -115,7 +115,7 @@ __aicore__ inline void KernelSoftplusBackward::Init(GM_ADDR gradOutput, GM_ADDR 
     pipe.InitBuffer(divDenominatorBuf, bufferSizeCompute);
 }
 
-__aicore__ inline void KernelSoftplusBackward::Process() {
+__aicore__ inline void KernelSoftplusV2Grad::Process() {
     int32_t loopCount = this->tileNum;
     
     // 处理完整Tile
@@ -135,7 +135,7 @@ __aicore__ inline void KernelSoftplusBackward::Process() {
     CopyOut(loopCount - 1);
 }
 
-__aicore__ inline void KernelSoftplusBackward::CopyIn(int32_t progress) {
+__aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
     // 确保拷贝长度32字节对齐
     uint32_t alignedCopyLength = AlignSize(this->processDataNum, 32 / typeLength);
     uint32_t offset = progress * this->tileDataNum;
@@ -164,7 +164,7 @@ __aicore__ inline void KernelSoftplusBackward::CopyIn(int32_t progress) {
     }
 }
 
-__aicore__ inline void KernelSoftplusBackward::CopyOut(int32_t progress) {
+__aicore__ inline void KernelSoftplusV2Grad::CopyOut(int32_t progress) {
     // 确保拷贝长度32字节对齐
     uint32_t alignedCopyLength = AlignSize(this->processDataNum, 32 / typeLength);
     uint32_t offset = progress * this->tileDataNum;
@@ -184,19 +184,19 @@ __aicore__ inline void KernelSoftplusBackward::CopyOut(int32_t progress) {
     }
 }
 
-__aicore__ inline float KernelSoftplusBackward::Bf16ToFloat(bfloat16 bf_val) {
+__aicore__ inline float KernelSoftplusV2Grad::Bf16ToFloat(bfloat16 bf_val) {
     uint32_t tmp = (static_cast<uint32_t>(bf_val) << 16);
     return *reinterpret_cast<float*>(&tmp);
 }
 
-__aicore__ inline bfloat16 KernelSoftplusBackward::FloatToBf16(float f_val) {
+__aicore__ inline bfloat16 KernelSoftplusV2Grad::FloatToBf16(float f_val) {
     uint32_t tmp = *reinterpret_cast<uint32_t*>(&f_val);
     uint32_t rounding_bias = ((tmp >> 16) & 1) + 0x7FFF;
     tmp += rounding_bias;
     return static_cast<bfloat16>(tmp >> 16);
 }
 
-__aicore__ inline void KernelSoftplusBackward::Compute(int32_t progress) {
+__aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
     const float zero = 0.0f;
     const float one_val = 1.0f;
     const float neg_one = -1.0f;
@@ -311,13 +311,13 @@ __aicore__ inline void KernelSoftplusBackward::Compute(int32_t progress) {
 }
 
 // 全局Kernel入口函数
-extern "C" __global__ __aicore__ void softplus_backward(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput,
+extern "C" __global__ __aicore__ void softplus_v2_grad(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput,
                                                        GM_ADDR workspace, GM_ADDR tiling) {
     // 从GM内存读取Tiling参数
-    REGISTER_TILING_DEFAULT(SoftplusBackwardTilingData);
-    GET_TILING_DATA_WITH_STRUCT(SoftplusBackwardTilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(SoftplusV2GradTilingData);
+    GET_TILING_DATA_WITH_STRUCT(SoftplusV2GradTilingData, tilingData, tiling);
     
-    KernelSoftplusBackward op;
+    KernelSoftplusV2Grad op;
     op.Init(gradOutput, self, gradInput, workspace, tilingData);
     op.Process();
 }
