@@ -75,5 +75,10 @@ ge::graphStatus InferShapeForFusedQuantMatMul(InferShapeContext *context) {
     return Ops::NN::InferShapeForBatchMatMul(context, kAttrTransposeX1Idx, kBiasIdx, true);
 }
 
-IMPL_OP_INFERSHAPE(FusedQuantMatMul).InferShape(InferShapeForFusedQuantMatMul);
 } // namespace
+
+namespace Ops::NN::MatMul
+{
+IMPL_OP_INFERSHAPE(FusedQuantMatMul).InferShape(InferShapeForFusedQuantMatMul);
+} // namespace name
+

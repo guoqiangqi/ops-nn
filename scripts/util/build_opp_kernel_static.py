@@ -357,6 +357,8 @@ namespace l0op {{
 
         symbol_data = register_symbol.split("::")
         namespace = "::".join(symbol_data[:-1])
+        if "anonymous" in namespace:
+            return "", "", "nullptr"
         func_name = symbol_data[-1]
         reference_code = f"&{register_symbol}"
         return namespace, func_name, reference_code
