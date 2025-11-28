@@ -59,6 +59,7 @@
 #include "level0/div.h"
 #include "level0/realdiv.h"
 #include "level0/threshold.h"
+#include "level0/topk.h"
 namespace l0op {
 const aclTensor* TensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
 {
@@ -467,6 +468,14 @@ const aclTensor* Div(const aclTensor* self, const aclTensor* /*other*/, aclOpExe
 const aclTensor* RealDiv(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
+}
+std::tuple<aclTensor*, aclTensor*> Topk(
+    const aclTensor* self, int64_t /*k*/, int64_t /*dim*/, bool /*largest*/, bool /*sorted*/,
+    op::DataType /*indicesDType*/, aclOpExecutor* /*executor*/)
+{
+    return std::make_tuple(
+        const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
+        const_cast<aclTensor*>(self));
 }
 
 } // namespace l0op
