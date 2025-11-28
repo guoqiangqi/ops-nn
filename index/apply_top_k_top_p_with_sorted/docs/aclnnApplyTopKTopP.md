@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-- 算子功能：对原始输入logits进行top-k和top-p采样过滤。
+- 接口功能：对原始输入logits进行top-k和top-p采样过滤。
 
 - 计算公式：
   - 对输入logits按最后一轴进行升序排序，得到对应的排序结果sortedValue和sortedIndices。
@@ -162,6 +162,8 @@ aclnnStatus aclnnApplyTopKTopP(
   
 - **返回值：**
 
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
   <col style="width: 319px">
@@ -239,7 +241,7 @@ aclnnStatus aclnnApplyTopKTopP(
 
 ## 约束说明
 
-无。
+无
 
 ## 调用示例
 

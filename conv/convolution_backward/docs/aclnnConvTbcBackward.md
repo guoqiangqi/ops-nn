@@ -51,25 +51,25 @@
 
 ```cpp
 aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(
-    const        aclTensor*     self, 
-    const        aclTensor*     input, 
-    const        aclTensor*     weight, 
-    const        aclTensor*     bias, 
-    int64_t                     pad, 
-    int8_t                      cubeMathType, 
-    aclTensor*                  gradInput, 
-    aclTensor*                  gradWeight, 
-    aclTensor*                  gradBias, 
-    uint64_t*                   workspaceSize, 
-    aclOpExecutor**             executor)
+    const aclTensor *self, 
+    const aclTensor *input, 
+    const aclTensor *weight, 
+    const aclTensor *bias, 
+    int64_t          pad, 
+    int8_t           cubeMathType, 
+    aclTensor       *gradInput, 
+    aclTensor       *gradWeight, 
+    aclTensor       *gradBias, 
+    uint64_t        *workspaceSize, 
+    aclOpExecutor  **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnConvTbcBackward(
-    void*                       workspace, 
-    uint64_t                    workspaceSize, 
-    aclOpExecutor*              executor, 
-    const        aclrtStream    stream)
+    void                *workspace, 
+    uint64_t             workspaceSize, 
+    aclOpExecutor       *executor, 
+    const aclrtStream    stream)
 ```
 
 ## aclnnConvTbcBackwardGetWorkspaceSize
@@ -156,7 +156,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>输入</td>
      <td>表示T维度上左右填充的个数。</td>
      <td>
-       <ul><li>其值应该在[0,255]的范围内。</li></ul>
+       其值应该在[0,255]的范围内。
      </td>
      <td>-</td>
      <td>-</td>
@@ -168,11 +168,13 @@ aclnnStatus aclnnConvTbcBackward(
      <td>输入</td>
      <td>用于判断Cube单元应该使用哪种计算逻辑进行运算。</td>
      <td>
-       <ul><li>支持的枚举值如下：</li>
-       <ul><li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+       支持的枚举值如下：
+       <ul>
+       <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
        <li>1：ALLOW_FP32_DOWN_PRECISION，允许将输入数据降精度计算。</li>
        <li>2：USE_FP16，允许转换为数据类型FLOAT16进行计算。</li>
        <li>3：USE_HF32，允许转换为数据类型HFLOAT32计算。</li>
+       </ul>
      </td>
      <td>-</td>
      <td>-</td>
@@ -255,12 +257,13 @@ aclnnStatus aclnnConvTbcBackward(
 - **返回值：**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。  
+
     第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
     <col style="width:250px">
     <col style="width:130px">
-    <col style="width:650px">
+    <col style="width:1050px">
     </colgroup>
     <thead>
      <tr>
@@ -316,10 +319,10 @@ aclnnStatus aclnnConvTbcBackward(
 ## aclnnConvTbcBackward
 
 - **参数说明：**
-  <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
        <col style="width:100px">
        <col style="width:100px">
-       <col style="width:550px">
+       <col style="width:950px">
        </colgroup>
     <thead>
      <tr>
@@ -378,7 +381,7 @@ aclnnStatus aclnnConvTbcBackward(
      <th scope="row">gradOutput约束</th>
      <td>-</td>   
      <td>
-        <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
+        <ul>各个维度的大小应在[1,2147483646]的范围内。</ul>
      </td>
      <td>-</td>
    </tr>
@@ -386,7 +389,7 @@ aclnnStatus aclnnConvTbcBackward(
      <th scope="row">input约束</th>
      <td>-</td>   
      <td>
-        <ul><li>各个维度的大小应在[1,2147483646]的范围内。</li></ul>
+        <ul>各个维度的大小应在[1,2147483646]的范围内。</ul>
      </td>
      <td>-</td>
    </tr>
@@ -394,44 +397,36 @@ aclnnStatus aclnnConvTbcBackward(
      <th scope="row">weight约束</th>
      <td>-</td>   
      <td>
-        <ul><li>L的大小应该在[1,255]的范围内，其他维度的大小应该在[1,2147483646]的范围内。</li></ul>
+        <ul>L的大小应该在[1,255]的范围内，其他维度的大小应该在[1,2147483646]的范围内。</ul>
      </td>
      <td>-</td>
    </tr>
    <tr>
      <th scope="row">dtype约束</th>
      <td>
-        <ul><li>只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+        <ul>只有在gradWeight参数中，才支持HIFLOAT8、FLOAT8_E4M3FN，在其他参数中不支持HIFLOAT8、FLOAT8_E4M3FN。</ul>
      </td>   
      <td>
-        <ul><li>不支持HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+        <ul>不支持HIFLOAT8、FLOAT8_E4M3FN。</ul>
      </td>
      <td>
-        <ul><li>不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</li></ul>
+        <ul>不支持BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN。</ul>
      </td>
    </tr>
    <tr>
      <th scope="row">cubeMathType说明</th>
      <td colspan="2">
-        <ul><li>枚举值为0：</li>
-            <ul><li>暂无说明。</li></ul>
-        <li>枚举值为1：</li>
-            <ul><li>当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li></ul>
-        <li>枚举值为2：</li>
-            <ul><li>当输入是BFLOAT16时不支持该选项。</li></ul>
-        <li>枚举值为3：</li>
-            <ul><li>当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。</li></ul>
+        <ul><li>枚举值为0：暂无说明。</li>
+        <li>枚举值为1：当输入是FLOAT，处理器转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
+        <li>枚举值为2：当输入是BFLOAT16时不支持该选项。</li>
+        <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。</li>
         </ul>
      </td>
      <td>
-        <ul><li>枚举值为0：</li>
-            <ul><li>当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li></ul>
-        <li>枚举值为1：</li>
-            <ul><li>当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。</li></ul>
-        <li>枚举值为2：</li>
-            <ul><li>暂无说明。</li></ul>
-        <li>枚举值为3：</li>
-            <ul><li>当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。</li></ul>
+        <ul><li>枚举值为0：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li>
+        <li>枚举值为1：当输入是FLOAT，转换为FLOAT16计算。当输入为其他数据类型时不做处理。</li>
+        <li>枚举值为2：暂无说明。</li>
+        <li>枚举值为3：当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。</li>
         </ul>
      </td>
    </tr>
