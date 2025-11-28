@@ -78,7 +78,7 @@ public:
         n1Stop = Min(params.mainBlockCount * params.mainBlockSize + params.firstTailBlockCount * n1Tile, nSize);
 
         n2Tile = params.secondTailBlockSize;
-        auto x = CeilAlign(params.firstTailBlockCount - nDimIdx, params.cubeBlockDimN);
+        auto x = Act::CeilAlign(params.firstTailBlockCount - nDimIdx, params.cubeBlockDimN);
         n2Start = params.mainBlockCount * n0Tile + params.firstTailBlockCount * n1Tile +
                   (x + nDimIdx - params.firstTailBlockCount) * params.secondTailBlockSize;
         n2Step = params.cubeBlockDimN * n2Tile;

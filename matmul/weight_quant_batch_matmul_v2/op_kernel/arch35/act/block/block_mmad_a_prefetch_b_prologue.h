@@ -25,12 +25,12 @@
 #include "kernel_operator_intf.h"
 #include "../utils/underscore.h"
 #include "../utils/tensor_traits.h"
-
+#include "../utils/math_utils.h"
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Block {
 using ::Act::Gemm::Get;
 using AscendC::BLOCK_CUBE;
-using AscendC::CeilAlign;
-using AscendC::CeilDiv;
+using Act::CeilAlign;
+using Act::CeilDiv;
 using AscendC::CrossCoreSetFlag;
 using AscendC::CrossCoreWaitFlag;
 using AscendC::GlobalTensor;
@@ -187,7 +187,7 @@ public:
             aF16L1DbOffset_ = 256 * KB_ELEM<ElementA> - weightL1Space;
         }
         // 3、kbL1
-        aL1Count_ = CeilDiv(kSize_, Get<3>(params.tileShapeL1));
+        aL1Count_ = CeilDiv(kSize_, static_cast<uint64_t>(Get<3>(params.tileShapeL1)));
         aL1MaxHalfCount_ = CeilDiv(aL1Count_, static_cast<uint64_t>(DOUBLE_BUFFER_NUM));
         aF16L1_ = Act::CreateTensor<AL1TensorTrait>(aF16L1Offset * sizeof(ElementA));
 
@@ -205,7 +205,7 @@ public:
         mmObj_.SetSubBlockIdx(0);
         mmObj_.Init(params.matmulTiling, GetTPipePtr());
         // 3 in order to obtain kb
-        kTileCount_ = CeilDiv(kSize_, Get<3>(params.tileShapeL1));
+        kTileCount_ = CeilDiv(kSize_, static_cast<uint64_t>(Get<3>(params.tileShapeL1)));
         // 3 in order to obtain kb
         kbL1Size_ = Get<3>(params.tileShapeL1);
         weightF16L1_ = Act::CreateTensor<BL1TensorTrait>(0);

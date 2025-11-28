@@ -24,6 +24,8 @@
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Block {
 
 using Act::_;
+using Act::CeilAlign;
+using Act::CeilDiv;
 
 // nd-kn场景下，gm和L1的生产消费比为1:1
 template <
@@ -200,7 +202,7 @@ public:
             SetStride(
                 weightF16L1_,
                 AscendC::MakeStride(
-                    AscendC::MakeStride(::Act::Gemm::_1{}, AscendC::CeilAlign(l1RealExternalLen_, 16UL) * 16UL),
+                    AscendC::MakeStride(::Act::Gemm::_1{}, CeilAlign(l1RealExternalLen_, 16UL) * 16UL),
                     AscendC::MakeStride(::Act::Gemm::_16{}, ::Act::Gemm::_256{})));
             WeightAntiQuantCompute(
                 weightF16L1_[(cvLoopIdx_ & 1) * weightF16L1DbOffset_], ubBIn, ubScale, ubOffset, nL1Size, mte2RealK);
@@ -291,7 +293,7 @@ private:
             }
             Prologue::Tile::Copy<ArchTag>(
                 ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE], gScale,
-                AscendC::MakeShape(ubMte2NSize, AscendC::CeilDiv(ubMte2KSize, antiQuantGroupSize_)));
+                AscendC::MakeShape(ubMte2NSize, CeilDiv(ubMte2KSize, antiQuantGroupSize_)));
         }
 
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
@@ -338,9 +340,9 @@ private:
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
 
                 uint64_t offset = tensorL1.GetLayout()(AscendC::MakeCoord(
-                    AscendC::MakeCoord(_, AscendC::CeilDiv(antiQuantNOffset, 16UL)),
+                    AscendC::MakeCoord(_, CeilDiv(antiQuantNOffset, 16UL)),
                     AscendC::MakeCoord(
-                        _, AscendC::CeilDiv(antiQuantKOffset + AscendC::GetSubBlockIdx() * kMte2BaseSize_, 16UL))));
+                        _, CeilDiv(antiQuantKOffset + AscendC::GetSubBlockIdx() * kMte2BaseSize_, 16UL))));
                 Prologue::Tile::Copy<ArchTag>(tensorL1[offset], regBOut, AscendC::MakeShape(nRealLen, kRealLen));
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(
                     VEC_EVENT_ID_MTE3_TO_V[ubComputeLoopIdx_ & (UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM - 1)]);

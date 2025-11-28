@@ -29,6 +29,8 @@ using ::Act::Gemm::_16;
 using ::Act::Gemm::_256;
 using ::Act::Gemm::Get;
 using ::Act::Gemm::Int;
+using Act::CeilAlign;
+using Act::CeilDiv;
 using AscendC::MakeCoord;
 using AscendC::MakeStride;
 using AscendC::Shape;
@@ -241,7 +243,7 @@ public:
                 CopyGmToUb(gBTile, gScale[offset], gOffset[offset], l1RequireVfComputeRealN, mte2RealK);
             } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_GROUP) {
                 uint64_t offset = gScale.GetLayout()(
-                    MakeCoord(l1SplitVecOffset_, AscendC::CeilDiv(kMte2Offset, antiQuantGroupSize_)));
+                    MakeCoord(l1SplitVecOffset_, CeilDiv(kMte2Offset, antiQuantGroupSize_)));
                 CopyGmToUb(gBTile, gScale[offset], gOffset[offset], l1RequireVfComputeRealN, mte2RealK);
             }
             uint64_t mte2BufIdx = (ubMte2LoopIdx_ - 1) & (UB_MTE2_BUF_NUM - 1);
@@ -263,7 +265,7 @@ public:
                     offsetSub = 0;
                 } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_GROUP) {
                     // nd nk
-                    offsetSub = AscendC::CeilDiv(kWeightLowBitUbOffset, antiQuantGroupSize_);
+                    offsetSub = CeilDiv(kWeightLowBitUbOffset, antiQuantGroupSize_);
                 }
                 UpdateWeightL1Stride(l1RequireVfComputeRealK);
                 WeightAntiQuantCompute(
@@ -284,7 +286,7 @@ private:
         // split into 2 vec
         if constexpr (WEIGHT_NZ) {
             return nL1Size_ > AscendC::BLOCK_CUBE ?
-                       AscendC::CeilAlign(nL1Size_ >> 1, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) :
+                       CeilAlign(nL1Size_ >> 1, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) :
                        nL1Size_;
         }
         return nL1Size_ >> 1;
@@ -306,13 +308,13 @@ private:
             // nz kn n1,k1,k0,n0
             SetStride(
                 weightF16L1_, MakeStride(
-                                  MakeStride(_1{}, AscendC::CeilAlign(l1RequireVfComputeRealK, 16UL) * 16UL),
+                                  MakeStride(_1{}, CeilAlign(l1RequireVfComputeRealK, 16UL) * 16UL),
                                   MakeStride(_16{}, _256{})));
         } else {
             // nd nk k1,n1,n0,k0
             SetStride(
                 weightF16L1_,
-                MakeStride(MakeStride(_16{}, _256{}), MakeStride(_1{}, AscendC::CeilAlign(nL1Size_, 16UL) * 16UL)));
+                MakeStride(MakeStride(_16{}, _256{}), MakeStride(_1{}, CeilAlign(nL1Size_, 16UL) * 16UL)));
         }
     }
 
@@ -438,7 +440,7 @@ private:
                     static_assert(AscendC::Std::always_false_v<decltype(WEIGHT_NZ)>, "not implement yet");
                 } else {
                     // (k1,n1,n0,k0)
-                    offset = kOffset * AscendC::CeilAlign(nL1Size_, 16UL) + (nOffset + l1SplitVecOffset_) * 16UL;
+                    offset = kOffset * CeilAlign(nL1Size_, 16UL) + (nOffset + l1SplitVecOffset_) * 16UL;
                 }
 
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);

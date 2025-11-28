@@ -22,6 +22,7 @@
 #include "kernel_operator_list_tensor_intf.h"
 #include "lib/matmul_intf.h"
 #include "include/utils/integral_constant.h"
+#include "../utils/math_utils.h"
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Kernel {
 
 using ::Act::Gemm::Get;
@@ -187,7 +188,7 @@ private:
         if constexpr (IsPrivate) {
             return GetTile(
                 weight, MakeCoord(MakeCoord(_, coordN / 16), MakeCoord(_, _)),
-                MakeShape(MakeShape(::Act::Gemm::_16{}, CeilDiv(tileN, 16UL)), Get<1>(weight.GetShape())));
+                MakeShape(MakeShape(::Act::Gemm::_16{}, Act::CeilDiv(tileN, 16UL)), Get<1>(weight.GetShape())));
         } else {
             return GetTile(weight, MakeCoord(coordN, _), MakeShape(tileN, Get<1>(weight.GetShape())));
         }

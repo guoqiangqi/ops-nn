@@ -29,6 +29,9 @@
 using AscendC::int4b_t;
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act {
+
+using Act::CeilDiv;
+using Act::CeilAlign;
 template <bool InnerK, bool IsNz>
 struct XWeightShape {
     static_assert(AscendC::Std::always_false_v<decltype(InnerK)>, "can not find the specialization.");

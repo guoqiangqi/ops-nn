@@ -27,7 +27,7 @@ struct CopyImpl<
     {
         using PrimType = AscendC::PrimT<DstTrait>;
         AscendC::DataCopyParams params;
-        params.blockCount = CeilDiv(::Act::Gemm::Get<0>(shape), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        params.blockCount = Act::CeilDiv(::Act::Gemm::Get<0>(shape), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         params.blockLen = ::Act::Gemm::Get<1>(shape);
         // shape (n0,n1)(k0,k1)  stride (1,k1*k0*n0)(n0, n0* k0)
         params.srcStride =
@@ -54,7 +54,7 @@ struct CopyImpl<
     {
         using PrimType = AscendC::PrimT<DstTrait>;
         AscendC::DataCopyParams params;
-        params.blockCount = CeilDiv(::Act::Gemm::Get<1>(shape), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        params.blockCount = Act::CeilDiv(::Act::Gemm::Get<1>(shape), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         params.blockLen = ::Act::Gemm::Get<0>(shape);
         params.srcStride =
             ::Act::Gemm::Get<1, 1>(srcTensor.GetStride()) / ::Act::Gemm::Get<0, 0>(srcTensor.GetStride()) -
