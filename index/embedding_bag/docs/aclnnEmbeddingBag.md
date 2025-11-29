@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -61,8 +61,15 @@
   - weight(aclTensor*, 计算输入)：词嵌入矩阵，包含所有词的嵌入向量，Device侧的aclTensor，shape支持2维，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  - indices(aclTensor*, 计算输入)：包含索引的张量，指定要从`weight`中提取哪些词的嵌入向量，Device侧的aclTensor。数据类型支持UINT8、INT8、INT16、INT32、INT64，shape支持0-1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - offsets(aclTensor*, 计算输入): 用于将 indices 分割成多个`bag`的偏移量张量，Device侧的aclTensor。数据类型支持UINT8、INT8、INT16、INT32、INT64。shape支持0-1维。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16。
+  - indices(aclTensor*, 计算输入)：包含索引的张量，指定要从`weight`中提取哪些词的嵌入向量，Device侧的aclTensor。shape支持0-1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持INT32、INT64。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32、INT64。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、INT64。
+  - offsets(aclTensor*, 计算输入): 用于将 indices 分割成多个`bag`的偏移量张量，Device侧的aclTensor。shape支持0-1维。
+    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持INT32、INT64。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32、INT64。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、INT64。
   - scaleGradByFreq(bool，计算输入): 用于控制是否根据词频缩放梯度，当scaleGradByFreq为true时，会根据词频对梯度进行缩放，当scaleGradByFreq为false时，则不会。
   - mode(int64_t, 计算输入)：用于控制聚合模式，Host侧的整型。0表示sum聚合模式，1表示mean聚合模式，其他表示max聚合模式。
   - sparse(bool, 计算输入)：用于控制稀疏模式，Host侧的bool类型。当为false时，表示weight非稀疏矩阵；当为true时，表示weight是稀疏矩阵。
@@ -74,6 +81,7 @@
   - output(aclTensor*, 计算输出)：词嵌入矩阵聚合后的结果，Device侧的aclTensor。数据类型与weight一致，shape支持2维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
+    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16。
   - offset2bag(aclTensor*, 计算输出)：`bag`的起始偏移，Device侧的aclTensor。数据类型支持INT32、INT64，且offset2bag的数据类型和indices与offsets中精度高的一致，shape支持0-1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - bagSize(aclTensor*, 计算输出): 每个`bag`的大小，Device侧的aclTensor。数据类型支持INT32、INT64，且offset2bag的数据类型和indices与offsets中精度高的一致，shape支持0-1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - maxIndices(aclTensor*, 计算输出): 当`mode`为max时，词嵌入向量最大值所在的行，Device侧的aclTensor。数据类型支持INT32、INT64，且offset2bag的数据类型和indices与offsets中精度高的一致。当`mode`为max时，shape支持2维；当`mode`非max时，shape支持1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
