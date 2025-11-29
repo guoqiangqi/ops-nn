@@ -62,18 +62,18 @@ SwishGrad算子TBE版本的整体流程图如下所示：
 graph TD
     A[开始] --> B{x0是float16类型?}
     
-    B -->|是| C["input_data, x0, x1<br/>转换为float32"]
-    B -->|否| D["计算βx和βSwish(x)"]
+    B -->|是| C["<span>input_data, x0, x1<span/><br>转换为float32<br/><code>tbe.cast_to<code/>"]
+    B -->|否| D["<span>计算$$βx、βSwish(x)$$<span/><br/><code>tbe.vmuls<code/>"]
     
     C --> D
-    D --> E["计算$$-βx$$"]
-    E --> F["计算$$e^{-βx}$$"]
-    F --> G["计算$$1+e^{-βx}$$"]
-    G --> H["计算$$σ(βx)=\frac{1}{1+e^{-βx}}$$"]
+    D --> E["<span>计算$$-βx$$<span/><br/><code>tbe.vmuls<code//>"]
+    E --> F["<span>计算$$e^{-βx}$$<span/><code>tbe.vexp<code/>"]
+    F --> G["<span>计算$$1+e^{-βx}$$<span/><code>tbe.vadds<code/>"]
+    G --> H["<span>计算$$σ(βx)=\frac{1}{1+e^{-βx}}$$<span/><code>tbe.vdiv<code/>"]
     
-    H --> I["计算$$1-σ(βx)$$"]
-    I --> J["计算$$βSwish(x)(1-σ(βx))$$"]
-    J --> K["计算$$SwishGrad(x)=βSwish(x)(1-σ(βx))+σ(βx)$$"]
+    H --> I["<span>计算$$1-σ(βx)$$<span/><code>tbe.vsub<code/>"]
+    I --> J["<span>计算$$βSwish(x)(1-σ(βx))$$<span/><code>tbe.vmul<code/>"]
+    J --> K["<span>计算$$SwishGrad(x)=βSwish(x)(1-σ(βx))+σ(βx)$$<span/><br/><code>tbe.vadd<code/>"]
     
     K --> L{x0是float16类型?}
     L -->|是| M[res转换为float16]
@@ -184,28 +184,28 @@ graph TD
     
     B --> C[按tileSize从GM加载数据至UB]
     
-    C --> D{x0是float16类型?}
+    C --> D{x0是float16/bfloat16类型?}
     
-    D -->|是| E["input_data, x0, x1<br/>转换为float32"]
-    D -->|否| F["计算βx和βSwish(x)"]
+    D -->|是| E["<span>input_data, x0, x1<span/><br/><span>转换为float32<span/><br/><code>Cast<code/>"]
+    D -->|否| F["<span>$$βx、βSwish(x)$$<span/><br/><code>Muls<code/>"]
     
     E --> F
-    F --> G["计算$$-βx$$"]
-    G --> H["计算$$e^{-βx}$$"]
-    H --> I["计算$$1+e^{-βx}$$"]
-    I --> J["计算$$σ(βx)=\frac{1}{1+e^{-βx}}$$"]
+    F --> G["<span>$$-βx$$<span/><br/><code>Muls<code/>"]
+    G --> H["<span>$$e^{-βx}$$<span/><br/><code>Exp<code/>"]
+    H --> I["<span>$$1+e^{-βx}$$<span/><br/><code>Adds<code/>"]
+    I --> J["<span>$$σ(βx)=\frac{1}{1+e^{-βx}}$$<span/><br/><code>Reciprocal<code/>"]
     
-    J --> K["计算$$1-σ(βx)$$"]
-    K --> L["计算$$βSwish(x)(1-σ(βx))$$"]
-    L --> M["计算$$SwishGrad(x)=βSwish(x)(1-σ(βx))+σ(βx)$$"]
-    
-    M --> N{x0是float16类型?}
-    N -->|是| O[res转换为float16]
-    N -->|否| P[将计算结果写回GM]
+    J --> K["<span>$$1-σ(βx)$$<span/><br/><code>Muls+Adds<code/>"]
+    K --> L["<span>$$βSwish(x)(1-σ(βx))$$<span/><br/><code>Mul<code/>"]
+    L --> M["<span>$$SwishGrad(x)=βSwish(x)(1-σ(βx))+σ(βx)$$<span/><br/><code>Add<code/>"]
+
+    M --> N{"x0是float16/bfloat16类型?"}
+    N -->|是| O["res转换为float16/bfloat16<br/><code>Cast<code/>"]
+    N -->|否| P["将计算结果写回GM"]
     
     O --> P
     
-    P --> R[结束]
+    P --> R["结束"]
     
     %% 样式定义
     classDef process fill:#e1f5fe,stroke:#01579b,stroke-width:2px
