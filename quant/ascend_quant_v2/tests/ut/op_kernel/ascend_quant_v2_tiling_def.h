@@ -40,7 +40,7 @@ struct AscendQuantV2TilingData {
 
 #pragma pack()
 
-#define DTYPE_X int64_t
+#define DTYPE_X float
 #define ORIG_DTYPE_Y 29
 
 #define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
