@@ -459,7 +459,7 @@
     return shapeSize;
   }
 
-  extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, const aclTensor *weightInt4Pack,
+  extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, aclTensor *weightInt4Pack,
       uint64_t *workspaceSize, aclOpExecutor **executor);
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4Pack(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
@@ -566,11 +566,11 @@
     std::vector<int64_t> yShape = {m, n};
     void* xDeviceAddr = nullptr;
     void* weightDeviceAddr = nullptr;
-    void* weightInt4PackDeviceAddr = nullptr;
+    void* weightPackDeviceAddr = nullptr;
     void* yDeviceAddr = nullptr;
     aclTensor* x = nullptr;
     aclTensor* weight = nullptr;
-    aclTensor* weightInt4Pack = nullptr;
+    aclTensor* weightPacked = nullptr;
     aclTensor* y = nullptr;
     std::vector<float> xHostData(m * k, 1);
     std::vector<int32_t> weightHostData(k * n, 1);
@@ -592,20 +592,20 @@
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
         weightInt4PackHostData.resize(CEIL_ALIGN(weightDim1/2, 8) * CEIL_ALIGN(weightDim0, 16), 0);
       }
-      // 创建weightInt4Pack aclTensor
-      ret = CreateAclTensorInt4(weightInt4PackHostData, weightInt4PackShape, &weightInt4PackDeviceAddr,
-                                weightInt4PackDtype, &weightInt4Pack, weightFormat);
+      // 创建weightPacked aclTensor
+      ret = CreateAclTensorInt4(weightInt4PackHostData, weightInt4PackShape, &weightPackDeviceAddr,
+                                weightInt4PackDtype, &weightPacked, weightFormat);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
     } else {
       std::vector<int32_t> weightInt4PackHostData(n * k / 8, 1); //一个int32数据存放8个int4数据，所以这里除以8
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
         weightInt4PackHostData.resize(CEIL_ALIGN(weightDim1/8, 2) * CEIL_ALIGN(weightDim0, 16), 0);
-        ret = CreateAclTensorInt4(weightInt4PackHostData, weightInt4PackShape, &weightInt4PackDeviceAddr,
-                                  weightInt4PackDtype, &weightInt4Pack, weightFormat);
+        ret = CreateAclTensorInt4(weightInt4PackHostData, weightInt4PackShape, &weightPackDeviceAddr,
+                                  weightInt4PackDtype, &weightPacked, weightFormat);
       } else {
-          // 创建weightInt4Pack aclTensor
-          ret = CreateAclTensor(weightInt4PackHostData, weightInt4PackShape, &weightInt4PackDeviceAddr,
-                                weightInt4PackDtype, &weightInt4Pack);
+          // 创建weightPacked aclTensor
+          ret = CreateAclTensor(weightInt4PackHostData, weightInt4PackShape, &weightPackDeviceAddr,
+                                weightInt4PackDtype, &weightPacked);
       }
       CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
@@ -638,12 +638,12 @@
     void* workspaceAddr = nullptr;
 
     // 对weight做int32转int4pack
-    ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
+    ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightPacked, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
-    // weight为转置场景，且weightInt4Pack shape为NZ时，需要调用aclInitTensor转换为非连续的tensor
+    // weight为转置场景，且weightPacked shape为NZ时，需要调用aclInitTensor转换为非连续的tensor
     if (isWeightTransposed && weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
       std::vector<int64_t> strides(weightInt4PackShape.size(), 1);
       for (int64_t i = weightInt4PackShape.size() - 2; i >= 0; i--) {
@@ -655,8 +655,8 @@
       if (weightInt4PackDtype == aclDataType::ACL_INT4) {
           nzShape[3] = 16;
       }
-      aclInitTensor(weightInt4Pack, weightInt4PackShape.data(), weightInt4PackShape.size(), weightInt4PackDtype, strides.data(), 0,
-                    weightFormat, nzShape.data(), nzShape.size(), weightInt4PackDeviceAddr);
+      aclInitTensor(weightPacked, weightInt4PackShape.data(), weightInt4PackShape.size(), weightInt4PackDtype, strides.data(), 0,
+                    weightFormat, nzShape.data(), nzShape.size(), weightPackDeviceAddr);
     }
 
     // 调用cast生成FP16的输入
@@ -689,7 +689,7 @@
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 调用aclnnWeightQuantBatchMatmulV2第一段接口
-    ret = aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(xFp16, weightInt4Pack, antiquantScaleFp16, nullptr, nullptr, nullptr, nullptr, 0, yFp16, &workspaceSize, &executor);
+    ret = aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(xFp16, weightPacked, antiquantScaleFp16, nullptr, nullptr, nullptr, nullptr, 0, yFp16, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantBatchMatmulV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
 
@@ -733,7 +733,7 @@
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
     aclDestroyTensor(weight);
-    aclDestroyTensor(weightInt4Pack);
+    aclDestroyTensor(weightPacked);
     aclDestroyTensor(antiquantScale);
     aclDestroyTensor(y);
     aclDestroyTensor(xFp16);
@@ -743,7 +743,7 @@
     // 7. 释放device资源
     aclrtFree(xDeviceAddr);
     aclrtFree(weightDeviceAddr);
-    aclrtFree(weightInt4PackDeviceAddr);
+    aclrtFree(weightPackDeviceAddr);
     aclrtFree(antiquantScaleDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(xFp16DeviceAddr);
@@ -795,7 +795,7 @@
     return shapeSize;
   }
 
-  extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, const aclTensor *weightInt4Pack,
+  extern "C" aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor *weight, aclTensor *weightInt4Pack,
       uint64_t *workspaceSize, aclOpExecutor **executor);
 
   extern "C" aclnnStatus aclnnConvertWeightToINT4Pack(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
@@ -903,7 +903,7 @@
     std::vector<int64_t> yShape = {m, n};
     void* xDeviceAddr = nullptr;
     void* weightDeviceAddr = nullptr;
-    void* weightB4PackDeviceAddr = nullptr;
+    void* weightPackDeviceAddr = nullptr;
     void* yDeviceAddr = nullptr;
     aclTensor* x = nullptr;
     aclTensor* weight = nullptr;
@@ -928,19 +928,19 @@
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
         weightB4PackHostData.resize(CEIL_ALIGN(weightDim1 / 2, 8) * CEIL_ALIGN(weightDim0, 16), 0);
       }
-      // 创建weightInt4Pack aclTensor
-      ret = CreateAclTensorB4(weightB4PackHostData, weightPackedShape, &weightB4PackDeviceAddr,
+      // 创建weightPacked aclTensor
+      ret = CreateAclTensorB4(weightB4PackHostData, weightPackedShape, &weightPackDeviceAddr,
                                 weightPackedDtype, &weightPacked, weightFormat);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
     } else {
       std::vector<int32_t> weightB4PackHostData(n * k / 8, 1); //一个int32数据存放8个int4数据，所以这里除以8
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
         weightB4PackHostData.resize(CEIL_ALIGN(weightDim1 / 8, 2) * CEIL_ALIGN(weightDim0, 16), 0);
-        ret = CreateAclTensorB4(weightB4PackHostData, weightPackedShape, &weightB4PackDeviceAddr,
+        ret = CreateAclTensorB4(weightB4PackHostData, weightPackedShape, &weightPackDeviceAddr,
                                   weightPackedDtype, &weightPacked, weightFormat);
       } else {
-          // 创建weightInt4Pack aclTensor
-          ret = CreateAclTensor(weightB4PackHostData, weightPackedShape, &weightB4PackDeviceAddr,
+          // 创建weightPacked aclTensor
+          ret = CreateAclTensor(weightB4PackHostData, weightPackedShape, &weightPackDeviceAddr,
                                 weightPackedDtype, &weightPacked);
       }
       CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -976,7 +976,7 @@
     ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
-    // weight为转置场景，且weightInt4Pack shape为NZ时，需要调用aclInitTensor转换为非连续的tensor
+    // weight为转置场景，且weightPacked shape为ND时，需要调用aclInitTensor转换为非连续的tensor
     if (isWeightTransposed && weightFormat == aclFormat::ACL_FORMAT_ND) {
       weightPackedShape = {k, n};
       std::vector<int64_t> strides = {1, k};
@@ -987,7 +987,7 @@
         storage_shape = {n, k / 8};
       }
       aclInitTensor(weightPacked, weightPackedShape.data(), weightPackedShape.size(), weightPackedDtype, strides.data(), 0,
-                    weightFormat, storage_shape.data(), storage_shape.size(), weightB4PackDeviceAddr);
+                    weightFormat, storage_shape.data(), storage_shape.size(), weightPackDeviceAddr);
     }
 
     // 调用cast生成FP16的输入
@@ -1059,7 +1059,7 @@
     // 7. 释放device资源
     aclrtFree(xDeviceAddr);
     aclrtFree(weightDeviceAddr);
-    aclrtFree(weightB4PackDeviceAddr);
+    aclrtFree(weightPackDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(xFp16DeviceAddr);
     aclrtFree(antiquantScaleFp8DeviceAddr);
