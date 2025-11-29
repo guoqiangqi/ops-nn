@@ -996,48 +996,15 @@ void Conv3DDWV2BasicBlockTilingArch35::SetTilingValue(conv_bp_v2_kernel::TConv3D
 void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
 {
     conv_bp_v2_kernel::TConv3DDwTiling &tiling = tilingData_.dwTiling;
-    std::stringstream ss;
-    ss << "batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout
-       << " cin1G: " << tiling.cin1G << " cout1G: " << tiling.cout1G << " dout: " << tiling.dout
-       << " ho: " << tiling.ho << " wo: " << tiling.wo << " di: " << tiling.di
-       << " hi: " << tiling.hi << " wi: " << tiling.wi << " dk: " << tiling.dk
-       << " hk: " << tiling.hk << " wk: " << tiling.wk << " group: " << tiling.group
-       << " realGroup: " << tiling.realGroup
-       << " strideD: " << tiling.strideD << " strideH: " << tiling.strideH
-       << " strideW: " << tiling.strideW << " padFront: " << tiling.padFront
-       << " padBack: " << tiling.padBack << " padUp: " << tiling.padUp
-       << " padDown: " << tiling.padDown << " padLeft: " << tiling.padLeft
-       << " padRight: " << tiling.padRight << " dilationD: " << tiling.dilationD
-       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
-       << " channelSize: " << tiling.channelSize << " al0Pbuffer: " << tiling.al0Pbuffer
-       << " bl0Pbuffer: " << tiling.bl0Pbuffer << " cl0Pbuffer: " << tiling.cl0Pbuffer
-       << " al1Pbuffer: " << tiling.al1Pbuffer << " bl1Pbuffer: " << tiling.bl1Pbuffer
-       << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreGroup: " << tiling.singleCoreGroup
-       << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreCin: " << tiling.singleCoreCin
-       << " singleCoreDk: " << tiling.singleCoreDk
-       << " singleCoreHo: " << tiling.singleCoreHo << " baseM: " << tiling.baseM
-       << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN << " m0: " << tiling.m0
-       << " k0: " << tiling.k0 << " n0: " << tiling.n0 << " stepM: " << tiling.stepM
-       << " stepN: " << tiling.stepN << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb
-       << " iterateOrder: " << tiling.iterateOrder << " hf32Flag: " << tiling.hf32Flag
-       << " splitThresHold: " << SPLIT_WO_THRESHOLD
-       << " splitWoSize: " << tiling.splitWo << " al1Bound: " << tiling.al1Bound
-       << " bl1Bound: " << tiling.bl1Bound << " isSplitKernelHW: " << tiling.isSplitKernelHW;
-
-    OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
+    OP_LOGI(opName_, "api tiling: %s", tiling.ToString().c_str());
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::PrintBasickBlockTilingData()
 {
     Conv3DDWV2BasicBlockTilingArch35::PrintTilingData();
     conv_bp_v2_kernel::TConv3DDwBasicBlockTiling &tiling = tilingData_.basicBlockTiling;
-    std::stringstream ss;
-    ss  << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
-        << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
-        << " singleCoreK: " << tiling.singleCoreK << " streamkType: " << tiling.streamkType
-        << " usedCoreNum: " << tiling.usedCoreNum;
 
-    OP_LOGI(opName_, "api basic block tiling: %s", ss.str().c_str());
+    OP_LOGI(opName_, "api basic block tiling: %s", tiling.ToString().c_str());
 }
 }
 }
