@@ -340,9 +340,9 @@ private:
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
 
                 uint64_t offset = tensorL1.GetLayout()(AscendC::MakeCoord(
-                    AscendC::MakeCoord(_, CeilDiv(antiQuantNOffset, 16UL)),
+                    AscendC::MakeCoord(_, CeilDiv(nOffset, 16UL)),
                     AscendC::MakeCoord(
-                        _, CeilDiv(antiQuantKOffset + AscendC::GetSubBlockIdx() * kMte2BaseSize_, 16UL))));
+                        _, CeilDiv(kOffset + AscendC::GetSubBlockIdx() * kMte2BaseSize_, 16UL))));
                 Prologue::Tile::Copy<ArchTag>(tensorL1[offset], regBOut, AscendC::MakeShape(nRealLen, kRealLen));
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(
                     VEC_EVENT_ID_MTE3_TO_V[ubComputeLoopIdx_ & (UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM - 1)]);

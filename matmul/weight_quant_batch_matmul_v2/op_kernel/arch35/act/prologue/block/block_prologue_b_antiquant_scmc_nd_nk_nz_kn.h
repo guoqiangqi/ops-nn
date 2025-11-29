@@ -304,9 +304,7 @@ private:
         if constexpr (WEIGHT_NZ) {
             // nz kn n1,k1,k0,n0
             SetStride(
-                weightF16L1_, MakeStride(
-                                  MakeStride(_1{}, CeilAlign(l1RequireVfComputeRealK, 16UL) * 16UL),
-                                  MakeStride(_16{}, _256{})));
+                weightF16L1_, MakeStride(_128{},_1{}));
         } else {
             // nd nk k1,n1,n0,k0
             SetStride(
