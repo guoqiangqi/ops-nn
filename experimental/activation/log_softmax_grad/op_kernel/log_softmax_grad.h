@@ -5,6 +5,21 @@
 #include "kernel_operator.h"
 #include "log_softmax_grad_tiling_data.h"
 
+#include <algorithm>
+#include <cstdint>
+
+// ================== 关键补丁：给模板编译生成的 kernel_meta 提供 matmul::clearWorkspace ==================
+// 一些高性能模板（包括你现在这个 flow）在生成的 kernel_meta_*.cpp 里会统一调用
+//   matmul::clearWorkspace(workspace);
+// 对于 LogSoftmaxGrad 这种非 matmul 算子，我们提供一个空实现即可，避免 undefined symbol。
+namespace matmul {
+__aicore__ inline void clearWorkspace(__gm__ uint8_t *workspace)
+{
+    // LogSoftmaxGrad 不用 cube/matmul 的 GM workspace，这里啥也不用干
+}
+} // namespace matmul
+// ============================================================================
+
 namespace NsLogSoftmaxGrad {
 
 using namespace AscendC;
@@ -65,8 +80,11 @@ public:
         }
 
         const int64_t per = (totalSlices + coreNum_ - 1) / coreNum_;
-        int64_t sliceBeg = (int64_t)bid * per;
-        int64_t sliceEnd = Min(sliceBeg + per, totalSlices);
+        int64_t sliceBeg = static_cast<int64_t>(bid) * per;
+        int64_t sliceEnd = sliceBeg + per;
+        if (sliceEnd > totalSlices) {
+            sliceEnd = totalSlices;
+        }
         if (sliceBeg >= sliceEnd) {
             return;
         }
@@ -262,9 +280,9 @@ private:
     GlobalTensor<T> gyGm_;
     GlobalTensor<T> gxGm_;
 
-    TPipe<PIPE_ALL>        pipe_;
-    TBuf<QuePosition::VECCALC> ubBuf_;
-    LocalTensor<uint8_t>   ubRaw_;
+    TPipe                        pipe_;
+    TBuf<QuePosition::VECCALC>   ubBuf_;
+    LocalTensor<uint8_t>         ubRaw_;
 
     TileView ping_;
     TileView pong_;

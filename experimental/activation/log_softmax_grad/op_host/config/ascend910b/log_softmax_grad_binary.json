@@ -1,111 +1,128 @@
 {
-    "op_type": "LogSoftmaxGrad",
-    "op_list": [
-      {
-        "bin_filename": "LogSoftmaxGrad_f16_x_grad",
-        "inputs": [
-          {
-            "name": "x",
-            "index": 0,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          },
-          {
-            "name": "grad",
-            "index": 1,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ],
-        "attrs": [],
-        "outputs": [
-          {
-            "name": "y",
-            "index": 0,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ]
-      },
-      {
-        "bin_filename": "LogSoftmaxGrad_f32_x_grad",
-        "inputs": [
-          {
-            "name": "x",
-            "index": 0,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          },
-          {
-            "name": "grad",
-            "index": 1,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ],
-        "attrs": [],
-        "outputs": [
-          {
-            "name": "y",
-            "index": 0,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ]
-      },
-      {
-        "bin_filename": "LogSoftmaxGrad_bf16_x_grad",
-        "inputs": [
-          {
-            "name": "x",
-            "index": 0,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          },
-          {
-            "name": "grad",
-            "index": 1,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ],
-        "attrs": [],
-        "outputs": [
-          {
-            "name": "y",
-            "index": 0,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [-2],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ]
-      }
-    ]
-  }
-  
+  "op_type": "LogSoftmaxGrad",
+  "op_list": [
+    {
+      "bin_filename": "LogSoftmaxGrad_f16_x_grad",
+      "inputs": [
+        {
+          "name": "x",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "grad",
+          "index": 1,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": -1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ]
+    },
+    {
+      "bin_filename": "LogSoftmaxGrad_f32_x_grad",
+      "inputs": [
+        {
+          "name": "x",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "grad",
+          "index": 1,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": -1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ]
+    },
+    {
+      "bin_filename": "LogSoftmaxGrad_bf16_x_grad",
+      "inputs": [
+        {
+          "name": "x",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "grad",
+          "index": 1,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": -1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ]
+    }
+  ]
+}

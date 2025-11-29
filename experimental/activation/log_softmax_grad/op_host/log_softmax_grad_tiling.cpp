@@ -157,7 +157,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext *context,
     auto inputYShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputYShapePtr);
 
-    auto originShape = EnsureNotScalar(inputYShapePtr->GetOriginShape());
+    auto originShape = inputYShapePtr->GetOriginShape();
     const int64_t rank = static_cast<int64_t>(originShape.GetDimNum());
     OP_CHECK_IF(rank <= 0 || rank > MAX_RANK_SUPPORTED,
                 OP_LOGE(context,
