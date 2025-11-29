@@ -15,10 +15,14 @@
 #ifndef CTC_LOSS_V3_GRAD_H_
 #define CTC_LOSS_V3_GRAD_H_
 
-#include <cmath>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
+
+#ifndef INFINITY
+#define INFINITY (__builtin_inff())
+#endif
+
 namespace CTCLossV3GradNS {
 using namespace AscendC;
 constexpr int64_t BLOCK_BYTES = 32;
