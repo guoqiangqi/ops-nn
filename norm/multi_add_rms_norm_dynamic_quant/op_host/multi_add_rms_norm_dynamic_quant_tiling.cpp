@@ -98,7 +98,7 @@ constexpr float EPSINON = 1e-12;
 float SafeDiv(float a, float b)
 {
     if (b < EPSINON && b > -EPSINON) {
-        b = EPSINON;
+        b = (b < 0) ? -EPSINON : EPSINON;
     }
     return a / b;
 }
@@ -236,9 +236,12 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::GetBaseInfo()
         return false);
 
     const float* epsPtr = attrs->GetFloat(EPS_IDX);
-    if (epsPtr != nullptr) {
-        this->eps_ = *epsPtr;
-    }
+    OP_CHECK_IF(
+        epsPtr == nullptr,
+        OP_LOGE(context_->GetNodeName(), "Epsilon is null, please check."),
+        return false);
+    this->eps_ = *epsPtr;
+
     OP_CHECK_IF(
         this->eps_ <= 0,
         OP_LOGE(context_->GetNodeName(), "Epsilon less or equal than zero, please check."),
@@ -282,6 +285,7 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::GetShapeInfo()
 
     this->smoothNum_ += (smooth1Exist) ? 1 : 0;
     this->smoothNum_ += (smooth2Exist) ? 1 : 0;
+    OP_LOGI("GetShapeInfo", "smoothNum: %u", this->smoothNum_);
 
     // check required input tensor shape
     OP_CHECK_IF(
@@ -411,6 +415,7 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
         return false);
     // calc xa [N, D]
     int64_t xaDLastDim = xaShape.GetDim(xaDimNum - 1);
+    OP_LOGI("CheckInputOutputShape", "xaDLastDim: %lld", xaDLastDim);
     OP_CHECK_IF(
         (xaDLastDim != gammaShape->GetStorageShape().GetDim(0)),
         OP_LOGE(context_->GetNodeName(), "gammaShape isn't consistent with the last dimension of x1."), return false);

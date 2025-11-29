@@ -84,7 +84,7 @@ static ge::graphStatus InferShape4MultiAddRmsNormDynamicQuant(gert::InferShapeCo
     gert::Shape* xShape = context->GetOutputShape(X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     gert::Shape* yShape = context->GetOutputShape(Y_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     gert::Shape* outScale1Shape = context->GetOutputShape(OUT_SCALE1_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outScale1Shape);
     gert::Shape* outScale2Shape = context->GetOutputShape(OUT_SCALE2_IDX);
