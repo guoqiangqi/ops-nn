@@ -1237,7 +1237,6 @@ main() {
     build_example
     exit $?
   fi
-
   mkdir -p "${BUILD_PATH}"
   cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} ..
 

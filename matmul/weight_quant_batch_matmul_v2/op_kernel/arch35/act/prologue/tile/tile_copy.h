@@ -49,8 +49,8 @@ template <class ArchTag, CacheMode CacheMode = CacheMode::NORMAL_FIRST, class Ds
 __aicore__ inline void Copy(const DstTensor& dstTensor, const SrcTensor& srcTensor, const Shape& shape)
 {
     detail::CopyImpl<
-        AscendC::Std::remove_cvref_t<ArchTag>, AscendC::Std::remove_cvref_t<SrcTensor>,
-        AscendC::Std::remove_cvref_t<DstTensor>, AscendC::Std::remove_cvref_t<Shape>,
+        AscendC::Std::remove_cvref_t<ArchTag>, AscendC::Std::remove_cvref_t<DstTensor>,
+        AscendC::Std::remove_cvref_t<SrcTensor>, AscendC::Std::remove_cvref_t<Shape>,
         CacheMode>::Run(dstTensor, srcTensor, shape);
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Tile

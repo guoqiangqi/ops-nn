@@ -76,18 +76,18 @@ struct is_2d_dim1_1_impl<AscendC::Layout<AscendC::Std::tuple<S0, S1>, AscendC::S
           AscendC::Std::is_same_v<S1, ::Act::Gemm::_1> && AscendC::Std::is_same_v<T0, ::Act::Gemm::_1>> {};
 
 template <typename Layout>
-struct is_2d_nd_no_trans_impl : AscendC::Std::false_type {};
+struct IsRowMajor2D_impl : AscendC::Std::false_type {};
 
 template <typename Shape, typename T0>
-struct is_2d_nd_no_trans_impl<AscendC::Layout<Shape, AscendC::Std::tuple<T0, ::Act::Gemm::_1>>>
+struct IsRowMajor2D_impl<AscendC::Layout<Shape, AscendC::Std::tuple<T0, ::Act::Gemm::_1>>>
     : AscendC::Std::bool_constant<!AscendC::Std::is_same_v<T0, ::Act::Gemm::_1>> {};
 
 template <typename Layout>
-struct is_2d_nd_trans_impl : AscendC::Std::false_type {};
+struct IsColumnMajor2D_impl : AscendC::Std::false_type {};
 
 // shape(t0, t1) stride(t0, t1)
 template <typename T0, typename T1, typename U1>
-struct is_2d_nd_trans_impl<AscendC::Layout<AscendC::Std::tuple<T0, T1>, AscendC::Std::tuple<::Act::Gemm::_1, U1>>>
+struct IsColumnMajor2D_impl<AscendC::Layout<AscendC::Std::tuple<T0, T1>, AscendC::Std::tuple<::Act::Gemm::_1, U1>>>
     : AscendC::Std::bool_constant<!AscendC::Std::is_same_v<T1, ::Act::Gemm::_1> && !AscendC::Std::is_tuple_v<T1>> {};
 
 template <typename Layout>
@@ -108,6 +108,13 @@ struct is_2d_zn_impl<AscendC::Layout<
     Shape, AscendC::Std::tuple<
                AscendC::Std::tuple<::Act::Gemm::_1, T1>, AscendC::Std::tuple<::Act::Gemm::_16, ::Act::Gemm::_256>>>>
     : AscendC::Std::bool_constant<!AscendC::Std::is_same_v<T1, ::Act::Gemm::_1>> {};
+
+template <typename Layout>
+struct IsRowMajor2DContiguousImpl : AscendC::Std::false_type {};
+template <typename S0, typename S1>
+struct IsRowMajor2DContiguousImpl<
+    AscendC::Layout<AscendC::Std::tuple<S0, S1>, AscendC::Std::tuple<S1, ::Act::Gemm::_1>>>
+    : AscendC::Std::bool_constant<is_static_v<S1>> {};
 } // namespace detail
 
 // is_2d_dim1_1
@@ -119,21 +126,26 @@ struct is_2d_zn_impl<AscendC::Layout<
 // is_2d_nz
 //   :((_16,_256),(_1,))
 // is_2d_zn
-//   :((-1,!=_1),(_16,_256))
+//   :((_1,!=_1),(_16,_256))
+// IsRowMajor2DContiguous
+//   (,_x):(_x,_1)
 template <typename Layout>
 struct is_2d_dim1_1 : detail::is_2d_dim1_1_impl<typename AscendC::Std::remove_cvref_t<Layout>> {};
 
 template <typename Layout>
-struct is_2d_nd_trans : detail::is_2d_nd_trans_impl<typename AscendC::Std::remove_cvref_t<Layout>> {};
+struct IsColumnMajor2D : detail::IsColumnMajor2D_impl<typename AscendC::Std::remove_cvref_t<Layout>> {};
 
 template <typename Layout>
-struct is_2d_nd_no_trans : detail::is_2d_nd_no_trans_impl<typename AscendC::Std::remove_cvref_t<Layout>> {};
+struct IsRowMajor2D : detail::IsRowMajor2D_impl<typename AscendC::Std::remove_cvref_t<Layout>> {};
 
 template <typename Layout>
 struct is_2d_nz : detail::is_2d_nz_impl<typename AscendC::Std::remove_cvref_t<Layout>> {};
 
 template <typename Layout>
 struct is_2d_zn : detail::is_2d_zn_impl<typename AscendC::Std::remove_cvref_t<Layout>> {};
+
+template <typename Layout>
+struct IsRowMajor2DContiguous : detail::IsRowMajor2DContiguousImpl<typename AscendC::Std::remove_cvref_t<Layout>> {};
 
 namespace detail {
 template <typename T>
@@ -170,5 +182,11 @@ constexpr uint32_t KB_ELEM = detail::KbElemImpl<typename AscendC::Std::remove_cv
 
 constexpr int32_t DOUBLE_BUFFER_NUM = 2;
 constexpr int32_t QUADRUPLE_BUFFER_NUM = 4;
+
+template <typename T>
+constexpr uint64_t BLK_ELEM = 32 / sizeof(T);
+
+template <typename T>
+inline constexpr uint32_t C0_SIZE = 32 / sizeof(T);
 } // namespace WeightQuantBatchMatmulV2::Arch35::Act
 #endif

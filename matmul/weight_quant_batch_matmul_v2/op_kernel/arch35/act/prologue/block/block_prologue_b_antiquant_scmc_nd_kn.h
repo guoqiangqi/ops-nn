@@ -196,7 +196,7 @@ public:
                 WaitAicToAiv();
             }
             uint64_t mte2BufIdx = (ubMte2LoopIdx_ - 1) & (UB_MTE2_BUF_NUM - 1);
-            auto ubBIn = ubBInB8_[mte2BufIdx * WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE];
+            auto ubBInB8 = ubBInB8_[mte2BufIdx * WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE];
             auto ubScale = ubScale_[mte2BufIdx * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE];
             auto ubOffset = ubOffset_[mte2BufIdx * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE];
             SetStride(
@@ -205,7 +205,7 @@ public:
                     AscendC::MakeStride(::Act::Gemm::_1{}, CeilAlign(l1RealExternalLen_, 16UL) * 16UL),
                     AscendC::MakeStride(::Act::Gemm::_16{}, ::Act::Gemm::_256{})));
             WeightAntiQuantCompute(
-                weightF16L1_[(cvLoopIdx_ & 1) * weightF16L1DbOffset_], ubBIn, ubScale, ubOffset, nL1Size, mte2RealK);
+                weightF16L1_[(cvLoopIdx_ & 1) * weightF16L1DbOffset_], ubBInB8, ubScale, ubOffset, nL1Size, mte2RealK);
             SetAivToAic();
             SetVToMTE2();
         }
@@ -303,32 +303,32 @@ private:
 
     template <class TensorL1, class TensorInB, class TensorScale, class TensorOffset>
     __aicore__ inline void WeightAntiQuantCompute(
-        const TensorL1& tensorL1, const TensorInB& ubBIn, const TensorScale& ubScale, const TensorOffset& ubOffset,
+        const TensorL1& tensorL1, const TensorInB& ubBInB8, const TensorScale& ubScale, const TensorOffset& ubOffset,
         uint64_t ubMte2NSize, uint64_t ubMte2KSize)
     {
         uint64_t weightHighBitL1Offset;
         uint64_t nRealLen;
         uint64_t kRealLen;
         static constexpr uint64_t OUTER_SIZE = 64;
-        for (uint64_t antiQuantKOffset = 0; antiQuantKOffset < ubMte2KSize; antiQuantKOffset += VF_K_STANDARD_LEN) {
-            for (uint64_t antiQuantNOffset = 0; antiQuantNOffset < ubMte2NSize; antiQuantNOffset += VF_N_STANDARD_LEN) {
+        for (uint64_t kOffset = 0; kOffset < ubMte2KSize; kOffset += VF_K_STANDARD_LEN) {
+            for (uint64_t nOffset = 0; nOffset < ubMte2NSize; nOffset += VF_N_STANDARD_LEN) {
                 if (likely(ubComputeLoopIdx_ > UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM - 1)) {
                     AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(
                         VEC_EVENT_ID_MTE3_TO_V[ubComputeLoopIdx_ & (UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM - 1)]);
                 }
-                nRealLen = CalcRealLen(ubMte2NSize, antiQuantNOffset, VF_N_STANDARD_LEN);
-                kRealLen = CalcRealLen(ubMte2KSize, antiQuantKOffset, VF_K_STANDARD_LEN);
+                nRealLen = CalcRealLen(ubMte2NSize, nOffset, VF_N_STANDARD_LEN);
+                kRealLen = CalcRealLen(ubMte2KSize, kOffset, VF_K_STANDARD_LEN);
 
                 auto regBOut = ubBOut_[(ubComputeLoopIdx_ & 1) * HIGH_BIT_DATA_UB_SINGLE_BUFFER_SIZE];
                 auto regBIn = Act::ReinerpretCast<UbInTensorTrait>(
-                    ubBIn[ubBIn.GetLayout()(AscendC::MakeCoord(antiQuantNOffset, antiQuantKOffset))]);
+                    ubBInB8[ElemToByte<ElementIn>(ubBInB8.GetLayout()(AscendC::MakeCoord(nOffset, kOffset)))]);
                 if constexpr (ANTIQUANT_TYPE == QuantType::PER_TENSOR) {
                     Prologue::Tile::Antiquant<
                         ArchTag, Prologue::Tile::AntiquantFixTile<UB_MTE2_INNER_SIZE, OUTER_SIZE, HAS_OFFSET>>(
                         regBOut, regBIn, scaleValue_, offsetValue_, AscendC::MakeShape(nRealLen, kRealLen));
                 } else if constexpr (ANTIQUANT_TYPE == QuantType::PER_CHANNEL) {
-                    auto regScale = ubScale[ubScale.GetLayout()(AscendC::MakeCoord(antiQuantNOffset, _))];
-                    auto regOffset = ubOffset[ubOffset.GetLayout()(AscendC::MakeCoord(antiQuantNOffset, _))];
+                    auto regScale = ubScale[ubScale.GetLayout()(AscendC::MakeCoord(nOffset, _))];
+                    auto regOffset = ubOffset[ubOffset.GetLayout()(AscendC::MakeCoord(nOffset, _))];
                     Prologue::Tile::Antiquant<
                         ArchTag, Prologue::Tile::AntiquantFixTile<UB_MTE2_INNER_SIZE, OUTER_SIZE, HAS_OFFSET>>(
                         regBOut, regBIn, regScale, regOffset, AscendC::MakeShape(nRealLen, kRealLen));

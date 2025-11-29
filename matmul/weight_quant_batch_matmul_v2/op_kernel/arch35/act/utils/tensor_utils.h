@@ -54,7 +54,9 @@ __aicore__ inline constexpr auto GetTile(
     auto offset = layout(coord);
     typename AscendC::Std::remove_cvref_t<decltype(tensor)> newTensor;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ >= 310
-    if constexpr (AscendC::IsSameTypeV<T, fp4x2_e2m1_t> || AscendC::IsSameTypeV<T, fp4x2_e1m2_t>) {
+    if constexpr (
+        AscendC::IsSameTypeV<T, fp4x2_e2m1_t> || AscendC::IsSameTypeV<T, fp4x2_e1m2_t> ||
+        AscendC::IsSameTypeV<T, int4b_t>) {
         newTensor.address_ = (__gm__ T*)((__gm__ uint8_t*)tensor.address_ + (offset >> 1));
     } else {
         newTensor.address_ = (__gm__ T*)((__gm__ uint8_t*)tensor.address_ + offset * sizeof(T));

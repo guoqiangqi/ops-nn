@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 #ifndef ARCH35_ACT_UTILS_MATH_UTILS_H
 #define ARCH35_ACT_UTILS_MATH_UTILS_H
@@ -50,6 +51,33 @@ DEVICE T Max(T a, T b)
 __aicore__ inline uint64_t CalcRealLen(uint64_t fullLen, uint64_t offset, uint64_t tileLen)
 {
     return offset + tileLen > fullLen ? fullLen - offset : tileLen;
+}
+template <typename Dtype, typename Int>
+__aicore__ inline Int ElemToByte(Int count)
+{
+    static_assert(
+        AscendC::SupportType<
+            Dtype, uint8_t, int8_t, half, bfloat16_t, int4b_t, int4x2_t, fp8_e5m2_t, fp8_e4m3fn_t, hifloat8_t>(),
+        "not support this dtype");
+    if (AscendC::Std::is_same_v<Dtype, int4b_t> || AscendC::Std::is_same_v<Dtype, int4x2_t>) {
+        // int4类型的元素数量必须是2的倍数
+        return count >> 1;
+    }
+    return count * sizeof(Dtype);
+}
+
+template <typename Dtype, typename Int, Int Count>
+__aicore__ inline Int ElemToByte(AscendC::Std::integral_constant<Int, Count>)
+{
+    static_assert(
+        AscendC::SupportType<
+            Dtype, uint8_t, int8_t, half, bfloat16_t, int4b_t, int4x2_t, fp8_e5m2_t, fp8_e4m3fn_t, hifloat8_t>(),
+        "not support this dtype");
+    if (AscendC::Std::is_same_v<Dtype, int4b_t> || AscendC::Std::is_same_v<Dtype, int4x2_t>) {
+        // int4类型的元素数量必须是2的倍数
+        return Count >> 1;
+    }
+    return Count * sizeof(Dtype);
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35::Act
 #endif

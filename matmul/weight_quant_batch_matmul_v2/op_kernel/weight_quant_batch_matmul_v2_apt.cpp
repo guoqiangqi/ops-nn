@@ -133,6 +133,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
             TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32, IS_WEIGHT_NZ>(
             KERNEL_PARAMS);
 #elif defined(A16) && (defined(S4) || defined(MICROSCALING))
+#if defined(MICROSCALING)
         static constexpr QuantType quantType = static_cast<QuantType>(QUANT_TYPE);
 #if defined(WEIGHT_B8_BRANCH)
         static constexpr VecAntiQuantConfig defaultVecAntiQuantConfig = VEC_ANTIQUANT_CONFIG_0;
@@ -148,6 +149,11 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
                                                quantType, cubeFormat};
         INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(
             DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg, vecAntiQuantConfig);
+#else
+        InvokeActKernel<
+            TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32, IS_WEIGHT_NZ>(
+            KERNEL_PARAMS);
+#endif
 #endif
     }
 #elif defined(__DAV_310R6__)

@@ -461,8 +461,8 @@ private:
     static constexpr uint64_t SYNC_AIV_AIC_FLAG = 8;
     static constexpr uint64_t SYNC_AIC_AIV_FLAG = 9;
     static constexpr AscendC::TEventID EVENT_IDS_MTE2_TO_MTE2[DOUBLE_BUFFER_NUM] = {0, 1};
-    static constexpr bool A_TRANS = is_2d_nd_trans<LayoutA>::value;
-    static constexpr bool B_TRANS = is_2d_nd_no_trans<LayoutB>::value || is_2d_nz<LayoutB>::value;
+    static constexpr bool A_TRANS = IsColumnMajor2D<LayoutA>::value;
+    static constexpr bool B_TRANS = IsRowMajor2D<LayoutB>::value || is_2d_nz<LayoutB>::value;
 
     int8_t al1DbNum_;
     uint64_t mL1Len_;

@@ -20,6 +20,14 @@ struct AntiquantFixTile {
     static constexpr bool HAS_OFFSET = HasOffset_;
 };
 
+template <int32_t N_, int32_t K_, int32_t BufNum, bool HasOffset>
+struct AntiquantFixTilePrivate {
+    static constexpr int32_t N = N_;
+    static constexpr int32_t K = K_;
+    static constexpr int32_t BUF_NUM = BufNum;
+    static constexpr bool HAS_OFFSET = HasOffset;
+};
+
 namespace detail {
 template <
     class ArchTag, class DispatchPolicy, class TensorOut, class TensorIn, class TensorScale, class Shape,
@@ -47,5 +55,6 @@ __aicore__ inline void Antiquant(
 
 #include "antiquant_nd_nk.h"
 #include "antiquant_nd_kn.h"
+#include "antiquant_zn.h"
 
 #endif

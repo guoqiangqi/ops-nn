@@ -20,10 +20,10 @@ namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Tile::detail {
 // ND 转置场景(kn)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::GlobalTensor<SrcTrait>, AscendC::LocalTensor<DstTrait>, Shape, CacheMode,
+    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
-        in_gm<SrcTrait> && in_ub<DstTrait> && is_2d_nd_trans<decltype(DstTrait{}.GetLayout())>::value &&
-        is_2d_nd_trans<decltype(SrcTrait{}.GetLayout())>::value>> {
+        in_gm<SrcTrait> && in_ub<DstTrait> && IsColumnMajor2D<decltype(DstTrait{}.GetLayout())>::value &&
+        IsColumnMajor2D<decltype(SrcTrait{}.GetLayout())>::value>> {
     __aicore__ inline static void Run(
         AscendC::LocalTensor<DstTrait> const& dstTensor, AscendC::GlobalTensor<SrcTrait> const& srcTensor,
         const Shape& shape)
@@ -32,10 +32,10 @@ struct CopyImpl<
         AscendC::DataCopyPadExtParams<PrimType> padParams;
         AscendC::DataCopyExtParams intriParams;
         intriParams.blockCount = ::Act::Gemm::Get<1>(shape);
-        intriParams.blockLen = ::Act::Gemm::Get<0>(shape) * sizeof(PrimType);
-        intriParams.srcStride = ::Act::Gemm::Get<1>(srcTensor.GetStride()) * sizeof(PrimType) - intriParams.blockLen;
+        intriParams.blockLen = ElemToByte<PrimType>(::Act::Gemm::Get<0>(shape));
+        intriParams.srcStride = ElemToByte<PrimType>(::Act::Gemm::Get<1>(srcTensor.GetStride())) - intriParams.blockLen;
         intriParams.dstStride =
-            (::Act::Gemm::Get<1>(dstTensor.GetStride()) * sizeof(PrimType) - intriParams.blockLen) / BYTE_PER_BLK;
+            (ElemToByte<PrimType>(::Act::Gemm::Get<1>(dstTensor.GetStride())) - intriParams.blockLen) / BYTE_PER_BLK;
         DataCopyPadGm2UBImpl(
             (__ubuf__ PrimType*)(dstTensor.GetPhyAddr()), (__gm__ PrimType*)(srcTensor.GetPhyAddr()), intriParams,
             padParams, static_cast<uint8_t>(CacheMode));
@@ -45,10 +45,10 @@ struct CopyImpl<
 // ND 转置场景(nk)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::GlobalTensor<SrcTrait>, AscendC::LocalTensor<DstTrait>, Shape, CacheMode,
+    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
-        in_gm<SrcTrait> && in_ub<DstTrait> && is_2d_nd_no_trans<decltype(DstTrait{}.GetLayout())>::value &&
-        is_2d_nd_no_trans<decltype(SrcTrait{}.GetLayout())>::value>> {
+        in_gm<SrcTrait> && in_ub<DstTrait> && IsRowMajor2D<decltype(DstTrait{}.GetLayout())>::value &&
+        IsRowMajor2D<decltype(SrcTrait{}.GetLayout())>::value>> {
     __aicore__ inline static void Run(
         AscendC::LocalTensor<DstTrait> const& dstTensor, AscendC::GlobalTensor<SrcTrait> const& srcTensor,
         const Shape& shape)
@@ -57,10 +57,38 @@ struct CopyImpl<
         AscendC::DataCopyPadExtParams<PrimType> padParams;
         AscendC::DataCopyExtParams intriParams;
         intriParams.blockCount = ::Act::Gemm::Get<0>(shape);
-        intriParams.blockLen = ::Act::Gemm::Get<1>(shape) * sizeof(PrimType);
-        intriParams.srcStride = ::Act::Gemm::Get<0>(srcTensor.GetStride()) * sizeof(PrimType) - intriParams.blockLen;
+        intriParams.blockLen = ElemToByte<PrimType>(::Act::Gemm::Get<1>(shape));
+        intriParams.srcStride = ElemToByte<PrimType>(::Act::Gemm::Get<0>(srcTensor.GetStride())) - intriParams.blockLen;
         intriParams.dstStride =
-            (::Act::Gemm::Get<0>(dstTensor.GetStride()) * sizeof(PrimType) - intriParams.blockLen) / BYTE_PER_BLK;
+            (ElemToByte<PrimType>(::Act::Gemm::Get<0>(dstTensor.GetStride())) - intriParams.blockLen) / BYTE_PER_BLK;
+        DataCopyPadGm2UBImpl(
+            (__ubuf__ PrimType*)(dstTensor.GetPhyAddr()), (__gm__ PrimType*)(srcTensor.GetPhyAddr()), intriParams,
+            padParams, static_cast<uint8_t>(CacheMode));
+    }
+};
+
+// Zn 转置场景(kn) (n1,k1,k0,n0)
+// layout ((n0,n1),(k0,k1)):((_1,k1*k0*n0),(_16,_256))
+template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
+struct CopyImpl<
+    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
+    typename AscendC::Std::enable_if_t<
+        in_gm<SrcTrait> && in_ub<DstTrait> && is_2d_zn<decltype(DstTrait{}.GetLayout())>::value &&
+        is_2d_zn<decltype(SrcTrait{}.GetLayout())>::value>> {
+    __aicore__ inline static void Run(
+        AscendC::LocalTensor<DstTrait> const& dstTensor, AscendC::GlobalTensor<SrcTrait> const& srcTensor,
+        const Shape& shape)
+    {
+        using PrimType = AscendC::PrimT<DstTrait>;
+        AscendC::DataCopyPadExtParams<PrimType> padParams;
+        AscendC::DataCopyExtParams intriParams;
+        intriParams.blockCount = AscendC::CeilDiv(::Act::Gemm::Get<0>(shape), BLOCK_CUBE);
+        intriParams.blockLen =
+            ElemToByte<PrimType>(AscendC::CeilAlign(::Act::Gemm::Get<1>(shape), BLOCK_CUBE) * BLOCK_CUBE);
+        intriParams.srcStride =
+            ElemToByte<PrimType>(::Act::Gemm::Get<0, 1>(srcTensor.GetStride())) - intriParams.blockLen;
+        intriParams.dstStride =
+            (ElemToByte<PrimType>(::Act::Gemm::Get<0, 1>(dstTensor.GetStride())) - intriParams.blockLen) / BYTE_PER_BLK;
         DataCopyPadGm2UBImpl(
             (__ubuf__ PrimType*)(dstTensor.GetPhyAddr()), (__gm__ PrimType*)(srcTensor.GetPhyAddr()), intriParams,
             padParams, static_cast<uint8_t>(CacheMode));
@@ -72,7 +100,7 @@ struct CopyImpl<
 // layout (n,1):(1,n)
 template <class DstTrait, class SrcTrait, class Shape, CacheMode CacheMode>
 struct CopyImpl<
-    Arch::Ascend910_95, AscendC::GlobalTensor<SrcTrait>, AscendC::LocalTensor<DstTrait>, Shape, CacheMode,
+    Arch::Ascend910_95, AscendC::LocalTensor<DstTrait>, AscendC::GlobalTensor<SrcTrait>, Shape, CacheMode,
     typename AscendC::Std::enable_if_t<
         in_gm<SrcTrait> && in_ub<DstTrait> && is_2d_dim1_1<decltype(SrcTrait{}.GetLayout())>::value>> {
     __aicore__ inline static void Run(
@@ -83,10 +111,10 @@ struct CopyImpl<
         AscendC::DataCopyPadExtParams<PrimType> padParams;
         AscendC::DataCopyExtParams intriParams;
         intriParams.blockCount = 1;
-        intriParams.blockLen = ::Act::Gemm::Get<0>(shape) * sizeof(PrimType);
-        intriParams.srcStride = ::Act::Gemm::Get<1>(srcTensor.GetStride()) * sizeof(PrimType) - intriParams.blockLen;
+        intriParams.blockLen = ElemToByte<PrimType>(::Act::Gemm::Get<0>(shape));
+        intriParams.srcStride = ElemToByte<PrimType>(::Act::Gemm::Get<1>(srcTensor.GetStride())) - intriParams.blockLen;
         intriParams.dstStride =
-            (::Act::Gemm::Get<1>(dstTensor.GetStride()) * sizeof(PrimType) - intriParams.blockLen) / BYTE_PER_BLK;
+            (ElemToByte<PrimType>(::Act::Gemm::Get<1>(dstTensor.GetStride())) - intriParams.blockLen) / BYTE_PER_BLK;
         DataCopyPadGm2UBImpl(
             (__ubuf__ PrimType*)(dstTensor.GetPhyAddr()), (__gm__ PrimType*)(srcTensor.GetPhyAddr()), intriParams,
             padParams, static_cast<uint8_t>(CacheMode));
