@@ -117,7 +117,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。当输入数据类型为BFLOAT16时不支持该选项。</li>
         <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。不支持该选项。</li></ul>
       </td>
-      <td></td>
+      <td>INT8</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
