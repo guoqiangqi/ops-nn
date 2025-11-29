@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv3dv2.cpp
+ * \file conv3d_v2_apt.cpp
  * \brief
  */
 

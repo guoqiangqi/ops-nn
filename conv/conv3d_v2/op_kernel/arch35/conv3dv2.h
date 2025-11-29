@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file conv3dv2.h
  * \brief
  */
@@ -18,8 +18,8 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../../common/conv_common.h"
-#include "../../conv_forward/conv3d/conv3d_api.h"
+#include "../../common/arch35/conv_common.h"
+#include "conv3d_v2_api.h"
 
 using namespace AscendC;
 using namespace conv3d;

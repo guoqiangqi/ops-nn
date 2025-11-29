@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file group_conv3dv2.h
  * \brief
  */
@@ -17,7 +17,7 @@
 #define GROUP_CONV3DV2_H
 
 #include "conv3dv2.h"
-#include "../../common/conv_group_common.h"
+#include "../../common/arch35/conv_group_common.h"
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class CONV_CFG>
 class GroupConv3dV2 : public Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, CONV_CFG> {

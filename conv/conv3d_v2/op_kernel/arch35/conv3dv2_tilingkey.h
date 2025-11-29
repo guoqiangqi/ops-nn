@@ -8,13 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file conv3dv2_tilingkey.h
  * \brief
  */
 
-#ifndef CONV3DV2_TILINGKEY_H
-#define CONV3DV2_TILINGKEY_H
+#ifndef CONV3D_V2_TILINGKEY_H
+#define CONV3D_V2_TILINGKEY_H
 
 #include "conv_tilingkey.h"
 
@@ -52,4 +52,4 @@ ASCENDC_TPL_ARGS_SEL(CONV_COMMON_GROUP_SEL())
 
 }
 
-#endif  // CONV3DV2_TILINGKEY_H
+#endif  // CONV3D_V2_TILINGKEY_H

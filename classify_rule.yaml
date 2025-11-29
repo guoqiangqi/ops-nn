@@ -41,6 +41,15 @@ ops-nn:
       - "*/*/op_graph/**/*.h"
       - "matmul/common/matmul_act/**/*.h"
       - "matmul/common/fusedmatmul_act/**/*.h"
+      - conv/common/op_host/op_tiling/arch35/*
+      - conv/conv2d_v2/op_host/op_tiling/arch35/*
+      - conv/conv3d_v2/op_host/op_tiling/arch35/*
+      - conv/conv2d_v2/op_host/op_tiling/conv2d_tiling.cpp
+      - conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
+      - conv/extend_conv2d/op_host/op_tiling/extend_conv2d_tiling.cpp
+      - conv/conv2d_v2/op_kernel/conv2d_v2.cpp
+      - conv/quant_conv3d/op_kernel/quant_conv3d.cpp
+      - conv/extend_conv2d/op_kernel/extend_conv2d.cpp
       - scripts/kernel/binary_config/ascendc_config.json
       - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
       - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
