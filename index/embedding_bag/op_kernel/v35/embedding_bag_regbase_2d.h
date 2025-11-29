@@ -30,6 +30,7 @@ public:
         tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR gmParam[TENSOR_COUNT]);
     __aicore__ inline void CopyInIndices(int64_t indiceLpIdx, int64_t indicesNum);
+    __aicore__ inline float PromoteType(W sampleValue);
     __aicore__ inline void CopyInWeightAndSum(
         int64_t indiceLpIdx, int64_t weightLpIdx, int64_t indicesLen, int64_t weightDimLen);
     __aicore__ inline void CopyInWeightAndMax(
@@ -69,6 +70,9 @@ private:
     int64_t weightDimStart_{0};
     int64_t curCoreIndices_{0};
     int64_t curCoreEmbedDim_{0};
+    int64_t weightRowLoop_{0};
+    int64_t weightRowMainLen_{0};
+    int64_t weightRowTailLen_{0};
 };
 
 template<typename W, typename I, typename P>
@@ -84,23 +88,26 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::Init(GM_ADDR gmParam[
     maxIndicesGm_.SetGlobalBuffer((__gm__ P*)(gmParam[MAXINDICES_OUTPUT_IDX]));
 
     pipe_.InitBuffer(weightQue_, DOUBLE_BUFFER,
-                    ops::CeilAlign((tilingData_.weightDimFactor) * sizeof(W), UB_AGLIN_VALUE));
+                    ops::CeilAlign((tilingData_.weightRowFactor * tilingData_.weightDimFactor) * sizeof(W), UB_AGLIN_VALUE));
     pipe_.InitBuffer(weightOutQue_, DOUBLE_BUFFER,
                     ops::CeilAlign((tilingData_.weightDimFactor) * sizeof(W), UB_AGLIN_VALUE));
     pipe_.InitBuffer(indicesQue_, DOUBLE_BUFFER,
-                    ops::CeilAlign((tilingData_.indicesFactor + 1) * sizeof(I), UB_AGLIN_VALUE));
+                    ops::CeilAlign((tilingData_.indicesFactor) * tilingData_.indiceSize * sizeof(I), UB_AGLIN_VALUE));
        
     if (tilingData_.isNeedSampleWeight == 1) {
         pipe_.InitBuffer(perSamplWeightQue_, DOUBLE_BUFFER,
-                        ops::CeilAlign((tilingData_.indicesFactor + 1) * sizeof(I), UB_AGLIN_VALUE));
+                        ops::CeilAlign((tilingData_.indicesFactor) * tilingData_.indiceSize * sizeof(W), UB_AGLIN_VALUE));
     }
 
     /* output que */
-    pipe_.InitBuffer(offset2BagBuf_, ops::CeilAlign(tilingData_.indicesFactor * sizeof(P), UB_AGLIN_VALUE));
+    pipe_.InitBuffer(offset2BagBuf_, ops::CeilAlign(tilingData_.indiceSize * sizeof(P), UB_AGLIN_VALUE));
     pipe_.InitBuffer(bagSizeBuf_, ops::CeilAlign((tilingData_.indicesFactor) * sizeof(P), UB_AGLIN_VALUE));
-    pipe_.InitBuffer(maxIndicesOutBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(P), UB_AGLIN_VALUE));
-    pipe_.InitBuffer(maxIndicesCalcBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(P), UB_AGLIN_VALUE));
-    pipe_.InitBuffer(compareMaskBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(uint8_t), UB_AGLIN_VALUE));
+
+    if (tilingData_.mode == MODE_MAX) {
+        pipe_.InitBuffer(maxIndicesOutBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(P), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(maxIndicesCalcBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(P), UB_AGLIN_VALUE));
+        pipe_.InitBuffer(compareMaskBuf_, ops::CeilAlign(tilingData_.weightDimFactor * sizeof(uint8_t), UB_AGLIN_VALUE));
+    }
 
     /* 计算搬运的起始偏移 */
     indiceStart_ = GetBlockIdx() / tilingData_.colTileNum * tilingData_.rowNormalNum;
@@ -109,6 +116,18 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::Init(GM_ADDR gmParam[
                       tilingData_.rowTailNum : tilingData_.rowNormalNum;
     curCoreEmbedDim_ = (GetBlockIdx() % tilingData_.colTileNum == tilingData_.colTileNum - 1) ?
                       tilingData_.colTailNum : tilingData_.colNormalNum;
+}
+
+template<typename W, typename I, typename P>
+__aicore__ inline float EmbeddingBagRegBaseIndx2d<W, I, P>::PromoteType(W sampleValue)
+{
+    if constexpr (IsSameType<W, half>::value) {
+        return static_cast<float>(sampleValue);
+    } else if constexpr (IsSameType<W, bfloat16_t>::value) {
+        return ToFloat(sampleValue);
+    } else {
+        return sampleValue;
+    }
 }
 
 template<typename W, typename I, typename P>
@@ -128,7 +147,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInIndices(int64_t
     auto indicesOfset = (indiceStart_ + loopIdx * tilingData_.indicesFactor) * tilingData_.indiceSize;
     DataCopyPad(inidcesLocal, indicesGm_[indicesOfset], copyParams, padParams);
     if (tilingData_.isNeedSampleWeight == 1) {
-        perSampleWeightLocal_ = perSamplWeightQue_.AllocTensor<W>();
+        perSampleWeightLocal_ = perSamplWeightQue_.DeQue<W>();
         copyParams.blockLen = static_cast<uint32_t>(indicesLen * sizeof(W));
         DataCopyPadExtParams<W> samplePadParams = {
             false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<W>(0)};
@@ -163,9 +182,9 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndSum(
     /* mode为sum的情况 */
     if (tilingData_.isNeedSampleWeight == 1) {
         perSampleWeightLocal_ = perSamplWeightQue_.DeQue<W>();
-        for (int64_t i = 0; i < indicesLen; i++) {
+        for (int64_t bagIdx = 0; bagIdx < indicesLen; bagIdx++) {
             auto padNum = 0;
-            int64_t indiceOfset = i * tilingData_.indiceSize;
+            int64_t indiceOfset = bagIdx * tilingData_.indiceSize;
             event_t eventIdMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
             SetFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
             WaitFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
@@ -188,59 +207,65 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndSum(
                 event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
-                Muls(weightLocal, weightLocal, sampleVale, static_cast<int32_t>(weightDimLen));
-                Add(weightLocalOut, weightLocalOut, weightLocal, weightDimLen);
+                ComputeSumWithWeight<W>(weightLocal, weightLocalOut, PromoteType(sampleVale), 1, weightDimLen, tilingData_.weightDimFactor);
             }
             event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
-            DataCopyPad(yGm_[(indicesOutOfset + i) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
+            DataCopyPad(yGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
 
-            Duplicate(offset2BagBuf, static_cast<P>(indiceStart_ + i), static_cast<int32_t>(tilingData_.indiceSize));
+            Duplicate(offset2BagBuf, static_cast<P>(indicesOutOfset + bagIdx), static_cast<int32_t>(tilingData_.indiceSize));
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             copyParams.blockLen = static_cast<uint32_t>(tilingData_.indiceSize * sizeof(P));
-            DataCopyPad(offset2bagGm_[indiceOfset + indiceStart_ * tilingData_.indiceSize], offset2BagBuf, copyParams);
-            bagSizeBuf(i) = tilingData_.indiceSize - padNum;
+            DataCopyPad(offset2bagGm_[(indicesOutOfset + bagIdx) * tilingData_.indiceSize], offset2BagBuf, copyParams);
+            bagSizeBuf(bagIdx) = tilingData_.indiceSize - padNum;
         }
     } else {
-        for (int64_t i = 0; i < indicesLen; i++) {
-            auto padNum = 0;
-            int64_t indiceOfset = i * tilingData_.indiceSize;
+        for (int64_t bagIdx = 0; bagIdx < indicesLen; bagIdx++) {
+            int64_t padNum = 0;
+            int64_t indiceOfset = bagIdx * tilingData_.indiceSize;
+            int64_t outRowIdx = indicesOutOfset + bagIdx;
             event_t eventIdMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
             SetFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
             WaitFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
             Duplicate(weightLocalOut, static_cast<W>(0), static_cast<int32_t>(weightDimLen));
-            for (auto idx = 0; idx < tilingData_.indiceSize; idx++) {
-                auto weightIdx = inidcesLocal(indiceOfset + idx);
-                if (weightIdx == tilingData_.paddingIdx) {
-                    padNum += 1;
-                    continue;
+            for (auto loopIdx = 0; loopIdx < weightRowLoop_; loopIdx++) {
+                int64_t weightRowNum = (loopIdx == weightRowLoop_ - 1) ? weightRowTailLen_ : weightRowMainLen_;
+                int64_t padNumInLoop = 0;
+                event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+                SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+                WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+                for (auto weightRow = 0; weightRow < weightRowNum; weightRow++) {
+                    int64_t weightIdx = inidcesLocal(indiceOfset + loopIdx * weightRowMainLen_ + weightRow);
+                    if (weightIdx == tilingData_.paddingIdx) {
+                        padNumInLoop += 1;
+                        continue;
+                    }
+                    int64_t weightStart = weightIdx * tilingData_.embeddingDim + weightDimOfset;
+                    copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
+                    int64_t weightLocalDstIdx = (weightRow - padNumInLoop) * tilingData_.weightDimFactor;
+                    DataCopyPad(weightLocal[weightLocalDstIdx], weightGm_[weightStart], copyParams, padParams);
                 }
-                auto weightStart = weightIdx * tilingData_.embeddingDim + weightDimOfset;
-                event_t eventIdVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-                SetFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-                WaitFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-                copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
-                DataCopyPad(weightLocal, weightGm_[weightStart], copyParams, padParams);
                 event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
-                Add(weightLocalOut, weightLocalOut, weightLocal, weightDimLen);
+                ComputeSum<W>(weightLocal, weightLocalOut, weightRowNum - padNumInLoop, weightDimLen, tilingData_.weightDimFactor);
+                padNum += padNumInLoop;
             }
             event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
-            DataCopyPad(yGm_[(indicesOutOfset + i) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
+            DataCopyPad(yGm_[(outRowIdx) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
 
-            Duplicate(offset2BagBuf, static_cast<P>(indiceStart_ + i), static_cast<int32_t>(tilingData_.indiceSize));
+            Duplicate(offset2BagBuf, static_cast<P>(outRowIdx), static_cast<int32_t>(tilingData_.indiceSize));
             SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
             copyParams.blockLen = static_cast<uint32_t>(tilingData_.indiceSize * sizeof(P));
-            DataCopyPad(offset2bagGm_[indiceOfset + indiceStart_], offset2BagBuf, copyParams);
-            bagSizeBuf(i) = tilingData_.indiceSize - padNum;
+            DataCopyPad(offset2bagGm_[(outRowIdx) * tilingData_.indiceSize], offset2BagBuf, copyParams);
+            bagSizeBuf(bagIdx) = tilingData_.indiceSize - padNum;
         }
     }
     copyParams.blockLen = static_cast<uint32_t>(indicesLen * sizeof(P));
@@ -276,9 +301,9 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMax(
     /* mode为max的情况 */
     int64_t weightDimOfset = weightDimStart_ + weightLpIdx * tilingData_.weightDimFactor;
     int64_t indicesOutOfset = indiceStart_ + indiceLpIdx * tilingData_.indicesFactor;
-    for (int64_t i = 0; i < indicesLen; i++) {
+    for (int64_t bagIdx = 0; bagIdx < indicesLen; bagIdx++) {
         auto padNum = 0;
-        int64_t indiceOfset = i * tilingData_.indiceSize;
+        int64_t indiceOfset = bagIdx * tilingData_.indiceSize;
         event_t eventIdMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
@@ -310,20 +335,20 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMax(
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
 
         copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
-        DataCopyPad(yGm_[(indicesOutOfset + i) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
+        DataCopyPad(yGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
 
-        Duplicate(offset2BagBuf, static_cast<P>(indiceStart_ + i), static_cast<int32_t>(tilingData_.indiceSize));
+        Duplicate(offset2BagBuf, static_cast<P>(indicesOutOfset + bagIdx), static_cast<int32_t>(tilingData_.indiceSize));
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         copyParams.blockLen = static_cast<uint32_t>(tilingData_.indiceSize * sizeof(P));
-        DataCopyPad(offset2bagGm_[indiceOfset + indiceStart_ * tilingData_.indiceSize], offset2BagBuf, copyParams);
+        DataCopyPad(offset2bagGm_[(indicesOutOfset + bagIdx) * tilingData_.indiceSize], offset2BagBuf, copyParams);
 
         copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(P));
-        DataCopyPad(maxIndicesGm_[(indicesOutOfset + i) * tilingData_.embeddingDim + weightDimOfset], maxIndicesOutBuf, copyParams);
-        bagSizeBuf(i) = tilingData_.indiceSize - padNum;
+        DataCopyPad(maxIndicesGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], maxIndicesOutBuf, copyParams);
+        bagSizeBuf(bagIdx) = tilingData_.indiceSize - padNum;
     }
     copyParams.blockLen = static_cast<uint32_t>(indicesLen * sizeof(P));
-    DataCopyPad(bagSizeGm_[indiceStart_], bagSizeBuf, copyParams);
+    DataCopyPad(bagSizeGm_[indicesOutOfset], bagSizeBuf, copyParams);
 
     indicesQue_.EnQue(inidcesLocal);
     weightOutQue_.EnQue(weightLocalOut);
@@ -353,43 +378,49 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMean(
     int64_t indicesOutOfset = indiceStart_ + indiceLpIdx * tilingData_.indicesFactor;
 
     /* mode为mean的情况 */
-    for (int64_t i = 0; i < indicesLen; i++) {
+    for (int64_t bagIdx = 0; bagIdx < indicesLen; bagIdx++) {
         auto padNum = 0;
-        int64_t indiceOfset = i * tilingData_.indiceSize;
+        int64_t indiceOfset = bagIdx * tilingData_.indiceSize;
         event_t eventIdMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
         Duplicate(weightLocalOut, static_cast<W>(0), static_cast<int32_t>(weightDimLen));
-        for (auto idx = 0; idx < tilingData_.indiceSize; idx++) {
-            auto weightIdx = inidcesLocal(indiceOfset + idx);
-            if (weightIdx == tilingData_.paddingIdx) {
-                padNum += 1;
-                continue;
+        for (auto loopIdx = 0; loopIdx < weightRowLoop_; loopIdx++) {
+            int64_t weightRowNum = (loopIdx == weightRowLoop_ - 1) ? weightRowTailLen_ : weightRowMainLen_;
+            int64_t padNumInLoop = 0;
+            event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+            SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+            WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+            for (auto weightRow = 0; weightRow < weightRowNum; weightRow++) {
+                int64_t weightIdx = inidcesLocal(indiceOfset + loopIdx * weightRowMainLen_ + weightRow);
+                if (weightIdx == tilingData_.paddingIdx) {
+                    padNumInLoop += 1;
+                    continue;
+                }
+                int64_t weightStart = weightIdx * tilingData_.embeddingDim + weightDimOfset;
+                copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
+                int64_t weightLocalDstIdx = (weightRow - padNumInLoop) * tilingData_.weightDimFactor;
+                DataCopyPad(weightLocal[weightLocalDstIdx], weightGm_[weightStart], copyParams, padParams);
             }
-            auto weightStart = weightIdx * tilingData_.embeddingDim + weightDimOfset;
-            event_t eventIdVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-            SetFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-            WaitFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-            copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
-            DataCopyPad(weightLocal, weightGm_[weightStart], copyParams, padParams);
             event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
-            Add(weightLocalOut, weightLocalOut, weightLocal, weightDimLen);
+            ComputeSum<W>(weightLocal, weightLocalOut, weightRowNum - padNumInLoop, weightDimLen, tilingData_.weightDimFactor);
+            padNum += padNumInLoop;
         }
         DivForMean<W>(weightLocalOut, tilingData_.indiceSize - padNum, weightDimLen);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         copyParams.blockLen = static_cast<uint32_t>(weightDimLen * sizeof(W));
-        DataCopyPad(yGm_[(indicesOutOfset + i) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
+        DataCopyPad(yGm_[(indicesOutOfset + bagIdx) * tilingData_.embeddingDim + weightDimOfset], weightLocalOut, copyParams);
 
-        Duplicate(offset2BagBuf, static_cast<P>(indiceStart_ + i), static_cast<int32_t>(tilingData_.indiceSize));
+        Duplicate(offset2BagBuf, static_cast<P>(indicesOutOfset + bagIdx), static_cast<int32_t>(tilingData_.indiceSize));
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         copyParams.blockLen = static_cast<uint32_t>(tilingData_.indiceSize * sizeof(P));
-        DataCopyPad(offset2bagGm_[indiceOfset + indiceStart_ * tilingData_.indiceSize], offset2BagBuf, copyParams);
-        bagSizeBuf(i) = tilingData_.indiceSize - padNum;
+        DataCopyPad(offset2bagGm_[(indicesOutOfset + bagIdx) * tilingData_.indiceSize], offset2BagBuf, copyParams);
+        bagSizeBuf(bagIdx) = tilingData_.indiceSize - padNum;
     }
     
     copyParams.blockLen = static_cast<uint32_t>(indicesLen * sizeof(P));
@@ -406,6 +437,10 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::TensorAlloc()
     LocalTensor<I> inidcesLocal = indicesQue_.AllocTensor<I>();
     LocalTensor<W> weightLocalOut = weightOutQue_.AllocTensor<W>();
     LocalTensor<W> weightLocal = weightQue_.AllocTensor<W>();
+    if (tilingData_.isNeedSampleWeight == 1) {
+        LocalTensor<W> perSampleWeightLocal = perSamplWeightQue_.AllocTensor<W>();
+        perSamplWeightQue_.EnQue(perSampleWeightLocal);
+    }
 
     indicesQue_.EnQue(inidcesLocal);
     weightOutQue_.EnQue(weightLocalOut);
@@ -418,6 +453,10 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::TensorFree()
     LocalTensor<I> inidcesLocal = indicesQue_.DeQue<I>();
     LocalTensor<W> weightLocalOut = weightOutQue_.DeQue<W>();
     LocalTensor<W> weightLocal = weightQue_.DeQue<W>();
+    if (tilingData_.isNeedSampleWeight == 1) {
+        LocalTensor<W> perSampleWeightLocal = perSamplWeightQue_.DeQue<W>();
+        perSamplWeightQue_.FreeTensor(perSampleWeightLocal);
+    }
 
     indicesQue_.FreeTensor(inidcesLocal);
     weightOutQue_.FreeTensor(weightLocalOut);
@@ -439,6 +478,10 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::Process()
     int64_t weightDimLoop = ops::CeilDiv(curCoreEmbedDim_, tilingData_.weightDimFactor);
     int64_t weightDimMainLen =  tilingData_.weightDimFactor;
     int64_t weightDimTailLen =  curCoreEmbedDim_ - tilingData_.weightDimFactor * (weightDimLoop - 1);
+
+    weightRowLoop_ = ops::CeilDiv(tilingData_.indiceSize, tilingData_.weightRowFactor);
+    weightRowMainLen_ =  tilingData_.weightRowFactor;
+    weightRowTailLen_ =  tilingData_.indiceSize - tilingData_.weightRowFactor * (weightRowLoop_ - 1);
 
     TensorAlloc();
     for (int64_t indiceLpIdx = 0; indiceLpIdx < indicesLoop; indiceLpIdx++) {

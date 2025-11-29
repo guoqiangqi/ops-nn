@@ -44,21 +44,32 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     void SetTilingData();
+    int64_t GetOffsetAlignSize1D(int64_t offsetFactor);
+    int64_t GetWeightAlignSize1D(int64_t weightRowFactor, int64_t weightDimFactor);
+    int64_t GetInidcesAlignSize2D(int64_t indicesFactor);
+    int64_t GetWeightAlignSize2D(int64_t weightRowFactor, int64_t weightDimFactor);
+    void Compute2DFactor();
+    void Compute1DFactor();
+
 private:
     ge::DataType indicesType_;
     ge::DataType offsetsType_;
+    uint64_t weightShapeSize_ {0};
     uint64_t ubSize_ = 0;
     uint64_t totalCoreNum_ = 0;
     int64_t usedCoreNum_ = 0;
     int64_t numBags_ = 0;
     int64_t embeddingDim_ = 0;
     int64_t indicesNumel_ = 0;
+    int64_t sampleWeightNum_ = 0;
     int64_t indiceSize_ = 0;
     int64_t weightTypeSize_ = 0;
     int64_t indicesTypeSize_ = 0;
     int64_t offsetsTypeSize_ = 0;
+    int64_t promoteTypeSize_ = 0;
     int64_t offsetsNum_ = 0;
     int64_t mode_ = 0;
+    int64_t isSimt_ = 0;
     int64_t isNeedOffset_ = 0;
     int64_t isNeedSampleWeight_ = 0;
     bool inclueLastOfst_ = 0;
@@ -72,6 +83,7 @@ private:
     int64_t indicesFactor_ = 0;
     int64_t offsetsFactor_ = 0;
     int64_t weightDimFactor_ = 0;
+    int64_t weightRowFactor_ = 0;
     int64_t indicesLimit_ = 0;
 
     const char* opName = "EmbeddingBag";

@@ -42,9 +42,12 @@ TILING_DATA_FIELD_DEF(int64_t, colTailNum);
 TILING_DATA_FIELD_DEF(int64_t, indicesFactor);
 TILING_DATA_FIELD_DEF(int64_t, offsetsFactor);
 TILING_DATA_FIELD_DEF(int64_t, weightDimFactor);
+TILING_DATA_FIELD_DEF(int64_t, weightRowFactor);
 TILING_DATA_FIELD_DEF(int64_t, isNeedSampleWeight);
 TILING_DATA_FIELD_DEF(int64_t, indicesNumel);
 TILING_DATA_FIELD_DEF(int64_t, indicesLimit);
+TILING_DATA_FIELD_DEF(int64_t, sampleWeightNum);
+
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(EmbeddingBag, EmbeddingBagTilingData)
 
