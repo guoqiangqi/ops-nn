@@ -62,7 +62,6 @@ TEST_F(l2ErfinvTest, 003_dtype_bfloat16)
 
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    //  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // dtype int64
@@ -203,8 +202,6 @@ TEST_F(l2ErfinvTest, 013_format_private)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    //  ut.TestPrecision();
 }
 
 // 正常路径，float32，inplace
