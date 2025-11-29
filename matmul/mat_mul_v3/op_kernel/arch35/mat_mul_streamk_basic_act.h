@@ -14,11 +14,12 @@
  */
 #ifndef MAT_MUL_STREAMK_BASIC_ACT_H
 #define MAT_MUL_STREAMK_BASIC_ACT_H
+
+#include "matmul_act/matmul/block/block_scheduler_policy.h"
+#include "matmul_act/matmul/block/block_scheduler_utils.h"
+#include "matmul_act/matmul/kernel/kernel_matmul_streamk.h"
 #include "block_scheduler_streamk.h"
-#include "include/matmul/block/block_scheduler_policy.h"
-#include "include/matmul/block/block_scheduler_utils.h"
-#include "include/matmul/block/block_mmad_builder.h"
-#include "include/matmul/kernel/kernel_matmul_streamk.h"
+
 using namespace Act;
 using namespace Act::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,

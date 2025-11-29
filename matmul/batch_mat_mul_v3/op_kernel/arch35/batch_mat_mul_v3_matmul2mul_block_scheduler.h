@@ -16,9 +16,8 @@
 #ifndef BATCH_MAT_MUL_V3_MATMUL2MUL_BLOCK_SCHEDULER_H
 #define BATCH_MAT_MUL_V3_MATMUL2MUL_BLOCK_SCHEDULER_H
 
-#include "include/matmul/block/block_scheduler_utils.h"
-#include "include/matmul/block/block_scheduler_policy.h"
-#include "include/utils/status_utils.h"
+#include "matmul_act/matmul/block/block_scheduler_policy.h"
+#include "matmul_act/matmul/block/block_scheduler_utils.h"
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
 namespace Act {

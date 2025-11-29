@@ -21,19 +21,11 @@
 #include "arch35/mat_mul_stream_k_kernel.h"
 #include "arch35/mat_mul_full_load.h"
 #include "arch35/mat_mul_fixpipe_opti.h"
+#include "arch35/mat_mul_input_k_eq_zero_clear_output.h"
 
-#include "include/matmul/block/block_scheduler_policy.h"
-#include "include/matmul/block/block_scheduler_utils.h"
-#include "arch35/block_scheduler_aswt.h"
-#include "arch35/block_scheduler_streamk.h"
-#include "include/epilogue/block_epilogue_empty.h"
-#include "include/matmul/block/block_mmad_builder.h"
-#include "include/matmul/kernel/kernel_matmul_without_que.h"
-#include "include/matmul/kernel/kernel_matmul_streamk.h"
 #include "arch35/mat_mul_pingpong_basic_act.h"
 #include "arch35/mat_mul_streamk_basic_act.h"
 #include "arch35/mat_mul_fixpipe_opti_basic_act.h"
-#include "arch35/mat_mul_input_k_eq_zero_clear_output.h"
 
 using namespace Act;
 using namespace Act::Gemm;

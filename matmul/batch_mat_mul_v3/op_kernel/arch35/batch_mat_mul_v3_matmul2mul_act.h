@@ -16,8 +16,11 @@
 #ifndef BATCH_MAT_MUL_V3_MATMUL2MUL_ACT_H
 #define BATCH_MAT_MUL_V3_MATMUL2MUL_ACT_H
 
-#include "include/matmul/kernel/kernel_batch_matmul_to_mul.h"
+#include "matmul_act/matmul/block/block_scheduler_policy.h"
+#include "matmul_act/matmul/block/block_scheduler_utils.h"
+#include "matmul_act/matmul/kernel/kernel_batch_matmul_to_mul.h"
 #include "batch_mat_mul_v3_matmul2mul_block_scheduler.h"
+
 using namespace Act;
 using namespace Act::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>

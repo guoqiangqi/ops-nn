@@ -16,9 +16,8 @@
 #ifndef ACT_BLOCK_SCHEDULER_ASWT_BUILTIN_H
 #define ACT_BLOCK_SCHEDULER_ASWT_BUILTIN_H
 
-#include "include/matmul/block/block_scheduler_utils.h"
-#include "include/matmul/block/block_scheduler_policy.h"
-#include "include/utils/status_utils.h"
+#include "matmul_act/matmul/block/block_scheduler_policy.h"
+#include "matmul_act/matmul/block/block_scheduler_utils.h"
 #include "mat_mul_tiling_data.h"
 
 namespace Act {
@@ -232,7 +231,7 @@ public:
             blkM = mTileIdx_ == (mTileNum_ - 1) ? mL1TailLast_ : mL1TailMain_;
         }
         int64_t mL0 = blkM;
-        int64_t nL0 = blkN; 
+        int64_t nL0 = blkN;
         if (tileIdx / blockNum_ != (perCoreBlockNum_ - 1) || tailCnt_ == 1) {
             // mL1, nL1, k, batch, mL0, nL0
             mL0 = AscendC::Std::min(AscendC::Std::min(baseM_, blkM), blkM - mOffset);

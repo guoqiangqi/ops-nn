@@ -16,9 +16,8 @@
 #ifndef ACT_BLOCK_SCHEDULER_STREAMK_BUILTIN_H
 #define ACT_BLOCK_SCHEDULER_STREAMK_BUILTIN_H
 
-#include "include/matmul/block/block_scheduler_utils.h"
-#include "include/matmul/block/block_scheduler_policy.h"
-#include "include/utils/status_utils.h"
+#include "matmul_act/matmul/block/block_scheduler_utils.h"
+#include "matmul_act/matmul/block/block_scheduler_policy.h"
 #include "mat_mul_tiling_data.h"
 
 namespace Act {

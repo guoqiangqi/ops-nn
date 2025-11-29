@@ -39,6 +39,8 @@ ops-nn:
       - "*/*/op_host/**/*.h"
       - "*/*/op_api/**/*.h"
       - "*/*/op_graph/**/*.h"
+      - "matmul/common/matmul_act/**/*.h"
+      - "matmul/common/fusedmatmul_act/**/*.h"
       - scripts/kernel/binary_config/ascendc_config.json
       - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
       - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp

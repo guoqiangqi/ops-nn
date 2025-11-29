@@ -14,8 +14,12 @@
  */
 #ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_ACT_H
 #define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_ACT_H
-#include "include/matmul/kernel/kernel_matmul_iterbatch.h"
+
+#include "matmul_act/matmul/block/block_scheduler_policy.h"
+#include "matmul_act/matmul/block/block_scheduler_utils.h"
+#include "matmul_act/matmul/kernel/kernel_matmul_iterbatch.h"
 #include "batch_mat_mul_v3_iterbatch_basicapi_block_scheduler.h"
+
 using namespace Act;
 using namespace Act::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>

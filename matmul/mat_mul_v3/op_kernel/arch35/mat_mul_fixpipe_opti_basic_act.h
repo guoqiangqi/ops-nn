@@ -15,12 +15,11 @@
 #ifndef MAT_MUL_FIXPIPE_BASIC_ACT_H
 #define MAT_MUL_FIXPIPE_BASIC_ACT_H
 
-#include "include/matmul/block/block_scheduler_policy.h"
-#include "include/matmul/block/block_scheduler_utils.h"
+#include "matmul_act/matmul/block/block_scheduler_policy.h"
+#include "matmul_act/matmul/block/block_scheduler_utils.h"
+#include "matmul_act/matmul/kernel/kernel_matmul_mix_fixpipe_opti.h"
+#include "matmul_act/epilogue/block_epilogue_fixpipe.h"
 #include "block_scheduler_aswt.h"
-#include "include/epilogue/block_epilogue_fixpipe.h"
-#include "include/matmul/block/block_mmad_builder.h"
-#include "include/matmul/kernel/kernel_matmul_mix_fixpipe_opti.h"
 namespace MatmulV3Advanced {
 using namespace Act;
 using namespace Act::Gemm;
