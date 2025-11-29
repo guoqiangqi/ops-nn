@@ -44,11 +44,13 @@ ops-nn:
       - scripts/kernel/binary_config/ascendc_config.json
       - activation/clipped_swiglu/examples/test_aclnn_clipped_swiglu.cpp
       - activation/clipped_swiglu/op_host/clipped_swiglu_def.cpp
-      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_common.h
-      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_1d_sum.h
-      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_1d_mean.h
-      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_1d_max.h
-      - index/embedding_bag/op_kernel/v35/embedding_bag_regbase_2d.h
+      - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_common.h
+      - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_sum.h
+      - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_mean.h
+      - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_max.h
+      - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_2d.h
+      - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_1d_simt.h
+      - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_2d_simt.h
       - index/embedding_bag/op_kernel/embedding_bag_apt.cpp
       - index/embedding_bag/op_host/embedding_bag_def.cpp
       - index/sparse_to_dense/op_kernel/sparse_to_dense.cpp

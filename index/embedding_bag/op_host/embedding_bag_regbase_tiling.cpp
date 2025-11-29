@@ -39,6 +39,15 @@ constexpr int64_t DIM_TWO = 2;
 constexpr int64_t MDOE_SUM = 0;
 constexpr int64_t MDOE_MEAN = 1;
 constexpr int64_t MDOE_MAX = 2;
+constexpr int64_t QUE_NUM_THREE = 3;
+constexpr int64_t INDICE_QUE_NUM = 3;
+constexpr int64_t OFFSET_QUE_NUM = 3;
+constexpr uint64_t WEIGHT_DIM_QUE_NUM_SUM_MEAN = 2;
+constexpr uint64_t WEIGHT_DIM_QUE_NUM_MAX = 5;
+constexpr uint64_t MAX_SIMT_EMBDDING_BYTES = 256;
+constexpr uint64_t OFFSET_DIFF_TYPE_SMALL = 2;
+constexpr uint64_t OFFSET_DIFF_TYPE_LARGE = 3;
+constexpr int64_t INIDCES_LIMIT_BYTE = 1024 * 32;
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int64_t BASE_BLOCK_SIZE = 2048;
 constexpr int64_t DCACHE_SIZE = 32U * 1024U;
@@ -55,6 +64,8 @@ constexpr uint64_t TILING_KEY_INDICES_1D = 100;
 constexpr uint64_t TILING_KEY_INDICES_2D = 200;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t WEIGHT_DIM_LIMIT = 128L;
+constexpr uint64_t TILING_KEY_SIMT_1D = 300;
+constexpr uint64_t TILING_KEY_SIMT_2D = 400;
 
 bool EmbeddingBagRegBaseTiling::IsCapable()
 {
@@ -68,7 +79,9 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetPlatformInfo()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     ubSize_ -= DCACHE_SIZE;
-    OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "fail to get coreNum."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (aivNum <= 0), OP_LOGE(opName, "fail to get coreNum."),
+        return ge::GRAPH_FAILED);
     totalCoreNum_ = aivNum;
 
     return ge::GRAPH_SUCCESS;
@@ -79,8 +92,9 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     auto weight = context_->GetInputShape(WEIGHT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, weight);
     auto weightShape = weight->GetStorageShape();
-    OP_CHECK_IF(
-        weightShape.GetDimNum() != DIM_TWO, OP_LOGE(opName, "weight shape check failed."), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(weightShape.GetDimNum() != DIM_TWO,
+        OP_LOGE(opName, "weight shape check failed."), return ge::GRAPH_FAILED);
     auto numEmbeddings_ = weightShape.GetDim(0);
     embeddingDim_ = weightShape.GetDim(1);
     weightShapeSize_ = static_cast<uint64_t>(embeddingDim_ * numEmbeddings_);
@@ -135,6 +149,10 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     paddingIdx_ = *(attrs->GetAttrPointer<int64_t>)(ATTR_PADD_INDEX);
     paddingIdx_ = paddingIdx_ < 0 ? paddingIdx_ + numEmbeddings_ : paddingIdx_;
 
+    if (embeddingDim_ * weightTypeSize_ <= MAX_SIMT_EMBDDING_BYTES) {
+        usedCoreNum_ = totalCoreNum_;
+        isSimt_ = 1;
+    }
     if (indiceShape.GetDimNum() == 1) {
         numBags_ = inclueLastOfst_ ? offsetsNum_ - 1 : offsetsNum_;
         isNeedOffset_ = 1;
@@ -473,14 +491,22 @@ ge::graphStatus EmbeddingBagRegBaseTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+
 uint64_t EmbeddingBagRegBaseTiling::GetTilingKey() const
 {
     uint64_t tilingKey = 0;
-    if (isNeedOffset_ == 1) {
-        tilingKey = TILING_KEY_INDICES_1D;
-    } else {
-        tilingKey = TILING_KEY_INDICES_2D;
+    if (isSimt_ == 1) {
+        tilingKey = isNeedOffset_ ? TILING_KEY_SIMT_1D : TILING_KEY_SIMT_2D;
+
+        if (weightShapeSize_ <= UINT32_MAX) {
+            tilingKey += (offsetsType_ == indicesType_) ? 0 : OFFSET_DIFF_TYPE_SMALL;
+        } else {
+            tilingKey += (offsetsType_ == indicesType_) ? 1 : OFFSET_DIFF_TYPE_LARGE;
+        }
+        return tilingKey;
     }
+
+    tilingKey = isNeedOffset_ ? TILING_KEY_INDICES_1D : TILING_KEY_INDICES_2D;
     if (offsetsType_ != indicesType_) {
         tilingKey += 1;
     }

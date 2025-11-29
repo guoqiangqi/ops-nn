@@ -54,9 +54,9 @@ protected:
 private:
     ge::DataType indicesType_;
     ge::DataType offsetsType_;
-    uint64_t weightShapeSize_ {0};
     uint64_t ubSize_ = 0;
     uint64_t totalCoreNum_ = 0;
+    uint64_t weightShapeSize_ {0};
     int64_t usedCoreNum_ = 0;
     int64_t numBags_ = 0;
     int64_t embeddingDim_ = 0;
