@@ -69,14 +69,12 @@ uint64_t GetStepSmallK91095(const MatMulV3Args& args, const MatMulV3RunInfo& run
     uint64_t stepSmallK = runInfo.stepKb;
     uint64_t dtypeSize = args.aDtypeSize;
     ge::DataType inputType = args.aType;
-    ge::Format inputFormat = args.bFormat;
     bool isTrans = args.isBTrans;
     if (isBL1FullLoad) {
         stepBigK = runInfo.stepKb;
         stepSmallK = runInfo.stepKa;
         dtypeSize = args.bDtypeSize;
         inputType = args.bType;
-        inputFormat = args.aFormat;
         isTrans = args.isATrans;
     }
 
@@ -519,7 +517,7 @@ void MatMulV3AswFullLoadTiling::AdjustTilingCommon(uint64_t aBatchDimAll)
     runInfo_.depthB1 = runInfo_.stepN * runInfo_.stepKb;
 }
 
-// adjust tiling default for bL1FullLoad 
+// adjust tiling default for bL1FullLoad
 void MatMulV3AswFullLoadTiling::AdjustTilingDefault(uint64_t biasBatchDimAll)
 {
     uint64_t bL1Size = runInfo_.baseK * runInfo_.depthB1 * runInfo_.baseN * args_.bDtypeSize;

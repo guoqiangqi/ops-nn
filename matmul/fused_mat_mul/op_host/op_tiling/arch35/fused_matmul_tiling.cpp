@@ -294,7 +294,7 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     }
     bool useBuiltInTiling = false;
     OP_TILING_CHECK(
-        BuiltInTilingCheck(context, useBuiltInTiling),
+        BuiltInTilingCheck(context, useBuiltInTiling) != ge::GRAPH_SUCCESS,
         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to check built-in tiling"), return ge::GRAPH_FAILED);
     if (useBuiltInTiling) {
         return fused_matmul::FusedMatMulBuiltInTiling(context).DoTiling();

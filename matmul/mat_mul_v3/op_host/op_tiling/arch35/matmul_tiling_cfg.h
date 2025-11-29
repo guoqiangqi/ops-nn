@@ -39,7 +39,7 @@ public:
 
     virtual ~MatMulTilingCfg() {};
 
-    virtual ge::graphStatus Update(const TilingResult& result) {
+    virtual ge::graphStatus Update(const TilingResult& /*result*/) {
         return ge::GRAPH_SUCCESS;
     };
 

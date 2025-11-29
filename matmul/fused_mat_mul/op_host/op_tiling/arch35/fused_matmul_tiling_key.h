@@ -19,7 +19,6 @@
 #include "tiling_base/tiling_key.h"
 #include "fused_matmul_common.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_key.h"
-#include "../../../op_kernel/arch35/fused_mat_mul_tilingkey.h"
 
 namespace optiling {
 namespace fused_matmul {

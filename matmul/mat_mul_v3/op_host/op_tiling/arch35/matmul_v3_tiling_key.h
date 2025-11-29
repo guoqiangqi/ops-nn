@@ -12,11 +12,10 @@
  * \file matmul_v3_tiling_key.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_TILING_KEY_H__
-#define __OP_HOST_MATMUL_V3_TILING_KEY_H__
+#ifndef OP_HOST_MATMUL_V3_TILING_KEY_H
+#define OP_HOST_MATMUL_V3_TILING_KEY_H
 
 #include <sstream>
-#include "tiling_base/tiling_key.h"
 #include "../../../op_kernel/arch35/mat_mul_v3_tiling_key_public.h"
 
 namespace optiling {
@@ -121,4 +120,4 @@ protected:
 } // namespace matmul_v3_advanced
 } // namespace optiling
 
-#endif // __OP_HOST_MATMUL_V3_TILING_KEY_H__
+#endif // OP_HOST_MATMUL_V3_TILING_KEY_H

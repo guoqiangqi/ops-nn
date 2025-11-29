@@ -16,6 +16,9 @@
 #ifndef __OP_HOST_MATMUL_V3_ASW_LOADBALANCE_TABLE_H__
 #define __OP_HOST_MATMUL_V3_ASW_LOADBALANCE_TABLE_H__
 
+#include <vector>
+#include <cstdint>
+#include "matmul_v3_common_advanced.h"
 namespace optiling {
 namespace matmul_v3_advanced {
 // X1维度档位点快速查找索引表{block, counts, index}
