@@ -12,7 +12,7 @@
  * \file transpose_batch_mat_mul_def.cpp
  * \brief
  */
-#include "register/op_def_registry.h"
+#include "register/op_def_registry.h" 
 
 namespace ops {
 class TransposeBatchMatMul : public OpDef {

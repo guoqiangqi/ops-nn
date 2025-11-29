@@ -12,7 +12,7 @@
  * \file batch_mat_mul_v3_def.cpp
  * \brief
  */
-#include "register/op_def_registry.h"
+#include "register/op_def_registry.h" 
 
 namespace ops {
 class BatchMatMulV3 : public OpDef {
