@@ -14,7 +14,7 @@
 #include "../../utils/arch.h"
 #include "../../utils/tensor_traits.h"
 #include "../../constant.h"
-#include "include/utils/tuple_utils.h"
+#include "act/utils/tuple_utils.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Tile::detail {
 // ND 转置场景(kn)

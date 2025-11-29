@@ -16,7 +16,7 @@
 #ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_MMAD_MX_WEIGHT_FROM_UB_H
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_MMAD_MX_WEIGHT_FROM_UB_H
 
-#include "include/matmul/block/block_mmad_b_prologue_mx.h"
+#include "act/matmul/block/block_mmad_b_prologue_mx.h"
 #include "../../quant_batch_matmul_v4_tiling_data.h"
 
 namespace Act {

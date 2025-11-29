@@ -21,7 +21,7 @@
 #include "kernel_operator.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "lib/matmul_intf.h"
-#include "include/utils/integral_constant.h"
+#include "act/utils/integral_constant.h"
 #include "../utils/math_utils.h"
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Kernel {
 

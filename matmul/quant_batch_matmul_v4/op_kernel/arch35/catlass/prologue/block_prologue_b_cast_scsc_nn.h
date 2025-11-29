@@ -15,7 +15,7 @@
 
 #ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_PROLOGUE_BLOCK_PROLOGUE_B_CAST_SCSC_NN_H
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_PROLOGUE_BLOCK_PROLOGUE_B_CAST_SCSC_NN_H
-#include "include/prologue/block_prologue_b_cast_scsc.h"
+#include "act/prologue/block_prologue_b_cast_scsc.h"
 #include "../../quant_batch_matmul_v4_tiling_data.h"
 
 namespace Act {

@@ -15,7 +15,7 @@
 #include "../tile/tile_antiquant.h"
 #include "../dispatch_policy.h"
 #include "../../utils/underscore.h"
-#include "include/utils/tuple_utils.h"
+#include "act/utils/tuple_utils.h"
 #include "../../utils/tensor_utils.h"
 #include "../../utils/arch.h"
 #include "../../utils/math_utils.h"

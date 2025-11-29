@@ -24,7 +24,7 @@
 #include "act/prologue/dispatch_policy.h"
 #include "act/kernel/kernel_matmul_a_prefetch_b_antiquant.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
-#include "include/utils/integral_constant.h"
+#include "act/utils/integral_constant.h"
 
 using AscendC::int4b_t;
 

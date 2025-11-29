@@ -16,7 +16,7 @@
 #ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PROLOGUE_NN_H
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_KERNEL_KERNEL_MATMUL_MIX_WITH_WEIGHT_PROLOGUE_NN_H
 
-#include "include/matmul/kernel/kernel_matmul_mix_with_weight_prologue.h"
+#include "act/matmul/kernel/kernel_matmul_mix_with_weight_prologue.h"
 #include "../../quant_batch_matmul_v4_tiling_data.h"
 
 namespace Act {

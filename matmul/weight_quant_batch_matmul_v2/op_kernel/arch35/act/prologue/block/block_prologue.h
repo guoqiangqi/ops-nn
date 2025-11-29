@@ -11,7 +11,7 @@
 #ifndef ARCH35_ACT_PROLOGUE_BLOCK_BLOCK_PROLOGUE_H
 #define ARCH35_ACT_PROLOGUE_BLOCK_BLOCK_PROLOGUE_H
 
-#include "include/utils/integral_constant.h"
+#include "act/utils/integral_constant.h"
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Block {
 template <class DispatchPolicy, class... Args>
 class BlockPrologue {

@@ -15,7 +15,7 @@
 #include "../tile/tile_antiquant.h"
 #include "../dispatch_policy.h"
 #include "../../utils/underscore.h"
-#include "include/utils/tuple_utils.h"
+#include "act/utils/tuple_utils.h"
 #include "../../utils/tensor_utils.h"
 #include "../../utils/arch.h"
 #include "../../utils/math_utils.h"
@@ -302,9 +302,9 @@ private:
     __aicore__ inline void UpdateWeightL1Stride(uint64_t l1RequireVfComputeRealK)
     {
         if constexpr (WEIGHT_NZ) {
-            // nz kn n1,k1,k0,n0
-            SetStride(
-                weightF16L1_, MakeStride(_128{},_1{}));
+            // nz kn
+            // layout: (n1*k1*k0(2),k0(8)*n0)
+            SetStride(weightF16L1_, MakeStride(_128{}, _1{}));
         } else {
             // nd nk k1,n1,n0,k0
             SetStride(

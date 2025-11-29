@@ -15,7 +15,7 @@
 
 #ifndef QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
 #define QUANT_BATCH_MATMUL_V4_ARCH35_CATLASS_BLOCK_BLOCK_SCHEDULER_SWIZZLE_IN_MN_CORE_NN_H
-#include "include/matmul/block/block_scheduler_swizzle_in_mn_core.h"
+#include "act/matmul/block/block_scheduler_swizzle_in_mn_core.h"
 #include "../../quant_batch_matmul_v4_tiling_data.h"
 /*
 iterateOrder = 0

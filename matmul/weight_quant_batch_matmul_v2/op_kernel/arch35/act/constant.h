@@ -11,7 +11,7 @@
 #ifndef ARCH35_ACT_CONSTANT_H
 #define ARCH35_ACT_CONSTANT_H
 
-#include "include/utils/integral_constant.h"
+#include "act/utils/integral_constant.h"
 #include "utils/tensor_traits.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act {

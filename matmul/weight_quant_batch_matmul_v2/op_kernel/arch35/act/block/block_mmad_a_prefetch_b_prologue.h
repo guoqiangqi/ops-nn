@@ -21,7 +21,7 @@
 #include "../utils/gemm_type.h"
 #include "../utils/tensor_utils.h"
 #include "../dispatch_policy.h"
-#include "include/utils/tuple_utils.h"
+#include "act/utils/tuple_utils.h"
 #include "kernel_operator_intf.h"
 #include "../utils/underscore.h"
 #include "../utils/tensor_traits.h"
