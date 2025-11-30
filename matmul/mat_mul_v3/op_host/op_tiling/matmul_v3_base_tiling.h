@@ -110,7 +110,6 @@ protected:
     bool DoBL1FullLoadTilingBase();
     bool DoBL1CoreSplitFullLoadTiling();
     bool SupportMultiSplitK() const;
-    bool SupportForceGrpAccForFp32() const;
     void GetMoreMultiCoreSplitKArgs();
     bool DoDeterministicMultiCoreSplitKTiling();
     void OptCoreNumsDeterministicMultiCoreSplitK();

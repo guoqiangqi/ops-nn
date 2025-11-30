@@ -27,22 +27,22 @@ namespace {
 static const aclTensor* MatMulV3Common(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const op::DataType output_dtype,
     const op::Format output_format, const op::Format output_ori_format, const bool transposeX1, const bool transposeX2,
-    const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor)
+    const bool offsetX, const bool enableHf32, aclOpExecutor* executor)
 {
     const aclTensor* offsetW = nullptr;
-    L0_DFX(MatMulV3Common, x1, x2, transposeX1, transposeX2, offsetX, opImplMode);
+    L0_DFX(MatMulV3Common, x1, x2, transposeX1, transposeX2, offsetX, enableHf32);
     auto mm_out = executor->AllocTensor(output_dtype, output_format, output_ori_format);
     auto ret = INFER_SHAPE(
         MatMulV3, OP_INPUT(x1, x2, bias, offsetW), OP_OUTPUT(mm_out),
-        OP_ATTR(transposeX1, transposeX2, offsetX, opImplMode));
+        OP_ATTR(transposeX1, transposeX2, offsetX, enableHf32));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
         return nullptr;
     }
-    uint32_t execMode = opImplMode == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
+    uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         MatMulV3, OP_INPUT(x1, x2, bias, offsetW), OP_OUTPUT(mm_out),
-        OP_ATTR(transposeX1, transposeX2, offsetX, opImplMode), OP_MODE(execMode));
+        OP_ATTR(transposeX1, transposeX2, offsetX, enableHf32), OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr, "Add to launcher list aicore failed.");
     return mm_out;
 }
@@ -134,12 +134,12 @@ const aclTensor* MatMulNdNz(
 
 const aclTensor* MatMulV3Nd(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const bool transposeX1, const bool transposeX2,
-    const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor)
+    const bool offsetX, const bool enableHf32, aclOpExecutor* executor)
 {
     L0_DFX(MatMulV3Nd);
     return MatMulV3Common(
         x1, x2, bias, x1->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND, transposeX1, transposeX2, offsetX,
-        opImplMode, executor);
+        enableHf32, executor);
 };
 
 const aclTensor* GemmV3Nd(
