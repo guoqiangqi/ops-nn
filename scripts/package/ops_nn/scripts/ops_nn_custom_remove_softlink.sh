@@ -128,7 +128,7 @@ if [ -n "$ops_nn_version_dir" ]; then
     remove_ops_nn_opp_link ${opp_host_path} "libophost_nn.so"
 
     opp_graph_inc_path=${opp_dst_dir}/built-in/op_graph/inc
-    remove_ops_nn_opp_link ${opp_graph_inc_path} "nn_ops.h"
+    remove_ops_nn_opp_link ${opp_graph_inc_path} "ops_proto_nn.h"
 
     latest_api_inc_path=${arch_dst_dir}/include/aclnnop
     opp_api_inc_path=${opp_dst_dir}/include/aclnnop

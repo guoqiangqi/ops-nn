@@ -5,7 +5,7 @@
     </file_info>
 
     <file_info value="op_graph" copy_type="delivery" src_path="" dst_path="built-in/op_graph/inc" install_path="opp/built-in/op_graph/inc" install_type="devel">
-        <file value="nn_ops.h"/>
+        <file value="ops_proto_nn.h"/>
     </file_info>
 
     <file_info value="aclnn_api" copy_type="delivery" src_path="built-in/op_api" dst_path="built-in/op_impl/ai_core/tbe/op_api/lib/linux/$(ARCH)" install_path="opp/built-in/op_impl/ai_core/tbe/op_api/lib/linux/$(ARCH)">

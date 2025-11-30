@@ -80,7 +80,7 @@ function(gen_opgraph_symbol)
   endif()
 
   install(
-    FILES ${ASCEND_GRAPH_CONF_DST}/nn_ops.h
+    FILES ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.h
     DESTINATION ${OPGRAPH_INC_INSTALL_DIR}
     OPTIONAL
     )
