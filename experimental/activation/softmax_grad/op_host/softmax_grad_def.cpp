@@ -72,7 +72,7 @@ public:
             .ListInt(std::vector<int64_t>{-1});        // 数据类型 = ListInt，默认值 = [-1]
 
 
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 
