@@ -15,21 +15,26 @@
  * \brief AscendC kernel entry for LogSoftmaxGrad (Template Tiling / high_performance)
  */
 
-#include "tiling/tiling_api.h"
-#include "log_softmax_grad.h"           // NsLogSoftmaxGrad::LogSoftmaxGrad<T>
+#include "log_softmax_grad.h"             // NsLogSoftmaxGrad::LogSoftmaxGrad<T>
 #include "log_softmax_grad_tiling_data.h"
-#include "log_softmax_grad_tiling_key.h" // LOG_SOFTMAX_GRAD_TPL_SCH_MODE_FP16/FP32/BF16
-
-using namespace NsLogSoftmaxGrad;
+#include "log_softmax_grad_tiling_key.h"  // LOG_SOFTMAX_GRAD_TPL_SCH_MODE_FP16/FP32/BF16
 
 // schMode 的取值和 log_softmax_grad_tiling_key.h 里保持一致
-// 日志里可以看到 Encode Book:
-// [Template Tiling] Encode Book is {'schMode': {'00': 0, '01': 1, '10': 2}}
-// 我们直接用那几个宏来做比较即可。
+
+enum class LogSoftmaxGradTilingKey : uint32_t
+{
+    TILING_KEY_EXAMPLE_FP16 = 0,
+    TILING_KEY_EXAMPLE_FP32 = 1,
+    TILING_KEY_EXAMPLE_BF16 = 2,
+    
+};
+
+
+
 template <uint32_t schMode>
-__global__ __aicore__ void log_softmax_grad(GM_ADDR y,
-                                            GM_ADDR gy,
-                                            GM_ADDR gx,
+__global__ __aicore__ void log_softmax_grad(GM_ADDR y,         // input0: 前向 log_softmax 输出 (x/y)
+                                            GM_ADDR gy,        // input1: 上游梯度 grad
+                                            GM_ADDR gx,        // output0: 对前向输入的梯度
                                             GM_ADDR workspace,
                                             GM_ADDR tiling)
 {
@@ -37,25 +42,23 @@ __global__ __aicore__ void log_softmax_grad(GM_ADDR y,
     REGISTER_TILING_DEFAULT(LogSoftmaxGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxGradTilingData, td, tiling);
 
-    // 对应 mix vector core 类型（和你之前一致）
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_VECTOR_CORE);
+    // 对应 mix vector core 类型
+    // KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_VECTOR_CORE);
 
     // 根据模板参数 schMode 选择不同 dtype 的算子实例
-    if constexpr (schMode == LOG_SOFTMAX_GRAD_TPL_SCH_MODE_FP16) {
-        LogSoftmaxGrad<half> op;
+    if constexpr (schMode == static_cast<uint32_t>(LogSoftmaxGradTilingKey::TILING_KEY_EXAMPLE_FP16)) {
+        NsLogSoftmaxGrad::LogSoftmaxGrad<half> op;
+        // 正确顺序：y_forward, grad, grad_input
         op.Init(y, gy, gx, workspace, &td);
         op.Process();
-    } else if constexpr (schMode == LOG_SOFTMAX_GRAD_TPL_SCH_MODE_FP32) {
-        LogSoftmaxGrad<float> op;
+    }
+    if constexpr (schMode == static_cast<uint32_t>(LogSoftmaxGradTilingKey::TILING_KEY_EXAMPLE_FP32)) {
+        NsLogSoftmaxGrad::LogSoftmaxGrad<float> op;
         op.Init(y, gy, gx, workspace, &td);
         op.Process();
-    } else if constexpr (schMode == LOG_SOFTMAX_GRAD_TPL_SCH_MODE_BF16) {
-        LogSoftmaxGrad<bfloat16_t> op;
-        op.Init(y, gy, gx, workspace, &td);
-        op.Process();
-    } else {
-        // 理论上不会走到这里，兜底给一个 fp32 分支
-        LogSoftmaxGrad<float> op;
+    } 
+    if constexpr (schMode == static_cast<uint32_t>(LogSoftmaxGradTilingKey::TILING_KEY_EXAMPLE_BF16)) {
+        NsLogSoftmaxGrad::LogSoftmaxGrad<bfloat16_t> op;
         op.Init(y, gy, gx, workspace, &td);
         op.Process();
     }

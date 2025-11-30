@@ -23,23 +23,29 @@
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
 
-#include "../op_kernel/log_softmax_grad_tiling_data.h"
-#include "../op_kernel/log_softmax_grad_tiling_key.h"
-
+#include "activation/log_softmax_grad/op_kernel/log_softmax_grad_tiling_data.h"
+#include "activation/log_softmax_grad/op_kernel/log_softmax_grad_tiling_key.h"
 
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-constexpr uint32_t BLOCK_DIM_DEFAULT        = 8;          // 默认 blockDim
-constexpr uint32_t WORKSPACE_SIZE_BYTES     = 0U;         // 当前 AscendC kernel 未使用 GM workspace
-constexpr int32_t  ATTR_DIM_INDEX           = 0;          // dim / axis 属性在 Attr 列表中的索引
-constexpr int32_t  MAX_RANK_SUPPORTED       = 8;          // 简单限制一下最大维度
-constexpr int64_t  UB_SAFE_TILE_CAP         = 1LL << 15;  // host 粗略 tile 上限
-constexpr int64_t  UB_SAFE_TILE_CAP_INNERGT1 = 4096;      // inner>1 时更保守
+constexpr uint32_t BLOCK_DIM_HARD_CAP         = 32;        // AICore 数上限
+constexpr uint32_t BLOCK_DIM_FALLBACK        = 8;          // Fallback blockDim
+constexpr uint32_t WORKSPACE_SIZE_BYTES      = 0U;         // 当前 AscendC kernel 未使用 GM workspace
+constexpr int32_t  ATTR_DIM_INDEX            = 0;          // dim / axis 属性在 Attr 列表中的索引
+constexpr int32_t  MAX_RANK_SUPPORTED        = 8;          // 简单限制一下最大维度
+constexpr int64_t  UB_SAFE_TILE_CAP          = (1LL << 15);
+constexpr int64_t  UB_SAFE_TILE_CAP_INNERGT1 = 4096;
 
+// 平台相关的编译期信息：只放 core 数和 UB 大小即可
 struct LogSoftmaxGradCompileInfo {
+    int64_t totalCoreNum=0;  // 可用 AICore 数
+    int64_t ubSize=0;        // 单个 core 的 UB 大小（字节）
+    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910B;
 };
+
+
 
 // ========== 小工具函数 ==========
 
@@ -49,7 +55,6 @@ static inline int64_t SafeMul(int64_t a, int64_t b)
     if (a == 0 || b == 0) {
         return 0;
     }
-    // 简单的溢出保护：如果绝对值过大就直接报错由上层处理
     const int64_t kMax = std::numeric_limits<int64_t>::max();
     if (a > 0 && b > 0 && a > kMax / b) {
         return -1;
@@ -104,19 +109,22 @@ static int32_t ChooseTileSize(int64_t axisLen, int64_t inner, int64_t ubCap)
         return 1;
     }
 
-    if (inner > 1) {
-        int64_t maxTile = UB_SAFE_TILE_CAP_INNERGT1;
-        if (maxTile > ubCap) {
-            maxTile = ubCap;
-        }
-        return static_cast<int32_t>((axisLen < maxTile) ? axisLen : maxTile);
-    } else {
-        if (axisLen > ubCap) {
-            return static_cast<int32_t>(ubCap);
-        }
-        return static_cast<int32_t>(axisLen);
+    // inner > 1 时用更保守的 cap，避免 UB 行列太“扁平”
+    int64_t maxTile = (inner > 1) ? UB_SAFE_TILE_CAP_INNERGT1 : UB_SAFE_TILE_CAP;
+
+    // 不能超过 UB 理论能装的上限
+    if (maxTile > ubCap) {
+        maxTile = ubCap;
     }
+
+    int64_t tile = (axisLen < maxTile) ? axisLen : maxTile;
+    if (tile <= 0) {
+        tile = 1;
+    }
+
+    return static_cast<int32_t>(tile);
 }
+
 
 // ========== 平台信息：UB 大小、core 数量 ==========
 
@@ -141,6 +149,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext *context,
     return ge::GRAPH_SUCCESS;
 }
 
+
 // ========== 获取 shape / axis / dtype 等信息 ==========
 
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext *context,
@@ -152,8 +161,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext *context,
                                          int64_t &axis,
                                          ge::DataType &dataType)
 {
-    // 这里假定 input0 是前向输出 y，input1 是 gradOutput gy，output0 是 gradInput gx，
-    // 三者 shape 一致；我们用 input0 的 origin shape 作为基准
     auto inputYShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputYShapePtr);
 
@@ -219,6 +226,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext *context,
     return ge::GRAPH_SUCCESS;
 }
 
+
 // ========== Workspace 信息 ==========
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
@@ -230,24 +238,42 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
+
 // ========== 主 Tiling 函数 ==========
 
 static ge::graphStatus LogSoftmaxGradTilingFunc(gert::TilingContext *context)
 {
-    // 1. 平台信息：UB / coreNum
+    // 1. 获取 UB / coreNum：
+    //    - 优先使用 compileInfo（Template Tiling 推荐）
+    //    - 如果 compileInfo 为空，则回退到运行时平台信息
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "LogSoftmaxGrad: GetPlatformInfo failed"),
-                return ge::GRAPH_FAILED);
+
+    auto *compileInfo =
+        reinterpret_cast<const LogSoftmaxGradCompileInfo *>(context->GetCompileInfo());
+    if (compileInfo != nullptr &&
+        compileInfo->ubSize > 0 &&
+        compileInfo->totalCoreNum > 0) {
+        ubSize  = static_cast<uint64_t>(compileInfo->ubSize);
+        coreNum = compileInfo->totalCoreNum;
+        OP_LOGI(context,
+                "LogSoftmaxGradTiling: use compileInfo, ubSize=%lu coreNum=%ld",
+                ubSize, coreNum);
+    } else {
+        OP_LOGI(context,
+                "LogSoftmaxGradTiling: compileInfo empty, fallback to runtime PlatformInfo.");
+        OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "LogSoftmaxGrad: GetPlatformInfo failed"),
+                    return ge::GRAPH_FAILED);
+    }
 
     // 2. shape + axis + dtype
-    int64_t outerSize = 0;
-    int64_t axisSize  = 0;
-    int64_t innerSize = 0;
-    int64_t totalElems = 0;
+    int64_t outerSize   = 0;
+    int64_t axisSize    = 0;
+    int64_t innerSize   = 0;
+    int64_t totalElems  = 0;
     int64_t totalSlices = 0;
-    int64_t axis = -1;
+    int64_t axis        = -1;
     ge::DataType dataType = ge::DT_UNDEFINED;
 
     OP_CHECK_IF(
@@ -305,8 +331,23 @@ static ge::graphStatus LogSoftmaxGradTilingFunc(gert::TilingContext *context)
     tiling->needCoreNum = needCoreNum;
     tiling->tileSize    = tileSize;
 
-    // 6. blockDim + tilingKey（使用模板方式，参考 add_example）
-    context->SetBlockDim(BLOCK_DIM_DEFAULT);
+    OP_LOGI(context,
+            "LogSoftmaxGradTiling: outer=%ld axis=%ld inner=%ld slices=%ld "
+            "tile=%d coreNum=%ld",
+            outerSize, axisSize, innerSize, totalSlices,
+            tileSize, needCoreNum);
+
+    // 6. blockDim + tilingKey
+    uint32_t blockDim = 1;
+    if (needCoreNum > 0) {
+        blockDim = static_cast<uint32_t>(needCoreNum);
+        if (blockDim > BLOCK_DIM_HARD_CAP) {
+            blockDim = BLOCK_DIM_HARD_CAP;
+        }
+    } else {
+        blockDim = BLOCK_DIM_FALLBACK;
+    }
+    context->SetBlockDim(blockDim);
 
     uint64_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT16) {
@@ -324,11 +365,46 @@ static ge::graphStatus LogSoftmaxGradTilingFunc(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForLogSoftmaxGrad([[maybe_unused]] gert::TilingParseContext *context)
+
+// ========== TilingParse（仅用于离线生成 compileInfo，可为空实现） ==========
+
+static ge::graphStatus TilingParseForLogSoftmaxGrad(gert::TilingParseContext *context)
 {
-    // 当前无额外编译期参数需要解析
+    // 1. 拿到编译期的 CompileInfo 指针（由框架分配内存）
+    auto *compileInfo = context->GetCompiledInfo<LogSoftmaxGradCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+
+    // 2. 获取平台信息
+    fe::PlatFormInfos *platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+
+    int64_t coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(coreNum <= 0,
+                OP_LOGE(context, "LogSoftmaxGrad TilingParse: coreNum[%ld] invalid", coreNum),
+                return ge::GRAPH_FAILED);
+
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0,
+                OP_LOGE(context, "LogSoftmaxGrad TilingParse: ubSize is 0"),
+                return ge::GRAPH_FAILED);
+
+    compileInfo->totalCoreNum = coreNum;
+    compileInfo->ubSize       = static_cast<int64_t>(ubSize);
+
+    OP_LOGI(context,
+            "LogSoftmaxGrad TilingParse: coreNum=%ld ubSize=%lu",
+            coreNum, ubSize);
+
     return ge::GRAPH_SUCCESS;
 }
+// static ge::graphStatus TilingParseForLogSoftmaxGrad([[maybe_unused]] gert::TilingParseContext* context)
+// {
+//     return ge::GRAPH_SUCCESS;
+// }
+
 
 // 注册 tiling（名字 LogSoftmaxGrad 要和 op proto 里保持一致）
 IMPL_OP_OPTILING(LogSoftmaxGrad)

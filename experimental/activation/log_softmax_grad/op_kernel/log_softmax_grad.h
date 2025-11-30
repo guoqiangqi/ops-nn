@@ -3,22 +3,11 @@
 #define LOG_SOFTMAX_GRAD_KERNEL_H_
 
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "log_softmax_grad_tiling_data.h"
 
 #include <algorithm>
 #include <cstdint>
-
-// ================== 关键补丁：给模板编译生成的 kernel_meta 提供 matmul::clearWorkspace ==================
-// 一些高性能模板（包括你现在这个 flow）在生成的 kernel_meta_*.cpp 里会统一调用
-//   matmul::clearWorkspace(workspace);
-// 对于 LogSoftmaxGrad 这种非 matmul 算子，我们提供一个空实现即可，避免 undefined symbol。
-namespace matmul {
-__aicore__ inline void clearWorkspace(__gm__ uint8_t *workspace)
-{
-    // LogSoftmaxGrad 不用 cube/matmul 的 GM workspace，这里啥也不用干
-}
-} // namespace matmul
-// ============================================================================
 
 namespace NsLogSoftmaxGrad {
 
@@ -33,13 +22,12 @@ __aicore__ inline int32_t AlignUpBlock(int32_t elems, int32_t elemBytes)
     return ((elems + perBlk - 1) / perBlk) * perBlk;
 }
 
-// 这里沿用你原来 Kernel<T> 的逻辑，只是类名改为 LogSoftmaxGrad<T>
+// 这里沿用原来 Kernel<T> 的逻辑，只是类名改为 LogSoftmaxGrad<T>
 template <typename T>
 class LogSoftmaxGrad {
 public:
-    __aicore__ inline void Init(GM_ADDR y, GM_ADDR gy, GM_ADDR gx,
-                                GM_ADDR /*workspace*/,
-                                const LogSoftmaxGradTilingData *td)
+    __aicore__ inline void Init(GM_ADDR y, GM_ADDR gy, GM_ADDR gx, GM_ADDR workspace,
+                                        const LogSoftmaxGradTilingData *td)
     {
         yGm_.SetGlobalBuffer((__gm__ T*)y);
         gyGm_.SetGlobalBuffer((__gm__ T*)gy);
@@ -65,7 +53,7 @@ public:
         }
 
         tileSize_ = AlignUpBlock(tileSize_, (int32_t)sizeof(T));
-        tileSize_ = AlignUpBlock(tileSize_, (int32_t)sizeof(float));
+        // tileSize_ = AlignUpBlock(tileSize_, (int32_t)sizeof(float));
 
         pipe_.InitBuffer(ubBuf_, UB_BYTES_MAX);
         ubRaw_ = ubBuf_.Get<uint8_t>();

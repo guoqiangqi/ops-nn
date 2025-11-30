@@ -54,7 +54,16 @@ public:
             .Int(-1);
 
         // Ascend 910B 配置，如果还有其它 SoC，可以按需再 AddConfig 一份
-        this->AICore().AddConfig("ascend910b");
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(false)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "log_softmax_grad");    // 这里制定的值会对应到kernel入口文件名.cpp
+        this->AICore().AddConfig("ascend910b", aicoreConfig); // 其他的soc版本补充部分配置项
+        // this->AICore().AddConfig("ascend910b");
     }
 };
 
