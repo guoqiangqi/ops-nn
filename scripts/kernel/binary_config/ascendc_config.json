@@ -401,7 +401,7 @@
     {"name":"IsClose", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Conv3DTransposeV2", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false},
     {"name":"Conv2DTransposeV2", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false},
-    {"name":"FlatQuant", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false, "compile_options": {"ascend910_95": ["-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
+    {"name":"FlatQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false, "compile_options": {"ascend910_95": ["-DENABLE_CV_COMM_VIA_SSBUF=true"]}},
     {"name":"ViewCopy", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SwinTransformerLnQKV", "compute_units": ["ascend910b"], "auto_sync" : false},
     {"name":"MaxPoolV3", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},

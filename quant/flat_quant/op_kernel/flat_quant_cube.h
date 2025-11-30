@@ -153,16 +153,7 @@ public:
                 for (int32_t kIdx = 0; kIdx < shape.Nceil; kIdx += BASE_SIZE) {
                     int32_t numK = (shape.Nceil - kIdx < BASE_SIZE) ? shape.Nceil - kIdx : BASE_SIZE;
                     l0empty.wait();
-                    uint16_t baseIdx = mIdx * shape.fractalN / CEIL_SIZE + kIdx / CEIL_SIZE;
-                    for (int32_t sIdx = 0; sIdx < numM / CEIL_SIZE; sIdx ++) {
-                        LoadData(GetATensor(p)[sIdx * numK * CEIL_SIZE], GetXTensor(k), LoadData2DParams(baseIdx, numK / CEIL_SIZE, 1, 0, 0, false, 0));
-                        baseIdx += shape.fractalN;
-                    }
-                    baseIdx = kIdx * shape.fractalN / CEIL_SIZE + nIdx / CEIL_SIZE;
-                    for (int32_t sIdx = 0; sIdx < numK / CEIL_SIZE; sIdx ++) {
-                        LoadData(GetBTensor(p)[sIdx * numN * CEIL_SIZE], p2Tensor, LoadData2DParams(baseIdx, numN / CEIL_SIZE, 1, 0, 0, true, 0));
-                        baseIdx += shape.fractalN;
-                    }
+                    LoadDataSplitXP2(numM, mIdx, numN, nIdx, numK, kIdx, p, k);
                     l0ready.set();
                     if (mIdx + numM == shape.Mceil && nIdx + numN == shape.Nceil && kIdx + numK == shape.Nceil) {
                         l1empty.set();
@@ -191,6 +182,47 @@ public:
         x2ready.set();
     }
 
+    aifunc void LoadDataSplitXP2(
+        int32_t numM, int32_t mIdx, int32_t numN, int32_t nIdx, int32_t numK, int32_t kIdx, int64_t p, int64_t k)
+    {
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
+        int32_t fractalNumM = numM / CEIL_SIZE;
+        int32_t fractalNumN = numN / CEIL_SIZE;
+        int32_t fractalNumK = numK / CEIL_SIZE;
+        // Zz => Nz
+        for (int32_t sIdx = 0; sIdx < fractalNumM; sIdx++) {
+            LoadData(
+                GetATensor(p)[sIdx * CEIL_SIZE * CEIL_SIZE],
+                GetXTensor(k)[mIdx * shape.Nceil + kIdx * CEIL_SIZE + sIdx * shape.Nceil * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, fractalNumK, 1, fractalNumM, false, 0));
+        }
+        // Zz => Zn
+        for (int32_t sIdx = 0; sIdx < fractalNumK; sIdx++) {
+            LoadData(
+                GetBTensor(p)[sIdx * numN * CEIL_SIZE],
+                p2Tensor[kIdx * shape.Nceil + nIdx * CEIL_SIZE + sIdx * shape.Nceil * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, fractalNumN, 1, 1, true, 0));
+        }
+#else
+        uint16_t baseIdx = mIdx * shape.fractalN / CEIL_SIZE + kIdx / CEIL_SIZE;
+        // Zz => Zz
+        for (int32_t sIdx = 0; sIdx < numM / CEIL_SIZE; sIdx++) {
+            LoadData(
+                GetATensor(p)[sIdx * numK * CEIL_SIZE], GetXTensor(k),
+                LoadData2DParams(baseIdx, numK / CEIL_SIZE, 1, 0, 0, false, 0));
+            baseIdx += shape.fractalN;
+        }
+        baseIdx = kIdx * shape.fractalN / CEIL_SIZE + nIdx / CEIL_SIZE;
+        // Zz => Zn
+        for (int32_t sIdx = 0; sIdx < numK / CEIL_SIZE; sIdx++) {
+            LoadData(
+                GetBTensor(p)[sIdx * numN * CEIL_SIZE], p2Tensor,
+                LoadData2DParams(baseIdx, numN / CEIL_SIZE, 1, 0, 0, true, 0));
+            baseIdx += shape.fractalN;
+        }
+#endif
+    }
+
     aifunc void ProcessSplitP1X(int64_t k){
         int64_t c = (k - shape.K1) * (matmulInfo.splitCount + matmulInfo.splitCount) + matmulInfo.splitCount;
         int64_t p = (k - shape.K1) * (matmulInfo.splitCount2 + matmulInfo.splitCount1) + matmulInfo.splitCount2;
@@ -207,15 +239,7 @@ public:
                     int32_t numK = (shape.Mceil - kIdx < BASE_SIZE) ? shape.Mceil - kIdx : BASE_SIZE;
                     int32_t realK = (shape.M - kIdx < BASE_SIZE) ? shape.M - kIdx : BASE_SIZE;
                     l0empty.wait();
-                    uint16_t baseIdx = mIdx * shape.fractalM / CEIL_SIZE + kIdx / CEIL_SIZE;
-                    for (int32_t sIdx = 0; sIdx < numM / CEIL_SIZE; sIdx ++) {
-                        LoadData(GetATensor(p)[sIdx * numK * CEIL_SIZE], p1Tensor, LoadData2DParams(baseIdx, numK / CEIL_SIZE, 1, 0, 0, false, 0));
-                        baseIdx += shape.fractalM;
-                    }
-                    // NZ2ZN
-                    for (int mblk = 0; mblk < numK / CEIL_SIZE; ++mblk) {
-                        LoadData(GetBTensor(p)[mblk * numN * CEIL_SIZE], GetYTensor(k)[nIdx * shape.Mceil + kIdx * CEIL_SIZE + mblk * CEIL_SIZE * CEIL_SIZE], LoadData2DParams(0, numN / CEIL_SIZE, shape.fractalM, 0, 0, true, 0));
-                    }
+                    LoadDataSplitP1X(numM, mIdx, numN, nIdx, numK, kIdx, p, k);
                     x2p1ready.set();
                     x2p1ready.wait();
                     CalMatrix(GetCTensor(c), GetATensor(p), GetBTensor(p), realM, realK, realN, kIdx + numK == shape.Mceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
@@ -230,6 +254,46 @@ public:
                 c ++;
             }
         }
+    }
+
+    aifunc void LoadDataSplitP1X(
+        int32_t numM, int32_t mIdx, int32_t numN, int32_t nIdx, int32_t numK, int32_t kIdx, int64_t p, int64_t k)
+    {
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
+        int32_t fractalNumM = numM / CEIL_SIZE;
+        int32_t fractalNumN = numN / CEIL_SIZE;
+        int32_t fractalNumK = numK / CEIL_SIZE;
+        // Zz => Nz
+        for (int32_t sIdx = 0; sIdx < fractalNumM; sIdx++) {
+            LoadData(
+                GetATensor(p)[sIdx * CEIL_SIZE * CEIL_SIZE],
+                p1Tensor[mIdx * shape.Mceil + kIdx * CEIL_SIZE + sIdx * shape.Mceil * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, fractalNumK, 1, fractalNumM, false, 0));
+        }
+        // Nz => Zn
+        for (int32_t mblk = 0; mblk < fractalNumK; ++mblk) {
+            LoadData(
+                GetBTensor(p)[mblk * numN * CEIL_SIZE],
+                GetYTensor(k)[nIdx * shape.Mceil + kIdx * CEIL_SIZE + mblk * CEIL_SIZE * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, fractalNumN, shape.fractalM, 1, true, 0));
+        }
+#else
+        uint16_t baseIdx = mIdx * shape.fractalM / CEIL_SIZE + kIdx / CEIL_SIZE;
+        // Zz => Zz
+        for (int32_t sIdx = 0; sIdx < numM / CEIL_SIZE; sIdx++) {
+            LoadData(
+                GetATensor(p)[sIdx * numK * CEIL_SIZE], p1Tensor,
+                LoadData2DParams(baseIdx, numK / CEIL_SIZE, 1, 0, 0, false, 0));
+            baseIdx += shape.fractalM;
+        }
+        // Nz => Zn
+        for (int mblk = 0; mblk < numK / CEIL_SIZE; ++mblk) {
+            LoadData(
+                GetBTensor(p)[mblk * numN * CEIL_SIZE],
+                GetYTensor(k)[nIdx * shape.Mceil + kIdx * CEIL_SIZE + mblk * CEIL_SIZE * CEIL_SIZE],
+                LoadData2DParams(0, numN / CEIL_SIZE, shape.fractalM, 0, 0, true, 0));
+        }
+#endif
     }
 
     aifunc void ProcessK(int64_t k){
@@ -277,8 +341,25 @@ public:
     aifunc void ProcessXP2(int64_t p){
         l1ready.wait();
         l0empty.wait();
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
+        // Zz => Nz
+        for (int32_t mblk = 0; mblk < shape.fractalM; ++mblk) {
+            LoadData(
+                GetATensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], GetXTensor(p)[mblk * shape.Nceil * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, shape.fractalN, 1, shape.fractalM, false, 0));
+        }
+        // Zz => Zn
+        for (int32_t nblk = 0; nblk < shape.fractalN; ++nblk) {
+            LoadData(
+                GetBTensor(p)[nblk * shape.Nceil * CEIL_SIZE], p2Tensor[nblk * shape.Nceil * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, shape.fractalN, 1, 1, true, 0));
+        }
+#else
+        // Zz => Zz
         LoadData(GetATensor(p), GetXTensor(p), LoadData2DParams(0, shape.fractalM * shape.fractalN, 1, 0, 0, false, 0));
+        // Zz => Zn
         LoadData(GetBTensor(p), p2Tensor, LoadData2DParams(0, shape.fractalN * shape.fractalN, 1, 0, 0, true, 0));
+#endif
         l0ready.set();
         l1empty.set();
 
@@ -298,11 +379,27 @@ public:
 
     aifunc void ProcessP1X(int64_t p, int64_t outOffset){
         x2ready.wait();
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
+        // Zz => Nz
+        for (int32_t mblk = 0; mblk < shape.fractalM; ++mblk) {
+            LoadData(
+                GetATensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], p1Tensor[mblk * shape.calM * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, shape.fractalM, 1, shape.fractalM, false, 0));
+        }
+        // Nz => Zn
+        for (int32_t mblk = 0; mblk < shape.fractalM; ++mblk) {
+            LoadData(
+                GetBTensor(p)[mblk * shape.Nceil * CEIL_SIZE], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, shape.fractalN, shape.fractalM, 1, true, 0));
+        }
+#else
+        // Zz => Zz
         LoadData(GetATensor(p), p1Tensor, LoadData2DParams(0, shape.fractalM * shape.fractalM, 1, 0, 0, false, 0));
-        // NZ2ZN
+        // Nz => Zn
         for (int mblk = 0; mblk < shape.fractalM; ++mblk) {
             LoadData(GetBTensor(p)[mblk * shape.Nceil * CEIL_SIZE], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], LoadData2DParams(0, shape.fractalN, shape.fractalM, 0, 0, true, 0));
         }
+#endif
         x2p1ready.set();
 
         x2p1ready.wait();

@@ -52,14 +52,20 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
-static const std::map<op::SocVersion, const std::initializer_list<op::DataType> *> SOC_IN_SUPPORT_DTYPES = {
-    {SocVersion::ASCEND910B, &IN_DTYPE_SUPPORT_LIST}, {SocVersion::ASCEND910_93, &IN_DTYPE_SUPPORT_LIST}};
+static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
+    {SocVersion::ASCEND910B, &IN_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_93, &IN_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_95, &IN_DTYPE_SUPPORT_LIST}};
 
-static const std::map<op::SocVersion, const std::initializer_list<op::DataType> *> SOC_OUT_SUPPORT_DTYPES = {
-    {SocVersion::ASCEND910B, &OUT_DTYPE_SUPPORT_LIST}, {SocVersion::ASCEND910_93, &OUT_DTYPE_SUPPORT_LIST}};
+static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
+    {SocVersion::ASCEND910B, &OUT_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_93, &OUT_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_95, &OUT_DTYPE_SUPPORT_LIST}};
 
-static const std::map<op::SocVersion, const std::initializer_list<op::DataType> *> SOC_SCALE_SUPPORT_DTYPES = {
-    {SocVersion::ASCEND910B, &SCALE_DTYPE_SUPPORT_LIST}, {SocVersion::ASCEND910_93, &SCALE_DTYPE_SUPPORT_LIST}};
+static const std::map<op::SocVersion, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
+    {SocVersion::ASCEND910B, &SCALE_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_93, &SCALE_DTYPE_SUPPORT_LIST},
+    {SocVersion::ASCEND910_95, &SCALE_DTYPE_SUPPORT_LIST}};
 
 static const std::initializer_list<op::DataType> &GetDtypeSupportList(
     const std::map<op::SocVersion, const std::initializer_list<op::DataType> *> &socSupportDtypes)

@@ -50,30 +50,80 @@ public:
     }
 };
 
-// TEST_F(l2_flat_quant_test, ascend910B2_success)
-// {
-//     // data type cases
-//     CommonTest(
-//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
-//         ACL_FLOAT, 1.0, ACLNN_SUCCESS);
-//     CommonTest(
-//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT32, ACL_FLOAT, 1.0,
-//         ACLNN_SUCCESS);
-//     CommonTest(
-//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
-//         ACL_FLOAT, 1.0, ACLNN_SUCCESS);
-//     CommonTest(
-//         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT32, ACL_FLOAT, 1.0,
-//         ACLNN_SUCCESS);
-// }
+TEST_F(l2_flat_quant_test, ascend910B2_success)
+{
+    // data type cases
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_SUCCESS);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT32,
+        ACL_FLOAT, 1.0, ACLNN_SUCCESS);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT4, ACL_FLOAT, 1.0,
+        ACLNN_SUCCESS);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_BF16, ACL_BF16, ACL_BF16, ACL_INT32, ACL_FLOAT, 1.0,
+        ACLNN_SUCCESS);
+}
+
+TEST_F(l2_flat_quant_test, ascend910B2_param_nullptr)
+{
+    // nullptr
+    auto x = TensorDesc({16, 64, 64}, ACL_FLOAT16, ACL_FORMAT_NCL);
+    auto p1 = TensorDesc({64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto p2 = TensorDesc({64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto out = TensorDesc({16, 64, 64}, ACL_INT4, ACL_FORMAT_NCL);
+    auto quantScale = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    double clipRatio = 1.0;
+    uint64_t workspace_size = 0;
+
+    auto ut1 = OP_API_UT(aclnnFlatQuant, INPUT(nullptr, p1, p2, clipRatio), OUTPUT(out, quantScale));
+    aclnnStatus aclRet = ut1.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+
+    auto ut2 = OP_API_UT(aclnnFlatQuant, INPUT(x, nullptr, p2, clipRatio), OUTPUT(out, quantScale));
+    aclRet = ut2.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+
+    auto ut3 = OP_API_UT(aclnnFlatQuant, INPUT(x, p1, nullptr, clipRatio), OUTPUT(out, quantScale));
+    aclRet = ut3.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+
+    auto ut4 = OP_API_UT(aclnnFlatQuant, INPUT(x, p1, p2, clipRatio), OUTPUT(nullptr, quantScale));
+    aclRet = ut4.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+
+    auto ut5 = OP_API_UT(aclnnFlatQuant, INPUT(x, p1, p2, clipRatio), OUTPUT(out, nullptr));
+    aclRet = ut5.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
 
 TEST_F(l2_flat_quant_test, ascend910B2_param_invalid)
 {
-    // N = 0
+    // invalid x shape
+    // axis is 0
+    CommonTest(
+        {0, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
+        1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 0, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
+        1.0, ACLNN_ERR_PARAM_INVALID);
     CommonTest(
         {16, 64, 0}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
         1.0, ACLNN_ERR_PARAM_INVALID);
+    // axis exceeds limit
+    CommonTest(
+        {262145, 64, 64}, {64, 64}, {64, 64}, {262145, 64, 64}, {262145}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16,
+        ACL_INT4, ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 257, 64}, {257, 257}, {64, 64}, {16, 257, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 257}, {64, 64}, {257, 257}, {16, 64, 257}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
     // invalid dtype
+    // inconsistent dtype
     CommonTest(
         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
         1.0, ACLNN_ERR_PARAM_INVALID);
@@ -83,25 +133,63 @@ TEST_F(l2_flat_quant_test, ascend910B2_param_invalid)
     CommonTest(
         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT, ACL_INT4, ACL_FLOAT,
         1.0, ACLNN_ERR_PARAM_INVALID);
+    // unsupported dtype
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_INT32, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
+        1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_INT32, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
+        1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_INT32, ACL_INT4, ACL_FLOAT,
+        1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_INT32, 1.0, ACLNN_ERR_PARAM_INVALID);
+    // invalid dim
+    CommonTest(
+        {16, 16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
+        1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
+        1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16, 64}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    // inconsistent shape
+    CommonTest(
+        {16, 64, 64}, {64, 65}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {65, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
     // invalid shape
     CommonTest(
         {16, 64, 65}, {64, 64}, {65, 65}, {16, 64, 65}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
         ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
-    CommonTest(
-        {16, 64, 65}, {64, 64}, {65, 65}, {16, 64, 8}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT32,
-        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
-    CommonTest(
-        {16, 64, 64}, {64, 64}, {32, 32}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
-        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
-    // int4、int32 shape not match
     CommonTest(
         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 8}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4, ACL_FLOAT,
         1.0, ACLNN_ERR_PARAM_INVALID);
     CommonTest(
         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT32,
         ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 65, 8}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT32,
+        ACL_FLOAT, 1.0, ACLNN_ERR_PARAM_INVALID);
     // clipRatio not valid
     CommonTest(
         {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
         ACL_FLOAT, 1.5, ACLNN_ERR_PARAM_INVALID);
+    CommonTest(
+        {16, 64, 64}, {64, 64}, {64, 64}, {16, 64, 64}, {16}, ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, ACL_INT4,
+        ACL_FLOAT, 0.0, ACLNN_ERR_PARAM_INVALID);
 }
