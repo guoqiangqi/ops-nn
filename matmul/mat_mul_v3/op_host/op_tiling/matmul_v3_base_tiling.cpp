@@ -83,6 +83,7 @@ constexpr uint64_t L1_BIAS_SIZE = 1UL * 1024UL;
 constexpr uint64_t STEP_NUM_3 = 3;
 constexpr uint64_t SINGLE_CORE_M_24 = 256UL;
 constexpr uint64_t SHAPE_LIMIT = 65535;
+constexpr uint64_t MIN_BASE_M_VALUE = 16;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
 static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
@@ -1904,6 +1905,12 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTilingBase()
                         (runInfo_.depthA1 * runInfo_.baseM + runInfo_.depthB1 * runInfo_.baseN) * dtypeSize;
     loadSize += args_.hasBias ? runInfo_.baseN * dtypeSize : 0;
     // Check L1 load size
+    uint64_t totalBSizeL1 = loadSize - MIN_BASE_M_VALUE * runInfo_.baseK * dtypeSize;
+    if (totalBSizeL1 > compileInfo_.l1Size) {
+        OP_LOGI(args_.opName, "min A size in L1 and total B size in L1 is larger than total L1 size, cannot be fullLoad.");
+        tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
+        return false;
+    }
     while (loadSize > compileInfo_.l1Size) {
         loadSize -= runInfo_.depthA1 * runInfo_.baseM * runInfo_.baseK * dtypeSize;
         runInfo_.baseM = runInfo_.baseM / NUM_HALF;
