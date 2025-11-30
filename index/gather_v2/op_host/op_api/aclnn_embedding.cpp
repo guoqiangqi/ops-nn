@@ -23,6 +23,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 
 using namespace op;
@@ -41,6 +42,7 @@ static const int64_t MAGNIFICATION_BOUNDS = 100;
 static const int64_t SIMT_THRES = 2048;
 static const int64_t RATIO_THRES = 32;
 static const int64_t WEIGHT_DIM_NUM = 2;
+static const size_t NO_CONTIGUOUS_SUPPORT_DIM = 2;
 
 static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST_910 = {
     op::DataType::DT_DOUBLE, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64,
@@ -173,6 +175,40 @@ static bool CheckEmbeddingKernel(const aclTensor *weight, const aclTensor *indic
   }
   return true;
 }
+
+static bool IsUseNoContiguous(const aclTensor* weight, const aclTensor* indices, const aclTensor* out)
+{
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+        return false;
+    }
+    bool checkResult = CheckType(weight->GetDataType(), EMBEDDING_AICORE_DTYPE_SUPPORT_LIST);
+    if (!checkResult) {
+        return false;
+    }
+    auto selfDimNum = weight->GetViewShape().GetDimNum();
+    auto indexDimNum = indices->GetViewShape().GetDimNum();
+    if (selfDimNum != indexDimNum || indexDimNum != NO_CONTIGUOUS_SUPPORT_DIM) {
+        return false;
+    }
+    if ((!IsContiguous(weight) || !IsContiguous(indices)) && IsContiguous(out)) {
+        return true;
+    }
+    return false;
+}
+
+static const aclTensor* CalNoContiguous(const aclTensor* weight, const aclTensor* indices, aclOpExecutor* executor)
+{
+    const aclTensor* embeddingResult = nullptr;
+    aclTensor* newWeight = executor->CreateView(
+        weight, weight->GetViewShape(), weight->GetStorageShape(), weight->GetViewStrides(), weight->GetViewOffset());
+    aclTensor* newIndices = executor->CreateView(
+        indices, indices->GetViewShape(), indices->GetStorageShape(), indices->GetViewStrides(),
+        indices->GetViewOffset());
+    embeddingResult = l0op::Embedding(newWeight, newIndices, executor);
+    CHECK_RET(embeddingResult != nullptr, nullptr);
+    return embeddingResult;
+}
+
 aclnnStatus aclnnEmbeddingGetWorkspaceSize(const aclTensor *weight, const aclTensor *indices, const aclTensor *out,
                                            uint64_t *workspaceSize, aclOpExecutor **executor) {
   L2_DFX_PHASE_1(aclnnEmbedding, DFX_IN(weight, indices), DFX_OUT(out));
@@ -191,25 +227,29 @@ aclnnStatus aclnnEmbeddingGetWorkspaceSize(const aclTensor *weight, const aclTen
     return ACLNN_SUCCESS;
   }
 
-  // weight如果非连续，需要转连续
-  auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
-  CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // indices如果非连续，需要转连续
-  auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
-  CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-  // 调用l0算子GatherV2进行计算
-  const aclTensor* embeddingResult;
-  if (CheckHighperf(weight, indices)) {
-    int64_t implMode = HIGH_PERFORMANCE;
-    embeddingResult = l0op::GatherV2WithImplMode(weightContiguous, EMBEDDING_DIM, indicesContiguous, implMode,
-                                                 uniqueExecutor.get());
+  const aclTensor* embeddingResult = nullptr;
+  if (IsUseNoContiguous(weight, indices, out)) {
+    embeddingResult = CalNoContiguous(weight, indices, uniqueExecutor.get());
   } else {
-    if (CheckEmbeddingKernel(weight, indices)) {
-      embeddingResult = l0op::Embedding(weightContiguous, indicesContiguous, uniqueExecutor.get());
+    // weight如果非连续，需要转连续
+    auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
+    CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // indices如果非连续，需要转连续
+    auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
+    CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 调用l0算子GatherV2进行计算
+    if (CheckHighperf(weight, indices)) {
+      int64_t implMode = HIGH_PERFORMANCE;
+      embeddingResult = l0op::GatherV2WithImplMode(weightContiguous, EMBEDDING_DIM, indicesContiguous, implMode,
+                                                  uniqueExecutor.get());
     } else {
-      embeddingResult = l0op::GatherV2(weightContiguous, EMBEDDING_DIM, indicesContiguous, uniqueExecutor.get());
+      if (CheckEmbeddingKernel(weight, indices)) {
+        embeddingResult = l0op::Embedding(weightContiguous, indicesContiguous, uniqueExecutor.get());
+      } else {
+        embeddingResult = l0op::GatherV2(weightContiguous, EMBEDDING_DIM, indicesContiguous, uniqueExecutor.get());
+      }
     }
   }
   CHECK_RET(embeddingResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
