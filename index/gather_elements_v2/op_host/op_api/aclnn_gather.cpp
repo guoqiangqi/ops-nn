@@ -30,6 +30,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "opdev/tensor_view_utils.h"
 #include "aclnn_gather.h"
 
 using namespace op;
@@ -68,6 +69,7 @@ static const int64_t POST_DIM_LIMIT = 32;
 static const int64_t TRANS_LEN = 16;
 static const int64_t UB_LIMIT = 120000;
 static const int64_t CAHELINE = 512;
+static const size_t NO_CONTIGUOUS_MAX_SUPPORT_DIM = 8;
 
 static bool CheckNotNull(const aclTensor* self, const aclTensor* index, const aclTensor* out)
 {
@@ -368,6 +370,34 @@ static bool IfMoeUseV2(const int64_t dim, const aclTensor* self, const aclTensor
     return dimCheckFlag && strideCheckFlag && (inferOutputDim == realOutputDim);
 }
 
+static bool IsUseNoContiguous(const aclTensor* self, const aclTensor* index)
+{
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95 || self->GetDataType() == DataType::DT_DOUBLE) {
+        return false;
+    }
+    auto selfDimNum = self->GetViewShape().GetDimNum();
+    auto indexDimNum = index->GetViewShape().GetDimNum();
+    if (selfDimNum != indexDimNum || indexDimNum > NO_CONTIGUOUS_MAX_SUPPORT_DIM) {
+        return false;
+    }
+    if (!IsContiguous(self) || !IsContiguous(index)) {
+        return true;
+    }
+    return false;
+}
+
+static const aclTensor* CalNoContiguous(
+    const aclTensor* self, const int64_t dimFinal, const aclTensor* index, 
+    aclOpExecutor* executor)
+{
+    const aclTensor* gatherElementsResult = nullptr;
+    aclTensor *newSelf = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+    aclTensor *newIndex = executor->CreateView(index, index->GetViewShape(), index->GetStorageShape(), index->GetViewStrides(), index->GetViewOffset());
+    gatherElementsResult = l0op::GatherElements(newSelf, dimFinal, newIndex, executor);
+    CHECK_RET(gatherElementsResult != nullptr, nullptr);
+    return gatherElementsResult;
+}
+
 static const aclTensor* CalGatherV2(
     const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index, 
     aclOpExecutor* executor)
@@ -375,7 +405,7 @@ static const aclTensor* CalGatherV2(
     // calculation by GatherV2
     const aclTensor* gatherElementsResult = nullptr;
 
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
         op::Shape newViewShape;
         newViewShape.SetDimNum(1);
         auto indexShape = index->GetViewShape();
@@ -424,28 +454,31 @@ aclnnStatus aclnnGatherGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    // self如果非连续，需要转连续
-    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // process 0_d tensor
-    auto selfReshapeContinuous = GatherAdaptInputZeroDimTensor(selfContiguous, uniqueExecutor.get());
-    CHECK_RET(selfReshapeContinuous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto selfReshape = GatherAdaptInputZeroDimTensor(self, uniqueExecutor.get());
+    CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto indexReshape = GatherAdaptInputZeroDimTensor(index, uniqueExecutor.get());
     CHECK_RET(indexReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    int64_t dimSize = (int64_t)(selfReshapeContinuous->GetViewShape().GetDimNum());
+    int64_t dimSize = static_cast<int64_t>(selfReshape->GetViewShape().GetDimNum());
     int64_t dimFinal = (dim >= 0) ? dim : dim + dimSize;
-
     const aclTensor* gatherElementsResult = nullptr;
-    // 调用l0算子GatherElements进行计算
-    if (IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
-        gatherElementsResult =
-            CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, uniqueExecutor.get());
+    if (IsUseNoContiguous(selfReshape, indexReshape) && !IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
+        gatherElementsResult = CalNoContiguous(selfReshape, dimFinal, indexReshape, uniqueExecutor.get());
     } else {
-        gatherElementsResult = CalGather(selfReshapeContinuous, dimFinal, indexReshape, dimSize, uniqueExecutor.get());
-    }
-    CHECK_RET(gatherElementsResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // self如果非连续，需要转连续
+        auto selfReshapeContinuous = l0op::Contiguous(selfReshape, uniqueExecutor.get());
+        CHECK_RET(selfReshapeContinuous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+        // 调用l0算子GatherElements进行计算
+        if (IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
+            gatherElementsResult =
+                CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, uniqueExecutor.get());
+        } else {
+            gatherElementsResult = CalGather(selfReshapeContinuous, dimFinal, indexReshape, dimSize, uniqueExecutor.get());
+        }
+    }
+
+     CHECK_RET(gatherElementsResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
     auto viewCopyRes = l0op::ViewCopy(gatherElementsResult, out, uniqueExecutor.get());
     CHECK_RET(viewCopyRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
