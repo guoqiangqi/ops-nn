@@ -190,59 +190,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
 
 ## 图模式适配
 
-图模式需要有两个交付件 `${op_name}_graph_infer.cpp` `${op_name}_infershape.cpp`
-
-**交付件1：${op_name}_infershape.cpp**
-
-Infershape函数的作用是根据输入的shape推导输出的shape。
-
-示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_host`下[add_example_infershape.cpp](../../../examples/add_example_aicpu/op_host/add_example_infershape.cpp)。
-
-```C++
-// AddExample算子逻辑是两个数相加，因此输出shape与输入shape一致
-static ge::graphStatus InferShapeAddExample(gert::InferShapeContext* context)
-{
-    ....
-    // 获取输入shape
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    // 获取输出shape
-    gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    // 获取输入DimNum
-    auto xShapeSize = xShape->GetDimNum();
-    // 设置输出的DimNum
-    yShape->SetDimNum(xShapeSize);
-    // 依次将输入Dim值设置给输出
-    for (size_t i = 0; i < xShapeSize; i++) {
-        int64_t dim = xShape->GetDim(i);
-        yShape->SetDim(i, dim);
-    }
-    ....
-}
-// inferShape注册
-IMPL_OP_INFERSHAPE(AddExample).InferShape(InferShapeAddExample);
-```
-
-**交付件2：${op_name}_graph_infer.cpp**
-
-InferDataType函数的作用是根据输入的data type推导输出的data type。
-
-示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_graph`下[add_example_graph_infer.cpp](../../../examples/add_example_aicpu/op_graph/add_example_graph_infer.cpp)。
-
-```C++
-// AddExample算子逻辑是两个数相加，因此输出dataType与输入dataType一致
-static ge::graphStatus InferDataTypeAddExample(gert::InferDataTypeContext* context)
-{
-    ....
-    // 获取输入的dataType
-    ge::DataType sizeDtype = context->GetInputDataType(IDX_0);
-    // 将输出dataType设置到输出
-    context->SetOutputDataType(IDX_0, sizeDtype);
-    ....
-}
-
-// 注册InferDataType
-IMPL_OP(AddExample).InferDataType(InferDataTypeAddExample);
-```
+图模式适配请参考文档[graph_develop_guide.md](./graph_develop_guide.md)
 
 ## 编译部署
 
