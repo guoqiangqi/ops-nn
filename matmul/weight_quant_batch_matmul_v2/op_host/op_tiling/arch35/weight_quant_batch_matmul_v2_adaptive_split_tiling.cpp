@@ -337,7 +337,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeHighPerfSceneCubeSplit()
         tilingData_->cubeBlockDimN = cubeSplitResult.cubeBlockDimN;
     } else {
         // 全量尝试4 : 8的切分设置
-        static const uint64_t BLOCK_DIM_M_MAX = std::min(static_cast<uint64_t>(compileInfoPtr_->aicNum), 4UL);
+        uint64_t BLOCK_DIM_M_MAX = std::min(static_cast<uint64_t>(compileInfoPtr_->aicNum), 4UL);
         uint64_t realBlockDimM = matmulInfoPtr_->hasBias ?
                                      ops::CeilDiv(matmulInfoPtr_->mSize, M_MAX_SIZE_WITH_BIAS_QUANT) :
                                      ops::CeilDiv(matmulInfoPtr_->mSize, M_MAX_SIZE);
@@ -359,7 +359,7 @@ void WeightQuantBatchMatmulV2TilingAS::EnlargeBaseK(uint64_t l0aMaxBaseK)
     uint64_t l0bMaxBaseK = (compileInfoPtr_->l0bSize >> 1) / GetSizeByDataType(matmulInfoPtr_->aDtype) /
                            tilingData_->matmulTiling.singleCoreN / BLOCK_CUBE * BLOCK_CUBE;
     // l0b上K的取值可以分成三档，即64,128,256，默认设置为64。当前处理的singleCoreN不会超过256,因此暂不考虑baseK=32。
-    static const std::vector<uint64_t> L0_BASE_K_LIST = (weightMxFp4Flag_ && nzSceneFlag_) ?
+    std::vector<uint64_t> L0_BASE_K_LIST = (weightMxFp4Flag_ && nzSceneFlag_) ?
                                                             std::vector<uint64_t>{128UL, 64UL} :
                                                             std::vector<uint64_t>{256UL, 128UL, 64UL};
     tilingData_->matmulTiling.baseK = L0_BASE_K_LIST.back(); // 初始化赋值
