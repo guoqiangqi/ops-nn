@@ -1,0 +1,192 @@
+[
+    {
+        "case_name": "Test_001",
+        "op_name": "MishGrad",
+        "case_path": "",
+        "expect_func":"/home/ma-user/work/mish_grad_gen_data.py:mish_grad_golden",
+        "input_desc": [
+            {
+                "name": "grad",
+                "format": "NHWC",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [512,32,1024,112],
+                "data_path":"",
+                "value_range":[-10,10]
+            },
+            {
+                "name": "x",
+                "format": "NHWC",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [512,32,1024,112],
+                "data_path":"",
+                "value_range":[-10,10]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "x_grad",
+                "format": "NHWC",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [512,32,1024,112],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ]
+    },
+    {
+        "case_name": "Test_002",
+        "op_name": "MishGrad",
+        "case_path": "",
+        "expect_func":"/home/ma-user/work/mish_grad_gen_data.py:mish_grad_golden",
+        "input_desc": [
+            {
+                "name": "grad",
+                "format": "NCHW",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,2048,4],
+                "data_path":"",
+                "value_range":[-10,10]
+            },
+            {
+                "name": "x",
+                "format": "NCHW",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,2048,4],
+                "data_path":"",
+                "value_range":[-10,10]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "x_grad",
+                "format": "NCHW",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,2048,4],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ]
+    },
+    {
+        "case_name": "Test_003",
+        "op_name": "MishGrad",
+        "case_path": "",
+        "expect_func":"/home/ma-user/work/mish_grad_gen_data.py:mish_grad_golden",
+        "input_desc": [
+            {
+                "name": "grad",
+                "format": "NC1HWC0",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [1,16,1024,2,1024],
+                "data_path":"",
+                "value_range":[-10,10]
+            },
+            {
+                "name": "x",
+                "format": "NC1HWC0",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [1,16,1024,2,1024],
+                "data_path":"",
+                "value_range":[-10,10]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "x_grad",
+                "format": "NC1HWC0",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [1,16,1024,2,1024],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ]
+    },
+    {
+        "case_name": "Test_004",
+        "op_name": "MishGrad",
+        "case_path": "",
+        "expect_func":"/home/ma-user/work/mish_grad_gen_data.py:mish_grad_golden",
+        "input_desc": [
+            {
+                "name": "grad",
+                "format": "FRACTAL_Z",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,2,1024],
+                "data_path":"",
+                "value_range":[-10,10]
+            },
+            {
+                "name": "x",
+                "format": "FRACTAL_Z",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,2,1024],
+                "data_path":"",
+                "value_range":[-10,10]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "x_grad",
+                "format": "FRACTAL_Z",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,2,1024],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ]
+    },
+    {
+        "case_name": "Test_005",
+        "op_name": "MishGrad",
+        "case_path": "",
+        "expect_func":"/home/ma-user/work/mish_grad_gen_data.py:mish_grad_golden",
+        "input_desc": [
+            {
+                "name": "grad",
+                "format": "FRACTAL_NZ",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,4,1024],
+                "data_path":"",
+                "value_range":[-10,10]
+            },
+            {
+                "name": "x",
+                "format": "FRACTAL_NZ",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,4,1024],
+                "data_path":"",
+                "value_range":[-10,10]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "x_grad",
+                "format": "FRACTAL_NZ",
+                "data_type": "float16",
+                "param_type":"required",
+                "shape": [16,1024,4,1024],
+                "data_path":"",
+                "golden_path":"",
+                "err_threshold":[0.001,0.001]
+            }
+        ]
+    }
+]
