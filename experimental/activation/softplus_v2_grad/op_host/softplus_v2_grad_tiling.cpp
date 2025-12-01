@@ -105,15 +105,15 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
     uint32_t tileDataNum = tileBlockNum * BLOCK_SIZE;
 
     // 关键修复2：将tileDataNum对齐到DataCopy要求（32字节）
-    tileDataNum = AlignSize(tileDataNum, elementsPerDataCopyAlign);
+    // tileDataNum = AlignSize(tileDataNum, elementsPerDataCopyAlign);
 
     // 输入数据按BLOCK_SIZE对齐
-    uint64_t inputLengthAlgin32 = AlignSize(inputNum, BLOCK_SIZE);
+    uint64_t inputLengthAlgin32 = ((inputNum + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
 
     // 核心数限制
     if (tileDataNum >= inputNum) {
         coreNum = 1;
-        tileDataNum = AlignSize(inputNum, elementsPerDataCopyAlign);
+        // tileDataNum = AlignSize(inputNum, elementsPerDataCopyAlign);
     } else {
         coreNum = (coreNum < inputLengthAlgin32 / BLOCK_SIZE) ? coreNum : inputLengthAlgin32 / BLOCK_SIZE;
     }
@@ -128,28 +128,27 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
 
     // 小核数据计算
     uint64_t smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE;
-    smallCoreDataNum = AlignSize(smallCoreDataNum, elementsPerDataCopyAlign);
-    
-    uint64_t smallTileNum = everyCoreInputBlockNum / (tileDataNum / BLOCK_SIZE);
-    uint64_t finalSmallTileNum = (everyCoreInputBlockNum % (tileDataNum / BLOCK_SIZE)) == 0 ? smallTileNum : smallTileNum + 1;
+    // smallCoreDataNum = AlignSize(smallCoreDataNum, elementsPerDataCopyAlign);
+    uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
+    uint64_t finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
     uint64_t smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
-    smallTailDataNum = (smallTailDataNum == 0) ? tileDataNum : AlignSize(smallTailDataNum, elementsPerDataCopyAlign);
+    smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
     
     // 关键修复3：计算缓冲区大小必须256字节对齐（Compare操作要求）
-    uint32_t smallprocessDataNum_computes = AlignSize(tileDataNum, elementsPerComputeAlign);
-    uint32_t tailsmallprocessDataNum_computes = AlignSize(smallTailDataNum, elementsPerComputeAlign);
+    uint32_t smallprocessDataNum_computes = (((tileDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
+    uint32_t tailsmallprocessDataNum_computes = (((smallTailDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
 
     // 大核数据计算
     uint64_t bigCoreDataNum = (everyCoreInputBlockNum + 1) * BLOCK_SIZE;
-    bigCoreDataNum = AlignSize(bigCoreDataNum, elementsPerDataCopyAlign);
+    // bigCoreDataNum = AlignSize(bigCoreDataNum, elementsPerDataCopyAlign);
     
-    uint64_t bigTileNum = (everyCoreInputBlockNum + 1) / (tileDataNum / BLOCK_SIZE);
-    uint64_t finalBigTileNum = ((everyCoreInputBlockNum + 1) % (tileDataNum / BLOCK_SIZE)) == 0 ? bigTileNum : bigTileNum + 1;
+    uint64_t bigTileNum = (everyCoreInputBlockNum + 1) / tileBlockNum;
+    uint64_t finalBigTileNum = ((everyCoreInputBlockNum + 1) % tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
     uint64_t bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
-    bigTailDataNum = (bigTailDataNum == 0) ? tileDataNum : AlignSize(bigTailDataNum, elementsPerDataCopyAlign);
+    bigTailDataNum = (bigTailDataNum == 0) ? tileDataNum : bigTailDataNum;
     
-    uint32_t bigprocessDataNum_computes = AlignSize(tileDataNum, elementsPerComputeAlign);
-    uint32_t tailbigprocessDataNum_computes = AlignSize(bigTailDataNum, elementsPerComputeAlign);
+    uint32_t bigprocessDataNum_computes = (((tileDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
+    uint32_t tailbigprocessDataNum_computes = (((bigTailDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
 
     // 填充Tiling参数
     tiling->dataType = dataTypeFlag;
