@@ -83,6 +83,7 @@
     {"name":"HansEncode", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"HansDecode", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"MaskedScatter", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
+    {"name":"MaskedScatterWithPosition", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"Concat", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ConcatD", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ConcatV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},

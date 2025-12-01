@@ -62,6 +62,9 @@ ops-nn:
       - index/embedding_bag/op_kernel/arch35/embedding_bag_regbase_2d_simt.h
       - index/embedding_bag/op_kernel/embedding_bag_apt.cpp
       - index/embedding_bag/op_host/embedding_bag_def.cpp
+      - index/masked_scatter_with_position/op_kernel/masked_scatter_with_position_tiling_struct.h
+      - index/masked_scatter_with_position/op_kernel/masked_scatter_with_position.cpp
+      - index/masked_scatter_with_position/op_kernel/masked_scatter_with_position.h
       - index/sparse_to_dense/op_kernel/sparse_to_dense.cpp
       - optim/apply_ftrl/op_host/config/ascend910_95/apply_ftrl_binary.json
       - optim/apply_ftrl/op_host/apply_ftrl_def.cpp
