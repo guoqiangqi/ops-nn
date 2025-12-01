@@ -16,12 +16,28 @@
 #include "../../../op_kernel/arch35/transpose_batch_mat_mul_tiling_key.h"
 #include "transpose_batch_mat_mul_tiling_key.h"
 
-using namespace optiling::matmul_v3_advanced;
+using namespace optiling::transpose_batch_mat_mul_advanced;
 
 uint64_t TBMMTilingKey::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(apiLevel_), static_cast<uint64_t>(atrans_), static_cast<uint64_t>(btrans_),
-        static_cast<uint64_t>(batchModel_), static_cast<uint64_t>(model_), static_cast<uint64_t>(fullLoad_),
-        static_cast<uint64_t>(out_));
+    return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
+                              static_cast<uint64_t>(batchSplitMode_));
+}
+
+TBMMTilingKey& TBMMTilingKey::SetPermX1(TBMMPermX1 permX1)
+{
+    permX1_ = permX1;
+    return *this;
+}
+
+TBMMTilingKey& TBMMTilingKey::SetPermX2(TBMMPermX2 permX2)
+{
+    permX2_ = permX2;
+    return *this;
+}
+
+TBMMTilingKey& TBMMTilingKey::SetBatchSplitMode(TBMMBatchSplit batchSplitMode)
+{
+    batchSplitMode_ = batchSplitMode;
+    return *this;
 }

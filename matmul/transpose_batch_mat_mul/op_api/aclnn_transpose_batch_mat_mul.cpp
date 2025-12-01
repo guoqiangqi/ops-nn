@@ -90,14 +90,16 @@ inline static bool CheckScaleValid(const aclTensor* scale, int64_t batchN)
 namespace {
 static bool CheckDavidLimit(const aclTensor* scale, const aclIntArray* perm_x1, const aclIntArray* perm_x2)
 {
-    auto x1_need_transpose = ((*perm_x1)[0] == 1 && (*perm_x1)[1] == 0 && (*perm_x1)[2] == 2);
-    auto x2_perm = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2);
+    auto x1_need_transpose = ((*perm_x1)[0] == 1 && (*perm_x1)[1] == 0 && (*perm_x1)[2] == 2) ||
+                             ((*perm_x1)[0] == 0 && (*perm_x1)[1] == 1 && (*perm_x1)[2] == 2);
+    auto x2_need_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2) ||
+                             ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 2 && (*perm_x2)[2] == 1);
     if (!x1_need_transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ASCEND910_95 not support the left matrix without trans.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 for ASCEND910_95 should be [0,1,2] or [1,0,2].");
         return false;
     }
-    if (!x2_perm) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for ASCEND910_95 should be [0,1,2].");
+    if (!x2_need_transpose) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 for ASCEND910_95 should be [0,1,2] or [0,2,1].");
         return false;
     }
     if (scale != nullptr) {
@@ -195,12 +197,6 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2,
     if (batch_split_factor > 1 && x1->GetViewShape().GetDim((*perm_x1)[0]) % batch_split_factor != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch_split_factor[%d] should be factor of batch[%ld]",
             batch_split_factor, x1->GetViewShape().GetDim((*perm_x1)[0]));
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 && batch_split_factor != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch_split_factor[%d] can only be 1 for ASCEND910_95",
-            batch_split_factor);
         return ACLNN_ERR_PARAM_INVALID;
     }
 

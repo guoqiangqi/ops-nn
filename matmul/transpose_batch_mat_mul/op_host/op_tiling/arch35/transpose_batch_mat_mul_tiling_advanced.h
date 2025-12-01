@@ -30,6 +30,7 @@ public:
 protected:
     ge::graphStatus GetBatchInfo(const gert::TilingContext &context,
                                  MatMulV3Args& args, MatMulV3BatchInfo& batchInfo) const;
+
     ge::graphStatus GetShapeAttrsInfo() override;
 
     ge::graphStatus GetArgs() override;

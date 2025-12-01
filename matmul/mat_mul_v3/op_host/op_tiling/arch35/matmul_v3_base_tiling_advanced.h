@@ -150,7 +150,12 @@ protected:
         BatchMatMulToMulBasicTilingData matmulToMulBasicData;
         MatMulV3KEqZeroBasicTilingData kEqZeroBasicTilingData;
         ge::graphStatus getTilingRet = ge::GRAPH_SUCCESS;
-        if (CheckMatMulKEqZero(tiling.tilingKey)) {
+        if (std::string(context_->GetNodeType()) == "TransposeBatchMatMul") {
+            OP_LOGI(args_.opName, "Enter BatchMatMulV3TilingData tiling getTiling.");
+            getTilingRet = GetTilingData(batchTilingData);
+            tiling.tilingData = static_cast<void*>(&batchTilingData);
+            tiling.tilingDataSize = sizeof(BatchMatMulV3TilingData);
+        }else if (CheckMatMulKEqZero(tiling.tilingKey)) {
             getTilingRet = GetTilingData(kEqZeroBasicTilingData);
             tiling.tilingData = static_cast<void *>(&kEqZeroBasicTilingData);
             tiling.tilingDataSize = sizeof(MatMulV3KEqZeroBasicTilingData);
@@ -337,7 +342,6 @@ protected:
         tilingData.cBatchDim3 = batchInfo_->batchC3;
         tilingData.iterBatch = runInfo_.bmmRunInfo.iterBatch;
         tilingData.batchOutNum = runInfo_.bmmRunInfo.batchOutNum;
-
         return GetTilingData(tilingData.matMulTilingData);
     };
 

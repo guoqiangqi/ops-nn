@@ -79,6 +79,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "batch_split_factor",
+          "dtype": "int",
+          "value": 1
         }
       ]
     },
@@ -159,6 +164,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "batch_split_factor",
+          "dtype": "int",
+          "value": 1
         }
       ]
     },
@@ -239,6 +249,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "batch_split_factor",
+          "dtype": "int",
+          "value": 1
         }
       ]
     },
@@ -319,6 +334,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "batch_split_factor",
+          "dtype": "int",
+          "value": 1
         }
       ]
     }

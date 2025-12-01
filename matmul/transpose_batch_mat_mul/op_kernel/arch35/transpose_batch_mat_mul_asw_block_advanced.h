@@ -25,6 +25,8 @@ namespace TransposeBatchMatMulAdvanced {
 using namespace AscendC;
 using namespace matmul;
 
+enum class TBMM_MODE : int32_t { BMM_TRANS = 0, TRANS_BMM_TRANS = 1, BMM_TRANS_TRANS = 2, TRANS_BMM_TRANS_TRANS = 3 };
+
 struct TBmmAswBlockOffset {
     uint64_t offsetA = 0;
     uint64_t offsetB = 0;
@@ -57,50 +59,50 @@ struct TBmmAswBlockArgs {
     uint64_t tailWindow = 0;
 };
 
-
 class TransposeBatchMatMulAswBlock {
 public:
     __aicore__ inline TransposeBatchMatMulAswBlock() {}
     template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-    __aicore__ inline void Init(const void *tilingData);
+    __aicore__ inline void Init(const void* tilingData);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx, uint64_t newBlockIdx);
     __aicore__ inline void UpdateBlockParams(uint64_t roundIdx);
-    template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
+    template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE>
     __aicore__ inline void CalcGMOffset();
 
 public:
     TBmmAswBlockOffset offset_;
     TBmmAswBlockArgs params_;
-    const BatchMatMulV3TilingData *batchMatmulTilingData_;
+    const BatchMatMulV3TilingData* batchMatmulTilingData_;
     uint64_t offsetScales_ = 0;
+    int32_t batchSplitFactor_ = 1;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-__aicore__ inline void TransposeBatchMatMulAswBlock::Init(const void *tilingData)
+__aicore__ inline void TransposeBatchMatMulAswBlock::Init(const void* tilingData)
 {
-    batchMatmulTilingData_ = static_cast<const BatchMatMulV3TilingData *>(tilingData);
+    batchMatmulTilingData_ = static_cast<const BatchMatMulV3TilingData*>(tilingData);
     params_.aBatchDimAll = batchMatmulTilingData_->aBatchDimAll;
     params_.bBatchDimAll = batchMatmulTilingData_->bBatchDimAll;
     params_.cBatchDimAll = batchMatmulTilingData_->cBatchDimAll;
 
     params_.blockBaseM = static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.baseM);
     params_.blockBaseN = static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.baseN);
-    params_.mCnt = (batchMatmulTilingData_->matMulTilingData.tCubeTiling.M +
-                    params_.blockBaseM - 1) / params_.blockBaseM; // 总的m方向base块个数
-    params_.nCnt = (batchMatmulTilingData_->matMulTilingData.tCubeTiling.N +
-                    params_.blockBaseN - 1) / params_.blockBaseN; // 总的n方向base块个数
+    params_.mCnt = (batchMatmulTilingData_->matMulTilingData.tCubeTiling.M + params_.blockBaseM - 1) /
+                   params_.blockBaseM; // 总的m方向base块个数
+    params_.nCnt = (batchMatmulTilingData_->matMulTilingData.tCubeTiling.N + params_.blockBaseN - 1) /
+                   params_.blockBaseN; // 总的n方向base块个数
     params_.nBaseTail = batchMatmulTilingData_->matMulTilingData.tCubeTiling.N -
                         (params_.nCnt - 1) * params_.blockBaseN; // n方向上的base尾块
     params_.mBaseTail = batchMatmulTilingData_->matMulTilingData.tCubeTiling.M -
                         (params_.mCnt - 1) * params_.blockBaseM; // m方向上的base尾块
     params_.totalCnt = params_.cBatchDimAll * params_.mCnt * params_.nCnt;
     params_.round = (params_.totalCnt + batchMatmulTilingData_->matMulTilingData.tCubeTiling.usedCoreNum - 1) /
-        batchMatmulTilingData_->matMulTilingData.tCubeTiling.usedCoreNum;
-    params_.mainWindow = AscendC::Std::min(
-        static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.aswWindowLen),
-        params_.mCnt);                                       // 主划窗m方向的块个数
-    params_.mainRow = params_.mCnt / params_.mainWindow - 1; // 主划窗数量
+                    batchMatmulTilingData_->matMulTilingData.tCubeTiling.usedCoreNum;
+    params_.mainWindow = AscendC::Std::min(static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.aswWindowLen),
+                                           params_.mCnt);                     // 主划窗m方向的块个数
+    params_.mainRow = params_.mCnt / params_.mainWindow - 1;                  // 主划窗数量
     params_.tailWindow = params_.mCnt - params_.mainRow * params_.mainWindow; // 尾划窗m方向的块个数
+    batchSplitFactor_ = batchMatmulTilingData_->batchSplitFactor <= 0 ? 1 : batchMatmulTilingData_->batchSplitFactor;
 }
 
 __aicore__ inline void TransposeBatchMatMulAswBlock::UpdateBasicIndex(uint64_t roundIdx, uint64_t newBlockIdx)
@@ -129,30 +131,48 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::UpdateBlockParams(uint64_t 
     params_.singleCoreN = params_.nCntIndex != (params_.nCnt - 1) ? params_.blockBaseN : params_.nBaseTail;
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE>
 __aicore__ inline void TransposeBatchMatMulAswBlock::CalcGMOffset()
 {
     // batch, M 合轴 处理 index
     uint64_t totalBmTileIndex = params_.index / (params_.nCnt * params_.mCnt);
-    offset_.offsetC = params_.mCntIndex * params_.blockBaseM * params_.cBatchDimAll *
-                      batchMatmulTilingData_->matMulTilingData.tCubeTiling.N +
-                      totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.N +
-                      params_.nCntIndex * params_.blockBaseN;
-
-    uint64_t offsetAM = params_.mCntIndex * params_.blockBaseM;
-    offset_.offsetA = A_TYPE::isTrans ?
-                      totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.M + offsetAM :
-                      offsetAM * params_.cBatchDimAll * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka +
-                      totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka;
-
+    if constexpr (MODE == TBMM_MODE::TRANS_BMM_TRANS || MODE == TBMM_MODE::BMM_TRANS) {
+        offset_.offsetC = params_.mCntIndex * params_.blockBaseM * params_.cBatchDimAll *
+                              batchMatmulTilingData_->matMulTilingData.tCubeTiling.N +
+                          totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.N +
+                          params_.nCntIndex * params_.blockBaseN;
+    }
+    if constexpr (MODE == TBMM_MODE::TRANS_BMM_TRANS_TRANS || MODE == TBMM_MODE::BMM_TRANS_TRANS) {
+        uint64_t innerBatch = params_.cBatchDimAll / batchSplitFactor_;
+        uint64_t batchIdx1 = totalBmTileIndex / innerBatch;
+        uint64_t batchIdx2 = totalBmTileIndex % innerBatch;
+        offset_.offsetC = (batchIdx1 * batchMatmulTilingData_->matMulTilingData.tCubeTiling.M +
+                           params_.mCntIndex * params_.blockBaseM) *
+                              innerBatch * batchMatmulTilingData_->matMulTilingData.tCubeTiling.N +
+                          batchIdx2 * batchMatmulTilingData_->matMulTilingData.tCubeTiling.N +
+                          params_.nCntIndex * params_.blockBaseN;
+    }
+    if constexpr (MODE == TBMM_MODE::TRANS_BMM_TRANS || MODE == TBMM_MODE::TRANS_BMM_TRANS_TRANS) {
+        uint64_t offsetAM = params_.mCntIndex * params_.blockBaseM;
+        offset_.offsetA = offsetAM * params_.cBatchDimAll * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka +
+                          totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka;
+    }
+    if constexpr (MODE == TBMM_MODE::BMM_TRANS || MODE == TBMM_MODE::BMM_TRANS_TRANS) {
+        offset_.offsetA =
+            totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.M *
+                batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka +
+            params_.mCntIndex * params_.blockBaseM * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka;
+    }
     uint64_t offsetBBatch = totalBmTileIndex *
                             static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.N) *
                             batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb;
 
-    offset_.offsetB = B_TYPE::isTrans ?
-                      offsetBBatch + (params_.nCntIndex *
-                      static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb) *
-                      params_.blockBaseN) : offsetBBatch + (params_.nCntIndex * params_.blockBaseN);
+    offset_.offsetB =
+        B_TYPE::isTrans ?
+            offsetBBatch +
+                (params_.nCntIndex * static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb) *
+                 params_.blockBaseN) :
+            offsetBBatch + (params_.nCntIndex * params_.blockBaseN);
 
     if (batchMatmulTilingData_->matMulTilingData.tCubeTiling.isBias) {
         offset_.offsetBias = params_.nCntIndex * params_.blockBaseN;
