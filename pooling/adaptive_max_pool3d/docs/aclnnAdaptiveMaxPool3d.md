@@ -1,5 +1,7 @@
 # aclnnAdaptiveMaxPool3d
 ## 产品支持情况
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_max_pool3d)
+
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |

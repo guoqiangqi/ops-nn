@@ -1,5 +1,7 @@
 # aclnnSoftmaxCrossEntropyWithLogits
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/softmax_cross_entropy_with_logits)
+
 ## 产品支持情况
 
 |产品             |  是否支持  |

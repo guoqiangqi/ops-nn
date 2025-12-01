@@ -1,5 +1,7 @@
 # aclnnApplyTopKTopP
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/apply_top_k_top_p_with_sorted)
+
 ## 产品支持情况
 
 | 产品                                                                            | 是否支持 |

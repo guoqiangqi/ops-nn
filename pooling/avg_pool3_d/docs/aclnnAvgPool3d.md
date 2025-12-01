@@ -1,5 +1,7 @@
 # aclnnAvgPool3d
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/avg_pool3_d)
+
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
