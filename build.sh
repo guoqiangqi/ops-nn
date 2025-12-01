@@ -479,7 +479,7 @@ make_clean_all() {
 }
 
 checkopts() {
-  THREAD_NUM=16
+  THREAD_NUM=8
   VERBOSE=""
   BUILD_MODE=""
   COMPILED_OPS=""
