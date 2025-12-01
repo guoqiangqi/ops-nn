@@ -43,7 +43,7 @@ public:
     __aicore__ inline KernelAvgPool3dBigKernel(){};
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AvgPool3DTilingData* __restrict tiling, TPipe* pipe_in);
+        GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AvgPool3DTilingData* __restrict__ tiling, TPipe* pipe_in);
     __aicore__ inline void Process();
 
 private:
@@ -124,7 +124,7 @@ private:
 
 template <typename T, int32_t QUEUE_DEPTH>
 __aicore__ inline void KernelAvgPool3dBigKernel<T, QUEUE_DEPTH>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AvgPool3DTilingData* __restrict tiling, TPipe* pipe_in)
+    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AvgPool3DTilingData* __restrict__ tiling, TPipe* pipe_in)
 {
     pipe = pipe_in;
 

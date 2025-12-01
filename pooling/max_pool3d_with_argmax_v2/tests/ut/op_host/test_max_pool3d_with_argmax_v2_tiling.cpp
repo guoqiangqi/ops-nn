@@ -317,6 +317,9 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_003_dtype_check
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    auto tiling_key = tiling_context->GetTilingKey();
+    // ASSERT_EQ(tiling_key, 0);
+    //dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_004_format_check)
@@ -406,6 +409,9 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_004_format_chec
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    auto tiling_key = tiling_context->GetTilingKey();
+    // ASSERT_EQ(tiling_key, 0);
+    //dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_005_one_channel)
