@@ -22,11 +22,11 @@ using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t BLOCK_SIZE = 32;
 
-#if defined(__CCE_KT_TEST__)
-using bfloat16 = uint16_t;
-#else
-using bfloat16 = uint16_t;
-#endif
+// #if defined(__CCE_KT_TEST__)
+// using bfloat16 = uint16_t;
+// #else
+// using bfloat16 = uint16_t;
+// #endif
 
 class KernelSoftplusV2Grad {
 public:
@@ -42,8 +42,8 @@ private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
-    __aicore__ inline float Bf16ToFloat(bfloat16 bf_val);
-    __aicore__ inline bfloat16 FloatToBf16(float f_val);
+    // __aicore__ inline float Bf16ToFloat(bfloat16_t bf_val);
+    // __aicore__ inline bfloat16_t FloatToBf16(float f_val);
 
 private:
     TPipe pipe;
@@ -77,9 +77,9 @@ private:
     GlobalTensor<float> gradOutputGmFloat;
     GlobalTensor<float> selfGmFloat;
     GlobalTensor<float> gradInputGmFloat;
-    GlobalTensor<bfloat16> gradOutputGmBf16;
-    GlobalTensor<bfloat16> selfGmBf16;
-    GlobalTensor<bfloat16> gradInputGmBf16;
+    GlobalTensor<bfloat16_t> gradOutputGmBf16;
+    GlobalTensor<bfloat16_t> selfGmBf16;
+    GlobalTensor<bfloat16_t> gradInputGmBf16;
     
     // 运行时参数（从TilingData赋值）
     uint32_t dataType;

@@ -73,10 +73,10 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(GM_ADDR gradOutput, GM_ADDR se
         selfGmFloat.SetGlobalBuffer(selfFloat + globalOffset, this->coreDataNum);
         gradInputGmFloat.SetGlobalBuffer(gradInputFloat + globalOffset, this->coreDataNum);
     } else if (dataType == 2) {
-        auto gradOutputBf16 = reinterpret_cast<__gm__ bfloat16*>(gradOutput);
-        auto selfBf16 = reinterpret_cast<__gm__ bfloat16*>(self);
-        auto gradInputBf16 = reinterpret_cast<__gm__ bfloat16*>(gradInput);
-        
+        auto gradOutputBf16 = reinterpret_cast<__gm__ bfloat16_t*>(gradOutput);
+        auto selfBf16 = reinterpret_cast<__gm__ bfloat16_t*>(self);
+        auto gradInputBf16 = reinterpret_cast<__gm__ bfloat16_t*>(gradInput);
+
         gradOutputGmBf16.SetGlobalBuffer(gradOutputBf16 + globalOffset, this->coreDataNum);
         selfGmBf16.SetGlobalBuffer(selfBf16 + globalOffset, this->coreDataNum);
         gradInputGmBf16.SetGlobalBuffer(gradInputBf16 + globalOffset, this->coreDataNum);
@@ -155,8 +155,8 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
         gradOutputQueue.EnQue(gradOutputLocal);
         selfQueue.EnQue(selfLocal);
     } else if (dataType == 2) {
-        LocalTensor<bfloat16> gradOutputLocal = gradOutputQueue.AllocTensor<bfloat16>();
-        LocalTensor<bfloat16> selfLocal = selfQueue.AllocTensor<bfloat16>();
+        LocalTensor<bfloat16_t> gradOutputLocal = gradOutputQueue.AllocTensor<bfloat16_t>();
+        LocalTensor<bfloat16_t> selfLocal = selfQueue.AllocTensor<bfloat16_t>();
         DataCopy(gradOutputLocal, gradOutputGmBf16[offset], alignedCopyLength);
         DataCopy(selfLocal, selfGmBf16[offset], alignedCopyLength);
         gradOutputQueue.EnQue(gradOutputLocal);
@@ -178,23 +178,23 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyOut(int32_t progress) {
         DataCopy(gradInputGmFloat[offset], yLocal, alignedCopyLength);
         gradInputQueue.FreeTensor(yLocal);
     } else if (dataType == 2) {
-        LocalTensor<bfloat16> yLocal = gradInputQueue.DeQue<bfloat16>();
+        LocalTensor<bfloat16_t> yLocal = gradInputQueue.DeQue<bfloat16_t>();
         DataCopy(gradInputGmBf16[offset], yLocal, alignedCopyLength);
         gradInputQueue.FreeTensor(yLocal);
     }
 }
 
-__aicore__ inline float KernelSoftplusV2Grad::Bf16ToFloat(bfloat16 bf_val) {
-    uint32_t tmp = (static_cast<uint32_t>(bf_val) << 16);
-    return *reinterpret_cast<float*>(&tmp);
-}
+// __aicore__ inline float KernelSoftplusV2Grad::Bf16ToFloat(bfloat16_t bf_val) {
+//     uint32_t tmp = (static_cast<uint32_t>(bf_val) << 16);
+//     return *reinterpret_cast<float*>(&tmp);
+// }
 
-__aicore__ inline bfloat16 KernelSoftplusV2Grad::FloatToBf16(float f_val) {
-    uint32_t tmp = *reinterpret_cast<uint32_t*>(&f_val);
-    uint32_t rounding_bias = ((tmp >> 16) & 1) + 0x7FFF;
-    tmp += rounding_bias;
-    return static_cast<bfloat16>(tmp >> 16);
-}
+// __aicore__ inline bfloat16_t KernelSoftplusV2Grad::FloatToBf16(float f_val) {
+//     uint32_t tmp = *reinterpret_cast<uint32_t*>(&f_val);
+//     uint32_t rounding_bias = ((tmp >> 16) & 1) + 0x7FFF;
+//     tmp += rounding_bias;
+//     return static_cast<bfloat16_t>(tmp >> 16);
+// }
 
 __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
     const float zero = 0.0f;
@@ -228,8 +228,8 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
         gradOutputQueue.FreeTensor(gradOutputLocal);
         selfQueue.FreeTensor(selfLocal);
     } else if (dataType == 2) {
-        LocalTensor<bfloat16> gradOutputLocal = gradOutputQueue.DeQue<bfloat16>();
-        LocalTensor<bfloat16> selfLocal = selfQueue.DeQue<bfloat16>();
+        LocalTensor<bfloat16_t> gradOutputLocal = gradOutputQueue.DeQue<bfloat16_t>();
+        LocalTensor<bfloat16_t> selfLocal = selfQueue.DeQue<bfloat16_t>();
         Cast(gradOutputFloat, gradOutputLocal, RoundMode::CAST_NONE, this->processDataNum);
         Cast(selfFloat, selfLocal, RoundMode::CAST_NONE, this->processDataNum);
         // for (uint32_t i = 0; i < this->processDataNum; ++i) {
@@ -304,7 +304,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
         DataCopy(outputLocal, gradInputFloat, this->processDataNum);
         gradInputQueue.EnQue(outputLocal);
     } else if (dataType == 2) {
-        LocalTensor<bfloat16> outputLocal = gradInputQueue.AllocTensor<bfloat16>();
+        LocalTensor<bfloat16_t> outputLocal = gradInputQueue.AllocTensor<bfloat16_t>();
         Cast(outputLocal, gradInputFloat, RoundMode::CAST_RINT, this->processDataNum);
         // for (uint32_t i = 0; i < this->processDataNum; ++i) {
         //     outputLocal.SetValue(i, FloatToBf16(gradInputFloat.GetValue(i)));
