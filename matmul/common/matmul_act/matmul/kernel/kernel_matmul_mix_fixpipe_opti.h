@@ -171,7 +171,7 @@ public:
         epilogueOp.Init(params.epilogueParams, problemShape_);
         if ASCEND_IS_AIC {
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
-                problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB());
+                problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(), bs.GetSliceParams());
             blockMmadOp.SetDualParam(enable2UB);
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
                 blockMmadOp.CopyInB1(bGlobal_, Get<MNK_N>(problemShape_), Get<MNK_K>(problemShape_));
@@ -194,8 +194,16 @@ public:
                 for (uint64_t nOffset = 0; nOffset < curNL1; nOffset += Get<1>(tileL0)) {
                     TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx, mOffset, nOffset);
                     auto blockCoord = bs.GetBlockCoord(tileIdx);
-                    auto blockOffset = GetOffsetWithoutLayout(
-                        blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_, transA, transB, isBias_);
+                    auto blockOffset = GetOffsetWithoutLayout(blockCoord,
+                        problemShape_,
+                        aGlobal_,
+                        bGlobal_,
+                        cGlobal_,
+                        transA,
+                        transB,
+                        isBias_,
+                        bs.GetSliceParams(),
+                        Get<MNK_M>(blockShape));
                     // calculate block-level offset
                     if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
                         if (isHf32) {

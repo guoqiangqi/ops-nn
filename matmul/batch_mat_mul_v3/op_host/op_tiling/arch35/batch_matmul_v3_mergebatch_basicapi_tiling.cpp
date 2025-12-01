@@ -24,6 +24,38 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, ASCEND910_95, MERGE_BATCH_BASICAPI);
 
+ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
+{
+    uint64_t batchNumPerCore = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
+    uint64_t maxBasek = compileInfo_.l0BSize / MIN_BATCH_L0 / alignNValue_ / args_.bDtypeSize / DB_SIZE;
+    maxBasek = std::max(maxBasek / BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16, BASIC_BLOCK_SIZE_16);
+    // threshold of basek is 64
+    runInfo_.baseK = std::min(maxBasek, 64UL);
+    uint64_t maxBaseN = compileInfo_.l0BSize / runInfo_.baseK / args_.bDtypeSize / DB_SIZE;
+    uint64_t maxBatchL0 = std::max(maxBaseN / alignNValue_, 1UL);
+
+    double l0cElemSize = static_cast<double>(compileInfo_.l0CSize) / DB_SIZE / sizeof(float);
+    uint64_t mValue = args_.isATrans ? alignMValue_ : args_.mValue;
+    runInfo_.mergeBatchL0 = std::min({CalBatchL0WithPolynomial(l0cElemSize, mValue), maxBatchL0, batchNumPerCore});
+    uint64_t baseM = args_.isATrans ? runInfo_.mergeBatchL0 * alignMValue_:
+        ops::CeilAlign(runInfo_.mergeBatchL0 * args_.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t baseN = runInfo_.mergeBatchL0 * alignNValue_;
+    // 4 bufer for al1_db and bl1_db
+    uint64_t stepKaMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
+        compileInfo_.l1Size / NUM_FOUR / (baseM * runInfo_.baseK * args_.aDtypeSize));
+    uint64_t stepKbMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
+        compileInfo_.l1Size / NUM_FOUR / (baseN * runInfo_.baseK * args_.bDtypeSize));
+    runInfo_.stepKa = std::min(std::min(stepKaMax, stepKbMax), ops::CeilDiv(alignKValue_, runInfo_.baseK));
+    // calculate batchAL1 & batchBL1
+    runInfo_.mergeBatchAL1 = runInfo_.mergeBatchL0;
+    runInfo_.mergeBatchBL1 = runInfo_.mergeBatchL0;
+
+    OP_LOGI(args_.opName, "In MergeBatchBasicApi module, temp mergeBatchAL1 is %lu, temp mergeBatchBL1 is %lu, \
+            temp mergeBatchL0 is %lu, kL1 is %lu, baseK is %lu", runInfo_.mergeBatchAL1, runInfo_.mergeBatchBL1,
+            runInfo_.mergeBatchL0, runInfo_.stepKa * runInfo_.baseK, runInfo_.baseK);
+    return ge::GRAPH_SUCCESS;
+}
+
 bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
 {
     if (args_.hasBias) {
@@ -65,38 +97,6 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
 
     OP_LOGI(args_.opName, "Enter BatchMatmul basicapi mergebatch module.");
     return true;
-}
-
-ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
-{
-    uint64_t batchNumPerCore = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
-    uint64_t maxBasek = compileInfo_.l0BSize / MIN_BATCH_L0 / alignNValue_ / args_.bDtypeSize / DB_SIZE;
-    maxBasek = std::max(maxBasek / BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16, BASIC_BLOCK_SIZE_16);
-    // threshold of basek is 64
-    runInfo_.baseK = std::min(maxBasek, 64UL);
-    uint64_t maxBaseN = compileInfo_.l0BSize / runInfo_.baseK / args_.bDtypeSize / DB_SIZE;
-    uint64_t maxBatchL0 = std::max(maxBaseN / alignNValue_, 1UL);
-
-    double l0cElemSize = static_cast<double>(compileInfo_.l0CSize) / DB_SIZE / sizeof(float);
-    uint64_t mValue = args_.isATrans ? alignMValue_ : args_.mValue;
-    runInfo_.mergeBatchL0 = std::min({CalBatchL0WithPolynomial(l0cElemSize, mValue), maxBatchL0, batchNumPerCore});
-    uint64_t baseM = args_.isATrans ? runInfo_.mergeBatchL0 * alignMValue_:
-        ops::CeilAlign(runInfo_.mergeBatchL0 * args_.mValue, BASIC_BLOCK_SIZE_16);
-    uint64_t baseN = runInfo_.mergeBatchL0 * alignNValue_;
-    // 4 bufer for al1_db and bl1_db
-    uint64_t stepKaMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
-        compileInfo_.l1Size / NUM_FOUR / (baseM * runInfo_.baseK * args_.aDtypeSize));
-    uint64_t stepKbMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
-        compileInfo_.l1Size / NUM_FOUR / (baseN * runInfo_.baseK * args_.bDtypeSize));
-    runInfo_.stepKa = std::min(std::min(stepKaMax, stepKbMax), ops::CeilDiv(alignKValue_, runInfo_.baseK));
-    // calculate batchAL1 & batchBL1
-    runInfo_.mergeBatchAL1 = runInfo_.mergeBatchL0;
-    runInfo_.mergeBatchBL1 = runInfo_.mergeBatchL0;
-
-    OP_LOGI(args_.opName, "In MergeBatchBasicApi module, temp mergeBatchAL1 is %lu, temp mergeBatchBL1 is %lu, \
-            temp mergeBatchL0 is %lu, kL1 is %lu, baseK is %lu", runInfo_.mergeBatchAL1, runInfo_.mergeBatchBL1,
-            runInfo_.mergeBatchL0, runInfo_.stepKa * runInfo_.baseK, runInfo_.baseK);
-    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t BatchMatMulV3MergeBatchBasicApiTiling::CalBatchL0WithPolynomial(double singleBatchSize, uint64_t mValue)

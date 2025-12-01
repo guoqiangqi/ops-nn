@@ -23,10 +23,6 @@
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_strategy.h"
 
-namespace {
-using namespace optiling;
-using namespace optiling::matmul_v3_advanced;
-
 constexpr uint64_t ONE_BATCH_DIM = 1UL;
 constexpr uint64_t TWO_BATCH_DIM = 2UL;
 constexpr uint64_t THREE_BATCH_DIM = 3UL;
@@ -34,6 +30,10 @@ constexpr uint64_t FOUR_BATCH_DIM = 4UL;
 constexpr size_t HF32_ATTR_NUM = 4UL;
 constexpr size_t HF32_ATTR_INDEX = 3UL;
 constexpr size_t BIAS_IDX = 2UL;
+
+namespace {
+using namespace optiling;
+using namespace optiling::matmul_v3_advanced;
 
 inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
 {
@@ -51,33 +51,6 @@ inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
     args.aDtypeSize = ge::GetSizeByDataType(args.aType);
     args.bDtypeSize = ge::GetSizeByDataType(args.bType);
     OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
-}
-
-ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize,
-                             ge::Format format, int64_t (&dims)[TWO_BATCH_DIM])
-{
-    const size_t dimNum = storageShape.GetDimNum();
-    const size_t oriDimNum = oriShape.GetDimNum();
-    dims[0] = oriShape[oriDimNum - TWO_BATCH_DIM];
-    dims[1] = oriShape[oriDimNum - ONE_BATCH_DIM];
-    if (format == ge::FORMAT_ND) {
-        if (dimNum < TWO_BATCH_DIM) {
-            return ge::GRAPH_FAILED;
-        }
-    } else {
-        if (dimNum < FOUR_BATCH_DIM) {
-            return ge::GRAPH_FAILED;
-        }
-        int64_t storageShape0 = storageShape[dimNum - THREE_BATCH_DIM] * storageShape[dimNum - TWO_BATCH_DIM];
-        int64_t storageShape1 = storageShape[dimNum - FOUR_BATCH_DIM] * storageShape[dimNum - ONE_BATCH_DIM];
-        if (ops::CeilAlign(dims[0], static_cast<int64_t>(BASIC_BLOCK_SIZE_16)) != storageShape0 ||
-            ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
-            OP_LOGE("MatMulV3", "NZ aligned oriShape (%ld, %ld) is not equal to storageShape (%ld, %ld))", dims[0],
-                    dims[1], storageShape0, storageShape1);
-            return ge::GRAPH_FAILED;
-        }
-    }
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IsValidDtype(const MatMulV3Args &args)
@@ -118,44 +91,112 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     }
 }
 
-ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const MatMulV3Args &args)
+ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize,
+                             ge::Format format, int64_t (&dims)[TWO_BATCH_DIM])
 {
-    const bool isMatMulV3 = (strcmp(context.GetNodeType(), "MatMulV3") == 0);
-    const bool isBatchMatMulV3 = (strcmp(context.GetNodeType(), "BatchMatMulV3") == 0);
-    if (!isBatchMatMulV3 && !isMatMulV3) {
-        // apply no additional checks for ops other than MMV3, BMMV3, for now
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // check input dim num equals to 2
-    if (isMatMulV3) {
-        auto isMatrix = [](const gert::Shape &oriShape) { return oriShape.GetDimNum() == TWO_BATCH_DIM; };
-        if (!isMatrix(context.GetInputShape(0)->GetOriginShape()) ||
-            !isMatrix(context.GetInputShape(1)->GetOriginShape())) {
-            OP_LOGE(args.opName, "invalid input dim num");
+    const size_t dimNum = storageShape.GetDimNum();
+    const size_t oriDimNum = oriShape.GetDimNum();
+    dims[0] = oriShape[oriDimNum - TWO_BATCH_DIM];
+    dims[1] = oriShape[oriDimNum - ONE_BATCH_DIM];
+    if (format == ge::FORMAT_ND) {
+        if (dimNum < TWO_BATCH_DIM) {
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        if (dimNum < FOUR_BATCH_DIM) {
+            return ge::GRAPH_FAILED;
+        }
+        int64_t storageShape0 = storageShape[dimNum - THREE_BATCH_DIM] * storageShape[dimNum - TWO_BATCH_DIM];
+        int64_t storageShape1 = storageShape[dimNum - FOUR_BATCH_DIM] * storageShape[dimNum - ONE_BATCH_DIM];
+        if (ops::CeilAlign(dims[0], static_cast<int64_t>(BASIC_BLOCK_SIZE_16)) != storageShape0 ||
+            ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
+            OP_LOGE("MatMulV3", "NZ aligned oriShape (%ld, %ld) is not equal to storageShape (%ld, %ld))", dims[0],
+                    dims[1], storageShape0, storageShape1);
             return ge::GRAPH_FAILED;
         }
     }
-
-    // check bias
-    if (args.hasBias) {
-        const gert::Shape &biasShape = context.GetInputShape(BIAS_IDX)->GetOriginShape();
-        const gert::Shape &cShape = context.GetOutputShape(0)->GetOriginShape();
-        const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
-        const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
-        if (biasValue != nOriValue) {
-            OP_LOGE(args.opName, "illegal value: bias[%ld], n[%ld]", biasValue, nOriValue);
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    // dtype check
-    return IsValidDtype(args);
+    return ge::GRAPH_SUCCESS;
 }
+
 }
 
 namespace optiling {
 namespace matmul_v3_advanced {
+ge::graphStatus MatMulV3Tiling::CheckSelfSlice(int64_t (&dims)[TWO_BATCH_DIM])
+{
+    auto selfShape = context_->GetInputShape(0)->GetOriginShape();
+    if (args_.isATrans) {
+        OP_LOGE(args_.opName, "non-contiguous slice does not support transA");
+        return ge::GRAPH_FAILED;
+    }
+    dims[0] = selfShape[0] * selfShape[1]; // m = batch * sliceM
+    dims[1] = selfShape[2];                    // k = viewShape[2]
+    isSelfSlice_ = true;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MatMulV3Tiling::CheckMat2Transpose(int64_t (&dims)[TWO_BATCH_DIM])
+{
+    auto mat2ViewShape = context_->GetInputShape(1)->GetOriginShape();
+    const size_t oriDimNum = mat2ViewShape.GetDimNum();
+    const size_t dimNum = mat2ViewShape.GetDimNum();
+    if (dimNum <= TWO_BATCH_DIM) {
+        OP_LOGE(args_.opName, "non-contiguous transpose viewShape less than 2");
+        return ge::GRAPH_FAILED;
+    }
+    dims[0] = mat2ViewShape[oriDimNum - TWO_BATCH_DIM];
+    dims[1] = mat2ViewShape[oriDimNum - ONE_BATCH_DIM];
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MatMulV3Tiling::DoTiling()
+{
+    if (GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), reinterpret_cast<void *>(&args_));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
+    platform_ascendc::SocVersion socVersion =
+        reinterpret_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->socVersion;
+    MMRegisterCfg registerCfg{ "MatMulV3", socVersion, strategy::GetMatMulV3Priorities(socVersion) };
+    return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
+}
+
+bool MatMulV3Tiling::CheckIsNonContiguous(int64_t (&mkDims)[TWO_BATCH_DIM], int64_t (&knDims)[TWO_BATCH_DIM])
+{
+    auto selfShape = context_->GetInputShape(0)->GetOriginShape();
+    auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
+    auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
+    size_t selfDimNum = selfShape.GetDimNum();
+    size_t mat2DimNum = mat2Shape.GetDimNum();
+    // createView with TensorV2 & 3D *2D & storageShape 1d -> support  slice
+    if (context_->InputIsView(0) && selfStorageShape.GetDimNum() == 1 && selfDimNum == 3 && mat2DimNum == 2) {
+        if (CheckSelfSlice(mkDims) != ge::GRAPH_SUCCESS) {
+            return false;
+        }
+    } else {
+        if ((GetInputDims(selfStorageShape, selfShape, args_.aDtypeSize, args_.aFormat, mkDims) != ge::GRAPH_SUCCESS)) {
+            OP_LOGE(args_.opName, "invalid input dim num for self");
+            return false;
+        }
+    }
+    // transpose非连续校验，根据storageshape 1d 和右矩阵维度 3d 判断
+    if (context_->InputIsView(1) && (context_->GetInputShape(1)->GetStorageShape().GetDimNum() == 1) &&
+        (mat2DimNum == THREE_BATCH_DIM)) { // only 3d support  transpose
+        if (CheckMat2Transpose(knDims) != ge::GRAPH_SUCCESS) {
+            return false;
+        }
+    } else {
+        if ((GetInputDims(
+                 context_->GetInputShape(1)->GetStorageShape(), mat2Shape, args_.bDtypeSize, args_.bFormat, knDims) !=
+             ge::GRAPH_SUCCESS)) {
+            OP_LOGE(args_.opName, "invalid input dim num for mat2");
+            return false;
+        }
+    }
+    return true;
+}
+
 ge::graphStatus MatMulV3Tiling::GetShape()
 {
     // get transpose
@@ -165,13 +206,12 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     // get (m, k, n)
     int64_t mkDims[TWO_BATCH_DIM];
     int64_t knDims[TWO_BATCH_DIM];
-    if ((GetInputDims(context_->GetInputShape(0)->GetStorageShape(), context_->GetInputShape(0)->GetOriginShape(),
-                      args_.aDtypeSize, args_.aFormat, mkDims) != ge::GRAPH_SUCCESS) ||
-        (GetInputDims(context_->GetInputShape(1)->GetStorageShape(), context_->GetInputShape(1)->GetOriginShape(),
-                      args_.bDtypeSize, args_.bFormat, knDims) != ge::GRAPH_SUCCESS)) {
-        OP_LOGE(args_.opName, "invalid input dim num");
+
+    // 非连续校验
+    if (!CheckIsNonContiguous(mkDims, knDims)) {
         return ge::GRAPH_FAILED;
     }
+
     uint64_t kIdxA = args_.isATrans ? 0ULL : 1ULL;
     uint64_t kIdxB = args_.isBTrans ? 1ULL : 0ULL;
     int64_t k = mkDims[kIdxA];
@@ -210,6 +250,47 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
+{
+    const bool isMatMulV3 = (strcmp(context_->GetNodeType(), "MatMulV3") == 0);
+    const bool isBatchMatMulV3 = (strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0);
+    if (!isBatchMatMulV3 && !isMatMulV3) {
+        // apply no additional checks for ops other than MMV3, BMMV3, for now
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // check input dim num equals to 2
+    if (isMatMulV3) {
+        auto isMatrix = [this](const gert::Shape& oriShape) {
+            if (isSelfSlice_) {
+                return oriShape.GetDimNum() == TWO_BATCH_DIM || oriShape.GetDimNum() == THREE_BATCH_DIM;
+            } else {
+                return oriShape.GetDimNum() == TWO_BATCH_DIM;
+            }
+        };
+        if (!isMatrix(context_->GetInputShape(0)->GetOriginShape()) ||
+            !isMatrix(context_->GetInputShape(1)->GetOriginShape())) {
+            OP_LOGE(args_.opName, "invalid input dim num");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // check bias
+    if (args_.hasBias) {
+        const gert::Shape &biasShape = context_->GetInputShape(BIAS_IDX)->GetOriginShape();
+        const gert::Shape &cShape = context_->GetOutputShape(0)->GetOriginShape();
+        const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
+        const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
+        if (biasValue != nOriValue) {
+            OP_LOGE(args_.opName, "illegal value: bias[%ld], n[%ld]", biasValue, nOriValue);
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // dtype check
+    return IsValidDtype(args_);
+}
+
 void MatMulV3Tiling::GetFormat()
 {
     ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(0)->GetStorageFormat()));
@@ -228,7 +309,18 @@ ge::graphStatus MatMulV3Tiling::GetArgs()
     if (GetShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    return OpSpecificCheck(*context_, args_);
+    return BaseOpSpecificCheck();
+}
+
+ge::graphStatus MatMulV3Tiling::GetShapeAttrsInfo() // 检查输入属性是否支持
+{
+    args_.opName = context_->GetNodeName();
+    OP_TILING_CHECK(args_.opName == nullptr, CUBE_INNER_ERR_REPORT("matmul", "get op name invalid context"),
+        return ge::GRAPH_FAILED);
+    OP_LOGI(args_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
+    OP_TILING_CHECK((CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
+        CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus MatMulV3Tiling::CheckArgs()
@@ -257,28 +349,5 @@ ge::graphStatus MatMulV3Tiling::CheckArgs()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MatMulV3Tiling::GetShapeAttrsInfo() // 检查输入属性是否支持
-{
-    args_.opName = context_->GetNodeName();
-    OP_TILING_CHECK(args_.opName == nullptr, CUBE_INNER_ERR_REPORT("matmul", "get op name invalid context"),
-        return ge::GRAPH_FAILED);
-    OP_LOGI(args_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK((CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MatMulV3Tiling::DoTiling()
-{
-    if (GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), reinterpret_cast<void *>(&args_));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
-    platform_ascendc::SocVersion socVersion =
-        reinterpret_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->socVersion;
-    MMRegisterCfg registerCfg{ "MatMulV3", socVersion, strategy::GetMatMulV3Priorities(socVersion) };
-    return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
-}
 }
 }

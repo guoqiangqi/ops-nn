@@ -60,7 +60,7 @@ int64_t PlatformInfo::GetBlockSize() const
 
 uint32_t PlatformInfo::GetCubeCoreNum() const
 {
-    return 0;
+    return GetCurrentPlatformInfoMock().coreNum_;
 }
 
 uint32_t PlatformInfo::GetVectorCoreNum() const
@@ -79,6 +79,11 @@ fe::PlatFormInfos* PlatformInfo::GetPlatformInfos() const
 }
 
 const PlatformInfo& GetCurrentPlatformInfo()
+{
+    return *g_platformInfo;
+}
+
+PlatformInfo& GetCurrentPlatformInfoMock()
 {
     return *g_platformInfo;
 }
@@ -110,6 +115,11 @@ ge::AscendString ToString(SocVersion socVersion)
 void SetPlatformSocVersion(SocVersion socVersion)
 {
     g_socVersion = socVersion;
+}
+
+void SetCubeCoreNum(uint32_t coreNum)
+{
+    GetCurrentPlatformInfoMock().coreNum_ = coreNum;
 }
 
 } // namespace op

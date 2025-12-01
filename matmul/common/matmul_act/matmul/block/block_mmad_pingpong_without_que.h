@@ -65,6 +65,8 @@ public:
     uint64_t baseN_{16};
     uint64_t baseK_{16};
     bool isBias_{false};
+    uint64_t sliceM_{1};
+    uint64_t srcNdStride_{1};
     constexpr static uint64_t BUFFER_NUM = 2;
     constexpr static uint64_t SPLIT_M_ALIGN = 2;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
@@ -114,7 +116,7 @@ public:
 public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
     __aicore__ inline void Init(const TupleShape &shape, const TupleShape &tileL1, const TupleShape &tileL0,
-        bool isBias, uint64_t l1BufNum, bool l0cDB)
+        bool isBias, uint64_t l1BufNum, bool l0cDB, AscendC::Shape<int64_t, int64_t> sliceParams)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
@@ -154,6 +156,8 @@ public:
         l0PingPong_ = 0;
         abL1LoopCnt_ = 0;
         l0cPingPong_ = 0;
+        sliceM_ = Get<0>(sliceParams);
+        srcNdStride_ = Get<1>(sliceParams);
     }
 
     __aicore__ inline void SetDualParam(bool splitM)
@@ -166,17 +170,30 @@ public:
         const AscendC::LocalTensor<A_T> &al1Local, uint64_t curML1, uint64_t curKL1)
     {
         AscendC::Nd2NzParams nd2nzParams;
-        nd2nzParams.ndNum = 1;
-        uint64_t nDim = AType::isTrans ? curKL1 : curML1;
-        uint64_t dDim = AType::isTrans ? curML1 : curKL1;
+        if (srcNdStride_ != 1 && sliceM_ != 0) { // For Slice
+            nd2nzParams.ndNum = curML1 / sliceM_;
+            uint64_t nDim = sliceM_;
+            uint64_t dDim = curKL1;
+            nd2nzParams.nValue = nDim;
+            nd2nzParams.dValue = dDim;
+            nd2nzParams.srcNdMatrixStride = srcNdStride_;
+            nd2nzParams.srcDValue = k_;
+            nd2nzParams.dstNzC0Stride = (curML1 + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
+            nd2nzParams.dstNzNStride = 1;
+            nd2nzParams.dstNzMatrixStride = sliceM_ * C0_SIZE;
+        } else {
+            nd2nzParams.ndNum = 1;
+            uint64_t nDim = AType::isTrans ? curKL1 : curML1;
+            uint64_t dDim = AType::isTrans ? curML1 : curKL1;
+            nd2nzParams.nValue = nDim;
+            nd2nzParams.dValue = dDim;
+            nd2nzParams.srcNdMatrixStride = 1;
+            nd2nzParams.srcDValue = AType::isTrans ? m_ : k_;
+            nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
+            nd2nzParams.dstNzNStride = 1;
+            nd2nzParams.dstNzMatrixStride = 1;
+        }
 
-        nd2nzParams.nValue = nDim;
-        nd2nzParams.dValue = dDim;
-        nd2nzParams.srcNdMatrixStride = 1;
-        nd2nzParams.srcDValue = AType::isTrans ? m_ : k_;
-        nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
-        nd2nzParams.dstNzNStride = 1;
-        nd2nzParams.dstNzMatrixStride = 1;
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
     }
 

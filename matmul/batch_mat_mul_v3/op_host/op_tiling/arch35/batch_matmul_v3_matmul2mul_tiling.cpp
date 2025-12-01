@@ -25,6 +25,44 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3ToMulTiling, ASCEND910_95, BATCH_MATMUL_TO_MUL);
 
+ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
+{
+    uint64_t size = args_.aDtypeSize;
+    uint64_t m = args_.mValue;
+    uint64_t n = args_.nValue;
+    uint64_t alignM = ops::CeilAlign(m, alignNum_);
+    uint64_t alignN = ops::CeilAlign(n, alignNum_);
+    uint64_t usedCoreNum = compileInfo_.aivNum;
+    uint64_t b = batchInfo_ == nullptr ? 1 : batchInfo_->batchC;
+    uint64_t singleBatchSize = (m + alignN + m * alignN) * size;
+    // alignN 小于 VL/sizeof(dtypeSize) 走特殊优化分支
+    if (alignN <= alignNum_) {
+        singleBatchSize = (alignM + alignN + alignM * alignN) * size;
+    }
+    uint64_t singleCoreBatch = ops::CeilDiv(b, usedCoreNum);
+    uint64_t ubLimitBatchNum = compileInfo_.ubSize / singleBatchSize;
+    uint64_t batchNum = singleCoreBatch <= ubLimitBatchNum ? singleCoreBatch : ubLimitBatchNum;
+    uint64_t batchNumLastRound = singleCoreBatch % batchNum == 0UL ? batchNum : singleCoreBatch % batchNum;
+    uint64_t lastCoreNum = b % (batchNum * usedCoreNum) / batchNumLastRound;
+    uint64_t batchNumLastRoundTail = b % (batchNum * usedCoreNum) % batchNumLastRound;
+    if (batchNumLastRoundTail == 0UL) {
+        batchNumLastRoundTail = batchNumLastRound;
+        lastCoreNum -= 1UL;
+    }
+
+    runInfo_.toMulInfo.m = m;
+    runInfo_.toMulInfo.n = n;
+    runInfo_.toMulInfo.b = b;
+    runInfo_.toMulInfo.usedCoreNum = usedCoreNum;
+    runInfo_.toMulInfo.singleCoreBatch = singleCoreBatch;
+    runInfo_.toMulInfo.batchNum = batchNum;
+    runInfo_.toMulInfo.batchNumLastRound = batchNumLastRound;
+    runInfo_.toMulInfo.batchNumLastRoundTail = batchNumLastRoundTail;
+    runInfo_.toMulInfo.lastCoreNum = lastCoreNum;
+    runInfo_.toMulInfo.alignNum = alignNum_;
+    return ge::GRAPH_SUCCESS;
+}
+
 bool BatchMatMulV3ToMulTiling::IsCapable()
 {
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
@@ -62,44 +100,6 @@ bool BatchMatMulV3ToMulTiling::IsCapable()
     }
     OP_LOGI(args_.opName, "Enter BatchMatMulV3 matmul2mul module.");
     return true;
-}
-
-ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
-{
-    uint64_t size = args_.aDtypeSize;
-    uint64_t m = args_.mValue;
-    uint64_t n = args_.nValue;
-    uint64_t alignM = ops::CeilAlign(m, alignNum_);
-    uint64_t alignN = ops::CeilAlign(n, alignNum_);
-    uint64_t usedCoreNum = compileInfo_.aivNum;
-    uint64_t b = batchInfo_ == nullptr ? 1 : batchInfo_->batchC;
-    uint64_t singleBatchSize = (m + alignN + m * alignN) * size;
-    // alignN 小于 VL/sizeof(dtypeSize) 走特殊优化分支
-    if (alignN <= alignNum_) {
-        singleBatchSize = (alignM + alignN + alignM * alignN) * size;
-    }
-    uint64_t singleCoreBatch = ops::CeilDiv(b, usedCoreNum);
-    uint64_t ubLimitBatchNum = compileInfo_.ubSize / singleBatchSize;
-    uint64_t batchNum = singleCoreBatch <= ubLimitBatchNum ? singleCoreBatch : ubLimitBatchNum;
-    uint64_t batchNumLastRound = singleCoreBatch % batchNum == 0UL ? batchNum : singleCoreBatch % batchNum;
-    uint64_t lastCoreNum = b % (batchNum * usedCoreNum) / batchNumLastRound;
-    uint64_t batchNumLastRoundTail = b % (batchNum * usedCoreNum) % batchNumLastRound;
-    if (batchNumLastRoundTail == 0UL) {
-        batchNumLastRoundTail = batchNumLastRound;
-        lastCoreNum -= 1UL;
-    }
-
-    runInfo_.toMulInfo.m = m;
-    runInfo_.toMulInfo.n = n;
-    runInfo_.toMulInfo.b = b;
-    runInfo_.toMulInfo.usedCoreNum = usedCoreNum;
-    runInfo_.toMulInfo.singleCoreBatch = singleCoreBatch;
-    runInfo_.toMulInfo.batchNum = batchNum;
-    runInfo_.toMulInfo.batchNumLastRound = batchNumLastRound;
-    runInfo_.toMulInfo.batchNumLastRoundTail = batchNumLastRoundTail;
-    runInfo_.toMulInfo.lastCoreNum = lastCoreNum;
-    runInfo_.toMulInfo.alignNum = alignNum_;
-    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t BatchMatMulV3ToMulTiling::GetTilingKey() const

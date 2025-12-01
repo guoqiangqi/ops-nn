@@ -109,8 +109,10 @@ struct MatMulV3BasicTilingData {
     uint8_t isHf32 = 0;
     uint8_t l1BufferNum = 0;
     uint8_t l0cDB = 1; // 默认不开db为1
-    uint8_t ubDB = 1; //ub默认不开db为1
-    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    uint8_t ubDB = 1; // ub默认不开db为1
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
+    uint32_t sliceM;  // 非连续场景m轴
+    uint32_t srcNdStride; // 非连续场景m轴stride
 };
 #pragma pack(pop)
 
@@ -134,6 +136,7 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t baseM = 16;
     uint32_t baseN = 16;
     uint32_t baseK = 16;
+    uint32_t innerBatch = 0; // 非连续场景B2内轴
 };
 #pragma pack(pop)
 
