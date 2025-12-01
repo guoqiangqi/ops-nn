@@ -489,6 +489,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
         blockFactor = CeilDiv(numRow, static_cast<uint64_t>(numCore));
         uint32_t useCoreNum = CeilDiv(numRow, blockFactor);
         context->SetBlockDim(useCoreNum);
+        latsBlockFactor = numRow - blockFactor * (useCoreNum - 1);
 
         RMSNormTilingInfo rmsNormTilingInfo;
         rmsNormTilingInfo.ubSize = ubSize;
@@ -557,7 +558,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
 
     uint32_t mulLoop = numColAlign / 64;
     uint32_t mulTail = numColAlign - mulLoop * 64;
-    uint8_t dstRepStride = numColAlign / 8; 
+    uint8_t dstRepStride = numColAlign / 8;
     tiling.set_mul_loop(mulLoop);
     tiling.set_mul_tail(mulTail);
     tiling.set_dst_rep_stride(dstRepStride);
