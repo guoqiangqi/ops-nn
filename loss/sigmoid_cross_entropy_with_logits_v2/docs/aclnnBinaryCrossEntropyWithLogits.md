@@ -16,8 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：
-计算输入logits与标签target之间的BCELoss损失。
+- 接口功能：计算输入logits与标签target之间的BCELoss损失。
 
 - 计算公式：
 
@@ -54,50 +53,211 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyWithLogits”接口执行计算。
 
-  * `aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(const aclTensor *self, const aclTensor *target, const aclTensor *weightOptional, const aclTensor *posWeightOptional, int64_t reduction, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-  * `aclnnStatus aclnnBinaryCrossEntropyWithLogits(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(
+ const aclTensor *self,
+ const aclTensor *target,
+ const aclTensor *weightOptional,
+ const aclTensor *posWeightOptional,
+ int64_t          reduction,
+ aclTensor       *out,
+ uint64_t        *workspaceSize,
+ aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnBinaryCrossEntropyWithLogits(
+ void             *workspace,
+ uint64_t          workspaceSize,
+ aclOpExecutor    *executor,
+ const aclrtStream stream)
+```
 
 ## aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize
 
 - **参数说明：**
-  * self(aclTensor*, 计算输入): 连接层输出，Device侧的aclTensor，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  * target(aclTensor*, 计算输入): label标签值，Device侧的aclTensor，shape需要与`self`一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  * weightOptional(aclTensor*, 计算输入): 二分交叉熵权重，Device侧的aclTensor，shape需要能够broadcast到`target`，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  * posWeightOptional(aclTensor*, 计算输入): 各类的正类权重，Device侧的aclTensor，shape需要能够broadcast到`target`，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  * reduction(int64_t, 计算输入): 输出结果计算方式，Host侧的整型值，数据类型支持INT64，0代表None不操作；1代表Mean求损失函数均值；2代表Sum求损失函数的和。
-  * out(aclTensor\*, 计算输出): 输出误差，Device侧的aclTensor，数据类型与`target`一致，如果reduction = None，shape与`self`一致，其他情况shape为[1]，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  * workspaceSize(uint64_t \*, 出参): 返回需要在Device侧申请的workspace大小。
-  * executor(aclOpExecutor \*\*, 出参): 返回op执行器，包含了算子计算流程。
+
+   <table style="undefined;table-layout: fixed; width: 1290px"><colgroup>
+    <col style="width: 183px">
+    <col style="width: 120px">
+    <col style="width: 263px">
+    <col style="width: 222px">
+    <col style="width: 152px">
+    <col style="width: 101px">
+    <col style="width: 104px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>self</td>
+        <td>输入</td>
+        <td>连接层输出。</td>
+        <td>-</td>
+        <td>FLOAT16、FLOAT、BFLOAT16</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>target</td>
+        <td>输入</td>
+        <td>label标签值。</td>
+        <td>-</td>
+        <td>与“self”一致</td>
+        <td>ND</td>
+        <td>与“self”一致</td>
+        <td>√</td>
+      </tr>
+      <tr>
+      <td>weightOptional</td>
+      <td>输入</td>
+      <td>二分交叉熵权重。</td>
+      <td>shape需要能够broadcast到“target”</td>
+      <td>与“self”一致</td>
+      <td>ND</td>
+      <td>-</td>
+      <td>√</td>
+      </tr>
+      <tr>
+        <td>posWeightOptional</td>
+        <td>输入</td>
+        <td>各类的正类权重。</td>
+        <td>shape需要能够broadcast到“target”</td>
+        <td>与“self”一致</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>reduction</td>
+        <td>输入</td>
+        <td>输出结果计算方式。</td>
+        <td>仅支持0,1,2三个值：<ul><li>0表示不做任何操作</li><li>1表示对结果取平均值</li><li>2表示对结果求和</li></ul></td>
+        <td>INT64</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>out</td>
+        <td>输出</td>
+        <td>输出误差。</td>
+        <td>如果reduction = None，shape与self一致，其他情况shape为[1]</td>
+        <td>与“target”一致</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
+
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
 
 - **返回值：**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-```
-第一段接口完成入参校验，出现以下场景时报错：
-161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的self或out为空指针。
-161002(ACLNN_ERR_PARAM_INVALID)：1. self、target、weightOptional和posWeightOptional的数据类型和数据格式不在支持的范围内。
-                                 2. self和target维度不一致。
-                                 3. weightOptional、posWeightOptional不能扩展成self/target形状。
-```
+  第一段接口完成入参校验，出现以下场景时报错：
+
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self或out为空指针。</td>
+      </tr>
+      <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>self、target、weightOptional和posWeightOptional的数据类型和数据格式不在支持的范围内。</td>
+      </tr>
+      <tr>
+      <td>self和target维度不一致。</td>
+      </tr>
+      <tr>
+      <td>weightOptional、posWeightOptional不能扩展成self/target形状。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnBinaryCrossEntropyWithLogits
 
 - **参数说明：**
-  * workspace(void \*, 入参): 在Device侧申请的workspace内存地址。
-  * workspaceSize(uint64_t, 入参): 在Device侧申请的workspace大小，由第一段接口aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize获取。
-  * executor(aclOpExecutor \*, 入参): op执行器，包含了算子计算流程。
-  * stream(aclrtStream, 入参): 指定执行任务的Stream。
+
+     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
+      </colgroup>
+      <thead>
+      <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      </tr></thead>
+      <tbody>
+      <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+      </tr>
+      </tbody>
+    </table>
 
 - **返回值：**
 

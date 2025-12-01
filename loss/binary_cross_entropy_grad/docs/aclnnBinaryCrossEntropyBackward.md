@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：求二元交叉熵反向传播的梯度值。
+- 接口功能：求二元交叉熵反向传播的梯度值。
 
 - 计算公式：
 
@@ -48,53 +48,122 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBinaryCrossEntropyBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyBackward”接口执行计算。
 
-  * `aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *target, const aclTensor *weightOptional, int64_t reduction, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-  * `aclnnStatus aclnnBinaryCrossEntropyBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
+ const aclTensor *gradOutput, 
+ const aclTensor *self,
+ const aclTensor *target,
+ const aclTensor *weightOptional,
+ int64_t          reduction,
+ aclTensor       *out,
+ uint64_t        *workspaceSize,
+ aclOpExecutor  **executor)
+```
 
+```Cpp
+aclnnStatus aclnnBinaryCrossEntropyBackward(
+ void             *workspace,
+ uint64_t          workspaceSize,
+ aclOpExecutor    *executor,
+ const aclrtStream stream)
+```
 ## aclnnBinaryCrossEntropyBackwardGetWorkspaceSize
 
 - **参数说明：**
-  * gradOutput(aclTensor*, 计算输入): 网络反向传播前一步的梯度值，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
-  * self(aclTensor *, 计算输入): 网络正向前一层的计算结果，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型, 支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * target(aclTensor *, 计算输入): 样本的标签值，取值范围为0~1之间，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
-  * weightOptional(aclTensor *, 计算输入): 结果的权重，Device侧的aclTensor，数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND当weightOptional为空时，需要以self的shape创建一个全1的Tensor。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
-  * reduction(int64_t, 计算输入): 表示对二元交叉熵反向求梯度计算结果做的reduce操作，仅支持0,1,2三个值，0表示不做任何操作；1表示对结果取平均值；2表示对结果求和。
-  * out(aclTensor \*, 计算输出): 存储梯度计算结果，Device侧的aclTensor，shape与self相同。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，且[数据格式](../../../docs/zh/context/数据格式.md)需要与self一致。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型与`self`一致，支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型与`self`一致，支持FLOAT16、FLOAT、BFLOAT16。
-  * workspaceSize(uint64_t \*, 出参): 返回需要在Device侧申请的workspace大小。
-  * executor(aclOpExecutor \*\*, 出参): 返回op执行器，包含了算子计算流程。
-  
+ 
+    | <div style="width:150px">参数名</div>  | <div style="width:120px">输入/输出</div>  | <div style="width:294px">描述</div> |<div style="width:191px">使用说明</div>| <div style="width:150px">数据类型</div>  | <div style="width:102px">数据格式</div> | <div style="width:102px">维度(shape)</div> | <div style="width:145px">非连续Tensor</div> |
+    | ------------------| ------------------ | --------------|-------------------- | ----------------- | --------------------- | ---------------|---------------------------|
+    | gradOutput | 输入 | 网络反向传播前一步的梯度值。数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。 |- |与`self`一致|ND|-|√|
+    | self | 输入 | 网络正向前一层的计算结果。数据类型需要与其它参数一起转换到promotion类型。 | -|  FLOAT16、FLOAT、BFLOAT16|ND|-|√|
+    | target | 输入 | 样本的标签值。数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。 | 取值范围为0~1之间|  与`self`一致|ND|-|√|
+    | weightOptional | 输入 | 结果的权重。数据类型需要与其它参数一起转换到promotion类型，shape可以broadcast到self的shape。 |当weightOptional为空时，需要以self的shape创建一个全1的Tensor |  与`self`一致|ND|-|√|
+    | reduction | 输入 | 表示对二元交叉熵反向求梯度计算结果做的reduce操作。 | 仅支持0,1,2三个值：<ul><li>0表示不做任何操作</li><li>1表示对结果取平均值</li><li>2表示对结果求和</li></ul>| - |-|-|-|
+    | out | 输出 | 存储梯度计算结果，shape与self相同。 | [数据格式](../../../docs/zh/context/数据格式.md)需要与self一致。|-|ND|-|√|
+    | workspaceSize | 输出 | 返回需要在Device侧申请的workspace大小。 | -|  -|-|-|-|
+    | executor | 输出 | 返回op执行器，包含了算子计算流程。 | -|  -|-|-|-|
+
+    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-```
-第一段接口完成入参校验，出现以下场景时报错：
-返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的gradOutput、self、target、out为空指针。
-返回161002（ACLNN_ERR_PARAM_INVALID）：1. gradOutput、self、target、weightOptional的数据类型不在支持
-                                      的范围内。
-                                      2. gradOutput、self、target、weightOptional的数据类型不同。
-                                      3. gradOutput、target和weightOptional的shape不能broadcast到self的shape。
-                                      4. reduction的值非0,1,2三值之一。
-                                      5. gradOutput、self、target、weightOptional的shape维度大于8。
-```
+  第一段接口完成入参校验，出现以下场景时报错：
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的gradOutput、self、target、out为空指针。</td>
+      </tr>
+      <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>gradOutput、self、target、weightOptional的数据类型不在支持的范围内。</td>
+      </tr>
+      <tr>
+      <td>gradOutput、self、target、weightOptional的数据类型不同。</td>
+      </tr>
+      <tr>
+      <td>gradOutput、target和weightOptional的shape不能broadcast到self的shape。</td>
+      </tr>
+      <tr>
+      <td>reduction的值非0,1,2三值之一。</td>
+      </tr>
+      <tr>
+      <td>gradOutput、self、target、weightOptional的shape维度大于8。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnBinaryCrossEntropyBackward
 
 - **参数说明：**
-  * workspace(void \*, 入参): 在Device侧申请的workspace内存地址。
-  * workspaceSize(uint64_t, 入参): 在Device侧申请的workspace大小，由第一段接口aclnnBinaryCrossEntropyBackwardGetWorkspaceSize获取。
-  * executor(aclOpExecutor \*, 入参): op执行器，包含了算子计算流程。
-  * stream(aclrtStream, 入参): 指定执行任务的Stream。
+
+   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>参数名</th>
+          <th>输入/输出</th>
+          <th>描述</th>
+        </tr></thead>
+      <tbody>
+        <tr>
+          <td>workspace</td>
+          <td>输入</td>
+          <td>在Device侧申请的workspace内存地址。</td>
+        </tr>
+        <tr>
+          <td>workspaceSize</td>
+          <td>输入</td>
+          <td>在Device侧申请的workspace大小，由第一段接口aclnnBinaryCrossEntropyBackwardGetWorkspaceSize获取。</td>
+        </tr>
+        <tr>
+          <td>executor</td>
+          <td>输入</td>
+          <td>op执行器，包含了算子计算流程。</td>
+        </tr>
+        <tr>
+          <td>stream</td>
+          <td>输入</td>
+          <td>指定执行任务的Stream。</td>
+        </tr>
+      </tbody>
+    </table>
 
 - **返回值：**
 

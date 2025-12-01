@@ -16,21 +16,26 @@
 
 ## 功能说明
 
-- **算子功能：** 实现adamW优化器功能。
+- 接口功能： 实现adamW优化器功能。
 
-- **计算公式：**
+- 计算公式：
+
   $$
   m_{t}=\beta_{1} m_{t-1}+\left(1-\beta_{1}\right) g_{t} \\
   $$
+
   $$
   v_{t}=\beta_{2} v_{t-1}+\left(1-\beta_{2}\right) g_{t}^{2}
   $$
+
   $$
   \hat{m}_{t}=\frac{m_{t}}{1-\beta_{1}^{t}} \\
   $$
+
   $$
   \hat{v}_{t}=\frac{v_{t}}{1-\beta_{2}^{t}} \\
   $$
+
   $$
   \theta_{t+1}=\theta_{t}-\frac{\eta}{\sqrt{\hat{v}_{t}}+\epsilon} \hat{m}_{t}-\eta \cdot \lambda \cdot \theta_{t-1}
   $$
@@ -38,58 +43,298 @@
 ## 函数原型
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnApplyAdamWV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnApplyAdamWV2”接口执行计算。
 
-* `aclnnStatus aclnnApplyAdamWV2GetWorkspaceSize(aclTensor *varRef, aclTensor *mRef, aclTensor *vRef, aclTensor *maxGradNormOptionalRef, const aclTensor *grad, const aclTensor *step, float lr, float beta1, float beta2, float weightDecay, float eps, bool amsgrad, bool maximize, uint64_t *workspaceSize, aclOpExecutor **executor)`
-* `aclnnStatus aclnnApplyAdamWV2(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnApplyAdamWV2GetWorkspaceSize(
+    aclTensor       *varRef, 
+    aclTensor       *mRef, 
+    aclTensor       *vRef, 
+    aclTensor       *maxGradNormOptionalRef, 
+    const aclTensor *grad, 
+    const aclTensor *step, 
+    float            lr, 
+    float            beta1, 
+    float            beta2, 
+    float            weightDecay, 
+    float            eps, 
+    bool             amsgrad, 
+    bool             maximize, 
+    uint64_t        *workspaceSize, 
+    aclOpExecutor  **executor)
+```
 
+```cpp
+aclnnStatus aclnnApplyAdamWV2(
+    void          *workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor *executor, 
+    aclrtStream    stream)
+```
 ## aclnnApplyAdamWV2GetWorkspaceSize
 
 - **参数说明：**
 
-  * varRef（aclTensor\*, 计算输入/计算输出）：待计算的权重输入同时也是输出，公式中的theta，Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16、FLOAT32。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  * mRef（aclTensor\*, 计算输入/计算输出）：adamw优化器中m参数，公式中的m，Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16、FLOAT32，shape、dtype要求与“varRef”参数一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  * vRef（aclTensor\*, 计算输入/计算输出）：adamw优化器中v参数，公式中的v，Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16、FLOAT32，shape、dtype要求与“varRef”参数一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  * maxGradNormOptionalRef（aclTensor\*, 计算输入/计算输出）：保存v参数的最大值，公式中的v，Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16、FLOAT32，shape要求与“varRef”参数一致，此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  * grad（aclTensor*, 计算输入）：梯度数据，公式中的gt，Device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16、FLOAT32，shape要求与“varRef”参数一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  * step（aclTensor*, 计算输入）：迭代次数，公式中的t，Device侧的aclTensor，数据类型支持INT64、FLOAT32，元素个数为1，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  * lr（float\*, 计算输入）：学习率，公式中的eta，数据类型支持FLOAT。
-  * beta1（float\*, 计算输入）：beta1参数，数据类型支持FLOAT。
-  * beta2（float\*, 计算输入）：beta2参数，数据类型支持FLOAT。
-  * weightDecay（float\*, 计算输入）：权重衰减系数，数据类型支持FLOAT。
-  * eps（float\*, 计算输入）：防止除数为0，数据类型支持FLOAT。
-  * amsgrad（bool, 计算输入）：是否使用算法的AMSGrad变量，数据类型为BOOL。
-  * maximize（bool, 计算输入）：是否最大化参数，数据类型为BOOL。
-  * workspaceSize（uint64_t\*, 出参）：返回需要在Device侧申请的workspace大小。
-  * executor（aclOpExecutor\*\*, 出参）：内存地址。
+    <table style="undefined;table-layout: fixed; width: 1424px"><colgroup>
+    <col style="width: 230px">
+    <col style="width: 120px">
+    <col style="width: 300px">
+    <col style="width: 200px">
+    <col style="width: 185px">
+    <col style="width: 100px">
+    <col style="width: 124px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>varRef</td>
+        <td>输入/输出</td>
+        <td>待计算的权重输入同时也是输出，公式中的theta。</td>
+        <td>-</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>mRef</td>
+        <td>输入/输出</td>
+        <td>adamw优化器中m参数，公式中的m。</td>
+        <td>shape、dtype要求与“varRef”参数一致</td>
+        <td>与“varRef”参数一致</td>
+        <td>ND</td>
+        <td>与“self”一致</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>vRef</td>
+        <td>输入/输出</td>
+        <td>adamw优化器中v参数，公式中的v。</td>
+        <td>shape、dtype要求与“varRef”参数一致</td>
+        <td>与“varRef”参数一致</td>
+        <td>ND</td>
+        <td>与“self”一致</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>maxGradNormOptionalRef</td>
+        <td>输入/输出</td>
+        <td>保存v参数的最大值，公式中的v。</td>
+        <td>shape要求与“varRef”参数一致，此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选</td>
+        <td>与“varRef”参数一致</td>
+        <td>ND</td>
+        <td>与“varRef”参数一致</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>grad</td>
+        <td>输入</td>
+        <td>梯度数据，公式中的gt。</td>
+        <td>shape要求与“varRef”参数一致</td>
+        <td>与“varRef”参数一致</td>
+        <td>ND</td>
+        <td>与“varRef”参数一致</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>step</td>
+        <td>输入</td>
+        <td>迭代次数，公式中的t。</td>
+        <td>元素个数为1</td>
+        <td>INT64、FLOAT32</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>lr</td>
+        <td>输入</td>
+        <td>学习率，公式中的eta。</td>
+        <td>-</td>
+        <td>FLOAT</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>beta1</td>
+        <td>输入</td>
+        <td>beta1参数。</td>
+        <td>-</td>
+        <td>FLOAT</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>beta2</td>
+        <td>输入</td>
+        <td>beta2参数。</td>
+        <td>-</td>
+        <td>FLOAT</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>weightDecay</td>
+        <td>输入</td>
+        <td>权重衰减系数。</td>
+        <td>-</td>
+        <td>FLOAT</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>eps</td>
+        <td>输入</td>
+        <td>防止除数为0。</td>
+        <td>-</td>
+        <td>FLOAT</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>amsgrad</td>
+        <td>输入</td>
+        <td>是否使用算法的AMSGrad变量。</td>
+        <td>-</td>
+        <td>BOOL</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>maximize</td>
+        <td>输入</td>
+        <td>是否最大化参数。</td>
+        <td>-</td>
+        <td>BOOL</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>内存地址。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  161001 (ACLNN_ERR_PARAM_NULLPTR)：1. 传入的varRef、mRef、vRef、maxGradNormOptionalRef、grad、step是空指针时。
-  161002 (ACLNN_ERR_PARAM_INVALID)：1. varRef、mRef、vRef、maxGradNormOptionalRef、grad、step的数据类型不在支持的范围内时。
-                                    2. varRef、mRef、vRef、maxGradNormOptionalRef、grad、step的数据格式不在支持的范围内时。
-                                    3. mRef、vRef、grad和varRef的shape不一致时。
-                                    4. 当amsgrad为true时，maxGradNormOptionalRef和varRef的shape不一致时
-                                    5. step的shape大小不为1时。
-  ```
+
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的varRef、mRef、vRef、maxGradNormOptionalRef、grad、step是空指针时。</td>
+      </tr>
+      <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>varRef、mRef、vRef、maxGradNormOptionalRef、grad、step的数据类型不在支持的范围内时。</td>
+      </tr>
+      <tr>
+      <td>varRef、mRef、vRef、maxGradNormOptionalRef、grad、step的数据格式不在支持的范围内时。</td>
+      </tr>
+      <tr>
+      <td>mRef、vRef、grad和varRef的shape不一致时。</td>
+      </tr>
+      <tr>
+      <td>当amsgrad为true时，maxGradNormOptionalRef和varRef的shape不一致时。</td>
+      </tr>
+      <tr>
+      <td>step的shape大小不为1时。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnApplyAdamWV2
 
 - **参数说明：**
 
-  * workspace(void \*, 入参): 在Device侧申请的workspace内存地址。
-  * workspaceSize(uint64_t, 入参): 在Device侧申请的workspace大小，由第一段接口aclnnApplyAdamWV2GetWorkspaceSize获取。
-  * executor(aclOpExecutor \*, 入参): op执行器，包含了算子计算流程。
-  * stream(aclrtStream, 入参): 指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+  <col style="width: 200px">
+  <col style="width: 162px">
+  <col style="width: 882px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnApplyAdamWV2GetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 输入张量中varRef、mRef、vRef的数据类型一致时，数据类型支持FLOAT16、BFLOAT16、FLOAT32。
+输入张量中varRef、mRef、vRef的数据类型一致时，数据类型支持FLOAT16、BFLOAT16、FLOAT32。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
