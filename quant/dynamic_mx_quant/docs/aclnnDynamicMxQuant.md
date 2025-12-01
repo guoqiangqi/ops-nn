@@ -14,85 +14,188 @@
 
 ## 功能说明
 
-- 接口功能：目的数据类型为FLOAT4类、FLOAT8类的动态对称量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y作为输出yOut的对应部分。
+- 接口功能：目的数据类型为FLOAT4类、FLOAT8类的动态对称量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dstType，得到量化结果y作为输出yOut的对应部分。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。
 
 - 计算公式：
+  - 场景1，当scaleAlg为0时：
+    - 将输入x在axis维度上按k = blocksize个数分组，一组k个数 {{V<sub>i</sub>}<sub>i=1</sub><sup>k</sup>} 动态量化为 {mxscale, {P<sub>i</sub>}}<sub>i=1</sub><sup>k</sup>}, k = blocksize
 
-  - 将输入x在axis维度上按k = blocksize个数分组，一组k个数 {{V<sub>i</sub>}<sub>i=1</sub><sup>k</sup>} 动态量化为 {mxscale, {P<sub>i</sub>}<sub>i=1</sub><sup>k</sup>}, k = blocksize
-  $$
-  shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
-  mxscale = 2^{shared\_exp}\\
-  P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
-  $$
-  
-  ​	量化后的P<sub>i</sub>按对应的V<sub>i</sub>的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
-  
-  - emax: 对应数据类型的最大正则数的指数位。
-  
-    |   DataType    | emax |
-    | :-----------: | :--: |
-    |  FLOAT4_E2M1  |  2   |
-    |  FLOAT4_E1M2  |  0   |
-    | FLOAT8_E4M3FN |  8   |
-    |  FLOAT8_E5M2  |  15  |
+    $$
+    shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
+    mxscale = 2^{shared\_exp}\\
+    P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+    $$
+    
+    - ​量化后的P<sub>i</sub>按对应的V<sub>i</sub>的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    
+    - emax: 对应数据类型的最大正则数的指数位。
+    
+        |   DataType    | emax |
+        | :-----------: | :--: |
+        |  FLOAT4_E2M1  |  2   |
+        |  FLOAT4_E1M2  |  0   |
+        | FLOAT8_E4M3FN |  8   |
+        |  FLOAT8_E5M2  |  15  |
+  - 场景2，当scaleAlg为1时，只涉及FP8类型：
+    - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+    - 找到该块中数值的最大绝对值:
+      $$
+      Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+      $$
+    - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值
+      $$
+      S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+      $$
+    - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
+    - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
+    - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+      $$
+      E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+      $$
+    - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
+    - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+    - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDynamicMxQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicMxQuant”接口执行计算。
 
-- `aclnnStatus aclnnDynamicMxQuantGetWorkspaceSize(const aclTensor* x, int64_t axis, char* roundModeOptional, int64_t dstType, int64_t blocksize, aclTensor* yOut, aclTensor* mxscaleOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
+```cpp
+aclnnStatus aclnnDynamicMxQuantGetWorkspaceSize(
+  const aclTensor *x, 
+  int64_t          axis, 
+  char            *roundModeOptional, 
+  int64_t          dstType, 
+  int64_t          blocksize, 
+  int64_t          scaleAlg, 
+  aclTensor       *yOut, 
+  aclTensor       *mxscaleOut, 
+  uint64_t        *workspaceSize, 
+  aclOpExecutor   **executor)
+```
 
-- `aclnnStatus aclnnDynamicMxQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```cpp
+aclnnStatus aclnnDynamicMxQuant(
+  void          *workspace, 
+  uint64_t       workspaceSize, 
+  aclOpExecutor *executor, 
+  aclrtStream    stream)
+```
 
 ## aclnnDynamicMxQuantGetWorkspaceSize
 
 - **参数说明：**
-  
-  - x（aclTensor*，计算输入）：Device侧的aclTensor，计算公式中的输入x。数据类型支持FLOAT16、BFLOAT16，shape支持1-7维度，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，支持空Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND格式。目标类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。
-  - axis（int64_t，计算输入）：host侧的int64_t，公式中axis，量化发生的轴，取值范围为[-D, D-1]，D为x的shape的维数。
-  - roundModeOptional（char*，计算输入）：host侧的string，公式中的round_mode，数据转换的模式，当dstType为40/41，对应输出yOut数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；当dstType为36/35，对应输出yOut数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。传入空指针时，采用"rint"模式。
-  - dstType（int64_t，计算输入）：host侧的int64_t，公式中的dst_type，指定数据转换后yOut的类型，输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35: FLOAT8_E5M2, 36: FLOAT8_E4M3FN, 40: FLOAT4_E2M1, 41: FLOAT4_E1M2}。
-  - blocksize（int64_t，计算输入）：host侧的int64_t，公式中的blocksize，指定每次量化的元素个数，仅支持32的倍数，不能为0，且不能超过1024。
-  - yOut（aclTensor*，计算输出）：Device侧的aclTensor，公式中的输出yOut，输入x量化后的对应结果。数据类型支持FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2，需与dstType对应，shape支持1-7维度，支持空Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND格式。Shape和输入x一致。
-  - mxscaleOut（aclTensor*，计算输出）：Device侧的aclTensor，公式中的mxscale组成的输出mxscaleOut，每个分组对应的量化尺度。数据类型支持FLOAT8_E8M0，shape支持1-8维度，支持空Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND格式。Shape在axis轴上为x对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0，当axis为非尾轴时，mxscaleOut输出需要对每两行数据交织处理。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+  | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度（shape）| 非连续Tensor |  
+  | ----- | ----- |----- |----- |----- |----- |----- |----- |
+  | x (aclTensor\*) | 输入 | 表示输入x，对应公式中$V_i$和$d_i$。 | 目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。 | FLOAT16、BFLOAT16 | ND | 1-7 | √ |
+  | axis (int64_t) | 输入 | 表示量化发生的轴，对应公式中的axis。 | 取值范围为[-D, D-1]，D为x的shape的维数。 | INT64 | - | - | - |
+  | roundModeOptional (char\*)  | 输入 | 表示数据转换的模式，对应公式中的round_mode。 | 当dstType为40/41，对应输出yOut数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br> 当dstType为36/35，对应输出yOut数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}；<br> 传入空指针时，采用"rint"模式。 | INT64 | - | - | - |
+  | dstType (int64_t) | 输入 | 表示指定数据转换后yOut的类型，对应公式中的DType。 | 输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2} | INT64 | - | - | - |
+  | blocksize (int64_t)  | 输入 | 表示指定每次量化的元素个数，对应公式中的blocksize。 | 仅支持32的倍数，不能为0，且不能超过1024。 | INT64 | - | - | - |
+  | scaleAlg (int64_t) | 输入 | 表示mxscaleOut的计算方法，对应公式中的scaleAlg。 | 支持取值0和1，取值为0代表场景1，为1代表场景2。当dstType为FLOAT4_E2M1/FLOAT4_E1M2时仅支持取值为0。 | INT64 | - | - | √ |
+  | yOut (aclTensor\*) | 输出 | 表示输入x量化后的对应结果，对应公式中的$P_i$和$[d^i]_{i=1}^{k}$。 | shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND | 1-7 | - |
+  | mxscaleOut (aclTensor*) | 输出 | 表示每个分组对应的量化尺度，对应公式中的mxscale和$S^b$。 | shape在axis轴上为x对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0； <br>  当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。 | FLOAT8_E8M0 | ND | 1-8 | - |
+  | workspaceSize (uint64_t\*)  | 输出 | 返回需要在Device侧申请的workspace大小。 | - | - | - | - | - |     
+  | executor (aclOpExecutor\*\*)  | 输出 | 返回op执行器，包含了算子计算流程。 | - | - | - | - | - |     
+   
   
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的x是空指针。
-  161002(ACLNN_ERR_PARAM_INVALID)：1. x、axis、roundModeOptional、dstType、blocksize、yOut、mxscaleOut的数据类型和数据格式不在支持的范围之内。
-                                  2. x、yOut或mxscaleOut的shape不满足校验条件。
-                                  3. axis、roundModeOptional、dstType、blocksize不符合当前支持的值。
-  361001(ACLNN_ERR_RUNTIME_ERROR)：1. 当前平台不在支持的平台范围内。
-  ```
+
+  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
+  <col style="width: 253px">
+  <col style="width: 126px">
+  <col style="width: 677px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>x存在空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td> x、axis、roundModeOptional、dstType、blocksize、scaleAlg、yOut、mxscaleOut的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x、yOut或mxscaleOut的shape不满足校验条件。</td>
+    </tr>
+    <tr>
+      <td>axis、roundModeOptional、dstType、blocksize、scaleAlg不符合当前支持的值。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_RUNTIME_ERROR</td>
+      <td>361001</td>
+      <td>当前平台不在支持的平台范围内。</td>
+    </tr>
+  </tbody></table>
 
 ## aclnnDynamicMxQuant
 
 - **参数说明：**
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnDynamicMxQuantGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnDynamicMxQuantGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
  - 关于x、mxscaleOut的shape约束说明如下：
     - rank(mxscaleOut) = rank(x) + 1。
     - axis_change = axis if axis >= 0 else axis + rank(x)。
     - mxscaleOut.shape[axis_change] = (ceil(x.shape[axis] / blocksize) + 2 - 1) / 2。
     - mxscaleOut.shape[-1] = 2。
     - 其他维度与输入x一致。
+ - 确定性说明：aclnnDynamicMxQuant默认确定性实现。
 
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
   ```Cpp
@@ -201,6 +304,7 @@
       char* roundModeOptional = const_cast<char*>("rint");
       int64_t dstType = 36;
       int64_t blocksize = 32;
+      int64_t scaleAlg = 0;
       // 创建x aclTensor
       ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
@@ -222,7 +326,7 @@
       aclOpExecutor* executor;
    
       // 调用aclnnDynamicMxQuant第一段接口
-      ret = aclnnDynamicMxQuantGetWorkspaceSize(x, axis, roundModeOptional, dstType, blocksize, yOut, mxscaleOut, &workspaceSize, &executor);
+      ret = aclnnDynamicMxQuantGetWorkspaceSize(x, axis, roundModeOptional, dstType, blocksize, scaleAlg, yOut, mxscaleOut, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
