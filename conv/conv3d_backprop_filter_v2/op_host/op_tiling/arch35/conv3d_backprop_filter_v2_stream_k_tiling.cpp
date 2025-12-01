@@ -175,7 +175,7 @@ bool Conv3DBackpropFilterV2StreamKTiling::IsSplitBatchDoutBetter()
     uint64_t singleShapeKTail = blockTiling_.singleCoreK % singleShapeK;
     double batchDoutTailRatio = static_cast<double>(batchDoutTail) / static_cast<double>(singleShapeBatchDout);
     double kTailRatio = static_cast<double>(singleShapeKTail) / static_cast<double>(singleShapeK);
-    if (batchDoutTailRatio != 0 && batchDoutTailRatio < kTailRatio) {
+    if (batchDoutTail > 0 && batchDoutTailRatio < kTailRatio) {
         return false;
     }
     // 若尾块比例相同，则选择切BatchDout

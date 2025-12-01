@@ -42,8 +42,7 @@ constexpr int64_t USER_WORKSIZE_LIMIT = static_cast<int64_t>(140 * 1024 * 1024);
 constexpr uint64_t L1_BIAS_SIZE = static_cast<uint64_t>(4 * 1024);
 constexpr int32_t DIM_FACTOR = 2;
 constexpr int32_t BUFFER_NUM_L1 = 4;
-constexpr float CORE_USED_THRESHOLD = 0.6;
-constexpr float CORE_USED_D_THRESHOLD = 0.95;
+constexpr float CORE_USED_THRESHOLD = 0.6f;
 constexpr uint64_t MAX_UINT16 = 65535;
 const int32_t DIM_LOW = 1;
 const int32_t STRIDES_DIM_HW_UP = 63;
@@ -104,7 +103,7 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-TilingBestBaseBlock Conv3DBackpropInputV2TilingArch35::GetBestBaseBlock(const gert::TilingContext *context, uint32_t baseBlockId)
+TilingBestBaseBlock Conv3DBackpropInputV2TilingArch35::GetBestBaseBlock(uint32_t baseBlockId)
 {
     if (IsSocVersionFuse(context_)) {
         return TILING_BEST_BASE.at(platform_ascendc::SocVersion::ASCEND910_95).at(baseBlockId);
@@ -389,7 +388,7 @@ bool Conv3DBackpropInputV2TilingArch35::GetCoreDimForMN(
     std::vector<int32_t> mFactors = {};
     std::vector<int32_t> nFactors = {};
 
-    Ops::NN::Conv::TilingBestBaseBlock baseBlock = GetBestBaseBlock(context_, BASE_BLOCK_TYPE_THRESHOLD);
+    Ops::NN::Conv::TilingBestBaseBlock baseBlock = GetBestBaseBlock(BASE_BLOCK_TYPE_THRESHOLD);
 
     GetSubFactors(coreFactors, maxM, baseBlock.baseM, mFactors);
     GetSubFactors(coreFactors, maxN, baseBlock.baseN, nFactors);
@@ -503,7 +502,7 @@ bool Conv3DBackpropInputV2TilingArch35::CalCoreDimTiling(TilingValueDavid& tilin
     }
     SetTilingParamByDimInfo(tilingParams, coreDim);
 
-    TilingBestBaseBlock baseBlock = GetBestBaseBlock(context_, BASE_BLOCK_TYPE_BEST);
+    TilingBestBaseBlock baseBlock = GetBestBaseBlock(BASE_BLOCK_TYPE_BEST);
     return CalBaseBlockTiling(tilingParams, baseBlock);
 }
 
@@ -816,7 +815,7 @@ void Conv3DBackpropInputV2TilingArch35::InitTilingValue(TilingValueDavid& tiling
     }
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetLoadB2Condition(const TilingValueDavid& tilingParams)
+void Conv3DBackpropInputV2TilingArch35::SetLoadB2Condition([[maybe_unused]] const TilingValueDavid& tilingParams)
 {
     loadB2Condition_ = 2; // 2表示load2b1时同时做转置的情况
 }

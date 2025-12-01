@@ -38,7 +38,6 @@ constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t BASIC_BLOCK_SIZE_32 = 32;
 
-constexpr float CORE_USED_THRESHOLD = 0.8;
 constexpr uint64_t KERNEL_HW_1 = 1;
 constexpr uint64_t KERNEL_HW_4 = 4;
 constexpr uint64_t KERNEL_HW_9 = 9;
