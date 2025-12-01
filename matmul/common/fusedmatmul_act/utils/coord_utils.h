@@ -57,7 +57,7 @@ GetOffset(BlockCoord_ blockCoord, ProblemShape_ problemShape, ATensorType_ aTens
 template <class BlockCoord, class ProblemShape, class ATensorType, class BTensorType, class CTensorType>
 __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t>
 GetOffsetWithoutLayout(BlockCoord blockCoord, ProblemShape problemShape, ATensorType aTensor, BTensorType bTensor,
-                       CTensorType cTensor, bool transA, bool transB, bool isBias, AscendC::Shape<int64_t, int64_t> sliceParams = {1, 1}, uint64_t curML1 = 1UL)
+                       CTensorType cTensor, bool transA, bool transB, bool isBias)
 {
     int64_t m = Get<MNK_M>(problemShape);
     int64_t n = Get<MNK_N>(problemShape);
@@ -130,7 +130,7 @@ GetOffsetStreamK(BlockCoord_ blockCoord, ProblemShape_ problemShape,
 template <class BlockCoord, class ProblemShape, class ATensorType, class BTensorType, class CTensorType>
 __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t>
 GetOffsetIterBatch(BlockCoord blockCoord, ProblemShape problemShape, ATensorType aTensor, BTensorType bTensor,
-                   CTensorType cTensor, int64_t innerBatch = 0, bool transB = false)
+                   CTensorType cTensor)
 {
     int64_t m = Get<MNK_M>(problemShape);
     int64_t n = Get<MNK_N>(problemShape);

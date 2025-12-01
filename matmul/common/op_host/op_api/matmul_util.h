@@ -70,7 +70,7 @@ struct TensorInfo {
   op::Format format;
 };
 
-op::Shape SwapLastTwoDimValue(const op::Shape tensorShape, int64_t last = 1UL, int64_t secondLast = 2UL);
+op::Shape SwapLastTwoDimValue(const op::Shape tensorShape);
 
 bool IsInputSupportFp32();
 
@@ -84,12 +84,6 @@ bool IsTransposeLastTwoDims(const aclTensor* tensor);
 
 bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& mmOpInfo,
                                       int8_t cubeMathType);
-
-bool IsSliceNonContiguous(const aclTensor* tensor);
-
-bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim);
-
-bool CheckNonContiguousShapeSupport(MmOpInfo& mmOpInfo);
 
 const aclTensor* ExecGemmV3Op(const aclTensor* self, const aclTensor* mat2, const aclTensor* c, MmOpInfo& mmOpInfo,
                               aclOpExecutor* executor);
@@ -107,7 +101,7 @@ aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType);
 aclnnStatus SetMmSupportFormat(const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo);
 
 aclnnStatus GetMmInfo(MmOpInfo mmOpInfo);
-MmOpInfo GetMatmulOpInfo(const aclTensor *self, const aclTensor *mat2, int8_t cubeMathType, bool isSlice = false);
+MmOpInfo GetMatmulOpInfo(const aclTensor *self, const aclTensor *mat2, int8_t cubeMathType);
 bool ContiguousAndCast(const aclTensor *&contiguousInput, const aclTensor *&castOut, bool &transposeFlag,
                                      op::DataType dtype, aclOpExecutor *executor);
 
@@ -143,10 +137,6 @@ aclnnStatus IfMEqual1SelfToMK(const aclTensor *&selfInput, const aclTensor *&sel
 aclnnStatus IfNEqual1Mat2ToNK(const aclTensor *&mat2Input, const aclTensor *&mat2ReshapeOutput,
                               const op::Format mat2InputFormat, bool &transX2Flag, aclOpExecutor *executor);
 
-int64_t ProcessSpecialCases(
-    const aclTensor*& selfCastOut, const aclTensor*& mat2CastOut, MmOpInfo& mmOpInfo, const aclTensor*& bias,
-    const aclTensor*& selfReshapeOutput, const aclTensor*& mat2ReshapeOutput, aclOpExecutor* executor, bool& isKEqual);
-
 uint64_t TransDequantScaleToM1(const float deqScale);
 
 const aclTensor *ContiguousBias(const aclTensor *self, const aclTensor *bias, aclOpExecutor *executor);
@@ -158,13 +148,12 @@ op::FVector<int64_t> GetShape(const aclTensor *tensor);
 #ifdef __cplusplus
 extern "C" {
 #endif
-const aclTensor* ExecBmmOpWithBias(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-    aclOpExecutor* executor);
+const aclTensor *ExecBmmOpWithBias(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
+                                   const aclTensor *out, int8_t cubeMathType, aclOpExecutor *executor);
 
 const aclTensor *ExecBatchMatmulOpWithBiasAndAttrs(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
                                                    const aclTensor *out, bool adjX1, bool adjX2, int8_t cubeMathType,
-                                                   aclOpExecutor *executor, bool isTransposeMat2 = false);
+                                                   aclOpExecutor *executor);
 
 const aclTensor *ExecBatchMatmulOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, bool adjX1,
                                    bool adjX2, int8_t cubeMathType, aclOpExecutor *executor);

@@ -59,7 +59,6 @@ public:
     uint64_t l0AOffset_ = L0A_SIZE / BUFFER_NUM / sizeof(A_T);
     uint64_t l0BOffset_ = L0B_SIZE / BUFFER_NUM / sizeof(B_T);
     uint64_t l0COffset_ = L0C_SIZE / BUFFER_NUM / sizeof(float);
-    uint64_t innerBatch_{0};
 
     __aicore__ inline BlockMmad()
     {
@@ -82,7 +81,7 @@ public:
     }
 
 public:
-    __aicore__ inline void Init(const TupleShape& shape, uint64_t innerBatch)
+    __aicore__ inline void Init(const TupleShape& shape)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
@@ -94,7 +93,6 @@ public:
         alignedK_ = CeilAlign(k_, AscendC::BLOCK_CUBE);
         l0EventID_ = 0;
         abL1EventID_ = 0;
-        innerBatch_ = innerBatch;
     }
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal,
                                     const AscendC::LocalTensor<A_T>& al1Local, const uint64_t curIterBatchL1,
@@ -119,32 +117,17 @@ public:
                                     const uint64_t nInL1B)
     {
         AscendC::Nd2NzParams nd2nzParams;
-        if (innerBatch_ > 0) {
-            nd2nzParams.ndNum = curIterBatchL1;
-            uint64_t nDim = BType::isTrans ? nInGM : kbInGM;
-            uint64_t dDim = BType::isTrans ? kbInGM : nInGM;
+        nd2nzParams.ndNum = curIterBatchL1;
+        uint64_t nDim = BType::isTrans ? nInGM : kbInGM;
+        uint64_t dDim = BType::isTrans ? kbInGM : nInGM;
 
-            nd2nzParams.nValue = nDim;
-            nd2nzParams.dValue = dDim;
-            nd2nzParams.srcNdMatrixStride = dDim;
-            nd2nzParams.srcDValue = BType::isTrans ? innerBatch_ * kbInGM : innerBatch_ * nInGM;
-            nd2nzParams.dstNzC0Stride = BType::isTrans ? nInL1B : kbInL1B;
-            nd2nzParams.dstNzNStride = 1;
-            nd2nzParams.dstNzMatrixStride = nInL1B * kbInL1B;
-        } else {
-            nd2nzParams.ndNum = curIterBatchL1;
-            uint64_t nDim = BType::isTrans ? nInGM : kbInGM;
-            uint64_t dDim = BType::isTrans ? kbInGM : nInGM;
-
-            nd2nzParams.nValue = BType::isTrans ? nInGM : kbInGM;
-            nd2nzParams.dValue = BType::isTrans ? kbInGM : nInGM;
-            nd2nzParams.srcNdMatrixStride = nInGM * kbInGM;
-            nd2nzParams.srcDValue = BType::isTrans ? kbInGM : nInGM;
-            nd2nzParams.dstNzC0Stride = BType::isTrans ? nInL1B : kbInL1B;
-            nd2nzParams.dstNzNStride = 1;
-            nd2nzParams.dstNzMatrixStride = nInL1B * kbInL1B;
-        }
-
+        nd2nzParams.nValue = BType::isTrans ? nInGM : kbInGM;
+        nd2nzParams.dValue = BType::isTrans ? kbInGM : nInGM;
+        nd2nzParams.srcNdMatrixStride = nInGM * kbInGM;
+        nd2nzParams.srcDValue = BType::isTrans ? kbInGM : nInGM;
+        nd2nzParams.dstNzC0Stride = BType::isTrans ? nInL1B : kbInL1B;
+        nd2nzParams.dstNzNStride = 1;
+        nd2nzParams.dstNzMatrixStride = nInL1B * kbInL1B;
         AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
     }
 
@@ -316,15 +299,7 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ + 1) & 0x1); // set current loop mte1 to wait
 
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(((abL1EventID_ + 1) & 0x1) + L1_EVENT_ID_OFFSET);
-            int64_t offsetB = k_ * n_ * mainIterBatchL1 * blockNum;
-            if (innerBatch_ > 0) {
-                if (BType::isTrans) {
-                    offsetB = k_ * mainIterBatchL1 * blockNum;
-                } else {
-                    offsetB = n_ * mainIterBatchL1 * blockNum;
-                }
-            }
-            CopyInB1(bGlobal[offsetB], bl1Local[alignedN_ * alignedK_ *
+            CopyInB1(bGlobal[k_ * n_ * mainIterBatchL1 * blockNum], bl1Local[alignedN_ * alignedK_ *
                      mainIterBatchL1 * ((abL1EventID_ + 1) & 0x1)], nextIterBatchL1, k_, n_, alignedK_, alignedN_);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(((abL1EventID_ + 1) & 0x1) + L1_EVENT_ID_OFFSET);
         }

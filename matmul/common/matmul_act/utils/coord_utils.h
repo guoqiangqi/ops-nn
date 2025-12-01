@@ -55,30 +55,21 @@ GetOffset(BlockCoord_ blockCoord, ProblemShape_ problemShape, ATensorType_ aTens
 }
 // GetOffsetWithoutLayout
 template <class BlockCoord, class ProblemShape, class ATensorType, class BTensorType, class CTensorType>
-__aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetWithoutLayout(BlockCoord blockCoord,
-    ProblemShape problemShape, ATensorType aTensor, BTensorType bTensor, CTensorType cTensor, bool transA, bool transB,
-    bool isBias, AscendC::Shape<int64_t, int64_t> sliceParams, uint64_t curML1 = 1UL)
+__aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t>
+GetOffsetWithoutLayout(BlockCoord blockCoord, ProblemShape problemShape, ATensorType aTensor, BTensorType bTensor,
+                       CTensorType cTensor, bool transA, bool transB, bool isBias)
 {
     int64_t m = Get<MNK_M>(problemShape);
     int64_t n = Get<MNK_N>(problemShape);
     int64_t k = Get<MNK_K>(problemShape);
-    uint64_t sliceM = Get<0>(sliceParams);
-    uint64_t srcNdStride = Get<1>(sliceParams);
-    int64_t realM = m;
-    int64_t realMOffset = Get<0>(blockCoord);
-    if (srcNdStride != 1 && sliceM != 0) {
-        int64_t oriM = srcNdStride / k;
-        realM = (curML1 / sliceM) * oriM;  // ndNum * oriM
-        realMOffset = Get<2>(blockCoord);
-    }
-    int64_t offsetA = Get<MNK_B>(blockCoord) * realM * k;
+    int64_t offsetA = Get<MNK_B>(blockCoord) * m * k;
     int64_t offsetB = Get<MNK_B>(blockCoord) * n * k;
     int64_t offsetC = Get<MNK_B>(blockCoord) * m * n + Get<0>(blockCoord) * n + Get<1>(blockCoord);
     int64_t offsetBias = 0;
     if (transA) {
         offsetA += Get<0>(blockCoord);
     } else {
-        offsetA += realMOffset * k; // get mOffsetNew from kTileIdx
+        offsetA += Get<0>(blockCoord) * k;
     }
     if (transB) {
         offsetB += Get<1>(blockCoord) * k;
@@ -88,6 +79,7 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t, int64_t> GetOffsetWi
     if (isBias) {
         offsetBias = Get<MNK_B>(blockCoord) * n + Get<1>(blockCoord);
     }
+
     return {offsetA, offsetB, offsetC, offsetBias};
 }
 
@@ -138,23 +130,13 @@ GetOffsetStreamK(BlockCoord_ blockCoord, ProblemShape_ problemShape,
 template <class BlockCoord, class ProblemShape, class ATensorType, class BTensorType, class CTensorType>
 __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t>
 GetOffsetIterBatch(BlockCoord blockCoord, ProblemShape problemShape, ATensorType aTensor, BTensorType bTensor,
-                   CTensorType cTensor, int64_t innerBatch = 0, bool transB = false)
+                   CTensorType cTensor)
 {
     int64_t m = Get<MNK_M>(problemShape);
     int64_t n = Get<MNK_N>(problemShape);
     int64_t k = Get<MNK_K>(problemShape);
     int64_t offsetA = Get<MNK_B>(blockCoord) * m * k;
-    int64_t offsetB;
-    if (innerBatch > 0) {
-        if (transB) {
-            offsetB = Get<MNK_B>(blockCoord) * k;
-        } else {
-            offsetB = Get<MNK_B>(blockCoord) * n;
-        }
-    } else {
-        offsetB = Get<MNK_B>(blockCoord) * k * n;
-    }
-
+    int64_t offsetB = Get<MNK_B>(blockCoord) * k * n;
     int64_t offsetC = Get<MNK_B>(blockCoord) * m * n;
     return {offsetA, offsetB, offsetC};
 }

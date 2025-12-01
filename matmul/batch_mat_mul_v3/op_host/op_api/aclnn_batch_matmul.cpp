@@ -31,11 +31,6 @@
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include "util/math_util.h"
-
-using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
-
 using namespace Ops::NN;
 using namespace op;
 
@@ -339,6 +334,7 @@ static aclnnStatus GetBatchMatmulOpInfo(
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
         cubeMathType);
+
     GetMmInfo(matmulOpInfo);
     return ACLNN_SUCCESS;
 }
@@ -357,19 +353,6 @@ static inline FVector<int64_t> GetBatchDim(const aclTensor* inputTensor)
     FVector<int64_t> batchDim = {batchA0, batchA1, batchA2, batchA3};
 
     return batchDim;
-}
-
-static const aclTensor* SetTensorToNDFormat(const aclTensor* input)
-{
-    OP_LOGD("set tensor to ND format.");
-    auto formatTensor = const_cast<aclTensor*>(input);
-    if (input->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
-        input->GetStorageFormat() != op::Format::FORMAT_ND) {
-        formatTensor->SetViewFormat(op::Format::FORMAT_ND);
-        formatTensor->SetOriginalFormat(op::Format::FORMAT_ND);
-        formatTensor->SetStorageFormat(op::Format::FORMAT_ND);
-    }
-    return formatTensor;
 }
 
 inline static uint64_t CeilAlign(uint64_t x, uint64_t align)
@@ -627,32 +610,9 @@ const aclTensor* GetBatchMatmulOp(
     return bmmOpOut;
 }
 
-static inline int64_t ProcessEqual1Cases(
-    const aclTensor*& selfCast, const aclTensor*& mat2Cast, MmOpInfo& matmulOpInfo, const aclTensor*& bias, bool& adjX1,
-    bool& adjX2, const aclTensor*& selfReshape, const aclTensor*& mat2Reshape, aclOpExecutor* executor, bool& ifKEqual1)
-{
-    ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
-                     CheckSocIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different soc
-    if (ifKEqual1) {
-        aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
-        CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
-        aclnnStatus kEqual1Mat2ToKNRes = IfKEqual1Mat2ToKN(mat2Cast, mat2Reshape, adjX2, executor);
-        CHECK_RET(kEqual1Mat2ToKNRes == ACLNN_SUCCESS, -1);
-        OP_LOGI("Hit MatMul or BatchMatmul k=1 scenario, trans matmul to mul to calculate");
-    } else {
-        aclnnStatus mEqual1SelfToMKRes =
-            IfMEqual1SelfToMK(selfCast, selfReshape, matmulOpInfo.support_info.self_format, adjX1, executor);
-        CHECK_RET(mEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
-        aclnnStatus nEqual1Mat2ToNKRes =
-            IfNEqual1Mat2ToNK(mat2Cast, mat2Reshape, matmulOpInfo.support_info.mat2_format, adjX2, executor);
-        CHECK_RET(nEqual1Mat2ToNKRes == ACLNN_SUCCESS, -1);
-    }
-    return 0;
-}
-
 const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
-    int8_t cubeMathType, aclOpExecutor* executor, bool isTransposeMat2Contiguous)
+    int8_t cubeMathType, aclOpExecutor* executor)
 {
     CHECK_RET(CheckMathType(self, mat2, cubeMathType), nullptr);
     MmOpInfo matmulOpInfo;
@@ -660,43 +620,36 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
 
     auto selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
     CHECK_RET(selfCast != nullptr, nullptr);
-
-    auto mat2Cast = mat2;
-    if (isTransposeMat2Contiguous) {
-        // 刷新oriShape
-        mat2Cast = executor->CreateView(
-            mat2, mat2->GetViewShape(), mat2->GetStorageShape(), mat2->GetViewStrides(), mat2->GetViewOffset());
-        mat2Cast = SetTensorToNDFormat(mat2Cast);
-    } else {
-        mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
-        CHECK_RET(mat2Cast != nullptr, nullptr);
-    }
+    auto mat2Cast = l0op::Cast(mat2, matmulOpInfo.support_info.mat2_dtype, executor);
+    CHECK_RET(mat2Cast != nullptr, nullptr);
 
     // k,m,n=1特殊场景
     auto selfReshape = selfCast;
     auto mat2Reshape = mat2Cast;
-
-    bool ifKEqual1 = false;
-    if (!isTransposeMat2Contiguous) {
-        CHECK_RET(
-            ProcessEqual1Cases(
-                selfCast, mat2Cast, matmulOpInfo, bias, adjX1, adjX2, selfReshape, mat2Reshape, executor, ifKEqual1) !=
-                -1,
-            nullptr);
+    bool ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) && 
+                     CheckSocIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different soc
+    if (ifKEqual1) {
+        aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
+        CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, nullptr);
+        aclnnStatus kEqual1Mat2ToKNRes = IfKEqual1Mat2ToKN(mat2Cast, mat2Reshape, adjX2, executor);
+        CHECK_RET(kEqual1Mat2ToKNRes == ACLNN_SUCCESS, nullptr);
+        OP_LOGI("Hit MatMul or BatchMatmul k=1 scenario, trans matmul to mul to calculate");
+    } else {
+        aclnnStatus mEqual1SelfToMKRes =
+            IfMEqual1SelfToMK(selfCast, selfReshape, matmulOpInfo.support_info.self_format, adjX1, executor);
+        CHECK_RET(mEqual1SelfToMKRes == ACLNN_SUCCESS, nullptr);
+        aclnnStatus nEqual1Mat2ToNKRes =
+            IfNEqual1Mat2ToNK(mat2Cast, mat2Reshape, matmulOpInfo.support_info.mat2_format, adjX2, executor);
+        CHECK_RET(nEqual1Mat2ToNKRes == ACLNN_SUCCESS, nullptr);
     }
 
     auto selfTransdata = l0op::TransData(selfReshape, matmulOpInfo.support_info.self_format, 0, executor);
     CHECK_RET(selfTransdata != nullptr, nullptr);
-    auto mat2Transdata = mat2Reshape;
-    if (!isTransposeMat2Contiguous) {
-        mat2Transdata = l0op::TransData(mat2Reshape, matmulOpInfo.support_info.mat2_format, 0, executor);
-        CHECK_RET(mat2Transdata != nullptr, nullptr);
-    }
+    auto mat2Transdata = l0op::TransData(mat2Reshape, matmulOpInfo.support_info.mat2_format, 0, executor);
+    CHECK_RET(mat2Transdata != nullptr, nullptr);
 
     const aclTensor* bmmOpOut = nullptr;
-    if (isTransposeMat2Contiguous) {
-        bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor);
-    } else if (ifKEqual1) {
+    if (ifKEqual1) {
         bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor);
@@ -718,7 +671,7 @@ const aclTensor* ExecBatchMatmulOp(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, bool adjX1, bool adjX2, int8_t cubeMathType,
     aclOpExecutor* executor)
 {
-    return ExecBatchMatmulOpWithBiasAndAttrs(self, mat2, nullptr, out, adjX1, adjX2, cubeMathType, executor, false);
+    return ExecBatchMatmulOpWithBiasAndAttrs(self, mat2, nullptr, out, adjX1, adjX2, cubeMathType, executor);
 }
 
 static aclnnStatus CheckBmmOp(
@@ -735,95 +688,22 @@ static aclnnStatus CheckBmmOp(
     return ACLNN_SUCCESS;
 }
 
-bool CheckTransNonContiguousShapeSupport(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, bool adjX1)
-{
-    if (bias) {
-        return false;
-    }
-    uint64_t aicoreNum = static_cast<uint64_t>(GetCurrentPlatformInfo().GetCubeCoreNum());
-    uint64_t dtypeSize = static_cast<uint64_t>(op::TypeSize(self->GetDataType()));
-    constexpr uint64_t floatSize = 4UL;
-    constexpr uint64_t pingPong = 2UL;
-    // 91095芯片参数
-    constexpr uint64_t l0aSize = 64 * KB_SIZE;
-    constexpr uint64_t l0bSize = 64 * KB_SIZE;
-    constexpr uint64_t l0cSize = 256 * KB_SIZE;
-    constexpr uint64_t l1Size = 512 * KB_SIZE;
-    uint64_t mDim = adjX1 ? self->GetViewShape()[self->GetViewShape().GetDimNum() - 1] :
-                            self->GetViewShape()[self->GetViewShape().GetDimNum() - NUM_TWO];
-    uint64_t kDim = adjX1 ? self->GetViewShape()[self->GetViewShape().GetDimNum() - NUM_TWO] :
-                            self->GetViewShape()[self->GetViewShape().GetDimNum() - 1];
-    uint64_t nDim = mat2->GetViewShape()[mat2->GetViewShape().GetDimNum() - 1]; // 非连续场景viewshape一定是bkn格式
-    uint64_t batchNum = GetBatchDimAll(self);
-    bool batchEqual = IsBatchEqual(GetBatchDim(self), GetBatchDim(mat2));
-    bool batchLargerThanAicNum = batchNum > aicoreNum;
-    uint64_t alignMValue = CeilAlign(mDim, BLOCK_CUBE);
-    uint64_t alignKaValue = CeilAlign(kDim, BLOCK_CUBE);
-    uint64_t alignKbValue = CeilAlign(kDim, BLOCK_CUBE);
-    uint64_t alignNValue = CeilAlign(nDim, BLOCK_CUBE);
-    bool lessThanL0a = (alignMValue * alignKaValue * dtypeSize * pingPong <= l0aSize);
-    bool lessThanL0b = (alignKbValue * alignNValue * dtypeSize * pingPong <= l0bSize);
-    bool lessThanL0c = (alignMValue * alignNValue * floatSize * pingPong <= l0cSize);
-    bool lessThanL1 = (alignMValue * alignKaValue + alignKbValue * alignNValue) * dtypeSize * pingPong <= l1Size;
-    if (!batchEqual || !batchLargerThanAicNum) {
-        return false;
-    }
-    bool l0CanLoadBatch = lessThanL0a && lessThanL0b && lessThanL0c && lessThanL1;
-    constexpr static double defaultBalanceOfBatch = 0.8;
-    uint64_t iterBatchL1 =
-        FloorDiv(l1Size / pingPong, (alignMValue * alignKaValue + alignKbValue * alignNValue) * dtypeSize);
-    if (!l0CanLoadBatch) {
-        // if l0 can not load multi part of batch, cal to avoid formulate unbalance issue.
-        double avgIterBatch = static_cast<double>(batchNum) / static_cast<double>(aicoreNum);
-        double actualMaxIterBatch = static_cast<double>(
-            CeilDiv(
-                CeilDiv(batchNum, iterBatchL1),
-                aicoreNum) *
-            iterBatchL1);                                              // calculate one of the core load max batch
-        double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch; // calculate fb rate of batch
-        if (balanceRateOfBatch < defaultBalanceOfBatch) {              // balance of batch lower than 0.8
-            OP_LOGI("FormulteBalanceRate lower than 0.8, unable to enter in bmm iterbatch module");
-            return false;
-        }
-    }
-    return true;
-}
-
 const aclTensor* ExecBmmOpWithBias(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
     aclOpExecutor* executor)
-{   
+{
     CHECK_RET(CheckBmmOp(self, mat2, bias, out, cubeMathType) == ACLNN_SUCCESS, nullptr);
     if (self->IsEmpty() || mat2->IsEmpty()) {
         auto emptyOut = ProcessEmptyTensor(self, mat2, executor);
         CHECK_RET(emptyOut != nullptr, nullptr);
         return emptyOut;
     }
-    bool isNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
-    bool isTransposeMat2Contiguous = Ops::NN::IsTransposeNonContiguous(mat2, isNeedSwapInnerTwoDim);
 
     // reformat，全部转成ND
-    auto reformatSelf = self;
-    reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
+    auto reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
     CHECK_RET(reformatSelf != nullptr, nullptr);
-    auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
-    auto transposeMat2 = false;
-    // 校验非连续transpose场景shape
-    if (isTransposeMat2Contiguous) {
-        // 不支持NZ
-        if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-            self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGI("format NZ is not supported for transpose.");
-            isTransposeMat2Contiguous = false;
-        }
-        if (!CheckTransNonContiguousShapeSupport(self, mat2, bias, transposeSelf)) {
-            OP_LOGI("shape is not supported for transpose");
-            isTransposeMat2Contiguous = false;
-        }
-    }
     const aclTensor* reformatMat2 = nullptr;
-    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && !isTransposeMat2Contiguous) {
+    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
         reformatMat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
     } else {
@@ -835,7 +715,9 @@ const aclTensor* ExecBmmOpWithBias(
     auto contiguousSelf = reformatSelf;
     auto contiguousMat2 = reformatMat2;
 
-    transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
+    auto transposeSelf = IsTransposeLastTwoDims(self);
+    auto transposeMat2 = IsTransposeLastTwoDims(mat2);
+
     if (transposeSelf) {
         contiguousSelf = executor->CreateView(self, SwapLastTwoDimValue(self->GetViewShape()), self->GetViewOffset());
     } else {
@@ -843,30 +725,14 @@ const aclTensor* ExecBmmOpWithBias(
     }
     CHECK_RET(contiguousSelf != nullptr, nullptr);
 
-    if (isTransposeMat2Contiguous) {
-        if (isNeedSwapInnerTwoDim) {
-            // Swap inner two axis (dim 1 & dim2) b1 b2 n k b1 b2 k n
-            contiguousMat2 = executor->CreateView(
-                mat2, SwapLastTwoDimValue(mat2->GetViewShape(), LAST_DIM, PENULTIMATE_DIM), mat2->GetViewOffset());
-            op::Strides strides = mat2->GetViewStrides();
-            const size_t size = strides.size();
-            std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
-            const_cast<aclTensor*>(contiguousMat2)->SetViewStrides(strides);
-            transposeMat2 = true;
-        }
+    if (transposeMat2) {
+        contiguousMat2 = executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()), mat2->GetViewOffset());
     } else {
-        // 原内轴转置
-        transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
-        if (transposeMat2) {
-            contiguousMat2 =
-                executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()), mat2->GetViewOffset());
-        } else {
-            contiguousMat2 = l0op::Contiguous(mat2, executor);
-        }
-        CHECK_RET(contiguousMat2 != nullptr, nullptr);
+        contiguousMat2 = l0op::Contiguous(mat2, executor);
     }
+    CHECK_RET(contiguousMat2 != nullptr, nullptr);
 
-    // weightnz storageshape刷新, 适配SwapLastTwoDimValue
+    // weightnz storageshape刷新
     if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         contiguousMat2->SetStorageShape(mat2->GetStorageShape());
     }
@@ -880,7 +746,7 @@ const aclTensor* ExecBmmOpWithBias(
 
     auto batchMatmulOut = ExecBatchMatmulOpWithBiasAndAttrs(
         contiguousSelf, contiguousMat2, contiguousBias, reformatOut, transposeSelf, transposeMat2, cubeMathType,
-        executor, isTransposeMat2Contiguous);
+        executor);
 
     CHECK_RET(batchMatmulOut != nullptr, nullptr);
 
@@ -897,7 +763,6 @@ const aclTensor* ExecBmmOp(
     return ExecBmmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor);
 }
 } // namespace
-
 aclnnStatus aclnnBatchMatMulGetWorkspaceSize(
     const aclTensor* self, const aclTensor* mat2, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize,
     aclOpExecutor** executor)

@@ -525,24 +525,20 @@ static const aclTensor* BuildMatMulGraph(
             mat2Unsqueeze = ContiguousUnsqueezeNd(mat2, dimData, executor);
             CHECK_RET(mat2Unsqueeze != nullptr, nullptr);
         }
-        auto selfReshape = self;
-        if (Ops::NN::IsSliceNonContiguous(self)) {
-            // 非连续3D * 2D走MM, 需要适配inferShape和OpTiling
-            matmulOut = ExecMmOp(selfReshape, mat2Unsqueeze, cubeMathType, executor);
-        } else {
-            // Fold the batch into the first dimension
-            auto selfContiguous = l0op::Contiguous(self, executor);
-            CHECK_RET(selfContiguous != nullptr, nullptr);
-            op::Shape shape{-1, selfContiguous->GetViewShape().GetDim(dimTensor1 - 1)};
-            selfReshape = l0op::Reshape(selfContiguous, shape, executor);
-            CHECK_RET(selfReshape != nullptr, nullptr);
-            matmulOut = ExecMmOp(selfReshape, mat2Unsqueeze, cubeMathType, executor);
-        }
-    } else if ((dimTensor1 == 1 || dimTensor1 == 2) && dimTensor2 >= 3) { // dimTensor2 >= 3  && dimTensor1 is 1 or 2
-        // t1: (n, m) * t2:(N, m, p)
+        // Fold the batch into the first dimension
+        auto selfContiguous = l0op::Contiguous(self, executor);
+        CHECK_RET(selfContiguous != nullptr, nullptr);
+        op::Shape shape{-1, selfContiguous->GetViewShape().GetDim(dimTensor1 - 1)};
+        auto selfReshape = l0op::Reshape(selfContiguous, shape, executor);
+        CHECK_RET(selfReshape != nullptr, nullptr);
+        matmulOut = ExecMmOp(selfReshape, mat2Unsqueeze, cubeMathType, executor);
+    } else if ((dimTensor1 == 1 || dimTensor1 == 2) &&  dimTensor2 >= 3) { // dimTensor2 >= 3  && dimTensor1 is 1 or 2
+        // t1:(n, m) * t2:(N, m, p)
         FVector<int64_t> dimData;
-        if (dimTensor1 == 1) { // 1D need unsqueeze dim 0 -> (1, m), 2D no need unsqueeze
-            dimData = FVector<int64_t>{0};
+        if (dimTensor1 == 1) {
+            dimData = FVector<int64_t>{0}; // unsquee dim 0
+        } else {
+            dimData = FVector<int64_t>{0, 1}; //  unsquee dim 0,1
         }
         auto selfUnsqueeze = ContiguousUnsqueezeNd(self, dimData, executor);
         CHECK_RET(selfUnsqueeze != nullptr, nullptr);
