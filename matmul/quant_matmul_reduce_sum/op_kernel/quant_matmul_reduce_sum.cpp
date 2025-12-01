@@ -15,6 +15,7 @@
 #include "kernel_operator.h"
 #include "quant_matmul_reduce_sum_mixcore.h"
 #include "quant_matmul_reduce_sum_init_output.h"
+#include "quant_matmul_reduce_sum_tiling_data.h"
 
 using namespace AscendC;
 using namespace matmul;
@@ -33,6 +34,7 @@ using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, int32_t>;
 template <bool transA, bool transB, bool sync>
 __aicore__ inline void RunQuantMatmulReduceSum(const QbmmRSComputeInitParams* __restrict initParams)
 {
+    REGISTER_TILING_DEFAULT(QuantMatmulReduceSumTilingData);
     GET_TILING_DATA(tilingData, initParams->tiling);
     TPipe tPipeClear;
     QuantMatmulReduceSumInitOutput<DTYPE_Y> clearOp;

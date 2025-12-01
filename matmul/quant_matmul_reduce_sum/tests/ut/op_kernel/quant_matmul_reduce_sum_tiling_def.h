@@ -18,25 +18,9 @@
 #include <cstdint>
 #include <cstring>
 #include "kernel_tiling/kernel_tiling.h"
+#include "quant_matmul_reduce_sum_tiling_data.h"
 
 #define __aicore__
-
-struct QuantMatmulReduceSumParams {
-    uint32_t batchNum = 0;
-    uint32_t coreNum = 0;
-    uint32_t ubBaseK = 0;
-    uint32_t ubBaseN = 0;
-    uint32_t ubRestBytes = 0;
-    uint32_t ubCalSize = 0;
-    uint32_t isPertoken = 0;
-    uint32_t isDetermine = 0;
-    uint64_t workspaceSize = 0;
-};
-
-struct QuantMatmulReduceSumTilingData {
-    QuantMatmulReduceSumParams qbmmReduceSumParams;
-    TCubeTiling matmulTiling;
-};
 
 #pragma pack()
 
@@ -44,6 +28,8 @@ struct QuantMatmulReduceSumTilingData {
 #define DTYPE_W int8_t
 #define DTYPE_Y bfloat16_t
 #define DTYPE_SCALE bfloat16_t
+
+using namespace QUANT_MATMUL_REDUCE_SUM;
 
 #if defined(__CCE_KT_TEST__)
 template <class T>

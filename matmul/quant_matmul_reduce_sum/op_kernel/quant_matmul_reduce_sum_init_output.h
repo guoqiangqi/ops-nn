@@ -16,6 +16,9 @@
 #define QUANT_MATMUL_REDUCE_SUM_INIT_OUTPUT_H
 
 #include "quant_matmul_reduce_sum_utils.h"
+#include "quant_matmul_reduce_sum_tiling_data.h"
+
+using namespace QUANT_MATMUL_REDUCE_SUM;
 
 namespace AscendC {
 __aicore__ inline uint64_t CeilDiv(uint64_t a, uint64_t b)

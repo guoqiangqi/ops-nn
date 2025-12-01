@@ -17,10 +17,7 @@
 #include <vector>
 
 #include "acl/acl.h"
-#include "aclnnop/aclnn_permute.h"
-#include "aclnnop/aclnn_quant_matmul_weight_nz.h"
 #include "aclnnop/aclnn_trans_matmul_weight.h"
-#include "aclnnop/aclnn_trans_quant_param_v2.h"
 #include "aclnnop/aclnn_quant_matmul_reduce_sum.h"
 
 #define CHECK_RET(cond, return_expr) \
