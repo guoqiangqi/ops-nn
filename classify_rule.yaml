@@ -91,6 +91,8 @@ ops-nn:
       - optim/apply_adam_w/op_kernel/apply_adam_w.cpp
       - quant/dequant_swiglu_quant/op_kernel/dequant_swiglu_quant_cut_group.h
       - quant/flat_quant/op_kernel/flat_quant_cube.h
+      - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_310p.h
+      - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_high_perf.h
   llt:
     ut_check: true
     st_check: false
