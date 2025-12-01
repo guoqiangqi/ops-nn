@@ -92,15 +92,15 @@ aclnnStatus aclnnQuantMatmulV4(
 
 - **参数说明：**
   <table style="undefined;table-layout: fixed; width: 1552px"><colgroup>
- <col style="width: 198px">
- <col style="width: 121px">
- <col style="width: 220px">
- <col style="width: 450px">
- <col style="width: 165px">
- <col style="width: 115px">
- <col style="width: 138px">
- <col style="width: 145px">
- </colgroup>
+  <col style="width: 198px">
+  <col style="width: 121px">
+  <col style="width: 220px">
+  <col style="width: 450px">
+  <col style="width: 165px">
+  <col style="width: 115px">
+  <col style="width: 138px">
+  <col style="width: 145px">
+  </colgroup>
   <thead>
     <tr>
       <th>参数名</th>
@@ -274,23 +274,25 @@ aclnnStatus aclnnQuantMatmulV4(
     </tr>
   </tbody></table>
 
-- <term>Atlas 推理系列产品</term>：
+  - <term>Atlas 推理系列产品</term>：
+    - x1与x2的最后一维大小不能超过65535（x1的最后一维指transposeX1为true时的m或transposeX1为false时的k，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n）。
  	- x1数据类型支持INT8。
     - x2数据类型支持INT8，为AI处理器亲和数据排布格式时，不支持transposeX2为false的场景。
     - bias数据类型支持INT32。
     - scale数据类型支持UINT64、INT64。
     - 不支持pertokenScaleOptional。
     - out数据类型支持FLOAT16、INT8。
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+    - x1与x2的最后一维大小不能超过65535。
 	- x1数据类型支持INT8、INT32、INT4。当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持2-6维ND格式，transposeX1为false情况。其中当x1数据类型为INT4时，维度表示：（batch，m，k），要求k为偶数，当x1数据类型为INT32时，每个INT32数据存放8个INT4数据，对应维度表示：（batch，m，k // 8），要求k为8的倍数。
     - x2数据类型支持INT8、INT32、INT4。当数据类型为INT32、INT4时，为INT4量化场景，当前仅支持2维ND格式。
-            - 数据类型为INT4时，在transposeX2为true情况下各个维度表示：（n，k），要求k为偶数；在transposeX2为false情况下各个维度表示：（k，n），要求n为偶数。
-            - 数据类型为INT32时，每个INT32数据存放8个INT4数据，在transposeX2为true情况下各个维度表示：（n，k // 8），要求k为8的倍数；在transposeX2为false情况下各个维度表示：（k，n // 8），要求n为8的倍数。
-            - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
-        - bias数据类型支持INT32，BFLOAT16，FLOAT16，FLOAT32。当x1和x2为INT32、INT4时，bias的shape只支持1维（n，）。
-        - x1和x2为INT32、INT4时，transposeX1仅支持false。
-        - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
-- <term>昇腾910_95 AI处理器</term>：
+    - 数据类型为INT4时，在transposeX2为true情况下各个维度表示：（n，k），要求k为偶数；在transposeX2为false情况下各个维度表示：（k，n），要求n为偶数。
+    - 数据类型为INT32时，每个INT32数据存放8个INT4数据，在transposeX2为true情况下各个维度表示：（n，k // 8），要求k为8的倍数；在transposeX2为false情况下各个维度表示：（k，n // 8），要求n为8的倍数。
+    - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
+    - bias数据类型支持INT32，BFLOAT16，FLOAT16，FLOAT32。当x1和x2为INT32、INT4时，bias的shape只支持1维（n，）。
+    - x1和x2为INT32、INT4时，transposeX1仅支持false。
+    - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
+  - <term>昇腾910_95 AI处理器</term>：
 	- x1数据类型支持INT8。
     - x2数据类型支持INT8，当最后两根轴其中一根轴为1（即n=1或k=1）时，x2不支持私有格式，仅支持ND格式。
     - bias数据类型支持INT32，BFLOAT16，FLOAT16，FLOAT32。
@@ -330,9 +332,6 @@ aclnnStatus aclnnQuantMatmulV4(
     </tr>
     <tr>
         <td>x1、x2、bias、scale、offset或out是空tensor。</td>
-    </tr>
-    <tr>
-        <td>x1与x2的最后一维大小超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。</td>
     </tr>
     </tbody>
 </table>

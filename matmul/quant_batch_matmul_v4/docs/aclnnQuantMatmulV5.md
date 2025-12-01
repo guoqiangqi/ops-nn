@@ -160,184 +160,184 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **参数说明：**
   <table style="undefined;table-layout: fixed; width: 1554px"><colgroup>
- <col style="width: 198px">
- <col style="width: 121px">
- <col style="width: 220px">
- <col style="width: 397px">
- <col style="width: 220px">
- <col style="width: 115px">
- <col style="width: 138px">
- <col style="width: 145px">
- </colgroup>
-  <thead>
-    <tr>
-      <th>参数名</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-      <th>使用说明</th>
-      <th>数据类型</th>
-      <th>数据格式</th>
-      <th>维度(shape)</th>
-      <th>非连续Tensor</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>x1</td>
-      <td>输入</td>
-      <td>公式中的输入x1。</td>
-      <td>-</td>
-      <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
-      <td>ND</td>
-      <td>2-6</td>
-      <td>×</td>
-    </tr>
-    <tr>
-      <td>x2</td>
-      <td>输入</td>
-      <td>公式中的输入x2。</td>
-      <td>
-        <ul>
-          <li>AI处理器亲和数据排布格式。</li>
-          <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>不支持。</li>
-          <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
-        </ul>
-      </td>
-      <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
-      <td>ND</td>
-      <td>2-6</td>
-      <td>x</td>
-    </tr>
-    <tr>
-      <td>x1Scale</td>
-      <td>输入</td>
-      <td>公式中的输入x1Scale。</td>
-      <td>-</td>
-      <td>FLOAT32、FLOAT8_E8M0、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
-      <td>ND</td>
-      <td>1-6</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>x2Scale</td>
-      <td>输入</td>
-      <td>表示量化参数，公式中的输入x2Scale。</td>
-      <td>-</td>
-      <td>UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0</td>
-      <td>ND</td>
-      <td>1-6</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>yScale</td>
-      <td>输入</td>
-      <td>输出y的反量化scale参数。</td>
-      <td>-</td>
-      <td>UINT64、INT64</td>
-      <td>-</td>
-      <td>2</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>x1Offset</td>
-      <td>输入</td>
-      <td>公式中的输入x1Offset。</td>
-      <td>预留参数，当前版本不支持，需要传入nullptr。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>x2Offset</td>
-      <td>输入</td>
-      <td>公式中的输入x2Offset。</td>
-      <td>shape是1维（t, ），t = 1或n，其中n与x2的n一致。</td>
-      <td>FLOAT16、FLOAT32</td>
-      <td>ND</td>
-      <td>1-2</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>yOffset</td>
-      <td>输入</td>
-      <td>公式中的输入yOffset。</td>
-      <td>shape支持1维（n）。值要求为8\*x2\*x2Scale。</td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-      <td>1</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>bias</td>
-      <td>输入</td>
-      <td>公式中的输入bias。</td>
-      <td>-</td>
-      <td>INT32、FLOAT32、BFLOAT16、FLOAT16</td>
-      <td>ND</td>
-      <td>1-3</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>transposeX1</td>
-      <td>输入</td>
-      <td>表示x1的输入shape是否包含transpose。</td>
-      <td>-</td>
-      <td>BOOL</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>transposeX2</td>
-      <td>输入</td>
-      <td>表示x2的输入shape是否包含transpose。</td>
-      <td>-</td>
-      <td>BOOL</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>groupSize</td>
-      <td>输入</td>
-      <td>用于输入m、n、k方向上的量化分组大小。</td>
-      <td>由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方公式一。</td>
-      <td>INT64</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>out</td>
-      <td>输出</td>
-      <td>公式中的输出out。</td>
-      <td>-</td>
-      <td>FLOAT16、INT8、BFLOAT16、INT32、HIFLOAT8、FLOAT8_E4M3FN</td>
-      <td>ND</td>
-      <td>2</td>
-      <td>✓</td>
-    </tr>
-    <tr>
-      <td>workspaceSize</td>
-      <td>输出</td>
-      <td>返回需要在Device侧申请的workspace大小。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>✓</td>
-    </tr>
-    <tr>
-      <td>executor</td>
-      <td>输出</td>
-      <td>返回op执行器，包含了算子计算流程。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
- </tbody></table>
+  <col style="width: 198px">
+  <col style="width: 121px">
+  <col style="width: 220px">
+  <col style="width: 397px">
+  <col style="width: 220px">
+  <col style="width: 115px">
+  <col style="width: 138px">
+  <col style="width: 145px">
+  </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>x1</td>
+        <td>输入</td>
+        <td>公式中的输入x1。</td>
+        <td>-</td>
+        <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
+        <td>ND</td>
+        <td>2-6</td>
+        <td>×</td>
+      </tr>
+      <tr>
+        <td>x2</td>
+        <td>输入</td>
+        <td>公式中的输入x2。</td>
+        <td>
+          <ul>
+            <li>AI处理器亲和数据排布格式。</li>
+            <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>不支持。</li>
+            <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
+          </ul>
+        </td>
+        <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
+        <td>ND</td>
+        <td>2-6</td>
+        <td>x</td>
+      </tr>
+      <tr>
+        <td>x1Scale</td>
+        <td>输入</td>
+        <td>公式中的输入x1Scale。</td>
+        <td>-</td>
+        <td>FLOAT32、FLOAT8_E8M0、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+        <td>ND</td>
+        <td>1-6</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>x2Scale</td>
+        <td>输入</td>
+        <td>表示量化参数，公式中的输入x2Scale。</td>
+        <td>-</td>
+        <td>UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0</td>
+        <td>ND</td>
+        <td>1-6</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>yScale</td>
+        <td>输入</td>
+        <td>输出y的反量化scale参数。</td>
+        <td>-</td>
+        <td>UINT64、INT64</td>
+        <td>-</td>
+        <td>2</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>x1Offset</td>
+        <td>输入</td>
+        <td>公式中的输入x1Offset。</td>
+        <td>预留参数，当前版本不支持，需要传入nullptr。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>x2Offset</td>
+        <td>输入</td>
+        <td>公式中的输入x2Offset。</td>
+        <td>shape是1维（t, ），t = 1或n，其中n与x2的n一致。</td>
+        <td>FLOAT16、FLOAT32</td>
+        <td>ND</td>
+        <td>1-2</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>yOffset</td>
+        <td>输入</td>
+        <td>公式中的输入yOffset。</td>
+        <td>shape支持1维（n）。值要求为8\*x2\*x2Scale。</td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>bias</td>
+        <td>输入</td>
+        <td>公式中的输入bias。</td>
+        <td>-</td>
+        <td>INT32、FLOAT32、BFLOAT16、FLOAT16</td>
+        <td>ND</td>
+        <td>1-3</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>transposeX1</td>
+        <td>输入</td>
+        <td>表示x1的输入shape是否包含transpose。</td>
+        <td>-</td>
+        <td>BOOL</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>transposeX2</td>
+        <td>输入</td>
+        <td>表示x2的输入shape是否包含transpose。</td>
+        <td>-</td>
+        <td>BOOL</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>groupSize</td>
+        <td>输入</td>
+        <td>用于输入m、n、k方向上的量化分组大小。</td>
+        <td>由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方公式一。</td>
+        <td>INT64</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>out</td>
+        <td>输出</td>
+        <td>公式中的输出out。</td>
+        <td>-</td>
+        <td>FLOAT16、INT8、BFLOAT16、INT32、HIFLOAT8、FLOAT8_E4M3FN</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>✓</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>✓</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+  </tbody></table>
  
   - 公式一：
 
@@ -345,8 +345,11 @@ aclnnStatus aclnnQuantMatmulV5(
     groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32
     $$
 
-- **返回值：**
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
+    x1与x2的最后一维大小不能超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。
+
+- **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
@@ -379,9 +382,6 @@ aclnnStatus aclnnQuantMatmulV5(
       </tr>
       <tr>
         <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。</td>
-      </tr>
-      <tr>
-        <td>x1与x2的最后一维大小超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。</td>
       </tr>
       <tr>
         <td>传入的groupSize不满足校验条件，或传入的groupSize为0时， x1、x2与x1Scale，x2Scale的shape关系无法推断groupSize。</td>
