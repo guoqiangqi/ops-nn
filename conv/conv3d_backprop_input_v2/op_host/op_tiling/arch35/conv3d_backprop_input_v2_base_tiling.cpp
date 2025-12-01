@@ -186,7 +186,9 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     }
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
+    auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
+    hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
     blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
     dtypeByte_ = runInfo_.a_dtype_bytes;
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;

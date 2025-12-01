@@ -50,6 +50,7 @@ const size_t INPUT_SIZE_INDEX = 0;
 const size_t FILTER_INDEX = 1;
 const size_t OUTPUT_BP_INDEX = 2;
 const size_t BAIS_INDEX = 3;
+const size_t SCALE_INDEX = 4;
 const size_t OFFSET_W_INDEX = 4;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
@@ -261,6 +262,7 @@ protected:
     bool c0DbFlag_ = false;
     bool enableSplitDk_ = false;
     bool hasBiasFlag_ = false;
+    bool hasScaleFlag_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;

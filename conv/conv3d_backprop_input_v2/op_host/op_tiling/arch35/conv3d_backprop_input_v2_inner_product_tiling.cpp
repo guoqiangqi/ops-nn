@@ -120,7 +120,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     }
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
+    auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
+    hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
     blockSize_ = BYTE_BLOCK / runInfo_.a_dtype_bytes;
     dtypeByte_ = runInfo_.a_dtype_bytes;
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;
@@ -556,10 +558,17 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t aL1Size = a1PixelNum * dtypeByte_ * l1Params.al1Pbuffer;
 
     if (IsSocVersionFuse(context_)) {
-        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-        uint64_t dtypeByteFPBuffer = ge::GetSizeByDataType(ge::DT_INT64);
-        return platformInfo_.l1_size - BT_BUFFER_SIZE * dtypeByteBtBuffer - FB_BUFFER_SIZE * dtypeByteFPBuffer >= aL1Size + bL1Size;
+        uint64_t biasSize = 0;
+        uint64_t scaleSize = 0;
+        if (hasScaleFlag_) {
+            scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin;
+        }
+        if (hasBiasFlag_) {
+            uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+    ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+            biasSize = dtypeByteBtBuffer * runInfo_.dedx_cin;
+        }
+        return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
     }
     return aL1Size + bL1Size <= platformInfo_.l1_size;
 }

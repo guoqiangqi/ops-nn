@@ -88,8 +88,6 @@ struct Conv3dBpInputV2RunInfo {
     int32_t a_dtype_bytes = 2;
     int32_t b_dtype_bytes = 2;
     int32_t c_dtype_bytes = 2;
-    int32_t bias_dtype_bytes = 2;
-    int32_t scale_dtype_bytes = 2;
     int32_t initOutputFlag = 0;
     uint8_t enRelu = 0;
 

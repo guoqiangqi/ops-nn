@@ -1379,12 +1379,12 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
     return true;
 }
 
-static bool CalScale(gert::TilingContext *context, Conv3dBpInputV2RunInfo &runInfoV2, OtherParams& otherParams) {
+bool CalScale(const gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2, const OtherParams& otherParams) {
 	if (!IsSocVersionFuse(context)) {
 		return true;
 	}
     if (otherParams.a_dtype == ge::DT_INT8) {
-        if (runInfoV2.dedx_cin > FB_BUFFER_SIZE / ge::GetSizeByDataType(ge::DT_INT64)) {
+        if (static_cast<uint64_t>(runInfoV2.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) > FB_BUFFER_SIZE) {
             return false;
         }
     }
