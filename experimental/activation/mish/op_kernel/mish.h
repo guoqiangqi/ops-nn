@@ -27,6 +27,7 @@ namespace MyMish {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
+constexpr uint32_t COMPARE_ALIGN = 64;    
 
 template <typename TYPE_X, typename TYPE_Y>
 class KernelMish {
@@ -90,9 +91,6 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Init(
     pipe.InitBuffer(QueueTmpX, this->tileDataNum * sizeof(float));
     pipe.InitBuffer(QueueTmpY, this->tileDataNum * sizeof(float));
     
-    // if constexpr (!std::is_same_v<TYPE_X, float32_t>) {
-    //     pipe.InitBuffer(tmp1, this->tileDataNum * sizeof(float));
-    // }
 }
 
 template <typename TYPE_X, typename TYPE_Y>
@@ -116,20 +114,10 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
 {
     AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
     AscendC::LocalTensor<TYPE_Y> yLocal = outQueueY.AllocTensor<TYPE_Y>();
-    // if constexpr (!std::is_same_v<TYPE_X, float32_t>) {
-    //     AscendC::LocalTensor<float> p1 = tmp1.Get<float>();
-    //     AscendC::Cast(p1, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-    //     AscendC::PipeBarrier<PIPE_V>();
-    //     AscendC::Mish(p1, p1, this->processDataNum);
-    //     AscendC::PipeBarrier<PIPE_V>();
-    //     AscendC::Cast(yLocal, p1, AscendC::RoundMode::CAST_CEIL, this->processDataNum);
-    // } else {
-    //     AscendC::Mish(yLocal, xLocal, this->processDataNum);
-    // }
+
     #if defined(SUPER_PERFORMANCE) && SUPER_PERFORMANCE == 1 
 
         if constexpr (std::is_same_v<TYPE_X, __bf16>) {
-            // AscendC::printf("----bf16,super perf----");
             AscendC::LocalTensor<float> tmp1Local = tmpBuffer1.Get<float>();
             AscendC::LocalTensor<float> xLocalfp32 = QueueTmpX.Get<float>();
             AscendC::LocalTensor<float> yLocalfp32 = QueueTmpY.Get<float>();
@@ -153,7 +141,6 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
             AscendC::Mul(yLocalfp32, xLocalfp32, yLocalfp32, this->processDataNum);
             AscendC::Cast(yLocal, yLocalfp32, RoundMode::CAST_RINT, this->processDataNum);
         } else if constexpr (std::is_same_v<TYPE_X, float> || std::is_same_v<TYPE_X, half>){
-            // AscendC::printf("----float,half,super perf----");
             AscendC::LocalTensor<TYPE_X> tmp1Local = tmpBuffer1.Get<TYPE_X>();
 
             AscendC::Muls(yLocal, xLocal, TYPE_X(0.015625), this->processDataNum);
@@ -174,7 +161,6 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
         }
     #else
         if constexpr (std::is_same_v<TYPE_X, __bf16> || std::is_same_v<TYPE_X, half>) { 
-            // AscendC::printf("---bf16,half---");
             AscendC::LocalTensor<float> xLocalfp32 = QueueTmpX.Get<float>();
             AscendC::LocalTensor<float> yLocalfp32 = QueueTmpY.Get<float>();        
             AscendC::LocalTensor<float> tmp1Local = tmpBuffer1.Get<float>();
@@ -182,46 +168,23 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
             AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
 
             AscendC::Cast(xLocalfp32, xLocal, RoundMode::CAST_NONE, this->processDataNum);
-
-            // AscendC::Duplicate(tmp1Local, float(0), this->processDataNum);
-            // AscendC::Compare(cmp1, xLocalfp32, tmp1Local, CMPMODE::GT, this->processDataNum);
-            AscendC::CompareScalar(cmp1, xLocalfp32, float(0), CMPMODE::GT, this->processDataNum);   
-
-//             AscendC::Muls(tmp1Local , xLocalfp32, float(-1), this->processDataNum);
-//             AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
-//             AscendC::Muls(tmp1Local, tmp1Local, float(2), this->processDataNum);
-//             AscendC::Adds(tmp1Local, tmp1Local, float(1), this->processDataNum);
-
-//             AscendC::Muls(tmp2Local , xLocalfp32, float(-2), this->processDataNum);
-//             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
-//             AscendC::Muls(tmp2Local, tmp2Local, float(2), this->processDataNum);
-
-//             AscendC::Add(tmp2Local, tmp1Local, tmp2Local, this->processDataNum);
-
-//             AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);    // res for x > 0
-
-//             AscendC::Muls(tmp2Local , xLocalfp32, float(2), this->processDataNum);
-//             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
-
-//             AscendC::Exp(yLocalfp32, xLocalfp32, this->processDataNum);
-//             AscendC::Muls(yLocalfp32, yLocalfp32, float(2), this->processDataNum);
-//             AscendC::Add(yLocalfp32, yLocalfp32, tmp2Local, this->processDataNum);
-//             AscendC::Adds(tmp2Local, yLocalfp32, float(2), this->processDataNum);
-//             AscendC::Div(yLocalfp32, yLocalfp32, tmp2Local, this->processDataNum);    //res for x <= 0
+            uint32_t comparelength = (this->processDataNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
+            AscendC::CompareScalar(cmp1, xLocalfp32, float(0), CMPMODE::GT, comparelength);   
             
-            AscendC::Exp(tmp2Local, xLocalfp32, this->processDataNum);
-            AscendC::Duplicate(tmp1Local, float(1), this->processDataNum);
-            AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);
-
-            AscendC::Muls(yLocalfp32, tmp1Local, float(2), this->processDataNum);
-            AscendC::Adds(yLocalfp32, yLocalfp32, float(1), this->processDataNum);
-            AscendC::Mul(tmp1Local, tmp1Local, tmp1Local, this->processDataNum);
+            AscendC::Muls(tmp1Local , xLocalfp32, float(-1), this->processDataNum);
+            AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
             AscendC::Muls(tmp1Local, tmp1Local, float(2), this->processDataNum);
-            AscendC::Add(tmp1Local, tmp1Local, yLocalfp32, this->processDataNum);
-            AscendC::Div(tmp1Local, yLocalfp32, tmp1Local, this->processDataNum);    // res for x > 0
-
-            AscendC::Mul(yLocalfp32, tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::Adds(tmp1Local, tmp1Local, float(1), this->processDataNum);
+            AscendC::Muls(tmp2Local , xLocalfp32, float(-2), this->processDataNum);
+            AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
             AscendC::Muls(tmp2Local, tmp2Local, float(2), this->processDataNum);
+            AscendC::Add(tmp2Local, tmp1Local, tmp2Local, this->processDataNum);
+            AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);    // res for x > 0
+
+            AscendC::Muls(tmp2Local , xLocalfp32, float(2), this->processDataNum);
+            AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::Exp(yLocalfp32, xLocalfp32, this->processDataNum);
+            AscendC::Muls(yLocalfp32, yLocalfp32, float(2), this->processDataNum);
             AscendC::Add(yLocalfp32, yLocalfp32, tmp2Local, this->processDataNum);
             AscendC::Adds(tmp2Local, yLocalfp32, float(2), this->processDataNum);
             AscendC::Div(yLocalfp32, yLocalfp32, tmp2Local, this->processDataNum);    //res for x <= 0
@@ -232,60 +195,35 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
             AscendC::Cast(yLocal, yLocalfp32, RoundMode::CAST_RINT, this->processDataNum);
 
         } else if constexpr (std::is_same_v<TYPE_X, float>) {
-            // AscendC::printf("---float---");
             AscendC::LocalTensor<TYPE_X> tmp1Local = tmpBuffer1.Get<TYPE_X>();
             AscendC::LocalTensor<TYPE_X> tmp2Local = tmpBuffer2.Get<TYPE_X>();
             AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
 
-            // AscendC::Duplicate(tmp1Local, TYPE_X(0), this->processDataNum);
-            // AscendC::Compare(cmp1, xLocal, tmp1Local, CMPMODE::GT, this->processDataNum);
-            AscendC::CompareScalar(cmp1, xLocal, TYPE_X(0), CMPMODE::GT, this->processDataNum);   
-
-//             AscendC::Muls(tmp1Local , xLocal, TYPE_X(-1), this->processDataNum);
-//             AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
-//             AscendC::Muls(tmp1Local, tmp1Local, TYPE_X(2), this->processDataNum);
-//             AscendC::Adds(tmp1Local, tmp1Local, TYPE_X(1), this->processDataNum);
-
-//             AscendC::Muls(tmp2Local , xLocal, TYPE_X(-2), this->processDataNum);
-//             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
-//             AscendC::Muls(tmp2Local, tmp2Local, TYPE_X(2), this->processDataNum);
-
-//             AscendC::Add(tmp2Local, tmp1Local, tmp2Local, this->processDataNum);
-
-//             AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);    // res for x > 0
-
-//             AscendC::Muls(tmp2Local , xLocal, TYPE_X(2), this->processDataNum);
-//             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
-
-//             AscendC::Exp(yLocal, xLocal, this->processDataNum);
-//             AscendC::Muls(yLocal, yLocal, TYPE_X(2), this->processDataNum);
-//             AscendC::Add(yLocal, yLocal, tmp2Local, this->processDataNum);
-//             AscendC::Adds(tmp2Local, yLocal, TYPE_X(2), this->processDataNum);
-//             AscendC::Div(yLocal, yLocal, tmp2Local, this->processDataNum);    //res for x <= 0
-
-            AscendC::Exp(tmp2Local, xLocal, this->processDataNum);
-            AscendC::Duplicate(tmp1Local, float(1), this->processDataNum);
-            AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);
-
-            AscendC::Muls(yLocal, tmp1Local, float(2), this->processDataNum);
-            AscendC::Adds(yLocal, yLocal, float(1), this->processDataNum);
-            AscendC::Mul(tmp1Local, tmp1Local, tmp1Local, this->processDataNum);
-            AscendC::Muls(tmp1Local, tmp1Local, float(2), this->processDataNum);
-            AscendC::Add(tmp1Local, tmp1Local, yLocal, this->processDataNum);
-            AscendC::Div(tmp1Local, yLocal, tmp1Local, this->processDataNum);    // res for x > 0
-
-            // AscendC::Exp(tmp2Local, xLocal, this->processDataNum);
-            AscendC::Mul(yLocal, tmp2Local, tmp2Local, this->processDataNum);
-            AscendC::Muls(tmp2Local, tmp2Local, float(2), this->processDataNum);
-            AscendC::Add(yLocal, yLocal, tmp2Local, this->processDataNum);
-            AscendC::Adds(tmp2Local, yLocal, float(2), this->processDataNum);
-            AscendC::Div(yLocal, yLocal, tmp2Local, this->processDataNum);    //res for x <= 0
+            uint32_t comparelength = (this->processDataNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
+            AscendC::CompareScalar(cmp1, xLocal, TYPE_X(0), CMPMODE::GT, comparelength);   
             
+            AscendC::Muls(tmp1Local , xLocal, TYPE_X(-1), this->processDataNum);
+            AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
+            AscendC::Muls(tmp1Local, tmp1Local, TYPE_X(2), this->processDataNum);
+            AscendC::Adds(tmp1Local, tmp1Local, TYPE_X(1), this->processDataNum);
+            AscendC::Muls(tmp2Local , xLocal, TYPE_X(-2), this->processDataNum);
+            AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::Muls(tmp2Local, tmp2Local, TYPE_X(2), this->processDataNum);
+            AscendC::Add(tmp2Local, tmp1Local, tmp2Local, this->processDataNum);
+            AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);    // res for x > 0
+
+            AscendC::Muls(tmp2Local , xLocal, TYPE_X(2), this->processDataNum);
+            AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::Exp(yLocal, xLocal, this->processDataNum);
+            AscendC::Muls(yLocal, yLocal, TYPE_X(2), this->processDataNum);
+            AscendC::Add(yLocal, yLocal, tmp2Local, this->processDataNum);
+            AscendC::Adds(tmp2Local, yLocal, TYPE_X(2), this->processDataNum);
+            AscendC::Div(yLocal, yLocal, tmp2Local, this->processDataNum);    //res for x <= 0
+
             AscendC::Select(yLocal, cmp1, tmp1Local, yLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
             AscendC::Mul(yLocal, yLocal, xLocal, this->processDataNum);
         }    
     #endif 
-    
     
     outQueueY.EnQue<TYPE_Y>(yLocal);
     inQueueX.FreeTensor(xLocal);
