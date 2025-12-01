@@ -15,6 +15,7 @@
 #define __aicore__
 
 struct EmbeddingDenseGradV2TilingParam {
+    uint32_t coreNum;
     uint32_t tailRowNum;
     uint32_t formerRowNum;
     uint32_t formerRowRepTime;
@@ -32,6 +33,10 @@ struct EmbeddingDenseGradV2TilingParam {
     uint32_t tailComputeRepTime;
     uint32_t tailComputeFormerNum;
     uint32_t tailComputeTailNum;
+    uint32_t scaleWorkspaceLength;
+    uint32_t outStageWorkspaceLength;
+    uint32_t outIndexWorkspaceLength;
+    uint32_t outCastedWorkspaceLength;
 };
 
 struct EmbeddingDenseGradV2ScaleTiling {

@@ -20,6 +20,7 @@
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(EmbeddingDenseGradV2TilingParam)
+TILING_DATA_FIELD_DEF(uint64_t, coreNum)
 TILING_DATA_FIELD_DEF(uint64_t, tailRowNum)
 TILING_DATA_FIELD_DEF(uint64_t, formerRowNum)
 TILING_DATA_FIELD_DEF(uint64_t, formerRowRepTime)
@@ -37,6 +38,10 @@ TILING_DATA_FIELD_DEF(uint64_t, tailEmbeddingDim)
 TILING_DATA_FIELD_DEF(uint64_t, tailComputeRepTime)
 TILING_DATA_FIELD_DEF(uint64_t, tailComputeFormerNum)
 TILING_DATA_FIELD_DEF(uint64_t, tailComputeTailNum)
+TILING_DATA_FIELD_DEF(uint64_t, scaleWorkspaceLength)
+TILING_DATA_FIELD_DEF(uint64_t, outStageWorkspaceLength)
+TILING_DATA_FIELD_DEF(uint64_t, outIndexWorkspaceLength)
+TILING_DATA_FIELD_DEF(uint64_t, outCastedWorkspaceLength)
 END_TILING_DATA_DEF
 
 REGISTER_TILING_DATA_CLASS(EmbeddingDenseGradV2TilingParamOp, EmbeddingDenseGradV2TilingParam)
