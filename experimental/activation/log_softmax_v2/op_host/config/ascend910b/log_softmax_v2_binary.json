@@ -1,99 +1,62 @@
 {
-    "op_type": "LogSoftmaxV2",
-    "op_list": [
-      {
-        "bin_filename": "log_softmax_v2_fp16_binary",
-        "inputs": [
-          {
-            "name": "logits",
-            "index": 0,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ],
-        "attrs": [
-        ],
-        "outputs": [
-          {
-            "name": "log_softmax",
-            "index": 0,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ]
-      },
-      {
-        "bin_filename": "log_softmax_v2_fp32_binary",
-        "inputs": [
-          {
-            "name": "logits",
-            "index": 0,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ],
-        "attrs": [
-        ],
-        "outputs": [
-          {
-            "name": "log_softmax",
-            "index": 0,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ]
-      },
-      {
-        "bin_filename": "log_softmax_v2_bf16_binary",
-        "inputs": [
-          {
-            "name": "logits",
-            "index": 0,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ],
-        "attrs": [
-        ],
-        "outputs": [
-          {
-            "name": "log_softmax",
-            "index": 0,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          }
-        ]
-      }
-    ]
-  }
-  
+  "op_type": "LogSoftmaxV2",
+  "impl_mode_list": ["high_performance", "high_precision"],
+  "op_list": [
+    {
+      "bin_filename": "log_softmax_v2_fp16_binary",
+      "inputs": [
+        {
+          "dtype": "float16",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "outputs": [
+        {
+          "dtype": "float16",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axes",
+          "dtype": "listint",
+          "value": null
+        }
+      ]
+    },
+    {
+      "bin_filename": "log_softmax_v2_fp32_binary",
+      "inputs": [
+        {
+          "dtype": "float32",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "outputs": [
+        {
+          "dtype": "float32",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axes",
+          "dtype": "listint",
+          "value": null
+        }
+      ]
+    }
+  ]
+}

@@ -12,7 +12,7 @@
 
 /*!
  * \file log_softmax_v2.cpp
- * \brief LogSoftmaxV2 aicore kernel entry (templated schMode version)
+ * \brief LogSoftmaxV2 aicore kernel entry (vectorized ND version)
  */
 
 #include "log_softmax_v2.h"
@@ -20,49 +20,43 @@
 
 using namespace LogSoftmaxV2;
 
-enum class LogSoftmaxV2TilingKey : uint32_t {
-    TILING_KEY_FP16 = 1,  // 对应原来的 TILING_KEY_IS(1)
-    TILING_KEY_FP32 = 2,  // 对应原来的 TILING_KEY_IS(2)
-    TILING_KEY_BF16 = 3,  // 对应原来的 TILING_KEY_IS(3)
-};
-
 /*
- * schMode 一般由 tiling 侧下发，用于选择不同的数据类型 / 调度模式。
- * 和 add_example 的写法保持一致，使用模板常量参数做分支。
+ * 入口函数必须是一个非模板的 __global__，名字叫 log_softmax_v2，
+ * 由 TBE 通过 -Dlog_softmax_v2=log_softmax_v2_0_tilingkey 之类的宏
+ * 重命名为实际要编译/链接的符号。
+ *
+ * dtype 的分发仍然通过 tiling key 完成：
+ *   1 -> fp16
+ *   2 -> fp32
+ *   3 -> bf16
  */
-template <uint32_t schMode>
-__global__ __aicore__ void log_softmax_v2(GM_ADDR input,
-                                          GM_ADDR output,
-                                          GM_ADDR workspace,
-                                          GM_ADDR tiling)
+extern "C" __global__ __aicore__
+void log_softmax_v2(GM_ADDR input,
+                    GM_ADDR output,
+                    GM_ADDR workspace,
+                    GM_ADDR tiling)
 {
-    // 如果 workspace 内部实现不需要用到，可以不显式使用
     (void)workspace;
 
-    // 注册默认的 tiling 结构体类型
+    // 使用 AscendC 公共 tiling 宏把 tiling buffer 解析为 LogSoftmaxV2TilingData
     REGISTER_TILING_DEFAULT(LogSoftmaxV2TilingData);
-    // 从 tiling buffer 中解析出 LogSoftmaxV2TilingData 结构
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV2TilingData, tilingData, tiling);
 
-    if constexpr (schMode == static_cast<uint32_t>(LogSoftmaxV2TilingKey::TILING_KEY_FP16)) {
-        // fp16
+    // 根据 tiling key 做 dtype 分支：
+    // 这些 key 必须和 host 侧 log_softmax_v2_tiling.cpp 里 SetTilingKey 保持一致
+    if (TILING_KEY_IS(1)) {              // fp16
         LogSoftmaxV2DNZFloat16 op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } else if constexpr (schMode == static_cast<uint32_t>(LogSoftmaxV2TilingKey::TILING_KEY_FP32)) {
-        // fp32
+    } 
+    if (TILING_KEY_IS(2)) {       // fp32
         LogSoftmaxV2DNZFloat op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } else if constexpr (schMode == static_cast<uint32_t>(LogSoftmaxV2TilingKey::TILING_KEY_BF16)) {
-        // bf16
-        LogSoftmaxV2DNZBfloat16 op;
-        op.Init(input, output, workspace, &tilingData);
-        op.Process();
-    } else {
-        // 兜底：出于兼容性考虑，未知 key 走 fp32 kernel
-        LogSoftmaxV2DNZFloat op;
-        op.Init(input, output, workspace, &tilingData);
-        op.Process();
-    }
+    } 
+    // if (TILING_KEY_IS(3)) {       // bf16
+    //     LogSoftmaxV2DNZBfloat16 op;
+    //     op.Init(input, output, workspace, &tilingData);
+    //     op.Process();
+    // }
 }
