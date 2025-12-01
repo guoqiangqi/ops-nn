@@ -90,7 +90,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 图模式调用需要将算子原型注册到[Graph Engine](https://www.hiascend.com/cann/graph-engine)（简称GE）中，以便GE能够识别该类型算子的输入、输出及属性信息。注册通过`REG_OP`接口完成，开发者需要定义算子的输入、输出张量类型及数量等基本信息。
 
-完整代码请参考`examples/add_example_aicpu/op_graph`下[add_example_proto.h](../../../examples/add_example_aicpu/op_graph/add_example_proto.h)。
+完整代码请参考`examples/add_example_aicpu/op_graph`下[add_example_proto.h](../../examples/add_example_aicpu/op_graph/add_example_aicpu_proto.h)。
 
 
 ## Kernel实现
@@ -108,7 +108,7 @@ Kernel一共需要两个交付件：`${op_name}_aicpu.cpp` `${op_name}_aicpu.h`
    算子类声明
 
    Kernel实现的第一步，需在头文件`op_kernel_aicpu/${op_name}_aicpu.h`进行算子类的声明，算子类需继承CpuKernel基类。
-   示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.h](../../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.h)。
+   示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.h](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.h)。
 
 
    ```CPP
@@ -132,7 +132,7 @@ class AddExampleCpuKernel : public CpuKernel {
 
    获取输入/输出Tensor信息并进行合法性校验，然后实现核心计算逻辑（如加法操作），并将计算结果设置到输出Tensor中。
    
-   示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.cpp](../../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.cpp)。
+   示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.cpp](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.cpp)。
 
 ```C++
 // 2、Compute函数实现
@@ -202,7 +202,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
 
 2. **编译自定义算子包。**
 
-   以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example_aicpu](../../../examples/add_example_aicpu)目录。
+   以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example_aicpu](../../examples/add_example_aicpu)目录。
 
    进入项目根目录，执行如下编译命令：
 

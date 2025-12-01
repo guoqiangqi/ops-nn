@@ -18,7 +18,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 Infershape函数的作用是根据输入的shape推导输出的shape。
 
-示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_host`下[add_example_infershape.cpp](../../../examples/add_example_aicpu/op_host/add_example_infershape.cpp)。
+示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_host`下[add_example_infershape.cpp](../../examples/add_example_aicpu/op_host/add_example_infershape.cpp)。
 
 ```C++
 // AddExample算子逻辑是两个数相加，因此输出shape与输入shape一致
@@ -48,7 +48,7 @@ IMPL_OP_INFERSHAPE(AddExample).InferShape(InferShapeAddExample);
 
 InferDataType函数的作用是根据输入的dataType推导输出的dataType。
 
-示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_graph`下[add_example_graph_infer.cpp](../../../examples/add_example_aicpu/op_graph/add_example_graph_infer.cpp)。
+示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_graph`下[add_example_graph_infer.cpp](../../examples/add_example_aicpu/op_graph/add_example_graph_infer.cpp)。
 
 ```C++
 // AddExample算子逻辑是两个数相加，因此输出dataType与输入dataType一致
