@@ -70,8 +70,8 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inverseOut, 
   return true;
 }
 
-static bool CheckShapeValid(const aclTensor* self, bool returnInverse, bool returnCounts, aclTensor* valueOut,
-                            aclTensor* inverseOut, aclTensor* countsOut) {
+static bool CheckShapeValid(const aclTensor* self, bool returnInverse, bool returnCounts, const aclTensor* valueOut,
+                            const aclTensor* inverseOut, const aclTensor* countsOut) {
   // self的数据维度不能超过8
   OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
 
@@ -160,7 +160,9 @@ aclnnStatus ComputeUnique2ViaAicore(const aclTensor* selfContiguous, bool return
         dimTensor = executor->ConvertToTensor(&firstDimOf1DTensor, 1, DataType::DT_INT64);
         auto adjDiff = l0op::AdjacentDifference(sortedValues, indicesType, executor);
         auto sumIdx = l0op::Cumsum(adjDiff, dimTensor, executor);
-        auto inverseIdx = l0op::ScatterElements(sumIdx, sortedIndices, sumIdx, 0, "none", executor);
+        auto newData = executor->AllocTensor(sumIdx->GetViewShape(), sumIdx->GetDataType(), sumIdx->GetViewFormat());
+        CHECK_RET(newData != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto inverseIdx = l0op::ScatterElements(newData, sortedIndices, sumIdx, 0, "none", executor);
         const aclTensor* viewCopyInverseIdx = nullptr;
         if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
             viewCopyInverseIdx = l0op::ViewCopy(inverseIdx, inverseOut, executor);
