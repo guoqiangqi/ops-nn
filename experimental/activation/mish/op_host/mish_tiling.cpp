@@ -27,6 +27,7 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 #define BLOCK_SIZE 32U
+#define OPT_CORE_SIZE 1024U
 #define UB_DATA_NUM_FLOAT 12U // 对应DT_FLOAT类型的ub分块数量
 #define UB_DATA_NUM_OTHER 14U // 对应其他数据类型的ub分块数量
 constexpr uint32_t BUFFER_NUM = 2;
@@ -83,6 +84,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     if (inputBytes == 0) {
         return ge::GRAPH_FAILED;
     }
+    tileBlockNum = tileBlockNum <= 16 ? tileBlockNum : tileBlockNum / 16 * 16;
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
     inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     return ge::GRAPH_SUCCESS;
@@ -113,7 +115,7 @@ static ge::graphStatus CalculateCoreBlockNums(
 
     return ge::GRAPH_SUCCESS;
 }
-
+    
 static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
 {
     // MishTilingData tiling;
@@ -125,6 +127,7 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
     // 获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
+    int64_t usedcoreNum;
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     // 获取输入数据信息
@@ -133,21 +136,25 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 计算coreNum
-    if (tileDataNum >= inputNum) {
-        coreNum = 1;
+    if (OPT_CORE_SIZE >= inputNum) {
+        usedcoreNum = 1;
     } else {
-        // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number
-        // of audits is the actual number of audits
-        coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / BLOCK_SIZE) ? coreNum :
-                                                                                       inputLengthAlgin32 / BLOCK_SIZE;
+        // coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / (BLOCK_SIZE * 32)) ? coreNum :
+        //                                                                                inputLengthAlgin32 / BLOCK_SIZE;
+        usedcoreNum = inputNum / OPT_CORE_SIZE > coreNum ? coreNum : inputNum / OPT_CORE_SIZE;
+        if(inputNum % OPT_CORE_SIZE > 0) {
+            if(usedcoreNum < coreNum) {
+                usedcoreNum += 1;
+            }
+        }            
     }
     // 计算每个core处理的数据块数
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum;
     uint64_t finalSmallTileNum, finalBigTileNum, tailBlockNum;
     ret = CalculateCoreBlockNums(
-        inputLengthAlgin32, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
+        inputLengthAlgin32, usedcoreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ge::GRAPH_FAILED);        
     // 设置tiling数据
     tiling->smallCoreDataNum = static_cast<uint64_t>(smallCoreDataNum);
     tiling->bigCoreDataNum = static_cast<uint64_t>(bigCoreDataNum);
@@ -159,14 +166,23 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
     tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
     // 计算workspace大小
     //
-    // std::cout << "###########my operator###################" << std::endl;
+    // std::cout << "smallCoreDataNum:" << smallCoreDataNum << std::endl;
+    // std::cout << "bigCoreDataNum:" << bigCoreDataNum << std::endl;
+    // std::cout << "tileDataNum:" << tileDataNum << std::endl;
+    // std::cout << "smallTailDataNum:" << smallTailDataNum << std::endl;
+    // std::cout << "bigTailDataNum:" << bigTailDataNum << std::endl;
+    // std::cout << "finalSmallTileNum:" << finalSmallTileNum << std::endl;
+    // std::cout << "finalBigTileNum:" << finalBigTileNum << std::endl;
+    // std::cout << "tailBlockNum:" << tailBlockNum << std::endl;
+    // std::cout << "usedcoreNum:" << usedcoreNum << std::endl;
+
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
     uint64_t tilingKey = 0;
     tilingKey = GET_TPL_TILING_KEY(0);
     context->SetTilingKey(tilingKey);
-    context->SetBlockDim(coreNum);
+    context->SetBlockDim(usedcoreNum);
     return ge::GRAPH_SUCCESS;
 }
 

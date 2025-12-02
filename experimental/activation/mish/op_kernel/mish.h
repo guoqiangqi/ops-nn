@@ -122,42 +122,75 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
             AscendC::LocalTensor<float> xLocalfp32 = QueueTmpX.Get<float>();
             AscendC::LocalTensor<float> yLocalfp32 = QueueTmpY.Get<float>();
             AscendC::Cast(xLocalfp32, xLocal, RoundMode::CAST_NONE, this->processDataNum);
-
+            AscendC::PipeBarrier<PIPE_V>();
+            
             AscendC::Muls(yLocalfp32, xLocalfp32, float(0.015625), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocalfp32, yLocalfp32, float(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocalfp32, yLocalfp32, float(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, yLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocalfp32, yLocalfp32, float(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Duplicate(tmp1Local, float(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Div(yLocalfp32, tmp1Local, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(yLocalfp32, yLocalfp32, float(-2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocalfp32, yLocalfp32, float(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocalfp32, xLocalfp32, yLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Cast(yLocal, yLocalfp32, RoundMode::CAST_RINT, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
         } else if constexpr (std::is_same_v<TYPE_X, float> || std::is_same_v<TYPE_X, half>){
             AscendC::LocalTensor<TYPE_X> tmp1Local = tmpBuffer1.Get<TYPE_X>();
 
             AscendC::Muls(yLocal, xLocal, TYPE_X(0.015625), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocal, yLocal, TYPE_X(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, yLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, yLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, yLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, yLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, yLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, yLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocal, yLocal, TYPE_X(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, yLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocal, yLocal, TYPE_X(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Duplicate(tmp1Local, TYPE_X(-2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Div(yLocal, tmp1Local, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(yLocal, yLocal, TYPE_X(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Mul(yLocal, xLocal, yLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
         }
     #else
         if constexpr (std::is_same_v<TYPE_X, __bf16> || std::is_same_v<TYPE_X, half>) { 
@@ -168,31 +201,51 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
             AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
 
             AscendC::Cast(xLocalfp32, xLocal, RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             uint32_t comparelength = (this->processDataNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
             AscendC::CompareScalar(cmp1, xLocalfp32, float(0), CMPMODE::GT, comparelength);   
+            AscendC::PipeBarrier<PIPE_V>();
             
             AscendC::Muls(tmp1Local , xLocalfp32, float(-1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(tmp1Local, tmp1Local, float(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(tmp1Local, tmp1Local, float(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(tmp2Local , xLocalfp32, float(-2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(tmp2Local, tmp2Local, float(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(tmp2Local, tmp1Local, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);    // res for x > 0
-
+            AscendC::PipeBarrier<PIPE_V>();
+            
             AscendC::Muls(tmp2Local , xLocalfp32, float(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(yLocalfp32, xLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(yLocalfp32, yLocalfp32, float(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(yLocalfp32, yLocalfp32, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(tmp2Local, yLocalfp32, float(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Div(yLocalfp32, yLocalfp32, tmp2Local, this->processDataNum);    //res for x <= 0
-
+            AscendC::PipeBarrier<PIPE_V>();
+            
             AscendC::Select(yLocalfp32, cmp1, tmp1Local, yLocalfp32, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
             AscendC::Mul(yLocalfp32, yLocalfp32, xLocalfp32, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
 
             AscendC::Cast(yLocal, yLocalfp32, RoundMode::CAST_RINT, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
 
         } else if constexpr (std::is_same_v<TYPE_X, float>) {
             AscendC::LocalTensor<TYPE_X> tmp1Local = tmpBuffer1.Get<TYPE_X>();
@@ -201,27 +254,44 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Compute(int32_t progress)
 
             uint32_t comparelength = (this->processDataNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
             AscendC::CompareScalar(cmp1, xLocal, TYPE_X(0), CMPMODE::GT, comparelength);   
-            
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(tmp1Local , xLocal, TYPE_X(-1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(tmp1Local, tmp1Local, TYPE_X(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(tmp1Local, tmp1Local, TYPE_X(1), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(tmp2Local , xLocal, TYPE_X(-2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(tmp2Local, tmp2Local, TYPE_X(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(tmp2Local, tmp1Local, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Div(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);    // res for x > 0
-
+            AscendC::PipeBarrier<PIPE_V>();
+            
             AscendC::Muls(tmp2Local , xLocal, TYPE_X(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(tmp2Local, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Exp(yLocal, xLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(yLocal, yLocal, TYPE_X(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(yLocal, yLocal, tmp2Local, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Adds(tmp2Local, yLocal, TYPE_X(2), this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Div(yLocal, yLocal, tmp2Local, this->processDataNum);    //res for x <= 0
-
+            AscendC::PipeBarrier<PIPE_V>();
+            
             AscendC::Select(yLocal, cmp1, tmp1Local, yLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
             AscendC::Mul(yLocal, yLocal, xLocal, this->processDataNum);
+            AscendC::PipeBarrier<PIPE_V>();
         }    
     #endif 
     
