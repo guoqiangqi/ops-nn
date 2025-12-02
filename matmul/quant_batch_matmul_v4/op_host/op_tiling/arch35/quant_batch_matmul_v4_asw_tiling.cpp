@@ -56,10 +56,8 @@ bool AdaptiveSlidingWindowTilingV4::CheckDtype() const
 }
 
 bool AdaptiveSlidingWindowTilingV4::CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
-                                               const gert::StorageShape *scaleShape,
                                                const gert::StorageShape *biasShape,
                                                const gert::StorageShape *pertokenShape,
-                                               const gert::StorageShape *offsetShape,
                                                const gert::StorageShape *x2TableShape,
                                                const std::vector<int64_t> &dimValueOfMKN) const
 {
@@ -184,14 +182,14 @@ bool AdaptiveSlidingWindowTilingV4::AnalyzeInputs()
     if (scaleShape != nullptr && !SetQuantMode(scaleShape->GetStorageShape(), pertokenShape)) {
         return false;
     }
-    if (!CheckShape(mandtoryShape, scaleShape, biasShape, pertokenShape, offsetShape, x2TableShape, dimValueOfMKN)) {
+    if (!CheckShape(mandtoryShape, biasShape, pertokenShape, x2TableShape, dimValueOfMKN)) {
         return false;
     }
     OP_TILING_CHECK(!CheckOutputShapeAvailable(),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "Multiple of output shape dims should be in boundary of INT64_MAX"),
                                           return false);
-                                    
+
     auto isPerTensorStr = inputParams_.isPerTensor ? "true" : "false";
     auto isPertokenStr = inputParams_.isPertoken ? "true" : "false";
     OP_LOGD(inputParams_.opName, "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %s, isPertoken: %s",

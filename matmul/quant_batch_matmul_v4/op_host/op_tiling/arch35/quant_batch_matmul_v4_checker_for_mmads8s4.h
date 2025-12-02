@@ -26,7 +26,7 @@ public:
     ~QuantBatchMatmulV4Checker4MmadS8S4() override = default;
 
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape *biasShape,
-                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &DimValueOfMKN) const override;
+                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const override;
 
 protected:
 
@@ -65,7 +65,7 @@ protected:
     bool CalcSingleLutSize(const ge::DataType bDtype,
                            const ge::DataType x2TableDtype,
                            uint64_t &singleLutSize) const;
-    bool CheckX2TableShape(const gert::StorageShape *x2TableShape) const;
+    bool CheckX2TableShape() const;
     bool CheckDimValue(const gert::StorageShape *scaleShape,
                        const gert::StorageShape *biasShape,
                        const gert::StorageShape *offsetShape,

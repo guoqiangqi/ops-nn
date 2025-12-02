@@ -28,7 +28,7 @@ public:
     ~QuantBatchMatmulV3Checker4MmadS8S4() override = default;
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape *biasShape,
-                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &DimValueOfMKN) const override;
+                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const override;
 
 protected:
     virtual bool CheckDtypesInRange() const;

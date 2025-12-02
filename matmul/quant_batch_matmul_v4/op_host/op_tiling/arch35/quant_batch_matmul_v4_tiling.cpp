@@ -41,7 +41,7 @@ namespace optiling {
 constexpr uint64_t B4_IN_B32_NUMS = 8UL;
 using namespace matmul_v4;
 
-bool IsNotEmptyShape(const gert::StorageShape* storageShape)
+inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
 {
     return storageShape != nullptr && storageShape->GetStorageShape().GetShapeSize() != 0;
 }

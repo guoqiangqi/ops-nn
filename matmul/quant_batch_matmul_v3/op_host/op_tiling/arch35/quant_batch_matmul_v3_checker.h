@@ -28,7 +28,7 @@ public:
     ~QuantBatchMatmulV3Checker() override = default;
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape *biasShape,
-                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &DimValueOfMKN) const override;
+                    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const override;
 
 protected:
     bool CheckABDtypes() const;
@@ -57,7 +57,7 @@ protected:
                                             const gert::StorageShape *offsetShape, size_t outDimNum) const;
     bool CheckDimValue(const gert::Shape &scaleShape, const gert::StorageShape *biasShape,
                        const gert::StorageShape *pertokenShape,
-                       const gert::StorageShape *offsetShape, const std::vector<int64_t> &DimValueOfMKN) const;
+                       const gert::StorageShape *offsetShape, const std::vector<int64_t> &dimValueOfMKN) const;
     bool CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const;
     bool BiasShapeCheck(const gert::Shape &biasShape, const gert::Shape &scaleShape,
                         const gert::StorageShape *pertokenShape) const;

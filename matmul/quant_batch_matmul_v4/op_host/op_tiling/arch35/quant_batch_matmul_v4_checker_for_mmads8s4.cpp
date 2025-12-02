@@ -167,7 +167,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CalcSingleLutSize(const ge::DataType bD
     | S1toS4 LUT | int1   | int4         |     16        |
     +------------+--------+--------------+---------------+
 */
-bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2TableShape(const gert::StorageShape *x2TableShape) const
+bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2TableShape() const
 {
     uint64_t singleLutSize = 0;
     OP_TILING_CHECK(!CalcSingleLutSize(inputParams_.bDtype, inputParams_.x2TableDtype, singleLutSize),
@@ -253,7 +253,7 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDimValue(const gert::StorageShape 
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(), inputParams_.groupSizeK,
                             inputParams_.groupSizeN),
                         return false);
-        OP_TILING_CHECK(!CheckX2TableShape(x2TableShape),
+        OP_TILING_CHECK(!CheckX2TableShape(),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "x2Table shape is invalid"), return false);
     }
     return true;
