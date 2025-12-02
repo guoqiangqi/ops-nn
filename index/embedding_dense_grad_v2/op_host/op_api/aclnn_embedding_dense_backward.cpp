@@ -323,6 +323,10 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
         deterministicValue = 0;
     }
     bool needCast = scaleGradByFreq || deterministicValue != 0;
+    bool is910BSocVersion =
+        (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
+    needCast = (is910BSocVersion && needCast) || !is910BSocVersion;
     if (!is910D && needCast) {
         // grad如果是float16/bfloat16，需要cast为float32
         gradCasted = l0op::Cast(gradContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
