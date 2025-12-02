@@ -72,21 +72,15 @@ ${op_name}                              # 替换为实际算子名的小写下�
 使用上述命令行创建算子工程后，若要手动删除新创建出的算子工程，需要同时删除与算子工程同目录CMakeLists.txt中新添加的add_subdirectory(${op_class})。
 
 ## 算子定义
-算子定义需要完成两个交付件：`README.md` `${op_name}_def.cpp` `${op_name}_proto.h`
+算子定义需要完成两个交付件：`README.md`、`${op_name}_proto.h`
 
 **交付件1：README.md**
 
 开发算子前需要先确定目标算子的功能和计算逻辑。
 
-以自定义`AddExample`算子说明为例，请参考[AddExample算子说明](../../examples/add_example/README.md)。
+以自定义`AddExample`算子说明为例，请参考[AddExample算子说明](../../examples/add_example_aicpu/README.md)。
 
-**交付件2：${op_name}_def.cpp**
-
-算子信息库。
-
-以自定义`AddExample`算子说明为例，请参考[AddExample算子信息库](../../examples/add_example_aicpu/op_host/add_example_def.cpp)。
-
-**交付件3：${op_name}_proto.h**
+**交付件2：${op_name}_proto.h**
 
 图模式调用需要将算子原型注册到[Graph Engine](https://www.hiascend.com/cann/graph-engine)（简称GE）中，以便GE能够识别该类型算子的输入、输出及属性信息。注册通过`REG_OP`接口完成，开发者需要定义算子的输入、输出张量类型及数量等基本信息。
 

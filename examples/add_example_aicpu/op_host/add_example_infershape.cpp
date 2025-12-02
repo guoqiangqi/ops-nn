@@ -44,5 +44,5 @@ static ge::graphStatus InferShapeAddExample(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(AddExampleAicpu).InferShape(InferShapeAddExample).InferDataType(InferDataTypeAddExample);
+IMPL_OP_INFERSHAPE(AddExampleAicpu).InferShape(InferShapeAddExample);
 } // namespace ops
