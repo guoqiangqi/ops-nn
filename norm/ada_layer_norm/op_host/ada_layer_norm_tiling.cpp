@@ -61,8 +61,8 @@ private:
     int64_t hiddenDim = 0;
     int64_t hiddenDimCeil = 0;
     float epsilon = 0.0f;
-    int32_t hasWeight = 0;
-    int32_t hasBias = 0;
+    bool hasWeight = false;
+    bool hasBias = false;
     int32_t hasSmooth = 0;
     bool isWeightFloat = true;
 };

@@ -12,7 +12,6 @@
 #include "aclnn_kernels/contiguous.h"
 #include "../../../norm_common/op_host/norm_tensor_util.h"
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -66,8 +65,8 @@ static bool CheckNotNull(
 }
 
 static bool CheckDtypeValid(
-    const aclTensor* totalSum, const aclTensor* totalSquareSum, const aclTensor* sampleCount, aclTensor* mean,
-    aclTensor* variance, aclTensor* batchMean, aclTensor* batchInvstd)
+    const aclTensor* totalSum, const aclTensor* totalSquareSum, const aclTensor* sampleCount, const aclTensor* mean,
+    const aclTensor* variance, const aclTensor* batchMean, const aclTensor* batchInvstd)
 {
     auto dtypeSupportList = ASCEND910_DTYPE_SUPPORT_LIST;
     auto dtypeSampleCountSupportList = ASCEND910_SAMPLT_COUNT_DTYPE_SUPPORT_LIST;
@@ -92,8 +91,8 @@ static bool CheckDtypeValid(
 }
 
 static bool CheckFormat(
-    const aclTensor* totalSum, const aclTensor* totalSquareSum, const aclTensor* sampleCount, aclTensor* mean,
-    aclTensor* variance)
+    const aclTensor* totalSum, const aclTensor* totalSquareSum, const aclTensor* sampleCount, const aclTensor* mean,
+    const aclTensor* variance)
 {
     if (op::IsPrivateFormat(totalSum->GetStorageFormat())) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "totalSum format only support ND, NCL, NCHW, NCDHW.");
@@ -124,8 +123,8 @@ static constexpr int DIM_NUM_0 = 0;
 static constexpr int DIM_NUM_1 = 1;
 
 static bool CheckShape(
-    const aclTensor* totalSum, const aclTensor* totalSquareSum, const aclTensor* sampleCount, aclTensor* mean,
-    aclTensor* variance, aclTensor* batchMean, aclTensor* batchInvstd)
+    const aclTensor* totalSum, const aclTensor* totalSquareSum, const aclTensor* sampleCount, const aclTensor* mean,
+    const aclTensor* variance, const aclTensor* batchMean, const aclTensor* batchInvstd)
 {
     OP_CHECK_WRONG_DIMENSION(totalSum, TWO_DIMS, return false);
     OP_CHECK_WRONG_DIMENSION(totalSquareSum, TWO_DIMS, return false);

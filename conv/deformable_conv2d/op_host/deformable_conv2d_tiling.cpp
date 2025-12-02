@@ -137,7 +137,8 @@ ge::graphStatus DeformableConv2dTiling::RunBigKernelTiling()
     size_t *workspaces = tilingContext->GetWorkspaceSizes(1);
     workspaces[0] = (n * outH * outW * kH * kW * inC) * dataTypeSize + WORK_SPACE_SIZE;
 
-    auto compileInfo = reinterpret_cast<const DeformableConv2dCompileInfo *>(tilingContext->GetCompileInfo());
+    auto compileInfo = static_cast<const DeformableConv2dCompileInfo *>(tilingContext->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
     int32_t coreNumPlatform = compileInfo->coreNum;
     SplitCore(coreNumPlatform);
     if (GetTCubeTiling() != ge::GRAPH_SUCCESS) {
@@ -231,15 +232,15 @@ ge::graphStatus DeformableConv2dTiling::GetAttrs()
         return ge::GRAPH_FAILED;
     }
 
-    const int64_t *kernelSize = reinterpret_cast<const int64_t *>(kernelSizePtr->GetData());
+    const int64_t *kernelSize = static_cast<const int64_t *>(kernelSizePtr->GetData());
     kH = kernelSize[0];
     kW = kernelSize[1];
     if (kH <= 0 || kW <= 0 || kH * kW > MAX_KERNEL_SIZE) {
         return ge::GRAPH_FAILED;
     }
 
-    const int64_t *stride = reinterpret_cast<const int64_t *>(stridePtr->GetData());
-    const int64_t *dilation = reinterpret_cast<const int64_t *>(dilationPtr->GetData());
+    const int64_t *stride = static_cast<const int64_t *>(stridePtr->GetData());
+    const int64_t *dilation = static_cast<const int64_t *>(dilationPtr->GetData());
     // stride和dilation前两维固定为1
     for (int i = 0; i <= 1; i++) {
         if (stride[i] != 1 || dilation[i] != 1) {
@@ -254,7 +255,7 @@ ge::graphStatus DeformableConv2dTiling::GetAttrs()
         return ge::GRAPH_FAILED;
     }
 
-    const int64_t *padding = reinterpret_cast<const int64_t *>(paddingPtr->GetData());
+    const int64_t *padding = static_cast<const int64_t *>(paddingPtr->GetData());
     padTop = padding[INDEX_ZERO];
     padBottom = padding[INDEX_ONE];
     padLeft = padding[INDEX_TWO];
