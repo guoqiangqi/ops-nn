@@ -1,3 +1,0 @@
-case_name,name,data_path,golden_path,compare_result
-Test_007, x, /home/ma-user/work/ascendoptest/op_test/mish_test_007_20251127190424/input/x.bin,,
-Test_007, y, op_test/mish_test_007_20251127190424/output/y.bin, op_test/mish_test_007_20251127190424/output/golden_y.bin,pass

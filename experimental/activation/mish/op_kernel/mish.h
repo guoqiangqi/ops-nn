@@ -90,7 +90,6 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::Init(
     pipe.InitBuffer(tmpBuffer3, this->tileDataNum * sizeof(uint8_t));
     pipe.InitBuffer(QueueTmpX, this->tileDataNum * sizeof(float));
     pipe.InitBuffer(QueueTmpY, this->tileDataNum * sizeof(float));
-    
 }
 
 template <typename TYPE_X, typename TYPE_Y>
