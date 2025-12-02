@@ -1108,7 +1108,7 @@ TEST_F(l2_batch_matmul_test, ascend910_95_test_bmm2m)
 
 TEST_F(l2_batch_matmul_test, ascend910_95_test_bmm2m_N1)
 {
-    op::SetPlatformSocVersion(op::SocVersion::ASCEND910_95);
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
     auto tensor_1_desc = TensorDesc({2400, 20, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto tensor_2_desc = TensorDesc({2400, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto out_tensor_desc =

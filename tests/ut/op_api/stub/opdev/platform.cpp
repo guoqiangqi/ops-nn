@@ -12,7 +12,7 @@
 
 namespace op {
 
-SocVersion g_socVersion = SocVersion::ASCEND910B;
+thread_local SocVersion g_socVersion = SocVersion::ASCEND910B;
 PlatformInfo *g_platformInfo = new PlatformInfo();
 
 bool PlatformInfo::CheckSupport(SocSpec socSpec, SocSpecAbility ability) const
@@ -107,7 +107,17 @@ ge::AscendString ToString(SocVersion socVersion)
     }
 }
 
-void SetPlatformSocVersion(SocVersion socVersion)
+SocVersionManager::SocVersionManager(SocVersion newVersion) : originalVersion_(GetCurrentPlatformInfo().GetSocVersion())
+{
+    SetPlatformSocVersion(newVersion);
+}
+
+SocVersionManager::~SocVersionManager()
+{
+    SetPlatformSocVersion(originalVersion_);
+}
+
+void SocVersionManager::SetPlatformSocVersion(SocVersion socVersion)
 {
     g_socVersion = socVersion;
 }

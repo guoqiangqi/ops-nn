@@ -103,7 +103,22 @@ const PlatformInfo& GetCurrentPlatformInfo();
 
 ge::AscendString ToString(SocVersion socVersion);
 
-void SetPlatformSocVersion(SocVersion socVersion);
+class SocVersionManager {
+public:
+    explicit SocVersionManager(SocVersion newVersion);
+
+    ~SocVersionManager();
+
+private:
+    SocVersion originalVersion_; //保存原始的Soc版本
+
+    SocVersionManager(const SocVersionManager&) = delete;
+    SocVersionManager(const SocVersionManager&&) = delete;
+    SocVersionManager& operator=(const SocVersionManager&) = delete;
+    SocVersionManager& operator=(const SocVersionManager&&) = delete;
+
+    void SetPlatformSocVersion(SocVersion socVersion);
+};
 
 } // namespace op
 

@@ -475,7 +475,7 @@ TEST_F(l2Gather, Ascend910_95_case_norm_bool)
 
 TEST_F(l2Gather, ascend910_95_case_norm_int32)
 {
-    op::SetPlatformSocVersion(op::SocVersion::ASCEND910_95);
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
     auto tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-1, 1);
     int64_t dim = 1;
     auto out_tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -493,7 +493,7 @@ TEST_F(l2Gather, ascend910_95_case_norm_int32)
 
 TEST_F(l2Gather, ascend910_95_case_norm_double)
 {
-    op::SetPlatformSocVersion(op::SocVersion::ASCEND910_95);
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
     auto tensor_desc = TensorDesc({4, 4}, ACL_DOUBLE, ACL_FORMAT_NCHW).ValueRange(-1, 1);
     int64_t dim = 1;
     auto out_tensor_desc = TensorDesc({4, 4}, ACL_DOUBLE, ACL_FORMAT_ND).ValueRange(-1, 1);
