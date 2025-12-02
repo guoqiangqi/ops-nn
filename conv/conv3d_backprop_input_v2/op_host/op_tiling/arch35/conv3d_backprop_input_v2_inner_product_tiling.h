@@ -39,7 +39,6 @@ public:
 protected:
     bool IsCapable() override;
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
-    ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
     // 3、计算数据切分TilingData
@@ -85,7 +84,6 @@ protected:
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);
     TilingRunInfo tilingRunInfo_;
-    PlatformInfo platformInfo_;
     uint64_t GetCVRation();
 
 private:
@@ -96,7 +94,6 @@ private:
     bool ShrinkBaseK(L1TilingParams& l1Params, L0TilingParams& l0Params, const uint32_t maxBaseK);
     void ShrinkBasicBlock(L1TilingParams& l1Params, L0TilingParams& l0Params);
     ge::graphStatus GetLargeHkWkTilingMode();
-    ge::graphStatus SetCoreMemSizeInfo();
 };
 
 } // namespace Conv

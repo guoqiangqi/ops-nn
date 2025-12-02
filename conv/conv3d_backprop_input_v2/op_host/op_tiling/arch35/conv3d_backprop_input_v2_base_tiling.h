@@ -20,6 +20,7 @@
 #include "tiling_base/tiling_base.h"
 #include "../common/conv_backprop_input_context_utils.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
+#include "conv3d_backprop_input_v2_common.h"
 
 namespace Ops {
 namespace NN {
@@ -30,10 +31,6 @@ using namespace Ops::NN::Optiling;
 constexpr uint8_t TILING_GROUP_MODE_ORIGIN = 0;
 constexpr uint8_t TILING_GROUP_MODE_ENLARGE = 1;
 
-constexpr int64_t L0_AB_SIZE = 65536;
-constexpr int64_t L0C_SIZE = 256 * 1024;
-constexpr uint64_t L1_SIZE = 512 * 1024;
-constexpr uint64_t UB_SIZE = 248 * 1024;
 constexpr int64_t WORKSIZE = static_cast<int64_t>(16 * 1024 * 1024);
 
 const int32_t PAD_DIM_LOW = 0;
@@ -256,6 +253,7 @@ protected:
     void SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
     void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
     void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
+    ge::graphStatus SetCoreMemSizeInfo();
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
@@ -279,12 +277,14 @@ protected:
     optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
     conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
+    PlatformInfo platformInfo_;
 
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
     TilingBestBaseBlock GetBestBaseBlock(uint32_t baseBlockId);
     bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
         const ge::DataType filterDtype, const ge::DataType yDtype) const;
+    bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize, uint32_t l0Pbuffer = DB_ON);
 };
 
 } // namespace Conv

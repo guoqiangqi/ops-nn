@@ -82,12 +82,12 @@ static inline bool CheckRange(int32_t value, int32_t valueLow, int32_t valueUp)
     return true;
 }
 
-static inline bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize, uint32_t l0Pbuffer = DB_ON)
+bool Conv3DBackpropInputV2TilingArch35::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t byteSize, uint32_t l0Pbuffer)
 {
     int64_t l0aSize = static_cast<int64_t>(baseM) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) * static_cast<int64_t>(l0Pbuffer);
     int64_t l0bSize = static_cast<int64_t>(baseN) * static_cast<int64_t>(baseK) * static_cast<int64_t>(byteSize) * static_cast<int64_t>(l0Pbuffer);
 
-    return l0aSize <= L0_AB_SIZE && l0bSize <= L0_AB_SIZE;
+    return l0aSize <= platformInfo_.l0_ab_size && l0bSize <= platformInfo_.l0_ab_size;
 }
 
 void Conv3DBackpropInputV2TilingArch35::Reset()
@@ -100,6 +100,30 @@ void Conv3DBackpropInputV2TilingArch35::Reset()
 
 ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetPlatformInfo()
 {
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3DBackpropInputV2TilingArch35::SetCoreMemSizeInfo()
+{
+    OP_TILING_CHECK(context_ == nullptr,
+                    CUBE_INNER_ERR_REPORT(this->opName_, "context is null"),
+                return ge::GRAPH_FAILED);
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr,
+                    CUBE_INNER_ERR_REPORT(this->opName_, "platformInfoPtr is null"),
+                return ge::GRAPH_FAILED);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, platformInfo_.l0_ab_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, platformInfo_.l0_c_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, platformInfo_.l1_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformInfo_.ub_size);
+
+    OP_LOGD(opName_, "L0ab size:%d, L0c size:%d, L1 size:%d, UB size:%d",
+            platformInfo_.l0_ab_size,
+            platformInfo_.l0_c_size,
+            platformInfo_.l1_size,
+            platformInfo_.ub_size);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -142,6 +166,9 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::GetShapeAttrsInfo()
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion !=
         platform_ascendc::SocVersion::ASCEND910_95 && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
+    }
+    if (SetCoreMemSizeInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
     OP_TILING_CHECK(
@@ -566,10 +593,10 @@ void Conv3DBackpropInputV2TilingArch35::UpdateBaseStep(
     uint32_t hoCal = CalFmapH(tilingParams.baseM); // 此处默认stepM=1
     uint32_t cout1A1 = std::max(
         static_cast<uint64_t>(1),
-        L1_SIZE / BUFFER_NUM_L1 /
+        platformInfo_.l1_size / BUFFER_NUM_L1 /
             static_cast<uint64_t>(dtypeByte_ * hoCal * runInfo_.dedy_w * runInfo_.stride_w * blockSize_));
     uint32_t cout1B1 = Ops::Base::CeilDiv(
-        L1_SIZE,
+        platformInfo_.l1_size,
         static_cast<uint64_t>(dtypeByte_ * tilingParams.baseN * runInfo_.kernel_h * runInfo_.kernel_w * blockSize_) *
             BUFFER_NUM_DB);
     if (cout1A1 >= tilingParams.singleCoreCout1) {
@@ -637,12 +664,12 @@ bool Conv3DBackpropInputV2TilingArch35::CheckBaseBlockTiling(TilingValueDavid& t
                               static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByte_ * tilingParams.stepKb *
                                   tilingParams.baseN * tilingParams.baseK;
         if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
-            isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= L1_SIZE);
-            if (isBiasFullLoad_ || (biasNonFullLoadSize + l1UsedSize) <= L1_SIZE) {
+            isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
+            if (isBiasFullLoad_ || (biasNonFullLoadSize + l1UsedSize) <= platformInfo_.l1_size) {
                 break;
             }
         }
-        if (l1UsedSize <= L1_SIZE) {
+        if (l1UsedSize <= platformInfo_.l1_size) {
             break;
         }
         if (tilingParams.stepKa > tilingParams.stepKb) {
@@ -768,7 +795,7 @@ void Conv3DBackpropInputV2TilingArch35::CalTbeBlockTiling(TilingValueDavid& tili
                                   tilingParams.stepKa * tilingParams.baseK / (runInfo_.kernel_h * runInfo_.kernel_w) +
                               static_cast<uint64_t>(tilingParams.bl1Pbuffer) * dtypeByte_ * tilingParams.stepKb *
                                   tilingParams.baseN * tilingParams.baseK;
-        isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= L1_SIZE);
+        isBiasFullLoad_ = biasFullLoadSize <= L1_BIAS_SIZE && (biasFullLoadSize + l1UsedSize <= platformInfo_.l1_size);
     }
 }
 

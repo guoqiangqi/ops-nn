@@ -253,7 +253,7 @@ const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "t
                           "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
                           "Intrinsic_fix_pipe_pre_conv_cast": true,
                           "Intrinsic_data_move_l12bt": true,
-                          "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
+                          "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 8,
                           "cube_core_cnt": 8, "vector_core_cnt": 8, "core_type_list": "CubeCore,VectorCore"}
                           })";
@@ -294,7 +294,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
     true,
     8,
     16777474,
-    "1 1 1 1 1 1 8 0 1 1 1 2 2 1 32 5 1 0 0 1 1 4 256 512 256 512 16 8 16 16 1 20 16 1 40 32 1 2 2 1 1 1 2 2 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 160 256 256 1 1 1 1 1 0 1 0 160 0 0 0 0 1 "},
+    "1 1 1 1 1 1 8 0 1 1 1 1 1 1 32 5 1 0 0 1 0 4 256 512 256 512 16 8 16 16 1 20 16 1 40 32 1 2 2 1 1 1 2 2 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 160 256 256 1 1 2 2 1 0 1 0 160 0 0 0 1 1 "},
 
     {"net_ncdhw_int8_2_fp16_stride_2",
     "SOC_L1_1024",
@@ -553,7 +553,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
     true,
     8,
     16777474,
-    "1 1 1 1 1 1 8 0 1 1 1 2 2 1 32 5 1 0 0 1 0 4 256 512 256 512 16 8 16 16 1 20 16 1 40 32 1 2 2 1 1 1 2 2 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 160 256 256 1 1 1 1 1 0 1 0 160 0 0 0 0 1 "},
+    "1 1 1 1 1 1 8 0 1 1 1 1 1 1 32 5 1 0 0 1 0 4 256 512 256 512 16 8 16 16 1 20 16 1 40 32 1 2 2 1 1 1 2 2 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 160 256 256 1 1 2 2 1 0 1 0 160 0 0 0 1 1 "},
 
     {"net_ndhwc_int8_2_fp16_stride_2",
     "SOC_L1_1024",

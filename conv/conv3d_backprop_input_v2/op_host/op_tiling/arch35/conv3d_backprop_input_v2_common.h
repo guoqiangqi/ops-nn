@@ -84,10 +84,10 @@ struct TilingRunInfo {
 };
 
 struct PlatformInfo {
-    uint64_t l0_ab_size = 65536;
-    uint64_t l0_c_size = 256 * 1024;
-    uint64_t l1_size = 512 * 1024;
-    uint64_t ub_size = 248 * 1024;
+    uint64_t l0_ab_size = 0;
+    uint64_t l0_c_size = 0;
+    uint64_t l1_size = 0;
+    uint64_t ub_size = 0;
 };
 
 } // namespace Conv

@@ -41,30 +41,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
-{
-    OP_TILING_CHECK(context_ == nullptr,
-                    CUBE_INNER_ERR_REPORT(this->opName_, "context is null"),
-                return ge::GRAPH_FAILED);
-    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfo == nullptr,
-                    CUBE_INNER_ERR_REPORT(this->opName_, "platformInfoPtr is null"),
-                return ge::GRAPH_FAILED);
-    
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, platformInfo_.l0_ab_size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, platformInfo_.l0_c_size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, platformInfo_.l1_size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformInfo_.ub_size);
-
-    OP_LOGD(opName_, "L0ab size:%d, L0c size:%d, L1 size:%d, UB size:%d", 
-            platformInfo_.l0_ab_size, 
-            platformInfo_.l0_c_size, 
-            platformInfo_.l1_size, 
-            platformInfo_.ub_size);
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
 {
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
@@ -212,14 +188,6 @@ bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
     }
     OP_LOGD(opName_, "Enable c04 optimization");
     return true;
-}
-
-ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo()
-{
-    if (SetCoreMemSizeInfo() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsCapable()
@@ -662,7 +630,7 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     l0Params.baseN = baseN;
     l0Params.baseK = baseK;
 
-    if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= L0C_SIZE) {
+    if (l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON <= platformInfo_.l0_c_size) {
         l0Params.cl0Pbuffer = DB_ON;
     } else {
         l0Params.cl0Pbuffer = DB_OFF;
