@@ -832,7 +832,9 @@ void ConvTilingAlgorithmMmode::L0TilingDecision()
 
 void ConvTilingAlgorithmMmode::CalFormulaicInnerBatch()
 {
-    if (tilingIns_->isC04Flag || tilingIns_->attrInfo.groups > 1 || tilingIns_->isDmaFlag) {
+    if (tilingIns_->isC04Flag || tilingIns_->attrInfo.groups > 1 || tilingIns_->isDmaFlag ||
+        tilingIns_->descInfo.fMapType.format == ConvFormat::NCDHW ||
+        tilingIns_->descInfo.fMapType.format == ConvFormat::NDHWC) {
         return;
     }
     uint64_t mDim = CeilDiv(static_cast<uint64_t>(tilingIns_->shapeInfo.orgWo * tilingIns_->shapeInfo.orgHo),
