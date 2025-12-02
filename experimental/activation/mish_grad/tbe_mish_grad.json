@@ -1,6 +1,6 @@
 [
     {
-        "op": "MishGrad",
+        "op": "MishBackward",
         "input_desc": [
             {
                 "name": "grad",
@@ -68,50 +68,6 @@
                     "FRACTAL_NZ",
                     "FRACTAL_NZ",
                     "FRACTAL_NZ"
-                ],
-                "type": [
-                    "float16",
-                    "float",
-                    "bfloat16",
-                    "float16",
-                    "float",
-                    "bfloat16",
-                    "float16",
-                    "float",
-                    "bfloat16",
-                    "float16",
-                    "float",
-                    "bfloat16",
-                    "float16",
-                    "float",
-                    "bfloat16",
-                    "float16",
-                    "float",
-                    "bfloat16"
-                ]
-            },
-            {
-                "name": "tanhx",
-                "param_type": "optional",
-                "format": [
-                    "ND",
-                    "ND",
-                    "ND",
-                    "NCHW",
-                    "NCHW",
-                    "NCHW",
-                    "NHWC",
-                    "NHWC",
-                    "NHWC",
-                    "NC1HWC0",
-                    "NC1HWC0",
-                    "NC1HWC0",
-                    "FRACTAL_Z",
-                    "FRACTAL_Z",
-                    "FRACTAL_Z",
-                    "FRACTAL_NZ",
-                    "FRACTAL_NZ",
-                    "FRACTAL_NZ" 
                 ],
                 "type": [
                     "float16",
