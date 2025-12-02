@@ -27,6 +27,19 @@ TILING_DATA_FIELD_DEF(uint32_t, row_factor);
 TILING_DATA_FIELD_DEF(uint32_t, ub_factor);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avg_factor);
+TILING_DATA_FIELD_DEF(uint32_t, num_col_align);
+TILING_DATA_FIELD_DEF(uint32_t, last_block_factor);
+TILING_DATA_FIELD_DEF(uint32_t, row_loop);
+TILING_DATA_FIELD_DEF(uint32_t, last_block_row_loop);
+TILING_DATA_FIELD_DEF(uint32_t, row_tail);
+TILING_DATA_FIELD_DEF(uint32_t, last_block_row_tail);
+TILING_DATA_FIELD_DEF(uint32_t, mul_loop_fp32);
+TILING_DATA_FIELD_DEF(uint32_t, mul_tail_fp32);
+TILING_DATA_FIELD_DEF(uint32_t, dst_rep_stride_fp32);
+TILING_DATA_FIELD_DEF(uint32_t, mul_loop_fp16);
+TILING_DATA_FIELD_DEF(uint32_t, mul_tail_fp16);
+TILING_DATA_FIELD_DEF(uint32_t, dst_rep_stride_fp16);
+TILING_DATA_FIELD_DEF(uint32_t, is_performance);
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(AddRMSNormRegbaseTilingData)
