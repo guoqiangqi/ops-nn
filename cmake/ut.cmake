@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -49,7 +49,7 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
     # add op tiling ut static lib
     add_library(${OP_TILING_MODULE_NAME}_static_lib STATIC
         $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
-        $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OP_TILING_MODULE_NAME}_common_obj>>
+        $<$<TARGET_EXISTS:${OP_TILING_MODULE_NAME}_common_obj>:$<TARGET_OBJECTS:${OP_TILING_MODULE_NAME}_common_obj>>
     )
     target_link_libraries(${OP_TILING_MODULE_NAME}_static_lib PRIVATE
         ${OP_TILING_MODULE_NAME}_common_obj
@@ -92,7 +92,10 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     )
 
     # add infershape ut static lib
-    add_library(${OP_INFERSHAPE_MODULE_NAME}_static_lib STATIC)
+    add_library(${OP_INFERSHAPE_MODULE_NAME}_static_lib STATIC
+        $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
+        $<$<TARGET_EXISTS:${OP_INFERSHAPE_MODULE_NAME}_common_obj>:$<TARGET_OBJECTS:${OP_INFERSHAPE_MODULE_NAME}_common_obj>>
+    )
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_static_lib PRIVATE
         ${OP_INFERSHAPE_MODULE_NAME}_common_obj
         ${OP_INFERSHAPE_MODULE_NAME}_cases_obj
@@ -181,7 +184,7 @@ function(add_modules_ut_sources)
 
     cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    set(supportedCategory "matmul" "conv" "control" "index" "rnn" "vfusion" "pooling" "foreach")
+    set(supportedCategory "matmul" "conv" "control" "index" "rnn" "vfusion" "pooling" "foreach" "loss")
     string(REPLACE "${OPS_NN_DIR}/" "" opCategoryDir ${CMAKE_CURRENT_SOURCE_DIR})
     string(FIND "${opCategoryDir}" "/" firstSlashPos)
     string(SUBSTRING "${opCategoryDir}" 0 ${firstSlashPos} opCategory)
@@ -285,6 +288,8 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         endforeach()
     endif()
 
+    set(kernel_source_files ${ASCEND_KERNEL_SRC_DST}/${opName})
+
     foreach(oriSocVersion ${supportedSocVersion})
         ## standardize socVersion
         STRING(REPLACE "ascend" "Ascend" socVersion "${oriSocVersion}")
@@ -304,9 +309,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 )
         add_dependencies(${opName}_${socVersion}_tiling_tmp json)
         target_include_directories(${opName}_${socVersion}_tiling_tmp PRIVATE
-                ${ASCEND_DIR}/include/op_common/atvoss
-                ${ASCEND_DIR}/include/op_common
-                ${ASCEND_DIR}/include/op_common/op_host
+                ${OPBASE_INC_DIRS}
                 ${PROJECT_SOURCE_DIR}/common/inc
                 ${JSON_INCLUDE}
                 )
@@ -402,13 +405,7 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
                 ${PROJECT_SOURCE_DIR}/tests/ut/common
                 ${PROJECT_SOURCE_DIR}/conv/conv3d_backprop_input_v2/op_kernel
-                ${PROJECT_SOURCE_DIR}/matmul/mat_mul_v3/op_kernel
-                ${PROJECT_SOURCE_DIR}/matmul/batch_mat_mul_v3/op_kernel
-                ${PROJECT_SOURCE_DIR}/matmul/quant_batch_matmul_v3/op_kernel
-                ${PROJECT_SOURCE_DIR}/matmul/weight_quant_batch_matmul_v2/op_kernel
-                ${PROJECT_SOURCE_DIR}/matmul/gemm_v2/op_kernel
-                ${PROJECT_SOURCE_DIR}/matmul/quant_batch_matmul_v4/op_kernel
-                ${PROJECT_SOURCE_DIR}/matmul/transpose_batch_mat_mul/op_kernel
+                ${kernel_source_files}
                 )
         target_link_libraries(${opName}_${socVersion}_cases_obj PRIVATE
                 $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -508,13 +505,11 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
                 )
         add_dependencies(${opName}_${socVersion}_tiling_tmp json)
         target_include_directories(${opName}_${socVersion}_tiling_tmp PRIVATE
-                ${ASCEND_DIR}/include/op_common/atvoss
-                ${ASCEND_DIR}/include/op_common
-                ${ASCEND_DIR}/include/op_common/op_host
+                ${OPBASE_INC_DIRS}
                 ${PROJECT_SOURCE_DIR}/common/inc
                 ${JSON_INCLUDE}
                 )
-       
+
         target_sources(${opName}_${socVersion}_tiling_tmp PUBLIC
             $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>
         )

@@ -9,7 +9,7 @@
 
 ## 功能说明
 
-- 算子功能：返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表的每个张量进行n次方运算的结果。
+- 算子功能：对输入张量列表的每个张量进行n次方运算。
 
 - 计算公式：
 
@@ -51,7 +51,7 @@
     <tr>
       <td>scalars</td>
       <td>输入</td>
-      <td>表示进行n次方运算的指数，对应公式中的`exponent`。数据类型与入参`x`的数据类型具有一定对应关系：当x的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32；当x的数据类型为INT32时，数据类型支持INT64。</td>
+      <td>表示进行n次方运算的指数，对应公式中的`exponent`。元素个数与`x`中Tensor的个数相等。数据类型与入参`x`的数据类型具有一定对应关系：当x的数据类型为FLOAT32、FLOAT16、BFLOAT16时，数据类型支持FLOAT32；当x的数据类型为INT32时，数据类型支持INT64。</td>
       <td>FLOAT32、INT64</td>
       <td>ND</td>
     </tr>
@@ -72,7 +72,7 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | - | 通过[aclnnForeachPowScalarList](docs/aclnnForeachPowScalarList.md)接口方式调用ForeachPowScalarList算子。 |
+| aclnn接口  | [test_aclnn_foreach_pow_scalar_list](examples/test_aclnn_foreach_pow_scalar_list.cpp) | 通过[aclnnForeachPowScalarList](docs/aclnnForeachPowScalarList.md)接口方式调用ForeachPowScalarList算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_pow_scalar_list_proto.h)构图方式调用ForeachPowScalarList算子。         |
 
 <!--[test_geir_foreach_pow_scalar_list](examples/test_geir_foreach_pow_scalar_list.cpp)-->

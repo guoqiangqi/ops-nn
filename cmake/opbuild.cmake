@@ -1,10 +1,10 @@
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 # ######################################################################################################################
@@ -85,9 +85,43 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
       set(${opbuild_out_headers} ${ori_out_headers} ${exclude_headers} PARENT_SCOPE)
     endif()
   else()
-    set(${opbuild_out_srcs} ${ori_out_srcs} ${out_srcs} PARENT_SCOPE)
-    set(${opbuild_out_headers} ${ori_out_headers} ${out_headers} PARENT_SCOPE)
+    function(add_parent_path input_list output_list)
+      set(path_list "")
+      foreach(item ${input_list})
+        list(APPEND path_list "${ASCEND_AUTOGEN_PATH}/${item}")
+      endforeach()
+      set(${output_list} "${path_list}" PARENT_SCOPE)
+    endfunction()
+
+    add_parent_path("${ACLNN_EXTRA_SRCS}" PARENT_ACLNN_EXTRA_SRCS)
+    add_parent_path("${ACLNN_EXTRA_HEADERS}" PARENT_ACLNN_EXTRA_HEADERS)
+    add_parent_path("${ACLNNINNER_EXTRA_SRCS}" PARENT_ACLNNINNER_EXTRA_SRCS)
+    add_parent_path("${ACLNNINNER_EXTRA_HEADERS}" PARENT_ACLNNINNER_EXTRA_HEADERS)
+
+    set(${opbuild_out_srcs} ${ori_out_srcs} ${out_srcs} ${PARENT_ACLNN_EXTRA_SRCS} ${PARENT_ACLNNINNER_EXTRA_SRCS} PARENT_SCOPE)
+    set(${opbuild_out_headers} ${ori_out_headers} ${out_headers} ${PARENT_ACLNN_EXTRA_HEADERS} ${PARENT_ACLNNINNER_EXTRA_HEADERS} PARENT_SCOPE)
   endif()
+endfunction()
+
+function(gen_aclnn_master_header aclnn_master_header_name aclnn_master_header opbuild_out_headers)
+  # 规范化，防止生成的代码编译失败
+  string(REGEX REPLACE "[^a-zA-Z0-9_]" "_" aclnn_master_header_name "${aclnn_master_header_name}")
+  string(TOUPPER ${aclnn_master_header_name} aclnn_master_header_name)
+
+  # 生成include内容
+  set(aclnn_all_header_include_content "")
+  foreach(header_file ${opbuild_out_headers})
+    get_filename_component(header_name ${header_file} NAME)
+    set(aclnn_all_header_include_content "${aclnn_all_header_include_content}#include \"${header_name}\"\n")
+  endforeach()
+
+  # 根据模板生成头文件
+  message(STATUS "create aclnn master header file: ${aclnn_master_header}")
+  configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/aclnn_ops_nn.h.in"
+    "${aclnn_master_header}"
+    @ONLY
+  )
 endfunction()
 
 function(gen_aclnn_with_opdef)
@@ -100,10 +134,21 @@ function(gen_aclnn_with_opdef)
   gen_aclnn_classify(${OPHOST_NAME}_opdef_aclnn_exclude_obj aclnnExc "${opbuild_out_srcs}" "${opbuild_out_headers}"
                      opbuild_out_srcs opbuild_out_headers)
 
+    # 创建汇总头文件
+    if(ENABLE_CUSTOM)
+    set(aclnn_master_header_name "aclnn_ops_nn_${VENDOR_NAME}")
+  else()
+    set(aclnn_master_header_name "aclnn_ops_nn")
+  endif()
+  set(aclnn_master_header "${CMAKE_CURRENT_BINARY_DIR}/${aclnn_master_header_name}.h")
+  gen_aclnn_master_header(${aclnn_master_header_name} "${aclnn_master_header}" "${opbuild_out_headers}")
+
   # 将头文件安装到packages/vendors/vendor_name/op_api/include
   if(ENABLE_PACKAGE)
     install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
+    install(FILES ${aclnn_master_header} DESTINATION ${ACLNN_INC_INSTALL_DIR} OPTIONAL)
     install(FILES ${opbuild_out_headers} DESTINATION ${ACLNN_OP_INC_INSTALL_DIR} OPTIONAL)
+    install(FILES ${aclnn_master_header} DESTINATION ${ACLNN_OP_INC_INSTALL_DIR} OPTIONAL)
     foreach(aclnn_header_path ${opbuild_out_headers})
       string(REGEX REPLACE "^.*/" "" filename "${aclnn_header_path}")
       list(APPEND aclnn_header_file "${filename}")

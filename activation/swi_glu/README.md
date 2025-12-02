@@ -44,7 +44,7 @@
     <tr>
       <td>dim</td>
       <td>属性</td>
-      <td><ul><li>需要进行切分的维度序号，对x相应轴进行对半切。</li><li>取值范围为[-x.dim(), x.dim()-1]。</li></ul></td>
+      <td><ul><li>需要进行切分的维度序号，对x相应轴进行对半切分。</li><li>取值范围为[-x.dim(), x.dim()-1]。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -67,7 +67,7 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_swi_glu](./examples/test_aclnn_swi_glu.cpp) | 通过[aclnnSwiglu](./docs/aclnnSwiglu.md)接口方式调用SwiGlu算子。    |
+| aclnn调用 | [test_aclnn_swi_glu](./examples/test_aclnn_swi_glu.cpp) | 通过[aclnnSwiGlu](./docs/aclnnSwiGlu.md)接口方式调用SwiGlu算子。    |
 | 图模式调用 | -   | 通过[算子IR](./op_graph/swi_glu_proto.h)构图方式调用SwiGlu算子。 |
 
 
