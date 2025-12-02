@@ -43,7 +43,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "level0/unsqueeze.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
-#include "matmul/common/op_host/op_api/matmul_util.h"
+#include "../../../../matmul/common/op_host/op_api/matmul_util.h"
 
 using namespace op;
 using namespace ge;
