@@ -415,13 +415,26 @@ static const aclTensor* GetMatMulOp(
     if (CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
         CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2)) {
         OP_LOGI("Hit matmul_v3 scenario.");
+        if (mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
+            ((mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16 &&
+              mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16) ||
+             (mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16 &&
+              mmOpInfo.support_info.self_dtype == DataType::DT_BF16)) &&
+            bias == nullptr) {
+            const aclTensor* mmOut =
+                l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, enableHf32, executor);
+            return mmOut;
+        }
         const aclTensor* mmOut =
             l0op::MatMulV3Nd(x1, x2, bias, transposeX1, transposeX2, offsetX, enableHf32, executor);
         return mmOut;
     } else if (
         mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT &&
-        mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16 &&
-        mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 && bias == nullptr) {
+        ((mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16 &&
+          mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16) ||
+         (mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16 &&
+          mmOpInfo.support_info.self_dtype == DataType::DT_BF16)) &&
+        bias == nullptr) {
         // This is Split K Mode; Check if MatMul using Nd in Nd Out
         const aclTensor* mmOut =
             (mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
@@ -1491,6 +1504,9 @@ aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
   bool tensorBfloat16 = mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 ||
                         mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16;
 
+  bool lowPrecisionInput =
+      (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
+      (mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT16);
   if (!IsInputSupportFp32()) {
     mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT16;
     mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT16;
@@ -1503,6 +1519,8 @@ aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
     // BF16或者存在FP32输入则全部dtype统一到FP32
     mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT;
     mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT;
+    mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
+  } else if (IsInputSupportFp32() && cubeMathType == USE_HIGH_PREC_MODE && lowPrecisionInput) {
     mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
   }
   return ACLNN_SUCCESS;

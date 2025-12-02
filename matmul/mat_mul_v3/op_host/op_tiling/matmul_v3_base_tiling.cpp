@@ -323,7 +323,9 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const
             {ge::DT_FLOAT16,    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
             {ge::DT_FLOAT16,    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
             {ge::DT_FLOAT,      ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT},
-            {ge::DT_BF16,       ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT}
+            {ge::DT_BF16,       ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT},
+            {ge::DT_FLOAT16,    ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_FLOAT16},
+            {ge::DT_BF16,       ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_BF16}
         };
         for (auto &supported : dtypeSuportList) {
             if (std::equal(dtypeList.begin(), dtypeList.end(), supported.begin())) {
