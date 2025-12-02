@@ -27,9 +27,12 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-#define BLOCK_SIZE 256U
-#define UB_NUM_FLOAT 12U
-#define UB_NUM_OTHER 22U
+#define BLOCK_SIZE_32 32U
+#define BLOCK_SIZE_256 256U
+#define UB_NUM_FLOAT_TANHX 10U
+#define UB_NUM_FLOAT_NOT 12U
+#define UB_NUM_OTHER_TANHX 16U
+#define UB_NUM_OTHER_NOT 22U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
 
@@ -68,12 +71,13 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 ge::graphStatus GetShapeAttrsInfo(
     gert::TilingContext* context, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes, uint64_t& tileBlockNum,
-    uint64_t& tileDataNum, uint64_t& inputLengthAlgin)
+    uint64_t& tileDataNum, uint64_t& inputLengthAlgin, uint64_t& haveTanhx, uint64_t& BLOCK_SIZE)
 {
     OP_CHECK_IF(
         context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
         return ge::GRAPH_FAILED);
     inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    haveTanhx = context->GetInputShape(2) == nullptr ? 0 : 1;
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
@@ -81,8 +85,11 @@ ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
     inputBytes = inputLength / inputNum;
+    uint64_t ubDataNumberTypeFloat = haveTanhx == 1 ? UB_NUM_FLOAT_TANHX : UB_NUM_FLOAT_NOT;
+    uint64_t ubDataNumberTypeOther = haveTanhx == 1 ? UB_NUM_OTHER_TANHX : UB_NUM_OTHER_NOT;
+    BLOCK_SIZE = haveTanhx == 1 ? BLOCK_SIZE_32 : BLOCK_SIZE_256;
     uint64_t ubDataNumber =
-        (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? UB_NUM_FLOAT : UB_NUM_OTHER;
+        (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? ubDataNumberTypeFloat : ubDataNumberTypeOther;
     tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
     if (inputBytes == 0) {
         return ge::GRAPH_FAILED;
@@ -93,6 +100,7 @@ ge::graphStatus GetShapeAttrsInfo(
 }
 
 ge::graphStatus CalculateCoreBlockNums(
+    uint64_t BLOCK_SIZE,
     uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes, uint64_t tileDataNum,
     uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
     uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
@@ -127,8 +135,8 @@ static ge::graphStatus MishGradTilingFunc(gert::TilingContext* context)
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     // 2、获取shape、属性信息
-    uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin;
-    ret = GetShapeAttrsInfo(context, ubSize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin);
+    uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin, haveTanhx, BLOCK_SIZE;
+    ret = GetShapeAttrsInfo(context, ubSize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin, haveTanhx, BLOCK_SIZE);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
     // 3、获取WorkspaceSize信息
     OP_CHECK_IF(
@@ -155,6 +163,7 @@ static ge::graphStatus MishGradTilingFunc(gert::TilingContext* context)
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum;
     uint64_t finalSmallTileNum, finalBigTileNum, tailBlockNum;
     ret = CalculateCoreBlockNums(
+        BLOCK_SIZE,
         inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ge::GRAPH_FAILED);
@@ -167,7 +176,8 @@ static ge::graphStatus MishGradTilingFunc(gert::TilingContext* context)
     tiling->finalSmallTileNum = static_cast<uint64_t>(finalSmallTileNum);
     tiling->finalBigTileNum = static_cast<uint64_t>(finalBigTileNum);
     tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
-
+    tiling->haveTanhx = static_cast<uint64_t>(haveTanhx);
+    
     context->SetBlockDim(coreNum);
     uint64_t tilingKey = 0;
     tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);

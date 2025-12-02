@@ -23,6 +23,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -59,6 +69,16 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -101,6 +121,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -137,6 +167,16 @@
           "dtype": "float32",
           "format": "NCHW",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float32",
+          "format": "NCHW",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -179,6 +219,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float16",
+          "format": "NCHW",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -215,6 +265,16 @@
           "dtype": "bfloat16",
           "format": "NCHW",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "NCHW",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -257,6 +317,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float32",
+          "format": "NHWC",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -293,6 +363,16 @@
           "dtype": "float16",
           "format": "NHWC",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float16",
+          "format": "NHWC",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -335,6 +415,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "NHWC",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -371,6 +461,16 @@
           "dtype": "float32",
           "format": "NC1HWC0",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float32",
+          "format": "NC1HWC0",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -413,6 +513,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float16",
+          "format": "NC1HWC0",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -449,6 +559,16 @@
           "dtype": "bfloat16",
           "format": "NC1HWC0",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "NC1HWC0",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -491,6 +611,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float32",
+          "format": "FRACTAL_Z",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -527,6 +657,16 @@
           "dtype": "float16",
           "format": "FRACTAL_Z",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float16",
+          "format": "FRACTAL_Z",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -569,6 +709,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "FRACTAL_Z",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -605,6 +755,16 @@
           "dtype": "float32",
           "format": "FRACTAL_NZ",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float32",
+          "format": "FRACTAL_NZ",
+          "paramType": "optional",
           "shape": [
             -2
           ]
@@ -647,6 +807,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "float16",
+          "format": "FRACTAL_NZ",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -683,6 +853,16 @@
           "dtype": "bfloat16",
           "format": "FRACTAL_NZ",
           "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "tanhx",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "FRACTAL_NZ",
+          "paramType": "optional",
           "shape": [
             -2
           ]
