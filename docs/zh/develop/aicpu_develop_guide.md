@@ -41,7 +41,7 @@ graph LR
 
 ```bash
 # 创建指定算子目录，如bash build.sh --genop=examples/add_example
-# ${op_class}表示算子类型，如math类。
+# ${op_class}表示算子类型，如matmul类。
 # ${op_name}表示算子名的小写下划线形式，如`AddExample`算子对应为add_example。
 bash build.sh --genop_aicpu=${op_class}/${op_name}
 ```
