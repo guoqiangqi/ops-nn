@@ -96,3 +96,50 @@ ops-nn:
   llt:
     ut_check: true
     st_check: false
+
+conv_backward-c@ops-conv:
+  src:
+    release:
+      huawei_style:
+        - ops/ops-nn/rnn/
+        - ops/ops-nn/pooling/
+        - ops/ops-nn/conv/conv3d_backprop_filter_v2/
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/
+        - ops/ops-nn/conv/conv3d_transpose_v2/
+        - ops/ops-nn/conv/convolution_backward/
+      opensource_style: null
+      kernel_style: null
+    unrelease:
+      test_code:
+        - ops/ops-nn/conv/conv3d_backprop_filter_v2/tests/
+        - ops/ops-nn/conv/conv3d_backprop_filter_v2/examples/
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/tests/
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/examples/
+        - ops/ops-nn/conv/conv3d_transpose_v2/tests/
+        - ops/ops-nn/conv/conv3d_transpose_v2/examples/
+        - ops/ops-nn/conv/convolution_backward/tests/
+        - ops/ops-nn/conv/convolution_backward/examples/
+        - ops/ops-nn/rnn/dynamic_rnn/tests/
+        - ops/ops-nn/rnn/dynamic_rnn/examples/
+        - ops/ops-nn/rnn/dynamic_rnnv2/tests/
+        - ops/ops-nn/rnn/dynamic_rnnv2/examples/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/tests/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/examples/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/tests/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/examples/
+        - ops/ops-nn/pooling/adaptive_max_pool3d/tests/
+        - ops/ops-nn/pooling/adaptive_max_pool3d/examples/
+        - ops/ops-nn/pooling/adaptive_max_pool3d_grad/tests/
+        - ops/ops-nn/pooling/adaptive_max_pool3d_grad/examples/
+        - ops/ops-nn/pooling/avg_pool3_d/tests/
+        - ops/ops-nn/pooling/avg_pool3_d/examples/
+        - ops/ops-nn/pooling/avg_pool3_d_grad/tests/
+        - ops/ops-nn/pooling/avg_pool3_d_grad/examples/
+        - ops/ops-nn/pooling/max_pool_v3/tests/
+        - ops/ops-nn/pooling/max_pool_v3/examples/
+        - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/tests/
+        - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/examples/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/tests/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/examples/
+      non_delivery: null
+      open_source: null
