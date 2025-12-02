@@ -54,6 +54,7 @@ class PlatformThreadLockCtx;
 
 class PlatformInfo {
     friend const PlatformInfo& GetCurrentPlatformInfo();
+    friend PlatformInfo& GetCurrentPlatformInfoMock();
     friend class PlatformThreadLockCtx;
 
 public:
@@ -81,6 +82,8 @@ public:
 
     fe::PlatFormInfos *GetPlatformInfos() const;
 
+    uint32_t coreNum_ = 0;
+
 private:
     PlatformInfo &operator=(const PlatformInfo &other) = delete;
 
@@ -101,6 +104,8 @@ private:
 
 const PlatformInfo& GetCurrentPlatformInfo();
 
+PlatformInfo& GetCurrentPlatformInfoMock();
+
 ge::AscendString ToString(SocVersion socVersion);
 
 class SocVersionManager {
@@ -119,6 +124,8 @@ private:
 
     void SetPlatformSocVersion(SocVersion socVersion);
 };
+
+void SetCubeCoreNum(uint32_t coreNum);
 
 } // namespace op
 

@@ -24,6 +24,19 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswAL1FullLoadTiling, ASCEND910_95, AL1_FULL_LOAD);
 
+ge::graphStatus BatchMatMulV3AswAL1FullLoadTiling::DoOpTiling()
+{
+    MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    // bmm reuse mm AL1FullLoad
+    MatMulV3AswFullLoadTiling::DoAL1FullLoad(
+        isAl1MulCoreLoad_, args_.batchInfo->batchB, args_.batchInfo->batchBias, true);
+    if (MatMulV3TilingHelper::CheckIfDoubleAswt(compileInfo_, args_, batchInfo_->batchC)) {
+        aswtModel_ = MatMulV3Model::DOUBLE_ASWT;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 bool BatchMatMulV3AswAL1FullLoadTiling::IsCapable()
 {
     if (batchInfo_->batchA > 1UL) { // matrix A should not have batch when AL1FullLoad
@@ -55,19 +68,6 @@ bool BatchMatMulV3AswAL1FullLoadTiling::IsCapable()
         return false;
     }
     return true;
-}
-
-ge::graphStatus BatchMatMulV3AswAL1FullLoadTiling::DoOpTiling()
-{
-    MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    // bmm reuse mm AL1FullLoad
-    MatMulV3AswFullLoadTiling::DoAL1FullLoad(
-        isAl1MulCoreLoad_, args_.batchInfo->batchB, args_.batchInfo->batchBias, true);
-    if (MatMulV3TilingHelper::CheckIfDoubleAswt(compileInfo_, args_, batchInfo_->batchC)) {
-        aswtModel_ = MatMulV3Model::DOUBLE_ASWT;
-    }
-    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t BatchMatMulV3AswAL1FullLoadTiling::GetTilingKey() const

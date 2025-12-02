@@ -213,33 +213,6 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    ge::graphStatus SetTilingData(const TilingResult& tiling) const
-    {
-        if ((strcmp(context_->GetNodeType(), "MatMulV3") == 0) && (tiling.tilingDataSize <= TILINGDATA_OFFSET) &&
-            (!CheckBasicApiTilingKey(tiling.tilingKey)) && (!CheckIterBatchBasicApi(tiling.tilingKey))) {
-            for (uint64_t i = 0; i < TILINGDATA_SPLIT_NUM; ++i) {
-                errno_t ret = memcpy_s((uint8_t*)context_->GetRawTilingData()->GetData() + i * TILINGDATA_OFFSET,
-                                       context_->GetRawTilingData()->GetCapacity() - i * TILINGDATA_OFFSET,
-                                       tiling.tilingData, tiling.tilingDataSize);
-                if (ret != EOK) {
-                    OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
-                    return ge::GRAPH_FAILED;
-                }
-            }
-            context_->GetRawTilingData()->SetDataSize(ops::CeilAlign(tiling.tilingDataSize, TILINGDATA_OFFSET) +
-                                                      tiling.tilingDataSize);
-        } else {
-            errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                                   tiling.tilingData, tiling.tilingDataSize);
-            if (ret != EOK) {
-                OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
-                return ge::GRAPH_FAILED;
-            }
-            context_->GetRawTilingData()->SetDataSize(tiling.tilingDataSize);
-        }
-        return ge::GRAPH_SUCCESS;
-    };
-
     ge::graphStatus InitTCubeTilingData(::TCubeTiling &tCubeTiling) const
     {
         matmul_tiling::MultiCoreMatmulTiling mm;
@@ -274,6 +247,33 @@ protected:
         }
         return ge::GRAPH_SUCCESS;
     };
+    
+    ge::graphStatus SetTilingData(const TilingResult& tiling) const
+    {
+        if ((strcmp(context_->GetNodeType(), "MatMulV3") == 0) && (tiling.tilingDataSize <= TILINGDATA_OFFSET) &&
+            (!CheckBasicApiTilingKey(tiling.tilingKey)) && (!CheckIterBatchBasicApi(tiling.tilingKey))) {
+            for (uint64_t i = 0; i < TILINGDATA_SPLIT_NUM; ++i) {
+                errno_t ret = memcpy_s((uint8_t*)context_->GetRawTilingData()->GetData() + i * TILINGDATA_OFFSET,
+                                       context_->GetRawTilingData()->GetCapacity() - i * TILINGDATA_OFFSET,
+                                       tiling.tilingData, tiling.tilingDataSize);
+                if (ret != EOK) {
+                    OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+                    return ge::GRAPH_FAILED;
+                }
+            }
+            context_->GetRawTilingData()->SetDataSize(ops::CeilAlign(tiling.tilingDataSize, TILINGDATA_OFFSET) +
+                                                      tiling.tilingDataSize);
+        } else {
+            errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                                   tiling.tilingData, tiling.tilingDataSize);
+            if (ret != EOK) {
+                OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+                return ge::GRAPH_FAILED;
+            }
+            context_->GetRawTilingData()->SetDataSize(tiling.tilingDataSize);
+        }
+        return ge::GRAPH_SUCCESS;
+    };
 
     uint64_t GetAswWindowLen() const
     {
@@ -286,7 +286,8 @@ protected:
         return 1UL;
     }
 
-    virtual ge::graphStatus GetTilingData(MatMulV3TilingData &tilingData) const
+    // MM高阶API模板GetTilingData
+    virtual ge::graphStatus GetTilingData(MatMulV3TilingData& tilingData) const
     {
         ge::graphStatus ret = InitTCubeTilingData(tilingData.tCubeTiling);
         tilingData.tCubeTiling.usedCoreNum = runInfo_.usedCoreNum;
@@ -351,6 +352,7 @@ protected:
         return GetTilingData(tilingData.matMulTilingData);
     };
 
+    // MM基础API模板GetTilingData
     virtual ge::graphStatus GetTilingData(MatMulV3BasicTilingData &tilingData) const
     {
         tilingData.usedCoreNum = runInfo_.usedCoreNum;
@@ -378,6 +380,21 @@ protected:
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1, tilingData.nL1);
+        auto selfViewShape = context_->GetInputShape(0)->GetOriginShape();
+        auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
+        auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
+        // 非连续Slice校验
+        // TensorV2 & 3d && storageShape 1d
+        if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
+            selfStorageShape.GetDimNum() == 1) {
+            auto selfViewStride = context_->GetInputStride(0);
+            tilingData.sliceM = selfViewShape[1];                  // sliceM=self[1], ndNum = baseM/sliceM
+            tilingData.srcNdStride = selfViewStride->GetStride(0); // oriM * srcK
+        } else {
+            tilingData.sliceM = runInfo_.baseM;
+            tilingData.srcNdStride = 1;
+        }
+
         return ge::GRAPH_SUCCESS;
     };
 
@@ -393,6 +410,7 @@ protected:
         iterbatchTilingBasicData.baseM = runInfo_.baseM;
         iterbatchTilingBasicData.baseN = runInfo_.baseN;
         iterbatchTilingBasicData.baseK = runInfo_.baseK;
+        iterbatchTilingBasicData.innerBatch = runInfo_.innerBatch;
         return ge::GRAPH_SUCCESS;
     };
 

@@ -22,6 +22,37 @@ using Ops::NN::MathUtil;
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
+
+// ------------------------------ CheckStreamKDPSKTiling -------------------------------------------//
+bool CheckStreamKDPSKTilingDefault(const MatmulV3CompileInfo & /* compileInfo */, const MatMulV3Args & /* args */)
+{
+    return false;
+}
+
+bool CheckStreamKDPSKTiling91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args)
+{
+    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+    // 如果k轴小于32*256/DtypeSize_ 或 mn轴不是256对齐 或 输入是fp32类型，不走stream-k-dpsk
+    if (args.mValue % BASIC_BLOCK_SIZE_256 != 0UL || args.nValue % BASIC_BLOCK_SIZE_256 != 0UL ||
+        args.kValue <
+            std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_128_BYTE) / args.aDtypeSize ||
+        (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32)) {
+        return false;
+    }
+    // 如果mn用256切分的份数小于核数 或者 取余核数为0或大于一半的核数，则不使用stream-k-dpsk
+    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, BASIC_BLOCK_SIZE_256);
+    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, BASIC_BLOCK_SIZE_256);
+    uint64_t totalMNCnt = mCnt * nCnt;
+    return (totalMNCnt >= compileInfo.aicNum) && (totalMNCnt % compileInfo.aicNum != 0UL) &&
+           (totalMNCnt % compileInfo.aicNum <= compileInfo.aicNum / NUM_TWO);
+}
+
+using CheckStreamKDPSKTilingFunc = bool (*)(const MatmulV3CompileInfo &, const MatMulV3Args &);
+
+const static std::map<platform_ascendc::SocVersion, CheckStreamKDPSKTilingFunc> CheckStreamKDPSKTilingFuncMap = {
+    {platform_ascendc::SocVersion::ASCEND910_95, CheckStreamKDPSKTiling91095},
+};
+
 // ------------------------------ CheckStreamKSKTiling -------------------------------------------//
 bool CheckStreamKSKTilingDefault(const MatmulV3CompileInfo & /* compileInfo */, const MatMulV3Args & /* args */)
 {
@@ -63,36 +94,6 @@ using CheckStreamKSKTilingFunc = bool (*)(const MatmulV3CompileInfo &, const Mat
 
 const static std::map<platform_ascendc::SocVersion, CheckStreamKSKTilingFunc> CheckStreamKSKTilingFuncMap = {
     {platform_ascendc::SocVersion::ASCEND910_95, CheckStreamKSKTiling91095},
-};
-
-// ------------------------------ CheckStreamKDPSKTiling -------------------------------------------//
-bool CheckStreamKDPSKTilingDefault(const MatmulV3CompileInfo & /* compileInfo */, const MatMulV3Args & /* args */)
-{
-    return false;
-}
-
-bool CheckStreamKDPSKTiling91095(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args &args)
-{
-    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
-    // 如果k轴小于32*256/DtypeSize_ 或 mn轴不是256对齐 或 输入是fp32类型，不走stream-k-dpsk
-    if (args.mValue % BASIC_BLOCK_SIZE_256 != 0UL || args.nValue % BASIC_BLOCK_SIZE_256 != 0UL ||
-        args.kValue <
-            std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_128_BYTE) / args.aDtypeSize ||
-        (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32)) {
-        return false;
-    }
-    // 如果mn用256切分的份数小于核数 或者 取余核数为0或大于一半的核数，则不使用stream-k-dpsk
-    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, BASIC_BLOCK_SIZE_256);
-    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, BASIC_BLOCK_SIZE_256);
-    uint64_t totalMNCnt = mCnt * nCnt;
-    return (totalMNCnt >= compileInfo.aicNum) && (totalMNCnt % compileInfo.aicNum != 0UL) &&
-           (totalMNCnt % compileInfo.aicNum <= compileInfo.aicNum / NUM_TWO);
-}
-
-using CheckStreamKDPSKTilingFunc = bool (*)(const MatmulV3CompileInfo &, const MatMulV3Args &);
-
-const static std::map<platform_ascendc::SocVersion, CheckStreamKDPSKTilingFunc> CheckStreamKDPSKTilingFuncMap = {
-    {platform_ascendc::SocVersion::ASCEND910_95, CheckStreamKDPSKTiling91095},
 };
 
 // ------------------------------ GetL0C2OutFlag -------------------------------------------//

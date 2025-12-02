@@ -139,6 +139,7 @@ struct MatMulV3RunInfo {
     uint64_t dbL0C = 0UL;
     uint64_t iterBatchL1 = 1UL;
     uint64_t iterBatchL0 = 1UL;
+    uint64_t innerBatch = 0UL;
     uint64_t l1BufferNum = 2UL;
     uint64_t mBaseTailSplitCnt = 1UL;
     uint64_t nBaseTailSplitCnt = 1UL;

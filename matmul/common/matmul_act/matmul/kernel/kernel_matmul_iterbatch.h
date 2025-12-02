@@ -216,7 +216,7 @@ public:
         if (curBlockIdx >= realBlockNum) {
             return;
         }
-        blockMmadOp.Init(problemShape_);
+        blockMmadOp.Init(problemShape_, bs.GetInnerBatch());
         if (bs.GetHf32Flag()) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
@@ -227,7 +227,7 @@ public:
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             auto blockShape = bs.GetBlockShape(tileIdx);
             auto blockCoord = bs.GetBlockCoord(tileIdx);
-            auto blockOffset = GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_);
+            auto blockOffset = GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_, bs.GetInnerBatch(), transB);
             // calculate block-level offset
             int64_t offsetA = Get<0>(blockOffset);
             int64_t offsetB = Get<1>(blockOffset);

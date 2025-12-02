@@ -87,7 +87,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args)
     return ge::GRAPH_FAILED;
 }
 
-ge::graphStatus OpSpecificCheck(MatMulV3Args& args)
+ge::graphStatus GemmV3OpSpecificCheck(MatMulV3Args& args)
 {
     // dtype check
     return IsValidDtype(args);
@@ -143,7 +143,7 @@ ge::graphStatus GemmV3Tiling::GetArgs()
     if (GetShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    return OpSpecificCheck(args_);
+    return GemmV3OpSpecificCheck(args_);
 }
 
 

@@ -21,7 +21,29 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
+using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBasicApiTiling, ASCEND910_95, ITER_BATCH_BASICAPI);
+
+bool BatchMatMulV3IterBatchBasicApiTiling::IsContiguousStride(StrideIndexPairs& strideIndexPairs) const
+{
+    int64_t expectStride = 1;
+    for (auto it = strideIndexPairs.rbegin(); it != strideIndexPairs.rend(); it++) {
+        if (it->first != expectStride) {
+            return false;
+        }
+        expectStride *= it->second.second;
+    }
+    return true;
+}
+
+uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
+{
+    return BatchMatMulV3TilingKey()
+        .SetTrans(args_.isATrans, args_.isBTrans)
+        .SetBatchModel(MatMulV3BatchModel::MULTI_BATCH_MODEL)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .GetTilingKey();
+}
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
 {
@@ -69,6 +91,54 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     return true;
 }
 
+uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetBlockDim() const
+{
+    return compileInfo_.aicNum;
+}
+
+bool BatchMatMulV3IterBatchBasicApiTiling::IsMat2Transpose(
+    const gert::Shape& viewShape) const
+{
+    // 获得stride 然后根据stride判断
+    auto mat2ViewStride = context_->GetInputStride(1);
+    int64_t dimNum = mat2ViewStride->GetDimNum();
+    StrideIndexPairs strideIndexPairs;
+    strideIndexPairs.reserve(dimNum);
+    auto lastStride = INT64_MAX;
+    bool isTranspose = false;
+    for (int64_t i = 0; i < dimNum; i++) {
+        int64_t curStride = mat2ViewStride->GetStride(i);
+        if (curStride == 0 || viewShape[i] == 1) {
+            return false;
+        }
+        if (lastStride < curStride) {
+            isTranspose = true;
+        }
+        lastStride = curStride;
+        strideIndexPairs.emplace_back(std::make_pair(curStride, std::make_pair(i, viewShape[i])));
+    }
+    if (!isTranspose) {
+        return false;
+    }
+    // strides顺序排序
+    std::sort(strideIndexPairs.rbegin(), strideIndexPairs.rend());
+    if (!IsContiguousStride(strideIndexPairs)) {
+        return false;
+    }
+    std::vector<int> indexs;
+    for (auto it = strideIndexPairs.begin(); it != strideIndexPairs.end(); it++) {
+        indexs.push_back(it->second.first);
+    }
+    std::set<std::vector<int>> transposeNeed = {{2, 0, 1}};   
+    std::set<std::vector<int>> transposeNoNeed = {{1, 0, 2}}; 
+    auto isNeedSwap = find(transposeNeed.begin(), transposeNeed.end(), indexs);
+    auto isNoNeedSwap = find(transposeNoNeed.begin(), transposeNoNeed.end(), indexs);
+    if (isNeedSwap == transposeNeed.end() && isNoNeedSwap == transposeNoNeed.end()) {
+        return false;
+    }
+    return true;
+}
+
 ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 {
     constexpr uint64_t mmadCount = 8UL; // cube count which will cause issuequene
@@ -82,6 +152,28 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
         runInfo_.iterBatchL1 = std::min({iterBatchL1_, ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum)});
         runInfo_.iterBatchL0 = std::max(std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, runInfo_.iterBatchL1}),
                                         1UL);
+    }
+
+    // transpose
+    auto mat2ViewShape = context_->GetInputShape(1)->GetOriginShape();
+    // 特殊处理3D非连续场景
+    if (context_->InputIsView(1) && IsMat2Transpose(mat2ViewShape)) {
+        const size_t mat2DimNum = mat2ViewShape.GetDimNum();
+        size_t innerBatch = 0;
+        innerBatch = mat2ViewShape[mat2DimNum - NUM_THREE];
+        size_t upperBound = std::min(innerBatch, runInfo_.iterBatchL1);
+
+        size_t iterBatchL1 = 1;
+        for (size_t x = upperBound; x >= 1; --x) {
+            if (innerBatch % x == 0) {
+                iterBatchL1 = x;
+                break;
+            }
+        }
+        runInfo_.iterBatchL1 = iterBatchL1;
+        runInfo_.innerBatch = innerBatch;
+        runInfo_.iterBatchL0 =
+            std::max(std::min({iterBatchL0A_, iterBatchL0C_, runInfo_.iterBatchL0, runInfo_.iterBatchL1}), 1UL);
     }
 
     if (l0CanLoadBatch_) { // l0 can load multi batch, baseM,N,K equals to aligned ori m,n,k
@@ -133,20 +225,6 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
             runInfo_.iterBatchL1 is %lu, runInfo_.baseM is %lu, runInfo_.baseN is %lu,", iterBatchL0A_, iterBatchL0B_,
             iterBatchL0C_, iterBatchL1_, runInfo_.iterBatchL0, runInfo_.iterBatchL1, runInfo_.baseM, runInfo_.baseN);
     return ge::GRAPH_SUCCESS;
-}
-
-uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
-{
-    return BatchMatMulV3TilingKey()
-        .SetTrans(args_.isATrans, args_.isBTrans)
-        .SetBatchModel(MatMulV3BatchModel::MULTI_BATCH_MODEL)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-        .GetTilingKey();
-}
-
-uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetBlockDim() const
-{
-    return compileInfo_.aicNum;
 }
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

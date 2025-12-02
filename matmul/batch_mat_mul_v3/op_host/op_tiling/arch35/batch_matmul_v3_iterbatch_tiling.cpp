@@ -25,6 +25,50 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchTiling, ASCEND9
 //supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchTiling, RESERVED_VERSION, ITER_BATCH);
 
+ge::graphStatus BatchMatMulV3IterBatchTiling::DoOpTiling()
+{
+    MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    runInfo_.singleCoreM = args_.mValue;
+    runInfo_.singleCoreN = args_.nValue;
+    runInfo_.singleCoreK = args_.kValue;
+    bool isEnableMultiBatch = false;
+    if (runInfo_.baseM >= runInfo_.singleCoreM && runInfo_.baseN >= runInfo_.singleCoreN) {
+        runInfo_.baseM = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
+        runInfo_.baseN = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
+        isEnableMultiBatch = true;
+    }
+    uint64_t baseKa = compileInfo_.l0ASize / DB_SIZE / runInfo_.baseM / args_.aDtypeSize;
+    uint64_t baseKb = compileInfo_.l0BSize / DB_SIZE / runInfo_.baseN / args_.bDtypeSize;
+    uint64_t baseK = std::min(baseKa, baseKb) / BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16;
+    uint64_t singleCoreK = (baseK < runInfo_.singleCoreK || iterBatch_ <= 4UL) ? // 4 avoid issueque
+        runInfo_.singleCoreK / DB_SIZE : runInfo_.singleCoreK;
+    runInfo_.baseK = std::max(ops::CeilAlign(
+                              std::min(singleCoreK, baseK), BASIC_BLOCK_SIZE_16),
+                              runInfo_.baseK);
+    runInfo_.stepKa = ops::CeilDiv(runInfo_.singleCoreK, runInfo_.baseK);
+    runInfo_.stepKb = runInfo_.stepKa;
+    runInfo_.stepM = ops::CeilDiv(runInfo_.singleCoreM, runInfo_.baseM);
+    runInfo_.stepN = ops::CeilDiv(runInfo_.singleCoreN, runInfo_.baseN);
+
+    runInfo_.depthA1 = runInfo_.stepKa * runInfo_.stepM; // L1 mm fullLoad, batch 2 DB
+    runInfo_.depthB1 = runInfo_.stepKb * runInfo_.stepN;
+
+    // need align to 2 for db in api
+    iterBatch_ = ops::FloorAlign(iterBatch_, 2UL);
+    batchOutNum_ = isEnableMultiBatch ? std::min(ops::FloorDiv(compileInfo_.l0CSize,
+        (runInfo_.baseM * runInfo_.baseN * runInfo_.dbL0C * sizeof(float))), iterBatch_) : 1UL;
+    if (iterBatch_ == batchOutNum_) {
+        batchOutNum_ = iterBatch_ >> 1;
+    }
+    runInfo_.bmmRunInfo.iterBatch = iterBatch_;
+    runInfo_.bmmRunInfo.batchOutNum = batchOutNum_;
+    iterBatchBiasModel_ = (args_.hasBias && (args_.batchInfo->batchBias == 1UL)) ?
+                              MatMulV3BatchModel::SINGLE_BIAS_MODEL :
+                              MatMulV3BatchModel::MULTI_BATCH_MODEL;
+    return ge::GRAPH_SUCCESS;
+}
+
 bool BatchMatMulV3IterBatchTiling::IsCapable()
 {
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
@@ -69,50 +113,6 @@ bool BatchMatMulV3IterBatchTiling::IsCapable()
         }
     }
     return true;
-}
-
-ge::graphStatus BatchMatMulV3IterBatchTiling::DoOpTiling()
-{
-    MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    runInfo_.singleCoreM = args_.mValue;
-    runInfo_.singleCoreN = args_.nValue;
-    runInfo_.singleCoreK = args_.kValue;
-    bool isEnableMultiBatch = false;
-    if (runInfo_.baseM >= runInfo_.singleCoreM && runInfo_.baseN >= runInfo_.singleCoreN) {
-        runInfo_.baseM = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
-        runInfo_.baseN = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-        isEnableMultiBatch = true;
-    }
-    uint64_t baseKa = compileInfo_.l0ASize / DB_SIZE / runInfo_.baseM / args_.aDtypeSize;
-    uint64_t baseKb = compileInfo_.l0BSize / DB_SIZE / runInfo_.baseN / args_.bDtypeSize;
-    uint64_t baseK = std::min(baseKa, baseKb) / BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16;
-    uint64_t singleCoreK = (baseK < runInfo_.singleCoreK || iterBatch_ <= 4UL) ? // 4 avoid issueque
-        runInfo_.singleCoreK / DB_SIZE : runInfo_.singleCoreK;
-    runInfo_.baseK = std::max(ops::CeilAlign(
-                              std::min(singleCoreK, baseK), BASIC_BLOCK_SIZE_16),
-                              runInfo_.baseK);
-    runInfo_.stepKa = ops::CeilDiv(runInfo_.singleCoreK, runInfo_.baseK);
-    runInfo_.stepKb = runInfo_.stepKa;
-    runInfo_.stepM = ops::CeilDiv(runInfo_.singleCoreM, runInfo_.baseM);
-    runInfo_.stepN = ops::CeilDiv(runInfo_.singleCoreN, runInfo_.baseN);
-
-    runInfo_.depthA1 = runInfo_.stepKa * runInfo_.stepM; // L1 mm fullLoad, batch 2 DB
-    runInfo_.depthB1 = runInfo_.stepKb * runInfo_.stepN;
-
-    // need align to 2 for db in api
-    iterBatch_ = ops::FloorAlign(iterBatch_, 2UL);
-    batchOutNum_ = isEnableMultiBatch ? std::min(ops::FloorDiv(compileInfo_.l0CSize,
-        (runInfo_.baseM * runInfo_.baseN * runInfo_.dbL0C * sizeof(float))), iterBatch_) : 1UL;
-    if (iterBatch_ == batchOutNum_) {
-        batchOutNum_ = iterBatch_ >> 1;
-    }
-    runInfo_.bmmRunInfo.iterBatch = iterBatch_;
-    runInfo_.bmmRunInfo.batchOutNum = batchOutNum_;
-    iterBatchBiasModel_ = (args_.hasBias && (args_.batchInfo->batchBias == 1UL)) ?
-                              MatMulV3BatchModel::SINGLE_BIAS_MODEL :
-                              MatMulV3BatchModel::MULTI_BATCH_MODEL;
-    return ge::GRAPH_SUCCESS;
 }
 
 uint64_t BatchMatMulV3IterBatchTiling::GetTilingKey() const
