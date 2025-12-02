@@ -100,14 +100,14 @@
     <tr>
       <td>lseSquareScaleForZloss</td>
       <td>可选属性</td>
-      <td><li>表示zloss计算所需的scale。<li>当前仅支持传入0。</td>
+      <td><li>表示zloss计算所需的scale。<li>当前暂不支持。</td>
       <td>DOUBLE</td>
       <td>-</td>
     </tr>
     <tr>
       <td>returnZloss</td>
       <td>可选属性</td>
-      <td><li>控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。<li>当前仅支持传入False。</td>
+      <td><li>控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。<li>当前暂不支持。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -144,8 +144,7 @@
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
-  - 当前暂不支持zloss相关功能。lseSquareScaleForZloss、returnZloss仅支持传入nullptr。
-  - input第零维N需满足N<200000。
+  - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
 
 ## 调用说明
 

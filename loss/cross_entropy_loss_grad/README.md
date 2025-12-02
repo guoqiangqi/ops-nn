@@ -156,14 +156,14 @@
     <tr>
       <td>gradZlossOptional</td>
       <td>可选输入</td>
-      <td><li>正向输出zloss的梯度，公式中的`gradZloss`。<li>当前仅支持传入nullptr。</td>
+      <td><li>正向输出zloss的梯度，公式中的`gradZloss`。<li>当前暂不支持。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>lseForZlossOptional</td>
       <td>可选输入</td>
-      <td><li>zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse，公式中的`lseForZloss`。<li>当前只支持传入nullptr。</td>
+      <td><li>zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse，公式中的`lseForZloss`。<li>当前暂不支持。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -191,7 +191,7 @@
     <tr>
       <td>lseSquareScaleForZloss</td>
       <td>可选属性</td>
-      <td><li>表示zloss计算所需的scale。<li>当前仅支持传入0.0。</td>
+      <td><li>表示zloss计算所需的scale。<li>当前暂不支持。</td>
       <td>DOUBLE</td>
       <td>-</td>
     </tr>
@@ -208,8 +208,7 @@
 
   - target仅支持类标签索引，不支持概率输入。
   - gradLoss、logProb、gradZlossOptional、lseForZlossOptional、xGradOut数据类型需保持一致。
-  - 当前暂不支持zloss功能。gradZlossOptional、lseForZlossOptional不支持传入，且lseSquareScaleForZloss仅支持输入0.0。
-  - logProb第零维N需满足N<200000。
+  - 当前暂不支持zloss功能，传入相关输入，即gradZlossOptional、lseForZlossOptional、lseSquareScaleForZloss，不会生效。
 
 ## 调用说明
 

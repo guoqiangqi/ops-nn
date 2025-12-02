@@ -57,8 +57,8 @@
   - reductionOptional(char*, 计算输入)：表示loss的归约方式。Host侧的String，支持["mean", "sum", "none"]。
   - ignoreIndex(int64_t, 计算输入)：指定忽略的标签。Host侧的整型。数值必须小于$C$，当小于零时视为无忽略标签。
   - labelSmoothing(double, 计算输入)：表示计算loss时的平滑量。Host侧的浮点型。数值在[0.0, 1.0]之间。
-  - lseSquareScaleForZloss(double, 计算输入)：表示zloss计算所需的scale。Host侧的浮点型。公式中的`lse_square_scale_for_zloss`。数值在[0, 1)之间。当前仅支持传入0。
-  - returnZloss(bool, 计算输入)：控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。当前仅支持传入False。
+  - lseSquareScaleForZloss(double, 计算输入)：表示zloss计算所需的scale。Host侧的浮点型。公式中的`lse_square_scale_for_zloss`。数值在[0, 1)之间。当前暂不支持。
+  - returnZloss(bool, 计算输入)：控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。当前暂不支持。
   - lossOut(aclTensor*，计算输出)：表示输出损失。Device侧的aclTensor。数据类型与input相同。reductionOptional为"None"时，shape为[N]，与input第零维一致；否则shape为[1]。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - logProbOut(aclTensor*，计算输出)：输出给反向计算的输出。Device侧的aclTensor。数据类型与input相同。shape为[$N,C$]，与input一致。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
   - zlossOut(aclTensor*，计算输出)：表示辅助损失。Device侧的aclTensor。数据类型与input相同。shape为与loss一致。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。当return_zloss为True时，输出zloss，否则输出为None。当前暂不支持。
@@ -72,7 +72,8 @@
 
     ```
     第一段接口完成入参校验，出现以下场景时报错：
-    161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的input、target、loss、logProbOut、zlossOut、lseForZlossOut是空指针。
+    161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut是空指针。
+    161002 (ACLNN_ERR_PARAM_INVALID): 1. 传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut的数据类型不在支持范围内。
     ```
 
 ## aclnnCrossEntropyLoss
@@ -90,8 +91,8 @@
 
 ## 约束说明
   - target仅支持类标签索引，不支持概率输入。
-  - 当前暂不支持zloss相关功能。lseSquareScaleForZloss、returnZloss仅支持传入nullptr。
-  - input第零维N需满足N<200000。
+  - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
+。
 
 ## 调用示例
 

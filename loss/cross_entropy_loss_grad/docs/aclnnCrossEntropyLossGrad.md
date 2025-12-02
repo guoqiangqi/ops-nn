@@ -124,8 +124,8 @@ $$
   - logProb（aclTensor\*，计算输入）：Device侧的aclTensor，正向输入的logSoftmax计算结果，要求为一个维度为2D的Tensor，shape为 (N, C)，$C$为标签数，必须大于0。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
   - target（aclTensor\*，计算输入）：Device侧的aclTensor，类索引，要求为一个维度为1D的Tensor，shape为 (N,)，取值范围为[0, C)。数据类型支持INT64，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
   - weightOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入，要求shape为一个1D的Tensor，shape为(C,)。数据类型支持FLOAT，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
-  - gradZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入，当前仅支持传入nullptr。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
-  - lseForZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。要求为一个维度为1D的Tensor，shape为 (N,)。当前只支持传入nullptr。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
+  - gradZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。当前暂不支持。
+  - lseForZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。要求为一个维度为1D的Tensor，shape为 (N,)。当前只支持传入nullptr。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。当前暂不支持。
   - reductionOptional（char*, 计算输入）：指定要应用于输出的缩减。Host侧的字符串。'none'：不应用缩减，'mean'：取输出的加权平均值，'sum'：求和输出。
   - ignoreIndex（int64_t, 计算输入）：指定忽略不影响输入梯度的目标值。Host侧的整型。数值必须小于**C**，当小于零时视为无忽略标签。
   - labelSmoothing（double, 计算输入）：表示计算损失时的平滑量。Host侧的浮点型。取值范围在[0.0, 1.0]的浮点数，其中0.0表示不平滑。当前仅支持输入0.0。
@@ -141,7 +141,7 @@ $$
 	```
 	第一段接口完成入参校验，出现以下场景时报错：
 	返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的gradLoss、logProb、target、out为空指针。
-	返回161002（ACLNN_ERR_PARAM_INVALID）：1. gradLoss、logProb、target、weightOptional、gradZlossOptional、lseForZlossOptional的数据类型不在支持的范围内。
+	返回161002（ACLNN_ERR_PARAM_INVALID）：1. 传入的gradLoss、logProb、target、out的数据类型不在支持的范围内。
 	```
 
 ## aclnnCrossEntropyLossGrad
@@ -161,8 +161,7 @@ $$
 
   - target仅支持类标签索引，不支持概率输入。
   - gradLoss、logProb、gradZlossOptional、lseForZlossOptional、xGradOut数据类型需保持一致。
-  - 当前暂不支持zloss功能。gradZlossOptional、lseForZlossOptional不支持传入，且lseSquareScaleForZloss仅支持输入0.0。
-  - logProb第零维N需满足N<200000。
+  - 当前暂不支持zloss功能，传入相关输入，即gradZlossOptional、lseForZlossOptional、lseSquareScaleForZloss，不会生效。
 
 ## 调用示例
 
