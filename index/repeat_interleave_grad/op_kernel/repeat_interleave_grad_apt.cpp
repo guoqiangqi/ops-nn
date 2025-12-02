@@ -24,8 +24,6 @@
 #include "v35/repeat_interleave_grad_dag.h"
 #include "v35/repeat_interleave_grad_tiling_key.h"
 #include "atvoss/reduce/reduce_sch.h"
-#include "atvoss/reduce/reduce_operator.h"
-#include "atvoss/reduce/reduce_tensor_empty.h"
 
 using namespace AscendC;
 using namespace RepeatInterleaveGrad;
@@ -53,7 +51,7 @@ __global__ __aicore__ void repeat_interleave_grad(
 
         TPipe pipe;
         using PromoteType = __reduceType::GetPromoteType<DTYPE_Y_GRAD>::T;
-        using Op = ReduceSch<ReduceSumOp<PromoteType>, REDUCE_TPL_VALUE, RIG::RIGDag<DTYPE_Y_GRAD, PromoteType>::OpDag>;
+        using Op = ReduceSch<REDUCE_TPL_VALUE, RIG::RIGDag<DTYPE_Y_GRAD, PromoteType>::OpDag>;
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);
         op.Init(&pipe, input_grad, output_grad, userWS);
         op.Process();

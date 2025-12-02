@@ -20,6 +20,7 @@
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
+#include "atvoss/reduce/reduce_operator.h"
 namespace RIG {
 
 constexpr uint32_t IS_REDUCE_T = 0; // use reduce template
@@ -33,7 +34,7 @@ template <typename T, typename PromteT>
 struct RIGDag {
     using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     using Cast0 = Bind<Vec::Cast<PromteT, T, 0>, OpCopyIn0>;
-    using ReduceOp0 = Bind<Vec::ReduceOp<PromteT>, Cast0>;
+    using ReduceOp0 = Bind<Vec::ReduceSumOp<PromteT>, Cast0>;
     using Cast1 = Bind<Vec::Cast<T, PromteT, 1>, ReduceOp0>;
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, Cast1>;
     using Outputs = Elems<OpCopyOut>;

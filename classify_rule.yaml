@@ -67,6 +67,7 @@ ops-nn:
       - index/masked_scatter_with_position/op_kernel/masked_scatter_with_position.cpp
       - index/masked_scatter_with_position/op_kernel/masked_scatter_with_position.h
       - index/sparse_to_dense/op_kernel/sparse_to_dense.cpp
+      - index/repeat_interleave_grad/op_kernel/v35/repeat_interleave_grad_dag.h
       - optim/apply_ftrl/op_host/config/ascend910_95/apply_ftrl_binary.json
       - optim/apply_ftrl/op_host/apply_ftrl_def.cpp
       - optim/apply_ftrl/op_host/apply_ftrl_tiling.h
