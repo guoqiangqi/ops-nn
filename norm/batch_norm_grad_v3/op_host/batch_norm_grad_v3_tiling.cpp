@@ -160,17 +160,20 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckInputDtypeValid()
     OP_TILING_CHECK(
         dxDtype != dyDtype,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "dtype of dx should be same as dy, actual %d.", dxDtype),
+            context_->GetNodeName(), "dtype of dx should be same as dy, but got %s and %s.",
+            Ops::Base::ToString(dxDtype).c_str(), Ops::Base::ToString(dyDtype).c_str()),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         dweightDtype != weightDtype,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "dtype of dweight should be same as weight, actual %d.", dweightDtype),
+            context_->GetNodeName(), "dtype of dweight should be same as weight, but got %s and %s.",
+            Ops::Base::ToString(dweightDtype).c_str(), Ops::Base::ToString(weightDtype).c_str()),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         dbiasDtype != weightDtype,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "dtype of dbias should be same as weight, actual %d.", dbiasDtype),
+            context_->GetNodeName(), "dtype of dbias should be same as weight, but got %s and %s.",
+            Ops::Base::ToString(dbiasDtype).c_str(), Ops::Base::ToString(weightDtype).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
