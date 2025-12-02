@@ -66,7 +66,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 使用上述命令行创建算子工程后，若要手动删除新创建出的算子工程，需要同时删除与算子工程同目录CMakeLists.txt中新添加的add_subdirectory(${op_class})
 ## 算子定义
-算子定义需要完成两个交付件：`README.md` `${op_name}_def.cpp`
+算子定义需要完成两个交付件：`README.md`、`${op_name}_def.cpp`
 
 **交付件1：README.md**
 
@@ -89,7 +89,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 ### 代码实现
 
-Tiling一共需要三个交付件：`${op_name}_tiling.cpp` `${op_name}_tiling_key.h` `${op_name}_tiling_data.h`
+Tiling一共需要三个交付件：`${op_name}_tiling.cpp`、`${op_name}_tiling_key.h`、`${op_name}_tiling_data.h`
 
 **交付件1：${op_name}_tiling.cpp**
 
@@ -221,7 +221,7 @@ graph LR
 
 ### 代码实现
 
-Kernel需要两个交付件：`${op_name}.cpp` `${op_name}.h`
+Kernel需要两个交付件：`${op_name}.cpp`、`${op_name}.h`
 
 **交付件1：${op_name}.cpp**
 
@@ -339,7 +339,7 @@ __aicore__ inline void AddExample<T>::Process()
 
 为实现该调用方式，需提前生成算子对应的二进制包，增加二进制编译json文件，以`AddExample`算子为例：
 
-1. 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。如果未生成aclnn接口，请检查examples/add_example/op_host下的CMakeLists，ACLNNTYPE为aclnn生成aclnn接口，ACLNNTYPE为aclnn_exclude不生成接口。
+1. 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。如果未生成aclnn接口，请检查`examples/add_example/op_host`下的CMakeLists，ACLNNTYPE为aclnn生成aclnn接口，ACLNNTYPE为aclnn_exclude不生成接口。
 
     ```json
     {"name":"AddExample", "compute_units": ["${soc_version}"], "auto_sync":true, "impl_mode" : "high_performance"},

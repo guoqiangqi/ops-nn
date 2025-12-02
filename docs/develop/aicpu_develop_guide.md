@@ -5,7 +5,7 @@
 > - 算子开发过程中涉及的基本概念、AI CPU接口等，详细介绍请参考[《TBE&AI CPU算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevWizard)。
 > - 若基于社区版CANN包对AI CPU算子源码修改，请使用自定义算子包方式编译执行。
 
-开发指南以`AddExample`算子开发为例，介绍新算子开发流程以及涉及的交付件，流程图如下，完整样例代码请访问项目`examples`目录。
+开发指南以`AddExampleAicpu`算子开发为例，介绍新算子开发流程以及涉及的交付件，流程图如下，完整样例代码请访问项目`examples`目录。
 
 ```mermaid
 graph LR
@@ -40,9 +40,9 @@ graph LR
 本项目`build.sh`，支持快速创建算子目录。进入项目根目录，执行以下命令：
 
 ```bash
-# 创建指定算子目录，如bash build.sh --genop=examples/add_example
+# 创建指定算子目录，如bash build.sh --genop=examples/add_example_aicpu
 # ${op_class}表示算子类型，如math类。
-# ${op_name}表示算子名的小写下划线形式，如`AddExample`算子对应为add_example。
+# ${op_name}表示算子名的小写下划线形式，如`AddExampleAicpu`算子对应为add_example。
 bash build.sh --genop_aicpu=${op_class}/${op_name}
 ```
 
@@ -56,7 +56,6 @@ Create the AI CPU initial directory for ${op_name} under ${op_class} success
 ```
 ${op_name}                              # 替换为实际算子名的小写下划线形式
 ├── op_host                             # Host侧实现
-│   ├── ${op_name}_def.cpp              # 算子信息库，定义算子基本信息，如名称、输入输出、数据类型等
 │   ├── ${op_name}_infershape.cpp       # InferShape实现，实现算子形状推导，在运行时推导输出shape
 │   └── CMakeLists.txt                  # Host侧cmakelist文件
 ├── op_graph                            # 图融合相关实现
@@ -78,7 +77,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 开发算子前需要先确定目标算子的功能和计算逻辑。
 
-以自定义`AddExample`算子说明为例，请参考[AddExample算子说明](../../examples/add_example_aicpu/README.md)。
+以自定义`AddExampleAicpu`算子说明为例，请参考[AddExampleAicpu算子说明](../../examples/add_example_aicpu/README.md)。
 
 **交付件2：${op_name}_proto.h**
 
@@ -102,7 +101,7 @@ Kernel一共需要两个交付件：`${op_name}_aicpu.cpp` `${op_name}_aicpu.h`
    算子类声明
 
    Kernel实现的第一步，需在头文件`op_kernel_aicpu/${op_name}_aicpu.h`进行算子类的声明，算子类需继承CpuKernel基类。
-   示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.h](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.h)。
+   示例如下，`AddExampleAicpu`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.h](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.h)。
 
 
    ```CPP
@@ -126,7 +125,7 @@ class AddExampleCpuKernel : public CpuKernel {
 
    获取输入/输出Tensor信息并进行合法性校验，然后实现核心计算逻辑（如加法操作），并将计算结果设置到输出Tensor中。
    
-   示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.cpp](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.cpp)。
+   示例如下，`AddExampleAicpu`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.cpp](../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.cpp)。
 
 ```C++
 // 2、Compute函数实现
@@ -196,7 +195,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
 
 2. **编译自定义算子包。**
 
-   以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example_aicpu](../../examples/add_example_aicpu)目录。
+   以`AddExampleAicpu`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example_aicpu](../../examples/add_example_aicpu)目录。
 
    进入项目根目录，执行如下编译命令：
 
