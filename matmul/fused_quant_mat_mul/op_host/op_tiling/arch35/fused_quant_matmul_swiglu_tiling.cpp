@@ -25,15 +25,22 @@ namespace optiling {
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256;
 
-constexpr uint64_t WHITE_LIST_NUM = 2;
 constexpr uint64_t WHITE_SHAPE_M = 0;
 constexpr uint64_t WHITE_SHAPE_K = 1;
 constexpr uint64_t WHITE_SHAPE_N = 2;
 
-constexpr uint64_t shapeInputWhiteList[2][3] = {
+constexpr uint64_t shapeInputWhiteList[][3] = {
     /* m, k, n */
     {1, 4096, 5504},
-    {3072, 4096, 5504}
+    {3072, 4096, 5504},
+    {1, 2560, 6144},
+    {3072, 2560, 6144},
+    {1, 2560, 1536},
+    {3072, 2560, 1536},
+    {1, 3072, 5632},
+    {3072, 3072, 5632},
+    {1, 3072, 2816},
+    {3072, 3072, 2816}
 };
 
 static std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP =
@@ -181,11 +188,13 @@ bool FusedQuantMatMulSwigluTiling::AnalyzeInputs()
     }
 
     bool isInWhiteList = false;
-    for (size_t idx  = 0; idx < WHITE_LIST_NUM; idx++) {
+    size_t whiteListNum = sizeof(shapeInputWhiteList) / sizeof(shapeInputWhiteList[0]);
+    for (size_t idx  = 0; idx < whiteListNum; idx++) {
         if (inputParams_.mSize == shapeInputWhiteList[idx][WHITE_SHAPE_M] &&
             inputParams_.kSize == shapeInputWhiteList[idx][WHITE_SHAPE_K] &&
             inputParams_.nSize == shapeInputWhiteList[idx][WHITE_SHAPE_N]) {
             isInWhiteList = true;
+            break;
         }
     }
     OP_TILING_CHECK(isInWhiteList != true,
