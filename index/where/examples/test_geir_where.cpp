@@ -224,7 +224,6 @@ bool CreateAndConfigGraph(Graph& graph, std::vector<ge::Tensor>& input) {
     DataType inDtype2 = DT_INT64;
     std::cout << inDtype1 << std::endl;
     std::cout << inDtype2 << std::endl;
-
     Status ret = CreateOppInGraph(inDtype1, inDtype2, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
@@ -245,7 +244,6 @@ bool AddGraphToSession(ge::Session* session, Graph& graph, uint32_t graph_id) {
     std::map<AscendString, AscendString> graph_options = {
 
     };
-
     Status ret = session->AddGraph(graph_id, graph, graph_options);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Add graph failed\n", GetTime().c_str());
@@ -267,7 +265,6 @@ bool DumpAndRunGraph(
     aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
 
     printf("%s - INFO - [XIR]: Start to run ir compute graph\n", GetTime().c_str());
-
     Status ret = session->RunGraph(graph_id, input, output);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
