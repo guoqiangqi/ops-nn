@@ -9,7 +9,8 @@
 
 ## 功能说明
 
-- 算子功能：返回一个和输入张量列表同样形状大小的新张量列表，它的每一个张量是输入张量列表的每个张量进行scalar相加运算的结果。
+- 算子功能：输入张量列表和输入标量列表执行逐元素相加运算。
+
 - 计算公式：
 
   $$
@@ -50,7 +51,7 @@
     <tr>
       <td>scalars</td>
       <td>输入</td>
-      <td>表示进行加法运算的输入标量列表，对应公式中的`scalars`。数据类型与输入参数的数据类型存在一定的对应关系：当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型仅支持FLOAT32；当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</td>
+      <td>表示进行加法运算的输入标量列表，对应公式中的`scalars`。元素个数与`x`中Tensor的个数相等。数据类型与输入参数的数据类型存在一定的对应关系：当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型仅支持FLOAT32；当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</td>
       <td>FLOAT32、INT64</td>
       <td>ND</td>
     </tr>
@@ -71,7 +72,7 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | - | 通过[aclnnForeachAddScalarList](docs/aclnnForeachAddScalarList.md)接口方式调用ForeachAddScalarList算子。 |
+| aclnn接口  | [test_aclnn_foreach_add_scalar_list](examples/test_aclnn_foreach_add_scalar_list.cpp) | 通过[aclnnForeachAddScalarList](docs/aclnnForeachAddScalarList.md)接口方式调用ForeachAddScalarList算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/foreach_add_scalar_list_proto.h)构图方式调用ForeachAddScalarList算子。         |
 
 <!--[test_geir_foreach_add_scalar_list](examples/test_geir_foreach_add_scalar_list.cpp)-->

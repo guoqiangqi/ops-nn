@@ -24,6 +24,7 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
         $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
     )
+    target_sources(${OPHOST_NAME}_ut PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../op_api/empty_runtime.cpp)
     target_link_libraries(${OPHOST_NAME}_ut PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--no-as-needed
@@ -41,6 +42,7 @@ if(UT_TEST_ALL OR OP_HOST_UT)
     add_executable(${OP_HOST_UT_EXE}
         test_op_host_main.cpp
     )
+    add_dependencies(${OP_HOST_UT_EXE} ${OPHOST_NAME}_ut)
 
     # 当前桩函数实现不完整，优先从环境变量中链接so
     set_target_properties(${OP_HOST_UT_EXE} PROPERTIES
@@ -49,7 +51,6 @@ if(UT_TEST_ALL OR OP_HOST_UT)
 
     target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE LOG_CPP)
     target_compile_options(${OP_HOST_UT_EXE} PUBLIC -fPIE -fno-access-control)
-    add_dependencies(${OP_HOST_UT_EXE} ${OPHOST_NAME}_ut)
     target_link_libraries(${OP_HOST_UT_EXE} PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--whole-archive
