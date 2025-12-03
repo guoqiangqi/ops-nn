@@ -126,6 +126,15 @@ static bool CheckShape(
     return true;
 }
 
+static void CheckFormat(const aclTensor* x)
+{
+    op::Format format = x->GetStorageFormat();
+    if (format == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("Format of input gets [%s], this format mat lead to precision failure",
+        op::ToString(format).GetString());
+    }
+}
+
 inline aclnnStatus CheckParams(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, int64_t reduction,
     const aclTensor* gradInput)
@@ -141,7 +150,7 @@ inline aclnnStatus CheckParams(
 
     // 4. 检查输出shape
     CHECK_RET(CheckShape(gradOutput, self, target, gradInput), ACLNN_ERR_PARAM_INVALID);
-
+    CheckFormat(gradOutput);
     return ACLNN_SUCCESS;
 }
 
