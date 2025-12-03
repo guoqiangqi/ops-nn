@@ -142,7 +142,7 @@ arch_dst_dir=$install_path/$version_dir/${architectureDir}
 
 if [ -d "${arch_dst_dir}" ]; then
     arch_original_perms=$(stat -c "%a" "$arch_dst_dir")
-    chmod -R 770 ${arch_dst_dir} 2> /dev/null
+    chmod 770 ${arch_dst_dir} 2> /dev/null
 fi
 
 link_dir_sub_dirs_files $opp_dir/include/aclnnop/ops_nn ${arch_dst_dir}/include/aclnnop
