@@ -77,7 +77,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>要求为一维的Tensor，取值范围为[0,inputLen-1]。</td>
         <td>INT32</td>
         <td>ND</td>
-        <td>shape为inputLen。</td>
+        <td>inputLen</td>
         <td>√</td>
     </tr>
     <tr>
@@ -87,7 +87,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>要求为一维的Tensor，Tensor的值严格单调递增且最后一个值等于outputSize。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>shape为inputLen+1。</td>
+        <td>inputLen+1</td>
         <td>√</td>
     </tr>
     <tr>
@@ -97,18 +97,18 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>要求为一维的Tensor，Tensor的值严格单调递增且最后一个值等于outputSize。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>shape为inputLen+1。</td>
+        <td>inputLen+1</td>
         <td>√</td>
     </tr>
     <tr>
         <td>outputSize</td>
         <td>输入</td>
         <td>代表输出结果的长度。</td>
-        <td></td>
+        <td>-</td>
         <td>INT32、INT64</td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
     </tr>
     <tr>
         <td>outputPermute</td>
@@ -117,28 +117,28 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>shape为(outputSize)。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td></td>
+        <td>-</td>
         <td>√</td>
     </tr>
     <tr>
         <td>workspaceSize</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
     </tr>
     <tr>
         <td>executor</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
     </tr>
     </tbody></table>
 
