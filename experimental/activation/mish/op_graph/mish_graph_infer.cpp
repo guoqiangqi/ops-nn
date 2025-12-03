@@ -9,6 +9,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file mish_graph_infer.cpp
+ * \brief
+*/
+
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
