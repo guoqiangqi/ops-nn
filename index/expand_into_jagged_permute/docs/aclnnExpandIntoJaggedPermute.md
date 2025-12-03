@@ -226,8 +226,10 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 ## 约束说明
 
-    1.inputOffset、outputOffset的shape要相同。  
-    2.permute、inputOffset、outputOffset、outputPermuteOut的数据类型需要相同。  
+    1.inputOffset、outputOffset的shape要相同。
+
+    2.permute、inputOffset、outputOffset、outputPermuteOut的数据类型需要相同。
+
     3.outputOffset的值要求严格单调递增且最后一个值等于outputSize。
 
 ## 调用示例
