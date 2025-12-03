@@ -74,10 +74,10 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>permute</td>
         <td>输入</td>
         <td>公式中的输入permute，代表表级别的置换索引。</td>
-        <td>要求为一维的Tensor。</td>
+        <td>要求为一维的Tensor，取值范围为[0,inputLen-1]。</td>
         <td>INT32</td>
         <td>ND</td>
-        <td>shape为(inputLen)，取值范围为[0,inputLen-1]。</td>
+        <td>shape为inputLen。</td>
         <td>√</td>
     </tr>
     <tr>
@@ -87,7 +87,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>要求为一维的Tensor，Tensor的值严格单调递增且最后一个值等于outputSize。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>shape为(inputLen+1)。</td>
+        <td>shape为inputLen+1。</td>
         <td>√</td>
     </tr>
     <tr>
@@ -97,18 +97,18 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>要求为一维的Tensor，Tensor的值严格单调递增且最后一个值等于outputSize。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>shape为(inputLen+1)。</td>
+        <td>shape为inputLen+1。</td>
         <td>√</td>
     </tr>
     <tr>
         <td>outputSize</td>
         <td>输入</td>
         <td>代表输出结果的长度。</td>
-        <td>-</td>
+        <td></td>
         <td>INT32、INT64</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+        <td></td>
+        <td></td>
+        <td></td>
     </tr>
     <tr>
         <td>outputPermute</td>
@@ -117,108 +117,108 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>shape为(outputSize)。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>-</td>
+        <td></td>
         <td>√</td>
     </tr>
     <tr>
         <td>workspaceSize</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
     </tr>
     <tr>
         <td>executor</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
     </tr>
     </tbody></table>
 
 - **返回值：**
 
-aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-第一段接口完成入参校验，出现以下场景时报错：
+    第一段接口完成入参校验，出现以下场景时报错：
 
-<table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
-    <col style="width: 267px">
-    <col style="width: 124px">
-    <col style="width: 775px">
-    </colgroup>
-    <thead>
-        <tr>
-        <th>返回值</th>
-        <th>错误码</th>
-        <th>描述</th>
-        </tr>
-    </thead>
-    <tbody>
-        <tr>
-        <td> ACLNN_ERR_PARAM_NULLPTR </td>
-        <td> 161001 </td>
-        <td>传入的必选输入、必选输出或者必选属性，是空指针。</td>
-        </tr>
-        <tr>
-        <td> ACLNN_ERR_PARAM_INVALID </td>
-        <td> 161002 </td>
-        <td>输入和输出的数据类型和数据格式不在支持的范围之内。</td>
-        </tr>
-        <tr>
-        <td rowspan="2"> ACLNN_ERR_INNER_TILING_ERROR </td>
-        <td rowspan="2"> 561002 </td>
-        <td>多个输入tensor之间的shape信息不匹配。</td>
-        </tr>
-        <tr>
-        <td>输入属性和输入tensor之间的shape信息不匹配。</td>
-        </tr>
-    </tbody></table>
-
-## aclnnExpandIntoJaggedPermute
-
-- **参数说明：**
-
-<table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
-    <col style="width: 173px">
-    <col style="width: 133px">
-    <col style="width: 860px">
-    </colgroup>
+    <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+        <col style="width: 267px">
+        <col style="width: 124px">
+        <col style="width: 775px">
+        </colgroup>
         <thead>
             <tr>
-            <th>参数名</th>
-            <th>输入/输出</th>
+            <th>返回值</th>
+            <th>错误码</th>
             <th>描述</th>
             </tr>
         </thead>
         <tbody>
             <tr>
-            <td>workspace</td>
-            <td>输入</td>
-            <td>在Device侧申请的workspace内存地址。</td>
+            <td> ACLNN_ERR_PARAM_NULLPTR </td>
+            <td> 161001 </td>
+            <td>传入的必选输入、必选输出或者必选属性，是空指针。</td>
             </tr>
             <tr>
-            <td>workspaceSize</td>
-            <td>输入</td>
-            <td>在Device侧申请的workspace大小，由第一段接口aclnnExpandIntoJaggedPermuteGetWorkspaceSize获取。</td>
+            <td> ACLNN_ERR_PARAM_INVALID </td>
+            <td> 161002 </td>
+            <td>输入和输出的数据类型和数据格式不在支持的范围之内。</td>
             </tr>
             <tr>
-            <td>executor</td>
-            <td>输入</td><td> op执行器，包含了算子计算流程。</td>
+            <td rowspan="2"> ACLNN_ERR_INNER_TILING_ERROR </td>
+            <td rowspan="2"> 561002 </td>
+            <td>多个输入tensor之间的shape信息不匹配。</td>
             </tr>
             <tr>
-            <td>stream</td>
-            <td>输入</td>
-            <td> 指定执行任务的Stream。</td>
+            <td>输入属性和输入tensor之间的shape信息不匹配。</td>
             </tr>
-        </tbody>
-    </table>
+        </tbody></table>
+
+## aclnnExpandIntoJaggedPermute
+
+- **参数说明：**
+
+    <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+        <col style="width: 173px">
+        <col style="width: 133px">
+        <col style="width: 860px">
+        </colgroup>
+            <thead>
+                <tr>
+                <th>参数名</th>
+                <th>输入/输出</th>
+                <th>描述</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                <td>workspace</td>
+                <td>输入</td>
+                <td>在Device侧申请的workspace内存地址。</td>
+                </tr>
+                <tr>
+                <td>workspaceSize</td>
+                <td>输入</td>
+                <td>在Device侧申请的workspace大小，由第一段接口aclnnExpandIntoJaggedPermuteGetWorkspaceSize获取。</td>
+                </tr>
+                <tr>
+                <td>executor</td>
+                <td>输入</td><td> op执行器，包含了算子计算流程。</td>
+                </tr>
+                <tr>
+                <td>stream</td>
+                <td>输入</td>
+                <td> 指定执行任务的Stream。</td>
+                </tr>
+            </tbody>
+        </table>
 
 - **返回值**
   
