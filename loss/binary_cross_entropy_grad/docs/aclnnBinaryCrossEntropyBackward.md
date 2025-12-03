@@ -107,12 +107,15 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>传入的gradOutput、self、target、out为空指针。</td>
       </tr>
       <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>gradOutput、self、target、weightOptional的数据类型不在支持的范围内。</td>
       </tr>
       <tr>
       <td>gradOutput、self、target、weightOptional的数据类型不同。</td>
+      </tr>
+      <tr>
+      <td>self为标量，gradOutput为非标量的场景不在支持范围内。</td>
       </tr>
       <tr>
       <td>gradOutput、target和weightOptional的shape不能broadcast到self的shape。</td>

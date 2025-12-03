@@ -75,6 +75,8 @@
                                         5. reduction值不在0~2范围之内。
                                         6. 当reduction的值为0时，self和target broadcast后的shape与out的shape不一致。
                                         7. 当reduction的值不为0时，out的维度大于0。
+                                        8. 当reduction为none、self不是浮点数时，那target也不能是浮点数。
+                                        9. 当reduction为mean时，self和target至少有一个是浮点数。
   ```
 
 ## aclnnL1Loss
