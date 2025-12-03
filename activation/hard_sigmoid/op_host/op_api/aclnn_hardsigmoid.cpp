@@ -66,9 +66,8 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
                 op::ToString(self->GetDataType()).GetString(), op::ToString(out->GetDataType()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (self->GetStorageFormat() != out->GetStorageFormat()
-    || self->GetStorageFormat() != static_cast<op::Format>(ACL_FORMAT_ND)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor's format[%s] and output's format[%s] should be format[ND].",
+    if (self->GetStorageFormat() != out->GetStorageFormat()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor's format[%s] and output's format[%s] should be same.",
                 op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
