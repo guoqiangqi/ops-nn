@@ -87,7 +87,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
 
     isHiF8Flag_ = runInfo_.a_dtype == ge::DT_HIFLOAT8 && runInfo_.b_dtype == ge::DT_HIFLOAT8 &&
         runInfo_.c_dtype == ge::DT_FLOAT;
-    if (!CheckAttrs() || !CheckFormat()) {
+    if (!CheckAttrs() || !CheckFormat() || !CheckKernelSize()) {
         OP_LOGE(context_->GetNodeName(), "params is invalid");
         return ge::GRAPH_FAILED;
     }
@@ -849,6 +849,24 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
         ge::TypeUtils::FormatToSerialString(dedyFormat).c_str(),
         ge::TypeUtils::FormatToSerialString(filter_format).c_str());
 
+    return true;
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::CheckKernelSize()
+{
+    int totalPadingD = runInfo_.pad_f + runInfo_.pad_b;
+    int totalPadingH = runInfo_.pad_u + runInfo_.pad_d;
+    int totalPadingW = runInfo_.pad_l + runInfo_.pad_r;
+
+    int kdMax = (int)floor((runInfo_.di + totalPadingD - 1) / runInfo_.dilation_d + 1);
+    int khMax = (int)floor((runInfo_.hi + totalPadingH - 1) / runInfo_.dilation_h + 1);
+    int kwMax = (int)floor((runInfo_.wi + totalPadingW - 1) / runInfo_.dilation_w + 1);
+
+    // kernel大小判断
+    bool isKernalSizeInvalid = runInfo_.kd > kdMax || runInfo_.kh > khMax || runInfo_.kw > kwMax ;
+    OP_LOGE_IF(isKernalSizeInvalid, false, opName_,
+    "The H of filter need less than (Hin + PaddingUp + PaddingDown -1) / DilationH + 1, so the [D,H,W] = [%d,%d,%d] of filter need to be less than [%d,%d,%d]",
+    runInfo_.kd, runInfo_.kh, runInfo_.kw, kdMax, khMax, kwMax);
     return true;
 }
 

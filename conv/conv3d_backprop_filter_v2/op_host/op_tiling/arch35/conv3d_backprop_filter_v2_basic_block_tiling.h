@@ -137,6 +137,7 @@ protected:
     bool IsSocVersion91095();
     bool CheckAttrs();
     bool CheckFormat();
+    bool CheckKernelSize();
     bool GetTbeTilingDavid();
     void PrintTilingData();
     void SetShapeTiling(conv_bp_v2_kernel::TConv3DDwTiling &dwt);
