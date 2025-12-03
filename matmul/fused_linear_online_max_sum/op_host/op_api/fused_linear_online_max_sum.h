@@ -15,7 +15,7 @@
 
 namespace l0op {
 const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*> FusedLinearOnlineMaxSum(
-    const aclTensor* input, const aclTensor* weight, const aclTensor* target, int64_t vocab_start_index,
-    int64_t vocab_end_index, bool vocab_parallel_logits_out_flag, aclOpExecutor* executor);
+    const aclTensor* input, const aclTensor* weight, const aclTensor* target, int64_t vocabStartIndex,
+    int64_t vocabEndIndex, bool vocabParallelLogitsOutFlag, aclOpExecutor* executor);
 }
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_FUSED_LINEAR_ONLINE_MAX_SUM_OP_H_

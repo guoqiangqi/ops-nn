@@ -100,8 +100,8 @@ private:
     uint64_t l0BSize_ = 0;
     uint64_t l0CSize_ = 0;
     uint64_t l2Size_ = 0;
-    uint64_t aiVecNum_ = 0;
-    uint64_t aiCubeNum_ = 0;
+    uint64_t aiVecNum_ = 2;
+    uint64_t aiCubeNum_ = 1;
 
     uint64_t baseM_ = 128;
     uint64_t baseK_ = 64;
@@ -269,7 +269,7 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling() {
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(1);
     workspaces[0] = SYS_WORKSPACE_BYTES;
     workspaces[0] += btSize_ * BYTES_B32 * aiCubeNum_ * DOUBLE_COF; // high_performance
-    if (!vocabParallelLogitsOutFlag_) {
+    if (!static_cast<bool>(vocabParallelLogitsOutFlag_)) {
         workspaces[0] += BASE_M * BASE_N * BYTES_B16 * aiCubeNum_ * DOUBLE_COF; // low memory
     }
 

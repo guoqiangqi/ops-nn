@@ -80,13 +80,14 @@ int main() {
   int64_t mSize = 3;
   int64_t kSize = 4;
   int64_t nSize = 5;
+  int64_t b8Bits = 8;
   std::vector<int64_t> inputShape = {mSize, kSize};
   std::vector<int64_t> weightShape = {nSize, kSize};
   std::vector<int64_t> targetShape = {mSize};
   std::vector<int64_t> logitsMaxLocalOutShape = {mSize};
   std::vector<int64_t> sumExpLogitsLocalOutShape = {mSize};
   std::vector<int64_t> predictedLogitsLocalOutShape = {mSize};
-  std::vector<int64_t> targetMaskOutShape = {(mSize + 7) / 8};
+  std::vector<int64_t> targetMaskOutShape = {(mSize + b8Bits - 1) / b8Bits};
   std::vector<int64_t> maskedTargetOutShape = {mSize};
   std::vector<int64_t> vocabParallelLogitsOutOptionalShape = {mSize, nSize};
   void* inputDeviceAddr = nullptr;
