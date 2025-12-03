@@ -74,7 +74,6 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     uint32_t typeLength = 0;
     auto dt = context->GetInputDesc(0)->GetDataType();
     ge::TypeUtils::GetDataTypeLength(dt, typeLength);
-    if (typeLength == 0) typeLength = 4;
 
     uint32_t alignX = 32 / typeLength;
     constexpr uint32_t alignIdx = 8;
