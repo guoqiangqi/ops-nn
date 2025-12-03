@@ -71,6 +71,15 @@ static inline bool CheckNotNull(
     return true;
 }
 
+static void CheckFormat(const aclTensor* self)
+{
+    // 检查self和other能否做数据类型推导
+    if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW("Format of self gets [%s], this format may lead to precision failure.", 
+        op::ToString(self->GetStorageFormat()).GetString());
+    }
+}
+
 static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* target, const aclTensor* weight, const aclTensor* out,
     const aclTensor* totalWeightOut)
@@ -176,6 +185,8 @@ static aclnnStatus CheckParams(
 
     // 4. 检查输出输出shape
     CHECK_RET(CheckShape(self, target, weight, out, totalWeightOut, reduction), ACLNN_ERR_PARAM_INVALID);
+
+    CheckFormat(self);
 
     return ACLNN_SUCCESS;
 }
