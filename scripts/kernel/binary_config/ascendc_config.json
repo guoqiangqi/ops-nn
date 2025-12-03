@@ -535,7 +535,7 @@
     {"name":"TopKV2", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"LayerNormQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : true},
     {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
-    {"name":"GemmV3", "compute_units": ["ascend910_95"], "auto_sync" : false},
+    {"name":"GemmV3", "compute_units": ["ascend910_95", "ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"TransposeBatchMatMul", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"FusedMatMul", "compute_units": ["ascend910_95"], "auto_sync" : false},
     {"name": "FusedLinearOnlineMaxSum", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync": true},

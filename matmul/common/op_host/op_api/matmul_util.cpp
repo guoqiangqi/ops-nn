@@ -1459,7 +1459,9 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& 
         return false;
     }
     // 当前支持平台
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion != SocVersion::ASCEND910_95 && socVersion != SocVersion::ASCEND910B &&
+        socVersion != SocVersion::ASCEND910_93) {
         OP_LOGI("Current SOC version does not support GemmV3.");
         return false;
     }
@@ -1487,7 +1489,9 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, const aclT
         return false;
     }
     // 当前支持平台
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion != SocVersion::ASCEND910_95 && socVersion != SocVersion::ASCEND910B &&
+        socVersion != SocVersion::ASCEND910_93) {
         OP_LOGI("Current SOC version does not support GemmV3.");
         return false;
     }

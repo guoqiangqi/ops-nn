@@ -58,7 +58,7 @@ public:
         GM_ADDR workspaceGM, const MatmulTilingData *matmulTilingData, TPipe *pipe);
     __aicore__ inline void UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
         GM_ADDR workspaceGM);
-    __aicore__ inline void Process();
+    __aicore__ inline void Process(uint8_t enAtomic = 0);
 
     __aicore__ inline void End()
     {
@@ -317,7 +317,7 @@ MatMulUnAlignedSingleCoreSplitKKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_T
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG>
 __aicore__ inline void
-MatMulUnAlignedSingleCoreSplitKKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Process()
+MatMulUnAlignedSingleCoreSplitKKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Process(uint8_t enAtomic)
 {
     using C_T = typename C_TYPE::T;
     if ASCEND_IS_AIV {
@@ -357,11 +357,11 @@ MatMulUnAlignedSingleCoreSplitKKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_T
         }
 
         if (innerParams_.nd2nzFlag == 2) {
-            mmb_.UnAlignedProcess();
+            mmb_.UnAlignedProcess(enAtomic);
         } else if (innerParams_.nd2nzFlag == 1) {
-            mma_.UnAlignedProcess();
+            mma_.UnAlignedProcess(enAtomic);
         } else if (innerParams_.nd2nzFlag == 3) {
-            mmab_.UnAlignedProcess();
+            mmab_.UnAlignedProcess(enAtomic);
         }
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
         if constexpr (sizeof(C_T) != sizeof(float)) {

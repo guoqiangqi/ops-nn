@@ -17,12 +17,13 @@ import numpy as np
 def gen_gemm_v3_data(M, K, N):
     shape_a = np.random.uniform(-1 , 1, [int(M), int(K)]).astype(np.float16)
     shape_b = np.random.uniform(-1 , 1, [int(K), int(N)]).astype(np.float16)
-    shape_output = np.random.uniform(-1 , 1, [int(M), int(N)]).astype(np.float16)
+    shape_c = np.random.uniform(-1 , 1, [int(M), int(N)]).astype(np.float32)
+    shape_y = np.random.uniform(-1 , 1, [int(M), int(N)]).astype(np.float32)
 
     shape_a.tofile("shape_a.bin")
     shape_b.tofile("shape_b.bin")
-    shape_output.tofile("shape_c.bin")
-    shape_output.tofile("shape_output.bin")
+    shape_c.tofile("shape_c.bin")
+    shape_y.tofile("shape_y.bin")
 
 if __name__ == "__main__":
     os.system("rm -rf *.bin")

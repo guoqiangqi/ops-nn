@@ -225,6 +225,7 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
     idx++;
     // 区分Matmul和GemmV2，只有3个输入的为Matmul，并设置bias标志
     if (std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
+        std::string(context_->GetNodeType()) != "GemmV3" &&
         context_->GetInputDesc(idx) != nullptr && context_->GetInputDesc(idx + 1) == nullptr) {
         args_.hasBias = true;
     }

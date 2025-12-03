@@ -1284,7 +1284,8 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, FIXPIPE_OPT_SELECT FIXPIPE_OPT = FIXPIPE_OPT_SELECT::BASE>
 __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
-                                                       const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM)
+                                                       const MatmulTilingData& matmulTilingData, GM_ADDR workspaceGM, 
+                                                       uint8_t enAtomic = 0)
 {
     const TCubeTiling& tiling = matmulTilingData.matmulTiling;
     TPipe que;
@@ -1338,6 +1339,9 @@ __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM,
         uint64_t outSize = static_cast<uint64_t>(tiling.M) * static_cast<uint64_t>(tiling.N);
         TBuf<TPosition::VECCALC> tmpBuf;
         que.InitBuffer(tmpBuf, TOTAL_UB_SIZE);
+        if (enAtomic) {
+            SetAtomicAdd<float>();
+        }
         if (isL2cacheSplit) {
             if constexpr (FIXPIPE_OPT == FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT) {
                 ReduceKInUbNzL2cache<C_TYPE>(cGM, mmGM, coreSize, singleSize, totalSize, outSize, mCnt, nCnt, tiling.singleCoreN, tiling.N, tmpBuf, orderNMFlag, tiling, tiling.M);
@@ -1352,6 +1356,9 @@ __aicore__ inline void MatMulKernelDeterministicSplitK(GM_ADDR aGM, GM_ADDR bGM,
             }
         }
         PipeBarrier<PIPE_ALL>();
+        if (enAtomic) {
+            SetAtomicNone();
+        }
         return;
     }
 
