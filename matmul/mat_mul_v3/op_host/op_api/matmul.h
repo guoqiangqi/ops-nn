@@ -43,11 +43,11 @@ const aclTensor* MatMulNzNzNd(
 
 const aclTensor* MatMulV3Nd(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const bool transposeX1, const bool transposeX2,
-    const bool offsetX, const bool enableHf32, aclOpExecutor* executor);
+    const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor);
 
 const aclTensor* MatMulV3NdFp162Fp32(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const bool transposeX1, const bool transposeX2,
-    const bool offsetX, const bool enableHf32, aclOpExecutor* executor);
+    const bool offsetX, const int64_t opImplMode, aclOpExecutor* executor);
 
 // 输入ND
 const aclTensor* GemmV3Nd(

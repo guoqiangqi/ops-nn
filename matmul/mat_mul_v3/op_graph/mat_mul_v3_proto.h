@@ -40,7 +40,8 @@ namespace ge {
 * @li offset_x: An optional integer for quantized MatMulV2Compress.
 * The negative offset added to the input x1 for int8 type. Ensure offset_x
 * within the effective range of int8 [-128, 127]. Defaults to "0".
-* @li enable_hf32: An optional bool for MatMulV3. If True, enable enable_hi_float_32_execution
+* @li opImplMode: An optional integer for MatMulV3. If 0x40, enable enable_hi_float_32_execution.
+* If 0x4, enable FORCE_GRP_ACC_FOR_FP32.
 * before multiplication. \n
 
 * @par Outputs:
@@ -56,7 +57,7 @@ REG_OP(MatMulV3)
     .ATTR(transpose_x1, Bool, false)
     .ATTR(transpose_x2, Bool, false)
     .ATTR(offset_x, Int, 0)
-    .ATTR(enable_hf32, Bool, false)
+    .ATTR(opImplMode, Int, 0x0)
     .OP_END_FACTORY_REG(MatMulV3)
 } // namespace ge
 
