@@ -8,10 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file mish_proto.h
- * \brief
-*/
 #ifndef OP_PROTO_MISH_PROTO_H_
 #define OP_PROTO_MISH_PROTO_H_
 
