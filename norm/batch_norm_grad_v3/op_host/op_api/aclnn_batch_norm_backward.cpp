@@ -8,13 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "../../../norm_common/op_host/norm_tensor_util.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "level0/squeeze.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
+#include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "level0/unsqueeze.h"
 #include "level0/mul.h"
 #include "level0/reduce_sum_op.h"
