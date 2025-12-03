@@ -13,7 +13,6 @@
  * \file mish_proto.h
  * \brief
 */
-
 #ifndef OP_PROTO_MISH_PROTO_H_
 #define OP_PROTO_MISH_PROTO_H_
 

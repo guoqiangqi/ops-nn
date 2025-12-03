@@ -28,6 +28,7 @@ using namespace Ops::NN::OpTiling;
 
 #define BLOCK_SIZE 32U
 #define OPT_CORE_SIZE 1024U
+#define BLOCK_ALIGN_NUM 16U
 #define UB_DATA_NUM_FLOAT 12U // 对应DT_FLOAT类型的ub分块数量
 #define UB_DATA_NUM_OTHER 14U // 对应其他数据类型的ub分块数量
 constexpr uint32_t BUFFER_NUM = 2;
@@ -84,7 +85,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     if (inputBytes == 0) {
         return ge::GRAPH_FAILED;
     }
-    tileBlockNum = tileBlockNum <= 16 ? tileBlockNum : tileBlockNum / 16 * 16;
+    tileBlockNum = tileBlockNum <= BLOCK_ALIGN_NUM ? tileBlockNum : tileBlockNum / BLOCK_ALIGN_NUM * BLOCK_ALIGN_NUM;
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
     inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     return ge::GRAPH_SUCCESS;
@@ -139,8 +140,6 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
     if (OPT_CORE_SIZE >= inputNum) {
         usedcoreNum = 1;
     } else {
-        // coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / (BLOCK_SIZE * 32)) ? coreNum :
-        //                                                                                inputLengthAlgin32 / BLOCK_SIZE;
         usedcoreNum = inputNum / OPT_CORE_SIZE > coreNum ? coreNum : inputNum / OPT_CORE_SIZE;
         if(inputNum % OPT_CORE_SIZE > 0) {
             if(usedcoreNum < coreNum) {
@@ -165,17 +164,6 @@ static ge::graphStatus MishTilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum = static_cast<uint64_t>(finalBigTileNum);
     tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
     // 计算workspace大小
-    //
-    // std::cout << "smallCoreDataNum:" << smallCoreDataNum << std::endl;
-    // std::cout << "bigCoreDataNum:" << bigCoreDataNum << std::endl;
-    // std::cout << "tileDataNum:" << tileDataNum << std::endl;
-    // std::cout << "smallTailDataNum:" << smallTailDataNum << std::endl;
-    // std::cout << "bigTailDataNum:" << bigTailDataNum << std::endl;
-    // std::cout << "finalSmallTileNum:" << finalSmallTileNum << std::endl;
-    // std::cout << "finalBigTileNum:" << finalBigTileNum << std::endl;
-    // std::cout << "tailBlockNum:" << tailBlockNum << std::endl;
-    // std::cout << "usedcoreNum:" << usedcoreNum << std::endl;
-
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
