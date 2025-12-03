@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：根据输入的outputSize计算每次kernel的大小，对输入self进行3维最大池化操作，输出池化后的值outputOut和索引indicesOut。aclnnAdaptiveMaxPool3d与aclnnMaxPool3d的区别在于，只需指定outputSize大小，并按outputSize的大小来划分pooling区域。
+- 接口功能：根据输入的outputSize计算每次kernel的大小，对输入self进行3维最大池化操作，输出池化后的值outputOut和索引indicesOut。aclnnAdaptiveMaxPool3d与aclnnMaxPool3d的区别在于，只需指定outputSize大小，并按outputSize的大小来划分pooling区域。
 
 - 计算公式：
   outputOut tensor中对于DHW轴上每个位置为$(l,m,n)$的元素来说，其计算公式为：
@@ -56,42 +56,195 @@
 ## 函数原型
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAdaptiveMaxPool3dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaptiveMaxPool3d”接口执行计算。
 
-- `aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indicesOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnAdaptiveMaxPool3d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(
+  const aclTensor   *self,
+  const aclIntArray *outputSize,
+  const aclTensor   *outputOut,
+  const aclTensor   *indicesOut,
+  uint64_t          *workspaceSize,
+  aclOpExecutor     **executor)
+```
+```Cpp
+aclnnStatus aclnnAdaptiveMaxPool3d(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
 
 ## aclnnAdaptiveMaxPool3dGetWorkspaceSize
 
 - **参数说明：**
-  
-  - self（aclTensor*，计算输入）：输入Tensor，Device侧的aclTensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持NCDHW，当输入是4维时，在0维度处补1，内部按照NCDHW处理。D轴H轴W轴3个维度的乘积$D*H*W$不能大于int32的最大表示。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且数据类型与outputOut的数据类型保持一致。
-  - outputSize（aclIntArray\*，计算输入）：Host侧的aclIntArray，size大小为3。表示输出结果在$D_o$，$H_o$，$W_o$维度上的空间大小。数据类型支持INT64。outputSize中元素值不可小于0。
-  - outputOut（aclTensor\*，计算输出）：输出Tensor，是Device侧的aclTensor。池化后的结果。shape与indicesOut保持一致。[数据格式](../../../docs/zh/context/数据格式.md)支持NCDHW。数据类型支持BFLOAT16、FLOAT16、FLOAT32，且数据类型与self的数据类型一致。
-  - indicesOut（aclTensor\*，计算输出）：输出Tensor，是Device侧的aclTensor。indicesOut表示outputOut元素在输入self中的索引位置。shape与outputOut保持一致，[数据格式](../../../docs/zh/context/数据格式.md)支持NCDHW。数据类型支持INT32。
-  - workspaceSize（uint64_t*，出参）：返回用户需要在npu Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+
+  <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
+    <col style="width: 149px">
+    <col style="width: 121px">
+    <col style="width: 264px">
+    <col style="width: 253px">
+    <col style="width: 262px">
+    <col style="width: 148px">
+    <col style="width: 135px">
+    <col style="width: 146px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>self</td>
+        <td>输入</td>
+        <td>待计算张量。</td>
+        <td>D轴H轴W轴3个维度的乘积D*H*W不能大于int32的最大表示，且与outputOut的数据类型保持一致。</td>
+        <td>BFLOAT16、FLOAT16、FLOAT32</td>
+        <td>NCHW、NCDHW</td>
+        <td>4-5</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>outputSize</td>
+        <td>输入</td>
+        <td>输出窗口大小。</td>
+        <td>表示输出结果在D_o，H_o，W_o维度上的空间大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>outputOut</td>
+        <td>输出</td>
+        <td>池化后的结果。</td>
+        <td>与self的数据类型一致，shape与indicesOut一致。</td>
+        <td>BFLOAT16、FLOAT16、FLOAT32</td>
+        <td>NCHW、NCDHW</td>
+        <td>4-5</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>indicesOut</td>
+        <td>输出</td>
+        <td>outputOut元素在输入self中的索引位置。</td>
+        <td>shape与outputOut一致。</td>
+        <td>INT32</td>
+        <td>NCHW、NCDHW</td>
+        <td>4-5</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR)：1. 传入的self、outputSize、outputOut或indicesOut是空指针。
-  返回161002 (ACLNN_ERR_PARAM_INVALID)：1. self、outputOut、indicesOut的数据类型、shape、format、参数取值不在支持的范围之内。
-                                        2. outputSize的shape、参数取值不在支持的范围内
-                                        3. self和outputOut数据类型不一致
-                                        4. outputOut和indicesOut shape不一致
-                                        5. 平台不支持
-                                        6. depth * height * width > max int32，超出了indices的表示范围。
-  ```
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+  <col style="width: 267px">
+  <col style="width: 124px">
+  <col style="width: 775px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self、outputSize、outputOut或indicesOut是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>self、outputOut、indicesOut的数据类型、shape、format、参数取值不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>outputSize的shape、参数取值不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>self和outputOut数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>outputOut和indicesOut的shape不一致</td>
+    </tr>
+    <tr>
+      <td>平台不支持。</td>
+    </tr>
+    <tr>
+      <td>depth * height * width > max int32，超出了indices的表示范围。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnAdaptiveMaxPool3d
 
 - **参数说明：**
   
-  - workspace（void*，入参）：在npu device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在npu device侧申请的workspace大小，由第一段接口aclnnAdaptiveMaxPool3dGetWorkspaceSize获取。
-  - executor（aclOpExecutor*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+    <col style="width: 173px">
+    <col style="width: 133px">
+    <col style="width: 860px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>workspace</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace大小，由第一段接口aclnnAdaptiveMaxPool3dGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输入</td>
+        <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+        <td>stream</td>
+        <td>输入</td>
+        <td>指定执行任务的Stream。</td>
+      </tr>
+    </tbody>
+    </table>
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
