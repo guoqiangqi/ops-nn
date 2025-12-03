@@ -163,10 +163,19 @@ __aicore__ inline void AscendQuantV2Base<T>::CastOut(
 {
 #if defined(__DAV_C100__)
     if (runTilingData.roundMode == MODE_ROUND) {
-        Cast(xLocal[inOffset].ReinterpretCast<half>(), xLocal[inOffset], RoundMode::CAST_NONE, dataCount);
+        Cast(xLocal[inOffset].ReinterpretCast<int32_t>(), xLocal[inOffset], RoundMode::CAST_RINT, dataCount);
+    } else if (runTilingData.roundMode == MODE_FLOOR) {
+        Cast(xLocal[inOffset].ReinterpretCast<int32_t>(), xLocal[inOffset], RoundMode::CAST_FLOOR, dataCount);
+    } else if (runTilingData.roundMode == MODE_CEIL) {
+        Cast(xLocal[inOffset].ReinterpretCast<int32_t>(), xLocal[inOffset], RoundMode::CAST_CEIL, dataCount);
+    } else if (runTilingData.roundMode == MODE_TRUNC) {
+        Cast(xLocal[inOffset].ReinterpretCast<int32_t>(), xLocal[inOffset], RoundMode::CAST_TRUNC, dataCount);
     }
     PipeBarrier<PIPE_V>();
-    
+    Cast(xLocal[inOffset], xLocal[inOffset].ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
+    Cast(xLocal[inOffset].ReinterpretCast<half>(), xLocal[inOffset], RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
 #else
     if (runTilingData.roundMode == MODE_ROUND) {
         Cast(xLocal[inOffset].ReinterpretCast<int32_t>(), xLocal[inOffset], RoundMode::CAST_RINT, dataCount);
