@@ -132,14 +132,14 @@ __aicore__ inline void LpNormV2<T>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace
     if(axis == 0) {
         pipe.InitBuffer(row_base, rows * sizeof(float));
         this->localSum = row_base.Get<float>();
-        Duplicate(this->localSum, 0.0, rows)
+        Duplicate(this->localSum, 0.0, rows);
     } else if(axis == 1) {
         pipe.InitBuffer(col_base, cols * sizeof(float));
         this->localSum = col_base.Get<float>();    
-        Duplicate(this->localSum, 0.0, cols)
+        Duplicate(this->localSum, 0.0, cols);
     }else{
         this->localSum = tmp_base.Get<float>();
-        Duplicate(this->localSum, 0.0, 1)  
+        Duplicate(this->localSum, 0.0, 1)  ;
     }
 }
 
@@ -237,6 +237,77 @@ __aicore__ inline void LpNormV2<T>::ReduceInf(int32_t progress,uint32_t axis)
     }
 
     inQueue.FreeTensor(tileLocal);
+}
+
+template <typename T>
+__aicore__ inline void LpNormV2<T>::SumAndSyncAllInf(uint32_t axis)
+{
+    LocalTensor<float> base = tmp_base.Get<float>();
+    if(axis == -1){
+        Duplicate(base, 0.0f, 8);           // 清零
+        base.SetValue(0, localSum.GetValue(0));      // 只放第一个值
+        SetAtomicAdd<float>();
+        DataCopy(workGm[0], base, 8);       // 搬 8 个 float (32B 对齐)
+        SetAtomicNone();
+    }else if (axis == 0){
+        SetAtomicAdd<float>();
+        for (uint32_t r = 0; r < this->rows; ++c) {
+            uint32_t index = r * SLOT_STRIDE;
+            Duplicate(base, 0.0f, 8);
+            base.SetValue(0, localSum.GetValue(r));
+            DataCopy(workGm[index], base, 8);  // 写入到独立槽位
+        }
+        SetAtomicNone();
+    }else if(axis == 1){
+        SetAtomicAdd<float>();
+        for (uint32_t c = 0; c < colNum; ++c) {
+            uint32_t index = c * SLOT_STRIDE;
+            Duplicate(base, 0.0f, SLOT_STRIDE);
+            base.SetValue(0, localSum.GetValue(c));
+            DataCopy(workGm[index], base, 8);  // 写入到独立槽位
+        }
+        SetAtomicNone();
+    }
+
+    SyncAll();
+    // 所有核等待原子操作完成（关键！用Barrier同步）
+    Barrier();
+
+    if ( GetBlockIdx() == 0) {//核0计算开方
+
+        if(axis == -1){
+            base.SetValue(0, workGm.GetValue(0) + this->epsilon);
+            Ln(base, base, 1);
+            Muls(base, base, 1.0f / pVal, 1);
+            Exp(base, base, 1);
+            workGm.SetValue(0, base.GetValue(0));
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[0]);
+        }else if( axis == 0){
+            for (uint32_t r = 0; r < rowNum; ++c) {
+                uint32_t index = r * SLOT_STRIDE;
+                base.SetValue(0, workGm.GetValue(r * SLOT_STRIDE) + this->epsilon);
+                Ln(base, base, 1);
+                Muls(base, base, 1.0f / this->p, 1);
+                Exp(base, base, 1);
+                workGm.SetValue(r * SLOT_STRIDE, base.GetValue(0));
+
+                DataCacheCleanAndInvalid<float,CacheLine::SINGLE_CACHE_LINE,DcciDst::CACHELINE_OUT>(workGm[r * SLOT_STRIDE]);
+            }
+        }else if ( axis == 1){
+            for (uint32_t c = 0; c < colNum; ++c) {
+                uint32_t index = c * SLOT_STRIDE;
+                base.SetValue(0, workGm.GetValue(index) + this->epsilon);
+                Ln(base, base, 1);
+                Muls(base, base, 1.0f / this->pVal, 1);
+                Exp(base, base, 1);
+                workGm.SetValue(index, base.GetValue(0));
+                DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[c * SLOT_STRIDE]);
+            }
+        }
+       
+    }
+    Barrier();
+    SyncAll();
 }
 
 template <typename T>
@@ -346,6 +417,7 @@ __aicore__ inline void LpNormV2<T>::Normalization(int32_t progress, uint32_t axi
 template <typename T>
 __aicore__ inline void LpNormV2<T>::Process()
 {
+    if(this->p == )
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount-1; i++) {
