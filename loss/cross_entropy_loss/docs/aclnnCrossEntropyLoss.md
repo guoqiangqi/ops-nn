@@ -1,7 +1,8 @@
 # aclnnCrossEntropyLoss
-## 产品支持情况
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/cross_entropy_loss)
 
+## 产品支持情况
+
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/cross_entropy_loss)
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
@@ -15,84 +16,306 @@
 
 ## 功能说明
 
-- 算子功能：计算输入的交叉熵损失。
-- 计算表达式：
+- 接口功能：计算输入的交叉熵损失。
+- 计算公式：
   
   reductionOptional = mean时，交叉熵损失loss的计算公式为：
+
   $$
   l_n = -weight_{y_n}*log\frac{exp(x_{n,y_n})}{\sum_{c=1}^Cexp(x_{n,c})}*1\{y_n\ !=\ ignoreIndex \}
   $$
+
   $$
   loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = ‘mean’} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = ‘sum’ }\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = ‘None’ }\end{cases}
   $$
+
   log\_prob计算公式为：
+
   $$
   lse_n = log*\sum_{c=1}^{C}exp(x_{n,c})
   $$
+
   $$
   logProb_{n,c} = x_{n,c} - lse_n
   $$
+
   zloss计算公式为：
+
   $$
   zloss_n = lseSquareScaleForZloss * （lse_n）^2 
   $$
+
   其中，N为batch数，C为标签数。
   
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnCrossEntropyLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCrossEntropyLoss”接口执行计算。
 
-- `aclnnStatus aclnnCrossEntropyLossGetWorkspaceSize(const aclTensor *input, const aclTensor *target, const aclTensor *weightOptional, char *reductionOptional, int64_t ignoreIndex, double labelSmoothing, double lseSquareScaleForZloss, bool returnZloss, const aclTensor *lossOut, const aclTensor *logProbOut, const aclTensor *zlossOut, const aclTensor *lseForZlossOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnCrossEntropyLoss(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnCrossEntropyLossGetWorkspaceSize(
+ const aclTensor *input,
+ const aclTensor *target,
+ const aclTensor *weightOptional,
+ char            *reductionOptional,
+ int64_t          ignoreIndex,
+ double           labelSmoothing,
+ double           lseSquareScaleForZloss,
+ bool             returnZloss,
+ const aclTensor *lossOut,
+ const aclTensor *logProbOut,
+ const aclTensor *zlossOut,
+ const aclTensor *lseForZlossOut,
+ uint64_t        *workspaceSize,
+ aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnCrossEntropyLoss(
+ void          *workspace,
+ uint64_t       workspaceSize,
+ aclOpExecutor *executor,
+ aclrtStream    stream)
+```
 
 ## aclnnCrossEntropyLossGetWorkspaceSize
 
 - **参数说明：**
-
-  - input(aclTensor*, 计算输入)：表示输入，公式中的`input`，Device侧的aclTensor。数据类型支持FLOAT、FLOAT16、BFLOAT16。shape为($N, C$)，$N$为批处理大小，$C$为标签数，必须大于0。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - target(aclTensor*, 计算输入)：表示标签，公式中的`y`，Device侧的aclTensor。shape为($N$)，N与input第零维相等，数值在[0, C)之间。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT64。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、INT64。
-  - weightOptional(aclTensor*, 计算输入)：表示为每个类别指定的缩放权重，公式中的`weight`。Device侧的aclTensor。数据类型支持FLOAT。shape为（$C$）。如果不给定，则不对target加权。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - reductionOptional(char*, 计算输入)：表示loss的归约方式。Host侧的String，支持["mean", "sum", "none"]。
-  - ignoreIndex(int64_t, 计算输入)：指定忽略的标签。Host侧的整型。数值必须小于$C$，当小于零时视为无忽略标签。
-  - labelSmoothing(double, 计算输入)：表示计算loss时的平滑量。Host侧的浮点型。数值在[0.0, 1.0]之间。
-  - lseSquareScaleForZloss(double, 计算输入)：表示zloss计算所需的scale。Host侧的浮点型。公式中的`lse_square_scale_for_zloss`。数值在[0, 1)之间。当前暂不支持。
-  - returnZloss(bool, 计算输入)：控制是否返回zloss输出。Host侧的布尔值。需要输出zLoss时传入True，否则传入False。当前暂不支持。
-  - lossOut(aclTensor*，计算输出)：表示输出损失。Device侧的aclTensor。数据类型与input相同。reductionOptional为"None"时，shape为[N]，与input第零维一致；否则shape为[1]。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - logProbOut(aclTensor*，计算输出)：输出给反向计算的输出。Device侧的aclTensor。数据类型与input相同。shape为[$N,C$]，与input一致。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - zlossOut(aclTensor*，计算输出)：表示辅助损失。Device侧的aclTensor。数据类型与input相同。shape为与loss一致。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。当return_zloss为True时，输出zloss，否则输出为None。当前暂不支持。
-  - lseForZlossOut(aclTensor*，计算输出)：表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None。Device侧的aclTensor。数据类型与input相同。shape为[N]，与input的第零维一致。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。当前暂不支持。
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
+    <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+    <col style="width: 208px">
+    <col style="width: 120px">
+    <col style="width: 256px">
+    <col style="width: 226px">
+    <col style="width: 149px">
+    <col style="width: 111px">
+    <col style="width: 155px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+    <tr>
+    <td>input</td>
+    <td>输入</td>
+    <td>表示输入，公式中的input。</td>
+    <td>-</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>ND</td>
+    <td>(N,C)<br>N为批处理大小，C为标签数，必须大于0</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>target</td>
+    <td>输入</td>
+    <td>表示标签，公式中的y。</td>
+    <td>-</td>
+    <td>INT32、INT64</td>
+    <td>ND</td>
+    <td>(N)<br>N与input第零维相等，数值在[0, C)之间.</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>weightOptional</td>
+    <td>输入</td>
+    <td>表示为每个类别指定的缩放权重，公式中的weight。</td>
+    <td>如果不给定，则不对target加权.</td>
+    <td>FLOAT</td>
+    <td>ND</td>
+    <td>(C)</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>reductionOptional</td>
+    <td>输入</td>
+    <td>表示loss的归约方式。</td>
+    <td>支持["mean", "sum", "none"]</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>ignoreIndex</td>
+    <td>输入</td>
+    <td>指定忽略的标签。</td>
+    <td>数值必须小于C，当小于零时视为无忽略标签。</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>labelSmoothing</td>
+    <td>输入</td>
+    <td>表示计算loss时的平滑量。</td>
+    <td>数值在[0.0, 1.0]之间</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>lseSquareScaleForZloss</td>
+    <td>输入</td>
+    <td>表示zloss计算所需的scale。公式中的lse_square_scale_for_zloss。</td>
+    <td>数值在[0, 1)之间。当前仅支持传入0。</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>returnZloss</td>
+    <td>输入</td>
+    <td>控制是否返回zloss输出。</td>
+    <td>需要输出zLoss时传入True，否则传入False。当前仅支持传入False。</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>lossOut</td>
+    <td>输出</td>
+    <td>表示输出损失。</td>
+    <td>reductionOptional为“None”时，shape为[N]，与input第零维一致；否则shape为[1]。</td>
+    <td>与input相同</td>
+    <td>ND</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>logProbOut</td>
+    <td>输出</td>
+    <td>输出给反向计算的输出。</td>
+    <td>-</td>
+    <td>与input相同</td>
+    <td>ND</td>
+    <td>(N,C)</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>zlossOut</td>
+    <td>输出</td>
+    <td>表示辅助损失。</td>
+    <td>-</td>
+    <td>与input相同</td>
+    <td>ND</td>
+    <td>与lossOut一致</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>lseForZlossOut</td>
+    <td>输出</td>
+    <td>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None。</td>
+    <td>-</td>
+    <td>与input相同</td>
+    <td>ND</td>
+    <td>(N)</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>workspaceSize</td>
+    <td>输出</td>
+    <td>返回需要在Device侧申请的workspace大小。</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    <tr>
+    <td>executor</td>
+    <td>输出</td>
+    <td>返回op执行器，包含了算子计算流程。</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    <td>-</td>
+    </tr>
+    </tbody>
+    </table>
 
 - **返回值：**
 
-    返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-    ```
-    第一段接口完成入参校验，出现以下场景时报错：
-    161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut是空指针。
-    161002 (ACLNN_ERR_PARAM_INVALID): 1. 传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut的数据类型不在支持范围内。
-    ```
+  第一段接口完成入参校验，出现以下场景时报错：
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut是空指针。</td>
+      </tr>
+    </tbody>
+  </table>
 
 ## aclnnCrossEntropyLoss
 
 - **参数说明：**
-
-  - workspace(void*, 入参): 在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参): 在Device侧申请的workspace大小，由第一段接口aclnnCrossEntropyLossGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参): op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参): 指定执行任务的Stream流。
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
+      </colgroup>
+      <thead>
+      <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      </tr></thead>
+      <tbody>
+      <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnCrossEntropyLossGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+      </tr>
+      </tbody>
+    </table>
 
 - **返回值：**
 
-  - aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
   - target仅支持类标签索引，不支持概率输入。
   - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
-。
 
 ## 调用示例
 

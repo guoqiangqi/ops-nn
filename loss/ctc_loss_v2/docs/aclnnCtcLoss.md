@@ -1,6 +1,6 @@
 # aclnnCtcLoss
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/ctc_loss_v3)
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/ctc_lose_v3)
 
 ## 产品支持情况
 
@@ -16,9 +16,9 @@
 
 ## 功能说明
 
-- 算子功能：计算连接时序分类损失值。
+- 接口功能：计算连接时序分类损失值。
 
-- 计算表达式： 
+- 计算公式： 
   定义$y_{k}^{t}$表示在时刻$t$时真实字符为$k$的概率。（一般地，$y_{k}^{t}$是经过softmax之后的输出矩阵中的一个元素）。将字符集$L^{'}$可以构成的所有序列的集合称为$L^{'T}$，将$L^{'T}$中的任意一个序列称为路径，并标记为$π$。$π$的分布为公式(1)：
 
   $$
@@ -47,47 +47,234 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnCtcLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCtcLoss”接口执行计算。
 
-- `aclnnStatus aclnnCtcLossGetWorkspaceSize(const aclTensor* logProbs, const aclTensor* targets, const aclIntArray* inputLengths, const aclIntArray* targetLengths, int64_t blank, bool zeroInfinity, aclTensor* negLogLikelihoodOut, aclTensor* logAlphaOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
-- `aclnnStatus aclnnCtcLoss(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnCtcLossGetWorkspaceSize(
+ const aclTensor*     logProbs,
+ const aclTensor*     targets,
+ const aclIntArray*   inputLengths,
+ const aclIntArray*   targetLengths,
+ int64_t blank, bool  zeroInfinity,
+ aclTensor*           negLogLikelihoodOut,
+ aclTensor*           logAlphaOut,
+ uint64_t*            workspaceSize,
+ aclOpExecutor**      executor)
+```
+
+```Cpp
+aclnnStatus aclnnCtcLoss(
+ void*          workspace,
+ uint64_t       workspaceSize,
+ aclOpExecutor* executor,
+ aclrtStream    stream)
+```
 
 ## aclnnCtcLossGetWorkspaceSize
 
 - **参数说明：**
 
-  - logProbs(aclTensor*, 计算输入): 表示输出的对数概率，公式中的`y`，Device侧的aclTensor。shape为($T, N, C$)或($T, C$)，$T$为输入长度，$N$为批处理大小，$C$为类别数，必须大于0，包括空白标识。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  - targets(aclTensor*, 计算输入): 表示包含目标序列的标签，公式中的`π`，Device侧的aclTensor。数据类型支持INT64、INT32、BOOL、FLOAT、FLOAT16。当shape为($N, S$)，$S$为不小于$targetLengths$中的最大值的值；或者shape为(SUM($targetLengths$))，假设$targets$是未填充的而且在1维内级联的。当logProbs为2维时，N=1。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - inputLengths(aclIntArray*, 计算输入)：表示输入序列的实际长度，公式中的`T`为inputLengths中的元素，Host侧的aclIntArray。数组长度为$N$，数组中的每个值必须小于等于$T$。当logProbs为2维时，N=1。
-  - targetLengths(aclIntArray*, 计算输入)：表示目标序列的实际长度，公式中的`l`的长度为targetLengths中的元素，Host侧的aclIntArray。数组长度为$N$，当targets的shape为($N, S$)时，数组中的每个值必须小于等于$S$。当logProbs为2维时，N=1。
-  - blank(int64\_t, 计算输入)：表示空白标识，Host侧的整型。数值必须小于$C$大于等于0。
-  - zeroInfinity(bool, 计算输入)：表示是否将无限损耗和相关梯度归零，公式中的`zeroInfinity`，Host侧的bool类型。
-  - negLogLikelihoodOut(aclTensor*, 计算输出): 表示输出的损失值，公式中的`h`，Device侧的aclTensor。数据类型必须和logProbs一致。当logProbs为3维时，negLogLikelihoodOut的shape为($N$)的Tensor，否则negLogLikelihoodOut为0维Tensor。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - logAlphaOut(aclTensor*, 计算输出): 表示输入到目标的可能跟踪的概率，公式中的`p(l|x)`，Device侧的aclTensor。数据类型必须和logProbs一致，当logProbs为2维时，N=1。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：shape为($N, T, (2*max(targetLengths)+8)/8*8$)
-    - <term>昇腾910_95 AI处理器</term>：shape为($N, T, (2*max(targetLengths)+1)$)
-  - workspaceSize(uint64_t*, 出参): 返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor**, 出参): 返回op执行器，包含了算子计算流程。
+    <table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
+    <col style="width: 177px">
+    <col style="width: 120px">
+    <col style="width: 273px">
+    <col style="width: 292px">
+    <col style="width: 152px">
+    <col style="width: 110px">
+    <col style="width: 151px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>logProbs</td>
+        <td>输入</td>
+        <td>表示输出的对数概率，公式中的y。</td>
+        <td>-</td>
+        <td>FLOAT16、FLOAT、BFLOAT16</td>
+        <td>ND</td>
+        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>targets</td>
+        <td>输入</td>
+        <td>表示包含目标序列的标签，公式中的π。</td>
+        <td>当shape为(N,S)，S为不小于targetLengthstargetLengthstargetLengths中的最大值的值；或者shape为(SUM(targetLengths))，假设targets是未填充的而且在1维内级联的。当logProbs为2维时，N=1。</td>
+        <td>INT64、INT32、BOOL、FLOAT、FLOAT16</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>inputLengths</td>
+        <td>输入</td>
+        <td>表示输入序列的实际长度，公式中的T为inputLengths中的元素。</td>
+        <td>数组长度为N，数组中的每个值必须小于等于T。当logProbs为2维时，N=1</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>targetLengths</td>
+        <td>输入</td>
+        <td>表示目标序列的实际长度，公式中的l的长度为targetLengths中的元素。</td>
+        <td>数组长度为N，当targets的shape为(N,S)时，数组中的每个值必须小于等于S。当logProbs为2维时，N=1</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>blank</td>
+        <td>输入</td>
+        <td>表示空白标识。</td>
+        <td>数值必须小于C大于等于0</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>zeroInfinity</td>
+        <td>输入</td>
+        <td>表示是否将无限损耗和相关梯度归零，公式中的zeroInfinity。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>negLogLikelihoodOut</td>
+        <td>输出</td>
+        <td>表示输出的损失值，公式中的h。</td>
+        <td>数据类型必须和logProbs一致。当logProbs为3维时，negLogLikelihoodOut的shape为(N)的Tensor，否则negLogLikelihoodOut为0维Tensor</td>
+        <td>与logProbs一致</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>logAlphaOut</td>
+        <td>输出</td>
+        <td>表示输入到目标的可能跟踪的概率，公式中的p(l|x)</td>
+        <td>数据类型必须和logProbs一致。当logProbs为2维时，N=1</td>
+        <td>与logProbs一致</td>
+        <td>ND</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
+
+  - <term>Atlas 推理系列产品、Atlas 训练系列产品</term>：数据类型不支持FLOAT16、BFLOAT16。
+  - logAlphaOut：
+     - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>、<term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：shape为($N, T, (2*max(targetLengths)+8)/8*8$)。
+     - <term>昇腾910_95 AI处理器</term>：shape为($N, T, (2*max(targetLengths)+1)$)。
 
 - **返回值：**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  ```
+  
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：传入的logProbs、targets、inputLengths、targetLengths、negLogLikelihoodOut、logAlphaOut是空指针时。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. logProbs、targets、inputLengths、targetLengths的数据类型不在支持的范围之内。
-                                        2. logProbs、targets、inputLengths、targetLengths、negLogLikelihoodOut、logAlphaOut的Tensor不满足对应的shape要求，或者inputLengths、targetLengths的ArrayList的长度不满足要求。
-                                        3. blank不满足取值范围。
-  ```
+
+  <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的logProbs、targets、inputLengths、targetLengths、negLogLikelihoodOut、logAlphaOut是空指针时。</td>
+      </tr>
+      <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>logProbs、targets、inputLengths、targetLengths的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+      <td>logProbs、targets、inputLengths、targetLengths、negLogLikelihoodOut、logAlphaOut的Tensor不满足对应的shape要求，或者inputLengths、targetLengths的ArrayList的长度不满足要求。</td>
+      </tr>
+      <tr>
+      <td>blank不满足取值范围。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnCtcLoss
 
 - **参数说明：**
-
-  - workspace(void*, 入参): 在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参): 在Device侧申请的workspace大小，由第一段接口aclnnCtcLossGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参): op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参): 指定执行任务的Stream。
+   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
+      </colgroup>
+      <thead>
+      <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      </tr></thead>
+      <tbody>
+      <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnCtcLossGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+      </tr>
+      </tbody>
+    </table>
 
 - **返回值：**
 

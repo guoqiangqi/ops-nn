@@ -1,7 +1,8 @@
 # aclnnCrossEntropyLossGrad
-## 产品支持情况
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/cross_entropy_loss_grad)
 
+## 产品支持情况
+
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/cross_entropy_loss_grad)
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
@@ -15,8 +16,8 @@
 
 ## 功能说明
 
-- **算子功能**：aclnnCrossEntropyLoss的反向传播。
-- **计算公式**：
+- 接口功能：aclnnCrossEntropyLoss的反向传播。
+- 计算公式：
 
 $$
 ignoreMask_{target(t)}=\begin{cases}
@@ -113,45 +114,258 @@ $$
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnCrossEntropyLossGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCrossEntropyLossGrad”接口执行计算。
 
-* `aclnnStatus aclnnCrossEntropyLossGradGetWorkspaceSize(const aclTensor *gradLoss, const aclTensor *logProb, const aclTensor *target, const aclTensor *weightOptional, const aclTensor *gradZlossOptional, const aclTensor *lseForZlossOptional, char *reductionOptional, int64_t ignoreIndex, double labelSmoothing, double lseSquareScaleForZloss, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-* `aclnnStatus aclnnCrossEntropyLossGrad(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnCrossEntropyLossGradGetWorkspaceSize(
+ const aclTensor *gradLoss,
+ const aclTensor *logProb,
+ const aclTensor *target,
+ const aclTensor *weightOptional,
+ const aclTensor *gradZlossOptional,
+ const aclTensor *lseForZlossOptional,
+ char            *reductionOptional,
+ int64_t          ignoreIndex,
+ double           labelSmoothing,
+ double           lseSquareScaleForZloss,
+ const aclTensor *out,
+ uint64_t        *workspaceSize,
+ aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnCrossEntropyLossGrad(
+ void          *workspace,
+ uint64_t       workspaceSize,
+ aclOpExecutor *executor,
+ aclrtStream    stream)
+```
 
 ## aclnnCrossEntropyLossGradGetWorkspaceSize
 
 - **参数说明：**
   
-  - gradLoss（aclTensor\*，计算输入）：Device侧的aclTensor，正向输出loss的梯度。参数与公式中grad对应。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)，$N$为批处理大小；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
-  - logProb（aclTensor\*，计算输入）：Device侧的aclTensor，正向输入的logSoftmax计算结果，要求为一个维度为2D的Tensor，shape为 (N, C)，$C$为标签数，必须大于0。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
-  - target（aclTensor\*，计算输入）：Device侧的aclTensor，类索引，要求为一个维度为1D的Tensor，shape为 (N,)，取值范围为[0, C)。数据类型支持INT64，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
-  - weightOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入，要求shape为一个1D的Tensor，shape为(C,)。数据类型支持FLOAT，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
-  - gradZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。当reductionOptional为none时，要求为一个维度为1D的Tensor，shape为 (N,)；当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。当前暂不支持。
-  - lseForZlossOptional（aclTensor\*，计算输入）：Device侧的aclTensor，可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。要求为一个维度为1D的Tensor，shape为 (N,)。当前只支持传入nullptr。数据类型支持FLOAT16、FLOAT、BFLOAT16，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。当前暂不支持。
-  - reductionOptional（char*, 计算输入）：指定要应用于输出的缩减。Host侧的字符串。'none'：不应用缩减，'mean'：取输出的加权平均值，'sum'：求和输出。
-  - ignoreIndex（int64_t, 计算输入）：指定忽略不影响输入梯度的目标值。Host侧的整型。数值必须小于**C**，当小于零时视为无忽略标签。
-  - labelSmoothing（double, 计算输入）：表示计算损失时的平滑量。Host侧的浮点型。取值范围在[0.0, 1.0]的浮点数，其中0.0表示不平滑。当前仅支持输入0.0。
-  - lseSquareScaleForZloss（double, 计算输入）：zloss相关属性，0.0走pytorch原生分支，非0.0走zloss新分支。当前仅支持输入0.0。
-  - out（aclTensor\*，计算输出）：梯度计算结果，要求是一个2D的Tensor，shape为（N, C）。数据类型同gradLoss，支持BFLOAT16、FLOAT16、FLOAT，[数据格式](../../../docs/zh/context/数据格式.md)要求为ND。
-  - workspaceSize（uint64\_t\*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
+     <table style="undefined;table-layout: fixed; width: 1378px"><colgroup>
+    <col style="width: 200px">
+    <col style="width: 120px">
+    <col style="width: 272px">
+    <col style="width: 227px">
+    <col style="width: 149px">
+    <col style="width: 112px">
+    <col style="width: 153px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>gradLoss</td>
+        <td>输入</td>
+        <td>正向输出loss的梯度。参数与公式中grad对应。</td>
+        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</li></ul></td>
+        <td>FLOAT16、FLOAT、BFLOAT16</td>
+        <td>ND</td>
+        <td>(N,)<br>N为批处理大小</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>logProb</td>
+        <td>输入</td>
+        <td>正向输入的logSoftmax计算结果，要求为一个维度为2D的Tensor。</td>
+        <td>-</td>
+        <td>FLOAT16、FLOAT、BFLOAT16</td>
+        <td>ND</td>
+        <td>(N, C)<br>C为标签数，必须大于0</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>target</td>
+        <td>输入</td>
+        <td>类索引，要求为一个维度为1D的Tensor。</td>
+        <td>取值范围为[0, C)</td>
+        <td>INT64</td>
+        <td>ND</td>
+        <td>(N,)</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>weightOptional</td>
+        <td>输入</td>
+        <td>可选输入，要求shape为一个1D的Tensor。</td>
+        <td>-</td>
+        <td>FLOAT</td>
+        <td>-</td>
+        <td>(C,)</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>gradZlossOptional</td>
+        <td>输入</td>
+        <td>可选输入，当前仅支持传入nullptr。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。</td>
+        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</li></ul></td>
+        <td>FLOAT16、FLOAT、BFLOAT16</td>
+        <td>ND</td>
+        <td>(N,)</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>lseForZlossOptional</td>
+        <td>输入</td>
+        <td>可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。</td>
+        <td>要求为一个维度为1D的Tensor</td>
+        <td>FLOAT16、FLOAT、BFLOAT16</td>
+        <td>ND</td>
+        <td>(N,)</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>reductionOptional</td>
+        <td>输入</td>
+        <td>指定要应用于输出的缩减。</td>
+        <td><ul><li>'none'：不应用缩减</li><li>'mean'：取输出的加权平均值</li><li>'sum'：求和输出</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>ignoreIndex</td>
+        <td>输入</td>
+        <td>指定忽略不影响输入梯度的目标值。</td>
+        <td>数值必须小于C，当小于零时视为无忽略标签。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>labelSmoothing</td>
+        <td>输入</td>
+        <td>表示计算损失时的平滑量。取值范围在[0.0, 1.0]的浮点数，其中0.0表示不平滑。</td>
+        <td>当前仅支持输入0.0</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>lseSquareScaleForZloss</td>
+        <td>输入</td>
+        <td>zloss相关属性，0.0走pytorch原生分支，非0.0走zloss新分支。</td>
+        <td>当前仅支持输入0.0</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>out</td>
+        <td>输出</td>
+        <td>梯度计算结果，要求是一个2D的Tensor。</td>
+        <td>-</td>
+        <td>与gradLoss一致</td>
+        <td>ND</td>
+        <td>(N,C)</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
 
 - **返回值**：
   
-	aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-	```
-	第一段接口完成入参校验，出现以下场景时报错：
-	返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的gradLoss、logProb、target、out为空指针。
-	返回161002（ACLNN_ERR_PARAM_INVALID）：1. 传入的gradLoss、logProb、target、out的数据类型不在支持的范围内。
-	```
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的gradLoss、logProb、target、out为空指针。</td>
+      </tr>
+      <tr>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>gradLoss、logProb、target、weightOptional、gradZlossOptional、lseForZlossOptional的数据类型不在支持的范围内。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnCrossEntropyLossGrad
 
 - **参数说明：**
-  
-  - workspace（void\*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64\_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnCrossEntropyLossGradGetWorkspaceSize获取。
-  - executor（aclOpExecutor\*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream,入参）：指定执行任务的Stream。
+
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
+      </colgroup>
+      <thead>
+      <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      </tr></thead>
+      <tbody>
+      <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnCrossEntropyLossGradGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+      </tr>
+      </tbody>
+    </table>
 
 - **返回值：**
   
