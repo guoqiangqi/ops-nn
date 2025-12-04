@@ -87,8 +87,7 @@ __aicore__ inline void ReluV2<T>::Init(GM_ADDR x,  GM_ADDR z, const ReluV2Tiling
         outputGMZ.SetGlobalBuffer((__gm__ T*)z + globalBufferIndex, this->coreDataNum);
         pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
         pipe.InitBuffer(outputQueueZ, BUFFER_NUM, this->tileDataNum * sizeof(T));
-
-    }
+}
 
 template <typename T>
 __aicore__ inline void ReluV2<T>::CopyIn(int32_t progress)
@@ -96,7 +95,6 @@ __aicore__ inline void ReluV2<T>::CopyIn(int32_t progress)
     AscendC::LocalTensor<T> xLocal = inputQueueX.AllocTensor<T>();
     AscendC::DataCopy(xLocal, inputGMX[progress * this->tileDataNum], this->processDataNum);
     inputQueueX.EnQue(xLocal);
-
 }
 
 template <typename T>
