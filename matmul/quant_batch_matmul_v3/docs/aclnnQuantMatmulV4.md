@@ -20,31 +20,37 @@
 - 计算公式：
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
     - 无pertoken无bias：
+
       $$
       out = x1@x2 * scale + offset
       $$
 
     - bias INT32：
+
       $$
       out = (x1@x2 + bias) * scale + offset
       $$
 
     - bias BFLOAT16/FLOAT32（此场景无offset）：
+
       $$
       out = x1@x2 * scale + bias
       $$
 
     - pertoken无bias：
+
       $$
       out = x1@x2 * scale * pertokenScaleOptional
       $$
 
     - pertoken， bias INT32（此场景无offset）：
+
       $$
       out = (x1@x2 + bias) * scale * pertokenScaleOptional
       $$
 
     - pertoken， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
+
       $$
       out = x1@x2 * scale * pertokenScaleOptional + bias
       $$
