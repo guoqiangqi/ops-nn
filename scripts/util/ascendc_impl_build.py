@@ -16,6 +16,7 @@ import sys
 import os
 import re
 import datetime
+import json
 from typing import List
 
 import opdesc_parser
@@ -371,9 +372,9 @@ class AdpBuilder(opdesc_parser.OpDesc):
     def _gen_op_compile_option(self: any, op_compile_option_all: list = None):
         if op_compile_option_all is not None:
             if self.op_type in op_compile_option_all:
-                self.op_compile_option = op_compile_option_all[self.op_type]
+                self.op_compile_option = json.dumps(op_compile_option_all[self.op_type])
             elif "__all__" in op_compile_option_all:
-                self.op_compile_option = op_compile_option_all["__all__"]
+                self.op_compile_option = json.dumps(op_compile_option_all["__all__"])
 
 
     def _ip_argpack(self: any, default: bool = True) -> list:
