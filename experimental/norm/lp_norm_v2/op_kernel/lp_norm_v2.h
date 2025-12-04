@@ -52,7 +52,10 @@ private:
     __aicore__ inline void Reduce(int32_t progress, uint32_t axis);
     __aicore__ inline void ReduceInf(int32_t progress, uint32_t axis);
     __aicore__ inline void SumAndSyncAll(uint32_t axis);
+    __aicore__ inline void SumAndSyncAllInf(uint32_t axis);
     __aicore__ inline void Normalization(int32_t progress, uint32_t axis);
+    __aicore__ inline void NormalProcess();
+    __aicore__ inline void InfProcess();
 
 private:
     TPipe pipe;
@@ -66,6 +69,7 @@ private:
     TBuf<TPosition::VECCALC> tmp_base;    // 存储sum+epsilon
     TBuf<TPosition::VECCALC> row_base; 
     TBuf<TPosition::VECCALC> col_base; 
+    TBuf<TPosition::VECCALC> all_base; 
 
     uint32_t coreDataNum;
     uint32_t tileNum;
@@ -132,14 +136,35 @@ __aicore__ inline void LpNormV2<T>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace
     if(axis == 0) {
         pipe.InitBuffer(row_base, rows * sizeof(float));
         this->localSum = row_base.Get<float>();
-        Duplicate(this->localSum, 0.0, rows);
+        if(this->p == 0xFF800000){
+            Duplicate(this->localSum, 0x7F800000, rows);
+        }else if(this->p == 0x7F800000){
+            Duplicate(this->localSum, 0xFF800000, rows);
+        }else{
+            Duplicate(this->localSum, 0.0, rows);
+        }
     } else if(axis == 1) {
         pipe.InitBuffer(col_base, cols * sizeof(float));
         this->localSum = col_base.Get<float>();    
-        Duplicate(this->localSum, 0.0, cols);
+        if(this->p == 0xFF800000){
+            Duplicate(this->localSum, 0x7F800000, cols);
+        }else if(this->p == 0x7F800000){
+            Duplicate(this->localSum, 0xFF800000, cols);
+        }else{
+            Duplicate(this->localSum, 0.0, cols);
+        }
+    }else if(axis == -1){
+        pipe.InitBuffer(all_base, 8 * sizeof(float));
+        this->localSum = all_base.Get<float>();
+        if(this->p == 0xFF800000){
+            Duplicate(this->localSum, 0x7F800000, 1);
+        }else if(this->p == 0x7F800000){
+            Duplicate(this->localSum, 0xFF800000, 1);
+        }else{
+            Duplicate(this->localSum, 0.0, 1);
+        }
     }else{
-        this->localSum = tmp_base.Get<float>();
-        Duplicate(this->localSum, 0.0, 1)  ;
+        PRINTF("illegal axis data");
     }
 }
 
@@ -192,10 +217,7 @@ __aicore__ inline void LpNormV2<T>::Reduce(int32_t progress,uint32_t axis)
                 float prev = localSum.GetValue(colIdx);
                 localSum.SetValue(colIdx, prev + tileFloat.GetValue(i));
         }
-    }else{
-        PRINTF("illegal axis data");
     }
-
     inQueue.FreeTensor(tileLocal);
 }
 
@@ -208,34 +230,40 @@ __aicore__ inline void LpNormV2<T>::ReduceInf(int32_t progress,uint32_t axis)
     if constexpr ( IsSameType<T, half>::value){
         Cast(tileFloat, tileLocal, RoundMode::CAST_NONE, this->processDataNum);
     }
-    // abs^p
-    Abs(tileFloat, tileFloat, this->processDataNum);
-    Power(tileFloat, tileFloat, this->p, this->processDataNum);
     // 累加到localSum
     if(axis == -1){
-        float tileSum = 0.0f;
-        for (uint32_t i = 0; i < this->processDataNum; ++i) {
-            tileSum += tileFloat.GetValue(i);
+        if(this->p == 0x7F800000){//正无穷范数
+            float tileSum = 0xFF800000
+            for (uint32_t i = 0; i < this->processDataNum; ++i) {
+                tileSum = tileFloat.GetValue(i) > tilesum ? tileFloat.GetValue(i) : tilesum;
+            }
+            this->localSum.SetValue(0, tileSum > localSum.GetValue(0) ? tileSum : localSum.GetValue(0));
+        }else{
+            float tileSum = 0x7F800000
+            for (uint32_t i = 0; i < this->processDataNum; ++i) {
+                tileSum = tileFloat.GetValue(i) < tilesum ? tileFloat.GetValue(i) : tilesum;
+            }
+            this->localSum.SetValue(0, tileSum < localSum.GetValue(0) ? tileSum : localSum.GetValue(0));
         }
-        this->localSum.SetValue(0, localSum.GetValue(0) + tileSum);
-    }else if(axis == 0){
-        for (uint32_t i = 0; i < this->processDataNum; ++i) {
-            uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
-            uint32_t rowIdx = globalIdx % this->rows;
-            float prev = localSum.GetValue(rowIdx);
-            localSum.SetValue(rowIdx, prev + tileFloat.GetValue(i));
-        }
-    }else if(axis == 1){
-        for (uint32_t i = 0; i < this->processDataNum; ++i) {
+        
+    }else {
+        uint32_t realow = this->axis == 0 ? this->rows : this->cols;
+        if(this->p == 0x7F800000){
+            for (uint32_t i = 0; i < this->processDataNum; ++i) {
                 uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
-                uint32_t colIdx = globalIdx % cols;
-                float prev = localSum.GetValue(colIdx);
-                localSum.SetValue(colIdx, prev + tileFloat.GetValue(i));
+                uint32_t Idx = globalIdx % realow;
+                float prev = localSum.GetValue(Idx);
+                localSum.SetValue(Idx, prev > tileFloat.GetValue(i) ? prev : tileFloat.GetValue(i));
+            }
+        }else{
+            for (uint32_t i = 0; i < this->processDataNum; ++i) {
+                uint32_t globalIdx = globalBufferIndex + progress * this->tileDataNum + i;
+                uint32_t Idx = globalIdx % realow;
+                float prev = localSum.GetValue(Idx);
+                localSum.SetValue(Idx, prev < tileFloat.GetValue(i) ? prev : tileFloat.GetValue(i));
+            }
         }
-    }else{
-        PRINTF("illegal axis data");
     }
-
     inQueue.FreeTensor(tileLocal);
 }
 
@@ -246,11 +274,20 @@ __aicore__ inline void LpNormV2<T>::SumAndSyncAllInf(uint32_t axis)
     if(axis == -1){
         Duplicate(base, 0.0f, 8);           // 清零
         base.SetValue(0, localSum.GetValue(0));      // 只放第一个值
+        if(this->p == 0x7F800000){//max
+            AscendC::SetAtomicMax<float>();
+        }else{//min
+            AscendC::SetAtomicMin<float>();
+        }
         SetAtomicAdd<float>();
         DataCopy(workGm[0], base, 8);       // 搬 8 个 float (32B 对齐)
         SetAtomicNone();
     }else if (axis == 0){
-        SetAtomicAdd<float>();
+        if(this->p == 0x7F800000){//max
+            AscendC::SetAtomicMax<float>();
+        }else{//min
+            AscendC::SetAtomicMin<float>();
+        }
         for (uint32_t r = 0; r < this->rows; ++c) {
             uint32_t index = r * SLOT_STRIDE;
             Duplicate(base, 0.0f, 8);
@@ -259,7 +296,11 @@ __aicore__ inline void LpNormV2<T>::SumAndSyncAllInf(uint32_t axis)
         }
         SetAtomicNone();
     }else if(axis == 1){
-        SetAtomicAdd<float>();
+        if(this->p == 0x7F800000){//max
+            AscendC::SetAtomicMax<float>();
+        }else{//min
+            AscendC::SetAtomicMin<float>();
+        }
         for (uint32_t c = 0; c < colNum; ++c) {
             uint32_t index = c * SLOT_STRIDE;
             Duplicate(base, 0.0f, SLOT_STRIDE);
@@ -411,13 +452,9 @@ __aicore__ inline void LpNormV2<T>::Normalization(int32_t progress, uint32_t axi
     inQueue.FreeTensor(tileLocal);
 }
 
-
-
-
 template <typename T>
-__aicore__ inline void LpNormV2<T>::Process()
+__aicore__ inline void LpNormV2<T>::NormalProcess()
 {
-    if(this->p == )
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
     for (int32_t i = 0; i < loopCount-1; i++) {
@@ -440,6 +477,44 @@ __aicore__ inline void LpNormV2<T>::Process()
     CopyIn(loopCount-1);
     Normalization(loopCount-1, this->axis);
     CopyOut(loopCount-1);
+}
+
+template <typename T>
+__aicore__ inline void LpNormV2<T>::InfProcess()
+{
+    int32_t loopCount = this->tileNum;
+    this->processDataNum = this->tileDataNum;
+    for (int32_t i = 0; i < loopCount-1; i++) {
+        CopyIn(i);
+        ReduceInf(i, this->axis);
+    }
+    this->processDataNum = this->tailDataNum;
+    CopyIn(loopCount-1);
+    ReduceInf(loopCount-1, this->axis);
+
+    SumAndSyncAllInf(this->axis);
+
+    this->processDataNum = this->tileDataNum;
+    for (int32_t i = 0; i < loopCount-1; i++) {
+        CopyIn(i);
+        Normalization(i, this->axis);
+        CopyOut(i);
+    }
+    this->processDataNum = this->tailDataNum;
+    CopyIn(loopCount-1);
+    Normalization(loopCount-1, this->axis);
+    CopyOut(loopCount-1);
+}
+
+template <typename T>
+__aicore__ inline void LpNormV2<T>::Process()
+{   
+    //当P不为负无穷和正无穷时
+    if((this->p != 0xFF800000) && (this->p != 0x7F800000)){
+        NormalProcess();
+    }else{
+        InfProcess();
+    }
 }
 
 } // namespace NsLpNormV2
