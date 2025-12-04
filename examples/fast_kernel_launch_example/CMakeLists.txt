@@ -40,7 +40,7 @@ message(STATUS "$ENV{ASCEND_HOME_PATH}")
 if(DEFINED ENV{ASCEND_HOME_PATH})
     set(ASCEND_HOME "$ENV{ASCEND_HOME_PATH}" CACHE PATH "Ascend installation path" FORCE)
 else()
-    set(ASCEND_HOME "/usr/local/Ascend/latest" CACHE PATH "Ascend installation path")
+    set(ASCEND_HOME "/usr/local/Ascend/cann" CACHE PATH "Ascend installation path")
 endif()
 
 set(BISHENG "${ASCEND_HOME}/tools/ccec_compiler/bin/bisheng" CACHE FILEPATH "Path to Bisheng compiler")
