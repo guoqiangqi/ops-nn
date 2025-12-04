@@ -258,7 +258,7 @@ aclnnStatus aclnnAddRmsNormQuant(
   </tbody>
   </table>
   
-  - <term>Atlas 推理系列产品</term>:
+  - <term>Atlas 推理系列产品</term>：
     - 数据类型：
       - 入参`x1`、`x2`、`gamma`和出参`xOut`仅支持FLOAT16。
       - 入参`scales1`、`scales2Optional`仅支持FLOAT32。
@@ -489,7 +489,7 @@ int CreateAclTensor(
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化, 参考acl对外接口列表
+    // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
