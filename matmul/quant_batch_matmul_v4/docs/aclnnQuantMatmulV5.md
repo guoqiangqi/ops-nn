@@ -29,47 +29,55 @@
       $$
 
     - 无x1Scale无bias：
+
       $$
       out = x1@x2 * x2Scale + x2Offset
       $$
 
     - bias INT32：
+
       $$
       out = (x1@x2 + bias) * x2Scale + x2Offset
       $$
 
     - bias BFLOAT16/FLOAT32（此场景无offset）：
+
       $$
       out = x1@x2 * x2Scale + bias
       $$
 
     - x1Scale无bias：
+
       $$
       out = x1@x2 * x2Scale * x1Scale
       $$
 
     - x1Scale， bias INT32（此场景无offset）：
+
       $$
       out = (x1@x2 + bias) * x2Scale * x1Scale
       $$
 
     - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
+
       $$
       out = x1@x2 * scale * x1Scale + bias
       $$
-    
+
     - x1，x2为INT8，x1Scale, x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pertoken-pergroup量化):
+
       $$
       out = (x1 @ x2) * x1Scale * x2Scale + bias
       $$
 
     - x1，x2为INT4，x1Scale, x2Scale为FLOAT32，x2Offset为FLOAT16, out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化):
+
       $$
       out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
       $$
 
   - <term>昇腾910_95 AI处理器</term>：
-    
+
     支持T-C && T-T、K-C && K-T、G-B 、B-B 、mx、T-CG[量化模式](../../../docs/zh/context/量化介绍.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
     - **T-C && T-T量化模式**
       - x1，x2为INT8，无x1Scale，x2Scale为INT64/UINT64，可选参数x2Offset为FLOAT32，可选参数bias为INT32：
@@ -77,7 +85,7 @@
         $$
         out = (x1@x2 + bias) * x2Scale + x2Offset
         $$
-      
+
       - x1，x2为INT8，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为INT32；
       或x1，x2为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8，无x1Scale，x2Scale为INT64/UINT64，可选参数bias为FLOAT32：
 
@@ -90,7 +98,7 @@
         $$
         out = x1@x2 * x2Scale + bias
         $$
-      
+
       - x1，x2为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8，x1Scale为FLOAT32，x2Scale为FLOAT32，可选参数bias为FLOAT32：
 
         $$
@@ -114,7 +122,7 @@
         $$
 
     - **G-B && B-B && mx量化模式**
-  
+
       $$
       out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
       $$
@@ -338,7 +346,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
   </tbody></table>
- 
+
   - 公式一：
 
     $$
@@ -352,9 +360,9 @@ aclnnStatus aclnnQuantMatmulV5(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 1202px"><colgroup>
   <col style="width: 262px">
   <col style="width: 121px">
@@ -432,6 +440,7 @@ aclnnStatus aclnnQuantMatmulV5(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+  - 确定性说明：aclnnQuantMatmulV5默认确定性实现。
 
 输入和输出支持以下数据类型组合：
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -448,7 +457,7 @@ aclnnStatus aclnnQuantMatmulV5(
   | INT4/INT32                | INT4/INT32                | FLOAT32     | FLOAT32/BFLOAT16| null        | null     | null/INT32/BFLOAT16/FLOAT32   | null       | BFLOAT16              |
   | INT4/INT32                | INT4/INT32                | FLOAT32     | FLOAT32         | null        | null     | null/INT32/FLOAT16/FLOAT32    | null       | FLOAT16               |
   | INT4                | INT4                | FLOAT32     | FLOAT32         | FLOAT16        | null     | null    | null       | BFLOAT16               |
-  
+
 - <term>昇腾910_95 AI处理器</term>：
   | x1                        | x2                        | x1Scale     | x2Scale     | x2Offset | yScale | bias    | out                                    |
   | ------------------------- | ------------------------- | ----------- | ----------- | -------- | -------| ------- | -------------------------------------- |
@@ -607,7 +616,7 @@ aclnnStatus aclnnQuantMatmulV5(
       - T-CG量化模式：预留参数，当前版本不支持，需要传入nullptr。
     - 当x1Scale数据类型为FLOAT32时，shape可为1维或多维。
       - shape可以为1维, 当输入为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8时，shape可为（1, ）或（m, ）;
-      - 当x2Scale维度大于1时，x1Scale为2到6维, 即(batch, t, d), batch可不存在且与x1的batch保持一致。 
+      - 当x2Scale维度大于1时，x1Scale为2到6维, 即(batch, t, d), batch可不存在且与x1的batch保持一致。
         - transposeX1为false时t = ceil(m / 128)或 t = m, d = ceil(k / 128)。
         - transposeX1为true时t = ceil(k / 128), d = ceil(m / 128)或 d = m, 其中m与x1的m一致, k与x1的k一致。
     - 在mx量化中，x1Scale数据类型为FLOAT8_E8M0,
@@ -876,7 +885,7 @@ aclnnStatus aclnnQuantMatmulV5(
 - <term>昇腾910_95 AI处理器</term>：
 x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，bias为FLOAT32。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -1082,7 +1091,7 @@ x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>

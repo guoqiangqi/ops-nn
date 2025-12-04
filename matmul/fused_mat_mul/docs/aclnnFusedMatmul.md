@@ -1,5 +1,7 @@
 # aclnnFusedMatmul
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/fused_mat_mul)
+
 ## 产品支持情况
 
 <table style="undefined;table-layout: fixed; width: 1000px"><colgroup>
@@ -40,12 +42,12 @@
         <td><term>Atlas 200/300/500 推理产品</term></td>
         <td>×</td>
       </tr>
-  </tbody></table> 
+  </tbody></table>
 
 ## 功能说明
 
-- 算子功能：矩阵乘与通用向量计算融合。
-- 计算公式： 
+- 接口功能：矩阵乘与通用向量计算融合。
+- 计算公式：
 
   $$
   y = OP((x1 @ x2 + bias), x3)
@@ -87,23 +89,23 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFusedMatmulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedMatmul”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnFusedMatmulGetWorkspaceSize(
-  const aclTensor *x1, 
-  const aclTensor *x2, 
-  const aclTensor *bias, 
-  const aclTensor *x3, 
-  const char      *fusedOpType, 
-  int8_t           cubeMathType, 
-  const aclTensor *y, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x1,
+  const aclTensor *x2,
+  const aclTensor *bias,
+  const aclTensor *x3,
+  const char      *fusedOpType,
+  int8_t           cubeMathType,
+  const aclTensor *y,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
-```Cpp
+```cpp
 aclnnStatus aclnnFusedMatmul(
-  void            *workspace, 
-  uint64_t         workspaceSize, 
-  aclOpExecutor   *executor, 
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor,
   aclrtStream      stream)
 ```
 
@@ -227,7 +229,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>-</td>
       </tr>
   </tbody></table>
- 
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -321,15 +323,14 @@ aclnnStatus aclnnFusedMatmul(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-
-- 当fusedOpType取值为"add"、"mul"、"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16。
-- aclnnFusedMatmul默认确定性实现。
+  - 确定性说明：aclnnFusedMatmul默认确定性实现。
+  - 当fusedOpType取值为"add"、"mul"、"gelu_erf"、"gelu_tanh"时，x1、x2、x3的数据类型必须为BFLOAT16、FLOAT16。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

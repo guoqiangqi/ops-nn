@@ -20,45 +20,55 @@
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64，yOffset为FLOAT32，out为FLOAT16/BFLOAT16：
+
       $$
       out = ((x1 @ (x2*x2Scale)) + yoffset) * x1Scale
       $$
+
     - 无x1Scale无bias：
+
       $$
       out = x1@x2 * x2Scale + x2Offset
       $$
 
     - bias INT32：
+
       $$
       out = (x1@x2 + bias) * x2Scale + x2Offset
       $$
 
     - bias BFLOAT16/FLOAT32（此场景无offset）：
+
       $$
       out = x1@x2 * x2Scale + bias
       $$
 
     - x1Scale无bias：
+
       $$
       out = x1@x2 * x2Scale * x1Scale
       $$
 
     - x1Scale， bias INT32（此场景无offset）：
+
       $$
       out = (x1@x2 + bias) * x2Scale * x1Scale
       $$
 
     - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
+
       $$
       out = x1@x2 * scale * x1Scale + bias
       $$
-    
+
     - x1，x2为INT8，x1Scale, x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pertoken-pergroup量化):
+
       $$
       out = (x1 @ x2) * x1Scale * x2Scale + bias
       $$
 
     - x1，x2为INT4，x1Scale, x2Scale为FLOAT32，x2Offset为FLOAT16, out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化):
+
       $$
       out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
       $$
