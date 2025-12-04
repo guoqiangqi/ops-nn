@@ -102,7 +102,7 @@ aclnnStatus aclnnInplaceAddmm(
       - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
     * 3：USE_HF32，支持转换数据类型HFLOAT32计算。
       - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时， 不支持该选项。
+      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时， 保持输入类型计算。
   * workspaceSize(uint64_t *, 出参)：返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor **, 出参)：返回op执行器，包含了算子计算流程。
 
@@ -190,7 +190,7 @@ aclnnStatus aclnnInplaceAddmm(
       - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
     * 3：USE_HF32，支持转换数据类型HFLOAT32计算。
       - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时， 不支持该选项。
+      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时， 保持输入类型计算。
   * workspaceSize(uint64_t *, 出参)：返回需要在Device侧申请的workspace大小。
   * executor(aclOpExecutor **, 出参)：返回op执行器，包含了算子计算流程。
 
@@ -253,8 +253,6 @@ aclnnStatus aclnnInplaceAddmm(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-## 约束说明
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：不支持mat1和mat2两输入其中一个输入为BFLOAT16, 另一个输入为FLOAT或FLOAT16的数据类型推导。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
