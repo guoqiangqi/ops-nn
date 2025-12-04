@@ -2307,6 +2307,10 @@ SocMatMulRuleBase::PromoteResult Ascend310AMatMulRule::GetUpperDtypeByLookUpTabl
 }
 
 op::DataType Ascend310AMatMulRule::UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype) {
+        // 如果输出类型是FP32，则按照16进32出的逻辑计算
+        if (outOriDtype == op::DataType::DT_FLOAT) {
+            return outOriDtype;
+        }
         return upperDtype;
 }
 
