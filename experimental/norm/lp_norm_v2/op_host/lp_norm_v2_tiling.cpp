@@ -110,6 +110,7 @@ namespace optiling {
         auto dataType = context->GetInputDesc(0)->GetDataType();
         uint64_t ubDataNumber = UB_DATA_NUMBER_32;
         switch (dataType) {
+            case ge::DT_FLOAT16:
             case ge::DT_FLOAT:
                 ubDataNumber = UB_DATA_NUMBER_32;
                 break;
@@ -206,6 +207,8 @@ namespace optiling {
         uint32_t tilingKey = 0;
         if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) {
             tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
+        }else if(context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT16){
+            tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1);
         }
 
         context->SetTilingKey(tilingKey);
