@@ -38,5 +38,7 @@
         <path value="opp/include/aclnnop/level2"/>
         <path value="opp/include/aclnnop/ops_nn"/>
         <path value="opp/include/aclnnop/ops_nn/level2"/>
+        <path value="$(TARGET_ENV)/include/aclnnop" install_mod="550"/>
+        <path value="$(TARGET_ENV)/include/aclnnop/level2" install_mod="550"/>
     </dir_info>
 </block>
