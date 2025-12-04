@@ -234,8 +234,7 @@ static bool CheckImplMode(
 
 inline static bool IsV4SocCheck(const aclTensor* input, const aclTensor* weight, int64_t reduceAxis)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95 || GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                                    GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
         return true;
     }
     bool v4SingleReadTemplateSup = input->GetDataType() == weight->GetDataType() &&
