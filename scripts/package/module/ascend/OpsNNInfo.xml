@@ -34,6 +34,8 @@
         <path value="opp/built-in/op_api"/>
         <path value="opp/built-in/op_api/lib64"/>
         <path value="opp/built-in/op_api/lib64/$(ARCH)"/>
+        <path value="opp" install_mod="550"/>
+        <path value="opp/include" install_mod="550"/>
         <path value="opp/include/aclnnop"/>
         <path value="opp/include/aclnnop/level2"/>
         <path value="opp/include/aclnnop/ops_nn"/>
