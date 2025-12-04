@@ -701,19 +701,6 @@ TEST_F(l2_matmul_test, cubeMathType_2_fp32_fp32)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, cubeMathType_4_fp32_fp32)
-{
-    auto tensor_1_desc = TensorDesc({256, 2048}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_2_desc = TensorDesc({2048, 1024}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc = TensorDesc({256, 1024}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
-    int8_t cube_math_type = 4;
-    auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
 // TEST_F(l2_matmul_test, cubeMathType_3_fp32_fp32)
 // {
 //     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -736,9 +723,9 @@ TEST_F(l2_matmul_test, ascend910_95_test_mm_slice_invalid)
     int8_t cube_math_type = 0;
     auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
 
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2_matmul_test, ascend910_95_test_mm_slice_valid)
@@ -751,9 +738,9 @@ TEST_F(l2_matmul_test, ascend910_95_test_mm_slice_valid)
     int8_t cube_math_type = 0;
     auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
 
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACL_SUCCESS);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 TEST_F(l2_matmul_test, ascend910_95_test_bmm_transpose_scene1)
@@ -767,13 +754,13 @@ TEST_F(l2_matmul_test, ascend910_95_test_bmm_transpose_scene1)
     auto out_tensor_desc =
         TensorDesc({512, 150, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.0001, 0.0001);
 
-//     int8_t math_type = 1;
-//     uint64_t workspace_size = 0;
-//     aclnnStatus aclRet = 0;
-//     auto ut_false_false =
-//         OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), math_type);
-//     aclRet = ut_false_false.TestGetWorkspaceSize(&workspace_size);
-//     EXPECT_EQ(aclRet, ACL_SUCCESS);
+    int8_t math_type = 1;
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = 0;
+    auto ut_false_false =
+        OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), math_type);
+    aclRet = ut_false_false.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 TEST_F(l2_matmul_test, ascend910_95_test_bmm_transpose_scene2)

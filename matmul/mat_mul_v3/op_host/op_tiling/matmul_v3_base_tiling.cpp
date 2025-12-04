@@ -55,14 +55,13 @@ constexpr uint64_t N_ALIGNED = 16;
 constexpr uint64_t NCALC_THRES = 16;
 constexpr uint64_t MIN_TAIL = 512;
 constexpr uint64_t MULTI_CORE_SINGLE_K = 384;
-constexpr uint64_t MIN_K_FORCE_GRP = 2048;
 constexpr uint64_t CACHELINE = 512;
 constexpr uint64_t NUMBER_SIXTEEN = 16;
 constexpr uint64_t ND2NZ_THRES = 384;
 constexpr uint64_t VNCHW_UP_THRES = 72368;
 constexpr uint64_t VECTOR_D_BASE = 2048;
-constexpr size_t OP_IMPL_MODE_ATTR_NUM = 4;
-constexpr size_t OP_IMPL_MODE_ATTR_INDEX = 3;
+constexpr size_t HF32_ATTR_NUM = 4;
+constexpr size_t HF32_ATTR_INDEX = 3;
 constexpr uint64_t ONE_BATCH_DIM = 1;
 constexpr uint64_t TWO_BATCH_DIM = 2;
 constexpr uint64_t THREE_BATCH_DIM = 3;
@@ -231,9 +230,9 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
         args_.hasBias = true;
     }
 
-    if (attrs->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
-        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int32_t>(OP_IMPL_MODE_ATTR_INDEX - 1));
-        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(OP_IMPL_MODE_ATTR_INDEX));
+    if (attrs->GetAttrNum() >= HF32_ATTR_NUM) {
+        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int32_t>(HF32_ATTR_INDEX - 1));
+        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(HF32_ATTR_INDEX));
     }
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
     return ge::GRAPH_SUCCESS;
@@ -253,12 +252,10 @@ static inline void GetDtype(const gert::TilingContext &context, MatmulV3Args &ar
 {
     // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
-    if (context.GetAttrs()->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
-        args.isHf32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
-        args.isForceGrpAccForFp32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x4;
+    if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
+        args.isHf32 = *context.GetAttrs()->GetAttrPointer<bool>(HF32_ATTR_INDEX) ? 1 : 0;
     }
     OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
-    OP_LOGD(args.opName, "isForceGrpAccForFp32 flag is: %d", args.isForceGrpAccForFp32);
 
     args.aType = context.GetInputDesc(0)->GetDataType();
     args.bType = context.GetInputDesc(1)->GetDataType();
@@ -1911,7 +1908,7 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTilingBase()
                         (runInfo_.depthA1 * runInfo_.baseM + runInfo_.depthB1 * runInfo_.baseN) * dtypeSize;
     loadSize += args_.hasBias ? runInfo_.baseN * dtypeSize : 0;
     // Check L1 load size
-    uint64_t totalBSizeL1 = loadSize - (runInfo_.baseM - MIN_BASE_M_VALUE) * runInfo_.baseK * runInfo_.depthA1 * dtypeSize;
+    uint64_t totalBSizeL1 = loadSize - MIN_BASE_M_VALUE * runInfo_.baseK * dtypeSize;
     if (totalBSizeL1 > compileInfo_.l1Size) {
         OP_LOGI(args_.opName, "min A size in L1 and total B size in L1 is larger than total L1 size, cannot be fullLoad.");
         tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
@@ -2441,23 +2438,11 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
     return CheckSingleTilingOk(tmpRunInfo);
 }
 
-bool MatmulV3BaseTiling::SupportForceGrpAccForFp32() const
-{
-    if (args_.kValue >= MIN_K_FORCE_GRP && args_.aType == ge::DT_FLOAT && args_.isForceGrpAccForFp32) {
-        return true;
-    }
-    return false;
-}
-
 bool MatmulV3BaseTiling::SupportMultiSplitK() const
 {
     // 判断是否为支持多核切k的芯片
     if (!compileInfo_.supportL12BtBf16 && !compileInfo_.supportL0c2out) {
         return false;
-    }
-    // 判断是否为分组累加模式
-    if (SupportForceGrpAccForFp32()) {
-        return true;
     }
     bool kIsEnoughMultiCore = args_.kValue >= compileInfo_.aicNum * MULTI_CORE_SINGLE_K;
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, BASIC_BLOCK_SIZE_128);

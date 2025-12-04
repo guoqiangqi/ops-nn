@@ -60,7 +60,6 @@ struct MmOpInfo {
   // HF32 Flag
   int64_t opImplModeEnum = 0x1;
   bool enableHf32 = false;
-  bool enableForceGrpAccForFp32 = false;
   bool supporSplitK = false;
   int64_t aiCoreCnt;
   // mm api shape info
