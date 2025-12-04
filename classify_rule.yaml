@@ -41,7 +41,6 @@ ops-nn:
       - "*/*/op_graph/**/*.h"
       - "*/*/op_kernel_aicpu/**/*.h"
       - "matmul/common/matmul_act/**/*.h"
-      - "matmul/common/fusedmatmul_act/**/*.h"
       - conv/common/op_host/op_tiling/arch35/*
       - conv/conv2d_v2/op_host/op_tiling/arch35/*
       - conv/conv3d_v2/op_host/op_tiling/arch35/*

@@ -57,7 +57,6 @@ get_filename_component(OPS_KERNEL_BINARY_SCRIPT     "${OPS_NN_DIR}/scripts/kerne
 get_filename_component(OPS_KERNEL_BINARY_CONFIG     "${OPS_NN_DIR}/scripts/kernel/binary_config"       REALPATH)
 get_filename_component(OPS_ADV_ACT                  "${OPS_NN_DIR}/common/act"                        REALPATH)
 get_filename_component(OPS_MATMUL_ACT               "${OPS_NN_DIR}/matmul/common/matmul_act"           REALPATH)
-get_filename_component(OPS_FUSEDMATMUL_ACT          "${OPS_NN_DIR}/matmul/common/fusedmatmul_act"           REALPATH)
 
 # python
 if(NOT DEFINED ASCEND_PYTHON_EXECUTABLE)

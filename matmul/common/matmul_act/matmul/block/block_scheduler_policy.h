@@ -29,14 +29,7 @@ struct BuiltInIterBatchScheduler {};
 struct BuiltInMergeBatchScheduler {};
 struct BuiltInBatchMatmulToMulScheduler {};
 struct IterateKScheduler {};
-struct MisplaceCoreScheduler {};
-struct L2NormMisplaceCoreScheduler {};
-struct L2TailOptMisplaceCoreScheduler {};
-struct AswtScheduler {};
 struct QuantIterateKScheduler {};
-struct GroupedMatmulAswtScheduler {};
-struct GroupedMatmulPerTileAswtScheduler {};
-struct GroupedMatmulAswtWithTailSplitScheduler {};
 } // namespace Gemm
 } // namespace Act
 #endif
