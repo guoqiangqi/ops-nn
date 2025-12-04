@@ -122,10 +122,11 @@ public:
                     ((static_cast<uint64_t>(self_->ctx.convTiling->dilationW) & MASK_8) << DILATIONW_OFFSET) |
                     ((static_cast<uint64_t>(self_->ctx.convTiling->dilationH) & MASK_8) << DILATIONH_OFFSET) |
                     ((static_cast<uint64_t>(channelSize_) & MASK_16) << CIN_OFFSET);
+                param_.SetConfig1(xt_);
             }
             xm_ = ((currentKL0 & MASK_16) << 0) | ((posK & MASK_16) << POSK_OFFSET) | xmtmp_;
-            img2colv2_cbuf_to_ca((__ca__ typename Intf::FmapT *)self_->ctx.al0.GetPhyAddr(),
-                                (__cbuf__ typename Intf::FmapT *)self_->ctx.al1.GetPhyAddr(), xm_, xt_);
+            param_.SetConfig0(xm_);
+            LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(self_->ctx.al0, self_->ctx.al1, param_);
         }
     };
 
@@ -170,6 +171,7 @@ private:
     uint64_t xm_ = 0;
     uint64_t xt_ = 0;
     uint64_t xmtmp_ = 0;
+    Load3DBitModeParam param_;
 };
 
 template <class Intf, typename OutputT, uint64_t FixpipeIdx = 0>
