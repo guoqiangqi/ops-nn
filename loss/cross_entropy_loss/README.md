@@ -56,23 +56,23 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>input</td>
+      <td>x</td>
       <td>输入</td>
-      <td>表示输入，公式中的`input`。</td>
+      <td>公式中的x。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>target</td>
+      <td>y</td>
       <td>输入</td>
-      <td>表示标签，公式中的`y`。</td>
+      <td>表示标签，公式中的y。</td>
       <td>INT64，INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>weightOptional</td>
+      <td>weight</td>
       <td>可选输入</td>
-      <td><li>表示为每个类别指定的缩放权重，公式中的`weight`。<li>默认为全1。</td>
+      <td><li>表示为每个类别指定的缩放权重，公式中的weight。<li>默认为全1。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -114,28 +114,28 @@
     <tr>
       <td>lossOut</td>
       <td>输出</td>
-      <td>表示输出损失，对应公式中的`loss`。</td>
+      <td>表示输出损失，对应公式中的loss。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>logProbOut</td>
       <td>输出</td>
-      <td>输出给反向计算的输出，对应公式中的`logProb`。</td>
+      <td>输出给反向计算的输出，对应公式中的logProb。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zlossOut</td>
       <td>输出</td>
-      <td><li>表示辅助损失，对应公式中的`zlossOut`。<li>当前暂不支持。</td>
+      <td><li>表示辅助损失，对应公式中的zlossOut。<li>当前暂不支持。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>lseForZlossOut</td>
       <td>输出</td>
-      <td><li>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None，对应公式中的`lse`。<li>当前暂不支持。</td>
+      <td><li>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None，对应公式中的lse。<li>当前暂不支持。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>

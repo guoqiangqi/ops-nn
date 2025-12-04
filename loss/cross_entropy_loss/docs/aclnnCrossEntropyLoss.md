@@ -6,7 +6,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -79,7 +79,7 @@ aclnnStatus aclnnCrossEntropyLoss(
 
 ## aclnnCrossEntropyLossGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
     <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
     <col style="width: 208px">
     <col style="width: 120px">
@@ -105,7 +105,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <tr>
     <td>input</td>
     <td>输入</td>
-    <td>表示输入，公式中的input。</td>
+    <td>公式中的input。</td>
     <td>-</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
@@ -136,7 +136,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>reductionOptional</td>
     <td>输入</td>
     <td>表示loss的归约方式。</td>
-    <td>支持["mean", "sum", "none"]</td>
+    <td>支持["mean", "sum", "none"]。</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>labelSmoothing</td>
     <td>输入</td>
     <td>表示计算loss时的平滑量。</td>
-    <td>数值在[0.0, 1.0]之间</td>
+    <td>数值在[0.0, 1.0]之间。</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -166,7 +166,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>lseSquareScaleForZloss</td>
     <td>输入</td>
     <td>表示zloss计算所需的scale。公式中的lse_square_scale_for_zloss。</td>
-    <td>数值在[0, 1)之间。当前仅支持传入0。</td>
+    <td>数值在[0, 1)之间。当前暂不支持。</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>returnZloss</td>
     <td>输入</td>
     <td>控制是否返回zloss输出。</td>
-    <td>需要输出zLoss时传入True，否则传入False。当前仅支持传入False。</td>
+    <td>需要输出zLoss时传入True，否则传入False。当前暂不支持。</td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>zlossOut</td>
     <td>输出</td>
     <td>表示辅助损失。</td>
-    <td>-</td>
+    <td>当前暂不支持。</td>
     <td>与input相同</td>
     <td>ND</td>
     <td>与lossOut一致</td>
@@ -216,7 +216,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>lseForZlossOut</td>
     <td>输出</td>
     <td>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None。</td>
-    <td>-</td>
+    <td>当前暂不支持。</td>
     <td>与input相同</td>
     <td>ND</td>
     <td>(N)</td>
@@ -245,34 +245,47 @@ aclnnStatus aclnnCrossEntropyLoss(
     </tbody>
     </table>
 
-- **返回值：**
+- **返回值**
 
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
-    <col style="width: 276px">
-    <col style="width: 132px">
-    <col style="width: 836px">
+    <col style="width: 319px">
+    <col style="width: 125px">
+    <col style="width: 800px">
     </colgroup>
     <thead>
       <tr>
-      <th>返回值</th>
-      <th>错误码</th>
-      <th>描述</th>
+        <th>返回值</th>
+        <th>错误码</th>
+        <th>描述</th>
       </tr></thead>
     <tbody>
       <tr>
-      <td>ACLNN_ERR_PARAM_NULLPTR</td>
-      <td>161001</td>
-      <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut是空指针。</td>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut是空指针。</td>
+      </tr>
+      <tr>
+        <td>ACLNN_ERR_PARAM_INVALID</td>
+        <td>161002</td>
+        <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut的数据类型不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+        <td rowspan="2">561002</td>
+        <td>传入的input、target、weightOptional的shape不在支持范围内。</td>
+      </tr>
+      <tr>
+        <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>
       </tr>
     </tbody>
-  </table>
+    </table>
 
 ## aclnnCrossEntropyLoss
 
-- **参数说明：**
+- **参数说明**
     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
       <col style="width: 200px">
       <col style="width: 162px">
@@ -308,7 +321,7 @@ aclnnStatus aclnnCrossEntropyLoss(
       </tbody>
     </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 

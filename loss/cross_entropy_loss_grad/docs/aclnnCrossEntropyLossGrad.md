@@ -6,7 +6,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>昇腾910_95 AI处理器</term>                             |    ×     |
+| <term>昇腾910_95 AI处理器</term>                             |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
@@ -141,17 +141,17 @@ aclnnStatus aclnnCrossEntropyLossGrad(
 
 ## aclnnCrossEntropyLossGradGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
   
-     <table style="undefined;table-layout: fixed; width: 1378px"><colgroup>
-    <col style="width: 200px">
+    <table style="undefined;table-layout: fixed; width: 1546px"><colgroup>
+    <col style="width: 214px">
+    <col style="width: 123px">
+    <col style="width: 307px">
+    <col style="width: 276px">
+    <col style="width: 217px">
     <col style="width: 120px">
-    <col style="width: 272px">
-    <col style="width: 227px">
+    <col style="width: 140px">
     <col style="width: 149px">
-    <col style="width: 112px">
-    <col style="width: 153px">
-    <col style="width: 145px">
     </colgroup>
     <thead>
       <tr>
@@ -169,7 +169,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>gradLoss</td>
         <td>输入</td>
         <td>正向输出loss的梯度。参数与公式中grad对应。</td>
-        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</li></ul></td>
+        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N,)<br>N为批处理大小</td>
@@ -189,7 +189,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>target</td>
         <td>输入</td>
         <td>类索引，要求为一个维度为1D的Tensor。</td>
-        <td>取值范围为[0, C)</td>
+        <td>取值范围为[0, C)。</td>
         <td>INT64</td>
         <td>ND</td>
         <td>(N,)</td>
@@ -208,8 +208,8 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       <tr>
         <td>gradZlossOptional</td>
         <td>输入</td>
-        <td>可选输入，当前仅支持传入nullptr。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。</td>
-        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</li></ul></td>
+        <td>可选输入。参数与公式中gradZloss对应。zloss相关输入，如果正向有zloss的额外输出，反向有个grad_zloss的输入。</td>
+        <td><ul><li>当reductionOptional为none时，要求为一个维度为1D的Tensor。</li><li>当reductionOptional为mean/sum时，要求为一个维度为0D的Tensor。</li><li>当前暂不支持。</li></ul></td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N,)</td>
@@ -219,7 +219,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>lseForZlossOptional</td>
         <td>输入</td>
         <td>可选输入。zloss相关输入，如果lse_square_scale_for_zloss非0，正向额外输出的lse_for_zloss中间结果给反向用于计算lse。</td>
-        <td>要求为一个维度为1D的Tensor</td>
+        <td><ul><li>要求为一个维度为1D的Tensor。</li><li>当前暂不支持。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N,)</td>
@@ -229,7 +229,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>reductionOptional</td>
         <td>输入</td>
         <td>指定要应用于输出的缩减。</td>
-        <td><ul><li>'none'：不应用缩减</li><li>'mean'：取输出的加权平均值</li><li>'sum'：求和输出</li></ul></td>
+        <td><ul><li>none：不应用缩减。</li><li>mean：取输出的加权平均值。</li><li>sum：求和输出。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -249,7 +249,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>labelSmoothing</td>
         <td>输入</td>
         <td>表示计算损失时的平滑量。取值范围在[0.0, 1.0]的浮点数，其中0.0表示不平滑。</td>
-        <td>当前仅支持输入0.0</td>
+        <td>当前仅支持输入0.0。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -259,7 +259,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
         <td>lseSquareScaleForZloss</td>
         <td>输入</td>
         <td>zloss相关属性，0.0走pytorch原生分支，非0.0走zloss新分支。</td>
-        <td>当前仅支持输入0.0</td>
+        <td>当前暂不支持。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -297,7 +297,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       </tr>
     </tbody></table>
 
-- **返回值**：
+- **返回值**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
@@ -321,16 +321,20 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       <td>传入的gradLoss、logProb、target、out为空指针。</td>
       </tr>
       <tr>
-    <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
       <td>gradLoss、logProb、target、weightOptional、gradZlossOptional、lseForZlossOptional的数据类型不在支持的范围内。</td>
+      <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>传入的logProb、target、weightOptional的shape不在支持范围内。</td>
       </tr>
     </tbody>
     </table>
 
 ## aclnnCrossEntropyLossGrad
 
-- **参数说明：**
+- **参数说明**
 
     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
       <col style="width: 200px">
@@ -367,7 +371,7 @@ aclnnStatus aclnnCrossEntropyLossGrad(
       </tbody>
     </table>
 
-- **返回值：**
+- **返回值**
   
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
