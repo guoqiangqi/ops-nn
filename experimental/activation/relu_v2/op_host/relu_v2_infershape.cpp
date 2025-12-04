@@ -43,15 +43,7 @@ static ge::graphStatus InferShapeReluV2(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-
     *yShape = *xShape;  
-    // // 填充输出shape大小
-    // auto xShapeSize = xShape->GetDimNum();
-    // yShape->SetDimNum(xShapeSize);
-    // for (size_t i = 0; i < xShapeSize; i++) {
-    //     int64_t dim = xShape->GetDim(i);
-    //     yShape->SetDim(i, dim);
-    // }
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeReluV2");
     return GRAPH_SUCCESS;
