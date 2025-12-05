@@ -25,7 +25,6 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "common/inc/error_util.h"
-// #include "op_util.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "error_util.h"
