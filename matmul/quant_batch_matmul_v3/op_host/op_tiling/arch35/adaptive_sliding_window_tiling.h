@@ -69,7 +69,7 @@ public:
 protected:
     ge::graphStatus CalcUbTiling() override;
     bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *> &mandatoryShape, const gert::StorageShape* biasShape,
+    bool CheckShape(const std::vector<gert::Shape *>& mandtoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape,
                     const std::vector<int64_t> &dimValueOfMKN) const override;
     void CalL1Tiling();
@@ -108,7 +108,7 @@ protected:
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
     void Reset();
 
-    bool isLoadBalanceSupportDtype(ge::DataType inputDtype);
+    bool IsLoadBalanceSupportDtype(ge::DataType inputDtype) const;
     void LoadBalanceDataReset();
     bool OptimizeEdgeBasicBlock();
     uint64_t CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t mCnt, uint64_t nCnt,

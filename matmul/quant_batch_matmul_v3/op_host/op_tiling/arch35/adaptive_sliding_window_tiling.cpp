@@ -135,7 +135,7 @@ bool AdaptiveSlidingWindowTiling::CheckDtype() const
 }
 
 bool AdaptiveSlidingWindowTiling::CheckShape(
-    const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
+    const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
     QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
@@ -146,7 +146,7 @@ bool AdaptiveSlidingWindowTiling::CheckShape(
     }
     OP_TILING_CHECK(qmmV3Checker == nullptr,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"), return false);
-    bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    bool res = qmmV3Checker->CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
     return true;
@@ -1025,7 +1025,7 @@ the divisor is zero: WINDOW_LEN %% nCnt.",
     return true;
 }
 
-bool AdaptiveSlidingWindowTiling::isLoadBalanceSupportDtype(ge::DataType inputDtype)
+bool AdaptiveSlidingWindowTiling::IsLoadBalanceSupportDtype(ge::DataType inputDtype) const
 {
     return std::find(LOAD_BALANCE_DTYPE_SUPPORT_LIST.begin(), LOAD_BALANCE_DTYPE_SUPPORT_LIST.end(), inputDtype) !=
            LOAD_BALANCE_DTYPE_SUPPORT_LIST.end();
@@ -1037,8 +1037,8 @@ bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
     if (compileInfo_.supportMmadS8S4) {
         return true;
     }
-    if (!(inputParams_.isMxPerGroup && !isAFullLoad_ && isLoadBalanceSupportDtype(inputParams_.aDtype) &&
-          isLoadBalanceSupportDtype(inputParams_.bDtype) && !inputParams_.transA && inputParams_.transB)) {
+    if (!(inputParams_.isMxPerGroup && !isAFullLoad_ && IsLoadBalanceSupportDtype(inputParams_.aDtype) &&
+          IsLoadBalanceSupportDtype(inputParams_.bDtype) && !inputParams_.transA && inputParams_.transB)) {
         return true;
     }
     OP_TILING_CHECK(adaptiveWin_.baseM == 0UL,
