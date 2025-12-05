@@ -76,13 +76,13 @@ aclnnStatus aclnnApplyAdamWV2(
 - **参数说明：**
 
     <table style="undefined;table-layout: fixed; width: 1424px"><colgroup>
-    <col style="width: 230px">
+    <col style="width: 232px">
+    <col style="width: 125px">
+    <col style="width: 275px">
+    <col style="width: 289px">
+    <col style="width: 227px">
     <col style="width: 120px">
-    <col style="width: 300px">
-    <col style="width: 200px">
-    <col style="width: 185px">
-    <col style="width: 100px">
-    <col style="width: 124px">
+    <col style="width: 140px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -111,51 +111,51 @@ aclnnStatus aclnnApplyAdamWV2(
         <td>mRef</td>
         <td>输入/输出</td>
         <td>adamw优化器中m参数，公式中的m。</td>
-        <td>shape、dtype要求与“varRef”参数一致</td>
-        <td>与“varRef”参数一致</td>
+        <td>-</td>
+        <td>与“varRef”参数一致。</td>
         <td>ND</td>
-        <td>与“self”一致</td>
+        <td>与“self”一致。</td>
         <td>√</td>
       </tr>
       <tr>
         <td>vRef</td>
         <td>输入/输出</td>
         <td>adamw优化器中v参数，公式中的v。</td>
-        <td>shape、dtype要求与“varRef”参数一致</td>
-        <td>与“varRef”参数一致</td>
+        <td>-</td>
+        <td>与“varRef”参数一致。</td>
         <td>ND</td>
-        <td>与“self”一致</td>
+        <td>与“self”一致。</td>
         <td>√</td>
       </tr>
       <tr>
         <td>maxGradNormOptionalRef</td>
         <td>输入/输出</td>
         <td>保存v参数的最大值，公式中的v。</td>
-        <td>shape要求与“varRef”参数一致，此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选</td>
-        <td>与“varRef”参数一致</td>
+        <td>此参数在amsgrad参数为true时必选，在amsgrad参数为false时可选。</td>
+        <td>与“varRef”参数一致。</td>
         <td>ND</td>
-        <td>与“varRef”参数一致</td>
+        <td>与“varRef”参数一致。</td>
         <td>√</td>
       </tr>
       <tr>
         <td>grad</td>
         <td>输入</td>
         <td>梯度数据，公式中的gt。</td>
-        <td>shape要求与“varRef”参数一致</td>
-        <td>与“varRef”参数一致</td>
+        <td>-</td>
+        <td>与“varRef”参数一致。</td>
         <td>ND</td>
-        <td>与“varRef”参数一致</td>
+        <td>与“varRef”参数一致。</td>
         <td>√</td>
       </tr>
       <tr>
         <td>step</td>
         <td>输入</td>
         <td>迭代次数，公式中的t。</td>
-        <td>元素个数为1</td>
+        <td>元素个数为1。</td>
         <td>INT64、FLOAT32</td>
         <td>ND</td>
         <td>-</td>
-        <td>√</td>
+        <td>x</td>
       </tr>
       <tr>
         <td>lr</td>
@@ -240,7 +240,7 @@ aclnnStatus aclnnApplyAdamWV2(
       <tr>
         <td>executor</td>
         <td>输出</td>
-        <td>内存地址。</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
