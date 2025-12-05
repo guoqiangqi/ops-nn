@@ -305,7 +305,6 @@ constexpr uint32_t FORMAT_FM_INDEX = 0;
 constexpr uint32_t FORMAT_WEIGHT_INDEX = 1;
 constexpr uint32_t FORMAT_BIAS_INDEX = 2;
 
-constexpr uint32_t L1_SIZE_VALUE = 524488;
 constexpr uint32_t MIN_M_L1_SIZE = 16;
 
 constexpr uint32_t L1_SCORE_BASE_5_POINTS = 5;

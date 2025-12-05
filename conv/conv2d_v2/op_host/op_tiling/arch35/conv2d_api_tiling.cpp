@@ -1011,7 +1011,7 @@ bool Conv2dTiling::CheckBBmodeLimits(Conv2DBasicBlockInfo& conv2DBasicBlockInfo)
     }
     TILING_LOG_DEBUG("scaleSize:%ld, hasQuantScale:%d, channelWiseCoeff:%f", scaleSize, hasQuantScale,
                     shapeInfo.channelWiseCoeff);
-    int64_t availableL1Size = L1_SIZE_VALUE - biasSize - scaleSize;
+    int64_t availableL1Size = platformInfo.l1Size - biasSize - scaleSize;
     int64_t fMapDtypeSize = static_cast<int64_t>(DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype));
     int64_t maxHiWiL1 = availableL1Size / fMapDtypeSize /
         static_cast<int64_t>(CONST_VALUE_2) / static_cast<int64_t>(cubeInfo.k0) / innerBatch;
@@ -1088,9 +1088,9 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad()
     fmapUsedL1Size = AlignB(hiAL1min * wiAL1min * kAL1min * fMapDtypeSize, C0_SIZE) * innerBatch;
  
     uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
-    if (minL1LoadSize > L1_SIZE_VALUE) {
-        TILING_LOG_DEBUG("KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %u",
-            minL1LoadSize, L1_SIZE_VALUE);
+    if (minL1LoadSize > platformInfo.l1Size) {
+        TILING_LOG_DEBUG("KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
+            minL1LoadSize, platformInfo.l1Size);
         return false;
     }
     return true;
@@ -1137,7 +1137,9 @@ bool Conv2dTiling::CheckL1SizeLimit()
     minHiAL1 = (minHiAL1 < static_cast<uint64_t>(shapeInfo.orgHi)) ? minHiAL1 : static_cast<uint64_t>(shapeInfo.orgHi);
     minAL1Size = minHiAL1 * shapeInfo.orgWi * cubeInfo.k0 * fMapDtypeSize * innerBatch;
     uint64_t minL1LoadSize = minAL1Size + minBL1Size + minBiasSize + minScaleSize;
-    if (minL1LoadSize > L1_SIZE_VALUE) {
+    if (minL1LoadSize > platformInfo.l1Size) {
+        TILING_LOG_DEBUG("CheckL1SizeLimit, current L1size: %lu, maxL1Size: %lu",
+            minL1LoadSize, platformInfo.l1Size);
         return false;
     }
     return true;
