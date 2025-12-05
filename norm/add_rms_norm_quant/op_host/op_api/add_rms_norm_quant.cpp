@@ -58,7 +58,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuant(
 
     int dstType = IDX_INT8;
     return AddRmsNormQuantInner(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, 
-                                nullptr, axis, epsilon,divMode, dstType, executor);
+                                betaOptional, axis, epsilon,divMode, dstType, executor);
 }
 
 const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuant(
@@ -72,7 +72,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuant(
     OP_LOGD("AddRmsNormQuant L0_DFX.");
 
     return AddRmsNormQuantInner(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, 
-                                nullptr, axis, epsilon,divMode, dstType, executor);
+                                betaOptional, axis, epsilon,divMode, dstType, executor);
 }
 
 OP_TYPE_REGISTER(AddRmsNormQuantV2);
