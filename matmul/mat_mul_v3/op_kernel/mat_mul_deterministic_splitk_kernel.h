@@ -403,7 +403,11 @@ __aicore__ inline void ReduceKNzInUb(GM_ADDR cGM, GM_ADDR mmGM, uint64_t coreSiz
         uint64_t rowBlockNum = alignedN / 16; // nz base block, 16 x 16, 4  7
         uint64_t colBlockNum = alignedN / 16; // nz base block, 16 x 16, 4  10
         uint64_t currSplitN = 16;
-        uint64_t currOutCOffset = index * tiling.N * tiling.singleCoreM; // 0
+        if (orderFlag) {
+            uint64_t currOutCOffset = index * tiling.singleCoreN;
+        } else {
+            uint64_t currOutCOffset = index * tiling.N * tiling.singleCoreM;
+        }
         // it seems that singleCoreM is less than 384
         uint64_t pIndex = 0;
         auto eventMTE3toMTE2Zero = GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>();
