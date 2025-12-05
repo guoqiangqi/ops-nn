@@ -31,44 +31,201 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnScaledMaskedSoftmaxGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScaledMaskedSoftmax”接口执行计算。
 
-+ `aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(const aclTensor* x, const aclTensor* mask, double scale, bool fixedTriuMask, aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)`
-+ `aclnnStatus aclnnScaledMaskedSoftmax(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(
+    const aclTensor* x, 
+    const aclTensor* mask, 
+    double scale, 
+    bool fixTriuMask, 
+    aclTensor*       y, 
+    uint64_t*        workspaceSize, 
+    aclOpExecutor**  executor)
+```
+```Cpp
+aclnnStatus aclnnScaledMaskedSoftmax(
+    void*          workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor* executor, 
+    aclrtStream    stream)
+```
 
 ## aclnnScaledMaskedSoftmaxGetWorkspaceSize
 
 - **参数说明：**
-  
-  * x (aclTensor\*, 计算输入)：公式中的输入张量x，Device侧的aclTensor，表示输入的数据，维度需要为4维，数据类型支持FLOAT32、FLOAT16、BFLOAT16，x与mask的shape满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  * mask (aclTensor\*, 计算输入)：公式中的输入张量mask，Device侧的aclTensor，表示需要需要对x执行的掩码，数据类型支持Bool，mask在前两维上需要可以broadcast成x的shape，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  * scale (double, 计算输入)：公式中的scale，表示数据缩放的大小。
-  * fixedTriuMask (bool, 计算输入)：表示是否需要从在算子内生成上三角的mask Tensor，仅支持False。
-  * y (aclTensor\*, 计算输出)：输出Tensor，Device侧的aclTensor，scaledMaskedX的Softmax结果，数据类型支持BFLOAT16、FLOAT16、FLOAT，数据类型和shape与x相同，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  * workspaceSize (uint64_t\*, 出参)：返回需要在Device侧申请的workspace大小。
-  * executor (aclOpExecutor\**, 出参)：返回op执行器，包含算子计算流程。
 
-- **返回值：**
-  
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+- **参数说明**：
+  <table style="undefined;table-layout: fixed; width: 1567px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 120px">
+  <col style="width: 300px">
+  <col style="width: 250px">
+  <col style="width: 212px">
+  <col style="width: 100px">
+  <col style="width: 300px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>输入的数据，公式中的x。</td>
+      <td>shape需要与mask满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>[B,N,S1,S2]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mask</td>
+      <td>输入</td>
+      <td>需要对x执行的掩码，公式中的mask。</td>
+      <td>shape需要与x满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</td>
+      <td>BOOL</td>
+      <td>ND</td>
+      <td>[B,N,S1,S2]、[B,1,S1,S2]、[1,N,S1,S2]、[1,1,S1,S2]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scale</td>
+      <td>输入</td>
+      <td>数据缩放的大小，公式中的scale。</td>
+      <td>-</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>fixTriuMask</td>
+      <td>输入</td>
+      <td>表示是否需要从在算子内生成上三角的mask Tensor。</td>
+      <td>仅支持false</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>scaledMaskedX的Softmax结果，公式中的y</td>
+      <td>数据类型与shape需要和x一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>[B,N,S1,S2]</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-  ```
+- **返回值**：
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
-  161001 ACLNN_ERR_PARAM_NULLPTR：1. 传入的x、y是空指针时。
-                                  2. fixedTriuMask为false时，mask为空指针。
-  161002 ACLNN_ERR_PARAM_INVALID：1. x、mask、y数据类型不在支持的范围之内。
-                                  2. x、mask、y的shape不为4维。
-                                  3. x的第四维大于4096或者等于0。
-                                  4. x和y的shape不同。
-                                  5. mask不能broadcast成x的shape。
-  ```
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="2">161001</td>
+      <td>x、y是空指针。</td>
+    </tr>
+    <tr>
+      <td>fixedTriuMask为false时，mask为空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>x、mask、y数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>x、mask、y的shape不为4维。</td>
+    </tr>
+    <tr>
+      <td>x的第四维大于4096或者等于0。</td>
+    </tr>
+    <tr>
+      <td>x和y的shape不同。</td>
+    </tr>
+    <tr>
+      <td>mask不能broadcast成x的shape。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnScaledMaskedSoftmax
 
-- **参数说明：**
-  
-  * workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  * workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnScaledMaskedSoftmaxGetWorkspaceSize获取。
-  * executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  * stream(aclrtStream, 入参)：指定执行任务的Stream。
+- **参数说明**：
+  <table><thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnScaledMaskedSoftmaxGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
+
 - **返回值：**
   
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -81,7 +238,7 @@
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
-## 调用示例
+
 ```c++
 #include <iostream>
 #include <vector>

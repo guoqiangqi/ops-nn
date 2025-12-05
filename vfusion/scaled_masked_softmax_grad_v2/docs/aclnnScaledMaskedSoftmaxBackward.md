@@ -31,63 +31,214 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScaledMaskedSoftmaxBackward”接口执行计算。
 
-- `aclnnStatus aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *y, const aclTensor *mask, double scale, bool fixTriuMask, aclTensor* out, uint64_t *workspaceSize, aclOpExecutor **executor)`
-
-- `aclnnStatus aclnnScaledMaskedSoftmaxBackward(void *workspace, uint64_t workspaceSize,  aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(
+    const aclTensor* gradOutput, 
+    const aclTensor* y, 
+    const aclTensor* mask, 
+    double scale, 
+    bool fixTriuMask, 
+    aclTensor*       out, 
+    uint64_t*        workspaceSize, 
+    aclOpExecutor**  executor)
+```
+```Cpp
+aclnnStatus aclnnScaledMaskedSoftmaxBackward(
+    void*          workspace, 
+    uint64_t       workspaceSize, 
+    aclOpExecutor* executor, 
+    aclrtStream    stream)
+```
 
 ## aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-  - gradOutput（aclTensor*，计算输入）：反向传播的梯度值，即上一层的输出梯度，公式中的gradOutput，Device侧的aclTensor。shape仅支持4维，最后一维范围是[0, 4096]，数据类型支持FLOAT16、FLOAT32、BFLOAT16，gradOutput与mask满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
+- **参数说明**：
+  <table style="undefined;table-layout: fixed; width: 1567px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 120px">
+  <col style="width: 300px">
+  <col style="width: 250px">
+  <col style="width: 212px">
+  <col style="width: 100px">
+  <col style="width: 300px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>gradOutput</td>
+      <td>输入</td>
+      <td>反向传播的梯度值，即上一层的输出梯度，公式中的gradOutput。</td>
+      <td><ul><li>数据类型与shape需要和y一致。</li><li>shape需要与mask满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>[B,N,S1,S2]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输入</td>
+      <td>softmax函数的输出值，公式中的y。</td>
+      <td><ul><li>数据类型与shape需要和gradOutput一致。</li><li>shape需要与mask满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>[B,N,S1,S2]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mask</td>
+      <td>输入</td>
+      <td>用于对计算结果进行掩码，公式中的mask。</td>
+      <td>shape需要与y满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</td>
+      <td>BOOL</td>
+      <td>ND</td>
+      <td>[B,N,S1,S2]、[B,1,S1,S2]、[1,N,S1,S2]、[1,1,S1,S2]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scale</td>
+      <td>输入</td>
+      <td>用于对输出进行缩放，公式中的scale。</td>
+      <td>-</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>fixTriuMask</td>
+      <td>输入</td>
+      <td>表示是否需要在算子内生成上三角的mask Tensor。</td>
+      <td>仅支持false</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示y的梯度，公式中的out</td>
+      <td>数据类型与shape需要和gradOutput、y一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>[B,N,S1,S2]</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-  - y（aclTensor*，计算输入）：softmax函数的输出值，公式中的y，Device侧的aclTensor。shape和dtype与gradOutput一致，数据类型支持FLOAT16、FLOAT32、BFLOAT16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-
-  - mask(aclTensor*，计算输入): 用于对计算结果进行掩码，公式中的mask，Device侧的aclTensor。shape支持4维，数据类型支持BOOL，mask后两维与gradOutput一致，且mask可以broadcast成gradOutput。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-
-  - scale（double，计算输入）：用于对输出进行缩放，公式中的scale。
-
-  - fixTriuMask（bool，计算输入）：表示是否需要在算子内生成上三角的mask Tensor，仅支持false。
-
-  - out（aclTensor*，计算输出）：函数的输出是输入的梯度值，即对输入进行求导后的结果，公式中的out，Device侧的aclTensor。shape和dtype与gradOutput一致，数据类型支持FLOAT16、FLOAT32、BFLOAT16。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-
-  - workspaceSize（uint64_t *，出参）：返回需要在Device侧申请的workspace大小。
-
-  - executor（aclOpExecutor \**，出参）：返回op执行器，包含了算子计算流程。
-
-- **返回值：**
+- **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001（ACLNN_ERR_PARAM_NULLPTR）：传入的gradOutput、y、mask和输出out是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. gradOutput、y、mask、out不是4维。
-                                        2. gradOutput、y、out的shape和dtype不一致。
-                                        3. mask后两维与gradOutput后两维不一致。
-                                        4. gradOutput与mask不满足broadcast关系。
-                                        5. gradOutput、y不是支持的数据类型。
-                                        6. mask不是支持的数据类型。
-                                        7. 数据格式不是ND。
-                                        8. fixTriuMask不是false。
-  ```
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>gradOutput、y、mask和输出out是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
+      <td>gradOutput、y、mask、out的数据类型和shape以及数据格式不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、y、out的shape和dtype不一致。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、y与mask不满足broadcast关系。</td>
+    </tr>
+    <tr>
+      <td>fixTriuMask不是false。</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## aclnnScaledMaskedSoftmaxBackward
 
-- **参数说明：**
-
-  - workspace（void *，入参）：在Device侧申请的workspace内存地址。
-
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize获取。
-
-  - executor（aclOpExecutor *，入参）：op执行器，包含了算子计算流程。
-
-  - stream（aclrtStream，入参）：指定执行任务的Stream。
-
+- **参数说明**：
+  <table><thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+## 约束说明
+
+- 尾轴S2范围在(0,4096]。
+- mask的shape支持前两维和gradOutput、y不同，但需要满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
 
 ## 调用示例
 
