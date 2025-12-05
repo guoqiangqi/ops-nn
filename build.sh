@@ -1238,7 +1238,7 @@ main() {
     exit $?
   fi
   mkdir -p "${BUILD_PATH}"
-  cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} ..
+  cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} -DPREPROCESS_ONLY=ON ..
 
   if [[ "$CI_MODE" == "TRUE" ]]; then
     set_ci_mode
@@ -1246,7 +1246,7 @@ main() {
     parse_op_dependencies
   fi
 
-  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
+  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} -DPREPROCESS_ONLY=OFF ..
 
   if [[ "$ENABLE_TEST" == "TRUE" ]]; then
     build_ut

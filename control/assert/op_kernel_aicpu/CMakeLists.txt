@@ -11,10 +11,7 @@
 set(ASCEND_OP_NAME "" CACHE STRING "Ascend op names to compile")
 set(OP_TYPE "assert")
 
-if(NOT ASCEND_OP_NAME)
-  message(STATUS "ASCEND_OP_NAME not set, aicpu not supported compile all.")
-  return()
-else()
+if(ASCEND_OP_NAME)
   set(_ASCEND_OP_NAME_TMP "${ASCEND_OP_NAME}")
   separate_arguments(_ASCEND_OP_NAME_TMP)
 
