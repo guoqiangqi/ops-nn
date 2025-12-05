@@ -22,6 +22,7 @@
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
 #include "level0/add.h"
+#include "level0/avgpool_update.h"
 #include "level0/avgpool_v2.h"
 #include "level0/axpy.h"
 #include "level0/broadcast_to.h"
@@ -253,7 +254,13 @@ const aclTensor* AvgPoolNchw(
 {
     return x;
 }
-
+const aclTensor* AvgPoolUpdate5Hd(
+    const aclTensor* x1, const aclTensor* /*x2*/, const aclIntArray* /*ksize*/, const aclIntArray* /*strides*/,
+    const char* /*paddingMode*/, const aclIntArray* /*pads*/, const char* /*dataFormat*/, const bool /*ceilMode*/,
+    const bool /*exclusive*/, aclOpExecutor* /*executor*/)
+{
+    return x1;
+}
 const aclTensor* BroadcastTo(
     const aclTensor* x, const aclTensor* /*y*/, const aclTensor* /*shape*/, aclOpExecutor* /*executor*/)
 {
