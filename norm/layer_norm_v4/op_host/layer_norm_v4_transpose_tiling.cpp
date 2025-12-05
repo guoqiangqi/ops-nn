@@ -56,9 +56,6 @@ bool LayerNormV4TransposeTiling::IsCapable()
     if (commonParams.isRegBase) {
         return false;
     }
-    if (!commonParams.isAscend310P && (commonParams.rowSize > TRANSPOSE_ROW_LIMIT / TWO || commonParams.rowSize == 1)) {
-        return false;
-    }
     if ((commonParams.rowSize > TRANSPOSE_ROW_LIMIT) || (commonParams.rowSize == commonParams.rowAlign)) {
         OP_LOGI(
             context_->GetNodeName(),

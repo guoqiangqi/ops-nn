@@ -24,7 +24,6 @@ constexpr uint64_t N_ROW_LIMIT = 32;
 
 bool LayerNormV4SingleReadTiling::IsCapable()
 {
-    return false;
     if (commonParams.isRegBase) {
         return false;
     }
