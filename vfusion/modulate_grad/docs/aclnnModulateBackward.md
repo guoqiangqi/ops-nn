@@ -21,7 +21,7 @@
     公式：
     $$
     \begin{cases}
-    \text{grad\_x} = \text{grad\_output} \odot \left(1 + \text{scale}^{\uparrow L}\right) \\
+    \text{grad\_input} = \text{grad\_output} \odot \text{scale}^{\uparrow L} \\
     \text{grad\_scale} = \sum_{l=1}^{L} (\text{grad\_output} \odot \text{input})_{b,l,d} \\
     \text{grad\_shift} = \sum_{l=1}^{L} \text{grad\_output}_{b,l,d}
     \end{cases}
@@ -35,7 +35,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnModulateBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnModulateBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnModulateBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnModulateBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnModulateBackwardGetWorkspaceSize(
@@ -115,7 +115,7 @@ aclnnStatus aclnnModulateBackward(
     <tr>
       <td>shift</td>
       <td>输入</td>
-      <td>可选参数，表示平移的系数，公式中的shift。</td>
+      <td>可选参数，表示平移的系数，决定是否有对应输出。</td>
       <td>数据类型需要与grad_output相同且只支持2维输入。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnModulateBackward(
   </tbody></table>
 - **返回值**：
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
   
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
@@ -245,15 +245,48 @@ aclnnStatus aclnnModulateBackward(
   </table>
 - **返回值**：
   
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
+  第一段接口完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的grad_output或input是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>输入和输出的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>input、scale、shift之间的shape不满足约束。</td>
+    </tr>
+    <tr>
+      <td>输入维度超过3维</td>
+    </tr>
+  </tbody>
+  </table>
 
 ## 约束说明
-无
+1.scale和shift是二维向量，第一维需要和input的第一维shape相同，第二维需要和input的第三维shape相同。
+2.输入gradoutput的shape需要和输入input的shape保持一致。
 
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 ```Cpp
 #include <iostream>
 #include <vector>
