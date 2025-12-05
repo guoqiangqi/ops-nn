@@ -2146,7 +2146,7 @@ aclnnStatus Ascend910BMatMulRule::PromoteDtype(const aclTensor* matA, const aclT
         }
 
         // 更新 kernel support outputDtype
-        mmOpInfo.support_info.output_dtype = UpdateOutputDtype(upperDtype, out->GetDataType());
+        mmOpInfo.support_info.output_dtype = UpdateOutputDtype(upperDtype, out->GetDataType(), cubeMathType);
 
         // 更新 biasDtype
         if (bias != nullptr){
@@ -2200,8 +2200,14 @@ SocMatMulRuleBase::PromoteResult Ascend910BMatMulRule::GetUpperDtypeByLookUpTabl
         return promoteResultTable[inputCase][cubeMathType];
 }
 
-op::DataType Ascend910BMatMulRule::UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype) {
-        return upperDtype;
+op::DataType Ascend910BMatMulRule::UpdateOutputDtype(
+    op::DataType upperDtype, op::DataType outOriDtype, int8_t cubeMathType) {
+    // 支持FP32的类型的out参与计算, out可以保持输入要求的类型,不需要做cast
+    if ((socVersion == op::SocVersion::ASCEND910B || socVersion == op::SocVersion::ASCEND910_93) &&
+        (cubeMathType != USE_FP16) && outOriDtype == op::DataType::DT_FLOAT) {
+        return op::DataType::DT_FLOAT;
+    }
+    return upperDtype;
 }
 
 op::DataType Ascend910BMatMulRule::UpdateBiasDtype(op::DataType upperDtype, op::DataType biasOriDtype) {

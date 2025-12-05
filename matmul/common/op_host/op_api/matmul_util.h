@@ -330,7 +330,7 @@ private:
 
     PromoteResult GetUpperDtypeByLookUpTable(int inputCase, int8_t cubeMathType) override;
 
-    op::DataType UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype) ;
+    op::DataType UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype, int8_t cubeMathType) ;
 
     op::DataType UpdateBiasDtype(op::DataType upperDtype, op::DataType biasOriDtype) ;
 };
