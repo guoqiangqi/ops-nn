@@ -8,30 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file softplus_v2_grad.cpp
- * \brief
- */
-
-
 #include "softplus_v2_grad.h"
 
-// 对齐计算函数
 __aicore__ inline uint32_t AlignSize(uint32_t size, uint32_t alignment) {
     return (size + alignment - 1) / alignment * alignment;
 }
 
-__aicore__ inline void KernelSoftplusV2Grad::Init(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
+__aicore__ inline void KernelSoftplusV2Grad::Init(TPipe* pipeIn, GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
                                                    const SoftplusV2GradTilingData& tilingData) {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     
+    this->pipe = pipeIn;  // 使用外部传入的TPipe指针
     uint32_t coreIdx = GetBlockIdx();
     this->betaVal = tilingData.beta;
     this->thresholdVal = tilingData.threshold;
     this->dataType = tilingData.dataType;
     this->typeLength = tilingData.typeLength;
 
-    // 核心数据分配（大核/小核）
+    // 核心数据分配（无修改）
     if (coreIdx < tilingData.tailBlockNum) {
         this->coreDataNum = tilingData.bigCoreDataNum;
         this->tileNum = tilingData.finalBigTileNum;
@@ -47,7 +41,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(GM_ADDR gradOutput, GM_ADDR se
     }
     this->tileDataNum = tilingData.tileDataNum;
 
-    // 计算全局偏移量
+    // 全局偏移量（无修改）
     uint32_t globalOffset = 0;
     if (coreIdx < tilingData.tailBlockNum) {
         globalOffset = coreIdx * tilingData.bigCoreDataNum;
@@ -55,7 +49,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(GM_ADDR gradOutput, GM_ADDR se
         globalOffset = tilingData.tailBlockNum * tilingData.bigCoreDataNum + (coreIdx - tilingData.tailBlockNum) * tilingData.smallCoreDataNum;
     }
 
-    // 绑定全局缓冲区（按数据类型区分）
+    // 绑定全局缓冲区（无修改）
     if (dataType == 0) {
         auto gradOutputHalf = reinterpret_cast<__gm__ half*>(gradOutput);
         auto selfHalf = reinterpret_cast<__gm__ half*>(self);
@@ -82,43 +76,27 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(GM_ADDR gradOutput, GM_ADDR se
         gradInputGmBf16.SetGlobalBuffer(gradInputBf16 + globalOffset, this->coreDataNum);
     }
 
-    // 关键修复：确保缓冲区大小满足对齐要求
-    uint32_t dataCopyAlignment = 32;    // DataCopy需要32字节对齐
-    uint32_t computeAlignment = 256;    // Compare需要256字节对齐
-    
-    // 计算对齐后的缓冲区大小
+    // 对齐参数（保持现有对齐方式：计算对齐256，数据拷贝对齐32）
+    uint32_t dataCopyAlignment = 32;
+    uint32_t computeAlignment = 256;
     uint32_t bufferSizeCompute = AlignSize(this->processDataNum_computes * sizeof(float), computeAlignment);
     uint32_t bufferSizeCopy = AlignSize(this->tileDataNum * typeLength, dataCopyAlignment);
 
-    // 初始化队列缓冲区
-    pipe.InitBuffer(gradOutputQueue, BUFFER_NUM, bufferSizeCopy);
-    pipe.InitBuffer(selfQueue, BUFFER_NUM, bufferSizeCopy);
-    pipe.InitBuffer(gradInputQueue, BUFFER_NUM, bufferSizeCopy);
+    // 使用TPipe指针初始化缓冲区（参考Softplus算子）
+    pipe->InitBuffer(gradOutputQueue, BUFFER_NUM, bufferSizeCopy);
+    pipe->InitBuffer(selfQueue, BUFFER_NUM, bufferSizeCopy);
+    pipe->InitBuffer(gradInputQueue, BUFFER_NUM, bufferSizeCopy);
     
-    // 初始化计算缓冲区（确保256字节对齐）
-    pipe.InitBuffer(betaSelfBuf, bufferSizeCompute);
-    pipe.InitBuffer(expNegBetaSelfBuf, bufferSizeCompute);
-    pipe.InitBuffer(onePlusExpBuf, bufferSizeCompute);
-    pipe.InitBuffer(sigmoidBuf, bufferSizeCompute);
-    pipe.InitBuffer(thresholdBuf, bufferSizeCompute);
-    pipe.InitBuffer(maskBuf, bufferSizeCompute);
-    pipe.InitBuffer(safeBetaSelfBuf, bufferSizeCompute);
-    pipe.InitBuffer(tempBuf1, bufferSizeCompute);
-    pipe.InitBuffer(tempBuf2, bufferSizeCompute);
-    pipe.InitBuffer(selectResultBuf, bufferSizeCompute);
-    pipe.InitBuffer(gradOutputFloatBuf, bufferSizeCompute);
-    pipe.InitBuffer(selfFloatBuf, bufferSizeCompute);
-    pipe.InitBuffer(gradInputFloatBuf, bufferSizeCompute);
-    pipe.InitBuffer(constantOneBuf, bufferSizeCompute);
-    pipe.InitBuffer(negBetaSelfBuf, bufferSizeCompute);
-    pipe.InitBuffer(divNumeratorBuf, bufferSizeCompute);
-    pipe.InitBuffer(divDenominatorBuf, bufferSizeCompute);
+    // 优化后的计算缓冲区初始化（减少到5个，参考Softplus算子的缓冲区设计）
+    pipe->InitBuffer(mainComputeBuf, bufferSizeCompute * 3);    // 用于存储输入输出浮点数据
+    pipe->InitBuffer(intermediateBuf, bufferSizeCompute);       // 主要中间计算结果
+    pipe->InitBuffer(maskBuf, bufferSizeCompute / 4);           // 掩码缓冲区（uint8类型，大小减半）
+    pipe->InitBuffer(tempBuf1, bufferSizeCompute);              // 临时计算缓冲区
+    pipe->InitBuffer(tempBuf2, bufferSizeCompute);              // 临时计算缓冲区
 }
 
 __aicore__ inline void KernelSoftplusV2Grad::Process() {
     int32_t loopCount = this->tileNum;
-    
-    // 处理完整Tile
     for (int32_t i = 0; i < loopCount - 1; i++) {
         this->processDataNum = this->tileDataNum;
         this->currentProcessDataNumComputes = this->processDataNum_computes;
@@ -126,8 +104,6 @@ __aicore__ inline void KernelSoftplusV2Grad::Process() {
         Compute(i);
         CopyOut(i);
     }
-    
-    // 处理Tail Tile
     this->processDataNum = this->tailDataNum;
     this->currentProcessDataNumComputes = this->tailprocessDataNum_computes;
     CopyIn(loopCount - 1);
@@ -136,7 +112,6 @@ __aicore__ inline void KernelSoftplusV2Grad::Process() {
 }
 
 __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
-    // 确保拷贝长度32字节对齐
     uint32_t alignedCopyLength = AlignSize(this->processDataNum, 32 / typeLength);
     uint32_t offset = progress * this->tileDataNum;
     
@@ -165,7 +140,6 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
 }
 
 __aicore__ inline void KernelSoftplusV2Grad::CopyOut(int32_t progress) {
-    // 确保拷贝长度32字节对齐
     uint32_t alignedCopyLength = AlignSize(this->processDataNum, 32 / typeLength);
     uint32_t offset = progress * this->tileDataNum;
     
@@ -184,35 +158,25 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyOut(int32_t progress) {
     }
 }
 
-// __aicore__ inline float KernelSoftplusV2Grad::Bf16ToFloat(bfloat16_t bf_val) {
-//     uint32_t tmp = (static_cast<uint32_t>(bf_val) << 16);
-//     return *reinterpret_cast<float*>(&tmp);
-// }
-
-// __aicore__ inline bfloat16_t KernelSoftplusV2Grad::FloatToBf16(float f_val) {
-//     uint32_t tmp = *reinterpret_cast<uint32_t*>(&f_val);
-//     uint32_t rounding_bias = ((tmp >> 16) & 1) + 0x7FFF;
-//     tmp += rounding_bias;
-//     return static_cast<bfloat16_t>(tmp >> 16);
-// }
-
 __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
-    const float zero = 0.0f;
     const float one_val = 1.0f;
     const float neg_one = -1.0f;
+    uint32_t alignedComputeLength = AlignSize(this->processDataNum, 64);
 
-    // 确保计算数据个数满足256字节对齐（Compare操作要求）
-    uint32_t alignedComputeLength = AlignSize(this->processDataNum, 64); // 64个float满足256字节对齐
+    // 优化后的缓冲区使用（参考Softplus算子的缓冲区规划）
+    LocalTensor<float> mainCompute = mainComputeBuf.Get<float>();
+    LocalTensor<float> intermediate = intermediateBuf.Get<float>();
+    LocalTensor<uint8_t> linearMask = maskBuf.Get<uint8_t>();
+    LocalTensor<float> temp1 = tempBuf1.Get<float>();
+    LocalTensor<float> temp2 = tempBuf2.Get<float>();
 
-    // 初始化计算缓冲区
-    LocalTensor<float> gradOutputFloat = gradOutputFloatBuf.Get<float>();
-    LocalTensor<float> selfFloat = selfFloatBuf.Get<float>();
-    LocalTensor<float> gradInputFloat = gradInputFloatBuf.Get<float>();
-    Duplicate(gradOutputFloat, zero, this->currentProcessDataNumComputes);
-    Duplicate(selfFloat, zero, this->currentProcessDataNumComputes);
-    Duplicate(gradInputFloat, zero, this->currentProcessDataNumComputes);
+    // 计算mainCompute缓冲区的子张量用于不同的数据
+    uint32_t tensorSize = this->currentProcessDataNumComputes * sizeof(float);
+    LocalTensor<float> gradOutputFloat = mainCompute;
+    LocalTensor<float> selfFloat = mainCompute[tensorSize];
+    LocalTensor<float> gradInputFloat = mainCompute[tensorSize * 2];
 
-    // 数据类型转换（统一转为float计算）
+    // 数据类型转换（无修改）
     if (dataType == 0) {
         LocalTensor<half> gradOutputLocal = gradOutputQueue.DeQue<half>();
         LocalTensor<half> selfLocal = selfQueue.DeQue<half>();
@@ -232,69 +196,38 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
         LocalTensor<bfloat16_t> selfLocal = selfQueue.DeQue<bfloat16_t>();
         Cast(gradOutputFloat, gradOutputLocal, RoundMode::CAST_NONE, this->processDataNum);
         Cast(selfFloat, selfLocal, RoundMode::CAST_NONE, this->processDataNum);
-        // for (uint32_t i = 0; i < this->processDataNum; ++i) {
-        //     gradOutputFloat.SetValue(i, Bf16ToFloat(gradOutputLocal.GetValue(i)));
-        //     selfFloat.SetValue(i, Bf16ToFloat(selfLocal.GetValue(i)));
-        // }
         gradOutputQueue.FreeTensor(gradOutputLocal);
         selfQueue.FreeTensor(selfLocal);
     }
 
-    // 1. 计算 beta * self
-    LocalTensor<float> betaSelf = betaSelfBuf.Get<float>();
-    Duplicate(betaSelf, zero, this->currentProcessDataNumComputes);
-    Muls(betaSelf, selfFloat, this->betaVal, alignedComputeLength);
+    // 优化后的计算流程（参考Softplus算子的计算顺序）
+    // 1. 计算βx并生成掩码
+    Muls(intermediate, selfFloat, this->betaVal, alignedComputeLength);
+    CompareScalar(linearMask, intermediate, this->thresholdVal, CMPMODE::GT, alignedComputeLength);
 
-    // 2. 创建常量张量
-    LocalTensor<float> constantOneTensor = constantOneBuf.Get<float>();
-    Duplicate(constantOneTensor, one_val, this->currentProcessDataNumComputes);
-    LocalTensor<float> thresholdTensor = thresholdBuf.Get<float>();
-    Duplicate(thresholdTensor, this->thresholdVal, this->currentProcessDataNumComputes);
+    // 2. 计算-βx（复用intermediate缓冲区）
+    Muls(intermediate, intermediate, neg_one, alignedComputeLength);
 
-    // 3. 生成线性分支掩码（beta*self > threshold 时走线性分支）
-    LocalTensor<uint8_t> linearMask = maskBuf.Get<uint8_t>();
-    Compare(linearMask, betaSelf, thresholdTensor, CMPMODE::GT, alignedComputeLength);
+    // 3. 计算exp(-βx)（使用temp1作为临时存储）
+    Exp(temp1, intermediate, alignedComputeLength);
 
-    // 4. 高精度Sigmoid计算：1/(1+exp(-beta*self))
-    LocalTensor<float> sigmoid = sigmoidBuf.Get<float>();
-    Duplicate(sigmoid, zero, this->currentProcessDataNumComputes);
-    
-    // 计算 -beta*self
-    LocalTensor<float> negBetaSelf = negBetaSelfBuf.Get<float>();
-    Duplicate(negBetaSelf, zero, this->currentProcessDataNumComputes);
-    Muls(negBetaSelf, betaSelf, neg_one, alignedComputeLength);
+    // 4. 计算1 + exp(-βx)（使用temp2作为临时存储）
+    Adds(temp2, temp1, one_val, alignedComputeLength);
 
-    // 溢出保护
-    float expSafeThreshold = (dataType == 2) ? 80.0f : 50.0f;
-    LocalTensor<float> maxThresholdTensor = tempBuf1.Get<float>();
-    Duplicate(maxThresholdTensor, expSafeThreshold, this->currentProcessDataNumComputes);
-    LocalTensor<float> safeNegBetaSelf = safeBetaSelfBuf.Get<float>();
-    Min(safeNegBetaSelf, negBetaSelf, maxThresholdTensor, alignedComputeLength);
+    // 5. 计算sigmoid = 1 / (1 + exp(-βx))
+    // 复用intermediate作为分子1的存储
+    Duplicate(intermediate, one_val, this->currentProcessDataNumComputes);
+    Div(temp1, intermediate, temp2, alignedComputeLength);
 
-    // 计算 exp(-beta*self)
-    LocalTensor<float> expNegBetaSelf = expNegBetaSelfBuf.Get<float>();
-    Exp(expNegBetaSelf, safeNegBetaSelf, alignedComputeLength);
-
-    // 计算 1 + exp(-beta*self)
-    LocalTensor<float> onePlusExp = onePlusExpBuf.Get<float>();
-    Adds(onePlusExp, expNegBetaSelf, one_val, alignedComputeLength);
-
-    // 高精度除法（替代Reciprocal提升精度）
-    LocalTensor<float> numerator = divNumeratorBuf.Get<float>();
-    LocalTensor<float> denominator = divDenominatorBuf.Get<float>();
-    Duplicate(numerator, one_val, this->currentProcessDataNumComputes);
-    DataCopy(denominator, onePlusExp, alignedComputeLength);
-    Div(sigmoid, numerator, denominator, alignedComputeLength);
-
-    // 5. 选择梯度因子（线性分支：1.0；非线性分支：sigmoid）
-    LocalTensor<float> gradFactor = selectResultBuf.Get<float>();
-    Select(gradFactor, linearMask, constantOneTensor, sigmoid,
+    // 6. 选择梯度因子（复用intermediate存储最终梯度因子）
+    // 此时intermediate存储的是-βx，temp1存储的是sigmoid
+    Select(intermediate, linearMask, intermediate, temp1,
           SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedComputeLength);
 
-    // 6. 最终梯度计算：gradInput = gradOutput * gradFactor
-    Mul(gradInputFloat, gradOutputFloat, gradFactor, alignedComputeLength);
+    // 7. 最终梯度计算
+    Mul(gradInputFloat, gradOutputFloat, intermediate, alignedComputeLength);
 
-    // 7. 结果类型转换并入队
+    // 8. 结果类型转换
     if (dataType == 0) {
         LocalTensor<half> outputLocal = gradInputQueue.AllocTensor<half>();
         Cast(outputLocal, gradInputFloat, RoundMode::CAST_RINT, this->processDataNum);
@@ -306,21 +239,18 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
     } else if (dataType == 2) {
         LocalTensor<bfloat16_t> outputLocal = gradInputQueue.AllocTensor<bfloat16_t>();
         Cast(outputLocal, gradInputFloat, RoundMode::CAST_RINT, this->processDataNum);
-        // for (uint32_t i = 0; i < this->processDataNum; ++i) {
-        //     outputLocal.SetValue(i, FloatToBf16(gradInputFloat.GetValue(i)));
-        // }
         gradInputQueue.EnQue(outputLocal);
     }
 }
 
-// 全局Kernel入口函数
 extern "C" __global__ __aicore__ void softplus_v2_grad(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput,
                                                        GM_ADDR workspace, GM_ADDR tiling) {
-    // 从GM内存读取Tiling参数
     REGISTER_TILING_DEFAULT(SoftplusV2GradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftplusV2GradTilingData, tilingData, tiling);
     
+    // 参考Softplus算子，在kernel类外创建TPipe对象
+    TPipe pipe;
     KernelSoftplusV2Grad op;
-    op.Init(gradOutput, self, gradInput, workspace, tilingData);
+    op.Init(&pipe, gradOutput, self, gradInput, workspace, tilingData);
     op.Process();
 }

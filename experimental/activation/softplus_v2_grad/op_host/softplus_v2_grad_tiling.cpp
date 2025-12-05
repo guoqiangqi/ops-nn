@@ -22,11 +22,9 @@
 namespace optiling {
     static const uint32_t BLOCK_SIZE = 32;
     static const uint32_t BUFFER_NUM = 2;
-    static const uint32_t UB_DATA_NUMBER = 16;
-    static const uint32_t DATA_COPY_ALIGNMENT = 32;    // DataCopy要求32字节对齐
-    static const uint32_t COMPUTE_ALIGNMENT = 256;     // Compare等计算操作要求256字节对齐
+    static const uint32_t DATA_COPY_ALIGNMENT = 32;
+    static const uint32_t COMPUTE_ALIGNMENT = 256;
 
-// 对齐计算函数
 static uint32_t AlignSize(uint32_t size, uint32_t alignment) {
     return (size + alignment - 1) / alignment * alignment;
 }
@@ -40,21 +38,89 @@ static ge::graphStatus TilingParseForSoftplusV2Grad([[maybe_unused]] gert::Tilin
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum) {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    coreNum = ascendcPlatform.GetCoreNum();
+    coreNum = ascendcPlatform.GetCoreNumAiv();
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
-{
+// 精确计算Kernel侧内存需求
+static uint32_t CalculateKernelMemoryRequirement(uint32_t dataType, uint32_t tileDataNum, uint32_t typeLength) {
+    // 基于softplus_v2_grad.cpp的缓冲区使用分析
+    const uint32_t FLOAT_SIZE = sizeof(float);
+    
+    // 1. 数据搬运缓冲区（3个队列 × 双缓冲 × tileDataNum × 数据类型大小）
+    uint32_t dataTransferMem = 3 * BUFFER_NUM * tileDataNum * typeLength;
+    
+    // 2. 计算缓冲区（参考kernel实现中的5个主要缓冲区）
+    uint32_t computeMem = 0;
+    
+    // mainComputeBuf: 3个float缓冲区（gradOutputFloat, selfFloat, gradInputFloat）
+    computeMem += 3 * tileDataNum * FLOAT_SIZE;
+    
+    // intermediateBuf + tempBuf1 + tempBuf2: 3个float缓冲区
+    computeMem += 3 * tileDataNum * FLOAT_SIZE;
+    
+    // maskBuf: uint8_t类型，大小为tileDataNum/4（因为每个元素用8位表示）
+    computeMem += (tileDataNum + 3) / 4;  // 向上取整
+    
+    // 3. 系统预留和内存对齐开销（约2-3%）
+    uint32_t systemOverhead = AlignSize(dataTransferMem + computeMem, 256) - (dataTransferMem + computeMem);
+    
+    // 4. 地址对齐带来的额外开销（保守估计1%）
+    uint32_t alignmentOverhead = (dataTransferMem + computeMem) / 100;
+    
+    return dataTransferMem + computeMem + systemOverhead + alignmentOverhead;
+}
+
+// 动态计算最优tile大小
+static uint32_t CalculateOptimalTileSize(uint32_t dataType, uint64_t ubSize, uint32_t typeLength, uint64_t totalElements) {
+    const uint32_t MIN_TILE_SIZE = 256;
+    const uint32_t MAX_TILE_SIZE = 16 * 1024;
+    const uint32_t SYSTEM_RESERVE = 2048;  // 系统预留2KB
+    
+    uint32_t availableUb = ubSize - SYSTEM_RESERVE;
+    
+    // 二分查找最优tile大小
+    uint32_t low = MIN_TILE_SIZE;
+    uint32_t high = (totalElements < MAX_TILE_SIZE) ? totalElements : MAX_TILE_SIZE;
+    uint32_t bestTileSize = low;
+    
+    while (low <= high) {
+        uint32_t mid = (low + high) / 2;
+        uint32_t alignedMid = AlignSize(mid, 32/typeLength);  // 数据拷贝对齐
+        
+        uint32_t requiredMem = CalculateKernelMemoryRequirement(dataType, alignedMid, typeLength);
+        
+        if (requiredMem <= availableUb) {
+            // 当前tile大小可以容纳，尝试更大的tile
+            bestTileSize = alignedMid;
+            low = mid + 1;
+        } else {
+            // 当前tile大小太大，尝试更小的tile
+            high = mid - 1;
+        }
+    }
+    
+    // 最终检查，确保最佳tile大小是安全的
+    uint32_t finalRequiredMem = CalculateKernelMemoryRequirement(dataType, bestTileSize, typeLength);
+    if (finalRequiredMem > availableUb) {
+        // 如果仍然超出，逐步减小tile大小直到安全
+        while (bestTileSize > MIN_TILE_SIZE && finalRequiredMem > availableUb) {
+            bestTileSize = bestTileSize * 9 / 10;  // 减少10%
+            bestTileSize = AlignSize(bestTileSize, 32/typeLength);
+            finalRequiredMem = CalculateKernelMemoryRequirement(dataType, bestTileSize, typeLength);
+        }
+    }
+    
+    return (bestTileSize < MIN_TILE_SIZE) ? MIN_TILE_SIZE : bestTileSize;
+}
+
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context) {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     
-    // 计算Workspace大小，确保对齐
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     
-    // Workspace用于临时存储对齐后的数据
-    size_t usrSize = COMPUTE_ALIGNMENT * 2; // 预留足够的对齐空间
-    
+    size_t usrSize = COMPUTE_ALIGNMENT * 2;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrSize;
     return ge::GRAPH_SUCCESS;
@@ -73,7 +139,6 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
         return ret;
     }
 
-    // 获取输入数据信息
     auto dataType = context->GetInputDesc(0)->GetDataType();
     uint64_t inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
     if (inputNum == 0) {
@@ -83,7 +148,6 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
     
-    // 设置数据类型标识
     uint32_t dataTypeFlag = 0;
     if (dataType == ge::DT_FLOAT16) {
         dataTypeFlag = 0;
@@ -93,62 +157,69 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
         dataTypeFlag = 2;
     }
 
-    // 关键修复1：计算DataCopy对齐要求的元素数
+    // 关键优化：动态计算最优tile大小
+    uint32_t tileDataNum = CalculateOptimalTileSize(dataTypeFlag, ubSize, typeLength, inputNum);
+    
+    // 对齐处理
     uint32_t elementsPerDataCopyAlign = DATA_COPY_ALIGNMENT / typeLength;
     uint32_t elementsPerComputeAlign = COMPUTE_ALIGNMENT / sizeof(float);
 
-    // 计算UB可容纳的元素数（以float为单位，因为计算使用float32）
-    uint64_t ubElementCapacity = ubSize / sizeof(float);
-    
-    // 确保每个tile的字节数满足对齐要求
-    uint32_t tileBlockNum = (ubElementCapacity / BLOCK_SIZE / BUFFER_NUM) / UB_DATA_NUMBER;
-    uint32_t tileDataNum = tileBlockNum * BLOCK_SIZE;
+    tileDataNum = AlignSize(tileDataNum, elementsPerDataCopyAlign);
 
-    // 关键修复2：将tileDataNum对齐到DataCopy要求（32字节）
-    // tileDataNum = AlignSize(tileDataNum, elementsPerDataCopyAlign);
-
-    // 输入数据按BLOCK_SIZE对齐
+    // 输入数据对齐
     uint64_t inputLengthAlgin32 = ((inputNum + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE;
 
-    // 核心数限制
+    // 核心数调整
     if (tileDataNum >= inputNum) {
         coreNum = 1;
-        // tileDataNum = AlignSize(inputNum, elementsPerDataCopyAlign);
+        tileDataNum = AlignSize(inputNum, elementsPerDataCopyAlign);
     } else {
-        coreNum = (coreNum < inputLengthAlgin32 / BLOCK_SIZE) ? coreNum : inputLengthAlgin32 / BLOCK_SIZE;
+        uint64_t maxNeededCores = (inputLengthAlgin32 + BLOCK_SIZE - 1) / BLOCK_SIZE;
+        coreNum = (coreNum < maxNeededCores) ? coreNum : maxNeededCores;
     }
 
-    if (BLOCK_SIZE == 0 || coreNum == 0) {
+    if (BLOCK_SIZE == 0 || coreNum == 0 || tileDataNum == 0) {
+        OP_LOGE(context, "Invalid tiling parameters: BLOCK_SIZE=%u, coreNum=%ld, tileDataNum=%u", 
+                BLOCK_SIZE, coreNum, tileDataNum);
         return ge::GRAPH_FAILED;
     }
 
     // 计算每个Core的Block分配
-    uint64_t everyCoreInputBlockNum = inputLengthAlgin32 / BLOCK_SIZE / coreNum;
-    uint64_t tailBlockNum = (inputLengthAlgin32 / BLOCK_SIZE) % coreNum;
+    uint64_t totalBlocks = inputLengthAlgin32 / BLOCK_SIZE;
+    uint64_t blocksPerCore = totalBlocks / coreNum;
+    uint64_t tailBlocks = totalBlocks % coreNum;
 
-    // 小核数据计算
-    uint64_t smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE;
-    // smallCoreDataNum = AlignSize(smallCoreDataNum, elementsPerDataCopyAlign);
-    uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
-    uint64_t finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
-    uint64_t smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
-    smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
+    // 大核小核数据计算
+    uint64_t bigCoreBlocks = blocksPerCore + 1;
+    uint64_t smallCoreBlocks = blocksPerCore;
     
-    // 关键修复3：计算缓冲区大小必须256字节对齐（Compare操作要求）
-    uint32_t smallprocessDataNum_computes = (((tileDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
-    uint32_t tailsmallprocessDataNum_computes = (((smallTailDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
+    uint64_t bigCoreDataNum = bigCoreBlocks * BLOCK_SIZE;
+    uint64_t smallCoreDataNum = smallCoreBlocks * BLOCK_SIZE;
+    
+    bigCoreDataNum = AlignSize(bigCoreDataNum, elementsPerDataCopyAlign);
+    smallCoreDataNum = AlignSize(smallCoreDataNum, elementsPerDataCopyAlign);
 
-    // 大核数据计算
-    uint64_t bigCoreDataNum = (everyCoreInputBlockNum + 1) * BLOCK_SIZE;
-    // bigCoreDataNum = AlignSize(bigCoreDataNum, elementsPerDataCopyAlign);
+    // 计算tile数量和尾块
+    uint64_t bigTileNum = (bigCoreDataNum + tileDataNum - 1) / tileDataNum;
+    uint64_t smallTileNum = (smallCoreDataNum + tileDataNum - 1) / tileDataNum;
     
-    uint64_t bigTileNum = (everyCoreInputBlockNum + 1) / tileBlockNum;
-    uint64_t finalBigTileNum = ((everyCoreInputBlockNum + 1) % tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
-    uint64_t bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
-    bigTailDataNum = (bigTailDataNum == 0) ? tileDataNum : bigTailDataNum;
+    uint64_t bigTailDataNum = bigCoreDataNum - (bigTileNum - 1) * tileDataNum;
+    uint64_t smallTailDataNum = smallCoreDataNum - (smallTileNum - 1) * tileDataNum;
     
-    uint32_t bigprocessDataNum_computes = (((tileDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
-    uint32_t tailbigprocessDataNum_computes = (((bigTailDataNum * sizeof(float) + 256 - 1) / 256) * 256) / sizeof(float);
+    if (bigTailDataNum == 0) {
+        bigTailDataNum = tileDataNum;
+        bigTileNum = (bigCoreDataNum + tileDataNum - 1) / tileDataNum;
+    }
+    if (smallTailDataNum == 0) {
+        smallTailDataNum = tileDataNum;
+        smallTileNum = (smallCoreDataNum + tileDataNum - 1) / tileDataNum;
+    }
+
+    // 计算对齐后的计算数据量
+    uint32_t bigProcessDataNumComputes = AlignSize(tileDataNum * sizeof(float), COMPUTE_ALIGNMENT) / sizeof(float);
+    uint32_t smallProcessDataNumComputes = bigProcessDataNumComputes;
+    uint32_t tailBigProcessDataNumComputes = AlignSize(bigTailDataNum * sizeof(float), COMPUTE_ALIGNMENT) / sizeof(float);
+    uint32_t tailSmallProcessDataNumComputes = AlignSize(smallTailDataNum * sizeof(float), COMPUTE_ALIGNMENT) / sizeof(float);
 
     // 填充Tiling参数
     tiling->dataType = dataTypeFlag;
@@ -158,15 +229,15 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
     tiling->tileDataNum = static_cast<uint32_t>(tileDataNum);
     tiling->smallTailDataNum = static_cast<uint32_t>(smallTailDataNum);
     tiling->bigTailDataNum = static_cast<uint32_t>(bigTailDataNum);
-    tiling->finalSmallTileNum = static_cast<uint32_t>(finalSmallTileNum);
-    tiling->finalBigTileNum = static_cast<uint32_t>(finalBigTileNum);
-    tiling->tailBlockNum = static_cast<uint32_t>(tailBlockNum);
-    tiling->bigprocessDataNum_computes = bigprocessDataNum_computes;
-    tiling->smallprocessDataNum_computes = smallprocessDataNum_computes;
-    tiling->tailbigprocessDataNum_computes = tailbigprocessDataNum_computes;
-    tiling->tailsmallprocessDataNum_computes = tailsmallprocessDataNum_computes;
+    tiling->finalSmallTileNum = static_cast<uint32_t>(smallTileNum);
+    tiling->finalBigTileNum = static_cast<uint32_t>(bigTileNum);
+    tiling->tailBlockNum = static_cast<uint32_t>(tailBlocks);
+    tiling->bigprocessDataNum_computes = bigProcessDataNumComputes;
+    tiling->smallprocessDataNum_computes = smallProcessDataNumComputes;
+    tiling->tailbigprocessDataNum_computes = tailBigProcessDataNumComputes;
+    tiling->tailsmallprocessDataNum_computes = tailSmallProcessDataNumComputes;
     
-    // 获取SoftplusBackward算子属性
+    // 获取算子属性
     float beta = 1.0f;
     float threshold = 20.0f;
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
@@ -186,6 +257,13 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
     
     context->SetTilingKey(0);
     context->SetBlockDim(coreNum);
+    
+    // 记录内存使用情况
+    uint32_t actualMemoryUsed = CalculateKernelMemoryRequirement(dataTypeFlag, tileDataNum, typeLength);
+    uint32_t memoryUtilization = (actualMemoryUsed * 100) / ubSize;
+    
+    OP_LOGI(context, "SoftplusV2Grad Tiling: tileDataNum=%u, UB使用率=%u%%, 输入数据量=%lu", 
+            tileDataNum, memoryUtilization, inputNum);
     
     return ge::GRAPH_SUCCESS;
 }

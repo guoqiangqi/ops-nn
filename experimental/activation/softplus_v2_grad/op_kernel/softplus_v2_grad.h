@@ -8,69 +8,43 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
-
- #ifndef SOFTPLUS_BACKWARD_KERNEL_H
+#ifndef SOFTPLUS_BACKWARD_KERNEL_H
 #define SOFTPLUS_BACKWARD_KERNEL_H
 
-// 仅保留Kernel端必要头文件，移除Host端依赖
 #include "kernel_operator.h"
 #include <cmath>
-#include "softplus_v2_grad_tiling_data.h" // 改用Kernel端纯结构体
+#include "softplus_v2_grad_tiling_data.h"
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t BLOCK_SIZE = 32;
 
-// #if defined(__CCE_KT_TEST__)
-// using bfloat16 = uint16_t;
-// #else
-// using bfloat16 = uint16_t;
-// #endif
-
 class KernelSoftplusV2Grad {
 public:
     __aicore__ inline KernelSoftplusV2Grad() {}
-
-    // 入参改为Kernel端纯结构体
-    __aicore__ inline void Init(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
+    __aicore__ inline void Init(TPipe* pipeIn, GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
                                const SoftplusV2GradTilingData& tilingData);
-
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
-    // __aicore__ inline float Bf16ToFloat(bfloat16_t bf_val);
-    // __aicore__ inline bfloat16_t FloatToBf16(float f_val);
 
 private:
-    TPipe pipe;
+    TPipe* pipe;  // 改为指针，指向外部TPipe对象
     TQue<QuePosition::VECIN, BUFFER_NUM> gradOutputQueue;
     TQue<QuePosition::VECIN, BUFFER_NUM> selfQueue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> gradInputQueue;
     
-    // 计算缓冲区
-    TBuf<QuePosition::VECCALC> betaSelfBuf;
-    TBuf<QuePosition::VECCALC> expNegBetaSelfBuf;
-    TBuf<QuePosition::VECCALC> onePlusExpBuf;
-    TBuf<QuePosition::VECCALC> sigmoidBuf;
-    TBuf<QuePosition::VECCALC> thresholdBuf;
+    // 进一步优化缓冲区（参考Softplus算子，减少到5个）
+    TBuf<QuePosition::VECCALC> mainComputeBuf;     // 复用：gradOutputFloat/selfFloat/gradInputFloat
+    TBuf<QuePosition::VECCALC> intermediateBuf;    // 复用：betaSelf/negBetaSelf/onePlusExp/sigmoid
     TBuf<QuePosition::VECCALC> maskBuf;
-    TBuf<QuePosition::VECCALC> safeBetaSelfBuf;
-    TBuf<QuePosition::VECCALC> tempBuf1;
-    TBuf<QuePosition::VECCALC> tempBuf2;
-    TBuf<QuePosition::VECCALC> selectResultBuf;
-    TBuf<QuePosition::VECCALC> gradOutputFloatBuf;
-    TBuf<QuePosition::VECCALC> selfFloatBuf;
-    TBuf<QuePosition::VECCALC> gradInputFloatBuf;
-    TBuf<QuePosition::VECCALC> constantOneBuf;
-    TBuf<QuePosition::VECCALC> negBetaSelfBuf;
-    TBuf<QuePosition::VECCALC> divNumeratorBuf;
-    TBuf<QuePosition::VECCALC> divDenominatorBuf;
+    TBuf<QuePosition::VECCALC> tempBuf1;           // 临时计算缓冲区
+    TBuf<QuePosition::VECCALC> tempBuf2;           // 临时计算缓冲区
 
-    // 全局张量
+    // 全局张量（保持不变）
     GlobalTensor<half> gradOutputGmHalf;
     GlobalTensor<half> selfGmHalf;
     GlobalTensor<half> gradInputGmHalf;
@@ -81,7 +55,7 @@ private:
     GlobalTensor<bfloat16_t> selfGmBf16;
     GlobalTensor<bfloat16_t> gradInputGmBf16;
     
-    // 运行时参数（从TilingData赋值）
+    // 运行时参数（保持不变）
     uint32_t dataType;
     uint32_t typeLength;
     uint32_t coreDataNum;
@@ -96,7 +70,6 @@ private:
     float thresholdVal;
 };
 
-// 全局Kernel入口函数声明
 extern "C" __global__ __aicore__ void softplus_v2_grad(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput,
                                                        GM_ADDR workspace, GM_ADDR tiling);
 
