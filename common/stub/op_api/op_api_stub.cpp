@@ -287,6 +287,10 @@ const aclTensor* Fill(
 {
     return value;
 }
+const aclTensor* MaskedScatterWithPosition(const aclTensor* x, const aclTensor* /*mask*/, const aclTensor* /*position*/, const aclTensor* /*updates*/, aclOpExecutor* /*executor*/)
+{
+    return x;
+}
 const aclTensor* Mul(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
