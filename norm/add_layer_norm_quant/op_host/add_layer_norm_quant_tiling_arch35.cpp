@@ -681,7 +681,10 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
     if (this->isDynamicQuant_) {
         OP_CHECK_IF(
             (outScaleDimNum != elewiseDimNum - weightDimNum),
-            OP_LOGE("CheckOptionalTensor", "Invalid outScale1 dim num."), return false);
+            OP_LOGE("CheckOptionalTensor",
+                    "The dim num of x1 %zu should be equal to the sum of the dim num of weight %zu and outScale1 %zu.",
+                    elewiseDimNum, weightDimNum, outScaleDimNum),
+            return false);
         OP_CHECK_IF(
             (this->scale2Exist_) && ((*outScale1Shape) != (*outScale2Shape)),
             OP_LOGE("CheckOptionalTensor", "Got different outScale1 and outScale2, tiling Failed."), return false);
