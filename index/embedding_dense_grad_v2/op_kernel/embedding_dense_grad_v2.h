@@ -82,6 +82,7 @@ public:
                 PIPE_MTE3_S();
                 SyncAll();
                 ProcessGmData(dimJ);
+                SyncAll();
             }
         }
         FreeQue();
