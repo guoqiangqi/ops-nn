@@ -242,10 +242,14 @@ public:
         uint64_t src = this->posIdxLocal.GetValue(indexId) * this->sliceSize + blockStart;
         this->CopyInValues<IC>(src, 0, blockSize, srcGm);
         // 2. 升精度
+        uint64_t blockSizeAligned = ((blockSize + ALIGNED_NUM - 1) / ALIGNED_NUM) * ALIGNED_NUM;
         if (needCast) {
-            uint64_t src = TBUF_BLOCK_SIZE;
-            LocalTensor<CT> dstTensor = this->outLocal.template ReinterpretCast<CT>();
-            Cast(dstTensor, this->valuesLocal, RoundMode::CAST_NONE, blockSize);
+            if (!this->accumulate && this->castEnable) {
+                DataCopy(this->outLocal, this->valuesLocal, blockSizeAligned);
+            } else {
+                LocalTensor<CT> dstTensor = this->outLocal.template ReinterpretCast<CT>();
+                Cast(dstTensor, this->valuesLocal, RoundMode::CAST_NONE, blockSize);
+            }
         } else {
             auto srcTensor = this->valuesLocal.template ReinterpretCast<CT>();
             auto dstTensor = this->outLocal.template ReinterpretCast<CT>();
@@ -279,7 +283,9 @@ public:
                     LocalTensor<CT> dstTensor = this->valuesLocal.template ReinterpretCast<CT>();
                     LocalTensor<CT> srcTensor = this->outLocal.template ReinterpretCast<CT>();
                     DataCopy(dstTensor, srcTensor, blockSizeAligned); // 保留outLocal值供下段索引使用防止掉精度
-                    Cast(this->outLocal, srcTensor, RoundMode::CAST_RINT, blockSize);
+                    if (!(!this->accumulate && this->castEnable)) {
+                        Cast(this->outLocal, srcTensor, RoundMode::CAST_RINT, blockSize);
+                    }
                     PIPE_V_S();
                 }
                 // 搬运至outGm

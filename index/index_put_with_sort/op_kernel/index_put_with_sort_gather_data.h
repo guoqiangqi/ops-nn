@@ -51,6 +51,7 @@ public:
         this->CopyOutSyncData();
         SyncAll();
         this->PIPE_CORE_S();
+        this->indexBlockLastValue = -1;
         this->ProcessCacheData(this->sliceSize, 0);
     }
 
@@ -110,7 +111,7 @@ public:
             frontIndices += midSegmentEnd - midSegmentStart;
         }
 
-        if (midSegmentEnd < indexStart + indicesNums) {
+        if (midSegmentEnd < indexStart + indicesNums && midSegmentEnd >= midSegmentStart) {
             // 有尾值索引
             ComputeTailOfBatch(midSegmentEnd, indexStart + indicesNums, frontIndices);
         }
@@ -279,6 +280,17 @@ public:
             }
         }
 
+        // 组间累加
+        for (uint64_t i = 1; i <= indicesGroups; i++) {
+            if (i == indicesGroups && indicesLeft == 0) {
+                break;
+            }
+            uint64_t dst = dataStart * this->sliceSizeAligned;
+            uint64_t src = (dataStart + i * GROUP_NUM) * this->sliceSizeAligned;
+            Add(valuesLocalCT[dst], valuesLocalCT[dst], valuesLocalCT[src], this->sliceSizeAligned);
+            PipeBarrier<PIPE_V>();
+        }
+
         // 非头尾索引，第一组的累加核与out累加，避免总累加和与out累加导致吃掉out
         int32_t indexValue = this->indexLocal.GetValue(indexStart);
         if (indexValue != this->headIndexValue && indexValue != this->tailIndexValue) {
@@ -292,16 +304,6 @@ public:
             }
         }
 
-        // 组间累加
-        for (uint64_t i = 1; i <= indicesGroups; i++) {
-            if (i == indicesGroups && indicesLeft == 0) {
-                break;
-            }
-            uint64_t dst = dataStart * this->sliceSizeAligned;
-            uint64_t src = (dataStart + i * GROUP_NUM) * this->sliceSizeAligned;
-            Add(valuesLocalCT[dst], valuesLocalCT[dst], valuesLocalCT[src], this->sliceSizeAligned);
-            PipeBarrier<PIPE_V>();
-        }
         // 类型转换
         if (needCast) {
             uint64_t dst = dataStart * this->sliceSizeAligned;

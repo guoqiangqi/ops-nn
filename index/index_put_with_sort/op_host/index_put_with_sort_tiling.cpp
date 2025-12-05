@@ -67,28 +67,28 @@ namespace optiling {
 
     void IndexPutWithSortTilingOp::TilingDataPrint() const {
         if (tilingData.tilingKey == SCATTER_BETWEEN_CORE_KEY) {
-            OP_LOGD(context, "Fewer indexes, core split tail data.");
-            OP_LOGD(context, "tilingKey: %d", tilingData.tilingKey);
-            OP_LOGD(context, "coreNums: %d", tilingData.coreNums);
-            OP_LOGD(context, "indicesNums: %ld", tilingData.indicesNums);
-            OP_LOGD(context, "sliceSize: %ld", tilingData.sliceSize);
-            OP_LOGD(context, "frontCoreNums: %d", tilingData.frontCoreNums);
-            OP_LOGD(context, "frontCoreDataLength: %ld", tilingData.frontCoreDataLength);
-            OP_LOGD(context, "tailCoreDataLength: %ld", tilingData.tailCoreDataLength);
-            OP_LOGD(context, "accumulate: %d", tilingData.accumulate);
+            OP_LOGD(context, "Fewer indexes, core split tail data!");
+            OP_LOGD(context, "tilingKey is: %d", tilingData.tilingKey);
+            OP_LOGD(context, "coreNums is: %d", tilingData.coreNums);
+            OP_LOGD(context, "indicesNums is: %ld", tilingData.indicesNums);
+            OP_LOGD(context, "sliceSize is: %ld", tilingData.sliceSize);
+            OP_LOGD(context, "frontCoreNums is: %d", tilingData.frontCoreNums);
+            OP_LOGD(context, "frontCoreDataLength is: %ld", tilingData.frontCoreDataLength);
+            OP_LOGD(context, "tailCoreDataLength is: %ld", tilingData.tailCoreDataLength);
+            OP_LOGD(context, "accumulate is: %d", tilingData.accumulate);
         } else if (tilingData.tilingKey == SCATTER_IN_CORE_KEY || tilingData.tilingKey == GATHER_DATA_KEY) {
-            OP_LOGD(context, "Large numbers indexes, core split indexes.");
-            OP_LOGD(context, "tilingKey: %d", tilingData.tilingKey);
-            OP_LOGD(context, "coreNums: %d", tilingData.coreNums);
-            OP_LOGD(context, "sliceSize: %ld", tilingData.sliceSize);
-            OP_LOGD(context, "sliceSizeAligned: %ld", tilingData.sliceSizeAligned);
-            OP_LOGD(context, "frontCoreNums: %d", tilingData.frontCoreNums);
-            OP_LOGD(context, "frontCoreIndicesNums: %ld", tilingData.frontCoreIndicesNums);
-            OP_LOGD(context, "tailCoreIndicesNums: %ld", tilingData.tailCoreIndicesNums);
-            OP_LOGD(context, "frontBlocks: %ld", tilingData.frontBlocks);
-            OP_LOGD(context, "frontBlockSize: %d", tilingData.frontBlockSize);
-            OP_LOGD(context, "lastBlockSize: %d", tilingData.lastBlockSize);
-            OP_LOGD(context, "accumulate: %d", tilingData.accumulate);
+            OP_LOGD(context, "Large numbers indexes, core split indexes!");
+            OP_LOGD(context, "tilingKey is: %d", tilingData.tilingKey);
+            OP_LOGD(context, "coreNums is: %d", tilingData.coreNums);
+            OP_LOGD(context, "sliceSize is: %ld", tilingData.sliceSize);
+            OP_LOGD(context, "sliceSizeAligned is: %ld", tilingData.sliceSizeAligned);
+            OP_LOGD(context, "frontCoreNums is: %d", tilingData.frontCoreNums);
+            OP_LOGD(context, "frontCoreIndicesNums is: %ld", tilingData.frontCoreIndicesNums);
+            OP_LOGD(context, "tailCoreIndicesNums is: %ld", tilingData.tailCoreIndicesNums);
+            OP_LOGD(context, "frontBlocks is: %ld", tilingData.frontBlocks);
+            OP_LOGD(context, "frontBlockSize is: %d", tilingData.frontBlockSize);
+            OP_LOGD(context, "lastBlockSize is: %d", tilingData.lastBlockSize);
+            OP_LOGD(context, "accumulate is: %d", tilingData.accumulate);
         }
     }
 
@@ -192,7 +192,7 @@ namespace optiling {
     ge::graphStatus IndexPutWithSortTilingOp::Init() {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
-        OP_LOGD(context, "ascendcPlatform CoreNum: %d.", coreNum);
+        OP_LOGD(context, "ascendcPlatform CoreNum is: %d.", coreNum);
 
         tilingData.coreNums = coreNum;
         auto attrs = context->GetAttrs();
@@ -203,17 +203,19 @@ namespace optiling {
         tilingData.accumulate = accumulate;
         auto linearIdxShape = context->GetInputShape(1)->GetStorageShape();
         tilingData.indicesNums = linearIdxShape.GetDim(0);
-        if (true) {
+        if (tilingData.indicesNums <= tilingData.coreNums) {
             ScatterBetweenKernelTiling();
         } else {
-            if (tilingData.sliceSize > SMALL_TAIL_LENGTH) {
+            bool isBf = context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT16 ||
+                        context->GetInputDesc(0)->GetDataType() == ge::DT_BF16;
+            if (tilingData.sliceSize > SMALL_TAIL_LENGTH || (!accumulate && isBf)) {
                 ScatterInKernelTiling();
             } else {
                 GatherDataTiling();
             }
         }
         size_t workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-        OP_LOGD(context, "ascendcPlatform GetLibApiWorkSpaceSize: %d.", workspaceSize);
+        OP_LOGD(context, "ascendcPlatform GetLibApiWorkSpaceSize is: %d.", workspaceSize);
         if ((tilingData.tilingKey == SCATTER_IN_CORE_KEY || tilingData.tilingKey == GATHER_DATA_KEY)) {
             size_t userWorkspaceSize = tilingData.coreNums * BLOCK_SIZE + 
                                 tilingData.coreNums * tilingData.sliceSize * sizeof(int32_t) * 2; // 2 is one core two block
