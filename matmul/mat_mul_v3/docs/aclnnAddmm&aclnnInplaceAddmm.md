@@ -76,52 +76,165 @@ aclnnStatus aclnnInplaceAddmm(
 ## aclnnAddmmGetWorkspaceSize
 
 - **参数说明：**
+  <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
+  <col style="width: 151px">
+  <col style="width: 121px">
+  <col style="width: 301px">
+  <col style="width: 331px">
+  <col style="width: 237px">
+  <col style="width: 111px">
+  <col style="width: 111px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>self</td>
+      <td>输入</td>
+      <td>表示矩阵乘的第一个矩阵，公式中的self。</td>
+      <td><ul><li>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+      <li>需要与mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mat2</td>
+      <td>输入</td>
+      <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
+      <td><ul><li>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与self的Reduce维度大小相等。</li><li>需要与mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> </ul>
+      </td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+    <tr>
+      <td>beta(β)</td>
+      <td>输入</td>
+      <td>表示公式中的β。</td>
+      <td>-</td>
+      <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>alpha(α)</td>
+      <td>输入</td>
+      <td>表示公式中的α。</td>
+      <td>-</td>
+      <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <td>out</td>
+      <td>输出</td>
+      <td>表示矩阵乘的输出矩阵，公式中的out。</td>
+      <td>数据类型需要与self与mat2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>cubeMathType</td>
+      <td>输入</td>
+      <td>用于指定Cube单元的计算逻辑。</td>
+      <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
+        <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+        <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
+        <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+      </td>
+      <td>INT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-  * self（aclTensor*, 计算输入）：表示公式中的self, Device侧的aclTensor，数据类型需要与$mat1@mat2$构成互相推导关系（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)），shape需要满足能够broadcast成 $mat1@mat2$ 的结果shape。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * mat1（aclTensor*, 计算输入）：Device侧的aclTensor，且数据类型需要与self，mat2构成互相推导关系（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)），shape仅支持二维且需要满足与mat2相乘条件。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * mat2（aclTensor*, 计算输入）：Device侧的aclTensor，且数据类型需要与self，mat1构成互相推导关系（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)），shape仅支持二维且需要满足与mat1相乘条件。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * beta(β)(aclScalar, 计算输入)：Host侧的aclScalar，数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
-  * alpha(α)(aclScalar, 计算输入)：Host侧的aclScalar，数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
-  * out（aclTensor*, 计算输出）：Device侧的aclTensor，且数据类型需要与self构成互相推导关系，shape需要与 $mat1@mat2$ 一致，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * cubeMathType(int8_t，计算输入)：Host侧的整型，判断Cube单元应该使用哪种计算逻辑进行运算，数据类型支持INT8，注意：如果输入的数据类型存在互相推导关系，该参数默认对推导后的数据类型进行处理。具体的枚举值如下：
-    * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：输入的数据类型支持FLOAT16, 当输入是FLOAT32时不支持该选项。
-    * 1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时，保持输入类型计算。
-    * 2：USE_FP16，支持将输入降为FLOAT16精度计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
-    * 3：USE_HF32，支持转换数据类型HFLOAT32计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时， 保持输入类型计算。
-  * workspaceSize(uint64_t *, 出参)：返回需要在Device侧申请的workspace大小。
-  * executor(aclOpExecutor **, 出参)：返回op执行器，包含了算子计算流程。
+- <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+  - 不支持BFLOAT16数据类型；
+  - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+  - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+  - 不支持cubeMathType=3。
+- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
+  - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+  - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+  - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
-```
-第一段接口完成入参校验，出现如下场景时报错：
-161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的self、mat1、mat2或out是空指针。
-161002(ACLNN_ERR_PARAM_INVALID)：1. self和mat2的数据类型和数据格式不在支持的范围之内。
-                                 2. mat1和mat2不满足相乘条件。
-                                 3. out和 mat1@mat2 shape不一致。
-```
+  第一段接口完成入参校验，出现如下场景时报错：
+  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
+    <col style="width: 257px">
+    <col style="width: 121px">
+    <col style="width: 431px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>返回值</th>
+        <th>错误码</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>传入的self、mat1、mat2或out是空指针。</td>
+      </tr>
+      <tr>
+        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="3">161002</td>
+        <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td>mat1和mat2不满足相乘条件。</td>
+      </tr>
+      <tr>
+        <td>out和 mat1@mat2 shape不一致。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnAddmm
 
 - **参数说明：**
-
   <div style="overflow-x: auto;">
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
   <col style="width: 250px">
@@ -167,44 +280,153 @@ aclnnStatus aclnnInplaceAddmm(
 ## aclnnInplaceAddmmGetWorkspaceSize
 
 - **参数说明：**
+  <table style="undefined;table-layout: fixed; width: 1508px"><colgroup>
+  <col style="width: 151px">
+  <col style="width: 121px">
+  <col style="width: 301px">
+  <col style="width: 331px">
+  <col style="width: 237px">
+  <col style="width: 111px">
+  <col style="width: 111px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>selfRef</td>
+      <td>输入</td>
+      <td>即公式中的输入self与out。</td>
+      <td><ul><li>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+      <li>需要与mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>mat2</td>
+      <td>输入</td>
+      <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
+      <td><ul><li>数据类型需要与selfRef满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与selfRef的Reduce维度大小相等。</li><li>需要与mat2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li> </ul>
+      </td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+    <tr>
+      <td>beta(β)</td>
+      <td>输入</td>
+      <td>表示公式中的β。</td>
+      <td>-</td>
+      <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>alpha(α)</td>
+      <td>输入</td>
+      <td>表示公式中的α。</td>
+      <td>-</td>
+      <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    <tr>
+      <td>cubeMathType</td>
+      <td>输入</td>
+      <td>用于指定Cube单元的计算逻辑。</td>
+      <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
+        <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+        <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
+        <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+      </td>
+      <td>INT8</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>出参</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>出参</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-  * selfRef（aclTensor*, 计算输入|计算输出）：即公式中的输入`self`与`out`，Device侧的aclTensor，数据类型需要与$mat1@mat2$构成互相推导关系（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)），shape需要与 $mat1@mat2$ 的结果shape保持一致。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * mat1（aclTensor*, 计算输入）：Device侧的aclTensor，数据类型需要与selfRef，mat2构成互相推导关系（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)），shape仅支持二维且需要满足与mat2相乘条件。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * mat2（aclTensor*, 计算输入）：Device侧的aclTensor，数据类型需要与selfRef，mat1构成互相推导关系（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)），shape仅支持二维且需要满足与mat1相乘条件。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    * <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
-    * <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT16、FLOAT、BFLOAT16。
-  * beta(β)(aclScalar, 计算输入)：Host侧的aclScalar，数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
-  * alpha(α)(aclScalar, 计算输入)：Host侧的aclScalar，数据类型支持FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
-  * cubeMathType(int8_t，计算输入)：Host侧的整型，判断Cube单元应该使用那种计算逻辑进行运算，数据类型支持INT8，注意：如果输入的数据类型存在互相推导关系，该参数默认对推导后的数据类型进行处理。具体的枚举值如下：
-    * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：输入的数据类型支持FLOAT16, 当输入是FLOAT32时不支持该选项。
-    * 1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时，保持输入类型计算。
-    * 2：USE_FP16，支持将输入降为FLOAT16精度计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，转换为FLOAT16计算；当数据为其他数据类型时，保持输入类型计算。
-    * 3：USE_HF32，支持转换数据类型HFLOAT32计算。
-      - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：当输入数据类型是FLOAT32，会使能HFLOAT32计算；当数据为其他数据类型时， 保持输入类型计算。
-  * workspaceSize(uint64_t *, 出参)：返回需要在Device侧申请的workspace大小。
-  * executor(aclOpExecutor **, 出参)：返回op执行器，包含了算子计算流程。
-
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 不支持BFLOAT16数据类型；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持cubeMathType=3。
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+  
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
+  第一段接口完成入参校验，出现如下场景时报错：
+  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
+      <col style="width: 257px">
+      <col style="width: 121px">
+      <col style="width: 431px">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>返回值</th>
+          <th>错误码</th>
+          <th>描述</th>
+        </tr></thead>
+      <tbody>
+        <tr>
+          <td>ACLNN_ERR_PARAM_NULLPTR</td>
+          <td>161001</td>
+          <td>传入的selfRef、mat1或mat2是空指针。</td>
+        </tr>
+        <tr>
+          <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+          <td rowspan="3">161002</td>
+          <td>selfRef和mat2的数据类型和数据格式不在支持的范围之内。</td>
+        </tr>
+        <tr>
+          <td>mat1和mat2不满足相乘条件。</td>
+        </tr>
+        <tr>
+          <td>selfRef和 mat1@mat2 shape不一致。</td>
+        </tr>
+      </tbody>
+      </table>
 
-```
-第一段接口完成入参校验，出现如下场景时报错：
-161001(ACLNN_ERR_PARAM_NULLPTR)：1. 传入的selfRef、mat1或mat2是空指针。
-161002(ACLNN_ERR_PARAM_INVALID)：1. selfRef和mat2的数据类型和数据格式不在支持的范围之内。
-                                 2. mat1和mat2不满足相乘条件。
-                                 3. selfRef和 mat1@mat2 shape不一致。
-```
 
 ## aclnnInplaceAddmm
 
@@ -252,7 +474,7 @@ aclnnStatus aclnnInplaceAddmm(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
+  
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
