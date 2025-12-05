@@ -58,5 +58,7 @@ extern "C" __global__ __aicore__ void add_rms_norm(
         GENERAL_OP_IMPL(KernelAddRmsNormSingleN, bfloat16_t);
     } else if (TILING_KEY_IS(14)) {
         GENERAL_OP_IMPL(KernelAddRmsNormMultiN, half);
+    } else if (TILING_KEY_IS(34)) {
+        GENERAL_OP_IMPL(KernelAddRmsNormMultiN, bfloat16_t);
     }
 }

@@ -663,10 +663,10 @@ TEST_F(inplace_add_rms_norm_test, test_case_21)
 
 TEST_F(inplace_add_rms_norm_test, test_case_14)
 {
-    size_t inputByteSize = 2 * 256 * sizeof(float);
+    size_t inputByteSize = 42 * 256 * sizeof(float);
     size_t gammaByteSize = 256 * sizeof(float);
-    size_t outputByteSize = 2 * 256 * sizeof(float);
-    size_t rstdByteSize = 2 * sizeof(float);
+    size_t outputByteSize = 42 * 256 * sizeof(float);
+    size_t rstdByteSize = 42 * sizeof(float);
     size_t tiling_data_size = sizeof(AddRMSNormTilingData);
 
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
@@ -689,13 +689,26 @@ TEST_F(inplace_add_rms_norm_test, test_case_14)
 
     AddRMSNormTilingData* tilingDatafromBin = reinterpret_cast<AddRMSNormTilingData*>(tiling);
 
-    tilingDatafromBin->num_row = 2;
+    tilingDatafromBin->num_row = 42;
     tilingDatafromBin->num_col = 256;
-    tilingDatafromBin->block_factor = 1;
-    tilingDatafromBin->row_factor = 8;
-    tilingDatafromBin->ub_factor = 2048;
+    tilingDatafromBin->block_factor = 2;
+    tilingDatafromBin->row_factor = 40;
+    tilingDatafromBin->ub_factor = 10240;
     tilingDatafromBin->epsilon = 0.01;
-    tilingDatafromBin->avg_factor = 0.01;
+    tilingDatafromBin->avg_factor = 0.003906;
+    tilingDatafromBin->num_col_align = 256;
+    tilingDatafromBin->last_block_factor = 2;
+    tilingDatafromBin->row_loop = 1;
+    tilingDatafromBin->last_block_row_loop = 1;
+    tilingDatafromBin->row_tail = 2;
+    tilingDatafromBin->last_block_row_tail = 2;
+    tilingDatafromBin->mul_loop_fp32 = 4;
+    tilingDatafromBin->mul_tail_fp32 = 0;
+    tilingDatafromBin->dst_rep_stride_fp32 = 32;
+    tilingDatafromBin->mul_loop_fp16 = 2;
+    tilingDatafromBin->mul_tail_fp16 = 0;
+    tilingDatafromBin->dst_rep_stride_fp16 = 16;
+    tilingDatafromBin->is_performance = 1;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
