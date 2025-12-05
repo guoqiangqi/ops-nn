@@ -58,7 +58,7 @@ ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
 
 bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
 {
-    if (args_.hasBias) {
+    if (args_.hasBias || (args_.aType == ge::DT_FLOAT && !args_.isHf32)) {
         return false;
     }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
