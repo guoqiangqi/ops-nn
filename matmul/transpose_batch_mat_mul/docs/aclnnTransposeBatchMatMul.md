@@ -59,7 +59,7 @@
   - out（aclTensor *，计算输出）：表示矩阵乘的输出矩阵，Device侧aclTensor。out输出数据类型为FLOAT32、BFLOAT16时，需与x1和x2推导的数据类型保持一致；out输出数据类型为FLOAT16、INT8时，x1与x2推导的数据类型需为FLOAT16（参见[互推导关系](../../../docs/zh/context/互推导关系.md)和[约束说明](#约束说明)）。[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
     * 当scale有值时，输出shape为(M, 1, B*N)。
     * 当batchSplitFactor等于1时，out的输出shape为(M, B, N)。
-    * 当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B*N/batchSplitFactor)。      
+    * 当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B/batchSplitFactor*N)。      
       * 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。
       * 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。  
     - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持BFLOAT16、FLOAT16、FLOAT32、INT8。
@@ -79,6 +79,7 @@
                                    3. x1或x2的维度大小不等于3。
                                    4. x2的第二维或x2的第三维不能被128整除。
                                    5. scale的数据类型不在支持的范围内。
+                                   6. batchSplitFactor的数值大小不在支持的范围内。
   ```
 
 ## aclnnTransposeBatchMatMul
