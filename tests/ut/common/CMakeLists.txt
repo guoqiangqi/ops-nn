@@ -37,6 +37,15 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         c_sec
     )
 
+    target_compile_options(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
+        -fno-access-control
+    )
+
+    target_compile_definitions(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
     file(GLOB OP_INFERSHAPE_UT_COMMON_SRC
         ${CMAKE_CURRENT_SOURCE_DIR}/infershape_test_util.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ut_op_util.cpp
@@ -56,6 +65,16 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         ${ASCEND_DIR}/include/base/context_builder
         ${CMAKE_CURRENT_SOURCE_DIR}/
     )
+
+    target_compile_options(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
+        -fno-access-control
+    )
+
+    target_compile_definitions(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         c_sec

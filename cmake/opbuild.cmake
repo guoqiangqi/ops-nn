@@ -19,7 +19,9 @@ function(gen_opbuild_target)
     return()
   endif()
 
-  add_library(gen_op_host_${OPBUILD_PREFIX} SHARED ${OPBUILD_IN_SRCS})
+  if (NOT TARGET gen_op_host_${OPBUILD_PREFIX})
+    add_library(gen_op_host_${OPBUILD_PREFIX} SHARED ${OPBUILD_IN_SRCS})
+  endif()
   target_link_libraries(gen_op_host_${OPBUILD_PREFIX} PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17> exe_graph register
                                                               c_sec)
   target_compile_options(gen_op_host_${OPBUILD_PREFIX} PRIVATE -fno-common)
@@ -33,7 +35,9 @@ function(gen_opbuild_target)
       env LD_LIBRARY_PATH=${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64:$ENV{LD_LIBRARY_PATH} ${OP_BUILD_TOOL}
       $<TARGET_FILE:gen_op_host_${OPBUILD_PREFIX}> ${OPBUILD_OUT_DIR}/${OPBUILD_OUT_SUB_DIR})
 
-  add_custom_target(${OPBUILD_TARGET} DEPENDS ${OPBUILD_OUT_SRCS} ${OPBUILD_OUT_HEADERS})
+  if (NOT TARGET ${OPBUILD_TARGET})
+    add_custom_target(${OPBUILD_TARGET} DEPENDS ${OPBUILD_OUT_SRCS} ${OPBUILD_OUT_HEADERS})
+  endif()
   add_dependencies(${OPBUILD_TARGET} gen_op_host_${OPBUILD_PREFIX})
   if(TARGET op_build)
     add_dependencies(${OPBUILD_TARGET} op_build)
@@ -119,7 +123,7 @@ function(gen_aclnn_master_header aclnn_master_header_name aclnn_master_header op
   # 根据模板生成头文件
   message(STATUS "create aclnn master header file: ${aclnn_master_header}")
   configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/aclnn_ops_nn.h.in"
+    "${OPS_NN_CMAKE_DIR}/aclnn_ops_nn.h.in"
     "${aclnn_master_header}"
     @ONLY
   )
@@ -176,12 +180,17 @@ function(gen_aclnn_with_opdef)
     message(STATUS "no operator info to generate")
     return()
   endif()
-  add_custom_target(opbuild_custom_gen_aclnn_all
-                    COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/modify_gen_aclnn_static.py ${CMAKE_BINARY_DIR})
+
+  if (NOT TARGET opbuild_custom_gen_aclnn_all)
+    add_custom_target(opbuild_custom_gen_aclnn_all
+                      COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/modify_gen_aclnn_static.py ${CMAKE_BINARY_DIR})
+  endif()
   add_dependencies(opbuild_custom_gen_aclnn_all ${dependency_list})
   if(opbuild_out_srcs)
     set_source_files_properties(${opbuild_out_srcs} PROPERTIES GENERATED TRUE)
-    add_library(opbuild_gen_aclnn_all OBJECT ${opbuild_out_srcs})
+    if (NOT TARGET opbuild_gen_aclnn_all)
+      add_library(opbuild_gen_aclnn_all OBJECT ${opbuild_out_srcs})
+    endif()
     add_dependencies(opbuild_gen_aclnn_all opbuild_custom_gen_aclnn_all)
     target_include_directories(opbuild_gen_aclnn_all PRIVATE ${OPAPI_INCLUDE})
   endif()

@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.16)
 
 file(GLOB SUBDIRECTORIES LIST_DIRECTORIES true RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 foreach(SUBDIR ${SUBDIRECTORIES})
-    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${SUBDIR}/CMakeLists.txt)
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${SUBDIR}/CMakeLists.txt AND NOT ${SUBDIR} STREQUAL "common")
         add_subdirectory(${SUBDIR})
     endif()
 endforeach()
@@ -36,7 +36,7 @@ if (ENABLE_COVERAGE)
             COMMENT "Generate coverage for ops ut"
         )
     endif()
-    
+
     if(NOT UT_NO_EXEC)
         set(GENERATE_CPP_COV ${CMAKE_SOURCE_DIR}/scripts/util/generate_cpp_cov.sh)
         set(_ops_capture_path ${BUILD_PATH})

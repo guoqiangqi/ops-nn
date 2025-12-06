@@ -197,15 +197,15 @@ macro(add_op_subdirectory)
   if((NOT ENABLE_TEST AND NOT BENCHMARK) OR OP_ONLY_COMPILE)
       list(REMOVE_ITEM CURRENT_DIRS tests)
   endif()
+  # op_api目录已移出的算子，add_modules_sources在算子根路径CMakeLists中，且CMakeLists旧实现已删除
+  if(NOT EXISTS "${OP_DIR}/op_host/CMakeLists.txt")
+    add_subdirectory(${OP_DIR})
+  endif()
   foreach(SUB_DIR ${CURRENT_DIRS})
       if(EXISTS "${OP_DIR}/${SUB_DIR}/CMakeLists.txt")
           add_subdirectory(${OP_DIR}/${SUB_DIR})
       endif()
   endforeach()
-  # op_api目录已移出的算子，add_modules_sources在算子根路径CMakeLists中，且CMakeLists旧实现已删除
-  if(IS_DIRECTORY "${OP_DIR}/op_api")
-    add_subdirectory(${OP_DIR})
-  endif() 
 endmacro()
 
 # useage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
@@ -538,4 +538,19 @@ function(get_op_type_from_binary_json BINARY_JSON OP_TYPE)
   string(REGEX REPLACE "\"" "" op_type ${op_type})
 
   set(${OP_TYPE} ${op_type} PARENT_SCOPE)
+endfunction()
+
+###################################################################################################
+# convert short socVersion to long socVersion
+###################################################################################################
+function(map_compute_unit compute_unit compute_unit_long)
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend910_95")
+    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend910_9599")
+    list(FIND compute_unit_keys ${compute_unit} index)
+    if(NOT index EQUAL -1)
+        list(GET compute_unit_values ${index} mapped_value)
+        set(${compute_unit_long} ${mapped_value} PARENT_SCOPE)
+    else()
+        set(${compute_unit_long} ${compute_unit} PARENT_SCOPE)
+    endif()
 endfunction()

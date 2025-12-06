@@ -11,20 +11,6 @@
 cmake_minimum_required(VERSION 3.16)
 
 if(UT_TEST_ALL OR OP_KERNEL_UT)
-    ## add opName subdir
-    file(GLOB AllCase ${OPS_NN_DIR}/*/*/tests/ut/op_kernel)
-    foreach(item ${AllCase})
-        string(REGEX MATCH "/tests/ut/op_kernel(/|$)" IS_CONTAINED "${item}")
-        if(IS_CONTAINED)
-            string(REGEX MATCH "/([^/]+)/tests" match "${item}")
-            set(TestDir "${CMAKE_MATCH_1}")
-            set(testCase ${testCase} ${TestDir})
-            if (${TestDir} STREQUAL "nn")
-                continue()
-            endif()
-            add_subdirectory(${item} ${CMAKE_CURRENT_BINARY_DIR}/${TestDir})
-        endif()
-    endforeach()
     ## set variables
     set(OP_KERNEL_UT_EXE ${PKG_NAME}_op_kernel_ut)
 

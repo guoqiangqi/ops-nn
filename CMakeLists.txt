@@ -130,15 +130,18 @@ if(ENABLE_TEST)
     include(cmake/gen_ops_info.cmake)
     set(OP_KERNEL_MODULE_NAME ${PKG_NAME}_op_kernel_ut)
   endif()
-  add_subdirectory(tests/ut)
+  add_subdirectory(tests/ut/common)
 endif()
 
-set(UT_DONE ON)
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
 endif()
 
 add_category_subdirectory()
+
+if(ENABLE_TEST)
+  add_subdirectory(tests/ut)
+endif()
 
 message(STATUS "Ops for this compilation contains: ${COMPILED_OPS}")
 

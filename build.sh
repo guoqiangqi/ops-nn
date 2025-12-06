@@ -816,7 +816,7 @@ build_static_lib() {
   cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
   for unit in "${UNITS[@]}"; do
     rm -fr ${BUILD_PATH}/autogen/${unit}
-    python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH}    
+    python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH}
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" StaticCompile -s ${unit} -b ${BUILD_PATH} -n=0 -a=${ARCH_INFO}
   done
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
@@ -889,7 +889,7 @@ build_binary() {
   echo "--------------- binary build start ---------------"
   if grep -wq "binary" <<< "${all_targets}"; then
     export ASCENDC_PER_COMPILE_JOB_THREAD=$THREAD_NUM
-    cmake --build . --target binary -- ${VERBOSE} -j1 # TODO: fix -j1
+    cmake --build . --target binary -- ${VERBOSE} -j1
     if [ $? -ne 0 ]; then
       print_error "Kernel compile failed!" && exit 1
     fi
@@ -976,6 +976,11 @@ build_ut() {
     done
   else
     enable_cov=TRUE
+    if echo "${UT_TARGES[@]}" | grep -q "op_kernel"; then
+      echo "exec pre_op_kernel_ut..."
+      cmake --build . --target pre_op_kernel_ut -- ${VERBOSE} -j $THREAD_NUM
+      cmake ${CMAKE_ARGS} ..
+    fi
     cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
   fi
 
