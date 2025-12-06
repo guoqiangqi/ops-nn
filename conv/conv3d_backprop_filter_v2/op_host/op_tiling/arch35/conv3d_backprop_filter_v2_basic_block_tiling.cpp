@@ -33,7 +33,6 @@ namespace {
     constexpr int32_t BLOCK_CUBE = static_cast<int32_t>(AscendC::BLOCK_CUBE);
     constexpr uint32_t DB_ON = 2;
     constexpr uint64_t MAX_UINT16 = 65535;
-    constexpr uint64_t L0C_SIZE = 262144;
     constexpr size_t Y_INDEX = 2;
     constexpr size_t FILTER_INDEX = 0;
     constexpr size_t OUTPUT_BP_INDEX = 0;
@@ -45,8 +44,7 @@ namespace NN {
 namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095()
 {
-    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->shortSocVersion
-        == platform_ascendc::SocVersion::ASCEND910_95;
+    return platformInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910_95;
 }
 
 void Conv3DDWV2BasicBlockTilingArch35::Reset()
@@ -65,6 +63,30 @@ void Conv3DDWV2BasicBlockTilingArch35::Reset()
     opName_ = nullptr;
 }
 
+ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::SetPlatformCompileInfo()
+{
+    OP_TILING_CHECK(context_ == nullptr, CUBE_INNER_ERR_REPORT(opName_, "context is null"),
+                    return ge::GRAPH_FAILED);
+
+    opName_ = context_->GetNodeName();
+    auto compileInfoPtr = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(opName_, "compileInfoPtr is null"),
+                    return ge::GRAPH_FAILED);
+
+    platformInfo_.socVersion = compileInfoPtr->shortSocVersion;
+    platformInfo_.core_num = compileInfoPtr->core_num;
+    platformInfo_.l0a_size = compileInfoPtr->l0a_size;
+    platformInfo_.l0b_size = compileInfoPtr->l0b_size;
+    platformInfo_.l0c_size = compileInfoPtr->l0c_size;
+    platformInfo_.l1_size  = compileInfoPtr->l1_size;
+    platformInfo_.ub_size  = compileInfoPtr->ub_size;
+    OP_LOGD(opName_,
+            "get platform info success: core_num:%d, l0a_size:%ld, l0b_size:%ld, l0c_size:%ld, l1_size:%ld, ub_size:%ld",
+            platformInfo_.core_num, platformInfo_.l0a_size, platformInfo_.l0b_size,
+            platformInfo_.l0c_size, platformInfo_.l1_size, platformInfo_.ub_size);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetPlatformInfo()
 {
     return ge::GRAPH_SUCCESS;
@@ -77,9 +99,12 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetWorkspaceSize()
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
 {
+    if (SetPlatformCompileInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
     if (!IsSocVersion91095()) { return ge::GRAPH_SUCCESS; }
 
-    opName_ = context_->GetNodeName();
     if (!SetConv3dBpFilterV2RunInfo(context_, runInfo_)) {
         OP_LOGE(opName_, "SetConv3dBpFilterV2RunInfo failed.");
         return ge::GRAPH_FAILED;
@@ -96,13 +121,12 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
         (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT16)) || (dtypeByte_ == ge::GetSizeByDataType(ge::DT_FLOAT));
     enableSplitW = enableSplitW && splitWSupportedDType;
     tilingData_.dwTiling.channelSize = runInfo_.k0;
-    tilingData_.params.totalL1Size = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->l1_size;
+    tilingData_.params.totalL1Size = platformInfo_.l1_size;
     tilingData_.dwTiling.m0 = BLOCK_CUBE;
     tilingData_.dwTiling.k0 = runInfo_.k0;
     tilingData_.dwTiling.n0 = BLOCK_CUBE;
     tilingData_.dwTiling.hf32Flag = runInfo_.hf32Flag;
     tilingData_.dwTiling.group = runInfo_.groups;
-    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
 
     CalcRealGroup();
     conv_bp_v2_kernel::TConv3DDwTiling &dwt = tilingData_.dwTiling;
@@ -135,7 +159,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
 
     // 先计算是否超过l0c大小
-    bool exceedL0cSize = ciPerGroup * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE > L0C_SIZE;
+    bool exceedL0cSize = ciPerGroup * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE > platformInfo_.l0c_size;
     if (exceedL0cSize) {
         disableGroupEnlarge();
         return;
@@ -160,7 +184,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
         useBaseN = ciPerGroup * Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.kh * runInfo_.kw), OUT_ALIGN_BYTE);
     }
     // 计算是否超UB大小
-    bool exceedUbSize = (blockBaseN + useBaseN) * blockBaseM * FP32_DATA_SIZE + VECTOR_REG_WIDTH > UB_SIZE;
+    bool exceedUbSize = (blockBaseN + useBaseN) * blockBaseM * FP32_DATA_SIZE + VECTOR_REG_WIDTH > platformInfo_.ub_size;
     // 需要确保扩维后基本块能全载
     bool exceedBasicBlock = (blockBaseM > BASIC_BLOCK_SIZE_256) || (blockBaseN > BASIC_BLOCK_SIZE_256);
     // 需要确保扩维后不超L1大小，如果超过L1大小，需要调整基本块，导致和kernel侧重排逻辑不兼容
@@ -201,7 +225,7 @@ void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
     }
     mmInfo_.kValue = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
 
-    blockTiling_.usedCoreNum = coreNum_;
+    blockTiling_.usedCoreNum = platformInfo_.core_num;
 }
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsCapable() {
@@ -259,7 +283,7 @@ void Conv3DDWV2BasicBlockTilingArch35::InitBaseBlock910D()
     blockTiling_.blockBaseN = std::min(static_cast<uint64_t>(blockTiling_.blockBaseN),
         l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE);
 
-    if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * C04_COUT_SIZE <= L0C_SIZE) {
+    if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * C04_COUT_SIZE <= platformInfo_.l0c_size) {
         blockTiling_.dbL0C = DB_ON;
     }
 
@@ -270,8 +294,8 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
 {
     uint64_t fractalSize0 = BLOCK_CUBE;
     uint64_t blockBaseK = std::min(
-        (L0A_SIZE / (baseM * dtypeByte_ * DB_ON)) / fractalSize0 * fractalSize0,
-        (L0B_SIZE / (baseN * dtypeByte_ * DB_ON)) / fractalSize0 * fractalSize0
+        (platformInfo_.l0a_size / (baseM * dtypeByte_ * DB_ON)) / fractalSize0 * fractalSize0,
+        (platformInfo_.l0b_size / (baseN * dtypeByte_ * DB_ON)) / fractalSize0 * fractalSize0
     );
 
     uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
@@ -589,7 +613,7 @@ void Conv3DDWV2BasicBlockTilingArch35::ShrinkBaseBlock()
     uint64_t deltaL1LoadSize = static_cast<uint64_t>(tilingData_.params.totalL1Size) - al1LoadSize - bl1LoadSize;
     uint64_t deltaAl1PerC0M = blockTiling_.blockBaseK * BLOCK_CUBE * dtypeByte_;
     uint64_t c0compensateCountM = deltaL1LoadSize / deltaAl1PerC0M;
-    uint64_t cL0Max = L0C_SIZE / dtypeByte_ / DB_ON;
+    uint64_t cL0Max = platformInfo_.l0c_size / dtypeByte_ / DB_ON;
     uint64_t newBaseMc = std::max(cL0Max / blockTiling_.blockBaseN / BLOCK_CUBE, static_cast<uint64_t>(1)) * BLOCK_CUBE;
     blockTiling_.blockBaseM = std::min(blockTiling_.blockBaseM + c0compensateCountM * BLOCK_CUBE, mmInfo_.mValue);
     blockTiling_.blockBaseM = std::min(newBaseMc, static_cast<uint64_t>(blockTiling_.blockBaseM));
@@ -601,8 +625,8 @@ void Conv3DDWV2BasicBlockTilingArch35::ShrinkBaseBlock()
     }
     blockTiling_.blockBaseK = validBaseK;
 
-    uint64_t aL0Max = L0A_SIZE / dtypeByte_ / DB_ON;
-    uint64_t bL0Max = L0B_SIZE / dtypeByte_ / DB_ON;
+    uint64_t aL0Max = platformInfo_.l0a_size / dtypeByte_ / DB_ON;
+    uint64_t bL0Max = platformInfo_.l0b_size / dtypeByte_ / DB_ON;
 
     uint64_t alignedKValue = Ops::Base::CeilAlign(mmInfo_.kValue, fractalSize0);
     if (alignedKValue < blockTiling_.blockBaseK) {

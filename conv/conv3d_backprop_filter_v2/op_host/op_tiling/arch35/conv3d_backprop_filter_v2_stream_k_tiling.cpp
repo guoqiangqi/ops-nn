@@ -99,35 +99,35 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
     uint64_t nBlockCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
     uint64_t totalCnt = mBlockCnt * nBlockCnt * runInfo_.kd * runInfo_.real_g;
     // 若基本块数量能够做一轮计算，则不调整基本块大小，保持最优基本块
-    if ((totalCnt >= coreNum_)) {
+    if ((totalCnt >= platformInfo_.core_num)) {
         return;
     }
     // 若HWout和BatchDout不满足StreamK的分核，则不调整基本块
-    uint64_t splitCoreNum = coreNum_ / totalCnt;
-    if ((coreNum_ % totalCnt == 0) && ((static_cast<uint64_t>(runInfo_.batch * runInfo_.dout) >= splitCoreNum) ||
+    uint64_t splitCoreNum = platformInfo_.core_num / totalCnt;
+    if ((platformInfo_.core_num % totalCnt == 0) && ((static_cast<uint64_t>(runInfo_.batch * runInfo_.dout) >= splitCoreNum) ||
         (static_cast<uint64_t>(runInfo_.ho) >= splitCoreNum))) {
         return;
     }
     int64_t mCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE)),
-        static_cast<uint64_t>(coreNum_)) / runInfo_.kd / runInfo_.real_g / nBlockCnt;
+        static_cast<uint64_t>(platformInfo_.core_num)) / runInfo_.kd / runInfo_.real_g / nBlockCnt;
     for (int64_t mCnt = mCntMax; mCnt >= 1; mCnt--) {
         // 在基本块配置时，singleShapeM最大为256，此时根据L0大小重新配置singleShapeM，使在StreamK下能分满核
         uint64_t singleShapeM = Ops::Base::CeilAlign(Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(mCnt)),
             static_cast<uint64_t>(BLOCK_CUBE));
         uint64_t mCntFixed = Ops::Base::CeilDiv(mmInfo_.mValue, singleShapeM);
         uint64_t blockTotalCnt = mCntFixed * nBlockCnt * runInfo_.kd * runInfo_.real_g;
-        if ((coreNum_ % blockTotalCnt != 0) || (blockTotalCnt > coreNum_)) {
+        if ((platformInfo_.core_num % blockTotalCnt != 0) || (blockTotalCnt > platformInfo_.core_num)) {
             continue;
         }
 
         uint64_t blockBaseK = GetBaseK(singleShapeM, blockTiling_.blockBaseN);
-        uint64_t streamkCoreDim = coreNum_ / blockTotalCnt;
+        uint64_t streamkCoreDim = platformInfo_.core_num / blockTotalCnt;
         if ((runInfo_.batch * runInfo_.dout < static_cast<int32_t>(streamkCoreDim)) &&
             (blockBaseK < streamkCoreDim * runInfo_.wo)) {
             continue;
         }
 
-        if (singleShapeM * blockTiling_.blockBaseN * L0C_DTYPE_BYTE > L0C_SIZE) {
+        if (singleShapeM * blockTiling_.blockBaseN * L0C_DTYPE_BYTE > platformInfo_.l0c_size) {
             OP_LOGD(opName_, "base block after adjust exceed loC size,stop adjust block baseM");
             break;
         }
@@ -136,7 +136,7 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
         blockTiling_.blockBaseK = blockBaseK;
         blockTiling_.blockBaseM = singleShapeM;
 
-        if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= L0C_SIZE) {
+        if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= platformInfo_.l0c_size) {
             blockTiling_.dbL0C = DB_ON;
         } else {
             blockTiling_.dbL0C = DB_OFF;
@@ -230,21 +230,21 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
     uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
     uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
     blockTiling_.totalCnt = mCnt * nCnt * runInfo_.kd * runInfo_.real_g;
-    blockTiling_.coreBindDirection = blockTiling_.totalCnt < coreNum_ ? STREAM_K : MN_STREAM_K;
+    blockTiling_.coreBindDirection = blockTiling_.totalCnt < platformInfo_.core_num ? STREAM_K : MN_STREAM_K;
     blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
-    blockTiling_.usedCoreNum = coreNum_;
-    uint64_t streamkCnt = blockTiling_.totalCnt % coreNum_;
+    blockTiling_.usedCoreNum = platformInfo_.core_num;
+    uint64_t streamkCnt = blockTiling_.totalCnt % platformInfo_.core_num;
     if (streamkCnt == CONST_ZERO) { // 没有尾轮基本块
         blockTiling_.streamkType = NO_STREAMK_CALC;
         OP_LOGD(opName_, "The basic block streamk template does not need to process the tail block.");
-    } else if (streamkCnt > (coreNum_ >> 1)) { // 尾轮的基本块超过一半的核，不做streamk
+    } else if (streamkCnt > (platformInfo_.core_num >> 1)) { // 尾轮的基本块超过一半的核，不做streamk
         blockTiling_.streamkType = NO_STREAMK_CALC;
         OP_LOGD(opName_, "The basic block streamk template does not process the tail block.");
     } else if (deterNotSupportFormat_) {
         blockTiling_.streamkType = NO_STREAMK_CALC;
         OP_LOGD(opName_, "The basic block streamk template only process the format of NCDHW.");
     } else {
-        blockTiling_.coreStreamK = coreNum_ / streamkCnt;
+        blockTiling_.coreStreamK = platformInfo_.core_num / streamkCnt;
 
         /*
             StreamK可选择切BatchDout或者HWout，此时优先级为：
@@ -274,7 +274,7 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
     size_t userWorkSpaceSize = 0;
     if (blockTiling_.streamkType != NO_STREAMK_CALC) {
         constexpr uint64_t WORKSPACE_PIECE_NUM = 2; // 2: 1 space for Cube and 1 space for Vector
-        userWorkSpaceSize = WORKSPACE_PIECE_NUM * blockTiling_.usedCoreNum * L0C_SIZE;
+        userWorkSpaceSize = WORKSPACE_PIECE_NUM * blockTiling_.usedCoreNum * platformInfo_.l0c_size;
     }
     workspaces[0] = WORKSPACE + userWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
