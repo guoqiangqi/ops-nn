@@ -31,6 +31,7 @@
 
 using AscendC::BLOCK_CUBE;
 using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::TilingPrepareForOpCache;
 
 namespace optiling {
 

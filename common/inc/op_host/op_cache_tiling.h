@@ -21,23 +21,25 @@
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "op_cache_def_tiling.h"
 
-namespace optiling {
+namespace Ops {
+namespace NN {
 const std::string WQBMM_MSD = "wqbmm_msd";
 const std::string WQBMM_CUSTOM = "wqbmm_custom";
 
-bool TilingPrepareForOpCache(gert::TilingContext* context) __attribute__((weak));
-bool TilingPrepareForOpCache(gert::TilingParseContext* context) __attribute__((weak));
+bool TilingPrepareForOpCache(gert::TilingContext* context);
+bool TilingPrepareForOpCache(gert::TilingParseContext* context);
 
 bool GenTiling(
-    const std::string& op_type, const BatchmatmulCompileParas& compile_params, BatchmatmulRunParas& run_params,
-    CacheTilingData& tiling, gert::TilingContext* context);
+    const std::string& op_type, const optiling::BatchmatmulCompileParas& compile_params,
+    optiling::BatchmatmulRunParas& run_params, optiling::CacheTilingData& tiling, gert::TilingContext* context);
 
-bool CheckSupportConditionQbmm(QbmmType type, QuantBatchMatmulRunParas& inputParams, uint64_t aicNum, bool supportL0c2Out) __attribute__((weak));
+bool CheckSupportConditionQbmm(
+    optiling::QbmmType type, optiling::QuantBatchMatmulRunParas& inputParams, uint64_t aicNum, bool supportL0c2Out);
 
 bool GenWqbmmTiling(
-    const std::string& op_type, const WeightQuantBatchMatmulCacheTilingParas& compile_params,
-    WeightQuantBatchMatmulCacheTilingData& cacheTiling) __attribute__((weak));
-
-} // namespace optiling
+    const std::string& op_type, const optiling::WeightQuantBatchMatmulCacheTilingParas& compile_params,
+    optiling::WeightQuantBatchMatmulCacheTilingData& cacheTiling);
+} // namespace NN
+} // namespace Ops
 
 #endif

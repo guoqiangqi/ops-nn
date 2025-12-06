@@ -24,6 +24,7 @@
 #include "../../op_kernel/quant_batch_matmul_v4_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
+using Ops::NN::TilingPrepareForOpCache;
 namespace optiling {
 const std::vector<uint64_t> BASEN = {64, 128, 256, 512};    // baseN切分方案
 

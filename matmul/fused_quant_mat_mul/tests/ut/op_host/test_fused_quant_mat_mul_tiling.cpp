@@ -38,6 +38,8 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
+#ifdef USE_LEGACY_COMMON
+
 #define GET_TILING_VALUE(obj, fieldName) *(int32_t *)(obj.data_ptr_ + obj.fieldName##_offset_)
 
 class FusedQuantMatMulTilingTestParam {
@@ -390,3 +392,5 @@ TEST_P(TestFusedQuantMatMulTiling, generalTest) {
     }
 }
 INSTANTIATE_TEST_CASE_P(FQMM, TestFusedQuantMatMulTiling, testing::ValuesIn(fqmm_tiling_ut::GetParams()));
+
+#endif

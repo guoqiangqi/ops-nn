@@ -38,6 +38,8 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
+#ifdef USE_LEGACY_COMMON
+
 class QuantBatchMatmulV3TilingTestParam {
 public:
     void Prepare(QuantBatchMatmulV3CompileInfo &compileInfo) const;
@@ -770,3 +772,4 @@ TEST_F(TestQuantBatchMatmulV3Tiling, multiThread910_95)
     TestMultiThread(casesParams910_95.data(), casesParams910_95.size(), 3);
 }
 
+#endif

@@ -24,36 +24,44 @@
 namespace optiling {
 struct Conv3dBackpropV2TBETilingData {
     // L0 tiling parameters
-    int32_t m_l0;          // Base M dimension at L0
-    int32_t k_l0;          // Base K dimension at L0
-    int32_t n_l0;          // Base N dimension at L0
+    int32_t m_l0; // Base M dimension at L0
+    int32_t k_l0; // Base K dimension at L0
+    int32_t n_l0; // Base N dimension at L0
 
     // L1 tiling parameters
-    int32_t m_al1;         // Step M dimension at L1
-    int32_t n_bl1;         // Step N dimension at L1
-    int32_t k_al1;         // Step K dimension A at L1
-    int32_t k_bl1;         // Step K dimension B at L1
+    int32_t m_al1; // Step M dimension at L1
+    int32_t n_bl1; // Step N dimension at L1
+    int32_t k_al1; // Step K dimension A at L1
+    int32_t k_bl1; // Step K dimension B at L1
 
     // Buffer parameters
-    int32_t db_l0c;        // L0C buffer size
-    int32_t db_al1;        // AL1 buffer size
-    int32_t db_bl1;        // BL1 buffer size
+    int32_t db_l0c; // L0C buffer size
+    int32_t db_al1; // AL1 buffer size
+    int32_t db_bl1; // BL1 buffer size
 
     // Dimension parameters
-    int32_t batch_dim;     // Batch dimension
-    int32_t d_dim;         // Depth dimension
-    int32_t group_dim;     // Group dimension
-    int32_t m_dim;         // M dimension
-    int32_t n_dim;         // N dimension
-    int32_t k_dim;         // K dimension
+    int32_t batch_dim; // Batch dimension
+    int32_t d_dim;     // Depth dimension
+    int32_t group_dim; // Group dimension
+    int32_t m_dim;     // M dimension
+    int32_t n_dim;     // N dimension
+    int32_t k_dim;     // K dimension
 };
 
-enum OpTypeV2 : size_t {
-  kConv3DBackpropFilterV2,
-  kConv3DBackpropInputV2,
-  kConv3DTransposeV2,
+enum OpTypeV2 : size_t
+{
+    kConv3DBackpropFilterV2,
+    kConv3DBackpropInputV2,
+    kConv3DTransposeV2,
 };
+} // namespace optiling
 
-bool GetTbeTiling(gert::TilingContext* context, Conv3dBackpropV2TBETilingData& tbeTilingForV2, const optiling::OpTypeV2 opType);
-}
+namespace Ops {
+namespace NN {
+bool GetTbeTiling(
+    gert::TilingContext* context, optiling::Conv3dBackpropV2TBETilingData& tbeTilingForV2,
+    const optiling::OpTypeV2 opType);
+} // namespace NN
+} // namespace Ops
+
 #endif  // TBE_TILING_API_H

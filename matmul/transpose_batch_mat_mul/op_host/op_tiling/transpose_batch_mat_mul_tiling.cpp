@@ -30,6 +30,7 @@
 using namespace optiling::transpose_batch_mat_mul;
 using namespace optiling::matmul_v3;
 using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::TilingPrepareForOpCache;
 
 namespace optiling {
 

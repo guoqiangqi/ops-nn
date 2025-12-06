@@ -31,6 +31,9 @@
 
 using namespace optiling::matmul_v3;
 using Ops::NN::MathUtil;
+using Ops::NN::TilingPrepareForOpCache;
+using Ops::NN::GenTiling;
+
 namespace tuningtiling {
 REGISTER_TUNING_TILING_CLASS(MatMulV3, MatMulV3TunnerTiling);
 }
@@ -142,7 +145,7 @@ bool MatmulV3BaseTiling::CheckAoeTilingEnable(uint32_t aoeTilingEnable, const st
         OP_LOGW(opName, "Invalid tilingEnable which the bit of spec-Opti %d is undefined", tilingSpecOpti);
         return false;
     }
-    tilingEnable_.tilingEnableSpecialOpti = static_cast<TilingEnableSpecialOpti>(tilingSpecOpti);    
+    tilingEnable_.tilingEnableSpecialOpti = static_cast<TilingEnableSpecialOpti>(tilingSpecOpti);
     return true;
 }
 
@@ -897,7 +900,7 @@ bool MatmulV3BaseTiling::GetTilingFromRepo()
         return false;
     }
 
-    auto ret = RuntimeKb::QueryBank(inputArgs.get(), inputArgsSize, "MatMulV3",
+    auto ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "MatMulV3",
         compileInfo_.socVersionStr, static_cast<uint32_t>(compileInfo_.aicNum), tuningTiling);
     if (ret != 0U || tuningTiling == nullptr) {
         return false;

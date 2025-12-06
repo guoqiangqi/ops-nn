@@ -24,6 +24,9 @@
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
+using Ops::NN::Optiling::RecursiveSum;
+using Ops::NN::GenWqbmmTiling;
+using Ops::NN::WQBMM_MSD;
 
 namespace optiling {
 
@@ -344,7 +347,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Msd::DoMSDGroupSplitKOpTiling()
             matmulInfoPtr_->kSize),
         return ge::GRAPH_FAILED);
     // cube开db，需要乘以2
-    tilingData_->matmulTiling.depthB1 = 
+    tilingData_->matmulTiling.depthB1 =
         DB_BUFFER * tilingData_->matmulTiling.stepKb * tilingData_->matmulTiling.stepN;
     blkDim_ = std::max(
         std::min(
@@ -658,7 +661,7 @@ bool WeightQuantBatchMatmulV2Msd::GetMatMulTiling()
             cubeSingleCoreN = ops::CeilAlign(maxCubeSingleCoreN, static_cast<uint32_t>(32));
         }
         tilingData_->cubeBlockDimM = static_cast<uint8_t>(1);
-        tilingData_->cubeBlockDimN = 
+        tilingData_->cubeBlockDimN =
             static_cast<uint8_t>(ops::CeilDiv(nSize, static_cast<uint64_t>(cubeSingleCoreN)));
         matmul_tiling::CubeFormat bCube = matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ ?
                                               matmul_tiling::CubeFormat::NZ :
@@ -711,7 +714,7 @@ void WeightQuantBatchMatmulV2Msd::ReviseMMTiling() const
         uint32_t baseK = tilingData_->matmulTiling.baseK;
         tilingData_->matmulTiling.baseK = ops::FloorAlign(static_cast<uint64_t>(baseK), INT4_BLK_SIZE);
         if (!matmulInfoPtr_->transB) {
-            tilingData_->matmulTiling.baseN = 
+            tilingData_->matmulTiling.baseN =
                 ops::FloorAlign(static_cast<uint64_t>(tilingData_->matmulTiling.baseN), INT4_BLK_SIZE);
         }
     }

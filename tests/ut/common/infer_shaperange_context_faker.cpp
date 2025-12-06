@@ -85,10 +85,16 @@ InferShapeRangeContextFaker& InferShapeRangeContextFaker::InputShapeRanges(
 {
     while (inputMinTensors_.size() < inputShapeRanges.size()) {
         inputMinTensors_.emplace_back(Tensor());
+        inputMinTensors_.back().SetDataType(ge::DT_FLOAT);
+        inputMinTensors_.back().SetOriginFormat(ge::FORMAT_ND);
+        inputMinTensors_.back().SetStorageFormat(ge::FORMAT_ND);
     }
 
     while (inputMaxTensors_.size() < inputShapeRanges.size()) {
         inputMaxTensors_.emplace_back(Tensor());
+        inputMaxTensors_.back().SetDataType(ge::DT_FLOAT);
+        inputMaxTensors_.back().SetOriginFormat(ge::FORMAT_ND);
+        inputMaxTensors_.back().SetStorageFormat(ge::FORMAT_ND);
     }
 
     std::vector<Range<Tensor>*> inputTensorRangePtrs;

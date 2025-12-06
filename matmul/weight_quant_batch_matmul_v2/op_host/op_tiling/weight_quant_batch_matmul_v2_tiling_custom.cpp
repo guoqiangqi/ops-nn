@@ -23,6 +23,8 @@
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
+using Ops::NN::GenWqbmmTiling;
+using Ops::NN::WQBMM_CUSTOM;
 
 namespace optiling {
 
@@ -119,7 +121,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingCustom::DoOpTiling()
     uint64_t totalCubeSingleN = cubeBaseN_ * tilingData_->cubeBlockDimN;
     totalCubeSingleN = std::min(totalCubeSingleN, tilingData_->nAlign);
     tilingData_->vecSingleNLoop = ops::CeilDiv(totalCubeSingleN, vecSingleN);
-    tilingData_->vecSingleNTailLoop = 
+    tilingData_->vecSingleNTailLoop =
         ops::CeilDiv(CalcTailSize(matmulInfoPtr_->nSize, cubeBaseN_ * tilingData_->cubeBlockDimN), vecSingleN);
     tilingData_->vecSingleKLoop = ops::CeilDiv(matmulInfoPtr_->kSize, vecSingleK);
 
@@ -255,7 +257,7 @@ void WeightQuantBatchMatmulV2TilingCustom::AdjustMatmulTiling() const
         int32_t baseK = tilingData_->matmulTiling.baseK;
         if (tilingData_->matmulTiling.baseN > baseN) {
             // baseN小于32，被向上对齐了，K要相应缩小并且向下对齐到16
-            tilingData_->matmulTiling.baseK = 
+            tilingData_->matmulTiling.baseK =
                 std::max(
                     ops::FloorAlign(
                         tilingData_->matmulTiling.baseK / TILING_COMPENSATION_FACTOR,
@@ -265,31 +267,31 @@ void WeightQuantBatchMatmulV2TilingCustom::AdjustMatmulTiling() const
         if (baseK == tilingData_->matmulTiling.baseK) {
             // kl0没有缩小，就要缩小kL1; 如果stepKb为1时无法调整stepKb，改成调整stepN
             if (tilingData_->matmulTiling.stepKb == 1) {
-                tilingData_->matmulTiling.stepN = 
+                tilingData_->matmulTiling.stepN =
                     std::max(tilingData_->matmulTiling.stepN / TILING_COMPENSATION_FACTOR, 1);
             } else {
-                tilingData_->matmulTiling.stepKb = 
+                tilingData_->matmulTiling.stepKb =
                     std::max(tilingData_->matmulTiling.stepKb / TILING_COMPENSATION_FACTOR, 1);
             }
-            tilingData_->matmulTiling.depthB1 = 
+            tilingData_->matmulTiling.depthB1 =
                 std::max(tilingData_->matmulTiling.depthB1 / TILING_COMPENSATION_FACTOR, 1);
             if (tilingData_->matmulTiling.stepKb > tilingData_->matmulTiling.stepKa &&
                 tilingData_->matmulTiling.stepKb % tilingData_->matmulTiling.stepKa != 0 &&
                 tilingData_->matmulTiling.stepKb * baseK < static_cast<int32_t>(tilingData_->kSize)) {
-                tilingData_->matmulTiling.stepKb = 
+                tilingData_->matmulTiling.stepKb =
                     ops::FloorAlign(tilingData_->matmulTiling.stepKb, tilingData_->matmulTiling.stepKa);
             }
             if (tilingData_->matmulTiling.stepKa > tilingData_->matmulTiling.stepKb &&
                 tilingData_->matmulTiling.stepKa % tilingData_->matmulTiling.stepKb != 0 &&
                 tilingData_->matmulTiling.stepKa * baseK < static_cast<int32_t>(tilingData_->kSize)) {
-                tilingData_->matmulTiling.stepKa = 
+                tilingData_->matmulTiling.stepKa =
                     ops::FloorAlign(tilingData_->matmulTiling.stepKa, tilingData_->matmulTiling.stepKb);
             }
         } else {
             // kl0缩小了，相应的L1上k一定没全载，stepM和stepN只能为1
-            tilingData_->matmulTiling.depthB1 = 
+            tilingData_->matmulTiling.depthB1 =
                 tilingData_->matmulTiling.depthB1 / tilingData_->matmulTiling.stepN;
-            tilingData_->matmulTiling.depthA1 = 
+            tilingData_->matmulTiling.depthA1 =
                 tilingData_->matmulTiling.depthA1 / tilingData_->matmulTiling.stepM;
             tilingData_->matmulTiling.stepM = 1;
             tilingData_->matmulTiling.stepN = 1;
@@ -655,11 +657,11 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingCustom::DoLibApiTiling()
     uint64_t cubeBlockDimN = static_cast<uint64_t>(tilingData_->cubeBlockDimN);
     uint64_t cubeEachCoreN = ops::CeilAlign(ops::CeilDiv(matmulInfoPtr_->nSize, cubeBlockDimN), cubeBaseN_);
     tilingData_->cubeSingleNLoop = ops::CeilDiv(cubeEachCoreN, cubeBaseN_);
-    tilingData_->cubeSingleNTailLoop = 
+    tilingData_->cubeSingleNTailLoop =
         ops::CeilDiv(matmulInfoPtr_->nSize - cubeEachCoreN * (cubeBlockDimN - 1), cubeBaseN_);
-    tilingData_->cubeTailM = 
+    tilingData_->cubeTailM =
         CalcTailSize(matmulInfoPtr_->mSize, static_cast<uint64_t>(tilingData_->matmulTiling.singleCoreM));
-    tilingData_->cubeTailN = 
+    tilingData_->cubeTailN =
         CalcTailSize(matmulInfoPtr_->nSize, static_cast<uint64_t>(tilingData_->matmulTiling.baseN));
     return ge::GRAPH_SUCCESS;
 }

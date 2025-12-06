@@ -31,6 +31,7 @@
 
 using AscendC::BLOCK_CUBE;    // uint32_t 16
 using AscendC::ONE_BLK_SIZE;  // uint32_t 32
+using Ops::NN::CheckSupportConditionQbmm;
 
 namespace {
 
@@ -329,7 +330,7 @@ bool QuantBatchMatmulV3BasicTiling::CheckUseBasicTiling()
         return false;
     }
     // 若shape不在已知基本块收益范围内
-    if (!CheckInBasicBenefitsRange(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize) && 
+    if (!CheckInBasicBenefitsRange(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize) &&
         !CheckSupportConditionQbmm(QbmmType::Basic, runParams_, aicoreParams_.aicNum, compileInfo_.supportL0c2Out)) {
         // mix场景增量应走增量优化模板（tbe tiling），mix暂不支持L2cache切分，因此当前mix增量和超大shape都不能走基本块模板
         if (!CheckIfUseBasicInMix(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize)) {

@@ -28,6 +28,8 @@
 #include "error_util.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
 
+using Ops::NN::GetTbeTiling;
+
 namespace {
 constexpr uint32_t DB_ON = 2;
 constexpr uint32_t DB_OFF = 1;

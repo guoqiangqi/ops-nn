@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file conv2d_base_tiling_repo.cpp
  * \brief
@@ -36,12 +36,11 @@ const bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
 
     OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
     auto opInfo_tmp = *compileInfoPtr;
-    // RuntimeKb::PlatformInfo platformInfoAoe(opInfo_->aicoreNum, opInfo_tmp.socVersion);
 
     shared_ptr<void> inputArgs = nullptr;
     size_t inputArgsSize = 0;
     GetTilingInputArgs(inputArgs, inputArgsSize);
-    uint32_t ret = RuntimeKb::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", opInfo_tmp.socVersion,
+    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", opInfo_tmp.socVersion,
         opInfo_->aicoreNum, tuningTiling);
     if (ret != 0 || tuningTiling == nullptr) {
         return false;
@@ -56,12 +55,11 @@ const bool Conv2dBaseTiling::GetConv2DTilingFromRepo()
         static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
     OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
     auto opInfo_tmp = *compileInfoPtr;
-    // RuntimeKb::PlatformInfo platformInfoAoe(opInfo_->aicoreNum, opInfo_tmp.socVersion);
 
     shared_ptr<void> inputArgs = nullptr;
     size_t inputArgsSize = 0;
     GetTilingInputArgs(inputArgs, inputArgsSize);
-    uint32_t ret = RuntimeKb::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", opInfo_tmp.socVersion,
+    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", opInfo_tmp.socVersion,
         opInfo_->aicoreNum, tuningTiling);
     if (ret != 0 || tuningTiling == nullptr) {
         return false;
@@ -122,7 +120,7 @@ bool Conv2dBaseTiling::TranslateRepoTiling(tuningtiling::TuningTilingDefPtr &tun
     if (convRepoTiling == nullptr) {
         return false;
     }
-    
+
     TranslateApiTiling(convRepoTiling);
     TranslateRunInfo(convRepoTiling);
     flagInfo_.enableC04Flag = convRepoTiling->isC04Flag;
@@ -190,7 +188,7 @@ void Conv2dBaseTiling::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv2DV2Tu
     } else {
         mStep = ConvAlignB(convRepoTiling->hoL0, convOpsConstParams_.m0);
     }
- 
+
     uint64_t fmapKStride = mStep / convOpsConstParams_.m0;
     uint64_t weightKStride = ConvCeilDiv(convRepoTiling->multiNBL1 * convRepoTiling->nL0, convOpsConstParams_.n0);
     uint64_t cinBInCore = convRepoTiling->kBL1 / kernelValueInKSize;

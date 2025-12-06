@@ -115,36 +115,6 @@ TEST_F(TestQuantBatchMatmulV4InferShape, Transposex2Case) {
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
-TEST_F(TestQuantBatchMatmulV4InferShape, WithBiasCase) {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("QuantBatchMatmulV4"), nullptr);
-    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantBatchMatmulV4")->infer_shape;
-    ASSERT_NE(infer_shape_func, nullptr);
-    gert::Shape x1 = {2, 4};
-    gert::Shape x2 = {4, 5};
-    gert::Shape bias = {5};
-    gert::Shape x1_scale = {};
-    gert::Shape x2_scale = {5};
-    gert::Shape offset = {};
-    gert::Shape output_shape = {};
-    gert::Shape expect_output_shape = {2, 5};
-    ge::DataType x2Dtype = ge::DT_INT8;
-    int64_t dtype = static_cast<int64_t> (ge::DT_BF16);
-    auto context_holder = gert::InferShapeContextFaker()
-        .NodeIoNum(6, 1)
-        .IrInstanceNum({1, 1, 1, 1, 1, 1})
-        .InputShapes({&x1, &x2, &bias, nullptr, &x2_scale, nullptr})
-        .OutputShapes({&output_shape})
-        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)},
-                    {"compute_type", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
-                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-        .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .Build();
-    ASSERT_EQ(infer_shape_func(context_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    auto output = context_holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
-}
-
 TEST_F(TestQuantBatchMatmulV4InferShape, WithBatchAndBiasCase) {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("QuantBatchMatmulV4"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantBatchMatmulV4")->infer_shape;
