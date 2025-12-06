@@ -413,8 +413,8 @@ checkinstalledtype "${install_type}"
 checkfileexist "${_FILELIST_FILE}"
 checkfileexist "${_COMMON_PARSER_FILE}"
 # check the ops_nn module sub directory exist or not
-opp_sub_dir="${_TARGET_INSTALL_PATH}/${upgrade_version_dir}""/${ops_nn_platform_dir}/"
-old_opp_sub_dir="${_TARGET_INSTALL_PATH}/${upgrade_old_version_dir}""/${ops_nn_platform_old_dir}/"
+opp_sub_dir="${_TARGET_INSTALL_PATH}/${upgrade_version_dir}""/share/info/${ops_nn_platform_dir}/"
+old_opp_sub_dir="${_TARGET_INSTALL_PATH}/${upgrade_old_version_dir}""/share/info/${ops_nn_platform_old_dir}/"
 if [ -d ${old_opp_sub_dir}/built-in ]; then
     opp_sub_dir=${old_opp_sub_dir}
 fi
@@ -572,39 +572,6 @@ for dir in ${subdirs}; do
 done
 chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${install_version_dir}/${ops_nn_platform_dir}" 2> /dev/null
 logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Change ops_nn onwership failed.."
-
-# logandprint "[INFO1]: Creating ("${atvoss_dst_dir}""/atvoss") soft link from ("${atvoss_ops_nn_dir}""/atvoss")."
-# logandprint "[INFO1]: Creating ("${atvoss_dst_dir}""/atvoss") soft link from ("${atvoss_ops_nn_dir}""/atvoss")."
-
-# # create atvoss softlink
-# atvoss_ops_nn_dir=${_TARGET_INSTALL_PATH}/latest/ops_nn/include/op_common
-# atvoss_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common
-# if [ ! -d "${atvoss_dst_dir}" ];then
-#     mkdir -p "${atvoss_dst_dir}"
-# fi
-# # require write permission
-# chmod u+w "${atvoss_dst_dir}" 2> /dev/null
-# logandprint "[INFO]: Creating ("${atvoss_dst_dir}""/atvoss") soft link from ("${atvoss_ops_nn_dir}""/atvoss")."
-# createsoftlink "${atvoss_ops_nn_dir}""/atvoss" "${atvoss_dst_dir}""/atvoss"
-# logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${atvoss_dst_dir}""/atvoss". That may \
-# cause some issues for atvoss."
-
-# # create atvoss op_kernel softlink
-# atvoss_op_kernel_src_dir=${_TARGET_INSTALL_PATH}/latest/ops_nn/include/op_common/op_kernel
-# atvoss_op_kernel_dst_dir=${_TARGET_INSTALL_PATH}/latest/opp/built-in/op_impl/ai_core/tbe/impl/ascendc/common/op_kernel
-# if [ ! -d "${atvoss_op_kernel_dst_dir}" ];then
-#     mkdir -p "${atvoss_op_kernel_dst_dir}"
-# fi
-# chmod u+w "${atvoss_op_kernel_dst_dir}" 2> /dev/null
-# op_kernel_files="math_util.h platform_util.h"
-# for file_name in $op_kernel_files;
-# do
-#     logandprint "[INFO]: Creating ("${atvoss_op_kernel_dst_dir}""/${file_name}") soft link from ("${atvoss_op_kernel_src_dir}""/${file_name}")."
-#     createsoftlink "${atvoss_op_kernel_src_dir}""/${file_name}" "${atvoss_op_kernel_dst_dir}""/${file_name}"
-#     logwitherrorlevel "$?" "warn" "[WARNING]: Create soft link for "${atvoss_op_kernel_dst_dir}""/${file_name}". That may \
-#     cause some issues for atvoss."
-# done
-# chmod -R "${_BUILTIN_PERM}" "${atvoss_dst_dir}" 2> /dev/null
 
 #chmod to support copy
 if [ -d "${install_version_dir}/${ops_nn_platform_dir}/vendors" ] && [ "$(id -u)" != "0" ]; then

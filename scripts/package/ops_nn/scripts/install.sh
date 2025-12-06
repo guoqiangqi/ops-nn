@@ -953,59 +953,6 @@ versioninfoadd(){
     chmod 440 ${aicpuversioninfo}
 }
 
-repairaicpu(){
-    num_value_param=550
-    if [ "$in_feature" = "All" ];then
-        if [ "$is_for_all" = "y" ];then
-            num_value_param=555
-            chmod 755 $1/${opp_platform_dir}/Ascend310P/aicpu/Ascend310P-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            chmod 755 $1/${opp_platform_dir}/Ascend310/aicpu/Ascend310-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            chmod 755 $1/${opp_platform_dir}/Ascend910/aicpu/Ascend910-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            chmod 755 $1/${opp_platform_dir}/Ascend310RC/aicpu/Ascend310*-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
-                chmod 755 $1/${opp_platform_dir}/Ascend/aicpu/Ascend-aicpu_*kernels.tar.gz  > /dev/null 2>&1
-            fi
-        fi
-        if [ $(id -u) -ne 0 ];then
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310P > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend910 > /dev/null 2>&1
-            if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
-                chmod $num_value_param $1/${opp_platform_dir}/Ascend > /dev/null 2>&1
-            fi
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310 > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310RC > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310P/aicpu > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend910/aicpu > /dev/null 2>&1
-            if [ -d "$1/${opp_platform_dir}/Ascend/" ]; then
-                chmod $num_value_param $1/${opp_platform_dir}/Ascend/aicpu > /dev/null 2>&1
-            fi
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310/aicpu > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/Ascend310RC/aicpu > /dev/null 2>&1
-        fi
-    elif [ "$in_feature" = "exec_mode" ];then
-        if [ "$is_for_all" = "y" ];then
-            num_value_param=555
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1
-        fi
-        if [ $(id -u) -ne 0 ];then
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_proto/libopsproto.so > /dev/null 2>&1
-            chmod $num_value_param $1/${opp_platform_dir}/built-in/op_impl/ai_core/tbe/op_tiling/liboptiling.so > /dev/null 2>&1
-        fi
-    else
-        if [ "$is_for_all" = "y" ];then
-            num_value_param=555
-            chmod 755 $1/${opp_platform_dir}/$in_feature/aicpu/*.tar.gz  > /dev/null 2>&1
-            chmod 444 $1/${opp_platform_dir}/$in_feature/aicpu/*.info  > /dev/null 2>&1
-        fi
-#        if [ $(id -u) -ne 0 ];then
-#            chmod $num_value_param $1/${opp_platform_dir}/$in_feature
-#            chmod $num_value_param $1/${opp_platform_dir}/$in_feature/aicpu
-#        fi
-    fi
-
-}
-
 check_dir_permission_for_common_user() {
     current_dir_val="$1"
     parent_dir_val=$(dirname "${current_dir_val}")
@@ -1565,8 +1512,6 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
             else
                 chmod 750 "${target_dir}"> /dev/null 2>&1
             fi
-#            aicpuinfofile "add"
-            repairaicpu "${target_dir}"
             # uprate precheck info to ${target_dir}/bin/prereq_check.bash
             logandprint "[INFO]: Set precheck info."
             logoperationretstatus "upgrade" "${install_type}" "$?" "${in_cmd_list}"
@@ -1588,16 +1533,6 @@ user group (${_DEFAULT_USERGROUP}) for devel mode? [y/n]"
     if [ "$?" != 0 ]; then
         logoperationretstatus "install" "${in_install_type}" "1" "${in_cmd_list}"
     fi
-#    aicpuinfofile "add"
-    repairaicpu "${target_dir}"
-    if [ $(id -u) -eq 0 ]; then
-        chown -R "root":"root" "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
-        chown "root":"root" "${target_dir}/share/info/${opp_platform_dir}" 2> /dev/null
-    else
-        chmod -R 550 "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
-        chmod 440 "${target_dir}/share/info/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
-    fi
-    logoperationretstatus "install" "${in_install_type}" "$?" "${in_cmd_list}"
 fi
 
 if [ "${is_upgrade}" = "y" ];then
@@ -1632,17 +1567,16 @@ if [ "${is_upgrade}" = "y" ];then
     fi
     sh "${_UPGRADE_SHELL_FILE}" "${_TARGET_INSTALL_PATH}" "${_DEFAULT_USERNAME}" "${_DEFAULT_USERGROUP}" ${in_feature} "${is_quiet}" "${is_for_all}" "${is_setenv}" "${is_docker_install}" "${docker_root}" "${is_input_path}" "${is_upgrade}" "${in_feature_new}" "${chip_type_new}"
     if [ $(id -u) -eq 0 ]; then
-        chown -R "root":"root" "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chown "root":"root" "${target_dir}/${opp_platform_dir}" 2> /dev/null
+        chown -R "root":"root" "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
+        chown "root":"root" "${target_dir}/share/info/${opp_platform_dir}" 2> /dev/null
     fi
-#    aicpuinfofile "add"
-    repairaicpu "${target_dir}"
+
     if [ $(id -u) -eq 0 ]; then
-        chmod -R 555 "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chmod 444 "${target_dir}/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
+        chmod -R 555 "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
+        chmod 444 "${target_dir}/share/info/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
     else
-        chmod -R 550 "${target_dir}/${opp_platform_dir}/script" 2> /dev/null
-        chmod 440 "${target_dir}/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
+        chmod -R 550 "${target_dir}/share/info/${opp_platform_dir}/script" 2> /dev/null
+        chmod 440 "${target_dir}/share/info/${opp_platform_dir}/script/filelist.csv" 2> /dev/null
     fi
     # uprate precheck info to ${target_dir}/bin/prereq_check.bash
     logandprint "[INFO]: Set precheck info."

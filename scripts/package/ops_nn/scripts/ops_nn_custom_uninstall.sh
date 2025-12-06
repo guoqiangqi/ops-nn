@@ -41,56 +41,9 @@ while true; do
         ;;
     esac
 done
-get_version_dir "ops_nn_kernel_version_dir" "$install_path/$version_dir/ops_nn/version.info"
 
-remove_link_sub_dirs_files()
-{
-    local src_dir="$(realpath $1)"
-    local dst_dir="$2"
-    if [ ! -d "${src_dir}" ]; then
-        echo "link_dir_sub_dirs_files src_dir ${src_dir} not exists"
-        return 0
-    fi
+get_version_dir "ops_nn_version_dir" "$install_path/$version_dir/share/info/ops_nn/version.info"
 
-    local revertPermission=0
-    if [ "$(id -u)" != 0 ] && [ ! -w "${dst_dir}" ]; then
-        chmod u+w "${dst_dir}" 2>/dev/null
-        revertPermission=1
-    fi
-
-    for sub_item in $(ls ${dst_dir}); do
-        if [ ! -L "${dst_dir}/${sub_item}" ]; then
-            continue
-        fi
-        realpath $dst_dir/$sub_item | grep -wqE "^$src_dir"
-        if [ $? -eq 0 ];
-        then
-            rm -f $dst_dir/$sub_item
-        fi
-    done
-
-    if [ $revertPermission -eq 1 ]; then
-       chmod u-w "${dst_dir}" 2>/dev/null
-    fi
-}
-
-opp_dir=$install_path/$version_dir/opp
-remove_link_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/ascendc $opp_dir/built-in/op_impl/ai_core/tbe/impl/ascendc
-remove_link_sub_dirs_files $opp_dir/built-in/op_impl/ai_core/tbe/impl/ops_nn/dynamic $opp_dir/built-in/op_impl/ai_core/tbe/impl/dynamic
-remove_link_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $opp_dir/include/aclnnop
-remove_link_sub_dirs_files $opp_dir/include/aclnnop/ops_nn $opp_dir/include/aclnnop/level2
-
-PATTERN="ascend*"
-kernel_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel
-files=( $kernel_path/$PATTERN )
-for file_path in "${files[@]}"; do
-    soc_name=$(basename "$file_path")
-    remove_link_sub_dirs_files ${kernel_path}/${soc_name}/ops_nn "${kernel_path}/${soc_name}"
-done
-
-config_path=$opp_dir/built-in/op_impl/ai_core/tbe/kernel/config
-files=( $config_path/$PATTERN )
-for file_path in "${files[@]}"; do
-    soc_name=$(basename "$file_path")
-    remove_link_sub_dirs_files ${config_path}/${soc_name}/ops_nn "${config_path}/${soc_name}"
-done
+if [ -n "$ops_nn_version_dir" ]; then
+    logandprint "[INFO]: remove ops_nn ."
+fi

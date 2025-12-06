@@ -341,6 +341,28 @@ if [ "$?" != 0 ]; then
     exit 1
 fi
 
+
+add_init_py() {
+
+    local target_built_in=${version_install_dir}/opp/built-in
+    local opp_builtin_mod=""
+    local built_in_impl_path=${target_built_in}/op_impl/ai_core/tbe/impl/ops_nn
+    if [ -d ${built_in_impl_path} ]; then
+        opp_builtin_mod=$(stat -c %a ${built_in_impl_path})
+        if [ "$(id -u)" != 0 ] && [ ! -w "${built_in_impl_path}" ]; then
+        chmod u+w -R "${built_in_impl_path}" 2>/dev/null
+        fi
+        touch ${built_in_impl_path}/__init__.py
+    fi
+
+
+    [ -d ${built_in_impl_path}/dynamic ] && touch ${built_in_impl_path}/dynamic/__init__.py
+
+    if [ -n "${opp_builtin_mod}" ]; then
+        chmod ${opp_builtin_mod} -R "${built_in_impl_path}" 2>/dev/null
+    fi
+}
+
 _BUILTIN_PERM="550"
 _CUSTOM_PERM="750"
 _CREATE_DIR_PERM="750"
@@ -383,6 +405,8 @@ comm_create_dir "${version_install_dir}/share/info/${ops_nn_platform_dir}" "${_C
 logandprint "[INFO]: upgradePercentage:30%"
 
 logandprint "[INFO]: Update the ops_nn install info."
+
+add_init_py
 
 if [ "${in_feature_new}" = "" ]; then
     in_feature_1="--feature=all"
@@ -428,11 +452,7 @@ if [ "${is_change_dir_mode}" = "true" ]; then
     chmod u-w "${version_install_dir}" 2> /dev/null
 fi
 
-# change installed folder's owner and group except aicpu
-subdirs=$(ls "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null)
-chown "${_TARGET_USERNAME}":"${_TARGET_USERGROUP}" "${version_install_dir}/${ops_nn_platform_dir}" 2> /dev/null
-logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Change ops_nn onwership failed.."
-
+rm -fr ${version_install_dir}/${ops_nn_platform_dir}
 logandprint "[INFO]: upgradePercentage:100%"
 
 logandprint "[INFO]: Installation information listed below:"

@@ -32,7 +32,6 @@
         <block name="EngineeringFiles"/>
     </block_info>
     <block_info dependtree="false" dst_path="opp" block_conf_path="ascend">
-        <block name="OpsNNKernel"/>
         <block name="OpsNNInfo"/>
     </block_info>
     <!--dir_info-->
