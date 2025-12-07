@@ -86,7 +86,7 @@ if(ENABLE_CUSTOM)
 else()
   # built-in package install path
   set(ACLNN_INC_INSTALL_DIR           opp/include/aclnnop)
-  set(ACLNN_OP_INC_INSTALL_DIR        opp/include/aclnnop/levle2)
+  set(ACLNN_OP_INC_INSTALL_DIR        opp/include/aclnnop/level2)
   set(ACLNN_LIB_INSTALL_DIR           opp/built-in/op_impl/ai_core/tbe/op_api/lib/linux/${CMAKE_SYSTEM_PROCESSOR})
   set(OPS_INFO_INSTALL_DIR            opp/built-in/op_impl/ai_core/tbe/config)
   set(IMPL_INSTALL_DIR                opp/built-in/op_impl/ai_core/tbe/impl/ops_nn/ascendc)
