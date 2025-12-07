@@ -1,14 +1,3 @@
-# ！！！<span style="color:#e60000;">重点，此处是有tanhx的版本</span>！！！
-### 编译命令：
-bash build.sh --pkg --experimental --soc=Ascend910B --ops=mish_grad
-### 部署：
-运行build_out路径下的run包，执行环境命令，截至此处编译部署均没有报错，/home/ma-user/Ascend/ascend-toolkit/latest/opp/custom_nn/目录下能找到.o文件
-### ascendoptest测试
-使用ascendoptest工具测试时，结果为0，kernel侧调试信息无法打印，host侧可以打印。
-测试命令：
-
-python run_test.py -i tbe_mish_grad.json -c case1.json --build --op-type custom --op-path /home/ma-user/Ascend/Ascend-toolkit/latest/opp/custom_nn/op_api
-
 # MishGrad
 
 ## 产品支持情况
