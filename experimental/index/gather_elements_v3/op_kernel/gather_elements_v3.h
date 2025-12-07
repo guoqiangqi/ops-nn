@@ -94,7 +94,6 @@ __aicore__ inline void GatherElementsV3<T>::Init(GM_ADDR x, GM_ADDR idx, GM_ADDR
 
         pipe.InitBuffer(idxInQue_, BUFFER_NUM, idxAllocSize);
         pipe.InitBuffer(yOutQue_, BUFFER_NUM, yAllocSize);
-
 }
 
 template <typename T>
