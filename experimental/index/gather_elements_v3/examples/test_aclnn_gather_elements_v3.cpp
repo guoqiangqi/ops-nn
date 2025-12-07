@@ -22,7 +22,6 @@
 #include <unistd.h>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_gather_elements_v3.h"
-
 #define CHECK_RET(cond, return_expr) \
   do {                               \
     if (!(cond)) {                   \
@@ -154,3 +153,4 @@ int main() {
 
   return 0;
 }
+
