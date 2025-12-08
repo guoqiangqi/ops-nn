@@ -119,8 +119,8 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>kernelSize</td>
   <td>输入</td>
   <td>卷积核尺寸。</td>
-  <td>(int32, int32) 型元组。</td>
-  <td>INT32</td>
+  <td><ul><li>(INT64, INT64) 型元组。</li><li>数值为weight的H、W两维的数值。</li></td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
