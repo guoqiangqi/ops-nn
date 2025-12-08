@@ -99,12 +99,9 @@ __aicore__ inline void Onehot<T>::Init(GM_ADDR x,  GM_ADDR z, const OnehotTiling
         zGm.SetGlobalBuffer((__gm__ int32_t*)z + globalBufferIndex*this->DEPTH, this->coreDataNum*this->DEPTH);
 
         pipe.InitBuffer(cmpBuf, 8*DEPTH_align * sizeof(uint8_t));
-
         pipe.InitBuffer(oneBuf, DEPTH_align * sizeof(float));
-        //pipe.InitBuffer(oneBuf, this->tileDataNum*DEPTH * sizeof(float));
         pipe.InitBuffer(zBuf, DEPTH_align * sizeof(float));
         pipe.InitBuffer(dBuf, DEPTH_align * sizeof(int32_t));
-
         pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(int32_t));
         pipe.InitBuffer(outQueueZ, BUFFER_NUM, DEPTH_align * sizeof(int32_t));
 }
@@ -135,7 +132,6 @@ __aicore__ inline void Onehot<T>::Compute(int32_t progress,int32_t j)
       AscendC::LocalTensor<float> zfloat = zBuf.AllocTensor<float>();
       AscendC::LocalTensor<float> oneLocal = oneBuf.AllocTensor<float>();
       AscendC::LocalTensor<int32_t> dLocal = dBuf.AllocTensor<int32_t>();
-      //AscendC::Duplicate(oneLocal, 1.0f, this->processDataNum*DEPTH);
       AscendC::Duplicate(oneLocal, 1.0f, DEPTH_align);
       for(int i=0;i<this->DEPTH;i++){
         dLocal.SetValue(i, i);
