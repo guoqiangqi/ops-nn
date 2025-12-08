@@ -20,7 +20,7 @@
 
 
 /*!
- * \file lp_norm_v2_tiling.cpp
+ * \file lp_norm_v3_tiling.cpp
  * \brief
  */
 
@@ -28,19 +28,20 @@
 #include "util/math_util.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "lp_norm_v2/op_kernel/lp_norm_v2_tiling_data.h"
-#include "lp_norm_v2/op_kernel/lp_norm_v2_tiling_key.h"
+#include "lp_norm_v3/op_kernel/lp_norm_v3_tiling_data.h"
+#include "lp_norm_v3/op_kernel/lp_norm_v3_tiling_key.h"
 
 namespace optiling {
 
     const uint32_t BLOCK_SIZE = 32;
     const uint32_t BUFFER_NUM = 2;
     const uint32_t WS_SYS_SIZE =  16U * 1024U* 1024U; // 16MB
-    const uint64_t UB_DATA_NUMBER_FLOAT = 8;
+    const uint64_t UB_DATA_NUMBER_FLOAT = 10;
+    const uint32_t SLOT_STRIDE = 64 /sizeof(float) ;        
 
-    struct LpNormV2CompileInfo {};
+    struct LpNormV3CompileInfo {};
 
-    struct LpNormV2CompileInfoShapeInfo{  
+    struct LpNormV3CompileInfoShapeInfo{  
             uint64_t inputNum{0};
             uint64_t inputBytes{0};
             uint64_t tileBlockNum{0};
@@ -55,9 +56,10 @@ namespace optiling {
             uint64_t tailBlockNum{0};
             
             float p{2.0f};
-            uint64_t axis{0};
-
-    }
+            int64_t axis{0};
+            uint64_t rows{0};
+            uint64_t cols{0};
+    };
     //平台信息
     static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
     {
@@ -71,7 +73,7 @@ namespace optiling {
         return ge::GRAPH_SUCCESS;
     }
     //工作空间
-    ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, LpNormV2CompileInfoShapeInfo& info)
+    ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, LpNormV3CompileInfoShapeInfo& info)
     {
         OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
         // 系统workspace大小
@@ -82,9 +84,9 @@ namespace optiling {
         if (info.axis == -1) {
             workspaceCount = 1;                 // 全局规约
         } else if (info.axis == 0) {
-            workspaceCount = tiling.get_rows();     // 按行规约
+            workspaceCount = info.rows;     // 按行规约
         } else if (info.axis == 1) {
-            workspaceCount = tiling.get_cols();     // 按列规约
+            workspaceCount = info.cols;     // 按列规约
         }
         size_t usrSize = workspaceCount * SLOT_STRIDE * sizeof(float); // 用户部分
 
@@ -94,7 +96,7 @@ namespace optiling {
         return ge::GRAPH_SUCCESS;
     }
     //形状属性
-    ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t ubSize, LpNormV2CompileInfoShapeInfo& info)
+    ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t ubSize, LpNormV3CompileInfoShapeInfo& info)
     {
         OP_CHECK_IF(
             context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
@@ -108,11 +110,13 @@ namespace optiling {
         }
         info.inputBytes = inputLength / info.inputNum;
         auto dataType = context->GetInputDesc(0)->GetDataType();
-        uint64_t ubDataNumber = UB_DATA_NUMBER_32;
+        uint64_t ubDataNumber = UB_DATA_NUMBER_FLOAT;
         switch (dataType) {
             case ge::DT_FLOAT16:
             case ge::DT_FLOAT:
-                ubDataNumber = UB_DATA_NUMBER_32;
+                ubDataNumber = UB_DATA_NUMBER_FLOAT;
+                break;
+            default:
                 break;
         }
        
@@ -129,14 +133,15 @@ namespace optiling {
                 info.p = *(attrs->GetFloat(0));
             }
             if (attrs->GetInt(1)){
-                info.axis = *(attrs->GetFloat(0));
+                info.axis = *(attrs->GetInt(1));
             }
         }
-
+        info.rows =  context->GetInputShape(0)->GetStorageShape().GetDim(0);
+        info.cols =  context->GetInputShape(0)->GetStorageShape().GetDim(1);
         return ge::GRAPH_SUCCESS;
     }
     //分块信息
-    ge::graphStatus CalculateCoreBlockNums(int64_t coreNum, LpNormV2CompileInfoShapeInfo& info)
+    ge::graphStatus CalculateCoreBlockNums(int64_t coreNum, LpNormV3CompileInfoShapeInfo& info)
     {
         if(0 == BLOCK_SIZE || 0 == coreNum || 0 == info.tileBlockNum || 0 == info.inputBytes) {
             return ge::GRAPH_FAILED;
@@ -159,12 +164,12 @@ namespace optiling {
         return ge::GRAPH_SUCCESS;
     }
     // tiling 分发入口
-    static ge::graphStatus LpNormV2TilingFunc(gert::TilingContext* context)
+    static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
     {
-        LpNormV2TilingData* tiling = context->GetTilingData<LpNormV2TilingData>();
+        LpNormV3TilingData* tiling = context->GetTilingData<LpNormV3TilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
         OP_CHECK_IF(
-            memset_s(tiling, sizeof(SyncBnTrainingUpdateTilingData), 0, sizeof(SyncBnTrainingUpdateTilingData)) != EOK,
+            memset_s(tiling, sizeof(LpNormV3TilingData), 0, sizeof(LpNormV3TilingData)) != EOK,
             OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
         //获取平台运行信息
         uint64_t ubSize;
@@ -172,7 +177,7 @@ namespace optiling {
         ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
         OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
         //获取输入数据信息
-        LpNormV2CompileInfoShapeInfo shapeInfo;
+        LpNormV3CompileInfoShapeInfo shapeInfo;
         ret = GetShapeAttrsInfo(context, ubSize, shapeInfo);
         OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
         //计算coreNum
@@ -197,9 +202,10 @@ namespace optiling {
         tiling->finalSmallTileNum = (uint32_t)shapeInfo.finalSmallTileNum;
         tiling->finalBigTileNum = (uint32_t)shapeInfo.finalBigTileNum;
         tiling->tailBlockNum = (uint32_t)shapeInfo.tailBlockNum;
-        tiling->inputNum = (uint32_t)shapeInfo.inputNum;
         tiling->p = (float)shapeInfo.p;
-        tiling->axis = (uint32_t)shapeInfo.axis;
+        tiling->axis = (int32_t)shapeInfo.axis;
+        tiling->rows = (uint32_t)shapeInfo.rows;
+        tiling->cols = (uint32_t)shapeInfo.cols;
         //计算workspace大小
         OP_CHECK_IF(GetWorkspaceSize(context, shapeInfo) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
         context->SetBlockDim(coreNum);
@@ -215,11 +221,11 @@ namespace optiling {
         return ge::GRAPH_SUCCESS;
     }
 
-    static ge::graphStatus TilingParseForLpNormV2([[maybe_unused]] gert::TilingParseContext* context)
+    static ge::graphStatus TilingParseForLpNormV3([[maybe_unused]] gert::TilingParseContext* context)
     {   
         return ge::GRAPH_SUCCESS;
     }
 
     // tiling注册入口.
-    IMPL_OP_OPTILING(LpNormV2).Tiling(LpNormV2TilingFunc).TilingParse<LpNormV2CompileInfo>(TilingParseForLpNormV2);
+    IMPL_OP_OPTILING(LpNormV3).Tiling(LpNormV3TilingFunc).TilingParse<LpNormV3CompileInfo>(TilingParseForLpNormV3);
 } // namespace optiling

@@ -20,12 +20,12 @@
 
 
 /*!
- * \file lp_norm_v2_tiling_key.h
- * \brief lp_norm_v2 tiling key declare
+ * \file lp_norm_v3_tiling_key.h
+ * \brief lp_norm_v3 tiling key declare
  */
 
-#ifndef __LP_NORM_V2_TILING_KEY_H__
-#define __LP_NORM_V2_TILING_KEY_H__
+#ifndef __LP_NORM_V3_TILING_KEY_H__
+#define __LP_NORM_V3_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -36,7 +36,7 @@
 
 /* 模板参数 */
 ASCENDC_TPL_ARGS_DECL(
-    LpNormV2,
+    LpNormV3,
     ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1));
 
 /* 模板参数组合 */
