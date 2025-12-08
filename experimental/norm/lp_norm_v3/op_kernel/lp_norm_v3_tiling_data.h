@@ -20,14 +20,14 @@
 
 
 /*!
- * \file lp_norm_v2_tiling_data.h
+ * \file lp_norm_v3_tiling_data.h
  * \brief tiling data struct
  */
 
-#ifndef __LP_NORM_V2_TILLING_DATA_H__
-#define __LP_NORM_V2_TILLING_DATA_H__
+#ifndef __LP_NORM_V3_TILLING_DATA_H__
+#define __LP_NORM_V3_TILLING_DATA_H__
 
-struct LpNormV2TilingData {
+struct LpNormV3TilingData {
     uint32_t smallCoreDataNum;
     uint32_t bigCoreDataNum;
     uint32_t finalBigTileNum;
@@ -38,7 +38,9 @@ struct LpNormV2TilingData {
     uint32_t tailBlockNum;
     
     float p;
-    uint32_t axis;
+    int32_t axis;
+    uint32_t cols;   
+    uint32_t rows;
     // 扩展其他tilling参数
 };
 #endif

@@ -3,6 +3,7 @@
 ## 1. 目前数据类型支持
 - 支持的数据类型：
   - `fp32`（容忍误差：1e-4）
+  - `fp16`（容忍误差：1e-3）
 
 
 ## 2. 功能支持LpNormV2
@@ -41,38 +42,23 @@
 - 初始化片上资源：初始化输入队列 inQueueInput 和输出队列 outQueueOutput（根据 axis 选择单 / 双缓冲），以及片上计算缓冲区（如 poweredBuf 存储 abs(x)^p 结果、tmp_p 存储 p 值向量、tmp_norm 存储范数结果等），用于中间计算。
 
 #### 计算流程（Process）
-- 根据 axis 不同，分别调用 AllProcess（全局范数）、ColProcess（列范数）、RowProcess（行范数），核心流程如下：
+- 根据 p 不同，分别调用 NormalProcess,InfProcess，核心流程如下：
 - **CopyIn**  
   - 按 tile 粒度从全局内存 inputGm 读取数据到片上输入队列 inQueueInput：根据当前 tile 索引（progress）判断是否为最后一个 tile，选择 tileLength 或 lastTileLength 作为当前 tile 长度，确保数据准确搬入。
+
 - **Compute**  
   - 数据类型转换：若输入为 half 类型，转换为 float 用于计算；float 类型直接复制。
   - 局部累加计算：对 tile 内数据计算 abs(x)^p，并根据 axis 累加至对应局部缓冲区（全局范数累加至 localSum，列范数累加至 col_base 对应列，行范数累加至 row_base 对应行）。
   - 全局规约：通过原子操作将局部累加结果写入 workGm，实现多核间数据同步；同步后由核 0 计算最终范数（(sum + epsilon)^(1/p)）。
   - 归一化：使用计算得到的范数（全局 / 列 / 行）对每个元素进行归一化（x / norm），结果存入输出缓冲区。
+
 - **CopyOut**  
   - 将片上输出队列 outQueueOutput 中的归一化结果按 tile 粒度写回全局内存 outputGm，完成最终输出。
 
 
 
-## 4.工程结构
-```
-├── LpNormV2FrameworkLaunch      // 使用框架调用的方式调用算子
-│   ├── AclNNInvocation          // 传统Aclnn调用工程格式
-│   ├── LpNormV2Custom           // LpNormV2 自定义算子工程
-│   ├── LpNormV2Custom.json      // LpNormV2 自定义算子的原型定义 json 文件
-│   └── install.sh               // 调用 msOpGen 生成简易自定义算子工程并编译
-```
-
 本样例支持如下产品型号：
   - Atlas A3 训练系列产品/Atlas A3 推理系列产品
   - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件
-## 6. 开发者信息
-- GitCode账号：shi-xiangyang225
-- 邮箱：2678490361@qq.com
-
-## 7. 更新日志
-| 版本 | 日期       | 更新内容 | 开发者 |
-|------|------------|----------|--------|
-| v1.0 | 2025-12-5 | 初始版本 | 石向阳   |
 
 

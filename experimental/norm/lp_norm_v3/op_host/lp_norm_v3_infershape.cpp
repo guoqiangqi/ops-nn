@@ -20,7 +20,7 @@
 
 
 /*!
- * \file lp_norm_v2_infer.cpp
+ * \file lp_norm_v3_infer.cpp
  * \brief
  */
 #include "register/op_impl_registry.h"
@@ -30,9 +30,10 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeLpNormV2(gert::InferShapeContext* context)
+    static constexpr int64_t IDX_0 = 0;
+static ge::graphStatus InferShapeLpNormV3(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeLpNormV2");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeLpNormV3");
 
     // get input shapes
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
@@ -50,9 +51,9 @@ static ge::graphStatus InferShapeLpNormV2(gert::InferShapeContext* context)
         yShape->SetDim(i, dim);
     }
 
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeLpNormV2");
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeLpNormV3");
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(LpNormV2).InferShape(InferShapeLpNormV2);
+IMPL_OP_INFERSHAPE(LpNormV3).InferShape(InferShapeLpNormV3);
 } // namespace ops
