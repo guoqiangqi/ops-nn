@@ -37,7 +37,12 @@ using namespace Ops::NN::OpTiling;
 const uint32_t BLOCK_SIZE = 32;
 const uint32_t BUFFER_NUM = 2;
 const uint32_t BLOCK_DIM = 8;
-static inline uint64_t AlignUp(uint64_t x, uint64_t a){ return (x + a - 1) / a * a; }
+static inline uint64_t AlignUp(uint64_t x, uint64_t a) {
+    if (a == 0) {
+        return x;  
+    }
+    return (x + a - 1) / a * a;
+}
 
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
