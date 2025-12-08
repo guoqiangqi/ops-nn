@@ -171,12 +171,11 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
         return total <= (ubSize * 95 / 100);
     };
 
-        // 调整核内分块参数以适应UB
-        while (FitsUB(core_tile_x1) && core_tile_x1 * 2 < big_tile_length) {
-            core_tile_x1 *= 2;
+        while (FitsUB(core_tile_x1) && core_tile_x1 * 2 < big_tile_length) {// 调整核内分块参数以适应UB
+            core_tile_x1 *= 2;//倍增
         }
-        if (core_tile_x1 != 1) { // 判断是否倍增了 回溯到倍增前的结果
-            core_tile_x1 /= 2;
+        if (core_tile_x1 != 1) { // 判断是否倍增了 
+            core_tile_x1 /= 2;  // 溯到倍增前的结果
         }
         if (!FitsUB(core_tile_x1)) {
             return ge::GRAPH_FAILED;
