@@ -284,16 +284,20 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- **功能维度**
-* 数据类型支持
-* indices支持INT32。
-* 数据格式支持：ND。
-- **未支持类型说明**
-* DOUBLE：指令不支持DOUBLE。
-* 是否支持空tensor：不支持空进空出。
-- **边界值场景说明**
-* 当输入是Inf时，输出为Inf。
-* 当输入是NaN时，输出为NaN。
+- 确定性计算：
+  - aclnnMaxPool3dWithArgmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+- 功能维度：
+  - 数据类型支持：indices支持INT32。
+  - 数据格式支持：ND。
+
+- 未支持类型说明：
+  - DOUBLE：指令不支持DOUBLE。
+  - 是否支持空tensor：不支持空进空出。
+
+- 边界值场景说明：
+  - 当输入是Inf时，输出为Inf。
+  - 当输入是NaN时，输出为NaN。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

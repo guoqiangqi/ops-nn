@@ -275,8 +275,12 @@ aclnnStatus aclnnMaxPool2dWithMaskBackward(
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-* 输入数据暂不支持NaN、-Inf。
-* <term>Atlas 训练系列产品</term>：当输入数据是FLOAT类型时，会转换为FLOAT16类型进行计算，存在一定程度的精度损失。
+- 确定性计算：
+  - aclnnMaxPool2dWithMaskBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+- 输入数据暂不支持NaN、-Inf。
+
+- <term>Atlas 训练系列产品</term>：当输入数据是FLOAT类型时，会转换为FLOAT16类型进行计算，存在一定程度的精度损失。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

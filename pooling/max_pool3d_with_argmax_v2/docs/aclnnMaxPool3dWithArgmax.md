@@ -300,10 +300,15 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+- 确定性计算：
+  - aclnnMaxPool3dWithArgmax默认确定性实现。
 
 - 输入tensor的数据类型仅支持FLOAT32、FLOAT16、BFLOAT16。
+
 - 输入数据排布不支持NDHWC。
+
 - kernelSize、stride、padding、dilation、ceilMode参数需要保证输出out shape中不存在小于1的轴。
+
 - 当ceilMode为True的时候，如果滑动窗口全部在右侧padding区域上，这个输出结果将被忽略。
 
 ## 调用示例

@@ -1,7 +1,5 @@
  # aclnn返回码
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/docs/context/aclnn返回码.md)
-
 调用aclnn API时，常见的接口返回码如[表1](#zh-cn_topic_0000001563019104_table8155243135018)所示。
 
 **表 1**  返回状态码

@@ -250,7 +250,10 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-Shape描述：
+- 确定性计算：
+  - aclnnAdaptiveMaxPool3d默认确定性实现。
+
+- Shape描述：
   - self.shape = (N, C, Din, Hin, Win)
   - outputSize = [Din, Hout, Wout]
   - outputOut.shape = (N, C, Din, Hout, Wout)

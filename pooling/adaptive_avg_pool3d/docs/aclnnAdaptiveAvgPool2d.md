@@ -204,11 +204,13 @@ aclnnStatus aclnnAdaptiveAvgPool2d(
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-Shape描述：
+- 确定性计算：
+  - aclnnAdaptiveAvgPool2d默认确定性实现。
 
-- self.shape = (N, C, Hin, Win) 或者 (C, Hin, Win)
-- outputSize = [Hout, Wout]
-- out.shape = (N, C, Hout, Wout) 或者 (C, Hout, Wout)
+- Shape描述：
+  - self.shape = (N, C, Hin, Win) 或者 (C, Hin, Win)
+  - outputSize = [Hout, Wout]
+  - out.shape = (N, C, Hout, Wout) 或者 (C, Hout, Wout)
 
 ## 调用示例
 

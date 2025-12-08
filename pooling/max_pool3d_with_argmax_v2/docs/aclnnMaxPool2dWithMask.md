@@ -311,8 +311,13 @@ aclnnStatus aclnnMaxPool2dWithMask(
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+- 确定性计算：
+  - aclnnMaxPool2dWithMask默认确定性实现。
+
 - 输入数据暂不支持NaN、-Inf。
+
 - <term>Atlas 训练系列产品</term>：当输入数据是FLOAT类型时，会转换为FLOAT16类型进行计算，存在一定程度的精度损失。
+
 - <term>Atlas 推理系列产品</term>：当ceilMode=True时，暂不支持如下stride场景：
 
 $$s_h >= (H_{in} + padding\_size) / (H_{out} - 1)$$
