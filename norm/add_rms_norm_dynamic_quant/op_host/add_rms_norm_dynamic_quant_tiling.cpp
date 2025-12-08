@@ -361,7 +361,10 @@ ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     OP_LOGI(context->GetNodeName(), "Enter Tiling4AddRmsNormDynamicQuant");
 
-    uint32_t col_val = context->GetInputShape(GAMMA_IDX)->GetStorageShape().GetDim(0);
+    auto colShape = context->GetInputShape(GAMMA_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, colShape);
+    auto colStorageShape = optiling::EnsureNotScalar(colShape->GetStorageShape());
+    uint32_t col_val = colStorageShape.GetDim(0);
     bool isEmptyTensor = (col_val == 0);
     auto ptrCompileInfo = reinterpret_cast<const AddRmsNormDynamicQuantCompileInfo*>(context->GetCompileInfo());
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
