@@ -36,6 +36,7 @@
   $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnRmsNormGradGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnRmsNormGrad`接口执行计算。
 
 ```Cpp
@@ -49,6 +50,7 @@ aclnnStatus aclnnRmsNormGradGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnRmsNormGrad(
   void          *workspace,
@@ -58,6 +60,7 @@ aclnnStatus aclnnRmsNormGrad(
 ```
 
 ## aclnnRmsNormGradGetWorkspaceSize
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
@@ -141,7 +144,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
-    </tr>            
+    </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
@@ -204,8 +207,8 @@ aclnnStatus aclnnRmsNormGrad(
   </tbody></table>
 
 ## aclnnRmsNormGrad
-- **参数说明：**
 
+- **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
@@ -247,6 +250,7 @@ aclnnStatus aclnnRmsNormGrad(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - <term>Atlas 推理系列产品</term>：`x`、`dy`、`gamma`输入的尾轴长度必须大于等于32Bytes。
 
 - 各产品支持数据类型说明：
@@ -263,6 +267,7 @@ aclnnStatus aclnnRmsNormGrad(
     | -------- | -------- | -------- | -------- | -------- | -------- |
     | FLOAT16  | FLOAT16  | FLOAT32  | FLOAT16  | FLOAT16  | FLOAT32  |
     | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  |
+- aclnnRmsNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 

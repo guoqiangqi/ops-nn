@@ -15,6 +15,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
+
 - 接口功能：实现AddLayerNorm功能。
 - 计算公式：
 
@@ -52,6 +53,7 @@ aclnnStatus aclnnAddLayerNormGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAddLayerNorm(
   void          *workspace,
@@ -285,6 +287,7 @@ aclnnStatus aclnnAddLayerNorm(
 
 
 ## aclnnAddLayerNorm
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
@@ -328,6 +331,7 @@ aclnnStatus aclnnAddLayerNorm(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - **功能维度**
   - 数据类型支持
     - <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。

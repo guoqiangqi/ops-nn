@@ -70,6 +70,7 @@ aclnnStatus aclnnAdaLayerNormQuantGetWorkspaceSize(
   uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAdaLayerNormQuant(
   void          *workspace,
@@ -334,7 +335,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
 
 ## 约束说明
 
-确定性说明：aclnnAdaLayerNormQuant默认为确定性实现，暂不支持非确定性实现。
+aclnnAdaLayerNormQuant默认确定性实现。
 
 ## 调用示例
 

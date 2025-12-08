@@ -15,6 +15,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
+
 - 接口功能：[aclnnDeepNorm](../../deep_norm/docs/aclnnDeepNorm.md)的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。
 
 - 计算公式：
@@ -77,6 +78,7 @@ aclnnStatus aclnnDeepNormGradGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnDeepNormGrad(
   void          *workspace,
@@ -284,6 +286,7 @@ aclnnStatus aclnnDeepNormGrad(
   </tbody></table>
 
 ## aclnnDeepNormGrad
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
@@ -328,7 +331,7 @@ aclnnStatus aclnnDeepNormGrad(
 ## 约束说明
 
 - **未支持类型说明**
-   
+
   DOUBLE：指令不支持DOUBLE。
 - **边界值场景说明**
   * 当输入是Inf时，输出为Inf。
@@ -340,6 +343,7 @@ aclnnStatus aclnnDeepNormGrad(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>

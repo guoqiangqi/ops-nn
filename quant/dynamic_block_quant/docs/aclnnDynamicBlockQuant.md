@@ -18,9 +18,11 @@
 - 接口功能：对输入张量，通过给定的rowBlockSize和colBlockSize将输入划分成多个数据块，以数据块为基本粒度进行量化。在每个块中，先计算出当前块对应的量化参数scaleOut，并根据scaleOut对输入进行量化。输出最终的量化结果，以及每个块的量化参数scaleOut。
 
 - 计算公式：
+  
   $$
   input\_max = block\_reduce\_max(abs(x))
   $$
+
   $$
   scaleOut = min((FP8\_MAX/HiF8\_MAX / INT8\_MAX) / input\_max, 1/minScale)
   $$
@@ -48,6 +50,7 @@ aclnnStatus aclnnDynamicBlockQuantGetWorkspaceSize(
   uint64_t          *workspaceSize,
   aclOpExecutor    **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnDynamicBlockQuant(
   void          *workspace,
@@ -146,7 +149,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>yOut</td>
       <td>输出</td>
       <td>表示量化后的输出Tensor。对应公式中的`yOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape的维度与`x`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape与`x`保持一致。</li></ul></td>
       <td>INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>2-3</td>
@@ -191,7 +194,6 @@ aclnnStatus aclnnDynamicBlockQuant(
     - 参数`dstType`仅支持取值2，代表ACL_INT8。
     - 参数`rowBlockSize`仅支持取值1。
     - 参数`yOut`的数据类型仅支持INT8。
-    
   - <term>昇腾910_95 AI处理器</term>：
     - 参数`x`、`yOut`、`scaleOut`的shape仅支持2维。
     - 参数`minScale`的值需要不小于0。
@@ -199,7 +201,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       - 当输出`yOut`的数据类型是HIFLOAT8时，参数`roundModeOptional`支持设置为round。
       - 当输出`yOut`的数据类型是FLOAT8_E4M3FN、FLOAT8_E5M2时，参数`roundModeOptional`支持设置为rint。
     - 参数`dstType`支持取值34、35、36，分别代表HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
-    - 参数`yOut`的数据类型不支持INT8。 
+    - 参数`yOut`的数据类型不支持INT8。
   
 - **返回值：**
 

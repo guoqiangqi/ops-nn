@@ -13,6 +13,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
+
 - 接口功能：LayerNorm是一种归一化方法，可以将网络层输入数据归一化到[0, 1]之间。LayerNormGrad算子是深度学习中用于反向传播阶段的一个关键算子，主要用于计算LayerNorm操作的梯度。AddLayerNormGrad算子是将Add和LayerNormGrad融合起来，减少搬入搬出操作。
 
 - 计算公式：
@@ -36,6 +37,7 @@
     $$
 
   - 反向公式：
+
     $$
     x= inputx1 + inputx2
     $$
@@ -53,6 +55,7 @@
     $$
 
     其中：
+
     - $\hat{x_j}$：
 
       $$
@@ -64,18 +67,18 @@
       $$
       rstd=\frac {1}{\sqrt{\operatorname{Var}(x)}}
       $$
-    
+
     - $\frac{{\rm d}\hat{x_j}}{{\rm d}x_i}$：
-    
+
       $$
       \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}=(\delta_{ij} - \frac{{\rm d}\operatorname{E}(x)}{{\rm d}  x_i}) * \frac{1}{\sqrt{\operatorname{Var}(x_i)}}-\frac{1}{\operatorname{Var}(x_i)}  (x_j-\operatorname{E}(x))\frac{\rm d \operatorname{Var}(x_i)}{\rm dx}
       $$
 
       其中，当i=j时，$\delta_{ij}$=1；当i!=j时，$\delta_{ij}$=0。
- 
+
 
     - $\frac{{\rm d}\operatorname{E}(x)}{{\rm d}x_i}$：
-    
+
       $$
       \frac{{\rm d}\operatorname{E}(x)}{{\rm d}x_i}=\frac{1}{D}
       $$
@@ -83,7 +86,7 @@
       其中，D为x中参加均值计算的数量。
 
     - $\frac{\rm d \operatorname{Var}(x_i)}{\rm dx}$：
-      
+
       $$
       \frac{\rm d \operatorname{Var}(x_i)}{\rm dx}=\frac{1}{D}\frac{1}{\sqrt{\operatorname{Var}  (x_i)}}(x_i-\operatorname{E}(x))
       $$
@@ -95,6 +98,7 @@
       $$
 
 ## 函数原型
+
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAddLayerNormGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddLayerNormGrad”接口执行计算。
 
 ```Cpp
@@ -112,6 +116,7 @@ aclnnStatus aclnnAddLayerNormGradGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAddLayerNormGrad(
   void          *workspace,
@@ -305,6 +310,7 @@ aclnnStatus aclnnAddLayerNormGrad(
   </tbody></table>
 
 ## aclnnAddLayerNormGrad
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
@@ -347,6 +353,7 @@ aclnnStatus aclnnAddLayerNormGrad(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - **功能维度**
   - 数据类型支持
     - <term>Atlas 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
@@ -360,6 +367,9 @@ aclnnStatus aclnnAddLayerNormGrad(
 - **边界值场景说明**
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
+- **确定性计算**
+
+  aclnnAddLayerNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 

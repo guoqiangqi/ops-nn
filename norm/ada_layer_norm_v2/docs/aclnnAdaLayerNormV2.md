@@ -56,6 +56,7 @@ aclnnStatus aclnnAdaLayerNormV2GetWorkspaceSize(
   uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAdaLayerNormV2(
   void          *workspace,
@@ -296,7 +297,7 @@ aclnnStatus aclnnAdaLayerNormV2(
 
 ## 约束说明
 
-确定性说明：aclnnAdaLayerNormV2默认为确定性实现，暂不支持非确定性实现。
+aclnnAdaLayerNormV2默认确定性实现。
 
 ## 调用示例
 

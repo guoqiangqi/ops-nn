@@ -28,10 +28,13 @@
   $$
    yOut=round(x/scaleOut)
   $$
+
   - 若输入smoothScalesOptional，则
+  
   $$
   input = x\cdot smoothScalesOptional
   $$
+
   $$
    scaleOut=row\_max(abs(input))/dtypeMax
   $$
@@ -39,6 +42,7 @@
   $$
    yOut=round(input/scaleOut)
   $$
+
   其中row\_max代表每行求最大值，dtypeMax为输出数据类型的最大值。
 
 ## 函数原型
@@ -54,6 +58,7 @@ aclnnStatus aclnnDynamicQuantGetWorkspaceSize(
   uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnDynamicQuant(
   void          *workspace,
@@ -238,6 +243,7 @@ aclnnStatus aclnnDynamicQuant(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
 - yOut的数据类型为INT4时，需满足x和yOut的最后一维能被2整除。
 - yOut的数据类型为INT32时，需满足x的最后一维能被8整除。
 - <term>Atlas 推理系列产品</term>：尾轴只支持32位对齐的数据，暂时只支持对称量化，不支持BFLOAT16数据类型。
