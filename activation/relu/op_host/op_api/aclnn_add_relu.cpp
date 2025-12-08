@@ -69,6 +69,9 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
 
+static const std::initializer_list<op::DataType> FP_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
+
 static bool CheckNotNull(const aclTensor* self, const aclTensor* other, const aclScalar* alpha, const aclTensor* out) {
   OP_CHECK_NULL(self, return false);
   OP_CHECK_NULL(other, return false);
@@ -164,6 +167,10 @@ static bool IsSupportAxpy(const DataType promoteType, const aclScalar* alpha) {
   return CheckType(promoteType, AXPY_DTYPE_SUPPORT_LIST);
 }
 
+static bool IsFpDtype(const DataType promoteType) {
+  return CheckType(promoteType, FP_DTYPE_SUPPORT_LIST);
+}
+
 inline static bool isAddMixDtypeSupport(const aclTensor *self, const aclTensor *other) {
   return (self->GetDataType() == DataType::DT_FLOAT16 && other->GetDataType() == DataType::DT_FLOAT) ||
          (self->GetDataType() == DataType::DT_FLOAT && other->GetDataType() == DataType::DT_FLOAT16) ||
@@ -199,15 +206,16 @@ aclnnStatus aclnnAddReluGetWorkspaceSize(const aclTensor* self, const aclTensor*
   CHECK_RET(otherContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 申请add的输出tensor
-  aclTensor* addOpOut = nullptr;
+  const aclTensor* addOpOut = nullptr;
   // 判断输入是否符合kernel支持的混合输入类型
   bool isMixDataType = isAddMixDtypeSupport(self, other);
   if (isMixDataType && !(alpha->ToFloat() > 1 || alpha->ToFloat() < 1)) {
     // 无需调用Cast，直接调用L0带混合数据类型的kernel
-    addOpOut = const_cast<aclTensor*>(l0op::Add(selfContiguous, otherContiguous, uniqueExecutor.get()));
+    addOpOut = l0op::Add(selfContiguous, otherContiguous, uniqueExecutor.get());
   } else {
     // 对self和other两个输入做隐式数据类型转换，根据具体算子语义按需调用
     auto promoteType = op::PromoteType(self->GetDataType(), other->GetDataType());
+    promoteType = IsFpDtype(promoteType) ? DataType::DT_FLOAT : promoteType;
 
     // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用
     auto selfCasted = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
@@ -219,34 +227,38 @@ aclnnStatus aclnnAddReluGetWorkspaceSize(const aclTensor* self, const aclTensor*
 
     // 进行非混合输入类型的Add计算分支判断
     if (!(alpha->ToFloat() > 1 || alpha->ToFloat() < 1)) {
-      addOpOut = const_cast<aclTensor*>(l0op::Add(selfCasted, otherCasted, uniqueExecutor.get()));
+      addOpOut = l0op::Add(selfCasted, otherCasted, uniqueExecutor.get());
     } else if (IsSupportAxpy(promoteType, alpha)) {
-      addOpOut = const_cast<aclTensor*>(l0op::Axpy(selfCasted, otherCasted, alpha->ToFloat(), uniqueExecutor.get()));
+      addOpOut = l0op::Axpy(selfCasted, otherCasted, alpha->ToFloat(), uniqueExecutor.get());
     } else {
       const auto alphaTensor = uniqueExecutor.get()->ConvertToTensor(alpha, promoteType);
       const auto otherRes = l0op::Mul(otherCasted, alphaTensor, uniqueExecutor.get());
-      addOpOut = const_cast<aclTensor*>(l0op::Add(selfCasted, otherRes, uniqueExecutor.get()));
+      addOpOut = l0op::Add(selfCasted, otherRes, uniqueExecutor.get());
     }
   }
   CHECK_RET(addOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // 固定写法，将计算结果转换成输出out的数据类型
-  auto outDataType = out->GetDataType();
-  auto ruleCasted = l0op::Cast(addOpOut, outDataType, uniqueExecutor.get());
-
   // 如果out的数据类型是int16，则转成int32进行relu计算
-  if (outDataType == DataType::DT_INT16) {
-    ruleCasted = l0op::Cast(ruleCasted, DataType::DT_INT32, uniqueExecutor.get());
+  const aclTensor* addOutCasted = nullptr;
+  if (addOpOut->GetDataType() == DataType::DT_INT16) {
+    addOutCasted = l0op::Cast(addOpOut, DataType::DT_INT32, uniqueExecutor.get());
+  } else {
+    addOutCasted = addOpOut;
   }
+  CHECK_RET(addOutCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
   
-  // 如果ruleCasted不是UINT8类型，需要调用relu计算
-  if (ruleCasted->GetDataType() != op::DataType::DT_UINT8) {
+  // 如果addOutCasted不是UINT8类型，需要调用relu计算
+  const aclTensor* reluRes = nullptr;
+  if (addOutCasted->GetDataType() != op::DataType::DT_UINT8) {
     // 调用relu进行计算
-    ruleCasted = l0op::Relu(ruleCasted, uniqueExecutor.get());
+    reluRes = l0op::Relu(addOutCasted, uniqueExecutor.get());
+  } else {
+    reluRes = addOutCasted;
   }
+  CHECK_RET(reluRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // reluOpOut数据类型与out对其
-  auto outCasted = l0op::Cast(ruleCasted, outDataType, uniqueExecutor.get());
+  // reluRes数据类型cast回out
+  auto outCasted = l0op::Cast(reluRes, out->GetDataType(), uniqueExecutor.get());
 
   // 固定写法，将计算结果outCasted拷贝到输出out上，out可能是非连续的tensor
   auto viewCopyResult = l0op::ViewCopy(outCasted, out, uniqueExecutor.get());
