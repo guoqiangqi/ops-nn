@@ -177,8 +177,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::Init(
     pipe->InitBuffer(inputTransBuffer, 32 * 1024); // VL_NUM*diFactor*hiFactor*wiFactorAlign*sizeof(float)
     pipe->InitBuffer(resetIndexBuf, 4 * 1024);     // VL_NUM*diFactor*hiFactor*sizeof(int32)
     pipe->InitBuffer(nextCmpBuffer, 4 * 1024);     // VL_NUM*diFactor*hiFactor*sizeof(int32)
-    pipe->InitBuffer(mulWBuffer, 64 * 1024);       // VL_NUM*diFactor*hiFactor*wiFactor16Align*sizeof(float)
     pipe->InitBuffer(mulWIdxBuffer, 32 * 1024);    // VL_NUM*diFactor*hiFactor*woFactorAlign*sizeof(int32)
+    pipe->InitBuffer(mulWBuffer, 64 * 1024);       // VL_NUM*diFactor*hiFactor*wiFactor16Align*sizeof(float)
 }
 
 template <typename T>
