@@ -22,8 +22,6 @@
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
-using Ops::NN::GenTiling;
-using Ops::NN::TilingPrepareForOpCache;
 
 namespace {
 constexpr uint64_t MAX_SHAPE_DIM = 65535UL;
@@ -1053,7 +1051,7 @@ void WeightQuantBatchMatmulV2WeightNz::Convert2AscendCTiling(
 
     matmulTiling.transLength = std::max(std::max(a1Length, b1Length), c1Length);
     // MatrixTraverse枚举值和matmul api使用的枚举值相差1
-    matmulTiling.iterateOrder =
+    matmulTiling.iterateOrder = 
         static_cast<int32_t>(GetIteratorOrder(
             tbeTiling, matmulTiling.singleCoreM, matmulTiling.singleCoreN,
             matmulTiling.singleCoreK)) - 1;

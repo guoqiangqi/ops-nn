@@ -20,8 +20,6 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 
-using Ops::NN::TilingPrepareForOpCache;
-
 namespace optiling {
 
 constexpr size_t BIAS_INDEX = 6UL;

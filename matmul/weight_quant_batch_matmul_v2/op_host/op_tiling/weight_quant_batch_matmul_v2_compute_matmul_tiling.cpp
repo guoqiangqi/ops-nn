@@ -16,8 +16,6 @@
 #include "weight_quant_batch_matmul_v2_compute_matmul_tiling.h"
 #include "matmul/common/op_host/math_util.h"
 
-using Ops::NN::GenTiling;
-
 namespace optiling {
 
 constexpr uint64_t DOUBLE_BUFFER_FACTOR = 2UL; // 1: off, 2: on
@@ -321,7 +319,7 @@ void ComputeMatmulTiling::Convert2AscendCTiling(
     matmulTiling.transLength = std::max(std::max(a1Length, b1Length), c1Length);
     // MatrixTraverse枚举值和matmul api使用的枚举值相差1
     matmulTiling.iterateOrder =
-        static_cast<int32_t>(GetIteratorOrder(tbeTiling, matmulTiling.singleCoreM,
+        static_cast<int32_t>(GetIteratorOrder(tbeTiling, matmulTiling.singleCoreM, 
         matmulTiling.singleCoreN, matmulTiling.singleCoreK, params.aDtype)) - 1;
     matmulTiling.shareMode = 0;
     matmulTiling.dbL0A = 2; // db switch, 1: off, 2: on

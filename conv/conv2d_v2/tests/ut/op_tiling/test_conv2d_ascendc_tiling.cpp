@@ -268,7 +268,7 @@ bool CheckL1SizeLimitsInHWsplitMode(TilingParam &tilingData,
     }
     return true;
 }
-
+ 
 bool CheckL1SizeLimitsInMsplitMode(TilingParam &tilingData,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
@@ -294,7 +294,7 @@ bool CheckC04L1SizeLimitsInHWsplitMode(TilingParam &tilingData,
     }
     return true;
 }
-
+ 
 bool CheckC04L1SizeLimitsInMsplitMode(TilingParam &tilingData,
   uint32_t fMapDtypeSize, uint32_t biasDtypeSize, uint32_t weightDtypeSize, uint32_t scaleDtypeSize, bool hasScale)
 {
@@ -362,7 +362,7 @@ uint64_t CalcUsdL1Size(TilingParam &tilingData,
 					   bool hasQuantScale,
 					   bool isC04Flag)
 {
-
+    
     uint32_t biasDtyeSize = 0;
     uint32_t scaleDtyeSize = 0;
 	if(hasBias) {
@@ -474,7 +474,7 @@ void GetInitBasicBlockMN(TilingParam &tilingData, uint64_t& basicBlockM, uint64_
     constexpr uint32_t BASICBLOCK_INIT_VALUE_256 = 256;
     constexpr uint32_t BASICBLOCK_INIT_VALUE_512 = 512;
     constexpr uint32_t BASICBLOCK_INIT_VALUE_1024 = 1024;
-
+    
     uint64_t howo = tilingData.hout * tilingData.wout;
     if (tilingData.cout <= BASICBLOCK_BOUNDARY_VALUE_64) {
         basicBlockM = BASICBLOCK_INIT_VALUE_1024;
@@ -592,7 +592,7 @@ void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t m0, u
         EXPECT_GE(tilingData.kL0, k0);
         EXPECT_LE(tilingData.kL0, std::min(tilingData.kAL1, tilingData.kBL1));
         EXPECT_EQ(tilingData.kL0 % k0, 0);
-
+        
         // N direction check
         EXPECT_GE(tilingData.nL0, n0);
         EXPECT_GE(tilingData.nBL1, tilingData.nL0);
@@ -604,11 +604,11 @@ void CheckHWModeTilingDataValidForConv2d(TilingParam &tilingData, uint64_t m0, u
             nBL1DivCheck = 1;
         }
         EXPECT_EQ(nBL1DivCheck, 1);
-
+        
         // W direction check
         EXPECT_GE(tilingData.woL0, m0);
         EXPECT_GE(tilingData.woL1, tilingData.woL0);
-        EXPECT_LE(tilingData.woL1,
+        EXPECT_LE(tilingData.woL1, 
             ConvCeilDiv(ConvCeilDiv(tilingData.singleCoreWo, m0) * m0, tilingData.woL0) * tilingData.woL0);
         EXPECT_EQ(tilingData.woL0 % m0, 0);
         if (tilingData.woL0 < ConvCeilDiv(tilingData.orgWo, m0) * m0) {
@@ -675,7 +675,7 @@ void CheckGroupsTiling(TilingParam &tilingData, uint64_t n0, uint64_t tilingKey)
         realCo = tilingData.cout / tilingData.groups;
     } else if (groupMode == 2) {
         realCo = tilingData.coutOpt;
-
+        
     }
     EXPECT_LE(tilingData.nDim, ConvCeilDiv(realCo, n0));
 }
@@ -730,7 +730,7 @@ void CheckValidTilingData(TilingParam &tilingData,
     EXPECT_LE(CalcUsdL0ASize(tilingData, outputOrder, featuremapDtyeSize, pbAL0), l0aSize);
     EXPECT_LE(CalcUsdL0BSize(tilingData, weightDtyeSize, pbBL0), l0bSize);
     EXPECT_LE(CalcUsdL0CSize(tilingData, outputOrder, pbCL0), l0cSize);
-
+	
     if (outputOrder == 1) {
         EXPECT_GT(tilingData.kAL1, 0);
         EXPECT_GT(tilingData.kBL1, 0);
@@ -936,13 +936,13 @@ void Conv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     uint64_t fb_SIZE = 4096;
     uint64_t aicoreNum = 32;
 
-    string compile_info_string = R"({"hardware_info":
+    string compile_info_string = R"({"hardware_info": 
       {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 196608,
        "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096, "BT_SIZE": 4096,"L0C_SIZE": 262144, "CORE_NUM": 32}})";
     if (shortSocVersion == "Ascend910_55") {
       aicoreNum = 24;
-      compile_info_string = R"({"hardware_info":
+      compile_info_string = R"({"hardware_info": 
       {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 196608,
        "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 24}})";
@@ -1031,14 +1031,14 @@ void Conv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
                                                 .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
+	
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
+    
     if (isErrorCaseFlag == false) {
       EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
       auto buf = (TilingParam*)tiling_context->GetRawTilingData()->GetData();
@@ -1170,13 +1170,13 @@ void ExtendConv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     uint64_t bt_SIZE = 4096;
     uint64_t fb_SIZE = 4096;
     uint64_t aicoreNum = 32;
-    string compile_info_string = R"({"hardware_info":
+    string compile_info_string = R"({"hardware_info": 
       {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 196608,
        "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "FB_SIZE": 4096, "BT_SIZE": 4096, "L0C_SIZE": 262144, "CORE_NUM": 32}})";
     if (shortSocVersion == "Ascend910_55") {
       aicoreNum = 24;
-      compile_info_string = R"({"hardware_info":
+      compile_info_string = R"({"hardware_info": 
       {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 196608,
        "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 24}})";
@@ -1296,14 +1296,14 @@ void ExtendConv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
                                              .Workspace(ws_size)
                                              .Build();
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
+	
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
+    
     if (isErrorCaseFlag == false) {
       EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
       auto buf = (TilingParam*)tiling_context->GetRawTilingData()->GetData();
@@ -1337,7 +1337,7 @@ static QuantConv2DDtype quantConv2DDtype;
 void QuantConv2DWithoutPlatformInfoTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
 											vector<uint32_t> pads, vector<uint32_t> strides, vector<uint32_t> dilations, ge::DataType dtype,
 											uint32_t isHasBias = 1, uint32_t isHasScale = 0, bool compileHf32Mode = false, uint32_t groups = 1,
-                      string socVersion = "Ascend910_9589", string shortSocVersion = "Ascend910_95", bool isErrorCaseFlag = false,
+                      string socVersion = "Ascend910_9589", string shortSocVersion = "Ascend910_95", bool isErrorCaseFlag = false, 
                       QuantConv2DDtype quantConv2DDtype = quantConv2DDtype) {
     bool hasBias = isHasBias == 1;
     bool hasScale = isHasScale == 1;
@@ -1409,7 +1409,7 @@ void QuantConv2DWithoutPlatformInfoTestCase(vector<int64_t> fmShape, vector<int6
                             })";
     if (shortSocVersion == "Ascend910_55") {
       aicoreNum = 24;
-      compile_info_string = R"({"hardware_info":
+      compile_info_string = R"({"hardware_info": 
       {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 196608,
        "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 24}})";
@@ -1500,11 +1500,11 @@ void QuantConv2DWithoutPlatformInfoTestCase(vector<int64_t> fmShape, vector<int6
 //TEST_F(Tiling, run_conv2d_case_cache_init) {
   //Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 //}
-
+ 
 TEST_F(Tiling, run_conv2d_case_cache_0) {
   Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
-
+ 
 TEST_F(Tiling, run_conv2d_case_cache_1) {
   for  (int i = 0; i < 10; i++) {
   Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
@@ -3707,6 +3707,14 @@ TEST_F(Tiling, run_conv2d_MorHWsplit_case6) {
    Conv2DTestCase({16,16,1089,961}, {16,30,30}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_BF16, 1);
 }
 
+TEST_F(Tiling, run_conv2d_MorHWsplit_case7) {
+   Conv2DTestCase({16,16,64,64}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 1, 1);
+}
+
+TEST_F(Tiling, run_conv2d_MorHWsplit_case8) {
+   Conv2DTestCase({16,16,64,64}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT8_E4M3FN, 1, 1);
+}
+
 TEST_F(Tiling, run_conv2d_case_fp32) {
    Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false);
 }
@@ -3958,6 +3966,10 @@ TEST_F(Tiling, run_conv1d_HWsplit_fp16_not_conv1d_case2) {
    Conv2DTestCase({1,16,1,8}, {2,4,1}, {2,2,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 
+TEST_F(Tiling, run_conv1d_HWsplit_fp16_not_conv1d_quantconv2d_case1) {
+   Conv2DTestCase({1,16,1,8}, {2,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1, false, 1);
+}
+
 TEST_F(Tiling, run_conv1d_HWsplit_fp16_group_case1) {
    Conv2DTestCase({1,16,1,1000000}, {16,1,30}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2);
 }
@@ -4158,6 +4170,10 @@ TEST_F(Tiling, run_conv2d_case_NHWC_soc_unsupport) {
    Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_5591", "Ascend910_55", true, "NHWC");
 }
 
+TEST_F(Tiling, run_conv2d_case_NHWC_quant_unsupport) {
+   Conv2DTestCase({2,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true, "NHWC");
+}
+
 TEST_F(Tiling, run_conv2d_case_NHWC_group_support) {
    Conv2DTestCase({4,64,64,64}, {32,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2, "SPECIFIC", "Ascend910_9589", "Ascend910_95", false, "NHWC");
 }
@@ -4192,4 +4208,370 @@ TEST_F(Tiling, run_conv2d_NHWC_case_padMode_sameLower) {
 
 TEST_F(Tiling, run_conv2d_case_NHWC_exceed_fixpipe_instr_limit) {
    Conv2DTestCase({1,2,3,180000}, {160000,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true, "NHWC");
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_001) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_002) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      true, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      1, "NCHW"); // errorCaseStatus, format
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_003) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "round"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_004) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "rint"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_005) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NHWC"); // errorCaseStatus, format
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_006) { //extendconv2d cache tiling
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_007) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      true, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_008) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, true, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      1, "NCHW"); // errorCaseStatus, format
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_009) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, true, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_010) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_HIFLOAT8, ge::DT_FLOAT, ge::DT_FLOAT, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "round"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_011) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_BF16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "round"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_012) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_HIFLOAT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "round"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_013) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT, ge::DT_FLOAT, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "rint"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_014) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_FLOAT8_E4M3FN, ge::DT_BF16, ge::DT_BF16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "rint"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_015) {
+  ExtendConv2DTestCase({1,256,64,64}, {256,3,3},{0,0,0,0}, {1,1}, {1,1},
+                      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "rint"); // errorCaseStatus, format, round_mode
+}
+
+// TEST_F(Tiling, run_quantConv2d_BasicBlockAlgo_singleCoreCo_fix) {
+//    Conv2DTestCase({16,6,92395,21}, {386,16,14}, {4,0,5,0}, {53,3}, {6,1}, ge::DT_HIFLOAT8, 1, 1, false, 2);
+// }
+
+TEST_F(Tiling, run_ExtendConv2D_singleCoreCo_fix_case1) {
+  ExtendConv2DTestCase({4,4,43765,5}, {1024,165,4},{146,10,1,1}, {13,2}, {4,1},
+                      ge::DT_FLOAT8_E4M3FN, ge::DT_BF16, ge::DT_BF16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 4, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW", "rint"); // errorCaseStatus, format, round_mode
+}
+
+TEST_F(Tiling, run_ExtendConv2D_case_nchw_int8_in_fp16_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_int8_in_int8_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NHWC"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_int8_in_fp16_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NHWC"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nchw_int8_in_int8_fp16_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, true, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nchw_int8_in_fp16_int8_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, // inDataType, out0DataType, out1DataType
+                      true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, true, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_int8_in_int8_fp16_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, true, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NHWC"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_int8_in_fp16_int8_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_INT8, // inDataType, out0DataType, out1DataType
+                      true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, true, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NHWC"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nchw_int8_in_int8_fp16_out_case_cache_tiling) {
+   for (int i = 0; i < 2; i++) {
+      ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                           ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                           true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                           false, false, // isHasReluWeight0, isHasReluWeight1
+                           false, false, //isHasClipValue0, isHasClipValue1
+                           false, false, true, // enableRelu0, enableRelu1, dualOutput
+                           false, 1, // enableHf32Mode, groups
+                           "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                           0, "NHWC"); // errorCaseStatus, format
+   }
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nchw_fp8_in_int8_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_FLOAT8_E4M3FN, ge::DT_INT8, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      1, "NCHW"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_fp8_in_fp8_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      1, "NHWC"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_hif8_in_hif8_out_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      1, "NHWC"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_int8_in_int8_out_groups2_case) {
+  ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, false, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, false, // enableRelu0, enableRelu1, dualOutput
+                      false, 2, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NHWC"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nchw_int8_in_fp16_fp16_out_case) {
+  ExtendConv2DTestCase({2,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, true, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NCHW"); // errorCaseStatus, format
+}
+ 
+TEST_F(Tiling, run_ExtendConv2D_case_nhwc_int8_in_fp16_fp16_out_case) {
+  ExtendConv2DTestCase({2,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},
+                      ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16, // inDataType, out0DataType, out1DataType
+                      true, true, true, //isHasBias, isHasScale0, isHasScale1,
+                      false, false, // isHasReluWeight0, isHasReluWeight1
+                      false, false, //isHasClipValue0, isHasClipValue1
+                      false, false, true, // enableRelu0, enableRelu1, dualOutput
+                      false, 1, // enableHf32Mode, groups
+                      "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
+                      0, "NHWC"); // errorCaseStatus, format
 }

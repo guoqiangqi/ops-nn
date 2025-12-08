@@ -19,12 +19,17 @@ function(gen_ophost_symbol)
     $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
     )
 
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    add_dependencies(${OPHOST_NAME} optiling)
+  endif()
+
   target_link_libraries(
     ${OPHOST_NAME}
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
             c_sec
             -Wl,--no-as-needed
             register
+            $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
             $<$<TARGET_EXISTS:opsbase>:opsbase>
             -Wl,--as-needed
             -Wl,--whole-archive
@@ -143,10 +148,15 @@ function(gen_cust_optiling_symbol)
            $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
     )
 
+  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
+    add_dependencies(cust_opmaster optiling)
+  endif()
+
   target_link_libraries(
     cust_opmaster
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
-    PRIVATE $<$<TARGET_EXISTS:opsbase>:opsbase>
+    PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
+            $<$<TARGET_EXISTS:opsbase>:opsbase>
     )
 endfunction()
 

@@ -28,7 +28,6 @@
 
 using namespace optiling::matmul_v3;
 using Ops::NN::Optiling::TilingRegistry;
-using Ops::NN::TilingPrepareForOpCache;
 
 namespace {
 static const size_t DEST_MAX = 100;

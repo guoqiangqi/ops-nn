@@ -34,8 +34,6 @@
 using namespace std;
 using namespace ge;
 
-#ifdef USE_LEGACY_COMMON
-
 namespace{
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
@@ -1042,4 +1040,3 @@ INSTANTIATE_TEST_CASE_P(
     MilanBinary2, Conv3DBackpropInputV2TilingRunTime2, testing::ValuesIn(general_24_core_num_cases_params));
 
 } // namespace
-#endif

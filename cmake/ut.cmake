@@ -12,7 +12,7 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
 
     # set variables
     set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
-    set(UT_CONV3DV2_TILING_INC ${PROJECT_SOURCE_DIR}/common/inc/op_host
+    set(UT_CONV3DV2_TILING_INC ${PROJECT_SOURCE_DIR}/common/stub/op_tiling
                                ${PROJECT_SOURCE_DIR}
                                ${PROJECT_SOURCE_DIR}/common/include)
 
@@ -57,6 +57,7 @@ function(add_optiling_ut_modules OP_TILING_MODULE_NAME)
     target_link_libraries(${OP_TILING_MODULE_NAME}_static_lib PRIVATE
         ${OP_TILING_MODULE_NAME}_common_obj
         ${OP_TILING_MODULE_NAME}_cases_obj
+        $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
     )
 endfunction()
 
@@ -414,8 +415,19 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
             continue()
         endif()
 
+        file(GLOB_RECURSE EXTRA_TILING_FILES
+            "${OPS_NN_DIR}/common/stub/op_tiling/op_cache_tiling.cpp"
+            "${OPS_NN_DIR}/common/stub/op_tiling/tbe_tiling_api.cpp"
+            "${OPS_NN_DIR}/common/stub/op_tiling/runtime_kb_api.cpp"
+        )
+        set(tiling_dependency_files
+            ${EXTRA_TILING_FILES}
+        )
+
         ## add tiling tmp so: ${opName}_${socVersion}_tiling_tmp.so
-        add_library(${opName}_${socVersion}_tiling_tmp SHARED)
+        add_library(${opName}_${socVersion}_tiling_tmp SHARED
+                ${tiling_dependency_files}
+                )
         add_dependencies(${opName}_${socVersion}_tiling_tmp json)
         target_include_directories(${opName}_${socVersion}_tiling_tmp PRIVATE
                 ${OPBASE_INC_DIRS}
@@ -601,8 +613,19 @@ function(AddOpTestCaseV2 opName opFileValue supportedSocVersion otherCompileOpti
         ## standardize socVersion
         STRING(REPLACE "ascend" "Ascend" socVersion "${oriSocVersion}")
 
+        file(GLOB_RECURSE EXTRA_TILING_FILES
+            "${OPS_NN_DIR}/common/stub/op_tiling/op_cache_tiling.cpp"
+            "${OPS_NN_DIR}/common/stub/op_tiling/tbe_tiling_api.cpp"
+            "${OPS_NN_DIR}/common/stub/op_tiling/runtime_kb_api.cpp"
+        )
+        set(tiling_dependency_files
+            ${EXTRA_TILING_FILES}
+        )
+
         ## add tiling tmp so: ${opName}_${socVersion}_tiling_tmp.so
-        add_library(${opName}_${socVersion}_tiling_tmp SHARED)
+        add_library(${opName}_${socVersion}_tiling_tmp SHARED
+                ${tiling_dependency_files}
+                )
         add_dependencies(${opName}_${socVersion}_tiling_tmp json)
         target_include_directories(${opName}_${socVersion}_tiling_tmp PRIVATE
                 ${OPBASE_INC_DIRS}

@@ -34,8 +34,6 @@
 using namespace std;
 using namespace ge;
 
-#ifdef USE_LEGACY_COMMON
-
 namespace {
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
@@ -447,5 +445,3 @@ INSTANTIATE_TEST_CASE_P(
     Conv3DTranpose910_95_case, Conv3DTransposeV2TilingRunTime3, testing::ValuesIn(cases_params_910_95_case));
 
 } // namespace
-
-#endif

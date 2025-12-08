@@ -162,7 +162,7 @@ set(OP_TILING_INCLUDE
   ${NPURUNTIME_INCLUDE_DIRS}
   ${OPS_NN_DIR}
   ${OPS_NN_DIR}/common/inc
-  ${OPS_NN_DIR}/common/inc/op_host
+  ${OPS_NN_DIR}/common/stub/op_tiling
 )
 
 set(OP_PROTO_INCLUDE

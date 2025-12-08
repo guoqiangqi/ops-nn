@@ -24,8 +24,6 @@
 using namespace std;
 using namespace ge;
 
-#ifdef USE_LEGACY_COMMON
-
 namespace {
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
@@ -833,4 +831,3 @@ TEST_F(BatchMatMulV3TilingRuntime, bias_cases_batchbias_failed) {
   ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 } // namespace
-#endif

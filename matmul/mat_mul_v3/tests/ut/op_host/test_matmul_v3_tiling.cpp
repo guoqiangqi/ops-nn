@@ -25,8 +25,6 @@
 using namespace std;
 using namespace ge;
 
-#ifdef USE_LEGACY_COMMON
-
 namespace {
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
@@ -153,7 +151,7 @@ static void TestSlice(const TilingTestParam &param) {
   fe::PlatFormInfos platform_info;
 
   platform_info.Init();
-
+  
   optiling::MatmulV3CompileInfo compile_info;
   auto kernel_holder = gert::KernelRunContextFaker()
                     .KernelIONum(2, 1)
@@ -2639,4 +2637,3 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_targetShape) {
   ASSERT_EQ(tiling_key, 65616);
 }
 } // namespace
-#endif

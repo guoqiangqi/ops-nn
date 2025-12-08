@@ -29,8 +29,6 @@
 
 using namespace std;
 using namespace ge;
-
-#ifdef USE_LEGACY_COMMON
 namespace {
 struct Conv3DBpFilterV2TilingTestParam {
     string case_name;
@@ -377,4 +375,3 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, cases_params_910_95_thread)
 
 INSTANTIATE_TEST_CASE_P(CONV3DDW910_95, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_910_95));
 }
-#endif
