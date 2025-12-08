@@ -445,7 +445,7 @@ private:
     TBuf<TPosition::A1> l1Buf;
     TBuf<TPosition::A2> l0aBuf;
     TBuf<TPosition::B2> l0bBuf;
-    TBuf<TPosition::C2> l0cBuf;
+    TBuf<TPosition::CO1> l0cBuf;
 
     LocalTensor<T> xTensor;
     LocalTensor<T> x2Tensor;

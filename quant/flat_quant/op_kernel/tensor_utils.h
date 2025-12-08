@@ -45,6 +45,7 @@ constexpr int32_t DATA_COUNT = 16384;
 constexpr int32_t CAST_COUNT = 8192;
 constexpr int32_t SCALE_COUNT = 2048;
 constexpr int32_t BASE_SIZE = 128;
+constexpr int32_t LOG2_128 = 7;
 constexpr float NUM_FLOAT_SEVEN = 7.0f;
 constexpr int32_t K_PER_VEC = 4; // batch number. Each loop processes K_PER_VEC*M*N
 constexpr int32_t K_DOUBLE_VEC = DOUBLE * K_PER_VEC;
@@ -165,11 +166,15 @@ __aicore__ inline void CopyXToL1(LocalTensor<T> dst, GlobalTensor<T> src, bool u
 }
 
 template <typename T>
-__aicore__ inline void CalReduceMax(LocalTensor<T> srcTensor, LocalTensor<T> maxTensor, int32_t len, event_t eventIdVToS)
+__aicore__ inline void CalReduceMax(LocalTensor<T> srcTensor, int32_t len, event_t eventIdVToS)
 {
-    WholeReduceMax(maxTensor, srcTensor, BASE_SIZE, len/BASE_SIZE, 1, 1, DEFAULT_REPEAT_STRIDE, ReduceOrder::ORDER_ONLY_VALUE);
-    PipeBarrier<PIPE_V>();
-    WholeReduceMax(srcTensor, maxTensor, BASE_SIZE, 1, 1, 1, DEFAULT_REPEAT_STRIDE, ReduceOrder::ORDER_ONLY_VALUE);
+    int32_t repeatTimes = len >> LOG2_128;
+    if (repeatTimes > 1) {
+        BinaryRepeatParams repeatParams = {1, 1, 1, 0, DEFAULT_REPEAT_STRIDE, 0};
+        Max(srcTensor, srcTensor[BASE_SIZE], srcTensor, BASE_SIZE, repeatTimes - 1, repeatParams);
+        PipeBarrier<PIPE_V>();
+    }
+    WholeReduceMax(srcTensor, srcTensor, BASE_SIZE, 1, 1, 1, DEFAULT_REPEAT_STRIDE, ReduceOrder::ORDER_ONLY_VALUE);
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
 }
