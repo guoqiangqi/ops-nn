@@ -56,6 +56,7 @@ static const int64_t DATA_LIMIT_MULTI_INDEX = 500000;
 static const int64_t MASK_MODE_01_SIZE = 2;
 static const int64_t UB_LIMIT = 256;
 static const int64_t TAIL_SIZE_LIMIT = 32;
+static constexpr size_t MAX_DIM_LEN = 8;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
@@ -153,6 +154,16 @@ static void CheckShape(const aclTensor *self, const aclTensorList* indices)
   }
 }
 
+static inline bool CheckShapeDim(const aclTensor *self, const aclTensorList* indices) {
+  OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
+  int64_t indicesSize = static_cast<int64_t>(indices->Size());
+
+  for (int64_t i = 0; i < indicesSize; i++) {
+    OP_CHECK_MAX_DIM((*indices)[i], MAX_DIM_LEN, return false);
+  }
+  return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor *self, const aclTensorList* indices, const aclTensor *out) {
   // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
   // 1. 检查参数是否为空指针
@@ -163,6 +174,7 @@ static aclnnStatus CheckParams(const aclTensor *self, const aclTensorList* indic
   CHECK_RET(CheckFormat(self, indices, out), ACLNN_ERR_PARAM_INVALID);
   // 4. 检查shape是否支持
   CheckShape(self, indices);
+  CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
   return ACLNN_SUCCESS;
 }
 
@@ -304,7 +316,15 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
     }
     masksNum += 1;
   }
-
+  OP_LOGI("masksNum is %zu, indicesNum is %zu", masksNum, indicesNum);
+  size_t indicesDim = indicesNum > 0 ? allDefinedIndices[0]->GetViewShape().GetDimNum() : 0UL;
+  size_t xDim = self->GetViewShape().GetDimNum();
+  size_t outputDim = indicesDim + xDim - static_cast<size_t>(indicesNum);
+  OP_LOGI("x dim is %zu, indices dim is %zu, so output dim is %zu", xDim, indicesDim, outputDim);
+  if (outputDim > MAX_DIM_LEN) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Outputshape Dim should be less than or equal 8, but got [%zu]", outputDim);
+    return ACLNN_ERR_PARAM_INVALID;
+  }
   int64_t tailSize = 1;
   for (size_t i = masks.size(); i < self->GetViewShape().GetDimNum(); i++) {
     tailSize = tailSize * self->GetViewShape().GetDim(i);
@@ -319,7 +339,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
       masks.emplace_back(1);
     }
   }
-
+  
   bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // construct output shape after transpose
   op::ShapeVector transposedOutputShape;
