@@ -33,7 +33,7 @@ enum class LpNormV3TilingKey : uint32_t
 };
 
 template <uint32_t schMode>
-__global__ __aicore__ void lp_norm_v3(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void lp_norm_v3(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(LpNormV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(LpNormV3TilingData, tilingData, tiling);
@@ -41,13 +41,13 @@ __global__ __aicore__ void lp_norm_v3(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, G
     // 场景1
     if constexpr (schMode == static_cast<uint32_t>(LpNormV3TilingKey::TILING_KEY_EXAMPLE_FLOAT)) {
         NsLpNormV3::LpNormV3<float> op; // 算子kernel实例获取
-        op.Init(x, z , workspace, &tilingData);      // 算子kernel实例初始化
+        op.Init(x, y , workspace, &tilingData);      // 算子kernel实例初始化
         op.Process();                       // 算子kernel实例执行
     }
     // 场景2
     if constexpr (schMode == static_cast<uint32_t>(LpNormV3TilingKey::TILING_KEY_EXAMPLE_HALF)) {
         NsLpNormV3::LpNormV3<half> op; 
-        op.Init(x, z , workspace, &tilingData);      
+        op.Init(x, y , workspace, &tilingData);      
         op.Process();                       
     }
 }
