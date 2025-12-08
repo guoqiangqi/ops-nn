@@ -205,7 +205,6 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
     if(dim==0){
         partnum = 1;
     }else{
-
         for(int i=0;i<dim;i++){
             partnum = partnum*dimarr[i];
         }
