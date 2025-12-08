@@ -44,12 +44,6 @@ static ge::graphStatus InferShapeOnehot(gert::InferShapeContext* context)
 
     // 填充输出shape大小
     *yShape = *xShape;
-    // auto xShapeSize = xShape->GetDimNum();
-    // yShape->SetDimNum(xShapeSize);
-    // for (size_t i = 0; i < xShapeSize; i++) {
-    //     int64_t dim = xShape->GetDim(i);
-    //     yShape->SetDim(i, dim);
-    // }
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeOnehot");
     return GRAPH_SUCCESS;
