@@ -25,27 +25,20 @@
  */
 #ifndef __LP_NORM_V3_H__
 #define __LP_NORM_V3_H__
-
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "lp_norm_v3_tiling_data.h"
 #include "lp_norm_v3_tiling_key.h"
-
 namespace NsLpNormV3 {
-
 using namespace AscendC;
-
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t SLOT_STRIDE = 64 / sizeof(float);
-
 template <typename T>
 class LpNormV3 {
 public:
     __aicore__ inline LpNormV3(){};
-
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, LpNormV3TilingData* tilingData);
     __aicore__ inline void Process();
-
 private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
@@ -58,7 +51,6 @@ private:
     __aicore__ inline void InfProcess();
     __aicore__ inline bool IsPosInf(float val);
     __aicore__ inline bool IsNegInf(float val);
-
 private:
     TPipe pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueue;
@@ -72,15 +64,12 @@ private:
     TBuf<TPosition::VECCALC> row_base; 
     TBuf<TPosition::VECCALC> col_base; 
     TBuf<TPosition::VECCALC> all_base; 
-
     uint32_t coreDataNum;
     uint32_t tileNum;
     uint32_t tileDataNum;
     uint32_t tailDataNum;
     uint32_t processDataNum;
-
     uint32_t globalBufferIndex;
-
     bool isposinf;
     bool isneginf;
     float p;
@@ -102,9 +91,6 @@ __aicore__ inline bool LpNormV3<T>::IsNegInf(float val)
     uint32_t bits = *reinterpret_cast<uint32_t*>(&val);
     return bits == 0xFF800000;
 }
-
-
-
 template <typename T>
 __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, LpNormV3TilingData* tilingData)
 {
@@ -194,7 +180,6 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace
         PRINTF("illegal axis data");
     }
 }
-
 template <typename T>
 __aicore__ inline void LpNormV3<T>::CopyIn(int32_t progress)
 {
@@ -248,9 +233,7 @@ __aicore__ inline void LpNormV3<T>::Reduce(int32_t progress,int32_t axis)
         }
     }
     inQueue.FreeTensor(tileLocal);
-
 }
-
 template <typename T>
 __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress,int32_t axis)
 {
@@ -317,12 +300,10 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress,int32_t axis)
                     localSum.SetValue(Idx, prev < tileFloat.GetValue(i) ? prev : tileFloat.GetValue(i));
                 }
             }
-            
         }
     }
     inQueue.FreeTensor(tileLocal);
 }
-
 template <typename T>
 __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
 {
@@ -366,7 +347,6 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
         DataCopy(workGm, base, totalWorkSize);
         SetAtomicNone();
     }
-
     SyncAll();
     // 所有核等待原子操作完成（关键！用Barrier同步）
     Barrier();
@@ -387,7 +367,6 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
     Barrier();
     SyncAll();
 }
-
 template <typename T>
 __aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
 {
