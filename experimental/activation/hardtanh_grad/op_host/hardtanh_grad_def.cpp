@@ -9,9 +9,9 @@
 */
 
 /*!
- * \file hardtanh_grad.cpp
+ * \file hardtanh_grad_tiling.cpp
  * \brief
-*/
+ */
 #include "register/op_def_registry.h"
 
 namespace ops {
