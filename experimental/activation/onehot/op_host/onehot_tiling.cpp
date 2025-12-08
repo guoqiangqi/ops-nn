@@ -115,8 +115,6 @@ static ge::graphStatus OnehotTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(
         memset_s(tiling, sizeof(OnehotTilingData), 0, sizeof(OnehotTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     if (typeLength == 0) {
