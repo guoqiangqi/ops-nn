@@ -37,7 +37,7 @@ template <typename T>
 class LpNormV3 {
 public:
     __aicore__ inline LpNormV3(){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, LpNormV3TilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, LpNormV3TilingData* tilingData);
     __aicore__ inline void Process();
 private:
     __aicore__ inline void CopyIn(int32_t progress);
@@ -56,7 +56,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueue;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue;
     GlobalTensor<T> xGm;
-    GlobalTensor<T> zGm;
+    GlobalTensor<T> yGm;
     GlobalTensor<float> workGm; 
     TBuf<TPosition::VECCALC> poweredBuf;  // 存储abs(x)^p结果
     TBuf<TPosition::VECCALC> tmp_norm;    // 存储范数向量
@@ -92,7 +92,7 @@ __aicore__ inline bool LpNormV3<T>::IsNegInf(float val)
     return bits == 0xFF800000;
 }
 template <typename T>
-__aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, LpNormV3TilingData* tilingData)
+__aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, LpNormV3TilingData* tilingData)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     uint32_t coreNum = GetBlockIdx();
@@ -116,7 +116,7 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace
         globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (GetBlockIdx() - tilingData->tailBlockNum);
     }
     xGm.SetGlobalBuffer((__gm__ T*)x + globalBufferIndex, this->coreDataNum);
-    zGm.SetGlobalBuffer((__gm__ T*)z + globalBufferIndex, this->coreDataNum);
+    yGm.SetGlobalBuffer((__gm__ T*)y + globalBufferIndex, this->coreDataNum);
     // 全局工作区内存绑定（严格按axis分配）
     uint32_t workGmSize = 0;
     if(axis == -1){
@@ -192,7 +192,7 @@ template <typename T>
 __aicore__ inline void LpNormV3<T>::CopyOut(int32_t progress)
 {
     LocalTensor<T> yLocal = outQueue.DeQue<T>();
-    DataCopy(zGm[progress * this->tileDataNum], yLocal, this->processDataNum);
+    DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
     outQueue.FreeTensor(yLocal);
 }
 
