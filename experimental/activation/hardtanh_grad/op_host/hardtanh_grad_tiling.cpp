@@ -32,12 +32,11 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t GM_ALIGN = 512;
 constexpr uint32_t REPEAT_ALIGN = 256;
 constexpr uint32_t RESERVED_UB_SIZE = 8 * 1024; // 910b, ub固定预留8k，用于select api的mode1和mode2
-constexpr uint32_t DB_THRESHOLD_VALUE = 6144 * 24;
+constexpr uint32_t DB_THRESHOLD_VALUE = 6144 * 20;
 constexpr uint32_t MAX_TILEDATA = 6144;
 constexpr uint32_t TILE_BASE_SIZE = 1024;
 constexpr uint32_t TILE_THRESHOLD_FACTOR = 8;
 constexpr uint32_t TILE_MAX_REGULAR_INDEX = 4;
-constexpr uint32_t THRESHOLD_VALUE = 6144 * 20;
 constexpr uint32_t BITS_PER_BYTE = 8;
 struct HardtanhGradCompileInfo {};
 
