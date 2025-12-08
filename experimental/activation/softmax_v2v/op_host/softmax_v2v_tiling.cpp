@@ -37,6 +37,7 @@ using namespace Ops::NN::OpTiling;
 const uint32_t BLOCK_SIZE = 32;
 const uint32_t BUFFER_NUM = 2;
 const uint32_t BLOCK_DIM = 8;
+const uint32_t DOUBLE = 2;//
 static inline uint64_t AlignUp(uint64_t x, uint64_t a) {
     if (a == 0) {
         return x;  
@@ -176,11 +177,11 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
         return total <= (ubSize * 95 / 100);
     };
 
-        while (FitsUB(core_tile_x1) && core_tile_x1 * 2 < big_tile_length) {// 调整核内分块参数以适应UB
-            core_tile_x1 *= 2;//倍增
+        while (FitsUB(core_tile_x1) && core_tile_x1 * DOUBLE < big_tile_length) {// 调整核内分块参数以适应UB
+            core_tile_x1 *= DOUBLE;//倍增
         }
         if (core_tile_x1 != 1) { // 判断是否倍增了 
-            core_tile_x1 /= 2;  // 溯到倍增前的结果
+            core_tile_x1 /= DOUBLE;  // 溯到倍增前的结果
         }
         if (!FitsUB(core_tile_x1)) {
             return ge::GRAPH_FAILED;
