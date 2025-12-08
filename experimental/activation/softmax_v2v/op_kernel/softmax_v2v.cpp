@@ -33,5 +33,4 @@ __global__ __aicore__ void softmax_v2v(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_ADDR
     NsSoftmaxV2v::SoftmaxV2v<DTYPE_X1> op; // 算子kernel实例获取
     op.Init(x, z, s,m,&tilingData);      // 算子kernel实例初始化
     op.Process();                       // 算子kernel实例执行
-    
 }
