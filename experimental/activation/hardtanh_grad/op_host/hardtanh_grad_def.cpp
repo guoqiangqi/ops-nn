@@ -9,7 +9,7 @@
 */
 
 /*!
- * \file hardtanh_grad_tiling.cpp
+ * \file hardtanh_grad.cpp
  * \brief
  */
 #include "register/op_def_registry.h"
