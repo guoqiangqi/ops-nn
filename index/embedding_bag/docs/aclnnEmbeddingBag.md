@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：根据indices从weight中获得一组被聚合的数，然后根据offsets的偏移和mode指定的聚合模式对获取的数进行max、sum、mean聚合。其余参数则更细化了计算过程的控制。
+- 接口功能：根据indices从weight中获得一组被聚合的数，然后根据offsets的偏移和mode指定的聚合模式对获取的数进行max、sum、mean聚合。其余参数则更细化了计算过程的控制。
 - shape推导方式如下：
   假设:
 
@@ -34,14 +34,18 @@
     bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     ```
+
   - 当mode为mean模式：
+
     ```
     output的shape 为 includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     offset2bag的shape 为 (bagIndices,)
     bagSize的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     maxIndices的shape 为 includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     ```
+
   - 当mode为max模式：
+
     ```
     output的shape 为 includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     offset2bag的shape 为 (bagIndices,)
@@ -53,78 +57,313 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEmbeddingBagGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbeddingBag”接口执行计算。
 
-  - `aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(const aclTensor* weight, const aclTensor* indices,const aclTensor* offsets, bool scaleGradByFreq,int64_t mode, bool sparse, const aclTensor* perSampleWeights, bool includeLastOffset, int64_t paddingIdx, aclTensor* output, aclTensor* offset2bag, aclTensor* bagSize, aclTensor* maxIndices, uint64_t* workspaceSize, aclOpExecutor** executor)`
-  - `aclnnStatus aclnnEmbeddingBag(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(
+ const aclTensor* weight,
+ const aclTensor* indices,
+ const aclTensor* offsets,
+ bool             scaleGradByFreq,
+ int64_t          mode,
+ bool             sparse,
+ const aclTensor* perSampleWeights,
+ bool             includeLastOffset,
+ int64_t          paddingIdx,
+ aclTensor*       output,
+ aclTensor*       offset2bag,
+ aclTensor*       bagSize,
+ aclTensor*       maxIndices,
+ uint64_t*        workspaceSize,
+ aclOpExecutor**  executor)
+```
+
+```Cpp
+aclnnStatus aclnnEmbeddingBag(
+ void*            workspace,
+ uint64_t         workspaceSize,
+ aclOpExecutor*   executor,
+ aclrtStream      stream)`
+```
 
 ## aclnnEmbeddingBagGetWorkspaceSize
 
-- **参数说明**：
+- **参数说明**
 
-  - weight(aclTensor*, 计算输入)：词嵌入矩阵，包含所有词的嵌入向量，Device侧的aclTensor，shape支持2维，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16。
-  - indices(aclTensor*, 计算输入)：包含索引的张量，指定要从`weight`中提取哪些词的嵌入向量，Device侧的aclTensor。shape支持0-1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持INT32、INT64。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32、INT64。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、INT64。
-  - offsets(aclTensor*, 计算输入): 用于将 indices 分割成多个`bag`的偏移量张量，Device侧的aclTensor。shape支持0-1维。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持INT32、INT64。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持INT32、INT64。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持INT32、INT64。
-  - scaleGradByFreq(bool，计算输入): 用于控制是否根据词频缩放梯度，当scaleGradByFreq为true时，会根据词频对梯度进行缩放，当scaleGradByFreq为false时，则不会。
-  - mode(int64_t, 计算输入)：用于控制聚合模式，Host侧的整型。0表示sum聚合模式，1表示mean聚合模式，其他表示max聚合模式。
-  - sparse(bool, 计算输入)：用于控制稀疏模式，Host侧的bool类型。当为false时，表示weight非稀疏矩阵；当为true时，表示weight是稀疏矩阵。
-  - perSampleWeights(aclTensor*, 计算输入): 指定样本权重，Device侧的aclTensor。shape支持1维，数据类型与weight一致，仅在sum模式下，可以不是nullptr，其他模式必须为nullptr。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-  - includeLastOffset(bool, 计算输入)：控制是否包含最后的偏移，Host侧的bool类型。当为false时，表示不包含最后的偏移；当为true时，表示包含最后的偏移。
-  - paddingIdx(int64_t, 计算输入): 控制不参与计算的indices，Host侧的整型。
-  - output(aclTensor*, 计算输出)：词嵌入矩阵聚合后的结果，Device侧的aclTensor。数据类型与weight一致，shape支持2维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-    - <term>昇腾910_95 AI处理器</term>：数据类型支持FLOAT、FLOAT16。
-  - offset2bag(aclTensor*, 计算输出)：`bag`的起始偏移，Device侧的aclTensor。数据类型支持INT32、INT64，且offset2bag的数据类型和indices与offsets中精度高的一致，shape支持0-1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - bagSize(aclTensor*, 计算输出): 每个`bag`的大小，Device侧的aclTensor。数据类型支持INT32、INT64，且offset2bag的数据类型和indices与offsets中精度高的一致，shape支持0-1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - maxIndices(aclTensor*, 计算输出): 当`mode`为max时，词嵌入向量最大值所在的行，Device侧的aclTensor。数据类型支持INT32、INT64，且offset2bag的数据类型和indices与offsets中精度高的一致。当`mode`为max时，shape支持2维；当`mode`非max时，shape支持1维。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-  - workspaceSize(uint64_t*, 出参)：返回需要在Device侧申请的workspace大小。
-  - executor(aclOpExecutor**, 出参)：返回op执行器，包含了算子计算流程。
+    <table style="undefined;table-layout: fixed; width: 1391px"><colgroup>
+    <col style="width: 177px">
+    <col style="width: 120px">
+    <col style="width: 273px">
+    <col style="width: 274px">
+    <col style="width: 172px">
+    <col style="width: 116px">
+    <col style="width: 114px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>weight</td>
+        <td>输入</td>
+        <td>词嵌入矩阵，包含所有词的嵌入向量。</td>
+        <td>-</td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>indices</td>
+        <td>输入</td>
+        <td>包含索引的张量，指定要从weight中提取哪些词的嵌入向量。</td>
+        <td>-</td>
+        <td>INT32、INT64</td>
+        <td>ND</td>
+        <td>0-1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>offsets</td>
+        <td>输入</td>
+        <td>用于将indices分割成多个bag的偏移量张量。</td>
+        <td>-</td>
+        <td>INT32、INT64</td>
+        <td>-</td>
+        <td>0-1</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>scaleGradByFreq</td>
+        <td>输入</td>
+        <td>用于控制是否根据词频缩放梯度。</td>
+        <td>当scaleGradByFreq为true时，会根据词频对梯度进行缩放，当scaleGradByFreq为false时，则不会。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>mode</td>
+        <td>输入</td>
+        <td>用于控制聚合模式。</td>
+        <td>0表示sum聚合模式，1表示mean聚合模式，其他表示max聚合模式。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>sparse</td>
+        <td>输入</td>
+        <td>用于控制稀疏模式。</td>
+        <td><ul><li>当为false时，表示weight非稀疏矩阵；</li><li>当为true时，表示weight是稀疏矩阵。</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>perSampleWeights</td>
+        <td>输入</td>
+        <td>指定样本权重。</td>
+        <td>仅在sum模式下，可以不是nullptr，其他模式必须为nullptr。</td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
+        <td>-</td>
+        <td>1</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>includeLastOffset</td>
+        <td>输入</td>
+        <td>控制是否包含最后的偏移。</td>
+        <td><ul><li>当为false时，表示不包含最后的偏移；</li><li>当为true时，表示包含最后的偏移。</li></ul></td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>paddingIdx</td>
+        <td>输入</td>
+        <td>控制不参与计算的indices。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>output</td>
+        <td>输出</td>
+        <td>词嵌入矩阵聚合后的结果。</td>
+        <td>-</td>
+        <td>与weight一致</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>offset2bag</td>
+        <td>输出</td>
+        <td>bag的起始偏移。</td>
+        <td>offset2bag的数据类型和indices与offsets中精度高的一致。</td>
+        <td>INT32、INT64</td>
+        <td>ND</td>
+        <td>0-1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>bagSize</td>
+        <td>输出</td>
+        <td>每个bag的大小。</td>
+        <td>offset2bag的数据类型和indices与offsets中精度高的一致。</td>
+        <td>INT32、INT64</td>
+        <td>ND</td>
+        <td>0-1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>maxIndices</td>
+        <td>输出</td>
+        <td>当mode为max时，词嵌入向量最大值所在的行。</td>
+        <td>offset2bag的数据类型和indices与offsets中精度高的一致。</td>
+        <td>INT32、INT64</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
 
-- **返回值**：
+    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型不支持BFLOAT16。
+
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-  ```
   第一段接口完成入参校验，出现以下场景时报错：
-  返回161001(ACLNN_ERR_PARAM_NULLPTR): 1. 传入的 weight、indices、offsets、output、offset2bag、bagSize、maxIndices是空指针。
-  返回161002(ACLNN_ERR_PARAM_INVALID): 1. weight数据类型不在支持范围内,weight维度不是2维。
-                                      2. indices数据类型不在支持范围内,indices维度不是1维。
-                                      3. offsets数据类型不在支持范围内, offsets维度不是1维。
-                                      4. indices和offsets的数据类型都不是INT32或INT64。
-                                      5. perSampleWeights在传入非nullptr的情况下，数据类型与weight不一致, perSampleWeights不是1维，perSampleWeights元素数量与indices不相等, 在非sum模式下，perSampleWeights不是nullptr。
-                                      6. output数据类型与weight不一致,shape与定义不符。
-                                      7. offset2bag、bagSize、maxIndices数据类型和shape与推导得到的数据类型和shape不符。
-  ```
+
+  <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的 weight、indices、offsets、output、offset2bag、bagSize、maxIndices是空指针。</td>
+      </tr>
+      <tr>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>weight数据类型不在支持范围内,weight维度不是2维。</td>
+      </tr>
+      <tr>
+      <td>indices数据类型不在支持范围内,indices维度不是1维。</td>
+      </tr>
+      <tr>
+      <td>offsets数据类型不在支持范围内, offsets维度不是1维。</td>
+      </tr>
+      <tr>
+      <td>indices和offsets的数据类型都不是INT32或INT64。</td>
+      </tr>
+      <tr>
+      <td>perSampleWeights在传入非nullptr的情况下，数据类型与weight不一致, perSampleWeights不是1维，perSampleWeights元素数量与indices不相等, 在非sum模式下，perSampleWeights不是nullptr。</td>
+      </tr>
+      <tr>
+      <td>output数据类型与weight不一致,shape与定义不符。</td>
+      </tr>
+      <tr>
+      <td>offset2bag、bagSize、maxIndices数据类型和shape与推导得到的数据类型和shape不符。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnEmbeddingBag
 
-- **参数说明**：
+- **参数说明**
 
-  - workspace(void*, 入参)：在Device侧申请的workspace内存地址。
-  - workspaceSize(uint64_t, 入参)：在Device侧申请的workspace大小，由第一段接口aclnnEmbeddingBagGetWorkspaceSize获取。
-  - executor(aclOpExecutor*, 入参)：op执行器，包含了算子计算流程。
-  - stream(aclrtStream, 入参)：指定执行任务的Stream。
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
+      </colgroup>
+      <thead>
+      <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      </tr></thead>
+      <tbody>
+      <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnEmbeddingBagGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+      </tr>
+      </tbody>
+    </table>
 
-- **返回值**：
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-sparse与scaleGradByFreq仅支持输入False。
+`sparse`与`scaleGradByFreq`仅支持输入`False`。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include <vector>
@@ -356,4 +595,3 @@ int main() {
   return 0;
 }
 ```
-

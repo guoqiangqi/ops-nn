@@ -143,15 +143,15 @@ aclnnStatus aclnnCrossEntropyLossGrad(
 
 - **参数说明**
   
-    <table style="undefined;table-layout: fixed; width: 1546px"><colgroup>
-    <col style="width: 214px">
-    <col style="width: 123px">
-    <col style="width: 307px">
-    <col style="width: 276px">
-    <col style="width: 217px">
+    <table style="undefined;table-layout: fixed; width: 1378px"><colgroup>
+    <col style="width: 200px">
     <col style="width: 120px">
-    <col style="width: 140px">
+    <col style="width: 272px">
+    <col style="width: 227px">
     <col style="width: 149px">
+    <col style="width: 112px">
+    <col style="width: 153px">
+    <col style="width: 145px">
     </colgroup>
     <thead>
       <tr>

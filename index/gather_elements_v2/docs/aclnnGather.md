@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入tensor中指定的维度dim进行数据聚集。
+- 接口功能：对输入tensor中指定的维度dim进行数据聚集。
 
 - 计算公式：
   给定张量$self$，维度$d$，和一个索引张量$index$，定义$n$是$self$的维度，$i_d$表示维度$d$的索引，$index_{i_d}$表示索引张量$index$在维度$d$上的第$i_d$个索引值。对指定维度d的gather功能可以用如下的数学公式表示：
@@ -28,14 +28,17 @@
 - 示例：
   - 示例1：
     假设输入张量$self=\begin{bmatrix}1 & 2 & 3\\ 4 & 5 & 6\\ 7 & 8 & 9\end{bmatrix}$，索引张量$index=\begin{bmatrix}0 & 2\\ 1 & 0\end{bmatrix}$，$dim = 0$，那么输出张量$out=\begin{bmatrix}1 & 8\\ 4 & 2\end{bmatrix}$，具体计算过程如下：
+
     $$
     \begin{aligned} out_{0,0}&=self_{index_{0,0}, 0}=self_{0,0}=1 \\
     out_{0,1}&=self_{index_{0,1}, 1}=self_{2,1}=8 \\
     out_{1,0}&=self_{index_{1,0}, 0}=self_{1,0}=4 \\
     out_{1,1}&=self_{index_{1,1}, 1}=self_{0,1}=2 \end{aligned}
     $$
+
   - 示例2：
     假设输入张量$self=\begin{bmatrix}1 & 2 & 3\\ 4 & 5 & 6\\ 7 & 8 & 9\end{bmatrix}$，索引张量$index=\begin{bmatrix}0 & 2\\ 1 & 0\end{bmatrix}$，$dim = 1$，那么输出张量$out=\begin{bmatrix}1 & 3\\ 5 & 4\end{bmatrix}$，具体计算过程如下：
+
     $$
     \begin{aligned} out_{0,0}&=self_{0, index_{0,0}}=self_{0,0}=1 \\
     out_{0,1}&=self_{0, index_{0,1}}=self_{0,2}=3 \\
@@ -47,49 +50,206 @@
 
   每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGatherGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGather”接口执行计算。
 
-  - `aclnnStatus aclnnGatherGetWorkspaceSize(const aclTensor* self, const int64_t dim, const aclTensor* index, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
-  - `aclnnStatus aclnnGather(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnGatherGetWorkspaceSize(
+ const aclTensor*  self,
+ const int64_t     dim,
+ const aclTensor*  index,
+ aclTensor*        out,
+ uint64_t*         workspaceSize,
+ aclOpExecutor**   executor)
+```
+
+```Cpp
+aclnnStatus aclnnGather(
+ void*             workspace,
+ uint64_t          workspaceSize,
+ aclOpExecutor*    executor,
+ const aclrtStream stream)
+```
 
 ## aclnnGatherGetWorkspaceSize
 
-  - **参数说明：**
-    - self（aclTensor*，计算输入）：公式中的`self`，Device侧的aclTensor，数据类型需要与out一致，shape支持0-8维，维度数需要与index一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-      - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持DOUBLE、FLOAT16、FLOAT32、INT32、UINT32、INT64、UINT64、INT16、UINT16、INT8、UINT8、BOOL。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持DOUBLE、FLOAT16、BFLOAT16、FLOAT32、INT32、UINT32、INT64、UINT64、INT16、UINT16、INT8、UINT8、BOOL。
-    - dim（int64_t，计算输入）：公式中的`d`，Host侧的整型，取值范围[-self.dim(), self.dim() - 1]。
-    - index（aclTensor*，计算输入）：公式中的`index`，Device侧的aclTensor，数据类型支持INT32、INT64，shape支持0-8维，维度数需要与self一致，且shape需要与out一致，除dim指定的维度外，其他维度的size需要小于等于self对应维度的size，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND,index中的具体数值代表self对应dim的下标，取值范围[-self.shape[dim], self.shape[dim] - 1]，index中的索引数据不支持越界。
-    - out（aclTensor*，计算输出）：Device侧的aclTensor，数据类型需要与self一致，shape支持0-8维，且shape需要与index一致，支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。
-      - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持DOUBLE、FLOAT16、FLOAT32、INT32、UINT32、INT64、UINT64、INT16、UINT16、INT8、UINT8、BOOL。
-      - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型支持DOUBLE、FLOAT16、BFLOAT16、FLOAT32、INT32、UINT32、INT64、UINT64、INT16、UINT16、INT8、UINT8、BOOL。
-    - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-    - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
+  - **参数说明**
 
-  - **返回值：**
+    <table style="undefined;table-layout: fixed; width: 1438px"><colgroup>
+    <col style="width: 162px">
+    <col style="width: 120px">
+    <col style="width: 245px">
+    <col style="width: 299px">
+    <col style="width: 197px">
+    <col style="width: 114px">
+    <col style="width: 156px">
+    <col style="width: 145px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度(shape)</th>
+        <th>非连续Tensor</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>self</td>
+        <td>输入</td>
+        <td>公式中的self。</td>
+        <td>数据类型需要与out一致，shape支持0-8维，维度数需要与index一致。</td>
+        <td>DOUBLE、FLOAT16、BFLOAT16、FLOAT32、INT32、UINT32、INT64、UINT64、INT16、UINT16、INT8、UINT8、BOOL</td>
+        <td>-</td>
+        <td>0-8</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>dim</td>
+        <td>输入</td>
+        <td>公式中的d。</td>
+        <td>取值范围[-self.dim(), self.dim() - 1]</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>index</td>
+        <td>输入</td>
+        <td>公式中的index。</td>
+        <td>维度数需要与self一致，且shape需要与out一致，除dim指定的维度外，其他维度的size需要小于等于self对应维度的size。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>out</td>
+        <td>输出</td>
+        <td>输出aclTensor*。</td>
+        <td>数据类型需要与self一致，shape支持0-8维，且shape需要与index一致。</td>
+        <td>与self一致</td>
+        <td>-</td>
+        <td>与index一致</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+    </tbody></table>
+
+    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+
+  - **返回值**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-    ```
     第一段接口完成入参校验，出现如下场景时报错：
-    返回161001（ACLNN_ERR_PARAM_NULLPTR）：1. 传入的self、index或out是空指针。
-    返回161002（ACLNN_ERR_PARAM_INVALID）：1. self、index或out的数据类型不在支持的范围之内。
-                                          2. out和self的数据类型不一致。
-                                          3. self和index的维度不同。
-                                          4. self、index或out的维度大于8。
-                                          5. out和index的shape不一致。
-                                          6. dim指定的维度超过了self自身维度范围[-self.dim(), self.dim() - 1]。
-                                          7. 除了dim指定的维度，其他维度上index的size大于self。
-                                          8. index为非空tensor且self在dim指定的维度上的size为0。
-    ```
+
+    <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+    <col style="width: 276px">
+    <col style="width: 132px">
+    <col style="width: 836px">
+    </colgroup>
+    <thead>
+      <tr>
+      <th>返回值</th>
+      <th>错误码</th>
+      <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>传入的self、index或out是空指针。</td>
+      </tr>
+      <tr>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>self、index或out的数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+      <td>out和self的数据类型不一致。</td>
+      </tr>
+      <tr>
+      <td>self和index的维度不同。</td>
+      </tr>
+      <tr>
+      <td>self、index或out的维度大于8。</td>
+      </tr>
+      <tr>
+      <td>out和index的shape不一致。</td>
+      </tr>
+      <tr>
+      <td>dim指定的维度超过了self自身维度范围[-self.dim(), self.dim() - 1]。</td>
+      </tr>
+      <tr>
+      <td>除了dim指定的维度，其他维度上index的size大于self。</td>
+      </tr>
+      <tr>
+      <td>index为非空tensor且self在dim指定的维度上的size为0。</td>
+      </tr>
+    </tbody>
+    </table>
 
 ## aclnnGather
 
-  - **参数说明：**
-    - workspace（void*, 入参）: 在Device侧申请的workspace内存地址。
-    - workspaceSize（uint64_t, 入参）: 在Device侧申请的workspace大小，由第一段接口aclnnGatherGetWorkspaceSize获取。
-    - executor（aclOpExecutor*, 入参）: op执行器，包含了算子计算流程。
-    - stream（aclrtStream, 入参）: 指定执行任务的Stream。
+  - **参数说明**
+   
+      <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
+      <col style="width: 200px">
+      <col style="width: 162px">
+      <col style="width: 882px">
+      </colgroup>
+      <thead>
+      <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      </tr></thead>
+      <tbody>
+      <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnGatherGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+      </tr>
+      </tbody>
+    </table>
 
-  - **返回值：**
+  - **返回值**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
