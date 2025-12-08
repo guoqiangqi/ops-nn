@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-算子功能：将index张量中元素值作为索引，针对指定轴dim，把source中元素复制到selfRef的对应位置上。
+接口功能：将index张量中元素值作为索引，针对指定轴dim，把source中元素复制到selfRef或out的对应位置上。
 
 ## 函数原型
 
@@ -288,6 +288,7 @@ int main() {
   aclDestroyTensor(self);
   aclDestroyTensor(index);
   aclDestroyTensor(source);
+  aclDestroyTensor(out);
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(selfDeviceAddr);
