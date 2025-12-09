@@ -532,6 +532,14 @@ public:
         const aclTensor* out1 = MulsProcess(bias, beta, executor);
         CHECK_RET(out1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 执行 Matmul: out2 = mat1 @ mat2
+        // 为了提升addmm的精度，如果输入是fp16或者bf16时，输出需要是fp32类型
+        auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        bool isSupportSocVersion = (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93);
+        if (((matA->GetDataType() == DataType::DT_FLOAT16 && matB->GetDataType() == DataType::DT_FLOAT16) || 
+            (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
+            (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && isSupportSocVersion) {
+            cubeMathType = USE_HIGH_PREC_MODE;
+        }
         const aclTensor* out2 = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 执行 Add: out = out1 + out2 或Axpy: out = alpha * out2 + out1
