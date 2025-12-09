@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "opdev/op_log.h"
+#ifndef OP_API_INC_OP_MATH_UTIL_H_
+#define OP_API_INC_OP_MATH_UTIL_H_
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,4 +33,5 @@ inline int64_t CeilDiv(int64_t x, int64_t y) {
 
 #ifdef __cplusplus
 }
+#endif
 #endif
