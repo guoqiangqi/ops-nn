@@ -224,7 +224,10 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- 确定性说明：aclnnBatchMatMulWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+- 确定性说明：
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBatchMatMulWeightNz默认确定性实现。
+  - <term>昇腾910_95 AI处理器</term>: aclnnBatchMatMulWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
 - 不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。
 
 ## 调用示例

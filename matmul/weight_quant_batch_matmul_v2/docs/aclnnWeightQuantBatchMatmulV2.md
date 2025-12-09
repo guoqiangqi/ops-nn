@@ -353,7 +353,9 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
 
 ## 约束说明
-  - 确定性说明：aclnnWeightQuantBatchMatmulV2默认确定性实现。
+- 确定性计算
+  - aclnnWeightQuantBatchMatmulV2默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
 性能优化建议：
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   - pertensor[量化模式](../../../docs/zh/context/量化介绍.md)：当[数据格式](../../../docs/zh/context/数据格式.md)为ND时，推荐使用转置后的`weight`输入；当[数据格式](../../../docs/zh/context/数据格式.md)为FRACTAL_NZ时，推荐使用非转置的`weight`输入。

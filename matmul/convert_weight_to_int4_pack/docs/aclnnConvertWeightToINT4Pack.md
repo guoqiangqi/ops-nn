@@ -68,6 +68,8 @@
 
 
 ## 约束说明
+- 确定性计算
+  - aclnnConvertWeightToINT4Pack默认确定性实现。
 
 参数间数据类型、数据格式间关系如下：
 
