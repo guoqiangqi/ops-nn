@@ -1038,7 +1038,10 @@ build_example() {
 
   OLDIFS=$IFS
   IFS=$'\n'
-  files=($(find ../ -path "*/${OP_NAME}/examples/*" -name "${pattern}*.cpp"))
+  files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp"))
+  if [[ "$COMPUTE_UNIT" == "ascend910_95" ]]; then
+    files+=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp"))
+  fi
   IFS=$OLDIFS
 
   failed_example=()
