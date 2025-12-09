@@ -130,11 +130,17 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::Init(
         // 这里的条件包含了 bf16，或者特定情况下的 fp16，都需要 cast 为 float 计算
         pipe.InitBuffer(tmpForCast, tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpCommon, tileDataNum * sizeof(float));
+        ones_float = tmpCommon.Get<float>();
         
+        constexpr float one_val = 1.0f;
+        AscendC::Duplicate(ones_float, one_val, tileDataNum); // 初始化浮点数 1.0, 用于最后取倒数
     } else { 
         // 直接使用原类型计算 (fp16 / fp32)
         pipe.InitBuffer(tmpCommon, tileDataNum * sizeof(DTYPE_X));
+        ones = tmpCommon.Get<DTYPE_X>();
         
+        constexpr DTYPE_X one_val = static_cast<DTYPE_X>(1.0f);
+        AscendC::Duplicate(ones, one_val, tileDataNum);
     }
 }
 
@@ -264,9 +270,7 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::ComputeStandard()
         if constexpr (SOC_VERSION == SOC_910) {
             AscendC::Maxs(computeTensor, computeTensor, NEG_LN_FP32_MAX, processDataNum);
         }
-        ones_float = tmpCommon.Get<float>();
-        constexpr float one_val = 1.0f;
-        AscendC::Duplicate(ones_float, one_val, tileDataNum); // 初始化浮点数 1.0, 用于最后取倒数
+
         // 计算 Sigmoid (float)
         // x = -x
         AscendC::Muls(computeTensor, computeTensor, -1.0f, processDataNum);
@@ -281,8 +285,8 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::ComputeStandard()
 
     } else {
         // 类型不变
-        constexpr DTYPE_X n_one_val = static_cast<DTYPE_X>(-1.0f);
-        constexpr DTYPE_X one_val = static_cast<DTYPE_X>(1.0f);
+        DTYPE_X n_one_val = static_cast<DTYPE_X>(-1.0f);
+        DTYPE_X one_val = static_cast<DTYPE_X>(1.0f);
 
         if constexpr (SOC_VERSION == SOC_910) {
             DTYPE_X ln_res_val = static_cast<DTYPE_X>(NEG_LN_FP16_MAX);
@@ -291,8 +295,7 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::ComputeStandard()
             }
             AscendC::Maxs(xLocal, xLocal, ln_res_val, processDataNum);
         }
-        ones = tmpCommon.Get<DTYPE_X>();
-        AscendC::Duplicate(ones, one_val, tileDataNum);
+
         AscendC::Muls(xLocal, xLocal, n_one_val, processDataNum);
         AscendC::Exp(xLocal, xLocal, processDataNum);
         AscendC::Adds(xLocal, xLocal, one_val, processDataNum);
