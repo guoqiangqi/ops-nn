@@ -20,7 +20,6 @@
 #include "level0/logical_or.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
-#include "op_api/op_api_def.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
