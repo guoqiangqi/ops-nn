@@ -20,7 +20,7 @@ SOC_MAP=([Ascend310P]="Ascend310P3"
 
 OPC_TASK_NAME="opc_cmd.sh"
 OUT_TASK_NAME="out_cmd.sh"
-OP_CATEGORY_LIST="activation conv foreach vfusion index loss matmul norm optim pooling quant rnn control"
+OP_CATEGORY_LIST="reliability activation conv foreach vfusion index loss matmul norm optim pooling quant rnn control"
 
 function trans_soc() {
   local _soc_input=$1
