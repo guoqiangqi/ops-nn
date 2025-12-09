@@ -99,7 +99,8 @@ static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, i
 
 static inline bool CheckKEqual1Support(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B;
+    return GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
 }
 
 static inline bool CheckSocVersionIsSupportBf16(void)
@@ -242,7 +243,9 @@ static bool CheckSupportSingleSplitKFp16Bf16(
     // 2. 在K轴非256字节对齐场景下，输入数据大小不超过INT32最大值
     // 3. K轴大于27392
     // 4. M、N中最大不超过K轴的一半
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B) {
+    bool supportCurrentSoc = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+                             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
+    if (!supportCurrentSoc) {
         return false;
     }
     op::Shape selfShape = self->GetViewShape();
