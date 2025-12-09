@@ -249,12 +249,12 @@ const std::tuple<aclTensor*, aclTensor*> CtcLossV2(
         return CtcLossAiCore(
             logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank, zeroInfinity,
             executor);
-    } else if (IsV2AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor) && !targets->IsEmpty()) {
-        return CtcLossAiCore(
-            logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank, zeroInfinity,
-            executor);
     } else if (IsV3AiCoreSupport(logProbs, logAlpha, targets) && !targets->IsEmpty()) {
         return CtcLossV3AiCore(
+            logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank, zeroInfinity,
+            executor);
+    } else if (IsV2AiCoreSupport(logProbs, logAlpha, targets, inputLengthsTensor) && !targets->IsEmpty()) {
+        return CtcLossAiCore(
             logProbs, targets, inputLengthsTensor, targetLengthsTensor, negLogLikelihood, logAlpha, blank, zeroInfinity,
             executor);
     } else {
