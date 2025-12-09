@@ -323,16 +323,12 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/fused_linear_cross_entropy_loss_grad/examples/
         - ops/ops-nn/matmul/fused_linear_online_max_sum/tests/
         - ops/ops-nn/matmul/fused_linear_online_max_sum/examples/
-        - ops/ops-nn/matmul/fused_mat_mul/tests/
-        - ops/ops-nn/matmul/fused_mat_mul/examples/
         - ops/ops-nn/matmul/fused_quant_mat_mul/tests/
         - ops/ops-nn/matmul/fused_quant_mat_mul/examples/
         - ops/ops-nn/matmul/gemm/tests/
         - ops/ops-nn/matmul/gemm/examples/
         - ops/ops-nn/matmul/gemm_v2/tests/
         - ops/ops-nn/matmul/gemm_v2/examples/
-        - ops/ops-nn/matmul/gemm_v3/tests/
-        - ops/ops-nn/matmul/gemm_v3/examples/
         - ops/ops-nn/matmul/mat_mul_v3/tests/
         - ops/ops-nn/matmul/mat_mul_v3/examples/
         - ops/ops-nn/matmul/mv/tests/
@@ -345,8 +341,6 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/quant_matmul/examples/
         - ops/ops-nn/matmul/quant_matmul_dequant/tests/
         - ops/ops-nn/matmul/quant_matmul_dequant/examples/
-        - ops/ops-nn/matmul/quant_matmul_reduce_sum/tests/
-        - ops/ops-nn/matmul/quant_matmul_reduce_sum/examples/
         - ops/ops-nn/matmul/sparse_tensor_dense_mat_mul/tests/
         - ops/ops-nn/matmul/sparse_tensor_dense_mat_mul/examples/
         - ops/ops-nn/matmul/trans_mat_mul_weight/tests/
@@ -387,8 +381,6 @@ matmul@ops-nn:
         - ops/ops-nn/matmul/fused_mat_mul/examples/
         - ops/ops-nn/matmul/gemm_v3/tests/
         - ops/ops-nn/matmul/gemm_v3/examples/
-        - ops/ops-nn/matmul/transpose_batch_mat_mul/tests/
-        - ops/ops-nn/matmul/transpose_batch_mat_mul/examples/
       non_delivery: null
       open_source: null
 
@@ -407,6 +399,7 @@ matmul-quant@ops-nn:
       test_code:
         - ops/ops-nn/matmul/quant_matmul_reduce_sum/tests/
         - ops/ops-nn/matmul/qunat_matmul_reduce_sum/examples/
+        - ops/ops-nn/classify_rule.yaml
       non_delivery: null
       open_source: null
 
