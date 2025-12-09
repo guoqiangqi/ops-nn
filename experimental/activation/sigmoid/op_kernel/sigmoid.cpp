@@ -23,6 +23,14 @@ __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_A
      REGISTER_TILING_DEFAULT(SigmoidTilingData);
      GET_TILING_DATA_WITH_STRUCT(SigmoidTilingData, tilingData, tiling);
      MySigmoid::KernelSigmoid<SOC_VERSION> op; 
-     op.Init(x, y,tilingData.smallCoreDataNum,tilingData.bigCoreDataNum, tilingData.finalBigTileNum,tilingData.finalSmallTileNum, tilingData.tileDataNum,tilingData.smallTailDataNum, tilingData.bigTailDataNum,tilingData.tailBlockNum);      // 算子kernel实例初始化
+     op.Init(x, y,
+     tilingData.smallCoreDataNum,
+     tilingData.bigCoreDataNum, 
+     tilingData.finalBigTileNum,
+     tilingData.finalSmallTileNum, 
+     tilingData.tileDataNum,
+     tilingData.smallTailDataNum, 
+     tilingData.bigTailDataNum,
+     tilingData.tailBlockNum);      // 算子kernel实例初始化
      op.Process();                       
 }
