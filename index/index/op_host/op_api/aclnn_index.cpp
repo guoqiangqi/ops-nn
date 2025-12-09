@@ -224,23 +224,26 @@ bool check_index_aicore(const aclTensor *self, const FVector<const aclTensor*, 8
     }
   }
 
+  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // The input of the aicore does not support float64.
-  if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95) {
+  if (is91095) {
     if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910_95)) {
-        return false;
+      return false;
     }
   } else if (op::GetCurrentPlatformInfo().GetSocVersion() >= op::SocVersion::ASCEND910B) {
     if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_910B)) {
-        return false;
+      return false;
     }
   } else if (!CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
     return false;
   }
 
   // indices must be continuous
-  for (size_t idx = 1; idx < masks.size(); idx++) {
-    if (masks[idx] - masks[idx - 1] < 0) {
-      return false;
+  if (!is91095) {
+    for (size_t idx = 1; idx < masks.size(); idx++) {
+      if (masks[idx] - masks[idx - 1] < 0) {
+          return false;
+      }
     }
   }
 
@@ -329,10 +332,10 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
   for (size_t i = masks.size(); i < self->GetViewShape().GetDimNum(); i++) {
     tailSize = tailSize * self->GetViewShape().GetDim(i);
   }
-
   bool isAicore = check_index_aicore(self, allDefinedIndices, masks);
+  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // small tail size will use transpose
-  if (isAicore && masksNum > indicesNum && tailSize < TAIL_SIZE_LIMIT) {
+  if (isAicore && masksNum > indicesNum && tailSize < TAIL_SIZE_LIMIT && !is91095) {
     needTranspose = 1;
     masks.clear();
     for (int64_t i = 0; i < indicesNum; i++) {
@@ -340,7 +343,6 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor *self,
     }
   }
   
-  bool is91095 = op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND910_95;
   // construct output shape after transpose
   op::ShapeVector transposedOutputShape;
   if (!is91095) {
