@@ -49,7 +49,6 @@
 #include "level0/max_pool_with_argmax_v1.h"
 #include "level0/max_pool_with_argmax_v3.h"
 #include "level0/reduce_mean_with_count.h"
-#include "level0/sync_bn_training_update.h"
 #include "level0/lp_norm_reduce_v2.h"
 #include "level0/lp_norm_update_v2.h"
 #include "level0/rsqrt.h"
@@ -431,12 +430,6 @@ const aclTensor* ReduceMeanWithCount(
     bool /*keepDims*/, aclOpExecutor* /*executor*/)
 {
     return input;
-}
-
-const aclTensor* SyncBNTrainingUpdate(
-    const aclTensor* meanAll, const aclTensor* /*runningMean*/, const float /*momentum*/, aclOpExecutor* /*executor*/)
-{
-    return meanAll;
 }
 
 const aclTensor* Rsqrt(const aclTensor* self, aclOpExecutor* /*executor*/)
