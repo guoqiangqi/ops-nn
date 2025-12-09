@@ -17,8 +17,13 @@
 #define __SWISH_TILLING_DATA_H__
 
 struct SwishTilingData {
-    int64_t totalLength;
-    int64_t tileNum;
-    // 扩展其他tilling参数
+  uint32_t smallCoreDataNum;
+  uint32_t bigCoreDataNum;
+  uint32_t finalBigTileNum;
+  uint32_t finalSmallTileNum;
+  uint32_t tileDataNum;
+  uint32_t smallTailDataNum;
+  uint32_t bigTailDataNum;
+  uint32_t tailBlockNum;
 };
 #endif

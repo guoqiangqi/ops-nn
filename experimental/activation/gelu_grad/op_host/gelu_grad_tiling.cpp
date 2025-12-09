@@ -22,7 +22,7 @@
 
 namespace optiling {
 
-static ge::graphStatus TilingParseForGeluGrad([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
 {   
     GeluGradTilingData* tiling = context->GetTilingData<GeluGradTilingData>();
     uint64_t ubSize;

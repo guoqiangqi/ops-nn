@@ -15,29 +15,16 @@
 
 #include "swish.h"
 
-enum class SwishTilingKey : uint32_t
-{
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_INT32 = 1,
-};
-
-template <uint32_t schMode>
-__global__ __aicore__ void swish(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void swish(GM_ADDR x,GM_ADDR scale, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SwishTilingData);
-    GET_TILING_DATA_WITH_STRUCT(SwishTilingData, tilingData, tiling);
-
-    // 场景1
-    if constexpr (schMode == static_cast<uint32_t>(SwishTilingKey::TILING_KEY_EXAMPLE_FLOAT)) {
-        NsSwish::Swish<float> op; // 算子kernel实例获取
-        op.Init(x, y, z, &tilingData);      // 算子kernel实例初始化
-        op.Process();                       // 算子kernel实例执行
-    }
-
-    // 场景2
-    if constexpr (schMode == static_cast<uint32_t>(SwishTilingKey::TILING_KEY_EXAMPLE_INT32)) {
-        NsSwish::Swish<int32_t> op; // 算子kernel实例获取
-        op.Init(x, y, z, &tilingData);        // 算子kernel实例初始化
-        op.Process();                         // 算子kernel实例执行
-    }
+    GET_TILING_DATA_WITH_STRUCT(SwishTilingData, tiling_data, tiling);
+ 
+    KernelSwish op;
+    op.Init(x, scale,y,tiling_data.smallCoreDataNum, 
+        tiling_data.bigCoreDataNum, tiling_data.finalBigTileNum, 
+        tiling_data.finalSmallTileNum, tiling_data.tileDataNum, 
+        tiling_data.smallTailDataNum, tiling_data.bigTailDataNum, 
+        tiling_data.tailBlockNum);
+    op.Process();
 }

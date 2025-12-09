@@ -27,12 +27,67 @@ struct SwishCompileInfo {};
 // tiling 分发入口
 static ge::graphStatus SwishTilingFunc(gert::TilingContext* context)
 {
-}
+    SwishTilingData* tiling = context->GetTilingData<SwishTilingData>();
+    uint64_t ubSize;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    auto coreNum = ascendcPlatform.GetCoreNum();
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    if (socVersion != platform_ascendc::SocVersion::ASCEND910B && socVersion != platform_ascendc::SocVersion::ASCEND310B && context->GetInputDesc(0)->GetDataType() == ge::DT_BF16) {
+        return ge::GRAPH_FAILED;
+    }
+    uint64_t inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    uint32_t typeLength = 0;
+    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
+    uint64_t inputLength = inputNum * typeLength;
+    uint64_t inputBytes = inputLength / inputNum;
 
-static ge::graphStatus TilingParseForSwish([[maybe_unused]] gert::TilingParseContext* context)
-{   
+    uint64_t ubDataNumber = (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? 2 : 4;
+    uint64_t tileBlockNum = (ubSize / BLOCK_SIZE / BUFFER_NUM) / ubDataNumber;
+    uint64_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
+
+    uint64_t inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
+    if(tileDataNum >= inputNum)
+    {
+        coreNum=1;
+    }
+    else
+    {
+        // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number of audits is the actual number of audits
+        coreNum = (coreNum <  inputLengthAlgin32 / BLOCK_SIZE) ? coreNum : inputLengthAlgin32 / BLOCK_SIZE;
+    }
+
+    uint64_t everyCoreInputBlockNum = inputLengthAlgin32 / BLOCK_SIZE / coreNum;
+    uint64_t tailBlockNum = (inputLengthAlgin32 / BLOCK_SIZE) % coreNum;
+    
+    uint64_t smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
+    uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
+    uint64_t finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
+    uint64_t smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
+    smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
+    
+    everyCoreInputBlockNum += 1;
+    uint64_t bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
+    uint64_t bigTileNum = everyCoreInputBlockNum / tileBlockNum;
+    uint64_t finalBigTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
+    uint64_t bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
+    bigTailDataNum = bigTailDataNum == 0 ? tileDataNum : bigTailDataNum; 
+    
+    tiling->smallCoreDataNum = (uint32_t)smallCoreDataNum;
+    tiling->bigCoreDataNum = (uint32_t)bigCoreDataNum;
+    tiling->tileDataNum = (uint32_t)tileDataNum;
+    tiling->smallTailDataNum = (uint32_t)smallTailDataNum;
+    tiling->bigTailDataNum = (uint32_t)bigTailDataNum;
+    tiling->finalSmallTileNum = (uint32_t)finalSmallTileNum;
+    tiling->finalBigTileNum = (uint32_t)finalBigTileNum;
+    tiling->tailBlockNum = (uint32_t)tailBlockNum;
+
+    context->SetBlockDim(coreNum);
+    size_t *currentWorkspace = context->GetWorkspaceSizes(1);
+    currentWorkspace[0] = 0;
+    return ge::GRAPH_SUCCESS;
 }
 
 // tiling注册入口.
-IMPL_OP_OPTILING(Swish).Tiling(SwishTilingFunc).TilingParse<SwishCompileInfo>(TilingParseForSwish);
+IMPL_OP_OPTILING(Swish).Tiling(SwishTilingFunc);
 } // namespace optiling
