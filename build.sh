@@ -1060,10 +1060,6 @@ main() {
   fi
   assemble_cmake_args
   echo "CMAKE_ARGS: ${CMAKE_ARGS}"
-  
-  export ASCEND_GLOBAL_LOG_LEVEL=0
-  export ASCEND_SLOG_PRINT_TO_STDOUT=1
-  
   if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
     build_example
     exit $?
