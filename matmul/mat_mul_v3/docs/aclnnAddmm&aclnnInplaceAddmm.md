@@ -43,16 +43,16 @@ aclnnStatus aclnnAddmmGetWorkspaceSize(
   const aclScalar *beta, 
   const aclScalar *alpha, 
   aclTensor       *out, 
-  int8_t           cubeMathType, 
+  int8_t          cubeMathType, 
   uint64_t        *workspaceSize, 
-  aclOpExecutor  **executor)
+  aclOpExecutor   **executor)
 ```
 ```cpp
 aclnnStatus aclnnAddmm(
   void           *workspace,
-  uint64_t        workspaceSize,
+  uint64_t       workspaceSize,
   aclOpExecutor  *executor,
-  aclrtStream     stream)
+  aclrtStream    stream)
 ```
 ```cpp
 aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(
@@ -61,16 +61,16 @@ aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(
   const aclTensor *mat2, 
   const aclScalar *beta, 
   const aclScalar *alpha, 
-  int8_t           cubeMathType, 
+  int8_t          cubeMathType, 
   uint64_t        *workspaceSize, 
-  aclOpExecutor  **executor)
+  aclOpExecutor   **executor)
 ```
 ```cpp
 aclnnStatus aclnnInplaceAddmm(
   void           *workspace,
-  uint64_t        workspaceSize,
+  uint64_t       workspaceSize,
   aclOpExecutor  *executor,
-  aclrtStream     stream)
+  aclrtStream    stream)
 ```
 
 ## aclnnAddmmGetWorkspaceSize
@@ -187,15 +187,15 @@ aclnnStatus aclnnInplaceAddmm(
     </tr>
   </tbody></table>
 
-- <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
-  - 不支持BFLOAT16数据类型；
-  - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
-  - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
-  - 不支持cubeMathType=3。
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
-  - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-  - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-  - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+    - 不支持BFLOAT16数据类型；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
+    - 不支持cubeMathType=3。
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
 
 - **返回值：**
 
@@ -241,7 +241,7 @@ aclnnStatus aclnnInplaceAddmm(
   <col style="width: 130px">
   <col style="width: 650px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>
@@ -439,7 +439,7 @@ aclnnStatus aclnnInplaceAddmm(
   <col style="width: 130px">
   <col style="width: 650px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>参数名</th>
       <th>输入/输出</th>

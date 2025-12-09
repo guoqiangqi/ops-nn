@@ -32,17 +32,17 @@ aclnnStatus aclnnMatmulGetWorkspaceSize(
   const aclTensor *self,
   const aclTensor *mat2,
   aclTensor       *out,
-  int8_t           cubeMathType,
-  uint64_t         workspaceSize,
-  aclOpExecutor  **executor)
+  int8_t          cubeMathType,
+  uint64_t        workspaceSize,
+  aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnMatmul(
   void           *workspace,
-  uint64_t        workspaceSize,
+  uint64_t       workspaceSize,
   aclOpExecutor  *executor,
-  aclrtStream     stream)
+  aclrtStream    stream)
 ```
 ## aclnnMatmulGetWorkspaceSize
 - **参数说明：**
@@ -230,6 +230,7 @@ aclnnStatus aclnnMatmul(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+- 确定性说明：aclnnMatmul默认确定性实现。
 - self和mat2都是1维时，cubeMathType不生效。
 
 ## 调用示例

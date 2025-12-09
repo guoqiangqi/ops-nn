@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算，mat2仅支持AI处理器亲和数据排布格式，只支持self为2维, mat2为4维。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算，mat2仅支持NZ格式，只支持self为2维, mat2为4维。
   相似接口有aclnnMatmul(mat2仅支持ND) aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
 - 计算公式：
 
@@ -32,16 +32,16 @@ aclnnStatus aclnnMatmulWeightNzGetWorkspaceSize(
   const aclTensor *self, 
   const aclTensor *mat2, 
   aclTensor       *out, 
-  int8_t           cubeMathType, 
+  int8_t          cubeMathType, 
   uint64_t        *workspaceSize, 
-  aclOpExecutor  **executor)
+  aclOpExecutor   **executor)
 ```
 ```cpp
 aclnnStatus aclnnMatmulWeightNz(
   void           *workspace,
-  uint64_t        workspaceSize,
+  uint64_t       workspaceSize,
   aclOpExecutor  *executor,
-  aclrtStream     stream)
+  aclrtStream    stream)
 ```
 
 ## aclnnMatmulWeightNzGetWorkspaceSize
@@ -86,8 +86,8 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
         <td>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</br>
         mat2的Reduce维度需要与self的Reduce维度大小相等。</br>
-        当B矩阵不转置时， AI处理器亲和数据排布格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
-        当B矩阵转置时， AI处理器亲和数据排布格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
+        当B矩阵不转置时， NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
+        当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。</br>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
@@ -143,24 +143,25 @@ aclnnStatus aclnnMatmulWeightNz(
     </tbody></table>
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - 调用此接口之前，必须使用aclnnTransMatmulWeight接口完成mat2的原始输入Format从ND到AI处理器亲和数据排布格式的转换。
-  - <term>昇腾910_95 AI处理器</term>：
-    - 调用此接口之前，必须使用aclnnNpuFormatCast接口完成mat2的原始输入Format从ND到AI处理器亲和数据排布格式的转换。
+    - 调用此接口之前，必须使用aclnnTransMatmulWeight接口完成mat2的原始输入Format从ND到NZ格式的转换。
+  - <term>昇腾910_95 AI处理器</term>:
+    - 调用此接口之前，必须使用aclnnNpuFormatCast接口完成mat2的原始输入Format从ND到NZ格式的转换。
 
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  <table style="undefined;table-layout: fixed; width: 809px"><colgroup>
-  <col style="width: 257px">
-  <col style="width: 121px">
-  <col style="width: 431px">
+  <table style="undefined;table-layout: fixed;width: 1030px"><colgroup>
+  <col style="width: 250px">
+  <col style="width: 130px">
+  <col style="width: 650px">
   </colgroup>
   <thead>
     <tr>
       <th>返回值</th>
       <th>错误码</th>
       <th>描述</th>
-    </tr></thead>
+    </tr>
+  </thead>
   <tbody>
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
@@ -168,19 +169,17 @@ aclnnStatus aclnnMatmulWeightNz(
       <td>传入的self、mat2或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>self和mat2的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>self和mat2无法做数据类型推导。</td>
-    </tr>
     <tr>
       <td>推导出的数据类型无法转换为指定输出out的类型。</td>
-    </tr>
+    <tr>
   </tbody>
   </table>
-  
 
 ## aclnnMatmulWeightNz
 
@@ -230,14 +229,15 @@ aclnnStatus aclnnMatmulWeightNz(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+- 确定性说明：aclnnMatmulWeightNz默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 - 不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。
-- self只支持2维, mat2只支持AI处理器亲和数据排布格式(NZ)，调用此接口之前，必须完成mat2从ND到AI处理器亲和数据排布格式的转换。
+- self只支持2维, mat2只支持NZ格式，调用此接口之前，必须完成mat2从ND到NZ格式的转换。
 - 当mat2任意一个维度为1，且mat2为非连续的NZ格式时，不保证精度和功能, 即不支持k=1或者n=1时，mat2先转NZ后再对tensor的shape做任何操作处理, 如transpose操作。
 
 ## 调用示例
 
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-  self和mat2数据类型为float16，mat2为AI处理器亲和数据排布格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+  self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
   ```Cpp
   #include <iostream>
   #include <vector>
@@ -461,7 +461,7 @@ aclnnStatus aclnnMatmulWeightNz(
   ```
 
 - <term>昇腾910_95 AI处理器</term>：
-  self和mat2数据类型为bfloat16，mat2为AI处理器亲和数据排布格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+  self和mat2数据类型为bfloat16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
   ```Cpp
     #include <iostream>
     #include <vector>

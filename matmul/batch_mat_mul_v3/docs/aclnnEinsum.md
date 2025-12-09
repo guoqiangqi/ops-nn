@@ -211,8 +211,8 @@ aclnnStatus aclnnEinsum(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-
-目前equation需完全匹配，才能找到对应函数。
+- 确定性说明：aclnnEinsum默认非确定性实现，不支持通过aclrtCtxSetSysParamOpt开启确定性。
+- 目前equation需完全匹配，才能找到对应函数。
 
 ## 调用示例
 

@@ -31,16 +31,16 @@ aclnnStatus aclnnMmGetWorkspaceSize(
   const aclTensor   *self,
   const aclTensor   *mat2,
   aclTensor         *out,
-  int8_t             cubeMathType,
+  int8_t            cubeMathType,
   uint64_t          *workspaceSize,
-  aclOpExecutor    **executor)
+  aclOpExecutor     **executor)
 ```
 ```cpp
 aclnnStatus aclnnMm(
   void           *workspace,
-  uint64_t        workspaceSize,
+  uint64_t       workspaceSize,
   aclOpExecutor  *executor,
-  aclrtStream     stream)
+  aclrtStream    stream)
 ```
 ## aclnnMmGetWorkspaceSize
 
@@ -226,7 +226,6 @@ aclnnStatus aclnnMm(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-
 
 ## 调用示例
 
