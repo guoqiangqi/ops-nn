@@ -21,13 +21,11 @@ using namespace AscendC;
 
 __aicore__ inline uint64_t start_index(uint64_t a, uint64_t b, uint64_t c)
 {
-    ASSERT_MSG(b != 0, "Division by zero error!");
     return (a / b) * c + ((a % b) * c) / b;
 }
 
 __aicore__ inline uint64_t end_index(uint64_t a, uint64_t b, uint64_t c)
 {
-    ASSERT_MSG(b != 0, "Division by zero error!");
     return 1 + ((a + 1) * c - 1) / b;
 }
 
