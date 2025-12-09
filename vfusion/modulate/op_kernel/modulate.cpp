@@ -312,13 +312,13 @@ protected:
                 Cast(xLocalFp32, xLocal[this->ubLength], RoundMode::CAST_NONE, handleL * this->alignedD);
                 PipeBarrier<PIPE_V>();
                 for (int64_t lL = 0; lL < handleL; ++lL) {
-                    Mul(xLocalFp32[lL * this->alignedD], xLocalFp32[lL * this->alignedD], scaleLocalFp32, opCopyLength);
+                    Mul(yLocalFp32[lL * this->alignedD], xLocalFp32[lL * this->alignedD], scaleLocalFp32, opCopyLength);
                 }
                 PipeBarrier<PIPE_V>();
                 Cast(yLocal, yLocalFp32, RoundMode::CAST_RINT, handleL * this->alignedD);
             } else {
                 for (int64_t lL = 0; lL < handleL; ++lL) {
-                    Mul(xLocal[lL * this->alignedD], xLocal[lL * this->alignedD], scaleLocal, opCopyLength);
+                    Mul(yLocal[lL * this->alignedD], xLocal[lL * this->alignedD], scaleLocal, opCopyLength);
                 }
             }
             this->QueueX.template FreeTensor(xLocal);
@@ -389,22 +389,22 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR shift, GM_ADDR y)
     {
-        int blockIdx = GetBlockIdx();
-        int currentLength = (blockIdx < this->frontNum) ? this->frontLength : this->tailLength;
-        int baseOffset;
-        int scaleShiftOffset;
+        int64_t blockIdx = GetBlockIdx();
+        int64_t currentLength = (blockIdx < this->frontNum) ? this->frontLength : this->tailLength;
+        int64_t baseOffset;
+        int64_t scaleShiftOffset;
         if(blockIdx < this->frontNum) {
             baseOffset = this->frontLength * this->inputL * this->inputD * blockIdx;
             scaleShiftOffset = this->frontLength * this->inputD * blockIdx;
         }else {
-            int relativeIdx = blockIdx - this->frontNum;
+            int64_t relativeIdx = blockIdx - this->frontNum;
             baseOffset = this->frontLength * this->inputL * this->inputD * this->frontNum +
                         this->tailLength * this->inputL * this->inputD * relativeIdx;
             scaleShiftOffset = this->frontLength * this->inputD * this->frontNum +
                         this->tailLength * this->inputD * relativeIdx;
         }
-        int baseBufferSize = currentLength * this->inputL * this->inputD;
-        int scaleShiftBufferSize = currentLength * this->inputD;
+        int64_t baseBufferSize = currentLength * this->inputL * this->inputD;
+        int64_t scaleShiftBufferSize = currentLength * this->inputD;
         this->xGm.SetGlobalBuffer((__gm__ T*)x + baseOffset, baseBufferSize);
         this->yGm.SetGlobalBuffer((__gm__ T*)y + baseOffset, baseBufferSize);
         this->scaleGm.SetGlobalBuffer((__gm__ T*)scale + scaleShiftOffset, scaleShiftBufferSize);
@@ -442,23 +442,23 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR shift, GM_ADDR y)
     {
-        int blockIdx = GetBlockIdx();
-        int currentLength; 
-        int baseOffset;
+        int64_t blockIdx = GetBlockIdx();
+        int64_t currentLength; 
+        int64_t baseOffset;
         if(blockIdx < this->frontNum) {
             currentLength = this->frontLength;
             baseOffset = this->frontLength * this->inputD * blockIdx;
             this->batchStartId = (this->frontLength * blockIdx) / this->inputL;
         }else {
             currentLength = this->tailLength;
-            int relativeIdx = blockIdx - this->frontNum;
+            int64_t relativeIdx = blockIdx - this->frontNum;
             baseOffset = this->frontLength * this->inputD * this->frontNum +
                         this->tailLength * this->inputD * relativeIdx;
             this->batchStartId = (this->frontLength * this->frontNum + 
                                 this->tailLength * relativeIdx) / this->inputL;
         }
-        int bufferSize = currentLength * this->inputD;
-        int scaleShiftOffset = this->batchStartId * this->inputD;
+        int64_t bufferSize = currentLength * this->inputD;
+        int64_t scaleShiftOffset = this->batchStartId * this->inputD;
         this->xGm.SetGlobalBuffer((__gm__ T*)x + baseOffset, bufferSize);
         this->yGm.SetGlobalBuffer((__gm__ T*)y + baseOffset, bufferSize);
         this->scaleGm.SetGlobalBuffer((__gm__ T*)scale + scaleShiftOffset, this->inputD);
