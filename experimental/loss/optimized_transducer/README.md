@@ -2,7 +2,7 @@
 
 ## 项目概述
 
-本项目为 CANN 训练营二期算子开发任务，实现与 `torchaudio.functional.rnnt_loss` 功能对齐的 RNN-T Loss 算子，包含前向和反向计算，支持 float16 和 float32 数据类型。
+本项目为 CANN 训练营二期算子开发任务，实现与 `torchaudio.functional.rnnt_loss` 功能对齐的 RNN-T Loss 算子，包含前向和反向计算，支持 float32 数据类型。
 
 ## 核心优化
 
@@ -30,19 +30,18 @@ rnnt_loss(
 
 ## 架构设计
 
-| 层级 | 职责 |
-|------|------|
-| Python | autograd 封装、reduction 处理 |
-| aclnn | 两段式 C++ 接口，pybind 绑定 |
-| Host | 核间负载均衡（largest-first + min-load-first） |
-| Kernel | 对角线遍历计算 α/β，内存复用输出 loss/grad |
+| 层级     | 职责                                     |
+| ------ | -------------------------------------- |
+| Python | autograd 封装、reduction 处理               |
+| aclnn  | 两段式 C++ 接口，pybind 绑定                   |
+| Host   | 核间负载均衡（largest-first + min-load-first） |
+| Kernel | 对角线遍历计算 α/β，内存复用输出 loss/grad           |
 
 ## 精度要求
 
-| 数据类型 | 误差阈值 |
-|----------|----------|
+| 数据类型    | 误差阈值 |
+| ------- | ---- |
 | float32 | 1e-4 |
-| float16 | 1e-3 |
 
 ## 参考链接
 
