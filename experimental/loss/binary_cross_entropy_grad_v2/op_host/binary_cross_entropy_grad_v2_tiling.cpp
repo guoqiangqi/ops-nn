@@ -18,15 +18,15 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 /*!
- * \file binary_cross_entropy_grad_tiling.cpp
+ * \file binary_cross_entropy_grad_tiling_v2.cpp
  * \brief
  */
 #include "log/log.h"
 #include "util/math_util.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "binary_cross_entropy_grad/op_kernel/binary_cross_entropy_grad_tiling_data.h"
-#include "binary_cross_entropy_grad/op_kernel/binary_cross_entropy_grad_tiling_key.h"
+#include "binary_cross_entropy_grad_v2/op_kernel/binary_cross_entropy_grad_v2_tiling_data.h"
+#include "binary_cross_entropy_grad_v2/op_kernel/binary_cross_entropy_grad_v2_tiling_key.h"
 
 namespace optiling {
 
@@ -35,7 +35,7 @@ const uint32_t BLOCK_SIZE = 32;
 const uint32_t BUFFER_NUM = 2;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
-struct BinaryCrossEntropyGradCompileInfo {};
+struct BinaryCrossEntropyGradV2CompileInfo {};
 
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
@@ -80,7 +80,7 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 // tiling 分发入口
-static ge::graphStatus BinaryCrossEntropyGradTilingFunc(gert::TilingContext* context)
+static ge::graphStatus BinaryCrossEntropyGradV2TilingFunc(gert::TilingContext* context)
 {
     // 1、获取平台运行信息
     uint64_t ubSize = 0;
@@ -107,9 +107,9 @@ static ge::graphStatus BinaryCrossEntropyGradTilingFunc(gert::TilingContext* con
                 OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     // 4、设置tiling信息
-    BinaryCrossEntropyGradTilingData* tiling = context->GetTilingData<BinaryCrossEntropyGradTilingData>();
+    BinaryCrossEntropyGradV2TilingData* tiling = context->GetTilingData<BinaryCrossEntropyGradV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(BinaryCrossEntropyGradTilingData), 0, sizeof(BinaryCrossEntropyGradTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(BinaryCrossEntropyGradV2TilingData), 0, sizeof(BinaryCrossEntropyGradV2TilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     uint32_t typeLength = 0;
@@ -192,11 +192,11 @@ static ge::graphStatus BinaryCrossEntropyGradTilingFunc(gert::TilingContext* con
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForBinaryCrossEntropyGrad([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForBinaryCrossEntropyGradV2([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;   
 }
 
 // tiling注册入口.
-IMPL_OP_OPTILING(BinaryCrossEntropyGrad).Tiling(BinaryCrossEntropyGradTilingFunc).TilingParse<BinaryCrossEntropyGradCompileInfo>(TilingParseForBinaryCrossEntropyGrad);
+IMPL_OP_OPTILING(BinaryCrossEntropyGradV2).Tiling(BinaryCrossEntropyGradV2TilingFunc).TilingParse<BinaryCrossEntropyGradV2CompileInfo>(TilingParseForBinaryCrossEntropyGradV2);
 } // namespace optiling

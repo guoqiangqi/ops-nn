@@ -1,5 +1,5 @@
 {
-  "op_type": "BinaryCrossEntropyGrad",
+  "op_type": "BinaryCrossEntropyGradV2",
   "op_list": [
     {
       "bin_filename": "BinaryCrossEntropyGrad_float16_0",

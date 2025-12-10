@@ -18,7 +18,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 /*!
- * \file binary_cross_entropy_grad_infer.cpp
+ * \file binary_cross_entropy_grad_infer_v2.cpp
  * \brief
  */
 #include "register/op_impl_registry.h"
@@ -28,7 +28,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeBinaryCrossEntropyGrad(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeBinaryCrossEntropyGradV2(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeBinaryCrossEntropyGrad");
 
@@ -45,5 +45,5 @@ static ge::graphStatus InferShapeBinaryCrossEntropyGrad(gert::InferShapeContext*
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(BinaryCrossEntropyGrad).InferShape(InferShapeBinaryCrossEntropyGrad);
+IMPL_OP_INFERSHAPE(BinaryCrossEntropyGradV2).InferShape(InferShapeBinaryCrossEntropyGradV2);
 } // namespace ops

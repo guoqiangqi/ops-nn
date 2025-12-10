@@ -18,14 +18,14 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 /*!
- * \file binary_cross_entropy_grad_tiling_data.h
+ * \file binary_cross_entropy_grad_v2_tiling_data.h
  * \brief tiling data struct
  */
 
-#ifndef __BINARY_CROSS_ENTROPY_GRAD_TILLING_DATA_H__
-#define __BINARY_CROSS_ENTROPY_GRAD_TILLING_DATA_H__
+#ifndef __BINARY_CROSS_ENTROPY_GRAD_V2_TILLING_DATA_H__
+#define __BINARY_CROSS_ENTROPY_GRAD_V2_TILLING_DATA_H__
 
-struct BinaryCrossEntropyGradTilingData {
+struct BinaryCrossEntropyGradV2TilingData {
     int64_t totalLength;
     int64_t smallCoreDataNum;
     int64_t bigCoreDataNum;

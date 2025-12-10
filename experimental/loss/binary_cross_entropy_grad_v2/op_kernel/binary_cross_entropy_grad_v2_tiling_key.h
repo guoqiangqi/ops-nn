@@ -18,12 +18,12 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 /*!
- * \file binary_cross_entropy_grad_tiling_key.h
- * \brief binary_cross_entropy_grad tiling key declare
+ * \file binary_cross_entropy_grad_v2_tiling_key.h
+ * \brief binary_cross_entropy_grad_v2 tiling key declare
  */
 
-#ifndef __BINARY_CROSS_ENTROPY_GRAD_TILING_KEY_H__
-#define __BINARY_CROSS_ENTROPY_GRAD_TILING_KEY_H__
+#ifndef __BINARY_CROSS_ENTROPY_GRAD_V2_TILING_KEY_H__
+#define __BINARY_CROSS_ENTROPY_GRAD_V2_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -35,7 +35,7 @@
 
 /* 模板参数 */
 ASCENDC_TPL_ARGS_DECL(
-    BinaryCrossEntropyGrad,
+    BinaryCrossEntropyGradV2,
     ASCENDC_TPL_UINT_DECL(schMode, 2, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1, ELEMENTWISE_TPL_SCH_MODE_2));
 
 /* 模板参数组合 */

@@ -17,25 +17,31 @@
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
-#ifndef __BINARY_CROSS_ENTROPY_GRAD_MS_H__
-#define __BINARY_CROSS_ENTROPY_GRAD_MS_H__
+/*!
+ * \file binary_cross_entropy_grad_v2.h
+ * \brief
+ */
+#ifndef __BINARY_CROSS_ENTROPY_GRAD_V2_H__
+#define __BINARY_CROSS_ENTROPY_GRAD_V2_H__
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "binary_cross_entropy_grad_tiling_data.h"
-#include "binary_cross_entropy_grad_tiling_key.h"
+#include "binary_cross_entropy_grad_v2_tiling_data.h"
+#include "binary_cross_entropy_grad_v2_tiling_key.h"
 
-namespace NsBinaryCrossEntropyGrad {
+namespace NsBinaryCrossEntropyGradV2 {
 
 using namespace AscendC;
 
+constexpr int32_t BUFFER_NUM = 2;
+
 template <typename T>
-class BinaryCrossEntropyGradMS {
+class BinaryCrossEntropyGradV2 {
 public:
-    __aicore__ inline BinaryCrossEntropyGradMS(){};
+    __aicore__ inline BinaryCrossEntropyGradV2(){};
 
     __aicore__ inline void Init(GM_ADDR grad, GM_ADDR logits, GM_ADDR labels, GM_ADDR weight, 
-    GM_ADDR outgrad, const BinaryCrossEntropyGradTilingData* tilingData);
+        GM_ADDR outgrad, const BinaryCrossEntropyGradV2TilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -62,20 +68,16 @@ private:
     uint32_t tileDataNum;
     uint32_t tailDataNum;
     uint32_t processDataNum;
-    uint32_t totalLength;
-    int64_t reduction;
 };
 
 template <typename T>
-__aicore__ inline void BinaryCrossEntropyGradMS<T>::Init(GM_ADDR grad, GM_ADDR logits, GM_ADDR labels, GM_ADDR weight, 
-     GM_ADDR outgrad, const BinaryCrossEntropyGradTilingData* tilingData)
+__aicore__ inline void BinaryCrossEntropyGradV2<T>::Init(GM_ADDR grad, GM_ADDR logits, GM_ADDR labels, GM_ADDR weight, 
+     GM_ADDR outgrad, const BinaryCrossEntropyGradV2TilingData* tilingData)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint32_t coreNum = AscendC::GetBlockIdx();
     uint32_t globalBufferIndex = tilingData->bigCoreDataNum * AscendC::GetBlockIdx();
     this->tileDataNum = tilingData->tileDataNum;
-    this->totalLength = tilingData->totalLength;
-    this->reduction = tilingData->reduction;
     if (coreNum < tilingData->tailBlockNum) { 
         this->coreDataNum = tilingData->bigCoreDataNum;
         this->tileNum = tilingData->finalBigTileNum;
@@ -89,29 +91,29 @@ __aicore__ inline void BinaryCrossEntropyGradMS<T>::Init(GM_ADDR grad, GM_ADDR l
     }
     logitsGm.SetGlobalBuffer((__gm__ T*)logits + globalBufferIndex, this->coreDataNum);
     labelsGm.SetGlobalBuffer((__gm__ T*)labels + globalBufferIndex, this->coreDataNum);
-    gradGm.SetGlobalBuffer((__gm__ T*)grad, 16);
+    gradGm.SetGlobalBuffer((__gm__ T*)grad + globalBufferIndex, this->coreDataNum);
     weightGm.SetGlobalBuffer((__gm__ T*)weight + globalBufferIndex, this->coreDataNum);
     outgradGm.SetGlobalBuffer((__gm__ T*)outgrad + globalBufferIndex, this->coreDataNum);
     pipe.InitBuffer(inQueueLogits, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(inQueueLabels, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(inQueueGrad, BUFFER_NUM, 16 * sizeof(T));
+    pipe.InitBuffer(inQueueGrad, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(inQueueWeight, BUFFER_NUM, this->tileDataNum * sizeof(T));   
     pipe.InitBuffer(outQueueOutGrad, BUFFER_NUM, this->tileDataNum * sizeof(T));
 }
 
 template <typename T>
-__aicore__ inline void BinaryCrossEntropyGradMS<T>::CopyIn(int32_t progress)
+__aicore__ inline void BinaryCrossEntropyGradV2<T>::CopyIn(int32_t progress)
 {
     AscendC::LocalTensor<T> logitsLocal = inQueueLogits.AllocTensor<T>();
     AscendC::LocalTensor<T> labelsLocal = inQueueLabels.AllocTensor<T>();
     AscendC::LocalTensor<T> gradLocal = inQueueGrad.AllocTensor<T>();
     AscendC::LocalTensor<T> weightLocal = inQueueWeight.AllocTensor<T>();
-
+        
     AscendC::DataCopy(logitsLocal, logitsGm[progress * this->tileDataNum], this->processDataNum);
     AscendC::DataCopy(labelsLocal, labelsGm[progress * this->tileDataNum], this->processDataNum);
-    AscendC::DataCopy(gradLocal, gradGm, 16);
+    AscendC::DataCopy(gradLocal, gradGm[progress * this->tileDataNum], this->processDataNum);
     AscendC::DataCopy(weightLocal, weightGm[progress * this->tileDataNum], this->processDataNum);
-
+    
     inQueueLogits.EnQue(logitsLocal);
     inQueueLabels.EnQue(labelsLocal);
     inQueueGrad.EnQue(gradLocal);
@@ -119,7 +121,7 @@ __aicore__ inline void BinaryCrossEntropyGradMS<T>::CopyIn(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void BinaryCrossEntropyGradMS<T>::CopyOut(int32_t progress)
+__aicore__ inline void BinaryCrossEntropyGradV2<T>::CopyOut(int32_t progress)
 {
     AscendC::LocalTensor<T> outgradLocal = outQueueOutGrad.DeQue<T>();
     AscendC::DataCopy(outgradGm[progress * this->tileDataNum], outgradLocal, this->processDataNum);
@@ -127,24 +129,16 @@ __aicore__ inline void BinaryCrossEntropyGradMS<T>::CopyOut(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void BinaryCrossEntropyGradMS<T>::Compute(int32_t progress)
+__aicore__ inline void BinaryCrossEntropyGradV2<T>::Compute(int32_t progress)
 {
     AscendC::LocalTensor<T> logitsLocal = inQueueLogits.DeQue<T>();
     AscendC::LocalTensor<T> labelsLocal = inQueueLabels.DeQue<T>();
     AscendC::LocalTensor<T> gradLocal = inQueueGrad.DeQue<T>();
     AscendC::LocalTensor<T> weightLocal = inQueueWeight.DeQue<T>();
     AscendC::LocalTensor<T> outgradLocal = outQueueOutGrad.AllocTensor<T>();
-
-    T reductionScalar = reduction;
-    T scalar = gradLocal.GetValue(0);
-    float scalarf = 0;
-    float redcf = static_cast<float>(reductionScalar);
-    if(redcf == 2)  scalarf = static_cast<float>(scalar)/this->totalLength;
-        else scalarf = static_cast<float>(scalar);
-    scalar = static_cast<T>(scalarf);
-
+            
     AscendC::Sub(logitsLocal, logitsLocal, labelsLocal, this->processDataNum);
-    AscendC::Muls(logitsLocal, logitsLocal, scalar, this->processDataNum);
+    AscendC::Mul(logitsLocal, logitsLocal, gradLocal, this->processDataNum);
     AscendC::Mul(outgradLocal, logitsLocal, weightLocal, this->processDataNum);
 
     outQueueOutGrad.EnQue<T>(outgradLocal);
@@ -155,7 +149,7 @@ __aicore__ inline void BinaryCrossEntropyGradMS<T>::Compute(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void BinaryCrossEntropyGradMS<T>::Process()
+__aicore__ inline void BinaryCrossEntropyGradV2<T>::Process()
 {
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
@@ -168,5 +162,6 @@ __aicore__ inline void BinaryCrossEntropyGradMS<T>::Process()
         CopyOut(i);
     }
 }
-} // namespace NsBinaryCrossEntropyGrad
-#endif // BINARY_CROSS_ENTROPY_GRAD_H
+
+} // namespace NsBinaryCrossEntropyGradV2
+#endif // BINARY_CROSS_ENTROPY_GRAD_V2_H

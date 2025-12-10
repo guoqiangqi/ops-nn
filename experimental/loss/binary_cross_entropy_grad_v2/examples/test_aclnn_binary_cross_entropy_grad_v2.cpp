@@ -10,7 +10,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_binary_cross_entropy_grad.h"
+#include "aclnnop/aclnn_binary_cross_entropy_grad_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -123,7 +123,7 @@ int main() {
   // aclnnBinaryCrossEntropyBackward接口调用示例
   // 3. 调用CANN算子库API，需要修改为具体的API名称
   // 调用aclnnBinaryCrossEntropyBackward第一段接口
-  ret = aclnnBinaryCrossEntropyGradGetWorkspaceSize(gradOutput, self, target, weight, reduction, out, &workspaceSize, &executor);
+  ret = aclnnBinaryCrossEntropyGradV2GetWorkspaceSize(gradOutput, self, target, weight, reduction, out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -132,7 +132,7 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnBinaryCrossEntropyBackward第二段接口
-  ret = aclnnBinaryCrossEntropyGrad(workspaceAddr, workspaceSize, executor, stream);
+  ret = aclnnBinaryCrossEntropyGradV2(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyBackward failed. ERROR: %d\n", ret); return ret);
 
   // 4. （固定写法）同步等待任务执行结束

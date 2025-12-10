@@ -18,15 +18,15 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 /*!
- * \file binary_cross_entropy_grad.cpp
+ * \file binary_cross_entropy_grad_v2.cpp
  * \brief
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
-class BinaryCrossEntropyGrad : public OpDef {
+class BinaryCrossEntropyGradV2 : public OpDef {
 public:
-    explicit BinaryCrossEntropyGrad(const char* name) : OpDef(name)
+    explicit BinaryCrossEntropyGradV2(const char* name) : OpDef(name)
     {
         // 输入参数说明
         this->Input("grad")
@@ -68,9 +68,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "binary_cross_entropy_grad");    
+            .ExtendCfgInfo("opFile.value", "binary_cross_entropy_grad_v2");    
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
-OP_ADD(BinaryCrossEntropyGrad); // 添加算子信息库
+OP_ADD(BinaryCrossEntropyGradV2); // 添加算子信息库
 } // namespace ops
