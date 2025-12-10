@@ -238,6 +238,7 @@ function(gen_aicpu_kernel_symbol enable_built_in)
       -Wl,--no-whole-archive
       -Wl,-Bsymbolic
       -Wl,--exclude-libs=libbase_ascend_protobuf.a
+      -Wl,-z,now
       -s
       -o ${ARM_SO_OUTPUT}
     DEPENDS ${AICPU_CUST_OBJ_TARGETS}
