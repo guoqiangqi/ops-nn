@@ -188,7 +188,7 @@
 
     - 完成自定义算子包安装后，执行命令如下：
         ```bash
-        bash build.sh --run_example ${op} ${mode} ${pkg_mode} [--example_name=${example_name}] [--vendor_name=${vendor_name}]
+        bash build.sh --run_example ${op} ${mode} ${pkg_mode} [--example_name=${example_name}] [--vendor_name=${vendor_name}] [--soc=${soc_version}]
         # 以TransposeBatchMatMul算子执行test_aclnn_transpose_batch_mat_mul.cpp为例
         # bash build.sh --run_example transpose_batch_mat_mul eager cust --example_name=transpose_batch_mat_mul --vendor_name=transpose_batch_mat_mul
         ```
@@ -198,6 +198,7 @@
         - \$\{pkg_mode\}：表示包模式，目前仅支持cust，即自定义算子包。
         - \$\{example_name\}（可选）：表示待执行样例名，名称为各个算子examples文件夹下的文件名称，去掉`test_aclnn_`前缀和`.cpp`后缀。
         - \$\{vendor\_name\}（可选）：与构建的自定义算子包设置一致，默认名为custom。
+        - \$\{soc_version\}（可选）：表示NPU型号。当设置为"ascend910_95"时会额外运行"arch35"目录下的示例文件。
 
         说明：\$\{mode\}为graph时，不指定\$\{pkg_mode\}和\$\{vendor\_name\}
 

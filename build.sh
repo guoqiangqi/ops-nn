@@ -226,10 +226,11 @@ usage() {
       run_example)
         echo "Run example Options:"
         echo $dotted_line
-        echo "    --run_example op_name  mode[eager:graph] [pkg_mode --vendor_name=name --example_name=name]      Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
+        echo "    --run_example op_name  mode[eager:graph] [pkg_mode --vendor_name=name --example_name=name --soc=soc_version]      Compile and execute the test_aclnn_xxx.cpp/test_geir_xxx.cpp"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --run_example mat_mul_v3 eager"
+        echo "    bash build.sh --run_example mat_mul_v3 eager --soc=ascend910_95"
         echo "    bash build.sh --run_example mat_mul_v3 graph"
         echo "    bash build.sh --run_example mat_mul_v3 eager --example_name=mm"
         echo "    bash build.sh --run_example mat_mul_v3 eager cust"
