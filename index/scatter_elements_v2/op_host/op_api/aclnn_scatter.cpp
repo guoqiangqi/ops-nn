@@ -407,12 +407,13 @@ static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &index
 {
     int64_t varDimNum = static_cast<int64_t>(selfShape.GetDimNum());
     // scatterElement要求输入3个shape维度相等，scatterUpdate要求update.shape = indicesShape + varShape[1:]
-    if ((static_cast<int64_t>(boardCastIdx) != 0) || (static_cast<int32_t>(updatesShape.GetDim(0)) != static_cast<int32_t>(indexShape.GetDim(0)))) {
+    if ((static_cast<int64_t>(boardCastIdx) != 0) || (static_cast<int64_t>(updatesShape.GetDim(0)) != static_cast<int64_t>(indexShape.GetDim(0)))) {
         return false;
     }
 
     for (int64_t i = 1; i < varDimNum; i++) {
-        if (static_cast<int32_t>(updatesShape.GetDim(i)) != static_cast<int32_t>(selfShape.GetDim(i))) {
+        if (static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(selfShape.GetDim(i)) ||
+        static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(indexShape.GetDim(i))) {
             return false;
         }
     }
