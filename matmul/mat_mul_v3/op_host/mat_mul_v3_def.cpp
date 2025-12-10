@@ -68,9 +68,9 @@ public:
         this->Attr("offset_x")
             .AttrType(OPTIONAL)
             .Int(0);
-        this->Attr("enable_hf32")
+        this->Attr("opImplMode")
             .AttrType(OPTIONAL)
-            .Bool(false);
+            .Int(1);
         OpAICoreConfig aicConfig;
         aicConfig.DynamicCompileStaticFlag(true)
                 .DynamicFormatFlag(false)
