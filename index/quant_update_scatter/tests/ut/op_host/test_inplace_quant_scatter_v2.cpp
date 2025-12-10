@@ -51,7 +51,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_normal_input) {
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
   // precision simulate
-  // ut.TestPrecision();
+  
 }
 
 TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_err1) {
@@ -76,7 +76,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_err1) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   // precision simulate
-  // ut.TestPrecision();
+  
 }
 
 TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_err2) {
@@ -101,7 +101,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_err2) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   // precision simulate
-  // ut.TestPrecision();
+  
 }
 
 TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_succ1) {
@@ -126,7 +126,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_succ1) 
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
   // precision simulate
-  // ut.TestPrecision();
+  
 }
 
 TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_succ2) {
@@ -151,7 +151,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_dtype_combine_succ2) 
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
   // precision simulate
-  // ut.TestPrecision();
+  
 }
 
 TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_empty) {
@@ -176,7 +176,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_empty) {
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
   // precision simulate
-  // ut.TestPrecision();
+  
 }
 
 TEST_F(l2_inplace_quant_scatter_test_v2, ascend910_95_test_abnormal_self_nullptr) {

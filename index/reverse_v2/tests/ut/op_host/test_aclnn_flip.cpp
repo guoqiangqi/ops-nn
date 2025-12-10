@@ -277,7 +277,7 @@ TEST_F(l2_flip_test, abnormal_2) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 
@@ -296,7 +296,7 @@ TEST_F(l2_flip_test, abnormal_3) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 
@@ -315,7 +315,7 @@ TEST_F(l2_flip_test, abnormal_4) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 // 异常场景：dim为空
@@ -333,7 +333,7 @@ TEST_F(l2_flip_test, abnormal_dim_null) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 // 异常场景：out为空
@@ -351,7 +351,7 @@ TEST_F(l2_flip_test, abnormal_out_null) {
   EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 
   // SAMPLE: precision simulate
-  // ut.TestPrecision();
+  
 }
 
 // 异常场景：dims中轴有重复

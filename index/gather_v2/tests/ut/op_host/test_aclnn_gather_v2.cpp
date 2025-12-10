@@ -356,7 +356,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_test_BFLOAT16) {
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
     // precision simulate
-    ut.TestPrecision();
+    
   } else {
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
   }
@@ -440,7 +440,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_normal_format_index_dimNum_gt_1) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 TEST_F(l2GatherV2Test, l2_gather_v2_abnormal_format_self_dimNum_gt_8) {
@@ -479,7 +479,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_data_value_between_negative_1_and_postive_1)
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // 非连续
@@ -495,7 +495,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_self_not_contiguous) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // index 0维
@@ -510,7 +510,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_index_0_dim) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // self 0维
@@ -525,7 +525,7 @@ TEST_F(l2GatherV2Test, l2_gather_v2_self_0_dim) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // out shape error

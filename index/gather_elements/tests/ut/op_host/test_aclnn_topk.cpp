@@ -115,7 +115,7 @@ TEST_F(l2_topk_test, l2_topk_test_fp32_shape0_dim0) {
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
-  // ut.TestPrecision();
+  
 }
 
 // 正常路径，0维tensor，dim为-1
@@ -129,7 +129,7 @@ TEST_F(l2_topk_test, l2_topk_test_fp32_shape0_dim_neg1) {
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
-  // ut.TestPrecision();
+  
 }
 
 // 非正常路径，0维tensor，dim为-2
@@ -156,7 +156,7 @@ TEST_F(l2_topk_test, l2_topk_test_fp32) {
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   // EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
-  // ut.TestPrecision();
+  
 }
 
 // 正常路径，float32,largest为False，sorted为True
@@ -170,7 +170,7 @@ TEST_F(l2_topk_test, l2_topk_test_fp32_lf_st) {
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   // EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
-  // ut.TestPrecision();
+  
 }
 
 // 正常路径，float32,largest为False，sorted为False
@@ -210,7 +210,7 @@ TEST_F(l2_topk_test, l2_topk_test_fp32_dim_neg1) {
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   // EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
-  // ut.TestPrecision();
+  
 }
 
 // 正常路径，float32,dim为-2
@@ -224,7 +224,7 @@ TEST_F(l2_topk_test, l2_topk_test_fp32_dim_neg2) {
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   // EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
-  // ut.TestPrecision();
+  
 }
 
 // 正常路径，float32,dim为-3
@@ -238,7 +238,7 @@ TEST_F(l2_topk_test, l2_topk_test_fp32_dim_neg3) {
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   // EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
-  // ut.TestPrecision();
+  
 }
 
 // 正常路径，float32,dim为-4

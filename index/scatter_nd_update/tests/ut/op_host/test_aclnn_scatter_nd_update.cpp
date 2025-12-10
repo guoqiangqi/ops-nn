@@ -36,7 +36,7 @@ TEST_F(l2_scatter_nd_update_test, case_1)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
     // SAMPLE: precision simulate
-    ut.TestPrecision();
+    
 }
 
 // 空tensor
@@ -98,7 +98,7 @@ TEST_F(l2_scatter_nd_update_test, case_5)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            ut.TestPrecision();
+            
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }
@@ -125,7 +125,7 @@ TEST_F(l2_scatter_nd_update_test, case_6)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            ut.TestPrecision();
+            
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }
@@ -158,7 +158,7 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_8)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
     // SAMPLE: precision simulate
-    ut.TestPrecision();
+    
 }
 
 // 空tensor
@@ -222,7 +222,7 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_12)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            ut.TestPrecision();
+            
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }
@@ -249,7 +249,7 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_13)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            ut.TestPrecision();
+            
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }

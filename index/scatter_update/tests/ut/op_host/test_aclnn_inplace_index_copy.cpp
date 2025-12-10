@@ -422,7 +422,7 @@ TEST_F(l2_inplace_index_copy_test, aclnnInplaceIndexCopy_float32_nd_boundary_val
 // EXPECT_EQ(aclRet, ACL_SUCCESS);
 //
 //
-// ut.TestPrecision();
+
 //}
 
 // 不连续

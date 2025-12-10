@@ -9,7 +9,7 @@
  */
 
 #include "aclnn_median.h"
-#include "level0/median_dim.h"
+#include "index/median_dim/op_host/op_api/median_dim.h"
 #include "level0/add.h"
 #include "level0/masked_fill.h"
 #include "level0/reduce_min.h"
@@ -23,7 +23,7 @@
 #include "level0/equal.h"
 #include "level0/not_equal.h"
 #include "level0/fill.h"
-#include "level0/gather_v2.h"
+#include "gather_v2.h"
 #include "level0/reduce_sum_op.h"
 #include "aclnn_kernels/reshape.h"
 #include "level0/sort.h"

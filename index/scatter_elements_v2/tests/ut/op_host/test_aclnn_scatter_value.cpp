@@ -59,7 +59,7 @@ protected:
         auto ut = OP_API_UT(aclnnScatterValue, INPUT(self, dim, index, src, reduction), OUTPUT(out));
         aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
         EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
-        // ut.TestPrecision();
+        
 
         reduction = 1;
         auto ut2 = OP_API_UT(aclnnScatterValue, INPUT(self, dim, index, src, reduction), OUTPUT(out));

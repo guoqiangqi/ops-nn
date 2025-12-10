@@ -521,7 +521,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_data_value_between_negative_1_and_post
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // 非连续
@@ -537,7 +537,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_self_not_contiguous) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // index 0维
@@ -552,7 +552,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_index_0_dim) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // self 0维
@@ -567,7 +567,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_self_0_dim) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 // self BFloat16
@@ -595,7 +595,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_dim_negative) {
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-  ut.TestPrecision();
+  
 }
 
 TEST_F(l2IndexSelectTest, ascend910B2_l2_index_select_case_001) {

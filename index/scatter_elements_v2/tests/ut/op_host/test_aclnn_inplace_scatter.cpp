@@ -53,7 +53,7 @@ protected:
         uint64_t workspaceSize = 0;
         aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
         EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
-        // ut.TestPrecision();
+        
 
         reduction = 1;
         auto ut2 = OP_API_UT(aclnnInplaceScatter, INPUT(self, dim, index, src, reduction), OUTPUT());

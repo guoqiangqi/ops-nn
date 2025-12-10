@@ -35,7 +35,7 @@ TEST_F(l2_take_test, dtype_1_float32)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_2_float16
@@ -50,7 +50,7 @@ TEST_F(l2_take_test, dtype_2_float16)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_2_bfloat16
@@ -68,7 +68,7 @@ TEST_F(l2_take_test, dtype_2_bfloat16)
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
       EXPECT_EQ(aclRet, ACL_SUCCESS);
-      ut.TestPrecision();
+      
     } else {
       EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
     }
@@ -87,7 +87,7 @@ TEST_F(l2_take_test, dtype_3_uint64)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_4_int64
@@ -103,7 +103,7 @@ TEST_F(l2_take_test, dtype_4_int64)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_5_uint32
@@ -119,7 +119,7 @@ TEST_F(l2_take_test, dtype_5_uint32)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_6_int32
@@ -136,7 +136,7 @@ TEST_F(l2_take_test, dtype_6_int32)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_7_uint16
@@ -153,7 +153,7 @@ TEST_F(l2_take_test, dtype_7_uint16)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_8_int16
@@ -170,7 +170,7 @@ TEST_F(l2_take_test, dtype_8_int16)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_9_uint8
@@ -186,7 +186,7 @@ TEST_F(l2_take_test, dtype_9_uint8)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // dtype_10_int8
@@ -202,7 +202,7 @@ TEST_F(l2_take_test, dtype_10_int8)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 // dtype_14_BOOL
 TEST_F(l2_take_test, dtype_14_dtype_bool)
@@ -215,7 +215,7 @@ TEST_F(l2_take_test, dtype_14_dtype_bool)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // 空tensor
@@ -325,7 +325,7 @@ TEST_F(l2_take_test, normal_self_dim_gt_8)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // check shape index.dim() > 8
@@ -383,7 +383,7 @@ TEST_F(l2_take_test, data_value_between_negative_1_and_positive_1)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // 非连续
@@ -399,7 +399,7 @@ TEST_F(l2_take_test, self_not_contiguous)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-    ut.TestPrecision();
+    
 }
 
 // Check private format

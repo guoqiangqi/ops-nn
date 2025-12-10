@@ -121,7 +121,7 @@ TEST_F(l2InplaceScatterUpdateTest, l2_inplace_scatter_update_test_err_dim_five) 
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 
-  // ut.TestPrecision();
+  
 }
 
 // 异常场景：Tensor为空、返回ACLNN_ERR_PARAM_INVALID
@@ -211,7 +211,7 @@ TEST_F(l2InplaceScatterUpdateTest, l2_inplace_scatter_update_test_type_int32) {
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 
-  // ut.TestPrecision();
+  
 }
 
 // 正常场景：self为4维int8类型、axis为-2，返回ACLNN_SUCCESS，精度校验通过
@@ -243,7 +243,7 @@ TEST_F(l2InplaceScatterUpdateTest, ascend910B2_l2_inplace_scatter_update_test_ty
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 
-  // ut.TestPrecision();
+  
 }
 
 // 正常场景：self为4维ACL_FLOAT类型、axis为-1，返回ACLNN_SUCCESS，精度校验通过

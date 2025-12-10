@@ -492,7 +492,7 @@ TEST_F(l2_masked_scatter_test, aclnnInplaceMaskedScatter_1_2_float16_nd_and_2_2_
 // EXPECT_EQ(aclRet, ACL_SUCCESS);
 //
 // // SAMPLE: precision simulate
-// ut.TestPrecision();
+
 //}
 
 TEST_F(l2_masked_scatter_test, aclnnInplaceMaskedScatter_5_4_float_nd_and_5_4_bool_nd_not_contiguous) {

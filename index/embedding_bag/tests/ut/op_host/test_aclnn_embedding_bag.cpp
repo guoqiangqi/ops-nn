@@ -61,7 +61,7 @@ TEST_F(l2_embedding_bag_test, case_0)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    
 }
 
 TEST_F(l2_embedding_bag_test, case_1)
@@ -87,7 +87,7 @@ TEST_F(l2_embedding_bag_test, case_1)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    
 }
 
 TEST_F(l2_embedding_bag_test, case_2)
@@ -114,5 +114,5 @@ TEST_F(l2_embedding_bag_test, case_2)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    
 }

@@ -7,19 +7,14 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_INC_LEVEL0_OP_GATHER_V2_H_
-#define OP_API_INC_LEVEL0_OP_GATHER_V2_H_
 
-#include "opdev/op_executor.h"
+ #ifndef OP_API_INC_LEVEL0_MEDIAN_DIM_H_
+ #define OP_API_INC_LEVEL0_MEDIAN_DIM_H_
 
-namespace l0op {
+ #include "opdev/op_executor.h"
 
-const aclTensor *GatherV2(const aclTensor *self, int64_t axis, const aclTensor *indices, aclOpExecutor *executor,
-                          int batchDims = 0, bool negativeIndexSupport = false);
+ namespace l0op {
+ const std::tuple<aclTensor*, aclTensor*> MedianDim(const aclTensor *self, int64_t dim, bool keepDim, aclOpExecutor *executor);
+ }  // namespace l0op
 
-const aclTensor *GatherV2WithImplMode(const aclTensor *self, int64_t axis, const aclTensor *indices, int64_t implMode,
-                                      aclOpExecutor *executor, int batchDims = 0, bool negativeIndexSupport = false);
-
-}
-
-#endif // OP_API_INC_LEVEL0_OP_GATHER_V2_H_
+ #endif

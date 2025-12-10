@@ -77,24 +77,6 @@ const aclTensor* Maximum(const aclTensor* self, const aclTensor* /*other*/, aclO
 {
     return self;
 }
-const aclTensor* GatherV2(
-    const aclTensor* self, int64_t /*axis*/, const aclTensor* /*indices*/, aclOpExecutor* /*executor*/,
-    int /*batchDims = 0*/, bool /*negativeIndexSupport = false*/)
-{
-    return self;
-}
-
-const aclTensor* GatherV2WithImplMode(
-    const aclTensor* self, int64_t /*axis*/, const aclTensor* /*indices*/, int64_t /*implMode*/,
-    aclOpExecutor* /*executor*/, int /*batchDims = 0*/, bool /*negativeIndexSupport = false*/)
-{
-    return self;
-}
-const aclTensor* GatherElements(
-    const aclTensor* self, const int64_t /*dim*/, const aclTensor* /*index*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
 const aclTensor* Minimum(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
