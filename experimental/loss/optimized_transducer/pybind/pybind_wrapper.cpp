@@ -1,16 +1,10 @@
-#include <pybind11/pybind11.h>
-#include <torch/extension.h>
+#include <torch/script.h>
 #include <torch/torch.h>
 
 // ACL 头文件
 #include "acl/acl.h"
 #include "aclnn_optimized_transducer.h"
-
-// torch_npu 头文件 - PyTorch 2.1 版本路径可能不同
-// 如果编译失败，可能需要调整这些头文件路径
 #include "torch_npu/csrc/core/npu/NPUStream.h"
-
-namespace py = pybind11;
 
 // 错误检查宏
 #define ACL_CHECK(expr)                                                         \
@@ -73,7 +67,7 @@ aclrtStream getCurrentNPUStream() {
     return static_cast<aclrtStream>(npu_stream.stream());
 }
 
-// RAII 类管理 aclTensor 生命周期
+// 管理 aclTensor 生命周期
 class AclTensorGuard {
 public:
     AclTensorGuard() = default;
@@ -96,7 +90,7 @@ private:
     std::vector<aclTensor*> tensors_;
 };
 
-// RAII 类管理 workspace 内存
+// 管理 workspace 内存
 class WorkspaceGuard {
 public:
     explicit WorkspaceGuard(uint64_t size) : ptr_(nullptr), size_(size) {
@@ -122,14 +116,13 @@ private:
     uint64_t size_;
 };
 
-std::tuple<torch::Tensor, torch::Tensor> rnnt_loss_fused(
+// NPU 实现
+torch::Tensor RNNTOpForwardNPU(
     const torch::Tensor& logits,
     const torch::Tensor& targets,
     const torch::Tensor& logit_lengths,
     const torch::Tensor& target_lengths,
-    int64_t blank,
-    double clamp,
-    bool fused_log_softmax
+    int64_t blank_id
 ) {
     // 输入验证 - PyTorch 2.1 使用 PrivateUse1 表示 NPU
     TORCH_CHECK(logits.device().type() == c10::DeviceType::PrivateUse1,
@@ -143,7 +136,9 @@ std::tuple<torch::Tensor, torch::Tensor> rnnt_loss_fused(
     
     int64_t batchSize = logit_lengths.size(0);
     
-    // 确定 clamp 值
+    // 确定 clamp 值（使用默认值，实际可以通过其他方式传递）
+    double clamp = -1.0;
+    bool fused_log_softmax = true;
     double actual_clamp;
     if (!logits.requires_grad()) {
         actual_clamp = -2.0;
@@ -196,7 +191,7 @@ std::tuple<torch::Tensor, torch::Tensor> rnnt_loss_fused(
         targets_acl,
         logit_lengths_acl,
         target_lengths_acl,
-        blank,
+        blank_id,
         actual_clamp,
         fused_log_softmax,
         loss_acl,
@@ -230,39 +225,15 @@ std::tuple<torch::Tensor, torch::Tensor> rnnt_loss_fused(
         );
     }
     
-    // 推理模式返回空梯度
-    if (actual_clamp == -2.0) {
-        return std::make_tuple(loss, torch::Tensor());
-    }
-    
-    return std::make_tuple(loss, grad);
+    return loss;
 }
 
-PYBIND11_MODULE(optimized_transducer_ascend_ops, m) {
-    m.doc() = "Optimized Transducer RNN-T Loss for Ascend NPU";
-    
-    m.def("rnnt_loss_fused", &rnnt_loss_fused,
-          py::arg("logits"),
-          py::arg("targets"),
-          py::arg("logit_lengths"),
-          py::arg("target_lengths"),
-          py::arg("blank") = 0,
-          py::arg("clamp") = -1.0,
-          py::arg("fused_log_softmax") = true,
-          R"doc(
-          Compute RNN-T loss with optional fused log-softmax.
-          
-          Args:
-              logits: Input logits tensor of shape (sum(T*U), V) on NPU
-              targets: Target labels of shape (B, U-1) on NPU
-              logit_lengths: Encoder output lengths of shape (B,) on NPU
-              target_lengths: Target sequence lengths of shape (B,) on NPU
-              blank: Blank label index (default: 0)
-              clamp: Gradient clamp value, <=0 means no clamping (default: -1.0)
-              fused_log_softmax: Whether to apply log-softmax inside kernel (default: true)
-          
-          Returns:
-              Tuple of (loss, grad)
-          )doc"
-    );
+// 1. 在 C++ 中定义算子 schema（命名空间与 Python 侧保持一致）
+TORCH_LIBRARY(optimized_transducer, m) {
+    m.def("rnnt_loss(Tensor logits, Tensor targets, Tensor logit_lengths, Tensor target_lengths, int blank_id) -> Tensor");
+}
+
+// 2. 注册 NPU 实现（Ascend 使用 PrivateUse1）
+TORCH_LIBRARY_IMPL(optimized_transducer, PrivateUse1, m) {
+    m.impl("rnnt_loss", &RNNTOpForwardNPU);
 }

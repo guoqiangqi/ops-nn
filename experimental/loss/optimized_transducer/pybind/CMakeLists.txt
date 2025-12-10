@@ -1,92 +1,113 @@
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.18)
 project(optimized_transducer_ascend_ops)
 
-set(CMAKE_CXX_STANDARD 14)  # PyTorch 2.1 使用 C++14
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# 查找 Python
-find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
+# 设置默认构建类型
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type (Release/Debug)" FORCE)
+endif()
 
-# 查找 pybind11
+#================================
+# Ascend 环境配置
+#================================
+if(DEFINED ENV{ASCEND_HOME_PATH})
+    set(ASCEND_HOME "$ENV{ASCEND_HOME_PATH}" CACHE PATH "Ascend installation path" FORCE)
+else()
+    set(ASCEND_HOME "/usr/local/Ascend/latest" CACHE PATH "Ascend installation path")
+endif()
+
+message(STATUS "ASCEND_HOME = ${ASCEND_HOME}")
+
+# 使用 Ascend 自带 bisheng 编译器以规避 GCC 版本限制
+set(BISHENG "${ASCEND_HOME}/compiler/ccec_compiler/bin/bisheng")
+if(EXISTS "${BISHENG}")
+    set(CMAKE_C_COMPILER   ${BISHENG})
+    set(CMAKE_CXX_COMPILER ${BISHENG})
+endif()
+
+# Python 配置
+find_package(Python3 COMPONENTS Interpreter Development REQUIRED)
+message(STATUS "Python3_EXECUTABLE   = ${Python3_EXECUTABLE}")
+
+# Torch 配置
 execute_process(
-    COMMAND ${Python3_EXECUTABLE} -m pybind11 --cmakedir
-    OUTPUT_VARIABLE pybind11_DIR
+    COMMAND python3 -c "import torch; print(torch.utils.cmake_prefix_path)"
+    OUTPUT_VARIABLE TORCH_CMAKE_PATH
     OUTPUT_STRIP_TRAILING_WHITESPACE
 )
-find_package(pybind11 CONFIG REQUIRED)
-
-# 查找 PyTorch
-execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import torch; print(torch.utils.cmake_prefix_path)"
-    OUTPUT_VARIABLE TORCH_CMAKE_PREFIX
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-)
-list(APPEND CMAKE_PREFIX_PATH ${TORCH_CMAKE_PREFIX})
+set(Torch_DIR "${TORCH_CMAKE_PATH}/Torch")
 find_package(Torch REQUIRED)
+message(STATUS "Torch_DIR       = ${TORCH_DIR}")
 
-# 获取 torch_npu 路径
+# Torch-NPU 配置
 execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import torch_npu; import os; print(os.path.dirname(torch_npu.__file__))"
+    COMMAND python3 -c "import torch_npu, os; print(os.path.dirname(torch_npu.__file__))"
     OUTPUT_VARIABLE TORCH_NPU_PATH
     OUTPUT_STRIP_TRAILING_WHITESPACE
 )
+set(TORCH_NPU_INCLUDE_PATH "${TORCH_NPU_PATH}/include")
+set(TORCH_NPU_LIB_PATH     "${TORCH_NPU_PATH}/lib")
 
-# Ascend 路径
-set(ASCEND_HOME "$ENV{ASCEND_HOME_PATH}")
-if(NOT ASCEND_HOME)
-    set(ASCEND_HOME "/home/ma-user/Ascend/ascend-toolkit/latest")
-endif()
-
-set(CUSTOM_OP_PATH "${ASCEND_HOME}/opp/vendors/custom_nn/op_api")
-
-message(STATUS "ASCEND_HOME: ${ASCEND_HOME}")
-message(STATUS "TORCH_NPU_PATH: ${TORCH_NPU_PATH}")
-message(STATUS "CUSTOM_OP_PATH: ${CUSTOM_OP_PATH}")
+message(STATUS "TORCH_NPU_PATH         = ${TORCH_NPU_PATH}")
+message(STATUS "TORCH_NPU_INCLUDE_DIR  = ${TORCH_NPU_INCLUDE_PATH}")
+message(STATUS "TORCH_NPU_LIB_DIR      = ${TORCH_NPU_LIB_PATH}")
 
 # 包含目录
-include_directories(
+set(INCLUDE_DIRS
+    ${TORCH_INCLUDE_DIRS}
+    ${TORCH_NPU_INCLUDE_PATH}
     ${ASCEND_HOME}/include
     ${ASCEND_HOME}/include/aclnn
-    ${TORCH_INCLUDE_DIRS}
-    ${TORCH_NPU_PATH}/include
-    ${TORCH_NPU_PATH}/include/third_party/acl/inc
-    ${CUSTOM_OP_PATH}/include
+    ${ASCEND_HOME}/opp/vendors/custom_nn/op_api/include
+    ${ASCEND_HOME}/opp/vendors/custom_nn/op_api/include/aclnnop
 )
 
 # 链接目录
-link_directories(
+set(LINK_DIRS
+    ${TORCH_NPU_LIB_PATH}
     ${ASCEND_HOME}/lib64
-    ${TORCH_NPU_PATH}/lib
-    ${CUSTOM_OP_PATH}/lib
+    ${ASCEND_HOME}/opp/vendors/custom_nn/op_api/lib
 )
 
-# 创建模块
-pybind11_add_module(optimized_transducer_ascend_ops pybind_wrapper.cpp)
-
 # 链接库
-target_link_libraries(optimized_transducer_ascend_ops PRIVATE
+set(LINK_LIBS
     ${TORCH_LIBRARIES}
     torch_npu
-    ascendcl
-    nnopbase
-    opapi
+    ${ASCEND_HOME}/lib64/libascendcl.so
+    ${ASCEND_HOME}/lib64/libnnopbase.so
+    ${ASCEND_HOME}/lib64/libopapi.so
     cust_opapi
 )
 
-# 获取 PyTorch ABI 设置
-execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import torch; print(int(torch._C._GLIBCXX_USE_CXX11_ABI))"
-    OUTPUT_VARIABLE TORCH_CXX11_ABI
-    OUTPUT_STRIP_TRAILING_WHITESPACE
+# 编译选项
+set(COMPILE_OPTIONS
+    ${TORCH_CXX_FLAGS}
+    -O2
+    -fdiagnostics-color=always
+    -w
 )
-message(STATUS "TORCH_CXX11_ABI: ${TORCH_CXX11_ABI}")
 
-target_compile_options(optimized_transducer_ascend_ops PRIVATE
-    -D_GLIBCXX_USE_CXX11_ABI=${TORCH_CXX11_ABI}
+# 创建共享库
+add_library(optimized_transducer_ascend_ops SHARED pybind_wrapper.cpp)
+
+set_target_properties(optimized_transducer_ascend_ops PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    PREFIX ""
+    SUFFIX ".abi3.so"
+    OUTPUT_NAME "optimized_transducer_ascend_ops"
 )
+
+target_compile_options(optimized_transducer_ascend_ops PRIVATE ${COMPILE_OPTIONS})
+target_include_directories(optimized_transducer_ascend_ops PRIVATE ${INCLUDE_DIRS})
+target_link_directories(optimized_transducer_ascend_ops PRIVATE ${LINK_DIRS})
+target_link_libraries(optimized_transducer_ascend_ops PRIVATE ${LINK_LIBS})
 
 # RPATH 设置
 set_target_properties(optimized_transducer_ascend_ops PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE
-    INSTALL_RPATH "${ASCEND_HOME}/lib64;${TORCH_NPU_PATH}/lib;${CUSTOM_OP_PATH}/lib"
+    INSTALL_RPATH "${ASCEND_HOME}/lib64;${TORCH_NPU_LIB_PATH}"
 )
+
