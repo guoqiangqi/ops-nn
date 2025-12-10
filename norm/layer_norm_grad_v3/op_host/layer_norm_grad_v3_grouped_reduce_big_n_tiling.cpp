@@ -210,10 +210,13 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GetWorkspaceSize()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     int64_t ascendcWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-
-    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 32 * 1024 * 1024;
+    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
     constexpr int64_t NUM_THREE = 3;
-    int64_t wsSize = commonParams.coreNum * commonParams.rowSize * NUM_THREE + DEFAULT_WORKSPACE_SIZE;
+    int64_t elemSize = CONST_FOUR;
+    if (commonParams.dyDtype == ge::DT_FLOAT16 || commonParams.dyDtype == ge::DT_BF16) {
+        elemSize = CONST_TWO;
+    }
+    int64_t wsSize = commonParams.coreNum * commonParams.rowSize * NUM_THREE * elemSize + DEFAULT_WORKSPACE_SIZE;
     wsSize += ascendcWorkspaceSize;
     size_t* workspaces = context_->GetWorkspaceSizes(CONST_ONE);
     if (workspaces == nullptr) {
