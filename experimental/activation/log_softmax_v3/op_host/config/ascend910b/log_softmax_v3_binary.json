@@ -1,0 +1,62 @@
+{
+  "op_type": "LogSoftmaxV3",
+  "impl_mode_list": ["high_performance", "high_precision"],
+  "op_list": [
+    {
+      "bin_filename": "log_softmax_v3_fp16_binary",
+      "inputs": [
+        {
+          "dtype": "float16",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "outputs": [
+        {
+          "dtype": "float16",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axes",
+          "dtype": "listint",
+          "value": null
+        }
+      ]
+    },
+    {
+      "bin_filename": "log_softmax_v3_fp32_binary",
+      "inputs": [
+        {
+          "dtype": "float32",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "outputs": [
+        {
+          "dtype": "float32",
+          "format": "ND",
+          "ori_format": "ND",
+          "shape": [-2],
+          "ori_shape": [-2]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axes",
+          "dtype": "listint",
+          "value": null
+        }
+      ]
+    }
+  ]
+}
