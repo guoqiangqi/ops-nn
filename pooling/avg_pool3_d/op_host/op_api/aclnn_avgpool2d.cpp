@@ -22,10 +22,10 @@
 #include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
-#include "level0/pooling.h"
-#include "level0/avgpool_update.h"
+#include "pooling.h"
+#include "avgpool_update.h"
 #include "level0/reduce_mean.h"
-#include "level0/avgpool_v2.h"
+#include "avgpool_v2.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/muls.h"
 #include "aclnn_kernels/cast.h"
