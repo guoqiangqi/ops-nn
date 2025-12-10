@@ -367,7 +367,7 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
 
 ge::graphStatus BatchNormGradV3TilingBase::GetShapeAttrsInfo()
 {
-    OP_LOGE(context_->GetNodeName(), "TilingContext: %s", optiling::BNGDebugTilingContext(context_).c_str());
+    OP_LOGD(context_->GetNodeName(), "TilingContext: %s", optiling::BNGDebugTilingContext(context_).c_str());
 
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
