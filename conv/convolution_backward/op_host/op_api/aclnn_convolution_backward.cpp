@@ -833,25 +833,7 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
     // 2: dim 分配的空间大小
     aclIntArray *pdim = executor->AllocIntArray(dim, 2);
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // case check
-    const aclTensor* gradBiasResult;
-    const aclTensor* gradBiasTemp;
-    const int64_t ASCEND_CORE_NUM = GetCurrentPlatformInfo().GetCubeCoreNum();
-    // CHECK_GRAD_RESHAPE_ND_DIM_0 and CHECK_GRAD_RESHAPE_ND_DIM_2 is the situation gradReshapeND needs to check
-    if (reduceAxis == 2 &&
-        (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) &&
-        (gradReshapeND->GetDataType() == DataType::DT_FLOAT16 || gradReshapeND->GetDataType() == DataType::DT_BF16)&&
-        (gradReshapeND->GetViewShape().GetDim(0) < CHECK_GRAD_RESHAPE_ND_DIM_0 || gradReshapeND->GetViewShape().GetDim(2) > CHECK_GRAD_RESHAPE_ND_DIM_2) &&  // index = 2: get gradReshapeND dim 2
-        (gradReshapeND->GetViewShape().GetDim(1) < ASCEND_CORE_NUM))
-    {
-        FVector<int64_t> reduceDims = {0};
-        gradBiasTemp = l0op::ReduceSumOp(gradReshapeND, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
-        reduceDims[0] = 1;
-        gradBiasResult = l0op::ReduceSumOp(gradBiasTemp, executor->AllocIntArray(reduceDims.data(), reduceDims.size()), false, executor);
-    } else {
-        gradBiasResult = l0op::ReduceSumOp(gradReshapeND, pdim, false, executor);
-    }
-    
+    auto gradBiasResult = l0op::ReduceSumOp(gradReshapeND, pdim, false, executor);
     OP_CHECK(gradBiasResult != nullptr,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed."),
             return ACLNN_ERR_INNER_NULLPTR);
