@@ -43,8 +43,6 @@
 #include "level0/max_pool3d_grad_with_argmax.h"
 #include "level0/max_pool_with_argmax_v1.h"
 #include "level0/reduce_mean_with_count.h"
-#include "level0/lp_norm_reduce_v2.h"
-#include "level0/lp_norm_update_v2.h"
 #include "level0/rsqrt.h"
 #include "level0/matmul_v2tov3.h"
 #include "level0/batch_matmul_v2tov3.h"
@@ -338,18 +336,6 @@ const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(
 
 const aclTensor* ReduceSumOp(
     const aclTensor* x, const aclIntArray* /*axes*/, bool /*keep_dims*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-
-const aclTensor* LpNormReduceV2(
-    const aclTensor* x, float /*p*/, const aclIntArray* /*dims*/, bool /*keepDim*/, float /*epsilon*/,
-    aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-
-const aclTensor* LpNormUpdateV2(const aclTensor* x, float /*p*/, float /*epsilon*/, aclOpExecutor* /*executor*/)
 {
     return x;
 }
