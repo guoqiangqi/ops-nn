@@ -47,8 +47,6 @@ using namespace Ops::NN;
 extern "C" {
 #endif
 
-constexpr int CHECK_GRAD_RESHAPE_ND_DIM_0 = 512;
-constexpr int CHECK_GRAD_RESHAPE_ND_DIM_2 = 128;
 
 const std::vector<DataType> REDUCESUM_SUPPORTED_DTYPES = {
   DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
