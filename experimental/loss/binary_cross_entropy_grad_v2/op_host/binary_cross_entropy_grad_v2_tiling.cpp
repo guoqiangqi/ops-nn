@@ -35,6 +35,10 @@ const uint32_t BLOCK_SIZE = 32;
 const uint32_t BUFFER_NUM = 2;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
+inline constexpr int64_t kReductionNone = 0;
+inline constexpr int64_t kReductionSum  = 1;
+inline constexpr int64_t kReductionMean = 2;
+
 struct BinaryCrossEntropyGradV2CompileInfo {};
 
 // 获取平台信息如ubSize, coreNum
@@ -178,11 +182,11 @@ static ge::graphStatus BinaryCrossEntropyGradV2TilingFunc(gert::TilingContext* c
 
     uint64_t tilingKey = 0;
 
-    if (reduction == 0) {
+    if (reduction == kReductionNone) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0); // none
-    } else if (reduction == 1) {
+    } else if (reduction == kReductionSum) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1); // sum
-    } else if (reduction == 2) {
+    } else if (reduction == kReductionMean) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_2); // mean
     } else {
         OP_LOGE(context, "Unsupported reduction value: %ld", reduction);
