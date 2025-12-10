@@ -27,5 +27,6 @@ struct CeluV2TilingData {
     int64_t bigTailDataNum;
     int64_t tailBlockNum;
     float alpha;
+    float invAlpha;
 };
 #endif  

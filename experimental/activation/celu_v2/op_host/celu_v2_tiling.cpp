@@ -74,7 +74,6 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 // tiling 分发入口
-// 可直接替换你的 CeluV2TilingFunc 内部实现（保留函数签名）
 static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
 {
     // 1、获取平台运行信息
@@ -89,15 +88,15 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    // // 处理空输入
-    // if (totalIdx <= 0) {
-    //     CeluV2TilingData* tiling = context->GetTilingData<CeluV2TilingData>();
-    //     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    //     memset_s(tiling, sizeof(CeluV2TilingData), 0, sizeof(CeluV2TilingData));
-    //     context->SetBlockDim(1);
-    //     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
-    //     return ge::GRAPH_SUCCESS;
-    // }
+    // 处理空输入
+    if (totalIdx <= 0) {
+        CeluV2TilingData* tiling = context->GetTilingData<CeluV2TilingData>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+        memset_s(tiling, sizeof(CeluV2TilingData), 0, sizeof(CeluV2TilingData));
+        context->SetBlockDim(1);
+        context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 3、获取WorkspaceSize信息
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
@@ -110,7 +109,8 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
-    float alpha = 1.0f;  // fallback
+    // 默认取1，实际alpha的值由aclnn测试文件传入
+    float alpha = 1.0f;             
     if (attrs) {
         const float* attrA = attrs->GetFloat(0);  
         if (attrA != nullptr) {
@@ -118,6 +118,7 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
         }
     }
     OP_LOGI(context, "CeluV2 tiling: attr a final value = %f", alpha);
+    float invAlpha = 1.0f / alpha;
 
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
@@ -179,6 +180,7 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum = static_cast<int64_t>(finalBigTileNum);
     tiling->tailBlockNum = static_cast<int64_t>(tailBlockNum);
     tiling->alpha = alpha;
+    tiling->invAlpha = invAlpha;
 
     context->SetBlockDim(finalCoreNum);
     return ge::GRAPH_SUCCESS;

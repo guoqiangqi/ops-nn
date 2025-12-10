@@ -54,6 +54,7 @@ private:
     uint32_t tailDataNum;
     uint32_t processDataNum;
     float alpha;
+    float invAlpha;
 };
 
 template <typename T>
@@ -64,6 +65,7 @@ __aicore__ inline void CeluV2<T>::Init(GM_ADDR x, GM_ADDR z, const CeluV2TilingD
     uint32_t globalBufferIndex = tilingData->bigCoreDataNum * AscendC::GetBlockIdx();
     this->tileDataNum = tilingData->tileDataNum;
     this->alpha = tilingData->alpha;
+    this->invAlpha = tilingData->invAlpha;
     if (coreNum < tilingData->tailBlockNum) { 
         this->coreDataNum = tilingData->bigCoreDataNum;
         this->tileNum = tilingData->finalBigTileNum;
@@ -106,14 +108,13 @@ __aicore__ inline void CeluV2<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     LocalTensor<T> tmpTensor1 = tmpBuffer1.Get<T>();
     LocalTensor<T> tmpTensor2 = tmpBuffer2.Get<T>();
-    float alphad = 1.0f / alpha;
-    AscendC::Muls(tmpTensor1, xLocal, static_cast<T>(alphad), this->tileDataNum);       // tempBuffer1 = x/alpha  
-    AscendC::Exp(tmpTensor1, tmpTensor1, this->tileDataNum);                            // tempbuffer1 = exp(x/alpha)
-    AscendC::Adds(tmpTensor1, tmpTensor1, static_cast<T>(-1), this->tileDataNum);       // tempbuffer1 = exp(x/alpha) - 1
-    AscendC::Muls(tmpTensor1, tmpTensor1, static_cast<T>(alpha), this->tileDataNum);    // tempBuffer1 =(exp(x/alpha) - 1)*alpha
-    AscendC::Mins(tmpTensor1, tmpTensor1, static_cast<T>(0), this->tileDataNum);        // tempBuffer1 = min(0, (exp(x/alpha) - 1)*alpha)
-    AscendC::Maxs(tmpTensor2, xLocal,static_cast<T>(0), this->tileDataNum);             // tempbuffer2 = max(0,x)
-    AscendC::Add(zLocal, tmpTensor2, tmpTensor1, this->tileDataNum);                    // y = min(0, (exp(x/alpha) - 1)*alpha) - max(0,x)
+    AscendC::Muls(tmpTensor1, xLocal, static_cast<T>(invAlpha), this->tileDataNum);       
+    AscendC::Exp(tmpTensor1, tmpTensor1, this->tileDataNum);                            
+    AscendC::Adds(tmpTensor1, tmpTensor1, static_cast<T>(-1), this->tileDataNum);      
+    AscendC::Muls(tmpTensor1, tmpTensor1, static_cast<T>(alpha), this->tileDataNum);    
+    AscendC::Mins(tmpTensor1, tmpTensor1, static_cast<T>(0), this->tileDataNum);       
+    AscendC::Maxs(tmpTensor2, xLocal,static_cast<T>(0), this->tileDataNum);           
+    AscendC::Add(zLocal, tmpTensor2, tmpTensor1, this->tileDataNum);                    
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
 }
