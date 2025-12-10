@@ -41,7 +41,6 @@
 #include "level0/adaptive_avg_pool2d_assist_matrix.h"
 #include "level0/max_pool3d_with_argmax_v2.h"
 #include "level0/max_pool3d_grad_with_argmax.h"
-#include "level0/max_pool_with_argmax_v1.h"
 #include "level0/reduce_mean_with_count.h"
 #include "level0/rsqrt.h"
 #include "level0/matmul_v2tov3.h"
@@ -325,13 +324,6 @@ const aclTensor* UnsqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, acl
 const aclTensor* UnsqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /*executor*/)
 {
     return x;
-}
-
-const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(
-    const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/,
-    const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, aclOpExecutor* /*executor*/)
-{
-    return std::make_tuple(nullptr, nullptr);
 }
 
 const aclTensor* ReduceSumOp(
