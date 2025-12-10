@@ -140,7 +140,7 @@ template <typename T>
 __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessPerCore(const int64_t& groups)
 {
     if (tiling->numGroups == tiling->shapeC) {
-        gmOffset = blockIdx * tiling->numPerCore * tiling->shapeC;
+        gmOffset = blockIdx * tiling->numPerCore;
         ProcessYWithEqualC(groups);
         ProcessMeanWithEqualC(groups);
         ProcessRstdWithEqualC(groups);
@@ -161,44 +161,29 @@ __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessPerCore(const int64_t& gro
     }
 }
 
+__aicore__ inline int64_t GetMin(int64_t a, int64_t b)
+{
+    return a > b ? b : a;
+};
+
 template <typename T>
 __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessYWithEqualC(const int64_t& groups)
 {
-    int64_t loopC = tiling->shapeC / processSize;
-    int64_t cTail = tiling->shapeC - loopC * processSize;
-    for (int64_t gIdx = 0; gIdx < groups; gIdx++) {
+    int64_t groupIdGlobal = (blockIdx * tiling->numPerCore) % this->tiling->numGroups;
+    int64_t movingNum = GetMin(this->tiling->numGroups - groupIdGlobal, processSize);
+    int64_t movedNum = 0;
+    while (movedNum < groups) {
+        LocalTensor<T> xUb = outQueueY.AllocTensor<T>();
+        DataCopyPad(xUb, betaGm[groupIdGlobal], {1, static_cast<uint16_t>(movingNum * sizeof(T)), 0, 0}, {false, 0, 0, 0});
         PipeBarrier<PIPE_ALL>();
-        for (int64_t cIdx = 0; cIdx < loopC; cIdx++) {
-            PipeBarrier<PIPE_ALL>();
-            LocalTensor<T> xUb = outQueueY.AllocTensor<T>();
-            PipeBarrier<PIPE_ALL>();
-            DataCopy(xUb, betaGm, processSize);
-            PipeBarrier<PIPE_ALL>();
-            outQueueY.EnQue(xUb);
-            PipeBarrier<PIPE_ALL>();
-            LocalTensor<T> xUb1 = outQueueY.DeQue<T>();
-            PipeBarrier<PIPE_ALL>();
-            CalcSilu(xUb1, processSize);
-            PipeBarrier<PIPE_ALL>();
-            DataCopy(yGm[gmOffset + gIdx * tiling->shapeC + cIdx * processSize], xUb1, processSize);
-            PipeBarrier<PIPE_ALL>();
-            outQueueY.FreeTensor(xUb1);
-        }
-        if (cTail > 0) {
-            LocalTensor<T> xUb = outQueueY.AllocTensor<T>();
-            this->template CopyInData<T, false>(xUb, betaGm, cTail);
-            PipeBarrier<PIPE_ALL>();
-            outQueueY.EnQue(xUb);
-            PipeBarrier<PIPE_ALL>();
-            LocalTensor<T> xUb1 = outQueueY.DeQue<T>();
-            PipeBarrier<PIPE_ALL>();
-            CalcSilu(xUb1, cTail);
-            PipeBarrier<PIPE_ALL>();
-            this->template CopyOutData<T, false>(
-                yGm[gmOffset + gIdx * tiling->shapeC + loopC * processSize], xUb1, cTail);
-            PipeBarrier<PIPE_ALL>();
-            outQueueY.FreeTensor(xUb1);
-        }
+        CalcSilu(xUb, movingNum);
+        PipeBarrier<PIPE_ALL>();
+        DataCopyPad(yGm[gmOffset + movedNum], xUb, {1, static_cast<uint16_t>(movingNum * sizeof(T)), 0, 0});
+        PipeBarrier<PIPE_ALL>();
+        movedNum += movingNum;
+        groupIdGlobal = (groupIdGlobal + movingNum) % this->tiling->numGroups;
+        movingNum = GetMin(this->tiling->numGroups - groupIdGlobal, processSize);
+        this->outQueueY.template FreeTensor(xUb);
     }
 }
 
@@ -222,8 +207,8 @@ __aicore__ inline void GroupNormSiluHW1B32<T>::CalcSilu(LocalTensor<T>& betaUb, 
 template <typename T>
 __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessMeanWithEqualC(const int64_t& groups)
 {
-    int64_t loopC = groups * tiling->shapeC / processSize;
-    int64_t cTail = groups * tiling->shapeC - loopC * processSize;
+    int64_t loopC = groups / processSize;
+    int64_t cTail = groups - loopC * processSize;
     for (int64_t cIdx = 0; cIdx < loopC; cIdx++) {
         PipeBarrier<PIPE_ALL>();
         LocalTensor<T> xUb = inQueueX.AllocTensor<T>();
@@ -253,8 +238,8 @@ __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessMeanWithEqualC(const int64
 template <typename T>
 __aicore__ inline void GroupNormSiluHW1B32<T>::ProcessRstdWithEqualC(const int64_t& groups)
 {
-    int64_t loopC = groups * tiling->shapeC / processSize;
-    int64_t cTail = groups * tiling->shapeC - loopC * processSize;
+    int64_t loopC = groups / processSize;
+    int64_t cTail = groups - loopC * processSize;
     Duplicate<T>(tempX.Get<T>(), float(1.0) / sqrt(tiling->epsilon), processSize);
     PipeBarrier<PIPE_ALL>();
     for (int64_t cIdx = 0; cIdx < loopC; cIdx++) {

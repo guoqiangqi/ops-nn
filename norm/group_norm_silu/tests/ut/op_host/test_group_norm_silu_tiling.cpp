@@ -12,14 +12,9 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
-// #include "test_common.h"
-// #include "pad_ops.h"
 #include "array_ops.h"
 #include "tests/ut/common/ut_op_util.h"
 #include "tests/ut/common/any_value.h"
-// #include "op_tiling/op_tiling_util.h"
-// #include "common_unittest.h"
-// #include "runtime/diag_util.h"
 #include "norm/group_norm_silu/op_host/group_norm_silu_tiling.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"

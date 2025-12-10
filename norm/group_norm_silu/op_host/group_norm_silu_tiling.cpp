@@ -254,17 +254,6 @@ static void SetBlockTiling(const gert::TilingContext* context, GroupNormSiluTili
 
     tilingData.set_numLastCore(
         totalGroups - tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
-    // split coreNum according to N
-    if (tilingData.get_hwNum() == 1 && tilingData.get_numGroups() == tilingData.get_shapeC()) {
-        if (tilingData.get_shapeC() % (BLOCK_SIZE / xDtypeSize) != 0) {
-            tilingData.set_realCoreNum(1);
-            tilingData.set_numLastCore(shapeN);
-        } else {
-            tilingData.set_numPerCore(CeilDiv(shapeN, compileInfo->totalCoreNum));
-            tilingData.set_realCoreNum(CeilDiv(shapeN, tilingData.get_numPerCore()));
-        }
-        tilingData.set_numLastCore(shapeN - tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
-    }
 
     uint64_t xShapeSize = xShape.GetShapeSize();
     if (xShapeSize == 0) {
