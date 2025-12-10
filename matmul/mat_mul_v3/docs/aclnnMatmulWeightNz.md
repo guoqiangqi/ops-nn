@@ -590,7 +590,10 @@ aclnnStatus aclnnMatmulWeightNz(
       std::vector<uint16_t> selfHostData(m * k, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
       std::vector<uint16_t> mat2HostData(k * n, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
       std::vector<uint16_t> outHostData(m * n, 0);
-      std::vector<uint16_t> dstTensorHostData(k * n, 0x3F80);
+      // weightNz需要的空间大于等于原[k,n]矩阵, 需要对齐16
+      int64_t kAlign = (k + 16 - 1) / 16 * 16;
+      int64_t nAlign = (n + 16 - 1) / 16 * 16;
+      std::vector<uint16_t> dstTensorHostData(kAlign * nAlign, 0x3F80);
 
       aclDataType srcDtype = aclDataType::ACL_BF16;
       aclDataType additionalDtype = aclDataType::ACL_BF16;
