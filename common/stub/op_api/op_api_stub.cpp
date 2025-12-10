@@ -41,8 +41,6 @@
 #include "level0/adaptive_avg_pool2d_assist_matrix.h"
 #include "level0/max_pool3d_with_argmax_v2.h"
 #include "level0/max_pool3d_grad_with_argmax.h"
-#include "level0/max_pool_grad_with_argmax_v1.h"
-#include "level0/max_pool_grad_with_argmax_v3.h"
 #include "level0/max_pool_with_argmax_v1.h"
 #include "level0/reduce_mean_with_count.h"
 #include "level0/lp_norm_reduce_v2.h"
@@ -85,23 +83,6 @@ const aclTensor* Cast(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExe
 const aclTensor* ConcatD(const aclTensorList* /*inputs*/, int64_t /*dim*/, op::DataType /*outDtype*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
-}
-
-const aclTensor* MaxPoolGradWithArgmaxV1(
-    const aclTensor* /*gradOutput*/, const aclTensor* self, const aclTensor* /*indices*/,
-    const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
-    const aclIntArray* /*dilation*/, bool /*ceilMode*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
-
-const aclTensor* MaxPoolGradWithArgmaxV3(
-    const aclTensor* /*gradOutput*/, const aclTensor* self, const aclTensor* /*indices*/,
-    const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
-    const ge::DataType /*dtype*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string& /*dataFormat*/,
-    aclOpExecutor* /*executor*/)
-{
-    return self;
 }
 
 const aclTensor* CastOnlyForConvBackward(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
