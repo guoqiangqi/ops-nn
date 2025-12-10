@@ -99,7 +99,7 @@ aclnnStatus aclnnEmbedding(
         <td>indices</td> 
         <td>输入</td>
         <td>指向嵌入矩阵的索引。</td>
-        <td>indices中的索引数据不支持越界。</td>
+        <td>取值范围在0 ~ weight.shape[0]内（包含0，不包含weight.shape[0]）。</td>
         <td>INT64、INT32</td>
         <td>ND</td>
         <td>-</td>
