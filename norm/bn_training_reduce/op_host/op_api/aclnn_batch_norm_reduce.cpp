@@ -59,7 +59,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* sum, const aclT
     return true;
 }
 
-static bool CheckFormat(const aclTensor* x, aclTensor* sum, aclTensor* squareSum)
+static bool CheckFormat(const aclTensor* x, const aclTensor* sum, const aclTensor* squareSum)
 {
     auto xFormat = x->GetStorageFormat();
     auto sumFormat = sum->GetStorageFormat();
