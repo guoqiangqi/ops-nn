@@ -1,18 +1,18 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
  
 /*!
- * \file conv2d_base_tiling_repo.cpp
+ * \file conv2d_v2_base_tiling_repo.cpp
  * \brief
  */
-#include "conv2d_base_tiling.h"
+#include "conv2d_v2_base_tiling.h"
 #include "runtime_kb_api.h"
 #include <memory>
 
@@ -28,45 +28,38 @@ const bool Conv2dBaseTiling::GetTilingFromRepo()
     return GetConv2DTilingFromRepo();
 }
 
-const bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
+const bool Conv2dBaseTiling::QueryTilingBank(std::string socVersion, uint32_t aicoreNum)
 {
     shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
-    auto compileInfoPtr =
-        static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
-
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-    auto opInfo_tmp = *compileInfoPtr;
-    // RuntimeKb::PlatformInfo platformInfoAoe(opInfo_->aicoreNum, opInfo_tmp.socVersion);
-
     shared_ptr<void> inputArgs = nullptr;
     size_t inputArgsSize = 0;
     GetTilingInputArgs(inputArgs, inputArgsSize);
-    uint32_t ret = RuntimeKb::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", opInfo_tmp.socVersion,
-        opInfo_->aicoreNum, tuningTiling);
+    uint32_t ret = RuntimeKb::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", socVersion,
+        aicoreNum, tuningTiling);
     if (ret != 0 || tuningTiling == nullptr) {
         return false;
     }
     return TranslateRepoTiling(tuningTiling);
 }
 
+const bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
+{
+    auto compileInfoPtr =
+        static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+    auto opInfo_tmp = *compileInfoPtr;
+
+    return QueryTilingBank(opInfo_tmp.socVersion, opInfo_->aicoreNum);
+}
+
 const bool Conv2dBaseTiling::GetConv2DTilingFromRepo()
 {
-    shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     auto compileInfoPtr =
         static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
     OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
     auto opInfo_tmp = *compileInfoPtr;
-    // RuntimeKb::PlatformInfo platformInfoAoe(opInfo_->aicoreNum, opInfo_tmp.socVersion);
 
-    shared_ptr<void> inputArgs = nullptr;
-    size_t inputArgsSize = 0;
-    GetTilingInputArgs(inputArgs, inputArgsSize);
-    uint32_t ret = RuntimeKb::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", opInfo_tmp.socVersion,
-        opInfo_->aicoreNum, tuningTiling);
-    if (ret != 0 || tuningTiling == nullptr) {
-        return false;
-    }
-    return TranslateRepoTiling(tuningTiling);
+    return QueryTilingBank(opInfo_tmp.socVersion, opInfo_->aicoreNum);
 }
 
 void Conv2dBaseTiling::GetTilingInputArgs(shared_ptr<void> &inputArgs, size_t &size)

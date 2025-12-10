@@ -9,14 +9,16 @@
  */
 
 /* !
- * \file conv2dv2_tilingkey.h
+ * \file conv2d_v2_tilingkey.h
  * \brief
  */
 
-#ifndef CONV2DV2_TILINGKEY_H
-#define CONV2DV2_TILINGKEY_H
+#ifndef CONV2D_V2_TILINGKEY_H
+#define CONV2D_V2_TILINGKEY_H
 
-#include "conv_tilingkey.h"
+#ifndef CONV_TILINGKEY_H
+#include "../../common/arch35/conv_tilingkey.h"
+#endif
 #include "conv2d_v2_inner_batch_tilingkey.h"
 
 namespace Conv2DV2Key {
@@ -405,4 +407,4 @@ ASCENDC_TPL_ARGS_SEL(CONV_INNER_BATCH_ABL1_FULLLOAD_N_FIRST_SEL()),
 
 }
 
-#endif  // CONV2DV2_TILINGKEY_H
+#endif  // CONV2D_V2_TILINGKEY_H

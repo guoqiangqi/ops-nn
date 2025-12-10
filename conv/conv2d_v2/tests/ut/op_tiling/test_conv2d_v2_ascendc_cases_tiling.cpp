@@ -1,23 +1,23 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
  /*!
- * \file test_conv2d_ascendc_cases.cpp
+ * \file test_conv2d_v2_ascendc_cases.cpp
  * \brief
  */
 
 #include <gtest/gtest.h>
 
-#include "../../../op_host/op_tiling/conv2d_tiling.h"
+#include "../../../op_host/op_tiling/conv2d_v2_tiling.h"
 #include "platform/platform_info.h"
-#include "test_conv2d_ascendc_utils_tiling.h"
+#include "test_conv2d_v2_ascendc_utils_tiling.h"
 using namespace conv_api_tiling_test;
 
 using namespace std;
@@ -217,9 +217,9 @@ TEST_F(TestConv2dHWmode,test_fp16_sdxl_30) {
 TEST_F(TestConv2dHWmode,test_fp16_sdxl_31) {
   Conv2DCase({2560,36,28},{1280,1,1},{0,0,0,0},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
 }
-// TEST_F(TestConv2dHWmode,test_fp16_sdxl_32) {
-//   Conv2DCase({320,76,52},{640,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
-// }
+TEST_F(TestConv2dHWmode,test_fp16_sdxl_32) {
+  Conv2DCase({320,76,52},{640,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
+}
 TEST_F(TestConv2dHWmode,test_fp16_sdxl_33) {
   Conv2DCase({640,152,104},{320,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
 }
@@ -400,9 +400,9 @@ TEST_F(TestConv2dHWmode,test_fp16_sdxl_92) {
 TEST_F(TestConv2dHWmode,test_fp16_sdxl_93) {
   Conv2DCase({960,40,96},{640,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
 }
-// TEST_F(TestConv2dHWmode,test_fp16_sdxl_94) {
-//   Conv2DCase({128,448,576},{256,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
-// }
+TEST_F(TestConv2dHWmode,test_fp16_sdxl_94) {
+  Conv2DCase({128,448,576},{256,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
+}
 TEST_F(TestConv2dHWmode,test_fp16_sdxl_95) {
   Conv2DCase({1920,56,72},{640,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
 }
@@ -457,9 +457,9 @@ TEST_F(TestConv2dHWmode,test_fp16_sdxl_113) {
 TEST_F(TestConv2dHWmode,test_fp16_sdxl_114) {
   Conv2DCase({3,832,1216},{128,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
 }
-// TEST_F(TestConv2dHWmode,test_fp16_sdxl_115) {
-//   Conv2DCase({128,544,480},{256,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
-// }
+TEST_F(TestConv2dHWmode,test_fp16_sdxl_115) {
+  Conv2DCase({128,544,480},{256,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
+}
 TEST_F(TestConv2dHWmode,test_fp16_sdxl_116) {
   Conv2DCase({128,544,480},{256,3,3},{1,1,1,1},{1,1},{1,1},{1,1},{ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16,ConvDtype::FLOAT16},{true,false,false},{0,0,0}, 1);
 }

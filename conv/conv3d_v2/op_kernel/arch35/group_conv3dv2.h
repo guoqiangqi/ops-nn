@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file group_conv3dv2.h
+ * \file conv3d_v2_group.h
  * \brief
  */
 
-#ifndef GROUP_CONV3DV2_H
-#define GROUP_CONV3DV2_H
+#ifndef CONV3D_V2_GROUP_H
+#define CONV3D_V2_GROUP_H
 
 #include "conv3dv2.h"
 #include "../../common/arch35/conv_group_common.h"
@@ -254,4 +254,4 @@ __aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
     }
 }
 
-#endif // GROUP_CONV3DV2_H
+#endif // CONV3D_V2_GROUP_H

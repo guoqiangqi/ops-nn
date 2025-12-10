@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef ASCENDC_TIKCFW_TILING_CONV_API_TILING_UTIL_H
-#define ASCENDC_TIKCFW_TILING_CONV_API_TILING_UTIL_H
+#ifndef ASCENDC_TILING_CONV_API_TILING_UTIL_H
+#define ASCENDC_TILING_CONV_API_TILING_UTIL_H
 
 #include <iostream>
 #include <cstdint>
@@ -413,4 +413,4 @@ uint64_t DivideAndAlign(uint64_t num, uint64_t b, uint64_t c);
 uint64_t Lcm(const uint64_t valueA, const uint64_t valueB);
 } // namespace conv_tiling
 
-#endif
+#endif // ASCENDC_TILING_CONV_API_TILING_UTIL_H

@@ -13,10 +13,9 @@
  * \brief
  */
 
-#include "../conv3d_v2_apt/arch35/conv3dv2.h"
-#include "../conv3d_v2_apt/arch35/group_conv3dv2.h"
+#include "../conv3d_v2_apt/arch35/conv3dv2.h"   
+#include "../conv3d_v2_apt/arch35/group_conv3dv2.h" 
 #include "../conv3d_v2_apt/arch35/conv3dv2_tilingkey.h"
-
 using namespace AscendC;
 
 constexpr ConvFormat fmapFormat = ConvFormat::NCDHW;

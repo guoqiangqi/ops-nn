@@ -23,56 +23,8 @@ using namespace optiling::conv_ops_tiling;
  
 namespace optiling {
     CONV_REGISTER_TILING_TEMPLATE(QuantConv3D, Conv3dBaseTilingV2, (int32_t)platform_ascendc::SocVersion::ASCEND910_95, 0);
- 
-    ge::graphStatus QuantConv3DTilingFunc(gert::TilingContext* context)
-    {
-        OP_TILING_CHECK(context == nullptr,
-                        CUBE_INNER_ERR_REPORT("Conv3DV2", "context is null"),
-                        return ge::GRAPH_FAILED);
-        OP_LOGD(context->GetNodeType(), "Begin process Conv3DV2TilingFunc");
-        return ConvTilingRegistry::GetInstance().DoTilingImpl(context);
-    }
- 
-    ge::graphStatus TilingPrepareForQuantConv3D(gert::TilingParseContext *context) {
-        OP_TILING_CHECK(context == nullptr,
-                        CUBE_INNER_ERR_REPORT("Conv3DV2", "context is null"),
-        return ge::GRAPH_FAILED);
-        fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-        OP_TILING_CHECK(platformInfo == nullptr,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null"),
-        return ge::GRAPH_FAILED);
- 
-        auto compileInfoPtr = context->GetCompiledInfo<ConvTilingParseInfo>();
-        OP_TILING_CHECK(compileInfoPtr == nullptr,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "compileInfoPtr is null"),
-        return ge::GRAPH_FAILED);
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        platformInfo->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersion);
-        compileInfoPtr->aicoreNum = ascendcPlatform.GetCoreNumAic();
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0aSize);
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0bSize);
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0cSize);
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
-        ascendcPlatform.GetCoreMemBw(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Rate);
- 
-        OP_LOGD(context->GetNodeName(),
-                "compileInfoPtr->socVersion %s"
-                " l1Size:%lu, l2Size:%lu, coreNum:%u"
-                "%lu, %lu, %lu, %lu",
-                compileInfoPtr->socVersion.c_str(),
-                compileInfoPtr->l1Size,
-                compileInfoPtr->l2Size,
-                compileInfoPtr->aicoreNum,
-                compileInfoPtr->l0aSize,
-                compileInfoPtr->l0bSize,
-                compileInfoPtr->l0cSize,
-                compileInfoPtr->l2Rate);
-        return ge::GRAPH_SUCCESS;
-    }
 
     IMPL_OP_OPTILING(QuantConv3D)
-    .Tiling(QuantConv3DTilingFunc)
-    .TilingParse<ConvTilingParseInfo>(TilingPrepareForQuantConv3D);
+    .Tiling(ConvTilingFunc)
+    .TilingParse<ConvTilingParseInfo>(TilingPrepareForConv);
 }

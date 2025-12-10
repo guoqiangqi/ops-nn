@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file conv3dv2.h
+ * \file conv3d_v2.h
  * \brief
  */
 
-#ifndef CONV3DV2_H
-#define CONV3DV2_H
+#ifndef CONV3D_V2_H
+#define CONV3D_V2_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -275,4 +275,4 @@ __aicore__ inline void Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TY
     conv.End();
 }
 
-#endif // CONV3DV2_H
+#endif // CONV3D_V2_H

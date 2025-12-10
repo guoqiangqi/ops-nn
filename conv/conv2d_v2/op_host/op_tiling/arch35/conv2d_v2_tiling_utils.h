@@ -1,22 +1,22 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file conv2d_tiling_utils.h
+ * \file conv2d_v2_tiling_utils.h
  * \brief
  */
 
-#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_TILING_UTILS_H
-#define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_TILING_UTILS_H
+#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_V2_TILING_UTILS_H
+#define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_V2_TILING_UTILS_H
 
-#include "common/op_host/op_tiling/arch35/conv_base.h"
+#include "conv/common/op_host/op_tiling/arch35/conv_base.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -37,23 +37,6 @@ constexpr uint32_t FORMAT_NCHW_W_INDEX = 3;
 constexpr uint32_t FORMAT_NCHW_DIM = 4;
 constexpr uint32_t FORMAT_ND_DIM = 1;
 constexpr uint32_t CONV2D_DIM_SIZE_LIMIT = 4;
-
-constexpr uint32_t ATTR_STRIDE_INDEX = 0;
-constexpr uint32_t ATTR_PAD_INDEX = 1;
-constexpr uint32_t ATTR_DILATION_INDEX = 2;
-constexpr uint32_t ATTR_GROUP_INDEX = 3;
-constexpr uint32_t ATTR_DATAFORMAT_INDEX = 4;
-constexpr uint32_t ATTR_PAD_MODE_INDEX = 6;
-constexpr uint32_t ATTR_ENABLE_HF32_INDEX = 7;
-
-constexpr uint32_t ATTR_QUANT_DTYPE_INDEX = 0;
-constexpr uint32_t ATTR_QUANT_STRIDE_INDEX = 1;
-constexpr uint32_t ATTR_QUANT_PAD_INDEX = 2;
-constexpr uint32_t ATTR_QUANT_DILATION_INDEX = 3;
-constexpr uint32_t ATTR_QUANT_GROUP_INDEX = 4;
-constexpr uint32_t ATTR_QUANT_DATAFORMAT_INDEX = 5;
-constexpr uint32_t ATTR_QUANT_OFFSETX_INDEX = 6;
-constexpr uint32_t ATTR_QUANT_ROUNDMODE_INDEX = 7;
 
 constexpr uint32_t EXTENDCONV_ATTR_STRIDES_INDEX = 0;
 constexpr uint32_t EXTENDCONV_ATTR_PADS_INDEX = 1;
@@ -139,4 +122,4 @@ const vector<int64_t> EXTENDCONV2D_SUPPORTED_ATTR_DTYPE = {
 };
 }
 }
-#endif
+#endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_V2_TILING_UTILS_H

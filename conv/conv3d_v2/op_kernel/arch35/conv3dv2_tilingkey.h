@@ -9,14 +9,16 @@
  */
 
 /*!
- * \file conv3dv2_tilingkey.h
+ * \file conv3d_v2_tilingkey.h
  * \brief
  */
 
 #ifndef CONV3D_V2_TILINGKEY_H
 #define CONV3D_V2_TILINGKEY_H
 
-#include "conv_tilingkey.h"
+#ifndef CONV_TILINGKEY_H
+#include "../../common/arch35/conv_tilingkey.h"
+#endif
 
 namespace Conv3DV2Key {
 using namespace ConvKey;

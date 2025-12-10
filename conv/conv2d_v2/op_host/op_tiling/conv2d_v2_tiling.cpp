@@ -1,23 +1,22 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file conv2d_tiling.cpp
+ * \file conv2d_v2_tiling.cpp
  * \brief
  */
 
-#include "arch35/conv2d_base_tiling.h"
+#include "arch35/conv2d_v2_base_tiling.h"
 
 #include "tiling_base/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
-// #include "cube_tiling_runtime.h"
 #include "common/op_host/op_tiling/conv_tiling_templates_registry.h"
 
 using namespace optiling::conv_ops_tiling;
@@ -29,7 +28,12 @@ namespace optiling {
     CONV_REGISTER_TILING_TEMPLATE(Conv2DV2, Conv2dBaseTiling,
         static_cast<int32_t>(platform_ascendc::SocVersion::MC62CM12A), 1);
 
+static ge::graphStatus Conv2DV2TilingFunc(gert::TilingContext* context)
+{
+    return ConvTilingFunc(context);
+}
+
     IMPL_OP_OPTILING(Conv2DV2)
-    .Tiling(ConvTilingFunc)
+    .Tiling(Conv2DV2TilingFunc)
     .TilingParse<ConvTilingParseInfo>(TilingPrepareForConv);
 }

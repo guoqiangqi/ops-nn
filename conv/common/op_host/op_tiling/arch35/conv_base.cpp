@@ -53,7 +53,7 @@ void ConvCalcCommFactor(const uint64_t num, const uint32_t numMax, std::vector<u
     sort(reslist.begin(), reslist.end());
 }
 
-uint32_t ConvAlignB(uint32_t a, uint32_t b)
+uint64_t ConvAlignB(uint64_t a, uint64_t b)
 {
     if (b == 0) {
         return 0;

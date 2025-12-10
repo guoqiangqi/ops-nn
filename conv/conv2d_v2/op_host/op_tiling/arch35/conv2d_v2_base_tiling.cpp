@@ -1,18 +1,18 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
- * \file conv2d_base_tiling.cpp
+ * \file conv2d_v2_base_tiling.cpp
  * \brief
  */
-#include "conv2d_base_tiling.h"
+#include "conv2d_v2_base_tiling.h"
 
 #include <numeric>
 #include <algorithm>
@@ -21,10 +21,34 @@
 #include <cstring>
 #include <securec.h>
 
-// #include "aoe/runtime_kb/runtime_bank_manager.h"
-
 namespace optiling {
 namespace conv_ops_tiling {
+ge::graphStatus Conv2dBaseTiling::GetQuantConv2dCompileInfo(platform_ascendc::SocVersion &curShortSoc)
+{
+    auto compileInfoPtr =
+        static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+    Conv2DTilingParseInfo opInfo = *compileInfoPtr;
+    opInfo_->aicoreNum = opInfo.aicoreNum;
+    opInfo_->l2Size = opInfo.l2Size;
+    opInfo_->l1Size = opInfo.l1Size;
+    opInfo_->l0aSize = opInfo.l0aSize;
+    opInfo_->l0bSize = opInfo.l0bSize;
+    opInfo_->l0cSize = opInfo.l0cSize;
+    opInfo_->ubSize = opInfo.ubSize;
+    opInfo_->btSize = opInfo.btSize;
+    opInfo_->l2Rate = opInfo.l2Rate;
+    opInfo_->socVersion = opInfo.socVersion;
+    opInfo_->shortSocVersion = opInfo.shortSocVersion;
+    if (socConvertMap.find(opInfo_->socVersion) == socConvertMap.end()) {
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: GetPlatform SocVersion failed.",
+                paramInfo_.nodeType.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    curShortSoc = socConvertMap.at(opInfo_->socVersion);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
 {
     // Temporary Solution: aclnn use GetCompileInfo; others use PlatformInfo
@@ -35,57 +59,21 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
     curShortSoc =  tilingCache.GetSocVersion();
     if (curShortSoc == platform_ascendc::SocVersion::RESERVED_VERSION) {
         auto platformInfoPtr = context_->GetPlatformInfo();
-        if (platformInfoPtr == nullptr) {
-            if (paramInfo_.nodeType == "QuantConv2D") {
-                auto compileInfoPtr =
-                    static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
-                OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-                Conv2DTilingParseInfo opInfo = *compileInfoPtr;
-                opInfo_->aicoreNum = opInfo.aicoreNum;
-                opInfo_->l2Size = opInfo.l2Size;
-                opInfo_->l1Size = opInfo.l1Size;
-                opInfo_->l0aSize = opInfo.l0aSize;
-                opInfo_->l0bSize = opInfo.l0bSize;
-                opInfo_->l0cSize = opInfo.l0cSize;
-                opInfo_->ubSize = opInfo.ubSize;
-                opInfo_->btSize = opInfo.btSize;
-                opInfo_->l2Rate = opInfo.l2Rate;
-                opInfo_->socVersion = opInfo.socVersion;
-                opInfo_->shortSocVersion = opInfo.shortSocVersion;
-            } else {
-                auto compileInfoPtr =
-                    static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
-                OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
-                ConvTilingParseInfo opInfo = *compileInfoPtr;
-                opInfo_->aicoreNum = opInfo.aicoreNum;
-                opInfo_->l2Size = opInfo.l2Size;
-                opInfo_->l1Size = opInfo.l1Size;
-                opInfo_->l0aSize = opInfo.l0aSize;
-                opInfo_->l0bSize = opInfo.l0bSize;
-                opInfo_->l0cSize = opInfo.l0cSize;
-                opInfo_->ubSize = opInfo.ubSize;
-                opInfo_->btSize = opInfo.btSize;
-                opInfo_->l2Rate = opInfo.l2Rate;
-                opInfo_->socVersion = opInfo.socVersion;
-                opInfo_->shortSocVersion = opInfo.shortSocVersion;
-            }
-            if (socConvertMap.find(opInfo_->socVersion) == socConvertMap.end()) {
-                OP_LOGE(context_->GetNodeName(), "%s AscendC: GetPlatform SocVersion failed.",
-                        paramInfo_.nodeType.c_str());
+        if (platformInfoPtr == nullptr && paramInfo_.nodeType == "QuantConv2D") {
+            if (GetQuantConv2dCompileInfo(curShortSoc) != ge::GRAPH_SUCCESS) {
                 return ge::GRAPH_FAILED;
             }
-            curShortSoc = socConvertMap.at(opInfo_->socVersion);
-        } else {
-            auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-            opInfo_->aicoreNum = ascendcPlatform.GetCoreNumAic();
-            curShortSoc = ascendcPlatform.GetSocVersion();
-            ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, opInfo_->l1Size);
-            ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, opInfo_->l0aSize);
-            ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, opInfo_->l0bSize);
-            ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, opInfo_->l0cSize);
-            ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, opInfo_->ubSize);
-            tilingCache.SetSocVersion(curShortSoc, *opInfo_);
-        }        
+        }
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+        opInfo_->aicoreNum = ascendcPlatform.GetCoreNumAic();
+        curShortSoc = ascendcPlatform.GetSocVersion();
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, opInfo_->l1Size);
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, opInfo_->l0aSize);
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, opInfo_->l0bSize);
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, opInfo_->l0cSize);
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, opInfo_->ubSize);
+        tilingCache.SetSocVersion(curShortSoc, *opInfo_);       
     }
     SetApiInputPlatformInfo(curShortSoc);
     return ge::GRAPH_SUCCESS;

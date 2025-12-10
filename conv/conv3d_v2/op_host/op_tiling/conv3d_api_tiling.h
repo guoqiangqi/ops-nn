@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef ASCENDC_TIKCFW_TILING_CONV3D_TILING_H
-#define ASCENDC_TIKCFW_TILING_CONV3D_TILING_H
+#ifndef ASCENDC_TILING_CONV3D_TILING_H
+#define ASCENDC_TILING_CONV3D_TILING_H
 
 #include "conv3d_api_tiling_base.h"
 
@@ -32,4 +32,4 @@ protected:
 
 } // namespace Conv3dApiTiling
 
-#endif // ASCENDC_TIKCFW_TILING_CONV3D_TILING_H
+#endif // ASCENDC_TILING_CONV3D_TILING_H

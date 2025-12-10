@@ -1,15 +1,15 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
  /*!
- * \file test_conv2d_ascendc_tiling.cpp
+ * \file test_conv2d_v2_ascendc_tiling.cpp
  * \brief
  */
 
@@ -24,9 +24,6 @@
 #include "log/log.h"
 #include "array_ops.h"
 #include "ut_op_util.h"
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "../../../../common/op_host/op_tiling/arch35/conv_base_utils.h"
@@ -1023,7 +1020,7 @@ void Conv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
                                                   {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
                                                   {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(format)},
                                                   {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                                  {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SPECIFIC")},
+                                                  {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>(padMode)},
                                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(enableHf32Mode)}
                                                   })
                                                 .TilingData(tilingDataPtr.get())
@@ -1497,9 +1494,9 @@ void QuantConv2DWithoutPlatformInfoTestCase(vector<int64_t> fmShape, vector<int6
     }
 
 }
-//TEST_F(Tiling, run_conv2d_case_cache_init) {
-  //Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-//}
+TEST_F(Tiling, run_conv2d_case_cache_init) {
+  Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
+}
  
 TEST_F(Tiling, run_conv2d_case_cache_0) {
   Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
@@ -2301,111 +2298,111 @@ TEST_F(Tiling, run_conv2d_gencase_11) {
 TEST_F(Tiling, run_conv2d_gencase_12) {
    Conv2DTestCase({13,30,42,523}, {17,1,2}, {0,0,0,0}, {12,13}, {1,255}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_13) {
-//    Conv2DTestCase({19,39,553,1}, {20,255,1}, {255,18,0,0}, {18,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_14) {
-//    Conv2DTestCase({20,42,341,1}, {21,255,1}, {19,255,0,0}, {20,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_13) {
+   Conv2DTestCase({19,39,553,1}, {20,255,1}, {255,18,0,0}, {18,1}, {1,1}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_14) {
+   Conv2DTestCase({20,42,341,1}, {21,255,1}, {19,255,0,0}, {20,1}, {1,1}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_15) {
    Conv2DTestCase({21,45,443,1}, {22,255,1}, {21,22,0,0}, {22,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_16) {
-//    Conv2DTestCase({22,48,323,1}, {23,255,1}, {255,24,0,0}, {24,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_20) {
-//    Conv2DTestCase({28,66,9,12766}, {29,5,43}, {37,38,39,40}, {7,8}, {11,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_58) {
-//    Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_59) {
-//    Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_60) {
-//    Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_61) {
-//    Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_62) {
-//    Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_63) {
-//    Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_64) {
-//    Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_65) {
-//    Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_66) {
-//    Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_67) {
-//    Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_68) {
-//    Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_69) {
-//    Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_16) {
+   Conv2DTestCase({22,48,323,1}, {23,255,1}, {255,24,0,0}, {24,1}, {1,1}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_20) {
+   Conv2DTestCase({28,66,9,12766}, {29,5,43}, {37,38,39,40}, {7,8}, {11,1}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_58) {
+   Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_59) {
+   Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_60) {
+   Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_61) {
+   Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_62) {
+   Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_63) {
+   Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_64) {
+   Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_65) {
+   Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_66) {
+   Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_67) {
+   Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_68) {
+   Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+TEST_F(Tiling, run_conv2d_gencase_69) {
+   Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
 TEST_F(Tiling, run_conv2d_gencase_70) {
    Conv2DTestCase({15,14,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_71) {
-//    Conv2DTestCase({14,13,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,7}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_72) {
-//    Conv2DTestCase({13,12,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,6}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_73) {
-//    Conv2DTestCase({16,8,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_74) {
-//    Conv2DTestCase({12,11,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_75) {
-//    Conv2DTestCase({11,10,58,69}, {889,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_76) {
-//    Conv2DTestCase({10,9,32,45}, {5440,1,11}, {3,6,9,2}, {2,2}, {2,2}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_71) {
+   Conv2DTestCase({14,13,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,7}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_72) {
+   Conv2DTestCase({13,12,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,6}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_73) {
+   Conv2DTestCase({16,8,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_74) {
+   Conv2DTestCase({12,11,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_75) {
+   Conv2DTestCase({11,10,58,69}, {889,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_76) {
+   Conv2DTestCase({10,9,32,45}, {5440,1,11}, {3,6,9,2}, {2,2}, {2,2}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_77) {
    Conv2DTestCase({15,22,55,88}, {13,11,9}, {4,5,3,2}, {8,8}, {4,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_78) {
-//    Conv2DTestCase({16,61,43,76}, {11,6,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_79) {
-//    Conv2DTestCase({11,125,46,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_80) {
-//    Conv2DTestCase({8,222,68,79}, {15,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_81) {
-//    Conv2DTestCase({7,889,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {5,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_82) {
-//    Conv2DTestCase({5,4097,46,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,2}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_78) {
+   Conv2DTestCase({16,61,43,76}, {11,6,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_79) {
+   Conv2DTestCase({11,125,46,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_80) {
+   Conv2DTestCase({8,222,68,79}, {15,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_81) {
+   Conv2DTestCase({7,889,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {5,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_82) {
+   Conv2DTestCase({5,4097,46,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,2}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_83) {
    Conv2DTestCase({19,6,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Tiling, run_conv2d_gencase_84) {
    Conv2DTestCase({45,3,54,86}, {12,7,5}, {3,4,1,2}, {3,8}, {2,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_85) {
-//    Conv2DTestCase({84,8,53,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_87) {
-//    Conv2DTestCase({15,4,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_88) {
-//    Conv2DTestCase({12,8,86,83}, {11,2,2}, {4,9,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_85) {
+   Conv2DTestCase({84,8,53,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_87) {
+   Conv2DTestCase({15,4,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_88) {
+   Conv2DTestCase({12,8,86,83}, {11,2,2}, {4,9,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_94) {
    Conv2DTestCase({7,8,94,96}, {12,5,22}, {1,2,3,4}, {10,11}, {1,2}, ge::DT_FLOAT16, 1);
 }
@@ -2415,165 +2412,165 @@ TEST_F(Tiling, run_conv2d_gencase_95) {
 TEST_F(Tiling, run_conv2d_gencase_106) {
    Conv2DTestCase({11,14,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_107) {
-//    Conv2DTestCase({12,13,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,7}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_108) {
-//    Conv2DTestCase({13,12,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,6}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_109) {
-//    Conv2DTestCase({14,8,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_110) {
-//    Conv2DTestCase({6,11,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_111) {
-//    Conv2DTestCase({7,10,58,69}, {889,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_107) {
+   Conv2DTestCase({12,13,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,7}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_108) {
+   Conv2DTestCase({13,12,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,6}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_109) {
+   Conv2DTestCase({14,8,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_110) {
+   Conv2DTestCase({6,11,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_111) {
+   Conv2DTestCase({7,10,58,69}, {889,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_113) {
    Conv2DTestCase({9,22,55,88}, {13,11,9}, {4,5,3,2}, {8,8}, {4,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_114) {
-//    Conv2DTestCase({10,61,43,76}, {11,6,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_115) {
-//    Conv2DTestCase({11,125,46,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_116) {
-//    Conv2DTestCase({12,222,68,79}, {15,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_117) {
-//    Conv2DTestCase({13,889,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {5,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_118) {
-//    Conv2DTestCase({14,4097,46,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,2}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_114) {
+   Conv2DTestCase({10,61,43,76}, {11,6,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_115) {
+   Conv2DTestCase({11,125,46,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_116) {
+   Conv2DTestCase({12,222,68,79}, {15,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_117) {
+   Conv2DTestCase({13,889,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {5,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_118) {
+   Conv2DTestCase({14,4097,46,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,2}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_119) {
    Conv2DTestCase({24,6,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Tiling, run_conv2d_gencase_120) {
    Conv2DTestCase({52,3,54,86}, {12,7,5}, {3,4,1,2}, {3,8}, {2,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_121) {
-//    Conv2DTestCase({72,8,53,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_123) {
-//    Conv2DTestCase({15,4,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_124) {
-//    Conv2DTestCase({12,8,86,83}, {11,2,2}, {4,9,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_121) {
+   Conv2DTestCase({72,8,53,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_123) {
+   Conv2DTestCase({15,4,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_124) {
+   Conv2DTestCase({12,8,86,83}, {11,2,2}, {4,9,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_130) {
    Conv2DTestCase({12,12,86,96}, {12,5,22}, {1,2,3,4}, {10,11}, {1,2}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Tiling, run_conv2d_gencase_142) {
    Conv2DTestCase({11,14,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {2,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_143) {
-//    Conv2DTestCase({12,13,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,6}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_144) {
-//    Conv2DTestCase({13,12,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,5}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_145) {
-//    Conv2DTestCase({14,8,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_146) {
-//    Conv2DTestCase({6,11,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,3}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_147) {
-//    Conv2DTestCase({7,10,57,69}, {889,4,3}, {2,3,5,7}, {4,9}, {5,3}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_143) {
+   Conv2DTestCase({12,13,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,6}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_144) {
+   Conv2DTestCase({13,12,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,5}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_145) {
+   Conv2DTestCase({14,8,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,1}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_146) {
+   Conv2DTestCase({6,11,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,3}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_147) {
+   Conv2DTestCase({7,10,57,69}, {889,4,3}, {2,3,5,7}, {4,9}, {5,3}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_149) {
    Conv2DTestCase({9,22,59,88}, {13,11,9}, {4,5,3,2}, {7,8}, {3,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_150) {
-//    Conv2DTestCase({10,61,45,76}, {11,6,7}, {5,11,11,15}, {6,4}, {2,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_151) {
-//    Conv2DTestCase({11,125,48,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_152) {
-//    Conv2DTestCase({12,222,68,79}, {15,4,3}, {2,3,6,7}, {4,8}, {6,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_153) {
-//    Conv2DTestCase({13,889,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {4,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_154) {
-//    Conv2DTestCase({14,4097,46,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,1}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_150) {
+   Conv2DTestCase({10,61,45,76}, {11,6,7}, {5,11,11,15}, {6,4}, {2,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_151) {
+   Conv2DTestCase({11,125,48,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_152) {
+   Conv2DTestCase({12,222,68,79}, {15,4,3}, {2,3,6,7}, {4,8}, {6,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_153) {
+   Conv2DTestCase({13,889,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {4,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_154) {
+   Conv2DTestCase({14,4097,46,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,1}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_155) {
    Conv2DTestCase({24,6,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {3,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Tiling, run_conv2d_gencase_156) {
    Conv2DTestCase({52,3,58,86}, {12,7,5}, {3,6,1,2}, {3,8}, {2,2}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_157) {
-//    Conv2DTestCase({72,8,59,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_159) {
-//    Conv2DTestCase({15,4,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_160) {
-//    Conv2DTestCase({12,8,86,88}, {11,2,2}, {4,8,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_157) {
+   Conv2DTestCase({72,8,59,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_159) {
+   Conv2DTestCase({15,4,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_160) {
+   Conv2DTestCase({12,8,86,88}, {11,2,2}, {4,8,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_166) {
    Conv2DTestCase({12,12,86,96}, {12,5,22}, {1,2,3,4}, {10,9}, {1,2}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Tiling, run_conv2d_gencase_178) {
    Conv2DTestCase({3,1,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_179) {
-//    Conv2DTestCase({4,2,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,7}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_180) {
-//    Conv2DTestCase({5,3,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,6}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_181) {
-//    Conv2DTestCase({6,4,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_182) {
-//    Conv2DTestCase({7,5,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_183) {
-//    Conv2DTestCase({8,6,58,69}, {889,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_184) {
-//    Conv2DTestCase({9,7,32,45}, {5440,1,11}, {3,6,9,2}, {2,2}, {2,2}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_179) {
+   Conv2DTestCase({4,2,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,7}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_180) {
+   Conv2DTestCase({5,3,65,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,6}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_181) {
+   Conv2DTestCase({6,4,44,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_182) {
+   Conv2DTestCase({7,5,76,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_183) {
+   Conv2DTestCase({8,6,58,69}, {889,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_184) {
+   Conv2DTestCase({9,7,32,45}, {5440,1,11}, {3,6,9,2}, {2,2}, {2,2}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_185) {
    Conv2DTestCase({10,24,55,88}, {13,11,9}, {4,5,3,2}, {8,8}, {4,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_186) {
-//    Conv2DTestCase({11,65,43,76}, {11,6,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_187) {
-//    Conv2DTestCase({12,128,49,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_188) {
-//    Conv2DTestCase({13,220,68,79}, {15,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_189) {
-//    Conv2DTestCase({14,899,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {5,4}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_190) {
-//    Conv2DTestCase({15,4097,56,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,2}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_186) {
+   Conv2DTestCase({11,65,43,76}, {11,6,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_187) {
+   Conv2DTestCase({12,128,49,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_188) {
+   Conv2DTestCase({13,220,68,79}, {15,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_189) {
+   Conv2DTestCase({14,899,78,59}, {6,4,3}, {2,3,5,7}, {2,4}, {5,4}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_190) {
+   Conv2DTestCase({15,4097,56,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,2}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_191) {
    Conv2DTestCase({19,7,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,1}, ge::DT_FLOAT16, 1);
 }
 TEST_F(Tiling, run_conv2d_gencase_192) {
    Conv2DTestCase({45,6,58,86}, {12,7,5}, {3,4,1,2}, {3,8}, {2,3}, ge::DT_FLOAT16, 1);
 }
-// TEST_F(Tiling, run_conv2d_gencase_193) {
-//    Conv2DTestCase({81,9,53,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_195) {
-//    Conv2DTestCase({15,5,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_196) {
-//    Conv2DTestCase({12,7,86,83}, {11,2,2}, {4,9,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
-// }
+TEST_F(Tiling, run_conv2d_gencase_193) {
+   Conv2DTestCase({81,9,53,84}, {11,3,1}, {2,3,0,2}, {2,5}, {1,2}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_195) {
+   Conv2DTestCase({15,5,99,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_FLOAT16, 1);
+}
+TEST_F(Tiling, run_conv2d_gencase_196) {
+   Conv2DTestCase({12,7,86,83}, {11,2,2}, {4,9,8,2}, {1,2}, {34,35}, ge::DT_FLOAT16, 1);
+}
 TEST_F(Tiling, run_conv2d_gencase_202) {
    Conv2DTestCase({7,12,96,96}, {12,5,22}, {1,2,3,4}, {10,11}, {1,2}, ge::DT_FLOAT16, 1);
 }
@@ -2601,1087 +2598,42 @@ TEST_F(Tiling, run_conv2d_gencase_221) {
 TEST_F(Tiling, run_conv2d_gencase_222) {
    Conv2DTestCase({32,512,105,105}, {1024,1,1}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_FLOAT16, 0);
 }
-// TEST_F(Tiling, run_conv2d_gencase_226) {
-//    Conv2DTestCase({134217712,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_227) {
-//    Conv2DTestCase({1,1,134217712,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-// TEST_F(Tiling, run_conv2d_gencase_228) {
-//    Conv2DTestCase({1,1,1,134217712}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// }
-//  TEST_F(Tiling, run_quantConv2d_gencase_3) {
-//    Conv2DTestCase({7,15,723,23}, {12,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-//  }
-// TEST_F(Tiling, run_quantConv2d_gencase_4) {
-//    Conv2DTestCase({8,18,523,98}, {13,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_5) {
-//    Conv2DTestCase({14,33,34,442}, {18,1,1}, {0,0,0,0}, {14,15}, {1,255}, ge::DT_INT8, 1, 1);
-// }
-// // TEST_F(Tiling, run_quantConv2d_gencase_6) {
-// //    Conv2DTestCase({17,36,43,631}, {19,1,3}, {0,0,0,0}, {16,17}, {1,255}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_13) {
-// //    Conv2DTestCase({512,512,1,1}, {64,1,1}, {1,0,1,0}, {1,1}, {1,1}, ge::DT_INT8, 0, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_15) {
-// //    Conv2DTestCase({558,1,1,108}, {256,1,57}, {1,0,27,19}, {1,46}, {1,1}, ge::DT_INT8, 1, 1);
-// // }
-// TEST_F(Tiling, run_quantConv2d_gencase_16) {
-//    Conv2DTestCase({32,64,2,13}, {256,27,20}, {26,0,14,0}, {1,1}, {1,1}, ge::DT_INT8, 0, 1);
-// }
-// // TEST_F(Tiling, run_quantConv2d_gencase_17) {
-// //    Conv2DTestCase({128,256,1,2}, {196,1,2}, {1,0,1,0}, {1,1}, {1,1}, ge::DT_INT8, 0, 1);
-// // }
-// TEST_F(Tiling, run_quantConv2d_gencase_18) {
-//    Conv2DTestCase({32,256,2,2}, {512,210,1}, {209,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// // TEST_F(Tiling, run_quantConv2d_gencase_19) {
-// //    Conv2DTestCase({256,74,1,2}, {65,1,2}, {1,0,1,0}, {1,1}, {1,1}, ge::DT_INT8, 0, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_20) {
-// //    Conv2DTestCase({133,32,3,5}, {166,2,1}, {0,2,0,1}, {3,5}, {1,1}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_21) {
-// //    Conv2DTestCase({156,128,3,1}, {1,3,1}, {2,1,1,0}, {2,1}, {1,1}, ge::DT_INT8, 0, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_22) {
-// //    Conv2DTestCase({133,64,1,5}, {256,1,2}, {0,1,1,1}, {1,2}, {1,2}, ge::DT_INT8, 0, 1);
-// // }
-// TEST_F(Tiling, run_quantConv2d_gencase_23) {
-//    Conv2DTestCase({1212,1,1,49}, {184,1,7}, {0,0,1,6}, {1,31}, {1,1}, ge::DT_INT8, 0, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_24) {
-//    Conv2DTestCase({129,1,4,127}, {9,4,84}, {0,3,39,21}, {4,35}, {1,1}, ge::DT_INT8, 0, 1);
-// }
-// // TEST_F(Tiling, run_quantConv2d_gencase_25) {
-// //    Conv2DTestCase({169,357,1,1}, {256,1,1}, {0,1,1,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_44) {
-// //    Conv2DTestCase({67108832,1,1,1}, {1,1,1}, {1,1,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_45) {
-// //    Conv2DTestCase({1,1,67108832,1}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_46) {
-// //    Conv2DTestCase({1,1,1,67108832}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// // }
-// TEST_F(Tiling, run_quantConv2d_gencase_47) {
-//    Conv2DTestCase({3,14,55,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,3}, ge::DT_INT8, 1, 1);
-// }
-// // TEST_F(Tiling, run_quantConv2d_gencase_48) {
-// //    Conv2DTestCase({4,13,99,94}, {30,10,7}, {6,7,8,9}, {8,7}, {5,7}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_49) {
-// //    Conv2DTestCase({7,12,66,57}, {60,5,2}, {1,0,11,12}, {5,3}, {2,6}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_50) {
-// //    Conv2DTestCase({16,8,45,75}, {87,3,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_51) {
-// //    Conv2DTestCase({9,11,77,65}, {246,8,6}, {3,2,7,6}, {7,6}, {1,4}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_52) {
-// //    Conv2DTestCase({3,10,59,69}, {889,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_INT8, 1, 1);
-// // }
-// TEST_F(Tiling, run_quantConv2d_gencase_54) {
-//    Conv2DTestCase({7,22,56,88}, {13,11,9}, {4,5,3,2}, {8,8}, {4,3}, ge::DT_INT8, 1, 1);
-// }
-// // TEST_F(Tiling, run_quantConv2d_gencase_55) {
-// //    Conv2DTestCase({8,61,44,76}, {11,6,7}, {5,11,12,15}, {6,4}, {3,2}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_56) {
-// //    Conv2DTestCase({11,125,47,77}, {13,3,5}, {5,11,8,15}, {6,4}, {3,2}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_57) {
-// //    Conv2DTestCase({16,222,69,79}, {15,4,3}, {2,3,5,7}, {4,9}, {6,3}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_58) {
-// //    Conv2DTestCase({14,889,79,59}, {6,4,3}, {2,3,5,7}, {2,4}, {5,4}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_59) {
-// //    Conv2DTestCase({15,4097,47,35}, {9,7,2}, {3,2,2,4}, {4,3}, {1,2}, ge::DT_INT8, 1, 1);
-// // }
-// TEST_F(Tiling, run_quantConv2d_gencase_60) {
-//    Conv2DTestCase({27,6,56,88}, {13,11,9}, {4,5,3,2}, {12,8}, {4,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_61) {
-//    Conv2DTestCase({51,3,55,86}, {12,7,5}, {3,4,1,2}, {3,8}, {2,3}, ge::DT_INT8, 1, 1);
-// }
-// // TEST_F(Tiling, run_quantConv2d_gencase_64) {
-// //    Conv2DTestCase({15,4,98,99}, {13,3,2}, {4,5,3,2}, {1,1}, {18,17}, ge::DT_INT8, 1, 1);
-// // }
-// // TEST_F(Tiling, run_quantConv2d_gencase_65) {
-// //    Conv2DTestCase({12,8,87,83}, {11,2,2}, {4,9,8,2}, {1,2}, {34,35}, ge::DT_INT8, 1, 1);
-// // }
-// TEST_F(Tiling, run_quantConv2d_gencase_72) {
-//    Conv2DTestCase({7,8,83,96}, {12,5,22}, {1,2,3,4}, {10,11}, {1,2}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_89) {
-//    Conv2DTestCase({4,3,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_90) {
-//    Conv2DTestCase({4,3,1152,896}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_91) {
-//    Conv2DTestCase({4,3,832,1216}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_92) {
-//    Conv2DTestCase({4,3,1216,832}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_93) {
-//    Conv2DTestCase({4,128,896,1152}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_94) {
-//    Conv2DTestCase({4,3,1024,1024}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_95) {
-//    Conv2DTestCase({4,3,1088,960}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_96) {
-//    Conv2DTestCase({4,128,832,1216}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_97) {
-//    Conv2DTestCase({4,128,1152,896}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_98) {
-//    Conv2DTestCase({4,128,1216,832}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_99) {
-//    Conv2DTestCase({4,128,1024,1024}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_100) {
-//    Conv2DTestCase({4,128,1088,960}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_101) {
-//    Conv2DTestCase({4,128,897,1153}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_102) {
-//    Conv2DTestCase({4,128,448,576}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_103) {
-//    Conv2DTestCase({4,128,833,1217}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_104) {
-//    Conv2DTestCase({4,128,416,608}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_105) {
-//    Conv2DTestCase({4,256,448,576}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_106) {
-//    Conv2DTestCase({4,128,1153,897}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_107) {
-//    Conv2DTestCase({4,128,448,576}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_108) {
-//    Conv2DTestCase({4,256,416,608}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_109) {
-//    Conv2DTestCase({4,128,576,448}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_110) {
-//    Conv2DTestCase({4,128,1217,833}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_111) {
-//    Conv2DTestCase({4,128,416,608}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_112) {
-//    Conv2DTestCase({4,128,1025,1025}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_113) {
-//    Conv2DTestCase({4,128,608,416}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_114) {
-//    Conv2DTestCase({4,128,512,512}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_115) {
-//    Conv2DTestCase({4,256,576,448}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_116) {
-//    Conv2DTestCase({4,256,608,416}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_117) {
-//    Conv2DTestCase({4,128,576,448}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_118) {
-//    Conv2DTestCase({4,128,1089,961}, {128,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_119) {
-//    Conv2DTestCase({4,128,608,416}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_120) {
-//    Conv2DTestCase({4,256,512,512}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_121) {
-//    Conv2DTestCase({4,256,417,609}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_122) {
-//    Conv2DTestCase({4,128,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_123) {
-//    Conv2DTestCase({4,128,512,512}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_124) {
-//    Conv2DTestCase({4,256,208,304}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_125) {
-//    Conv2DTestCase({4,256,449,577}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_126) {
-//    Conv2DTestCase({4,256,544,480}, {256,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_127) {
-//    Conv2DTestCase({4,256,224,288}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_128) {
-//    Conv2DTestCase({4,512,208,304}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_129) {
-//    Conv2DTestCase({4,128,544,480}, {256,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_130) {
-//    Conv2DTestCase({4,256,208,304}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_131) {
-//    Conv2DTestCase({4,512,224,288}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_132) {
-//    Conv2DTestCase({4,256,577,449}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_133) {
-//    Conv2DTestCase({4,256,224,288}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_134) {
-//    Conv2DTestCase({4,256,288,224}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_135) {
-//    Conv2DTestCase({4,256,609,417}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_136) {
-//    Conv2DTestCase({4,512,288,224}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_137) {
-//    Conv2DTestCase({4,256,304,208}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_138) {
-//    Conv2DTestCase({4,512,209,305}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_139) {
-//    Conv2DTestCase({4,256,288,224}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_140) {
-//    Conv2DTestCase({4,512,104,152}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_141) {
-//    Conv2DTestCase({4,512,225,289}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_142) {
-//    Conv2DTestCase({4,512,304,208}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_143) {
-//    Conv2DTestCase({4,512,112,144}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_144) {
-//    Conv2DTestCase({4,256,513,513}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_145) {
-//    Conv2DTestCase({4,256,304,208}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_146) {
-//    Conv2DTestCase({4,256,256,256}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_147) {
-//    Conv2DTestCase({4,512,104,152}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_148) {
-//    Conv2DTestCase({4,256,545,481}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_149) {
-//    Conv2DTestCase({4,8,104,152}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_150) {
-//    Conv2DTestCase({4,256,272,240}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_151) {
-//    Conv2DTestCase({4,512,289,225}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_152) {
-//    Conv2DTestCase({4,512,112,144}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_153) {
-//    Conv2DTestCase({4,512,256,256}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_154) {
-//    Conv2DTestCase({4,256,256,256}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_155) {
-//    Conv2DTestCase({4,8,112,144}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_156) {
-//    Conv2DTestCase({4,512,144,112}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_157) {
-//    Conv2DTestCase({4,512,272,240}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_158) {
-//    Conv2DTestCase({4,256,272,240}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_159) {
-//    Conv2DTestCase({4,512,305,209}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_160) {
-//    Conv2DTestCase({4,512,152,104}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_161) {
-//    Conv2DTestCase({4,512,257,257}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_162) {
-//    Conv2DTestCase({4,512,144,112}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_163) {
-//    Conv2DTestCase({4,512,128,128}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_164) {
-//    Conv2DTestCase({4,8,144,112}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_165) {
-//    Conv2DTestCase({4,512,273,241}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_166) {
-//    Conv2DTestCase({4,512,136,120}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_167) {
-//    Conv2DTestCase({4,512,152,104}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_168) {
-//    Conv2DTestCase({4,8,152,104}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_169) {
-//    Conv2DTestCase({4,512,128,128}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_170) {
-//    Conv2DTestCase({4,8,128,128}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_171) {
-//    Conv2DTestCase({4,512,136,120}, {8,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_172) {
-//    Conv2DTestCase({4,8,136,120}, {8,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_173) {
-//    Conv2DTestCase({4,4,136,120}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_174) {
-//    Conv2DTestCase({4,4,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_175) {
-//    Conv2DTestCase({4,4,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_176) {
-//    Conv2DTestCase({4,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_177) {
-//    Conv2DTestCase({4,4,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_178) {
-//    Conv2DTestCase({4,4,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_179) {
-//    Conv2DTestCase({4,320,136,120}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_180) {
-//    Conv2DTestCase({4,320,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_181) {
-//    Conv2DTestCase({4,320,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_182) {
-//    Conv2DTestCase({4,320,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_183) {
-//    Conv2DTestCase({4,320,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_184) {
-//    Conv2DTestCase({4,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_185) {
-//    Conv2DTestCase({4,320,112,144}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_186) {
-//    Conv2DTestCase({4,320,136,120}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_187) {
-//    Conv2DTestCase({4,320,152,104}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_188) {
-//    Conv2DTestCase({4,320,144,112}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_189) {
-//    Conv2DTestCase({4,320,128,128}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_190) {
-//    Conv2DTestCase({4,320,104,152}, {320,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_191) {
-//    Conv2DTestCase({4,320,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_192) {
-//    Conv2DTestCase({4,320,68,60}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_193) {
-//    Conv2DTestCase({4,320,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_194) {
-//    Conv2DTestCase({4,320,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_195) {
-//    Conv2DTestCase({4,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_196) {
-//    Conv2DTestCase({4,320,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_197) {
-//    Conv2DTestCase({4,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_198) {
-//    Conv2DTestCase({4,640,68,60}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_199) {
-//    Conv2DTestCase({4,320,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_200) {
-//    Conv2DTestCase({4,320,68,60}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_201) {
-//    Conv2DTestCase({4,640,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_202) {
-//    Conv2DTestCase({4,320,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_203) {
-//    Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_204) {
-//    Conv2DTestCase({4,320,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_205) {
-//    Conv2DTestCase({4,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_206) {
-//    Conv2DTestCase({4,320,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_207) {
-//    Conv2DTestCase({4,640,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_208) {
-//    Conv2DTestCase({4,320,64,64}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_209) {
-//    Conv2DTestCase({4,640,56,72}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_210) {
-//    Conv2DTestCase({4,640,76,52}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_211) {
-//    Conv2DTestCase({4,640,68,60}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_212) {
-//    Conv2DTestCase({4,640,64,64}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_213) {
-//    Conv2DTestCase({4,640,72,56}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_214) {
-//    Conv2DTestCase({4,640,52,76}, {640,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_215) {
-//    Conv2DTestCase({4,640,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_216) {
-//    Conv2DTestCase({4,640,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_217) {
-//    Conv2DTestCase({4,640,34,30}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_218) {
-//    Conv2DTestCase({4,640,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_219) {
-//    Conv2DTestCase({4,640,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_220) {
-//    Conv2DTestCase({4,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_221) {
-//    Conv2DTestCase({4,1280,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_222) {
-//    Conv2DTestCase({4,1280,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_223) {
-//    Conv2DTestCase({4,640,38,26}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_224) {
-//    Conv2DTestCase({4,640,28,36}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_225) {
-//    Conv2DTestCase({2,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_226) {
-//    Conv2DTestCase({2,1280,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_227) {
-//    Conv2DTestCase({2,1920,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_228) {
-//    Conv2DTestCase({2,1280,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_229) {
-//    Conv2DTestCase({2,2560,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_230) {
-//    Conv2DTestCase({2,1280,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_231) {
-//    Conv2DTestCase({2,960,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_232) {
-//    Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_233) {
-//    Conv2DTestCase({2,1280,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_234) {
-//    Conv2DTestCase({2,1920,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_235) {
-//    Conv2DTestCase({2,640,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_236) {
-//    Conv2DTestCase({2,640,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_237) {
-//    Conv2DTestCase({2,320,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_238) {
-//    Conv2DTestCase({2,640,144,112}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_239) {
-//    Conv2DTestCase({2,320,144,112}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_240) {
-//    Conv2DTestCase({2,640,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_241) {
-//    Conv2DTestCase({2,320,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_242) {
-//    Conv2DTestCase({2,320,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_243) {
-//    Conv2DTestCase({2,960,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_244) {
-//    Conv2DTestCase({2,640,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_245) {
-//    Conv2DTestCase({2,1280,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_246) {
-//    Conv2DTestCase({2,1920,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_247) {
-//    Conv2DTestCase({2,1280,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_248) {
-//    Conv2DTestCase({2,640,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_249) {
-//    Conv2DTestCase({2,2560,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_250) {
-//    Conv2DTestCase({2,2560,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_251) {
-//    Conv2DTestCase({2,640,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_252) {
-//    Conv2DTestCase({2,1280,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_253) {
-//    Conv2DTestCase({2,2560,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_254) {
-//    Conv2DTestCase({2,640,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_255) {
-//    Conv2DTestCase({2,320,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_256) {
-//    Conv2DTestCase({2,640,104,152}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_257) {
-//    Conv2DTestCase({2,320,104,152}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_258) {
-//    Conv2DTestCase({2,2560,36,28}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_259) {
-//    Conv2DTestCase({2,1920,36,28}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_260) {
-//    Conv2DTestCase({2,1280,72,56}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_261) {
-//    Conv2DTestCase({2,1920,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_262) {
-//    Conv2DTestCase({2,1280,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_263) {
-//    Conv2DTestCase({2,960,72,56}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_264) {
-//    Conv2DTestCase({2,640,144,112}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_265) {
-//    Conv2DTestCase({2,960,144,112}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_266) {
-//    Conv2DTestCase({2,960,144,112}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_267) {
-//    Conv2DTestCase({2,2560,26,38}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_268) {
-//    Conv2DTestCase({2,1920,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_269) {
-//    Conv2DTestCase({2,1920,26,38}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_270) {
-//    Conv2DTestCase({2,1280,52,76}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_271) {
-//    Conv2DTestCase({2,1920,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_272) {
-//    Conv2DTestCase({2,1280,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_273) {
-//    Conv2DTestCase({2,960,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_274) {
-//    Conv2DTestCase({2,640,104,152}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_275) {
-//    Conv2DTestCase({2,960,104,152}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_276) {
-//    Conv2DTestCase({2,960,104,152}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_277) {
-//    Conv2DTestCase({2,640,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_278) {
-//    Conv2DTestCase({2,320,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_279) {
-//    Conv2DTestCase({2,960,80,192}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_280) {
-//    Conv2DTestCase({2,1920,38,26}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_281) {
-//    Conv2DTestCase({2,960,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_282) {
-//    Conv2DTestCase({2,320,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_283) {
-//    Conv2DTestCase({2,960,112,144}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_284) {
-//    Conv2DTestCase({2,640,112,144}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_285) {
-//    Conv2DTestCase({2,640,112,144}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_286) {
-//    Conv2DTestCase({2,320,112,144}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_287) {
-//    Conv2DTestCase({2,960,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_288) {
-//    Conv2DTestCase({2,960,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_289) {
-//    Conv2DTestCase({2,640,152,104}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_290) {
-//    Conv2DTestCase({2,960,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_291) {
-//    Conv2DTestCase({2,960,152,104}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_292) {
-//    Conv2DTestCase({2,640,152,104}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_293) {
-//    Conv2DTestCase({2,640,152,104}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_294) {
-//    Conv2DTestCase({2,320,152,104}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_295) {
-//    Conv2DTestCase({2,1920,28,36}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_296) {
-//    Conv2DTestCase({2,640,80,192}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_297) {
-//    Conv2DTestCase({2,320,80,192}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_298) {
-//    Conv2DTestCase({2,640,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_299) {
-//    Conv2DTestCase({2,320,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_300) {
-//    Conv2DTestCase({2,320,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_301) {
-//    Conv2DTestCase({2,640,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_302) {
-//    Conv2DTestCase({2,320,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_303) {
-//    Conv2DTestCase({2,960,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_304) {
-//    Conv2DTestCase({2,1280,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_305) {
-//    Conv2DTestCase({2,1920,56,72}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_306) {
-//    Conv2DTestCase({2,1920,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_307) {
-//    Conv2DTestCase({2,2560,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_308) {
-//    Conv2DTestCase({2,2560,38,26}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_309) {
-//    Conv2DTestCase({2,1920,38,26}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_310) {
-//    Conv2DTestCase({2,1280,76,52}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_311) {
-//    Conv2DTestCase({2,1920,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_312) {
-//    Conv2DTestCase({2,1920,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_313) {
-//    Conv2DTestCase({2,1280,76,52}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_314) {
-//    Conv2DTestCase({2,1280,76,52}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_315) {
-//    Conv2DTestCase({2,2560,28,36}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_316) {
-//    Conv2DTestCase({2,1920,28,36}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_317) {
-//    Conv2DTestCase({2,1280,56,72}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_318) {
-//    Conv2DTestCase({2,1920,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_319) {
-//    Conv2DTestCase({2,1280,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_320) {
-//    Conv2DTestCase({2,960,56,72}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_321) {
-//    Conv2DTestCase({2,640,112,144}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_322) {
-//    Conv2DTestCase({2,640,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_323) {
-//    Conv2DTestCase({2,960,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_324) {
-//    Conv2DTestCase({2,1280,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_325) {
-//    Conv2DTestCase({2,1920,40,96}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_326) {
-//    Conv2DTestCase({2,320,72,56}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_327) {
-//    Conv2DTestCase({2,2560,20,48}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_328) {
-//    Conv2DTestCase({2,1920,20,48}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_329) {
-//    Conv2DTestCase({2,1280,40,96}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_330) {
-//    Conv2DTestCase({2,1920,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_331) {
-//    Conv2DTestCase({2,1280,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_332) {
-//    Conv2DTestCase({2,960,40,96}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_333) {
-//    Conv2DTestCase({2,640,80,192}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_334) {
-//    Conv2DTestCase({2,960,80,192}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_335) {
-//    Conv2DTestCase({1,16,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_336) {
-//    Conv2DTestCase({1,1280,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_337) {
-//    Conv2DTestCase({1,640,32,32}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_338) {
-//    Conv2DTestCase({1,2560,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_339) {
-//    Conv2DTestCase({1,2560,32,32}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_340) {
-//    Conv2DTestCase({1,1920,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_341) {
-//    Conv2DTestCase({1,1920,32,32}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_342) {
-//    Conv2DTestCase({1,1280,64,64}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_343) {
-//    Conv2DTestCase({1,1920,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_344) {
-//    Conv2DTestCase({1,1920,64,64}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_345) {
-//    Conv2DTestCase({1,1280,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_346) {
-//    Conv2DTestCase({1,1280,64,64}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_347) {
-//    Conv2DTestCase({1,960,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_348) {
-//    Conv2DTestCase({1,960,64,64}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_349) {
-//    Conv2DTestCase({1,640,128,128}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_350) {
-//    Conv2DTestCase({1,960,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_351) {
-//    Conv2DTestCase({1,320,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_352) {
-//    Conv2DTestCase({1,960,128,128}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_353) {
-//    Conv2DTestCase({1,640,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_354) {
-//    Conv2DTestCase({1,640,128,128}, {320,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_355) {
-//    Conv2DTestCase({1,320,128,128}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_356) {
-//    Conv2DTestCase({1,16,128,128}, {384,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_357) {
-//    Conv2DTestCase({1,384,128,128}, {384,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_358) {
-//    Conv2DTestCase({1,384,128,128}, {384,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_359) {
-//    Conv2DTestCase({1,384,64,64}, {768,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_360) {
-//    Conv2DTestCase({1,768,64,64}, {768,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_361) {
-//    Conv2DTestCase({1,384,64,64}, {768,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_362) {
-//    Conv2DTestCase({1,768,64,64}, {768,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_363) {
-//    Conv2DTestCase({1,768,32,32}, {1536,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_364) {
-//    Conv2DTestCase({1,1536,32,32}, {1536,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_365) {
-//    Conv2DTestCase({1,768,32,32}, {1536,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_366) {
-//    Conv2DTestCase({1,1536,32,32}, {1536,3,3}, {1,1,1,1}, {2,2}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_367) {
-//    Conv2DTestCase({1,1536,16,16}, {1536,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_368) {
-//    Conv2DTestCase({1,3072,16,16}, {1536,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_369) {
-//    Conv2DTestCase({1,3072,16,16}, {1536,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_370) {
-//    Conv2DTestCase({1,3072,32,32}, {1536,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_371) {
-//    Conv2DTestCase({1,3072,32,32}, {1536,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_372) {
-//    Conv2DTestCase({1,2304,32,32}, {1536,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_373) {
-//    Conv2DTestCase({1,2304,32,32}, {1536,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_374) {
-//    Conv2DTestCase({1,2304,64,64}, {768,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_375) {
-//    Conv2DTestCase({1,2304,64,64}, {768,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_376) {
-//    Conv2DTestCase({1,1536,64,64}, {768,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_377) {
-//    Conv2DTestCase({1,1536,64,64}, {768,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_378) {
-//    Conv2DTestCase({1,1152,64,64}, {768,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_379) {
-//    Conv2DTestCase({1,1152,64,64}, {768,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_380) {
-//    Conv2DTestCase({1,768,128,128}, {768,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_381) {
-//    Conv2DTestCase({1,1152,128,128}, {384,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_382) {
-//    Conv2DTestCase({1,1152,128,128}, {384,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_383) {
-//    Conv2DTestCase({1,768,128,128}, {384,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_384) {
-//    Conv2DTestCase({1,768,128,128}, {384,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_385) {
-//    Conv2DTestCase({1,384,128,128}, {4,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_386) {
-//    Conv2DTestCase({1,640,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_387) {
-//    Conv2DTestCase({1,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_388) {
-//    Conv2DTestCase({1,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_389) {
-//    Conv2DTestCase({1,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_390) {
-//    Conv2DTestCase({1,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_391) {
-//    Conv2DTestCase({1,4,128,128}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_392) {
-//    Conv2DTestCase({2,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_393) {
-//    Conv2DTestCase({2,1280,52,76}, {640,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_394) {
-//    Conv2DTestCase({2,640,20,48}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_395) {
-//    Conv2DTestCase({1,3072,16,16}, {1536,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_396) {
-//    Conv2DTestCase({1,1152,128,128}, {384,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
-// TEST_F(Tiling, run_quantConv2d_gencase_397) {
-//    Conv2DTestCase({1,1280,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
 
-// //TEST_F(Tiling, run_conv_bound_N_b16) {
-// //  Conv2DTestCase({134217712,1280,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_N_b8) {
-// //  Conv2DTestCase({67108832,1280,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_N_b32) {
-// //  Conv2DTestCase({268435448,1280,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_CI_b16) {
-// //  Conv2DTestCase({2,8388592,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_CI_b8) {
-// //  Conv2DTestCase({1,33554424,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_CI_b32) {
-// //  Conv2DTestCase({2,134217696,36,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_H_b16) {
-// //  Conv2DTestCase({2,1280,134217712,28}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_H_b8) {
-// //  Conv2DTestCase({1,1280,67108832,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_W_b32) {
-// //  Conv2DTestCase({1,1280,32,67108832}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_CO_b16) {
-// //  Conv2DTestCase({2,1280,36,28}, {134217712,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_CO_b8) {
-// //  Conv2DTestCase({1,1280,32,32}, {67108832,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// //}
-// //TEST_F(Tiling, run_conv_bound_CO_b32) {
-// //  Conv2DTestCase({2,1280,36,28}, {268435448,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1);
-// //}
+TEST_F(Tiling, run_conv2d_gencase_223) {
+   Conv2DTestCase({1,64,30,30}, {1,1,1}, {0,0,0,0}, {64,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1);
+}
+
+TEST_F(Tiling, run_conv2d_gencase_224) {
+   Conv2DTestCase({1,64,30,30}, {1,1,1}, {0,0,0,0}, {1,64}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1);
+}
+
+TEST_F(Tiling, run_conv2d_gencase_225) {
+   Conv2DTestCase({1,64,30,30}, {1,1,1}, {0,0,0,0}, {1,1}, {255,1}, ge::DT_FLOAT16, 1, 0, false, 1);
+}
+
+TEST_F(Tiling, run_conv2d_gencase_226) {
+   Conv2DTestCase({1,64,30,30}, {1,1,1}, {0,0,0,0}, {1,1}, {256,1}, ge::DT_FLOAT16, 1, 0, false, 1);
+}
+
+TEST_F(Tiling, run_conv2d_gencase_227) {
+   Conv2DTestCase({1,64,30,30}, {1,1,1}, {0,0,0,0}, {1,1}, {1,255}, ge::DT_FLOAT16, 1, 0, false, 1);
+}
+
+TEST_F(Tiling, run_conv2d_gencase_228) {
+   Conv2DTestCase({1,64,30,30}, {1,1,1}, {0,0,0,0}, {1,1}, {1,256}, ge::DT_FLOAT16, 1, 0, false, 1);
+}
+
+TEST_F(Tiling, run_conv_bound_CO_b16) {
+ Conv2DTestCase({2,1280,36,28}, {134217712,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+
+TEST_F(Tiling, run_conv_bound_CO_b8) {
+ Conv2DTestCase({1,1280,32,32}, {67108832,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
+
+TEST_F(Tiling, run_conv_bound_CO_b32) {
+ Conv2DTestCase({2,1280,36,28}, {268435448,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true);
+}
 
 TEST_F(Tiling, run_conv2d_MorHWsplit_case1) {
    Conv2DTestCase({16,16,448,576}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 1);
@@ -3826,9 +2778,9 @@ TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21076) {
    Conv2DTestCase({1,1280,32,32},{1280,3,3},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
 }
 
-//TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21077) { // Normal interception
-//  Conv2DTestCase({1,320,128,128},{320,1,1},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
-//}
+TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21077) { // Normal interception
+ Conv2DTestCase({1,320,128,128},{320,1,1},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
+}
 
 TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21000) {
    Conv2DTestCase({1,1280,64,64},{640,1,1},{0,0,0,0},{1,1},{1,1}, ge::DT_FLOAT16, 1);
@@ -3901,10 +2853,6 @@ TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21065) {
 TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21001) {
    Conv2DTestCase({2,256,18,18},{2048,3,3},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
 }
-
-// TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_preload_case1) {
-//    Conv2DTestCase({2,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1);
-// }
 
 TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_preload_case2) {
    Conv2DTestCase({1,1280,32,32},{1280,3,3},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
@@ -4089,66 +3037,6 @@ TEST_F(Tiling, run_conv2d_case_padMode_sameUpper) {
 TEST_F(Tiling, run_conv2d_case_padMode_sameLower) {
    Conv2DTestCase({1,1,256,256}, {1,3,4}, {9999,9999,9999,9999}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SAME_LOWER");
 }
-
-// TEST_F(Tiling, run_solomon_conv2d_case_1) {
-//    Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 0, 0, false, 1, "", "Ascend910_5591", "Ascend910_55");
-// }
-
-// TEST_F(Tiling, run_solomon_conv2d_case_2) {
-//    Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 0, 0, false, 1, "", "Ascend910_5591", "Ascend910_55");
-// }
-
-// TEST_F(Tiling, run_solomon_conv2d_case_3) {
-//    Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT, 0, 0, false, 1, "", "Ascend910_5591", "Ascend910_55");
-// }
-
-// TEST_F(Tiling, run_solomon_conv2d_case_4) {
-//    Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 0, 0, false, 1, "", "Ascend910_5591", "Ascend910_55");
-// }
-
-TEST_F(Tiling, run_solomon_conv2d_group_not_equal_one_case1) {
-   Conv2DTestCase({1,12,1,1}, {2,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_BF16, 0, 0, false, 2, "", "Ascend910_5591", "Ascend910_55", true);
-}
-
-TEST_F(Tiling, run_solomon_conv2d_group_not_equal_one_case2) {
-   Conv2DTestCase({1,12,1,1}, {2,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 0, 0, false, 2, "", "Ascend910_5591", "Ascend910_55", true);
-}
-
-TEST_F(Tiling, run_solomon_conv2d_group_not_equal_one_case3) {
-   Conv2DTestCase({1,12,1,1}, {2,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT, 0, 0, false, 2, "", "Ascend910_5591", "Ascend910_55", true);
-}
-
-TEST_F(Tiling, run_solomon_conv2d_group_not_equal_one_case4) {
-   Conv2DTestCase({1,12,1,1}, {2,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 0, 0, false, 2, "", "Ascend910_5591", "Ascend910_55", true);
-}
-
-// TEST_F(Tiling, run_quantConv2d_without_platfrom_info_gencase_16) {
-//   QuantConv2DWithoutPlatformInfoTestCase({32,64,2,13}, {256,27,20}, {26,0,14,0}, {1,1}, {1,1}, ge::DT_INT8, 0, 1);
-// }
-
-// TEST_F(Tiling, run_solomon_quantConv2d_normal_case_1) {
-//   QuantConv2DWithoutPlatformInfoTestCase({1,32,16,16}, {2,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 0, 1, false, 1, "Ascend910_5591", "Ascend910_55");
-//}
-
-// TEST_F(Tiling, run_solomon_quantConv2d_normal_case_2) {
-//   QuantConv2DWithoutPlatformInfoTestCase({1,32,16,16}, {2,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT8_E4M3FN, 0, 1, false, 1, "Ascend910_5591", "Ascend910_55");
-//}
-
-// TEST_F(Tiling, run_solomon_quantConv2d_normal_case_3) {
-//   QuantConv2DWithoutPlatformInfoTestCase({1,32,16,16}, {2,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 0, 1, false, 1, "Ascend910_5591", "Ascend910_55");
-// }
-
-// TEST_F(Tiling, run_solomon_quantConv2d_groups_not_equal_1) {
-// //   QuantConv2DWithoutPlatformInfoTestCase({1,32,16,16}, {2,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 0, 1, false, 2, "Ascend910_5591", "Ascend910_55", true);
-// }
-
-// static QuantConv2DDtype quantConv2DDtype1 = {
-//   ge::DT_INT8, ge::DT_INT8, ge::DT_INT32,
-//   ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT16
-// };
-// TEST_F(Tiling, run_solomon_quantConv2d_scale_dtype_illegal) {
-//    QuantConv2DWithoutPlatformInfoTestCase({1,32,16,16}, {2,3,3}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 0, 1, false, 1, "Ascend910_5591", "Ascend910_55", true, quantConv2DDtype1);
-// }
 
 TEST_F(Tiling, run_conv2d_case_NHWC_fp16) {
    Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", false, "NHWC");
@@ -4389,10 +3277,6 @@ TEST_F(Tiling, run_ExtendConv2D_case_015) {
                       "SPECIFIC", "Ascend910_9589", "Ascend910_95", // padMode, socVersion, shortSocVersion
                       0, "NCHW", "rint"); // errorCaseStatus, format, round_mode
 }
-
-// TEST_F(Tiling, run_quantConv2d_BasicBlockAlgo_singleCoreCo_fix) {
-//    Conv2DTestCase({16,6,92395,21}, {386,16,14}, {4,0,5,0}, {53,3}, {6,1}, ge::DT_HIFLOAT8, 1, 1, false, 2);
-// }
 
 TEST_F(Tiling, run_ExtendConv2D_singleCoreCo_fix_case1) {
   ExtendConv2DTestCase({4,4,43765,5}, {1024,165,4},{146,10,1,1}, {13,2}, {4,1},
