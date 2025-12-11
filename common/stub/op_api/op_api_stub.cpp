@@ -34,7 +34,6 @@
 #include "level0/logical_or.h"
 #include "level0/padv3.h"
 #include "level0/sort.h"
-#include "level0/dilation.h"
 #include "level0/zero_op.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
@@ -266,22 +265,11 @@ const aclTensor *LogicalOr(const aclTensor *self, const aclTensor /*other*/, acl
     return self;
 }
 
-const aclTensor* Dilation(
-    const aclTensor* x, const aclIntArray* /*dilations*/, const aclIntArray* /*pads*/, float /*paddingValue*/,
-    aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-
 const aclTensor *Less(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
 {
     return self;
 }
 
-const aclTensor* Shape_op(const aclTensor* x, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
 const std::array<aclTensor*, 3> AdaptiveAvgPool2dAssistMatrix(
     const aclTensor* /*input*/, const aclTensor* /*origin_input*/, const aclIntArray* /*output_size*/,
     aclOpExecutor* /*executor*/)

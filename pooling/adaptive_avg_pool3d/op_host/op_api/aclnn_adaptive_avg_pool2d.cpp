@@ -10,11 +10,11 @@
 
 #include "adaptive_avg_pool2d_assist_matrix.h"
 #include "adaptive_avg_pool3d.h"
+#include "shape_op.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/mul.h"
 #include "level0/reduce_mean.h"
-#include "level0/shape_op.h"
 #include "level0/unsqueeze.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transpose.h"
