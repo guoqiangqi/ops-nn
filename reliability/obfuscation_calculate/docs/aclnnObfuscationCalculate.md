@@ -63,11 +63,13 @@
   返回aclnnStatus状态码，具体参见[aclnn返回码](common/aclnn返回码.md)。
 
 ## 约束说明
+- 确定性计算：
+  - aclnnObfuscationCalculate默认确定性实现。
 
-该接口与[aclnnObfuscationSetup](../context/aclnnObfuscationSetup.md)配套使用，完成PMCC模型混淆功能，使用方式如下：
-- 首先调用aclnnObfuscationSetup进行资源初始化，可重复调用，以最后一次初始化为准
-- 再多次调用aclnnObfuscationCalculate进行张量混淆处理
-- 最后调用aclnnObfuscationSetup进行资源释放，只能调用一次；也可不显式进行资源释放，而是通过终止程序进程的方式达到资源释放的目的
+- 该接口与[aclnnObfuscationSetup](../context/aclnnObfuscationSetup.md)配套使用，完成PMCC模型混淆功能，使用方式如下：
+  - 首先调用aclnnObfuscationSetup进行资源初始化，可重复调用，以最后一次初始化为准
+  - 再多次调用aclnnObfuscationCalculate进行张量混淆处理
+  - 最后调用aclnnObfuscationSetup进行资源释放，只能调用一次；也可不显式进行资源释放，而是通过终止程序进程的方式达到资源释放的目的
 
 ## 调用示例
 

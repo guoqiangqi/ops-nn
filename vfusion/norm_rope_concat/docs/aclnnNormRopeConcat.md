@@ -1,1 +1,0 @@
-该算子接口的详细介绍请单击[Link](https://gitee.com/ascend/cann-ops-adv-dev/blob/master/docs/NormRopeConcat.md)获取。
