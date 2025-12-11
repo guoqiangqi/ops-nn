@@ -160,7 +160,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>saveMean</td>
       <td>输入</td>
       <td>表示保存的均值，对应公式中的`saveMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等，或在推理场景下长度为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -170,7 +170,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>saveInvstd</td>
       <td>输入</td>
       <td>表示保存的标准差的倒数，分别对应公式中的(Var(x) + eps)开平方的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等，或在推理场景下长度为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
