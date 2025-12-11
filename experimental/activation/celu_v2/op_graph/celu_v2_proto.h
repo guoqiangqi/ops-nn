@@ -21,6 +21,7 @@
 /*!
  * \file celu_v2_proto.h
  * \brief
+ */
 #ifndef OPS_OP_PROTO_INC_CELU_V2_H_
 #define OPS_OP_PROTO_INC_CELU_V2_H_
 
@@ -28,18 +29,19 @@
 #include "graph/types.h"
 
 namespace ge {
-
 /**
-*@brief Returns x1 + x2.
+*@brief Computes the Continuously Differentiable Exponential Linear Unit (CELU) of input tensors.
 *@par Inputs:
-*Two inputs, including:
-* @li x1: A NCHW or NHWC Tensor. Must be one of the following types: float32.
-* @li x2: A NCHW or NHWC Tensor. Must be one of the following types: float32. \n
+*One input, including:
+* @li x: A Tensor. Must be one of the following types: float16, float32. \n
+
+*@par Attributes:
+* @li a: A Float. The alpha value for the CELU formulation. Defaults to 1.0. \n
 
 *@par Outputs:
-*y: A NCHW or NHWC Tensor. Must be one of the following types: float32.
+*z: A Tensor. Has the same type and shape as input "x".
 *@par Third-party framework compatibility
-*Compatible with the TensorFlow operator CeluV2.
+*Compatible with the PyTorch operator CELU.
 */
 REG_OP(CeluV2)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
