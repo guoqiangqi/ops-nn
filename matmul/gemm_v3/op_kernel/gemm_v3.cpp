@@ -13,11 +13,16 @@
  * \brief
  */
 
+// mat_mul_sc_splitk_kernel_gm_to_l1.h 中使用了编译器宏 DTYPE_X1，gemm_v3 需路由为 DTYPE_A
+#ifndef DTYPE_X1
+#define DTYPE_X1 DTYPE_A
+#endif
+
 #include "../mat_mul_v3/mat_mul_v3_common.h"
 #include "../mat_mul_v3/mat_mul_base_kernel.h"
 #include "../mat_mul_v3/mat_mul_deterministic_splitk_kernel.h"
 #include "../mat_mul_v3/mat_mul_sc_splitk_kernel.h"
-#include "mat_mul_sc_splitk_kernel_gm_to_l1.h"
+#include "../mat_mul_v3/mat_mul_sc_splitk_kernel_gm_to_l1.h"
 #include "../mat_mul_v3/mat_mul_unaligned_base_kernel.h"
 #include "../mat_mul_v3/mat_mul_cvp_base_kernel.h"
 #include "../mat_mul_v3/mat_mul_unaligned_deterministic_splitk_kernel.h"
@@ -26,6 +31,8 @@
 #include "../mat_mul_v3/mat_mul_optimized_fixpipe_algorithm.h"
 #include "../mat_mul_v3/mat_mul_l1_full_load.h"
 #include "../mat_mul_v3/mat_mul_v3_tiling_key.h"
+
+#undef DTYPE_X1
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
 #include "../mat_mul_v3/mat_mul_multi_core_splitk_kernel.h"
