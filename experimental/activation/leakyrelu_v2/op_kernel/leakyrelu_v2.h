@@ -26,6 +26,7 @@ namespace NsLeakyreluV2 {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
+constexpr float inputVal = 0.0;
 
 template <typename T>
 class LeakyreluV2 {
@@ -106,25 +107,12 @@ __aicore__ inline void LeakyreluV2<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     LocalTensor<T> tmpTensor1 = tmpBuffer1.Get<T>();
     LocalTensor<T> tmpTensor2 = tmpBuffer2.Get<T>();
-    float inputVal = 0.0;
     Maxs(tmpTensor1, xLocal, static_cast<T>(inputVal), this->tileDataNum);
     Mins(tmpTensor2, xLocal, static_cast<T>(inputVal), this->tileDataNum);
     Muls(tmpTensor2, tmpTensor2, static_cast<T>(this->negativeSlope), this->tileDataNum);
     Add(zLocal, tmpTensor1, tmpTensor2, this->tileDataNum);
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
-
-    // LocalTensor<float> xLocal = inQueueX.DeQue<float>();
-    // LocalTensor<float> yLocal = outQueueY.AllocTensor<float>();
-    // LocalTensor<float> tmpTensor1 = tmpBuffer1.Get<float>();
-    // LocalTensor<float> tmpTensor2 = tmpBuffer2.Get<float>();
-    // float inputVal = 0.0;
-    // Maxs(tmpTensor1, xLocal, inputVal, this->tileLength);
-    // Mins(tmpTensor2, xLocal, inputVal, this->tileLength);
-    // Muls(tmpTensor2, tmpTensor2, this->negativeSlope, this->tileLength);
-    // Add(yLocal, tmpTensor1, tmpTensor2, this->tileLength);
-    // outQueueY.EnQue<float>(yLocal);
-    // inQueueX.FreeTensor(xLocal);
 }
 
 template <typename T>

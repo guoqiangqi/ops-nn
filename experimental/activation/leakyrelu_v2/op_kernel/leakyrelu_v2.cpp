@@ -16,12 +16,6 @@
 
 #include "leakyrelu_v2.h"
 
-enum class LeakyreluV2TilingKey : uint32_t
-{
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_HALF = 1
-};
-
 template <uint32_t schMode>
 __global__ __aicore__ void leakyrelu_v2(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {

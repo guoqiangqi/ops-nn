@@ -109,23 +109,6 @@ uint32_t GetDataTypeSize(DataType dt)
     } else if (dt == ge::DT_FLOAT16) {
         dilation = twoByte;
     }
-    // } else if (dt == ge::DT_BF16) {
-    //     dilation = twoByte;
-    // } else if (dt == ge::DT_INT16) {
-    //     dilation = twoByte;
-    // } else if (dt == ge::DT_UINT16) {
-    //     dilation = twoByte;
-    // } else if (dt == ge::DT_INT32) {
-    //     dilation = fourByte;
-    // } else if (dt == ge::DT_UINT32) {
-    //     dilation = fourByte;
-    // } else if (dt == ge::DT_INT64) {
-    //     dilation = eightByte;
-    // } else if (dt == ge::DT_UINT64) {
-    //     dilation = eightByte;
-    // } else if (dt == ge::DT_INT8) {
-    //     dilation = oneByte;
-    // }
     return dilation;
 }
 
