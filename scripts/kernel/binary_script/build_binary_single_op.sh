@@ -21,6 +21,8 @@ main() {
   local op_type=$1
   local soc_version=$2
   local output_path=$3
+  local enable_debug=$4
+  local enable_oom=$5
   local workdir=$(
     cd $(dirname $0)
     pwd
@@ -30,7 +32,7 @@ main() {
   test -d "$task_path/" || mkdir -p $task_path/
   rm -f $task_path/*
 
-  result=$(bash build_binary_single_op_gen_task.sh $op_type $soc_version $output_path $task_path)
+  result=$(bash build_binary_single_op_gen_task.sh $op_type $soc_version $output_path $task_path $enable_debug $enable_oom)
   local gen_res=$?
   if [ $gen_res -ne 0 ]; then
     echo "[ERROR] [$op_type]build binary single op gen task failed ErrorCode[$gen_res].\n"
