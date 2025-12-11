@@ -34,6 +34,7 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+namespace {
 class Conv3dv2Tiling : public testing::Test {
     protected:
       static void SetUpTestCase() {}
@@ -706,6 +707,7 @@ void Conv3DV2TestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
         EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     }
 }
+} // namespace
 
 TEST_F(Conv3dv2Tiling, run_conv3dv2_case_cache_init) {
   Conv3DV2TestCase({2,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, ge::DT_BF16, 1);

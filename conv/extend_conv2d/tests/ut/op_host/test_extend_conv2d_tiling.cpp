@@ -36,6 +36,7 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+namespace {
 uint64_t L1_Size = 524288;
 uint64_t n0 = 16;
 uint64_t mAL1_min = 16;
@@ -1065,6 +1066,7 @@ void ExtendConv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
       EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     }
 }
+} // namespace
 
 TEST_F(ExtendConv2dTiling, run_ExtendConv2D_case_001) {
   ExtendConv2DTestCase({1,16,256,256}, {32,3,3},{2,2,2,2}, {1,1}, {1,1},

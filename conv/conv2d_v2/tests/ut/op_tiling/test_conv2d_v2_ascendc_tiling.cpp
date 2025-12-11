@@ -33,6 +33,7 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+namespace {
 uint64_t L1_Size = 524288;
 uint64_t n0 = 16;
 uint64_t mAL1_min = 16;
@@ -1007,6 +1008,7 @@ void Conv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
     }
 
 }
+} // namespace
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_cache_init) {
   Conv2DTestCase({2,640,52,76}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);

@@ -40,6 +40,7 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+namespace {
 class QuantConv3dTiling : public testing::Test {
     protected:
       static void SetUpTestCase() {}
@@ -711,6 +712,7 @@ void QuantConv3DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape,
         EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     }
 }
+} // namespace
 
 TEST_F(QuantConv3dTiling, run_quantconv3d_case_1) {
   QuantConv3DTestCase({1,1,1,256,1}, {1,1,255,1}, {0,0,0,0,0,0}, {1,1,1}, {1,1,1}, 1);
