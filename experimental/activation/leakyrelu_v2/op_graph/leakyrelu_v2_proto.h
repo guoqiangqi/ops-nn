@@ -21,6 +21,7 @@
 /*!
  * \file leakyrelu_v2_proto.h
  * \brief
+ */
 #ifndef OPS_OP_PROTO_INC_LEAKYRELU_V2_H_
 #define OPS_OP_PROTO_INC_LEAKYRELU_V2_H_
 
@@ -28,19 +29,17 @@
 #include "graph/types.h"
 
 namespace ge {
-
 /**
-*@brief Returns x1 + x2.
-*@par Inputs:
-*Two inputs, including:
-* @li x1: A NCHW or NHWC Tensor. Must be one of the following types: float32.
-* @li x2: A NCHW or NHWC Tensor. Must be one of the following types: float32. \n
-
-*@par Outputs:
-*y: A NCHW or NHWC Tensor. Must be one of the following types: float32.
-*@par Third-party framework compatibility
-*Compatible with the TensorFlow operator LeakyreluV2.
-*/
+ * @brief LeakyReluV2 activation function.
+ * @par Inputs:
+ * x: A Tensor. Must be one of the following types: float16, float32.
+ * @par Attributes:
+ * negativeSlope: A Float. Defaults to 1.0.
+ * @par Outputs:
+ * z: A Tensor. Has the same type and format as input "x".
+ * @par Third-party framework compatibility
+ * Compatible with the TensorFlow operator LeakyRelu.
+ */
 REG_OP(LeakyreluV2)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
     .OUTPUT(z, TensorType({DT_FLOAT, DT_FLOAT16}))
