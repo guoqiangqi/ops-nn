@@ -97,6 +97,8 @@ ops-nn:
       - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_high_perf.h
       - index/where/op_host/where_infershape.cpp
       - index/where/op_kernel_aicpu/where_aicpu.cpp
+      - rnn/bidirection_lstm/op_kernel
+      - rnn/bidirection_lstmv2/op_kernel
   llt:
     ut_check: true
     st_check: false

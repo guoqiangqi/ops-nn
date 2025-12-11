@@ -40,51 +40,343 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBidirectionLSTMGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBidirectionLSTM”接口执行计算。
 
-- `aclnnStatus aclnnBidirectionLSTMGetWorkspaceSize(const aclTensor *x, const aclTensor *initH, const aclTensor *initC, const aclTensor *wIh, const aclTensor *wHh, const aclTensor *bIhOptional, const aclTensor *bHhOptional, const aclTensor *wIhReverseOptional, const aclTensor *wHhReverseOptional, const aclTensor *bIhReverseOptional, const aclTensor *bHhReverseOptional, int64_t numLayers, bool isbias, bool batchFirst, bool bidirection, const aclTensor *yOut, const aclTensor *outputHOut, const aclTensor *outputCOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
-- `aclnnStatus aclnnBidirectionLSTM(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
+```Cpp
+aclnnStatus aclnnBidirectionLSTMGetWorkspaceSize(
+  const aclTensor *x,
+  const aclTensor *initH,
+  const aclTensor *initC,
+  const aclTensor *wIh,
+  const aclTensor *wHh,
+  const aclTensor *bIhOptional,
+  const aclTensor *bHhOptional,
+  const aclTensor *wIhReverseOptional,
+  const aclTensor *wHhReverseOptional,
+  const aclTensor *bIhReverseOptional,
+  const aclTensor *bHhReverseOptional,
+  int64_t          numLayers,
+  bool             isbias,
+  bool             batchFirst,
+  bool             bidirection,
+  const aclTensor *yOut,
+  const aclTensor *outputHOut,
+  const aclTensor *outputCOut,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```Cpp
+aclnnStatus aclnnBidirectionLSTM(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
+```
+
 
 ## aclnnBidirectionLSTMGetWorkspaceSize
 
 - **参数说明：**
-  - x（aclTensor\*，计算输入）：Device侧的aclTensor，LSTM单元的输入向量，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（time_step, batch_size, input_size）。其中，`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。支持空Tensor。
-  - initH（aclTensor\*，计算输入）：Device侧的aclTensor，初始化hidden状态，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。其中，`num_layers`对应参数`numLayers`，表示LSTM层数；`hidden_size`表示隐藏状态的特征数量。支持空Tensor。
-  - initC（aclTensor\*，计算输入）：Device侧的aclTensor，初始化cell状态，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。支持空Tensor。
-  - wIh（aclTensor\*，计算输入）：Device侧的aclTensor，input-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
-  - wHh（aclTensor\*，计算输入）：Device侧的aclTensor，hidden-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, hidden_size）。支持空Tensor。
-  - bIhOptional（aclTensor\*，计算输入）：Device侧的aclTensor，input-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
-  - bHhOptional（aclTensor\*，计算输入）：Device侧的aclTensor，hidden-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
-  - wIhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向input-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
-  - wHhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向hidden-hidden权重，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持二维（4 * hidden_size, input_size）。支持空Tensor。
-  - bIhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向input-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
-  - bHhReverseOptional（aclTensor\*，计算输入）：Device侧的aclTensor，逆向hidden-hidden偏移，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持一维（4 * hidden_size）。支持空Tensor。
-  - numLayers（int64\_t，计算输入）：Host侧的整型，表示LSTM层数，当前只支持1，类型支持int64\_t。
-  - isbias（bool，计算输入）：Host侧的bool，表示是否有bias，类型支持bool。
-  - batchFirst（bool，计算输入）：Host侧的bool，表示batch是否是第一维，当前只支持false，类型支持bool。
-  - bidirection（bool，计算输入）：Host侧的bool，表示是否是双向，类型支持bool。
-  - yOut（aclTensor\*，计算输出）：Device侧的aclTensor，LSTM单元的输出向量，数据类型支持FLOAT16。只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（time_step, batch_size, hidden_size）或者当bidirection为True时（time_step, batch_size, 2 * hidden_size）。
-  - outputHOut（aclTensor\*，计算输出）：Device侧的aclTensor，最终hidden状态，数据类型支持FLOAT16，只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。
-  - outputCOut（aclTensor\*，计算输出）：Device侧的aclTensor，最终cell状态，数据类型支持FLOAT16，只支持连续Tensor，[数据格式](../../../docs/zh/context/数据格式.md)支持ND。shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。
-  - workspaceSize（uint64_t \*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor \*，出参）：返回op执行器，包含了算子计算流程。
+
+  <table style="undefined;table-layout: fixed; width: 1420px"><colgroup>
+  <col style="width: 201px">
+  <col style="width: 115px">
+  <col style="width: 200px">
+  <col style="width: 240px">
+  <col style="width: 177px">
+  <col style="width: 104px">
+  <col style="width: 238px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+   <tbody>
+      <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>LSTM单元的输入向量，公式中的x。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持三维（time_step, batch_size, input_size）。其中，`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>initH</td>
+      <td>输入</td>
+      <td>初始化hidden状态，公式中的h。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。其中，`num_layers`对应参数`numLayers`，表示LSTM层数；`hidden_size`表示隐藏状态的特征数量。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>initC</td>
+      <td>输入</td>
+      <td>初始化cell状态，公式中的c。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>wIh</td>
+      <td>输入</td>
+      <td>input-hidden权重，公式中的W。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, input_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>wHh</td>
+      <td>输入</td>
+      <td>hidden-hidden权重，公式中的W。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, hidden_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>bIhOptional</td>
+      <td>输入</td>
+      <td>input-hidden偏移，公式中的b。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>bHhOptional</td>
+      <td>输入</td>
+      <td>hidden-hidden偏移，公式中的b。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>wIhReverseOptional</td>
+      <td>输入</td>
+      <td>逆向input-hidden权重，公式中的W。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, input_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>wHhReverseOptional</td>
+      <td>输入</td>
+      <td>逆向hidden-hidden权重，公式中的W。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持二维（4 * hidden_size, input_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>bIhReverseOptional</td>
+      <td>输入</td>
+      <td>逆向input-hidden偏移，公式中的b。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>bHhReverseOptional</td>
+      <td>输入</td>
+      <td>逆向hidden-hidden偏移，公式中的b。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape支持一维（4 * hidden_size）。</li></ul></td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+      <tr>
+      <td>numLayers</td>
+      <td>输入</td>
+      <td>表示LSTM层数。</td>
+      <td>当前只支持1。</td>
+      <td>INT</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>isbias</td>
+      <td>输入</td>
+      <td>表示是否有bias。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>batchFirst</td>
+      <td>输入</td>
+      <td>表示batch是否是第一维。</td>
+      <td>当前只支持false。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>bidirection</td>
+      <td>输入</td>
+      <td>表示是否是双向。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+       <tr>
+      <td>yOut</td>
+      <td>输出</td>
+      <td>LSTM单元的输出向量。</td>
+      <td>shape支持三维（time_step, batch_size, hidden_size）或者当bidirection为True时（time_step, batch_size, 2 * hidden_size）。</td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>outputHOut</td>
+      <td>输出</td>
+      <td>最终hidden状态，公式中的h。</td>
+      <td>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。</td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>outputCOut</td>
+      <td>输出</td>
+      <td>最终cell状态，公式中的c。</td>
+      <td>shape支持三维（num_layers, batch_size, hidden_size）或者当bidirection为True时（2 * num_layers, batch_size, hidden_size）。</td>
+      <td>FLOAT16</td>
+      <td>ND</td>
+      <td>3</td>
+      <td>√</td>
+    </tr>
+       <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+      <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
-```
-第一段接口完成入参校验，出现以下场景时报错：
-返回161001 (ACLNN_ERR_PARAM_NULLPTR): 如果传入参数是必选输入，输出或者必选属性，且是空指针。
-返回161002（ACLNN_ERR_PARAM_INVALID）：如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。
-返回561002（ACLNN_ERR_INNER_TILING_ERROR）：如果传入参数类型为aclTensor且其shape与上述参数说明不符。
-```
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+第一段接口会完成入参校验，出现以下场景时报错：
+<table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
+<col style="width: 319px">
+<col style="width: 108px">
+<col style="width: 621px">
+</colgroup>
+<thead>
+  <tr>
+    <th>返回码</th>
+    <th>错误码</th>
+    <th>描述</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>ACLNN_ERR_PARAM_NULLPTR</td>
+    <td>161001</td>
+    <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
+  </tr>
+  <tr>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
+    <td>如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。</td>
+  </tr>
+  <tr>
+    <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td rowspan="3">561002</td>
+    <td>如果传入参数类型为aclTensor且其shape与上述参数说明不符。</td>
+  </tr>
+</tbody>
+</table>
+
 
 ## aclnnBidirectionLSTM
 
 - **参数说明：**
-  - workspace（void \*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnBidirectionLSTMGetWorkspaceSize获取。
-  - executor（aclOpExecutor \*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream ，入参）：指定执行任务的Stream。
+
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnBidirectionLSTMGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
+
 
 - **返回值：**
 
