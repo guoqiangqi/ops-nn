@@ -120,7 +120,7 @@ aclnnStatus aclnnLeakyReluBackward(
       <td>out</td>
       <td>输出</td>
       <td>表示计算输出。</td>
-      <td><ul><li>不需要额外申请空间，其他数据类型（INT8、UINT8、INT16、UINT16、INT32、UINT32、INT64、UINT64、BOOL、COMPLEX64、COMPLEX128）通过自动cast能力支持，但会额外申请空间。</li><li>数据类型需要是gradOutput与self推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</li></ul></td>
+      <td><ul><li>不需要额外申请空间，数据类型需要是gradOutput与self推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/互转换关系.md" target="_blank">互转换关系</a>）。</li><li>其他数据类型（INT8、UINT8、INT16、UINT16、INT32、UINT32、INT64、UINT64、BOOL、COMPLEX64、COMPLEX128）通过自动cast能力支持，但会额外申请空间。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE</td>
       <td>ND</td>
       <td>0-8</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnLeakyReluBackward(
       <td>gradOutput、self或out的shape超过8维。</td>
     </tr>
     <tr>
-      <td>gradOutput、self和out的shape不相同。</td>
+      <td>gradOutput、self的shape不满足广播关系，或out的shape与广播结果不一致。</td>
     </tr>
     <tr>
       <td>selfIsResult为true时，negativeSlope是负数。</td>
