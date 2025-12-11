@@ -48,8 +48,8 @@ aclnnStatus aclnnSilu(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1320px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1390px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 240px">
@@ -198,7 +198,8 @@ aclnnStatus aclnnSilu(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnSilu默认确定性实现。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

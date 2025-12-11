@@ -71,8 +71,8 @@ aclnnStatus aclnnInplaceCelu(
 
 - **参数说明：**
   
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
@@ -392,7 +392,8 @@ aclnnStatus aclnnInplaceCelu(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnCelu&aclnnInplaceCelu默认确定性实现。
 
 ## 调用示例
 

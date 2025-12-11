@@ -96,11 +96,11 @@ aclnnStatus aclnnSwiGluQuantV2(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1350px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 270px">
+  <col style="width: 300px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -321,7 +321,8 @@ aclnnStatus aclnnSwiGluQuantV2(
 
 ## 约束说明
 
-无
+- 确定性计算：
+  - aclnnSwiGluQuantV2默认确定性实现。
 
 ## 调用示例
 

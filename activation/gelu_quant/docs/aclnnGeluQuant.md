@@ -85,11 +85,11 @@ aclnnStatus aclnnGeluQuant(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 300px">
+  <col style="width: 320px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -298,7 +298,10 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 ## 约束说明
 
-inputScaleOptional的数据类型与self的类型一致，或者在类型不一致时采用精度更高的类型。
+- 确定性计算：
+  - aclnnGeluQuant默认确定性实现。
+
+- inputScaleOptional的数据类型与self的类型一致，或者在类型不一致时采用精度更高的类型。
 
 
 ## 调用示例

@@ -51,8 +51,8 @@ aclnnStatus aclnnThresholdBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1260px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1330px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 150px">
   <col style="width: 230px">
@@ -224,7 +224,8 @@ aclnnStatus aclnnThresholdBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnThresholdBackward默认确定性实现。
 
 ## 调用示例
 

@@ -47,8 +47,8 @@ aclnnStatus aclnnLogSoftmaxBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1407px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1477px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 247px">
   <col style="width: 280px">
@@ -219,7 +219,8 @@ aclnnStatus aclnnLogSoftmaxBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnLogSoftmaxBackward默认确定性实现。
 
 ## 调用示例
 

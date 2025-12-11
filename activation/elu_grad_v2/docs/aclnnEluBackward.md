@@ -69,8 +69,8 @@ aclnnStatus aclnnEluBackward(
 
 - **参数说明：**
   
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 111px">
+  <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 200px">
@@ -281,7 +281,8 @@ aclnnStatus aclnnEluBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnEluBackward默认确定性实现。
 
 ## 调用示例
 

@@ -57,8 +57,8 @@ aclnnStatus aclnnSquaredRelu(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1327px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1397px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 247px">
   <col style="width: 200px">
@@ -196,6 +196,9 @@ aclnnStatus aclnnSquaredRelu(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnSquaredRelu默认确定性实现。
 
 - 输入值为NaN，输出也为NaN，输入是Inf，输出也是Inf。
 - 输入是-Inf，输出是0。

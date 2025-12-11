@@ -63,8 +63,8 @@ aclnnStatus aclnnLogit(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1330px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 250px">
@@ -214,6 +214,9 @@ aclnnStatus aclnnLogit(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnLogit默认确定性实现。
 
 - input取值范围不在[0, 1]，输出NaN，取值0时为-Inf，取值为1时为Inf。
 - eps大于1时，输出NaN，取值为1时为Inf。

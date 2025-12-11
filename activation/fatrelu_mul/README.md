@@ -47,10 +47,10 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 851px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 891px"><colgroup>
   <col style="width: 121px">
   <col style="width: 144px">
-  <col style="width: 213px">
+  <col style="width: 253px">
   <col style="width: 257px">
   <col style="width: 116px">
   </colgroup>

@@ -53,8 +53,8 @@ aclnnStatus aclnnShrink(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 230px">
@@ -221,7 +221,8 @@ aclnnStatus aclnnShrink(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnShrink默认确定性实现。
 
 ## 调用示例
 

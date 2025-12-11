@@ -50,11 +50,11 @@ aclnnStatus aclnnGeluV2(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 111px">
+  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
+  <col style="width: 131px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -210,7 +210,8 @@ aclnnStatus aclnnGeluV2(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnGeluV2默认确定性实现。
 
 ## 调用示例
 

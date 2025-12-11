@@ -71,11 +71,11 @@ aclnnStatus aclnnGeluMul(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1320px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1460px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 240px">
+  <col style="width: 280px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -221,7 +221,10 @@ aclnnStatus aclnnGeluMul(
 
 ## 约束说明
 
-典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。
+- 确定性计算：
+  - aclnnGeluMul默认确定性实现。
+
+- 典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。
 
 ## 调用示例
 

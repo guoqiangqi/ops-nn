@@ -18,6 +18,7 @@
 
 - 算子功能：激活函数变种，根据公式返回一个新的tensor。结果的形状与输入tensor相同。
 - 计算公式：
+
   $$
   Hardsigmoid(self)=\begin{cases}
   &1, &if(self\gt3) \\
@@ -71,11 +72,11 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 111px">
+  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
+  <col style="width: 131px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -226,11 +227,11 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1420px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 250px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -363,7 +364,8 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnHardsigmoid&aclnnInplaceHardsigmoid默认确定性实现。
 
 ## 调用示例
 

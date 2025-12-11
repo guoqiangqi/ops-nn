@@ -18,6 +18,7 @@
 
 算子功能：[aclnnLeakyRelu](../../leaky_relu/docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu.md)激活函数反向。
 计算公式：
+
 $$
 output = 
 \begin{cases}
@@ -53,11 +54,11 @@ aclnnStatus aclnnLeakyReluBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1410px"><colgroup>
   <col style="width: 111px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 300px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -236,7 +237,8 @@ aclnnStatus aclnnLeakyReluBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnLeakyReluBackward默认确定性实现。
 
 ## 调用示例
 

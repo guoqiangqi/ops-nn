@@ -58,11 +58,11 @@ aclnnStatus aclnnDequantBias(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1350px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 270px">
+  <col style="width: 320px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -247,7 +247,10 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 ## 约束说明
 
-输入和输出参数中shape的N和M必须是正整数，且M的取值小于等于25000。
+- 确定性计算：
+  - aclnnDequantBias默认确定性实现。
+
+- 输入和输出参数中shape的N和M必须是正整数，且M的取值小于等于25000。
 
 ## 调用示例
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

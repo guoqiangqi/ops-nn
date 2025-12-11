@@ -43,8 +43,8 @@ aclnnStatus aclnnMishBackward(
 ## aclnnMishBackwardGetWorkspaceSize
 
 - **参数说明**：
-  <table style="undefined;table-layout: fixed; width: 1427px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1497px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 247px">
   <col style="width: 300px">
@@ -201,7 +201,9 @@ aclnnStatus aclnnMishBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-无。
+
+- 确定性计算：
+  - aclnnMishBackward默认确定性实现。
 
 ## 调用示例
 

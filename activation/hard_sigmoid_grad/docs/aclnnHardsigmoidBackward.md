@@ -44,11 +44,11 @@ aclnnStatus aclnnHardsigmoidBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1330px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1470px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
-  <col style="width: 230px">
+  <col style="width: 300px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -203,7 +203,8 @@ aclnnStatus aclnnHardsigmoidBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnHardsigmoidBackward默认确定性实现。
 
 ## 调用示例
 

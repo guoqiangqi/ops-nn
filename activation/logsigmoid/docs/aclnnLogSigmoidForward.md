@@ -48,8 +48,8 @@ aclnnStatus aclnnLogSigmoidForward(
 
 - **参数说明：**
   
-  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1450px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 220px">
   <col style="width: 280px">
@@ -205,7 +205,8 @@ aclnnStatus aclnnLogSigmoidForward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnLogSigmoidForward默认确定性实现。
 
 ## 调用示例
 

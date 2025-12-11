@@ -57,11 +57,11 @@ aclnnStatus aclnnGluBackward(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1310px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1410px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 200px">
-  <col style="width: 230px">
+  <col style="width: 260px">
   <col style="width: 177px">
   <col style="width: 104px">
   <col style="width: 238px">
@@ -242,7 +242,8 @@ aclnnStatus aclnnGluBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnGluBackward默认确定性实现。
 
 ## 调用示例
 

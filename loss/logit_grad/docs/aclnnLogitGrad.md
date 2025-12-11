@@ -58,8 +58,8 @@ aclnnStatus aclnnLogitGrad(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1330px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
+  <col style="width: 171px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 250px">
@@ -219,6 +219,9 @@ aclnnStatus aclnnLogitGrad(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnLogitGrad默认确定性实现。
 
 - eps的取值对x和输出的影响：
   - eps小于0时，x取值范围不在[0, 1]，输出NaN。
