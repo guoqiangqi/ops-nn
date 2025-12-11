@@ -96,6 +96,9 @@ static uint64_t GetUbDataNum(gert::TilingContext* context)
 
     uint64_t ubDataNumber = 0;
     bool isHighPerf = false;
+#if defined(HIGH_PERFORMANCE) && HIGH_PERFORMANCE == 1
+    isHighPerf = true;
+#endif
     bool isBf16 = (dataType == ge::DT_BF16); 
     bool isFp16 = (dataType == ge::DT_FLOAT16);
 
