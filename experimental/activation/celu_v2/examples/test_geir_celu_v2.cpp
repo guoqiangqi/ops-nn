@@ -129,23 +129,6 @@ uint32_t GetDataTypeSize(DataType dt)
     } else if (dt == ge::DT_FLOAT16) {
         dilation = twoByte;
     }
-    // } else if (dt == ge::DT_BF16) {
-    //     dilation = twoByte;
-    // } else if (dt == ge::DT_INT16) {
-    //     dilation = twoByte;
-    // } else if (dt == ge::DT_UINT16) {
-    //     dilation = twoByte;
-    // } else if (dt == ge::DT_INT32) {
-    //     dilation = fourByte;
-    // } else if (dt == ge::DT_UINT32) {
-    //     dilation = fourByte;
-    // } else if (dt == ge::DT_INT64) {
-    //     dilation = eightByte;
-    // } else if (dt == ge::DT_UINT64) {
-    //     dilation = eightByte;
-    // } else if (dt == ge::DT_INT8) {
-    //     dilation = oneByte;
-    // }
     return dilation;
 }
 
@@ -195,11 +178,9 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 
 int CreateOppInGraph(
     DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
-    // DataType inDtype, std::vector<ge::Tensor>& input,  std::vector<Operator>& outputs,
     Graph& graph)
 {
     Status ret = SUCCESS;
-    // 自定义代码：添加单算子定义到图中
     auto add1 = op::CeluV2("add1");
     std::vector<int64_t> xShape = {32, 4, 4, 4};
     ADD_INPUT(1, x1, inDtype, xShape,4);

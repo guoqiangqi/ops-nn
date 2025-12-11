@@ -33,5 +33,4 @@ __global__ __aicore__ void celu_v2(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_A
     NsCeluV2::CeluV2<DTYPE_X> op; 
     op.Init(x, z, &tilingData);      
     op.Process();                       
-
 }

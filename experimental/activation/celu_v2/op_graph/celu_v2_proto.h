@@ -21,8 +21,8 @@
 /*!
  * \file celu_v2_proto.h
  * \brief
-#ifndef OPS_OP_PROTO_INC_SUB_V2_H_
-#define OPS_OP_PROTO_INC_SUB_V2_H_
+#ifndef OPS_OP_PROTO_INC_CELU_V2_H_
+#define OPS_OP_PROTO_INC_CELU_V2_H_
 
 #include "graph/operator_reg.h"
 #include "graph/types.h"
@@ -42,12 +42,11 @@ namespace ge {
 *Compatible with the TensorFlow operator CeluV2.
 */
 REG_OP(CeluV2)
-    .INPUT(x1, TensorType({DT_FLOAT}))
-    .INPUT(x2, TensorType({DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .OUTPUT(z, TensorType({DT_FLOAT, DT_FLOAT16}))
     .ATTR(a, Float, 1.0)
     .OP_END_FACTORY_REG(CeluV2)
 
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_SUB_V2_H_
+#endif // OPS_OP_PROTO_INC_CELU_V2_H_

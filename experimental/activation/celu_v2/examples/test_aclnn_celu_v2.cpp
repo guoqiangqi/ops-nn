@@ -109,7 +109,7 @@ int main()
     aclTensor* selfX = nullptr;
     void* selfXDeviceAddr = nullptr;
     std::vector<int64_t> selfXShape = {128, 8, 8, 8};
-    std::vector<DataType> selfXHostData(2048, -2);
+    std::vector<DataType> selfXHostData(2048, -2.0f);
     ret = CreateAclTensor(selfXHostData, selfXShape, &selfXDeviceAddr, aclDataType::ACL_FLOAT, &selfX);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -127,7 +127,7 @@ int main()
     LOG_PRINT("Before GetWorkspaceSize: selfX=%p, out=%p\n", (void*)selfX, (void*)out);
     LOG_PRINT("Before GetWorkspaceSize: selfXDeviceAddr=%p, outDeviceAddr=%p\n",
           selfXDeviceAddr, outDeviceAddr);
-    // 4. 调用aclnnAddExample第一段接口
+    // 4. 调用aclnnCeluV2第一段接口
     ret = aclnnCeluV2GetWorkspaceSize(selfX, alpha, out, &workspaceSize, &executor);
     LOG_PRINT("aclnnCeluV2GetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n",
           ret, (unsigned long long)workspaceSize, (void*)executor);
@@ -140,9 +140,9 @@ int main()
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
 
-    // 5. 调用aclnnAddExample第二段接口
+    // 5. 调用aclnnCeluV2第二段接口
     ret = aclnnCeluV2(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddExample failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCeluV2 failed. ERROR: %d\n", ret); return ret);
 
     // 6. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
