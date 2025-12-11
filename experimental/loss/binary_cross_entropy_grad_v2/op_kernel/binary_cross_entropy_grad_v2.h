@@ -63,11 +63,11 @@ private:
     AscendC::GlobalTensor<T> weightGm;
     AscendC::GlobalTensor<T> outgradGm;
 
-    uint32_t coreDataNum;
-    uint32_t tileNum;
-    uint32_t tileDataNum;
-    uint32_t tailDataNum;
-    uint32_t processDataNum;
+    int64_t coreDataNum;
+    int64_t tileNum;
+    int64_t tileDataNum;
+    int64_t tailDataNum;
+    int64_t processDataNum;
 };
 
 template <typename T>
@@ -75,8 +75,8 @@ __aicore__ inline void BinaryCrossEntropyGradV2<T>::Init(GM_ADDR grad, GM_ADDR l
      GM_ADDR outgrad, const BinaryCrossEntropyGradV2TilingData* tilingData)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
-    uint32_t coreNum = AscendC::GetBlockIdx();
-    uint32_t globalBufferIndex = tilingData->bigCoreDataNum * AscendC::GetBlockIdx();
+    int64_t coreNum = AscendC::GetBlockIdx();
+    int64_t globalBufferIndex = tilingData->bigCoreDataNum * AscendC::GetBlockIdx();
     this->tileDataNum = tilingData->tileDataNum;
     if (coreNum < tilingData->tailBlockNum) { 
         this->coreDataNum = tilingData->bigCoreDataNum;
