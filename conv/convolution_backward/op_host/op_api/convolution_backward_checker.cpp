@@ -462,7 +462,7 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim) {
 
     // group >= 1
     OP_CHECK(params_.groups >= 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group[%ld] must be greater than or equal to 1.", params_.groups),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The group[%d] must be greater than or equal to 1.", params_.groups),
              return false);
     return true;
 }
