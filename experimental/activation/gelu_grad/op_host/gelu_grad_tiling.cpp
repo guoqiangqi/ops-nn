@@ -22,6 +22,9 @@
 
 namespace optiling {
 
+const uint64_t BLOCK_SIZE = 32;
+const uint64_t BUFFER_NUM = 2;
+
 static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
 {   
     GeluGradTilingData* tiling = context->GetTilingData<GeluGradTilingData>();
