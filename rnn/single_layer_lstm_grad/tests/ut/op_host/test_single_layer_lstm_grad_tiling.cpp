@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_dynamic_rnn_grad_tiling.cpp
+ * \file test_single_layer_lstm_grad_tiling.cpp
  * \brief
  */
 
@@ -31,7 +31,7 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-struct DynamicRnnGradCompileInfo {
+struct SingleLayerLstmGradCompileInfo {
     uint32_t aicCoreNum = 20;
     uint32_t aivCoreNum = 40;
     int64_t sysWorkspaceSize = 196608;
@@ -40,20 +40,20 @@ struct DynamicRnnGradCompileInfo {
 };
 
 
-class DynamicRnnGradTiling : public testing::Test {
+class SingleLayerLstmGradTiling : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "DynamicRnnGradTiling SetUp" << std::endl;
+        std::cout << "SingleLayerLstmGradTiling SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "DynamicRnnGradTiling TearDown" << std::endl;
+        std::cout << "SingleLayerLstmGradTiling TearDown" << std::endl;
     }
 };
 
-void TestDynamicRnnGradTiling(
+void TestSingleLayerLstmGradTiling(
     int64_t batch, int64_t timeStep, int64_t inputSize, int64_t hiddenSize, ge::DataType dataType,
     uint64_t expectTilingKey)
 {
@@ -80,9 +80,9 @@ void TestDynamicRnnGradTiling(
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     // Compile info
-    DynamicRnnGradCompileInfo compileInfo;
+    SingleLayerLstmGradCompileInfo compileInfo;
 
-    std::string op_type("DynamicRnnGrad");
+    std::string op_type("SingleLayerLstmGrad");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -91,7 +91,7 @@ void TestDynamicRnnGradTiling(
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                      .SetOpType("DynamicRnnGrad")
+                      .SetOpType("SingleLayerLstmGrad")
                       .NodeIoNum(16, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&xShape, &wShape, &bShape, &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape,
@@ -121,15 +121,7 @@ void TestDynamicRnnGradTiling(
                       .NodeOutputTd(3, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                        {{"cell_type", Ops::NN::AnyValue::CreateFrom<string>("LSTM")},
-                        {"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
-                        {"cell_depth", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                        {"use_peephole", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                        {"keep_prob", Ops::NN::AnyValue::CreateFrom<float32_t>(-1.0)},
-                        {"cell_clip", Ops::NN::AnyValue::CreateFrom<float32_t>(-1.0)},
-                        {"num_proj", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                        {"time_major", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                        {"forget_bias", Ops::NN::AnyValue::CreateFrom<float32_t>(0.0)},
+                        {{"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
                         {"gate_order", Ops::NN::AnyValue::CreateFrom<string>("ijfo")}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
@@ -150,8 +142,8 @@ void TestDynamicRnnGradTiling(
     // dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(DynamicRnnGradTiling, dynamic_rnn_grad_tilingkey_0)
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_tilingkey_0)
 {
-    std::cout << "run case: " << "dynamic_rnn_grad_tilingkey_0" << std::endl;
-    TestDynamicRnnGradTiling(8, 40, 8, 16, ge::DT_FLOAT, 0);
+    std::cout << "run case: " << "single_layer_lstm_grad_tilingkey_0" << std::endl;
+    TestSingleLayerLstmGradTiling(8, 40, 8, 16, ge::DT_FLOAT, 0);
 }

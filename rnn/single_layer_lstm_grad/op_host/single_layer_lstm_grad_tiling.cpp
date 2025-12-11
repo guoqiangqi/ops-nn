@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file dynamic_rnn_grad_tiling.cpp
+ * \file single_layer_lstm_grad_tiling.cpp
  * \brief
  */
 
-#include "dynamic_rnn_grad_tiling.h"
+#include "single_layer_lstm_grad_tiling.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling_base/tiling_base.h"
@@ -24,7 +24,7 @@
 #include "platform/platform_infos_def.h"
 
 namespace optiling {
-const std::string OP_NAME = "DynamicRnnGrad";
+const std::string OP_NAME = "SingleLayerLstmGrad";
 const int32_t GATES_NUM = 4;
 const int64_t AIV_DOUBLE = 2;
 const int64_t FP32_BYTES = 4;
@@ -75,26 +75,19 @@ const int64_t OUTPUT_DB_INDEX = 1;
 const int64_t OUTPUT_DX_INDEX = 2;
 const int64_t OUTPUT_DINIT_H_INDEX = 3;
 const int64_t OUTPUT_DINIT_C_INDEX = 4;
-const int64_t ATTR_CELL_TYPE_INDEX = 0;
-const int64_t ATTR_DIRECTION_INDEX = 1;
-const int64_t ATTR_CELL_DEPTH_INDEX = 2;
-const int64_t ATTR_USE_PEEPHOLE_INDEX = 3;
-const int64_t ATTR_KEEP_PROB_INDEX = 4;
-const int64_t ATTR_CELL_CLIP_INDEX = 5;
-const int64_t ATTR_NUM_PROJ_INDEX = 6;
-const int64_t ATTR_TIME_MAJOR_INDEX = 7;
-const int64_t ATTR_FORGET_BIAS_INDEX = 8;
-const int64_t ATTR_GATE_ORDER_INDEX = 9;
+const int64_t ATTR_DIRECTION_INDEX = 0;
+const int64_t ATTR_GATE_ORDER_INDEX = 1;
 const int64_t ZERO_DIM_TENSOR_FLAG = 0;
 const int64_t MAX_REDUCE_ROWS_FACTOR = 4;
 const int64_t WORKSPACE_FP32_MULTIPLIER = 2;
 const int64_t B_INDEX = 1;
 const int64_t T_INDEX = 0;
 const int64_t SIZE_INDEX = 2;
+const std::vector<std::string> SUPPORT_DIRECTION = {"UNIDIRECTIONAL", "REDIRECTIONAL"};
 
-class DynamicRnnGradTiling {
+class SingleLayerLstmGradTiling {
 public:
-    explicit DynamicRnnGradTiling(gert::TilingContext* context) : context_(context){};
+    explicit SingleLayerLstmGradTiling(gert::TilingContext* context) : context_(context){};
     ge::graphStatus Init();
     ge::graphStatus GetMMTilingDataSplit();
     ge::graphStatus GetMMTilingData();
@@ -116,9 +109,9 @@ public:
     bool ValidateInputShape (int index, const std::vector<int64_t>& expected_dims);
     bool ValidateOutputShape (int index, const std::vector<int64_t>& expected_dims);
 private:
-    DynamicRnnGradTilingData tilingData_;
+    SingleLayerLstmGradTilingData tilingData_;
     gert::TilingContext* context_ = nullptr;
-    DynamicRnnGradTilingParams rnnParams_;
+    SingleLayerLstmGradTilingParams rnnParams_;
     const char* nodeName_ = nullptr;
     int64_t alignedPara_ = DEFAULT_ALIGNED_FP32;
     int64_t inputDSize_ = FP32_BYTES;
@@ -129,7 +122,7 @@ private:
     CutBatchTilingParam xhHiddenParam_;
 };
 
-ge::graphStatus DynamicRnnGradTiling::GetMMTilingDataSplit()
+ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingDataSplit()
 {
     matmul_tiling::MultiCoreMatmulTiling rnnMatmul1;
     rnnParams_.usedCoreNum = context_->GetPlatformInfo()->GetCoreNum() * AIV_DOUBLE;
@@ -200,7 +193,7 @@ ge::graphStatus DynamicRnnGradTiling::GetMMTilingDataSplit()
     return ge::GRAPH_SUCCESS;
 }
 
-bool DynamicRnnGradTiling::CheckParamsDtype()
+bool SingleLayerLstmGradTiling::CheckParamsDtype()
 {
     // dtype support list
     std::vector<ge::DataType> supportDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
@@ -248,7 +241,7 @@ bool DynamicRnnGradTiling::CheckParamsDtype()
     return true;
 }
 
-bool DynamicRnnGradTiling::ValidateInputShape(int index, const std::vector<int64_t>& expected_dims)
+bool SingleLayerLstmGradTiling::ValidateInputShape(int index, const std::vector<int64_t>& expected_dims)
 {
   auto input = context_->GetInputShape(index);
   OP_CHECK_IF(input == nullptr,
@@ -269,7 +262,7 @@ bool DynamicRnnGradTiling::ValidateInputShape(int index, const std::vector<int64
   return true;
 };
 
-bool DynamicRnnGradTiling::ValidateOutputShape (int index, const std::vector<int64_t>& expected_dims)
+bool SingleLayerLstmGradTiling::ValidateOutputShape (int index, const std::vector<int64_t>& expected_dims)
 {
   auto output = context_->GetOutputShape(index);
   OP_CHECK_IF(output == nullptr,
@@ -290,7 +283,7 @@ bool DynamicRnnGradTiling::ValidateOutputShape (int index, const std::vector<int
   return true;
 };
 
-bool DynamicRnnGradTiling::CheckParamsShape()
+bool SingleLayerLstmGradTiling::CheckParamsShape()
 {
     // get input shape
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
@@ -320,7 +313,7 @@ bool DynamicRnnGradTiling::CheckParamsShape()
     OP_TILING_CHECK(
         rnnParams_.inputSize <= 0 || rnnParams_.hiddenSize <= 0 || rnnParams_.timeStep <= 0 || rnnParams_.batch <= 0,
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-        "Dynamicrnngrad tensor shape not support 0 or negtive, please check."), return false);
+        "SingleLayerLstmGrad tensor shape not support 0 or negtive, please check."), return false);
 
     // get optional input
     auto biasShape = context_->GetOptionalInputShape(INPUT_BIAS_INDEX);
@@ -368,34 +361,21 @@ bool DynamicRnnGradTiling::CheckParamsShape()
     return ret;
 }
 
-bool DynamicRnnGradTiling::CheckAttr()
+bool SingleLayerLstmGradTiling::CheckAttr()
 {
   return CheckAttrOps() == ge::GRAPH_SUCCESS && CheckAttrTiling() == ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicRnnGradTiling::CheckAttrTiling()
+ge::graphStatus SingleLayerLstmGradTiling::CheckAttrTiling()
 {
     // get attr
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    const int* numProj = attrs->GetAttrPointer<int>(ATTR_NUM_PROJ_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, numProj);
-    const bool* timeMajor = attrs->GetAttrPointer<bool>(ATTR_TIME_MAJOR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, timeMajor);
-    const float* forgetBias = attrs->GetAttrPointer<float>(ATTR_FORGET_BIAS_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, forgetBias);
     const char* gateOrder = attrs->GetAttrPointer<char>(ATTR_GATE_ORDER_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gateOrder);
-
-    OP_CHECK_IF(*numProj != 0,
-                    OP_LOGE(context_->GetNodeName(),
-                    "Dynamicrnn attr num_proj only support 0, please check."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!(*timeMajor),
-                    OP_LOGE(context_->GetNodeName(),
-                    "Dynamicrnn attr time_major only support true, please check."), return ge::GRAPH_FAILED);
     if (strcmp(gateOrder, "ifjo") != 0 && strcmp(gateOrder, "ijfo") != 0) {
         OP_LOGE(context_->GetNodeName(),
-            "Dynamicrnn attr gate_order [%s] is not support, please check.", gateOrder);
+            "SingleLayerLstmGrad attr gate_order [%s] is not support, please check.", gateOrder);
         return ge::GRAPH_FAILED;
     }
     rnnParams_.gateOrder = strcmp(gateOrder, "ijfo") == 0 ? static_cast<int64_t>(GateOrder::IJFO) :
@@ -403,42 +383,20 @@ ge::graphStatus DynamicRnnGradTiling::CheckAttrTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicRnnGradTiling::CheckAttrOps()
+ge::graphStatus SingleLayerLstmGradTiling::CheckAttrOps()
 {
     // get attr
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    const char* cellType = attrs->GetAttrPointer<char>(ATTR_CELL_TYPE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, cellType);
     const char* direction = attrs->GetAttrPointer<char>(ATTR_DIRECTION_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, direction);
-    const int* cellDepth = attrs->GetAttrPointer<int>(ATTR_CELL_DEPTH_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, cellDepth);
-    const bool* usePeephole = attrs->GetAttrPointer<bool>(ATTR_USE_PEEPHOLE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, usePeephole);
-    const float* keepProb = attrs->GetAttrPointer<float>(ATTR_KEEP_PROB_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, keepProb);
-    const float* cellClip = attrs->GetAttrPointer<float>(ATTR_CELL_CLIP_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, cellClip);
-    OP_CHECK_IF(strcmp(cellType, "LSTM") != 0,
+    OP_CHECK_IF(std::find(SUPPORT_DIRECTION.begin(), SUPPORT_DIRECTION.end(), direction) == SUPPORT_DIRECTION.end(),
                     OP_LOGE(context_->GetNodeName(),
-                    "Dynamicrnngrad attr cell_type is not support, please check."), return ge::GRAPH_FAILED);
-    std::vector<std::string> supportDirection = {"UNIDIRECTIONAL", "REDIRECTIONAL"};
-    OP_CHECK_IF(std::find(supportDirection.begin(), supportDirection.end(), direction) == supportDirection.end(),
-                    OP_LOGE(context_->GetNodeName(),
-                    "Dynamicrnngrad attr direction is not support, please check."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(*cellDepth != 1,
-                    OP_LOGE(context_->GetNodeName(),
-                    "Dynamicrnngrad attr cell_depth only support 1, please check."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(*usePeephole,
-                    OP_LOGE(context_->GetNodeName(),
-                    "Dynamicrnngrad attr use_peephole only support false, please check."), return ge::GRAPH_FAILED);
-
+                    "SingleLayerLstmGrad attr direction is not support, please check."), return ge::GRAPH_FAILED);
     rnnParams_.direction = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : 1;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DynamicRnnGradTiling::GetMMTilingData()
+ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingData()
 {
   auto dataType = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
   inputDSize_ = dataType == ge::DT_FLOAT ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
@@ -448,7 +406,7 @@ ge::graphStatus DynamicRnnGradTiling::GetMMTilingData()
   return ret;
 }
 
-void DynamicRnnGradTiling::VectorBlockCalculate()
+void SingleLayerLstmGradTiling::VectorBlockCalculate()
 {
     int64_t hiddenUbNum = rnnParams_.isSeqLength ? HIDDEN_UB_NUM_WITH_SEQ : HIDDEN_UB_NUM_WITHOUT_SEQ;
     int64_t sizeLimit = (rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / hiddenUbNum / FP32_BYTES / alignedPara_ *
@@ -470,7 +428,7 @@ void DynamicRnnGradTiling::VectorBlockCalculate()
     rnnParams_.baseM = sizeLimit / rnnParams_.baseN;
 }
 
-CutBatchTilingParam DynamicRnnGradTiling::CalculateCutBatchTilingParam(int64_t ubParaNum, int64_t alignedSize,
+CutBatchTilingParam SingleLayerLstmGradTiling::CalculateCutBatchTilingParam(int64_t ubParaNum, int64_t alignedSize,
     int64_t actualSize, int64_t copyMLinesMax, int64_t batch)
 {
     CutBatchTilingParam resParams;
@@ -492,7 +450,7 @@ CutBatchTilingParam DynamicRnnGradTiling::CalculateCutBatchTilingParam(int64_t u
     return resParams;
 }
 
-void DynamicRnnGradTiling::SplitDxhBlockCalculate()
+void SingleLayerLstmGradTiling::SplitDxhBlockCalculate()
 {
     int64_t factor = DEFAULT_SPLIT_FACTOR;
     int64_t ubParaNum = Ops::Base::CeilDiv((rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factor, alignedPara_) *
@@ -516,7 +474,7 @@ void DynamicRnnGradTiling::SplitDxhBlockCalculate()
     }
 }
 
-void DynamicRnnGradTiling::ConcatXhBlockCalculate()
+void SingleLayerLstmGradTiling::ConcatXhBlockCalculate()
 {
     int64_t factor = inputDSize_ == FP32_BYTES ? DEFAULT_COPY_FACTOR_FP32 : DEFAULT_COPY_FACTOR_FP16;
     int64_t ubParaNum = Ops::Base::CeilDiv((rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factor, alignedPara_) *
@@ -536,7 +494,7 @@ void DynamicRnnGradTiling::ConcatXhBlockCalculate()
     }
 }
 
-void DynamicRnnGradTiling::ReduceBlockCalculate()
+void SingleLayerLstmGradTiling::ReduceBlockCalculate()
 {
     rnnParams_.baseReduceN = Ops::Base::CeilDiv(
         Ops::Base::CeilDiv(rnnParams_.hiddenSize * GATES_NUM, rnnParams_.sysAivCoreNum), alignedPara_) * alignedPara_;
@@ -555,10 +513,10 @@ void DynamicRnnGradTiling::ReduceBlockCalculate()
       at a time) has to be handled within the kernel.*/
 }
 
-ge::graphStatus DynamicRnnGradTiling::Init()
+ge::graphStatus SingleLayerLstmGradTiling::Init()
 {
     nodeName_ = context_->GetNodeName();
-    OP_LOGD(nodeName_, "DynamicRnnGrad tiling starts running");
+    OP_LOGD(nodeName_, "SingleLayerLstmGrad tiling starts running");
     auto platformInfo = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     uint32_t aicCoreNum = ascendcPlatform.GetCoreNumAic();
@@ -618,7 +576,7 @@ ge::graphStatus DynamicRnnGradTiling::Init()
     return ge::GRAPH_SUCCESS;
 }
 
-void DynamicRnnGradTiling::SetTilingData()
+void SingleLayerLstmGradTiling::SetTilingData()
 {   
     tilingData_.set_ubSize(rnnParams_.ubSize);
     tilingData_.set_timeStep(rnnParams_.timeStep);
@@ -691,7 +649,7 @@ void DynamicRnnGradTiling::SetTilingData()
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
 
-void DynamicRnnGradTiling::LogCutBatchTilingParam(const std::string& paramName, const CutBatchTilingParam& param)
+void SingleLayerLstmGradTiling::LogCutBatchTilingParam(const std::string& paramName, const CutBatchTilingParam& param)
 {
     OP_LOGD(nodeName_, "%s.taskNum %ld.", paramName.c_str(), param.taskNum);
     OP_LOGD(nodeName_, "%s.copyMLines %ld.", paramName.c_str(), param.copyMLines);
@@ -703,7 +661,7 @@ void DynamicRnnGradTiling::LogCutBatchTilingParam(const std::string& paramName, 
     OP_LOGD(nodeName_, "%s.splitPreCore %ld.", paramName.c_str(), param.splitPreCore);
 }
 
-void DynamicRnnGradTiling::PrintTilingData()
+void SingleLayerLstmGradTiling::PrintTilingData()
 {
     nodeName_ = context_->GetNodeName();
     OP_LOGD(nodeName_, "Start printing");
@@ -745,9 +703,9 @@ void DynamicRnnGradTiling::PrintTilingData()
     OP_LOGD(nodeName_, "tiling end running");
 }
 
-static ge::graphStatus TilingFunc4DynamicRnnGrad(gert::TilingContext* context)
+static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* context)
 {
-    DynamicRnnGradTiling tilingObject(context);
+    SingleLayerLstmGradTiling tilingObject(context);
     if (tilingObject.Init()!=ge::GRAPH_SUCCESS){
         OP_LOGE(context->GetNodeName(),  "Tiling Init failed!");
         return ge::GRAPH_FAILED;
@@ -756,13 +714,13 @@ static ge::graphStatus TilingFunc4DynamicRnnGrad(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForDynamicRnnGrad(gert::TilingParseContext *context)
+ge::graphStatus TilingPrepareForSingleLayerLstmGrad(gert::TilingParseContext *context)
 {
   return ge::GRAPH_SUCCESS;
 }
 
 
-IMPL_OP_OPTILING(DynamicRnnGrad)
-    .Tiling(TilingFunc4DynamicRnnGrad)
-    .TilingParse<DynamicRnnGradCompileInfo>(TilingPrepareForDynamicRnnGrad);
+IMPL_OP_OPTILING(SingleLayerLstmGrad)
+    .Tiling(TilingFunc4SingleLayerLstmGrad)
+    .TilingParse<SingleLayerLstmGradCompileInfo>(TilingPrepareForSingleLayerLstmGrad);
 }

@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file dynamic_rnn_grad.h
+ * \file single_layer_lstm_grad.h
  * \brief
  */
-#ifndef _ASCENDC_DYNAMIC_RNN_GRAD_H_
-#define _ASCENDC_DYNAMIC_RNN_GRAD_H_
+#ifndef _SINGLE_LAYER_LSTM_GRAD_H_
+#define _SINGLE_LAYER_LSTM_GRAD_H_
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -154,7 +154,7 @@ class RNNGrad {
                               GM_ADDR f, GM_ADDR o, GM_ADDR tanhct, GM_ADDR seq_length,
                               GM_ADDR dw, GM_ADDR db, GM_ADDR dx,
                               GM_ADDR dhPrev, GM_ADDR dcPrev,
-                              const DynamicRnnGradTilingData* __restrict rnnTiling,
+                              const SingleLayerLstmGradTilingData* __restrict rnnTiling,
                               GM_ADDR workspace, TPipe* inputPipe) {
     pipe = inputPipe;
     ascendc_assert(GetBlockNum() != 0 && "block dim can not be zero!");
@@ -295,7 +295,7 @@ class RNNGrad {
   CutBatchTiling dxhHiddenTiling;
   CutBatchTiling xhInputTiling;
   CutBatchTiling xhHiddenTiling;
-  DynamicRnnGradTilingData tiling;
+  SingleLayerLstmGradTilingData tiling;
   TCubeTiling dwMMTiling;
   TCubeTiling dgateMMTiling;
 
@@ -725,199 +725,196 @@ class RNNGrad {
   }
 
   __aicore__ inline void LoadDgatesInputData(int64_t tIdx, bool firstLoop, bool useInitCH, int64_t calcSizeAlign) {
-      if constexpr (std::is_same<T, float>::value) {
-          if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
-              CopyTInput(seqTensor, inputGm.seqLengthGm, tIdx);
-          }
-          CopyTInput<float>(dyTensor, inputGm.dyGm, tIdx);
-          CopyTInput<float>(otTensor, inputGm.oGm, tIdx);
-          CopyTInput<float>(itTensor, inputGm.iGm, tIdx);
-          CopyTInput<float>(jtTensor, inputGm.jGm, tIdx);
-          CopyTInput<float>(ftTensor, inputGm.fGm, tIdx);
-          CopyTInput<float>(ctTensor, inputGm.cGm, tIdx);
-          
-          if (useInitCH) {
-              CopyTInput<float>(ctPreTensor, inputGm.initCGm, 0);
-          } else if (tiling.direction == DIRECTION_FORWARD) {
-              CopyTInput<float>(ctPreTensor, inputGm.cGm, tIdx - 1);
-          } else {
-              CopyTInput<float>(ctPreTensor, inputGm.cGm, tIdx + 1);
-          }
-          CopyTInput<float>(tanhTensor, inputGm.tanhctGm, tIdx);
-          
-          if (firstLoop) {
-              CopyTInput<float>(dhnextTensor, inputGm.dhGm, 0);
-              CopyTInput<float>(dcnextTensor, inputGm.dcGm, 0);
-          } else {
-              CopyTInput<float>(dhnextTensor, outputGm.dhPrevGm, 0);
-              CopyTInput<float>(dcnextTensor, outputGm.dcPrevGm, 0);
-          }
-          MTE2ToVSync();
-      } else if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
-          if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
-              CopyTInput<T>(seqTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.seqLengthGm, tIdx);
-          }
-          CopyTInput<T>(dyTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dyGm, tIdx);
-          CopyTInput<T>(otTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.oGm, tIdx);
-          CopyTInput<T>(itTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.iGm, tIdx);
-          CopyTInput<T>(jtTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.jGm, tIdx);
-          CopyTInput<T>(ftTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.fGm, tIdx);
-          CopyTInput<T>(ctTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cGm, tIdx);
-          
-          if (useInitCH) {
-              CopyTInput<T>(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.initCGm, 0);
-          } else if (tiling.direction == DIRECTION_FORWARD) {
-              CopyTInput<T>(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cGm, tIdx - 1);
-          } else {
-              CopyTInput<T>(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cGm, tIdx + 1);
-          }
-          
-          CopyTInput<T>(tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.tanhctGm, tIdx);
-          
-          if (firstLoop) {
-              CopyTInput<T>(dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dhGm, 0);
-              CopyTInput<T>(dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dcGm, 0);
-              MTE2ToVSync();
-              Cast(dhnextTensor, dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-              Cast(dcnextTensor, dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-              PipeBarrier<PIPE_V>();
-          } else {
-              CopyTInput16Aligned<float>(dhnextTensor, outputGm.dhPrevFp32Gm, 0);
-              CopyTInput16Aligned<float>(dcnextTensor, outputGm.dcPrevFp32Gm, 0);
-          }
-          
-          MTE2ToVSync();
-
-          if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
-              Cast(seqTensor, seqTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          }
-          Cast(dyTensor, dyTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          Cast(otTensor, otTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          Cast(itTensor, itTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          Cast(jtTensor, jtTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          Cast(ftTensor, ftTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          Cast(ctTensor, ctTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          Cast(ctPreTensor, ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          Cast(tanhTensor, tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
-          
-          PipeBarrier<PIPE_V>();
+    if constexpr (std::is_same<T, float>::value) {
+      if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
+        CopyTInput(seqTensor, inputGm.seqLengthGm, tIdx);
       }
+      CopyTInput<float>(dyTensor, inputGm.dyGm, tIdx);
+      CopyTInput<float>(otTensor, inputGm.oGm, tIdx);
+      CopyTInput<float>(itTensor, inputGm.iGm, tIdx);
+      CopyTInput<float>(jtTensor, inputGm.jGm, tIdx);
+      CopyTInput<float>(ftTensor, inputGm.fGm, tIdx);
+      CopyTInput<float>(ctTensor, inputGm.cGm, tIdx);
+      if (useInitCH) {
+          CopyTInput<float>(ctPreTensor, inputGm.initCGm, 0);
+      } else if (tiling.direction == DIRECTION_FORWARD) {
+          CopyTInput<float>(ctPreTensor, inputGm.cGm, tIdx - 1);
+      } else {
+          CopyTInput<float>(ctPreTensor, inputGm.cGm, tIdx + 1);
+      }
+      CopyTInput<float>(tanhTensor, inputGm.tanhctGm, tIdx);
+      if (firstLoop) {
+          CopyTInput<float>(dhnextTensor, inputGm.dhGm, 0);
+          CopyTInput<float>(dcnextTensor, inputGm.dcGm, 0);
+      } else {
+          CopyTInput<float>(dhnextTensor, outputGm.dhPrevGm, 0);
+          CopyTInput<float>(dcnextTensor, outputGm.dcPrevGm, 0);
+      }
+      MTE2ToVSync();
+    } else if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
+      if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
+          CopyTInput<T>(seqTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.seqLengthGm, tIdx);
+      }
+      CopyTInput<T>(dyTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dyGm, tIdx);
+      CopyTInput<T>(otTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.oGm, tIdx);
+      CopyTInput<T>(itTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.iGm, tIdx);
+      CopyTInput<T>(jtTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.jGm, tIdx);
+      CopyTInput<T>(ftTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.fGm, tIdx);
+      CopyTInput<T>(ctTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cGm, tIdx);
+      
+      if (useInitCH) {
+          CopyTInput<T>(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.initCGm, 0);
+      } else if (tiling.direction == DIRECTION_FORWARD) {
+          CopyTInput<T>(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cGm, tIdx - 1);
+      } else {
+          CopyTInput<T>(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cGm, tIdx + 1);
+      }
+
+      CopyTInput<T>(tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.tanhctGm, tIdx);
+      
+      if (firstLoop) {
+        CopyTInput<T>(dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dhGm, 0);
+        CopyTInput<T>(dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dcGm, 0);
+        MTE2ToVSync();
+        Cast(dhnextTensor, dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+        Cast(dcnextTensor, dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+        PipeBarrier<PIPE_V>();
+      } else {
+        CopyTInput16Aligned<float>(dhnextTensor, outputGm.dhPrevFp32Gm, 0);
+        CopyTInput16Aligned<float>(dcnextTensor, outputGm.dcPrevFp32Gm, 0);
+      }
+      
+      MTE2ToVSync();
+
+      if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
+        Cast(seqTensor, seqTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      }
+      Cast(dyTensor, dyTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(otTensor, otTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(itTensor, itTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(jtTensor, jtTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(ftTensor, ftTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(ctTensor, ctTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(ctPreTensor, ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      Cast(tanhTensor, tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+      
+      PipeBarrier<PIPE_V>();
+    }
   }
 
   __aicore__ inline void ComputeDgates(int64_t calcSizeAlign) {
-      // dh(t)
-      Add(dhtTensor, dyTensor, dhnextTensor, calcSizeAlign);
-      Mul(dctTensor, tanhTensor, tanhTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
+    // dh(t)
+    Add(dhtTensor, dyTensor, dhnextTensor, calcSizeAlign);
+    Mul(dctTensor, tanhTensor, tanhTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(tmpCTensor, otTensor, dhtTensor, calcSizeAlign);
+    Muls(dctTensor, dctTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(dctTensor, dctTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dctTensor, dctTensor, tmpCTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Add(dctTensor, dctTensor, dcnextTensor, calcSizeAlign);
 
-      Mul(tmpCTensor, otTensor, dhtTensor, calcSizeAlign);
-      Muls(dctTensor, dctTensor, FLOAT_NEG_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Adds(dctTensor, dctTensor, FLOAT_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(dctTensor, dctTensor, tmpCTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Add(dctTensor, dctTensor, dcnextTensor, calcSizeAlign);
+    // do(t)
+    Muls(otTensor, otTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(otTensor, otTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dotTensor, tmpCTensor, tanhTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dotTensor, dotTensor, otTensor, calcSizeAlign);
 
-      // do(t)
-      Muls(otTensor, otTensor, FLOAT_NEG_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Adds(otTensor, otTensor, FLOAT_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(dotTensor, tmpCTensor, tanhTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(dotTensor, dotTensor, otTensor, calcSizeAlign);
+    // dj(t)
+    Mul(djtTensor, jtTensor, jtTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Muls(djtTensor, djtTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(djtTensor, djtTensor, FLOAT_ONE, calcSizeAlign);
+    Mul(tmpJTensor, dctTensor, itTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(djtTensor, tmpJTensor, djtTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    
+    // di(t)
+    Muls(ditTensor, itTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(ditTensor, ditTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(ditTensor, ditTensor, jtTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(ditTensor, ditTensor, tmpJTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
 
-      // dj(t)
-      Mul(djtTensor, jtTensor, jtTensor, calcSizeAlign);
+    // df(t)
+    Muls(dftTensor, ftTensor, FLOAT_NEG_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Adds(dftTensor, dftTensor, FLOAT_ONE, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dftTensor, dftTensor, ftTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dftTensor, dftTensor, dctTensor, calcSizeAlign);
+    PipeBarrier<PIPE_V>();
+    Mul(dftTensor, dftTensor, ctPreTensor, calcSizeAlign);
+    
+    // dc_prev
+    Mul(dctTensor, dctTensor, ftTensor, calcSizeAlign);
+    
+    // apply seqlength
+    if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
       PipeBarrier<PIPE_V>();
-      Muls(djtTensor, djtTensor, FLOAT_NEG_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Adds(djtTensor, djtTensor, FLOAT_ONE, calcSizeAlign);
-      Mul(tmpJTensor, dctTensor, itTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(djtTensor, tmpJTensor, djtTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      
-      // di(t)
-      Muls(ditTensor, itTensor, FLOAT_NEG_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Adds(ditTensor, ditTensor, FLOAT_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(ditTensor, ditTensor, jtTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(ditTensor, ditTensor, tmpJTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-
-      // df(t)
-      Muls(dftTensor, ftTensor, FLOAT_NEG_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Adds(dftTensor, dftTensor, FLOAT_ONE, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(dftTensor, dftTensor, ftTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(dftTensor, dftTensor, dctTensor, calcSizeAlign);
-      PipeBarrier<PIPE_V>();
-      Mul(dftTensor, dftTensor, ctPreTensor, calcSizeAlign);
-      
-      // dc_prev
-      Mul(dctTensor, dctTensor, ftTensor, calcSizeAlign);
-      
-      // apply seqlength
-      if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
-          PipeBarrier<PIPE_V>();
-          Mul(ditTensor, ditTensor, seqTensor, calcSizeAlign);
-          Mul(djtTensor, djtTensor, seqTensor, calcSizeAlign);
-          Mul(dftTensor, dftTensor, seqTensor, calcSizeAlign);
-          Mul(dotTensor, dotTensor, seqTensor, calcSizeAlign);
-          Mul(dctTensor, dctTensor, seqTensor, calcSizeAlign);
-      }
-      VToMTE3Sync();
+      Mul(ditTensor, ditTensor, seqTensor, calcSizeAlign);
+      Mul(djtTensor, djtTensor, seqTensor, calcSizeAlign);
+      Mul(dftTensor, dftTensor, seqTensor, calcSizeAlign);
+      Mul(dotTensor, dotTensor, seqTensor, calcSizeAlign);
+      Mul(dctTensor, dctTensor, seqTensor, calcSizeAlign);
+    }
+    VToMTE3Sync();
   }
 
   __aicore__ inline void StoreDgatesResults(int64_t tIdx, GlobalTensor<float>& mixGm, bool useInitCH, int64_t nShapeAligned, int64_t calcSizeAlign) {
-      if (tiling.gateOrder == GATE_ORDER_IJFO) { // ijfo
-          CopyOutputGate(mixGm, ditTensor, OFFSET_I, nShapeAligned);
-          CopyOutputGate(mixGm, djtTensor, OFFSET_J, nShapeAligned);
-          CopyOutputGate(mixGm, dftTensor, OFFSET_F, nShapeAligned);
-          CopyOutputGate(mixGm, dotTensor, OFFSET_O, nShapeAligned);
-      } else { // ifjo
-          CopyOutputGate(mixGm, ditTensor, OFFSET_I, nShapeAligned);
-          CopyOutputGate(mixGm, dftTensor, OFFSET_J, nShapeAligned);
-          CopyOutputGate(mixGm, djtTensor, OFFSET_F, nShapeAligned);
-          CopyOutputGate(mixGm, dotTensor, OFFSET_O, nShapeAligned);
-      }
+    if (tiling.gateOrder == GATE_ORDER_IJFO) { // ijfo
+      CopyOutputGate(mixGm, ditTensor, OFFSET_I, nShapeAligned);
+      CopyOutputGate(mixGm, djtTensor, OFFSET_J, nShapeAligned);
+      CopyOutputGate(mixGm, dftTensor, OFFSET_F, nShapeAligned);
+      CopyOutputGate(mixGm, dotTensor, OFFSET_O, nShapeAligned);
+    } else { // ifjo
+      CopyOutputGate(mixGm, ditTensor, OFFSET_I, nShapeAligned);
+      CopyOutputGate(mixGm, dftTensor, OFFSET_J, nShapeAligned);
+      CopyOutputGate(mixGm, djtTensor, OFFSET_F, nShapeAligned);
+      CopyOutputGate(mixGm, dotTensor, OFFSET_O, nShapeAligned);
+    }
 
-      // copy dc_prev out
-      if (useInitCH && std::is_same<T, half>::value) {
-          PipeBarrier<PIPE_V>();
-          Cast(dctTensor.template ReinterpretCast<T>(), dctTensor, RoundMode::CAST_NONE, calcSizeAlign);
-          VToMTE3Sync();
-          CopyOutputDcPrev(outputGm.dcPrevGm, dctTensor.template ReinterpretCast<T>(), nShapeAligned);
-      } else if (useInitCH && std::is_same<T, bfloat16_t>::value) {
-          PipeBarrier<PIPE_V>();
-          Cast(dctTensor.template ReinterpretCast<T>(), dctTensor, RoundMode::CAST_RINT, calcSizeAlign);
-          VToMTE3Sync();
-          CopyOutputDcPrev(outputGm.dcPrevGm, dctTensor.template ReinterpretCast<T>(), nShapeAligned);
-      } else {
-          CopyOutputDcPrev(outputGm.dcPrevFp32Gm, dctTensor, nShapeAligned);
-      }
-      MTE3ToMTE2Sync();
+    // copy dc_prev out
+    if (useInitCH && std::is_same<T, half>::value) {
+      PipeBarrier<PIPE_V>();
+      Cast(dctTensor.template ReinterpretCast<T>(), dctTensor, RoundMode::CAST_NONE, calcSizeAlign);
+      VToMTE3Sync();
+      CopyOutputDcPrev(outputGm.dcPrevGm, dctTensor.template ReinterpretCast<T>(), nShapeAligned);
+    } else if (useInitCH && std::is_same<T, bfloat16_t>::value) {
+      PipeBarrier<PIPE_V>();
+      Cast(dctTensor.template ReinterpretCast<T>(), dctTensor, RoundMode::CAST_RINT, calcSizeAlign);
+      VToMTE3Sync();
+      CopyOutputDcPrev(outputGm.dcPrevGm, dctTensor.template ReinterpretCast<T>(), nShapeAligned);
+    } else {
+      CopyOutputDcPrev(outputGm.dcPrevFp32Gm, dctTensor, nShapeAligned);
+    }
+    MTE3ToMTE2Sync();
   }
 
   __aicore__ inline void ProcessDgatesOnce(int64_t tIdx, GlobalTensor<float>& mixGm) {
-      bool firstLoop = ((tIdx == tiling.timeStep - 1) && tiling.direction == DIRECTION_FORWARD) ||
-                      ((tIdx == 0) && tiling.direction == DIRECTION_BACKWARD);
-      bool useInitCH = (tIdx == 0 && tiling.direction == DIRECTION_FORWARD) || 
-                      (tIdx == tiling.timeStep - 1 && tiling.direction == DIRECTION_BACKWARD);
-      int64_t nShapeAligned = Ceil(block_.nShape, calBlockSize) * calBlockSize;
-      calcSizeAlign = block_.mShape * nShapeAligned;
+    bool firstLoop = ((tIdx == tiling.timeStep - 1) && tiling.direction == DIRECTION_FORWARD) ||
+                    ((tIdx == 0) && tiling.direction == DIRECTION_BACKWARD);
+    bool useInitCH = (tIdx == 0 && tiling.direction == DIRECTION_FORWARD) || 
+                    (tIdx == tiling.timeStep - 1 && tiling.direction == DIRECTION_BACKWARD);
+    int64_t nShapeAligned = Ceil(block_.nShape, calBlockSize) * calBlockSize;
+    calcSizeAlign = block_.mShape * nShapeAligned;
 
-      LoadDgatesInputData(tIdx, firstLoop, useInitCH, calcSizeAlign);
-      
-      ComputeDgates(calcSizeAlign);
-      
-      StoreDgatesResults(tIdx, mixGm, useInitCH, nShapeAligned, calcSizeAlign);
+    LoadDgatesInputData(tIdx, firstLoop, useInitCH, calcSizeAlign);
+    
+    ComputeDgates(calcSizeAlign);
+    
+    StoreDgatesResults(tIdx, mixGm, useInitCH, nShapeAligned, calcSizeAlign);
   }
 
   __aicore__ inline void ProcessReduce() {
@@ -1128,168 +1125,168 @@ class RNNGrad {
   }
 
   __aicore__ inline void ProcessDxSplitLarge(int64_t tIdx) {
-      // Process dx when inputsize and hiddensize is large.
-      auto curBlockIdx = GetBlockIdx();
+    // Process dx when inputsize and hiddensize is large.
+    auto curBlockIdx = GetBlockIdx();
 
-      int64_t curCoreTaskNumC = curBlockIdx < dxhInputTiling.splitPreCore ?
-          (dxhInputTiling.splitTaskPerCore + 1) : dxhInputTiling.splitTaskPerCore;
-      int64_t startTaskIdC = curBlockIdx < dxhInputTiling.splitPreCore ?
-          (curCoreTaskNumC * curBlockIdx) : (curCoreTaskNumC * curBlockIdx + dxhInputTiling.splitPreCore);
+    int64_t curCoreTaskNumC = curBlockIdx < dxhInputTiling.splitPreCore ?
+        (dxhInputTiling.splitTaskPerCore + 1) : dxhInputTiling.splitTaskPerCore;
+    int64_t startTaskIdC = curBlockIdx < dxhInputTiling.splitPreCore ?
+        (curCoreTaskNumC * curBlockIdx) : (curCoreTaskNumC * curBlockIdx + dxhInputTiling.splitPreCore);
 
-      LocalTensor<uint8_t> totalUb = subDataBuf.Get<uint8_t>();
-      LocalTensor<T> dxUb = totalUb.ReinterpretCast<T>();
-      LocalTensor<float> dxFp32Ub;
-      LocalTensor<T> outDxUb;
+    LocalTensor<uint8_t> totalUb = subDataBuf.Get<uint8_t>();
+    LocalTensor<T> dxUb = totalUb.ReinterpretCast<T>();
+    LocalTensor<float> dxFp32Ub;
+    LocalTensor<T> outDxUb;
 
-      if constexpr (!std::is_same<T, float>::value) {
-          dxFp32Ub = totalUb[dxhInputTiling.copyMLines * dxhInputTiling.copyNLength * sizeof(T)].template ReinterpretCast<float>();
-          outDxUb = dxUb;
-      } else {
-          outDxUb = dxUb;
+    if constexpr (!std::is_same<T, float>::value) {
+      dxFp32Ub = totalUb[dxhInputTiling.copyMLines * dxhInputTiling.copyNLength * sizeof(T)].template ReinterpretCast<float>();
+      outDxUb = dxUb;
+    } else {
+      outDxUb = dxUb;
+    }
+
+    for (int64_t taskLoopId = 0; taskLoopId < curCoreTaskNumC; taskLoopId++) {
+      int64_t taskIdx = startTaskIdC + taskLoopId;
+      int64_t curMLines = (taskIdx == dxhInputTiling.taskNum - 1) ?
+                          dxhInputTiling.copyMLinesTail : dxhInputTiling.copyMLines;
+        
+      for (int32_t nLoopIdx = 0; nLoopIdx < dxhInputTiling.nLoop; nLoopIdx++) {
+        int64_t curCopyNLength = (nLoopIdx == dxhInputTiling.nLoop - 1) ?
+                                dxhInputTiling.copyNLengthTail : dxhInputTiling.copyNLength;
+        int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
+        DataCopyExtParams dataCopyInDxParams{
+            static_cast<uint16_t>(curMLines),
+            static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES), 
+            static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES),
+            static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR), 0
+        };
+        DataCopyPadExtParams<float> padInParams = {false, 0, 0, 0};
+        
+        DataCopyPad(dxFp32Ub,
+          outputGm.dxhGm[taskIdx * (tiling.hiddenSize + tiling.inputSize) * dxhInputTiling.copyMLines +
+                          dxhInputTiling.copyNLength * nLoopIdx],
+          dataCopyInDxParams, padInParams);
+
+        if constexpr (std::is_same<T, half>::value) {
+          MTE2ToVSync();
+          Cast(dxUb, dxFp32Ub, RoundMode::CAST_NONE, curCopyNLengthAligned * curMLines);
+          VToMTE3Sync();
+          VToMTE2Sync();
+        } else if constexpr (std::is_same<T, bfloat16_t>::value) {
+          MTE2ToVSync();
+          Cast(dxUb, dxFp32Ub, RoundMode::CAST_RINT, curCopyNLengthAligned * curMLines);
+          VToMTE3Sync();
+          VToMTE2Sync();
+        } else {
+          MTE2ToMTE3Sync();
+        }
+
+        DataCopyExtParams dataCopyDxParams{
+          static_cast<uint16_t>(curMLines),
+          static_cast<uint32_t>(curCopyNLength * paraBytes),
+          static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / calBlockSize), 0, 0
+        };
+        DataCopyPad(outputGm.dxGm[tIdx * tiling.batch * tiling.inputSize +
+                                  taskIdx * tiling.inputSize * dxhInputTiling.copyMLines +
+                                  dxhInputTiling.copyNLength * nLoopIdx],
+                    outDxUb, dataCopyDxParams);
+        
+        if constexpr (std::is_same<T, float>::value) {
+          MTE3ToMTE2Sync();
+        } else {
+          MTE3ToVSync();
+        }
       }
-
-      for (int64_t taskLoopId = 0; taskLoopId < curCoreTaskNumC; taskLoopId++) {
-          int64_t taskIdx = startTaskIdC + taskLoopId;
-          int64_t curMLines = (taskIdx == dxhInputTiling.taskNum - 1) ?
-                              dxhInputTiling.copyMLinesTail : dxhInputTiling.copyMLines;
-          
-          for (int32_t nLoopIdx = 0; nLoopIdx < dxhInputTiling.nLoop; nLoopIdx++) {
-              int64_t curCopyNLength = (nLoopIdx == dxhInputTiling.nLoop - 1) ?
-                                      dxhInputTiling.copyNLengthTail : dxhInputTiling.copyNLength;
-              int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
-              DataCopyExtParams dataCopyInDxParams{
-                  static_cast<uint16_t>(curMLines),
-                  static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES), 
-                  static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES),
-                  static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR), 0
-              };
-              DataCopyPadExtParams<float> padInParams = {false, 0, 0, 0};
-              
-              DataCopyPad(dxFp32Ub,
-                  outputGm.dxhGm[taskIdx * (tiling.hiddenSize + tiling.inputSize) * dxhInputTiling.copyMLines +
-                                dxhInputTiling.copyNLength * nLoopIdx],
-                  dataCopyInDxParams, padInParams);
-
-              if constexpr (std::is_same<T, half>::value) {
-                  MTE2ToVSync();
-                  Cast(dxUb, dxFp32Ub, RoundMode::CAST_NONE, curCopyNLengthAligned * curMLines);
-                  VToMTE3Sync();
-                  VToMTE2Sync();
-              } else if constexpr (std::is_same<T, bfloat16_t>::value) {
-                  MTE2ToVSync();
-                  Cast(dxUb, dxFp32Ub, RoundMode::CAST_RINT, curCopyNLengthAligned * curMLines);
-                  VToMTE3Sync();
-                  VToMTE2Sync();
-              } else {
-                  MTE2ToMTE3Sync();
-              }
-
-              DataCopyExtParams dataCopyDxParams{
-                  static_cast<uint16_t>(curMLines),
-                  static_cast<uint32_t>(curCopyNLength * paraBytes),
-                  static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / calBlockSize), 0, 0
-              };
-              DataCopyPad(outputGm.dxGm[tIdx * tiling.batch * tiling.inputSize +
-                                        taskIdx * tiling.inputSize * dxhInputTiling.copyMLines +
-                                        dxhInputTiling.copyNLength * nLoopIdx],
-                          outDxUb, dataCopyDxParams);
-              
-              if constexpr (std::is_same<T, float>::value) {
-                  MTE3ToMTE2Sync();
-              } else {
-                  MTE3ToVSync();
-              }
-          }
-      }
+    }
   }
 
   __aicore__ inline void ProcessDhSplitLarge(int64_t tIdx, bool useInitCH) {
-      // Process dh_prev when inputsize and hiddensize is large.
-      auto curBlockIdx = GetBlockIdx();
-      
-      int64_t curCoreTaskNumH = curBlockIdx < dxhHiddenTiling.splitPreCore ?
-                                (dxhHiddenTiling.splitTaskPerCore + 1) : dxhHiddenTiling.splitTaskPerCore;
-      int64_t startTaskIdH = curBlockIdx < dxhHiddenTiling.splitPreCore ? 
-                            (curCoreTaskNumH * curBlockIdx) : (curCoreTaskNumH * curBlockIdx + dxhHiddenTiling.splitPreCore);
+    // Process dh_prev when inputsize and hiddensize is large.
+    auto curBlockIdx = GetBlockIdx();
+    
+    int64_t curCoreTaskNumH = curBlockIdx < dxhHiddenTiling.splitPreCore ?
+                              (dxhHiddenTiling.splitTaskPerCore + 1) : dxhHiddenTiling.splitTaskPerCore;
+    int64_t startTaskIdH = curBlockIdx < dxhHiddenTiling.splitPreCore ? 
+                          (curCoreTaskNumH * curBlockIdx) : (curCoreTaskNumH * curBlockIdx + dxhHiddenTiling.splitPreCore);
 
-      LocalTensor<uint8_t> totalUb = subDataBuf.Get<uint8_t>();
-      LocalTensor<T> dhUb = totalUb.ReinterpretCast<T>();
-      LocalTensor<float> dhFp32Ub;
-      LocalTensor<T> outDhUb;
+    LocalTensor<uint8_t> totalUb = subDataBuf.Get<uint8_t>();
+    LocalTensor<T> dhUb = totalUb.ReinterpretCast<T>();
+    LocalTensor<float> dhFp32Ub;
+    LocalTensor<T> outDhUb;
 
-      if constexpr (!std::is_same<T, float>::value) {
-          dhFp32Ub = totalUb[dxhHiddenTiling.copyMLines * dxhHiddenTiling.copyNLength * sizeof(T)].template ReinterpretCast<float>();
-          outDhUb = dhUb;
-      } else {
-          outDhUb = dhUb;
-      }
+    if constexpr (!std::is_same<T, float>::value) {
+      dhFp32Ub = totalUb[dxhHiddenTiling.copyMLines * dxhHiddenTiling.copyNLength * sizeof(T)].template ReinterpretCast<float>();
+      outDhUb = dhUb;
+    } else {
+      outDhUb = dhUb;
+    }
 
-      for (int64_t taskLoopId = 0; taskLoopId < curCoreTaskNumH; taskLoopId++) {
-          int64_t taskIdx = startTaskIdH + taskLoopId;
-          int64_t curMLines = (taskIdx == dxhHiddenTiling.taskNum - 1) ? 
-                              dxhHiddenTiling.copyMLinesTail : dxhHiddenTiling.copyMLines;
+    for (int64_t taskLoopId = 0; taskLoopId < curCoreTaskNumH; taskLoopId++) {
+        int64_t taskIdx = startTaskIdH + taskLoopId;
+        int64_t curMLines = (taskIdx == dxhHiddenTiling.taskNum - 1) ? 
+                            dxhHiddenTiling.copyMLinesTail : dxhHiddenTiling.copyMLines;
+        
+      for (int64_t nLoopIdx = 0; nLoopIdx < dxhHiddenTiling.nLoop; nLoopIdx++) {
+        int64_t curCopyNLength = (nLoopIdx == dxhHiddenTiling.nLoop - 1) ? 
+                                dxhHiddenTiling.copyNLengthTail : dxhHiddenTiling.copyNLength;
+        int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
+        DataCopyExtParams dataCopyInDxParams{
+          static_cast<uint16_t>(curMLines),
+          static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES),
+          static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES),
+          static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR), 0
+        };
+        DataCopyPadExtParams<float> padInParams = {false, 0, 0, 0};
+        
+        DataCopyPad(dhFp32Ub, 
+            outputGm.dxhGm[taskIdx * (tiling.hiddenSize + tiling.inputSize) * dxhHiddenTiling.copyMLines +
+                          tiling.inputSize + dxhHiddenTiling.copyNLength * nLoopIdx], 
+            dataCopyInDxParams, padInParams);
+        
+        if (useInitCH && std::is_same<T, half>::value) {
+          MTE2ToVSync();
+          Cast(dhUb, dhFp32Ub, RoundMode::CAST_NONE, curCopyNLengthAligned * curMLines);
+          VToMTE3Sync();
+          VToMTE2Sync();
           
-          for (int64_t nLoopIdx = 0; nLoopIdx < dxhHiddenTiling.nLoop; nLoopIdx++) {
-              int64_t curCopyNLength = (nLoopIdx == dxhHiddenTiling.nLoop - 1) ? 
-                                      dxhHiddenTiling.copyNLengthTail : dxhHiddenTiling.copyNLength;
-              int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
-              DataCopyExtParams dataCopyInDxParams{
-                  static_cast<uint16_t>(curMLines),
-                  static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES),
-                  static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES),
-                  static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR), 0
-              };
-              DataCopyPadExtParams<float> padInParams = {false, 0, 0, 0};
-              
-              DataCopyPad(dhFp32Ub, 
-                  outputGm.dxhGm[taskIdx * (tiling.hiddenSize + tiling.inputSize) * dxhHiddenTiling.copyMLines +
-                                tiling.inputSize + dxhHiddenTiling.copyNLength * nLoopIdx], 
-                  dataCopyInDxParams, padInParams);
-              
-              if (useInitCH && std::is_same<T, half>::value) {
-                  MTE2ToVSync();
-                  Cast(dhUb, dhFp32Ub, RoundMode::CAST_NONE, curCopyNLengthAligned * curMLines);
-                  VToMTE3Sync();
-                  VToMTE2Sync();
-                  
-                  DataCopyExtParams dataCopyDhParams{
-                      static_cast<uint16_t>(curMLines),
-                      static_cast<uint32_t>(curCopyNLength * paraBytes),
-                      static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / calBlockSize), 0, 0
-                  };
-                  DataCopyPad(outputGm.dhPrevGm[taskIdx * tiling.hiddenSize * dxhHiddenTiling.copyMLines +
-                                                dxhHiddenTiling.copyNLength * nLoopIdx],
-                              dhUb, dataCopyDhParams);
-                  MTE3ToVSync();
-              } else if (useInitCH && std::is_same<T, bfloat16_t>::value) {
-                  MTE2ToVSync();
-                  Cast(dhUb, dhFp32Ub, RoundMode::CAST_RINT, curCopyNLengthAligned * curMLines);
-                  VToMTE3Sync();
-                  VToMTE2Sync();
-                  
-                  DataCopyExtParams dataCopyDhParams{
-                      static_cast<uint16_t>(curMLines),
-                      static_cast<uint32_t>(curCopyNLength * paraBytes),
-                      static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / calBlockSize), 0, 0
-                  };
-                  DataCopyPad(outputGm.dhPrevGm[taskIdx * tiling.hiddenSize * dxhHiddenTiling.copyMLines +
-                                                dxhHiddenTiling.copyNLength * nLoopIdx], 
-                              dhUb, dataCopyDhParams);
-                  MTE3ToVSync();            
-              } else {
-                  MTE2ToMTE3Sync();
-                  DataCopyExtParams dataCopyDhParams{
-                      static_cast<uint16_t>(curMLines),
-                      static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES), 
-                      static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR), 0, 0
-                  };
-                  DataCopyPad(outputGm.dhPrevFp32Gm[taskIdx * tiling.hiddenSize * dxhHiddenTiling.copyMLines +
-                      dxhHiddenTiling.copyNLength * nLoopIdx], 
-                      dhFp32Ub, dataCopyDhParams);
-                  MTE3ToMTE2Sync();
-              }
-          }
+          DataCopyExtParams dataCopyDhParams{
+            static_cast<uint16_t>(curMLines),
+            static_cast<uint32_t>(curCopyNLength * paraBytes),
+            static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / calBlockSize), 0, 0
+          };
+          DataCopyPad(outputGm.dhPrevGm[taskIdx * tiling.hiddenSize * dxhHiddenTiling.copyMLines +
+                                        dxhHiddenTiling.copyNLength * nLoopIdx],
+                      dhUb, dataCopyDhParams);
+          MTE3ToVSync();
+        } else if (useInitCH && std::is_same<T, bfloat16_t>::value) {
+          MTE2ToVSync();
+          Cast(dhUb, dhFp32Ub, RoundMode::CAST_RINT, curCopyNLengthAligned * curMLines);
+          VToMTE3Sync();
+          VToMTE2Sync();
+          
+          DataCopyExtParams dataCopyDhParams{
+            static_cast<uint16_t>(curMLines),
+            static_cast<uint32_t>(curCopyNLength * paraBytes),
+            static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / calBlockSize), 0, 0
+          };
+          DataCopyPad(outputGm.dhPrevGm[taskIdx * tiling.hiddenSize * dxhHiddenTiling.copyMLines +
+                                        dxhHiddenTiling.copyNLength * nLoopIdx], 
+                      dhUb, dataCopyDhParams);
+          MTE3ToVSync();            
+        } else {
+          MTE2ToMTE3Sync();
+          DataCopyExtParams dataCopyDhParams{
+            static_cast<uint16_t>(curMLines),
+            static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES), 
+            static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR), 0, 0
+          };
+          DataCopyPad(outputGm.dhPrevFp32Gm[taskIdx * tiling.hiddenSize * dxhHiddenTiling.copyMLines +
+            dxhHiddenTiling.copyNLength * nLoopIdx], 
+            dhFp32Ub, dataCopyDhParams);
+          MTE3ToMTE2Sync();
+        }
       }
+    }
   }
 
   __aicore__ inline void ProcessDxhSplitLarge(int64_t tIdx) {
@@ -1380,8 +1377,8 @@ class RNNGrad {
   }
 
   __aicore__ inline void ProcessConcatXhLarge() {
-      ProcessCopyInputXLarge();
-      ProcessCopyHiddenHLarge();
+    ProcessCopyInputXLarge();
+    ProcessCopyHiddenHLarge();
   }
   __aicore__ inline void ProcessCopyInputXLarge() {
     // Concat dx and dh_prev when inputsize and hiddensize is large.
@@ -1395,142 +1392,141 @@ class RNNGrad {
     LocalTensor<float> xFp32Ub;
     LocalTensor<float> outXUb;
     if constexpr (!std::is_same<T, float>::value) {
-        xFp32Ub = xUb[xhInputTiling.copyNLength * xhInputTiling.copyMLines].template ReinterpretCast<float>();
-        outXUb = xFp32Ub;
+      xFp32Ub = xUb[xhInputTiling.copyNLength * xhInputTiling.copyMLines].template ReinterpretCast<float>();
+      outXUb = xFp32Ub;
     } else {
-        outXUb = xUb;
+      outXUb = xUb;
     }
     for (int64_t taskLoopId = 0; taskLoopId < curCoreTaskNumC; taskLoopId++) {
-        int64_t taskIdx = startTaskIdC + taskLoopId;
-        int64_t curMLines = (taskIdx == xhInputTiling.taskNum - 1) ?
-            xhInputTiling.copyMLinesTail : xhInputTiling.copyMLines;
-        
-        for (int64_t nLoopIdx = 0; nLoopIdx < xhInputTiling.nLoop; nLoopIdx++) {
-            int64_t curCopyNLength = (nLoopIdx == xhInputTiling.nLoop - 1) ?
-                xhInputTiling.copyNLengthTail : xhInputTiling.copyNLength;
-            int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
-            DataCopyExtParams dataCopyXParams{
-                static_cast<uint16_t>(curMLines),
-                static_cast<uint32_t>(curCopyNLength * paraBytes), 0, 0, 0
-            };
-            DataCopyPadExtParams<T> padInParams = {false, 0, 0, 0};
-            DataCopyPad(xUb, 
-                inputGm.xGm[(taskIdx * xhInputTiling.copyMLines) * tiling.inputSize +
-                            xhInputTiling.copyNLength * nLoopIdx],
-                dataCopyXParams, padInParams);
-            if constexpr (!std::is_same<T, float>::value) {
-                MTE2ToVSync();
-                Cast(xFp32Ub, xUb, RoundMode::CAST_NONE, curMLines * curCopyNLengthAligned);
-                VToMTE3Sync();
-                VToMTE2Sync();
-            } else {
-                MTE2ToMTE3Sync();
-            }
-            DataCopyExtParams dataCopyOutXParams{
-                static_cast<uint16_t>(curMLines),
-                static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES),
-                static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR),
-                static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES), 0
-            };
-            DataCopyPad(
-                outputGm.xhGm[(taskIdx * xhInputTiling.copyMLines) * (tiling.inputSize + tiling.hiddenSize) +
-                              nLoopIdx * xhInputTiling.copyNLength],
-                outXUb, dataCopyOutXParams);
-            
-            if constexpr (!std::is_same<T, float>::value) {
-                MTE3ToVSync();
-            } else {
-                MTE3ToMTE2Sync();
-            }
+      int64_t taskIdx = startTaskIdC + taskLoopId;
+      int64_t curMLines = (taskIdx == xhInputTiling.taskNum - 1) ?
+          xhInputTiling.copyMLinesTail : xhInputTiling.copyMLines;
+      
+      for (int64_t nLoopIdx = 0; nLoopIdx < xhInputTiling.nLoop; nLoopIdx++) {
+        int64_t curCopyNLength = (nLoopIdx == xhInputTiling.nLoop - 1) ?
+            xhInputTiling.copyNLengthTail : xhInputTiling.copyNLength;
+        int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
+        DataCopyExtParams dataCopyXParams{
+          static_cast<uint16_t>(curMLines),
+          static_cast<uint32_t>(curCopyNLength * paraBytes), 0, 0, 0
+        };
+        DataCopyPadExtParams<T> padInParams = {false, 0, 0, 0};
+        DataCopyPad(xUb, 
+          inputGm.xGm[(taskIdx * xhInputTiling.copyMLines) * tiling.inputSize +
+                      xhInputTiling.copyNLength * nLoopIdx],
+          dataCopyXParams, padInParams);
+        if constexpr (!std::is_same<T, float>::value) {
+          MTE2ToVSync();
+          Cast(xFp32Ub, xUb, RoundMode::CAST_NONE, curMLines * curCopyNLengthAligned);
+          VToMTE3Sync();
+          VToMTE2Sync();
+        } else {
+          MTE2ToMTE3Sync();
         }
+        DataCopyExtParams dataCopyOutXParams{
+          static_cast<uint16_t>(curMLines),
+          static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES),
+          static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR),
+          static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES), 0
+        };
+        DataCopyPad(
+          outputGm.xhGm[(taskIdx * xhInputTiling.copyMLines) * (tiling.inputSize + tiling.hiddenSize) +
+                        nLoopIdx * xhInputTiling.copyNLength],
+          outXUb, dataCopyOutXParams);
+        
+        if constexpr (!std::is_same<T, float>::value) {
+          MTE3ToVSync();
+        } else {
+          MTE3ToMTE2Sync();
+        }
+      }
     }
   }
 
   __aicore__ inline void ProcessCopyHiddenHLarge() {
-      auto curBlockIdx = GetBlockIdx();
-      int64_t curCoreTaskNumH = curBlockIdx < xhHiddenTiling.splitPreCore ?
-          (xhHiddenTiling.splitTaskPerCore + 1) : xhHiddenTiling.splitTaskPerCore;
-      int64_t startTaskIdH = curBlockIdx < xhHiddenTiling.splitPreCore ?
-          (curCoreTaskNumH * curBlockIdx) : (curCoreTaskNumH * curBlockIdx + xhHiddenTiling.splitPreCore);
+    auto curBlockIdx = GetBlockIdx();
+    int64_t curCoreTaskNumH = curBlockIdx < xhHiddenTiling.splitPreCore ?
+        (xhHiddenTiling.splitTaskPerCore + 1) : xhHiddenTiling.splitTaskPerCore;
+    int64_t startTaskIdH = curBlockIdx < xhHiddenTiling.splitPreCore ?
+        (curCoreTaskNumH * curBlockIdx) : (curCoreTaskNumH * curBlockIdx + xhHiddenTiling.splitPreCore);
 
-      LocalTensor<uint8_t> totalUb = subDataBuf.Get<uint8_t>();
-      LocalTensor<T> hUb = totalUb.ReinterpretCast<T>();
-      LocalTensor<float> hFp32Ub;
-      LocalTensor<float> outHUb;
+    LocalTensor<uint8_t> totalUb = subDataBuf.Get<uint8_t>();
+    LocalTensor<T> hUb = totalUb.ReinterpretCast<T>();
+    LocalTensor<float> hFp32Ub;
+    LocalTensor<float> outHUb;
+    
+    if constexpr (!std::is_same<T, float>::value) {
+      hFp32Ub = hUb[xhHiddenTiling.copyNLength * xhHiddenTiling.copyMLines].template ReinterpretCast<float>();
+      outHUb = hFp32Ub;
+    } else {
+      outHUb = hUb;
+    }
+
+    for (int64_t tIdx = 0; tIdx < tiling.timeStep; tIdx++) {
+      bool useInitCH = (tIdx == 0 && tiling.direction == DIRECTION_FORWARD) ||
+        (tIdx == tiling.timeStep - 1 && tiling.direction == DIRECTION_BACKWARD);
       
-      if constexpr (!std::is_same<T, float>::value) {
-          hFp32Ub = hUb[xhHiddenTiling.copyNLength * xhHiddenTiling.copyMLines].template ReinterpretCast<float>();
-          outHUb = hFp32Ub;
-      } else {
-          outHUb = hUb;
-      }
-
-      for (int64_t tIdx = 0; tIdx < tiling.timeStep; tIdx++) {
-          bool useInitCH = (tIdx == 0 && tiling.direction == DIRECTION_FORWARD) ||
-              (tIdx == tiling.timeStep - 1 && tiling.direction == DIRECTION_BACKWARD);
+      for (int64_t taskLoopId = 0; taskLoopId < curCoreTaskNumH; taskLoopId++) {
+        int64_t taskIdx = startTaskIdH + taskLoopId;
+        int64_t curMLines = (taskIdx == xhHiddenTiling.taskNum - 1) ?
+          xhHiddenTiling.copyMLinesTail : xhHiddenTiling.copyMLines;
+        
+        for (int64_t nLoopIdx = 0; nLoopIdx < xhHiddenTiling.nLoop; nLoopIdx++) {
+          int64_t curCopyNLength = (nLoopIdx == xhHiddenTiling.nLoop - 1) ?
+            xhHiddenTiling.copyNLengthTail : xhHiddenTiling.copyNLength;
+          int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
           
-          for (int64_t taskLoopId = 0; taskLoopId < curCoreTaskNumH; taskLoopId++) {
-              int64_t taskIdx = startTaskIdH + taskLoopId;
-              int64_t curMLines = (taskIdx == xhHiddenTiling.taskNum - 1) ?
-                  xhHiddenTiling.copyMLinesTail : xhHiddenTiling.copyMLines;
-              
-              for (int64_t nLoopIdx = 0; nLoopIdx < xhHiddenTiling.nLoop; nLoopIdx++) {
-                  int64_t curCopyNLength = (nLoopIdx == xhHiddenTiling.nLoop - 1) ?
-                      xhHiddenTiling.copyNLengthTail : xhHiddenTiling.copyNLength;
-                  int64_t curCopyNLengthAligned = CeilDiv(curCopyNLength, calBlockSize) * calBlockSize;
-                  
-                  DataCopyExtParams dataCopyHParams{
-                      static_cast<uint16_t>(curMLines),
-                      static_cast<uint32_t>(curCopyNLength * paraBytes), 0, 0, 0
-                  };
-                  DataCopyPadExtParams<T> padInParams = {false, 0, 0, 0};
-                  
-                  GlobalTensor<T> srcHGm;
-                  if (useInitCH) {
-                      srcHGm = inputGm.initHGm[taskIdx * tiling.hiddenSize * xhHiddenTiling.copyMLines +
-                                              nLoopIdx * xhHiddenTiling.copyNLength];
-                  } else if (tiling.direction == DIRECTION_FORWARD) {
-                      srcHGm = inputGm.hGm[((tIdx - 1) * tiling.batch +
-                          taskIdx * xhHiddenTiling.copyMLines) * tiling.hiddenSize + 
-                          nLoopIdx * xhHiddenTiling.copyNLength];
-                  } else {
-                      srcHGm = inputGm.hGm[((tIdx + 1) * tiling.batch +
-                          taskIdx * xhHiddenTiling.copyMLines) * tiling.hiddenSize + 
-                          nLoopIdx * xhHiddenTiling.copyNLength];
-                  }
-                  
-                  DataCopyPad(hUb, srcHGm, dataCopyHParams, padInParams);
-                  
-                  if constexpr (!std::is_same<T, float>::value) {
-                      MTE2ToVSync();
-                      Cast(hFp32Ub, hUb, RoundMode::CAST_NONE, curMLines * curCopyNLengthAligned);
-                      VToMTE3Sync();
-                      VToMTE2Sync();
-                  } else {
-                      MTE2ToMTE3Sync();
-                  }
-                  
-                  DataCopyExtParams dataCopyOutHParams{
-                      static_cast<uint16_t>(curMLines),
-                      static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES), 
-                      static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR),
-                      static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES),
-                      0
-                  };
-                  DataCopyPad(
-                      outputGm.xhGm[(tIdx * tiling.batch +
-                        taskIdx * xhHiddenTiling.copyMLines) * (tiling.inputSize + tiling.hiddenSize) +
-                        tiling.inputSize + nLoopIdx * xhHiddenTiling.copyNLength],
-                      outHUb, dataCopyOutHParams);
-                  
-                  if constexpr (!std::is_same<T, float>::value) {
-                      MTE3ToVSync();
-                  } else {
-                      MTE3ToMTE2Sync();
-                  }
-              }
+          DataCopyExtParams dataCopyHParams{
+            static_cast<uint16_t>(curMLines),
+            static_cast<uint32_t>(curCopyNLength * paraBytes), 0, 0, 0
+          };
+          DataCopyPadExtParams<T> padInParams = {false, 0, 0, 0};
+          
+          GlobalTensor<T> srcHGm;
+          if (useInitCH) {
+            srcHGm = inputGm.initHGm[taskIdx * tiling.hiddenSize * xhHiddenTiling.copyMLines +
+                                    nLoopIdx * xhHiddenTiling.copyNLength];
+          } else if (tiling.direction == DIRECTION_FORWARD) {
+            srcHGm = inputGm.hGm[((tIdx - 1) * tiling.batch +
+              taskIdx * xhHiddenTiling.copyMLines) * tiling.hiddenSize + 
+              nLoopIdx * xhHiddenTiling.copyNLength];
+          } else {
+            srcHGm = inputGm.hGm[((tIdx + 1) * tiling.batch +
+              taskIdx * xhHiddenTiling.copyMLines) * tiling.hiddenSize + 
+              nLoopIdx * xhHiddenTiling.copyNLength];
           }
+          
+          DataCopyPad(hUb, srcHGm, dataCopyHParams, padInParams);
+          
+          if constexpr (!std::is_same<T, float>::value) {
+            MTE2ToVSync();
+            Cast(hFp32Ub, hUb, RoundMode::CAST_NONE, curMLines * curCopyNLengthAligned);
+            VToMTE3Sync();
+            VToMTE2Sync();
+          } else {
+            MTE2ToMTE3Sync();
+          }
+          
+          DataCopyExtParams dataCopyOutHParams{
+            static_cast<uint16_t>(curMLines),
+            static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES), 
+            static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR),
+            static_cast<uint32_t>((tiling.hiddenSize + tiling.inputSize - curCopyNLength) * FLOAT_BYTES),
+            0
+          };
+          DataCopyPad(outputGm.xhGm[(tIdx * tiling.batch +
+            taskIdx * xhHiddenTiling.copyMLines) * (tiling.inputSize + tiling.hiddenSize) +
+            tiling.inputSize + nLoopIdx * xhHiddenTiling.copyNLength],
+            outHUb, dataCopyOutHParams);
+          
+          if constexpr (!std::is_same<T, float>::value) {
+            MTE3ToVSync();
+          } else {
+            MTE3ToMTE2Sync();
+          }
+        }
       }
+    }
   }
 };
 

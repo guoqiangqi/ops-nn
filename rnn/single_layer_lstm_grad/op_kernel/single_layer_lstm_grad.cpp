@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file dynamic_rnn_grad.cpp
+ * \file single_layer_lstm_grad.cpp
  * \brief
  */
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
-#include "dynamic_rnn_grad.h"
+#include "single_layer_lstm_grad.h"
 #include "matmul_config.h"
 using namespace AscendC;
 
@@ -31,13 +31,13 @@ using namespace AscendC;
         op.Process();                                        \
     } while (0)
 
-extern "C" __global__ __aicore__ void dynamic_rnn_grad(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR y, GM_ADDR init_h,
+extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR y, GM_ADDR init_h,
     GM_ADDR init_c, GM_ADDR h, GM_ADDR c, GM_ADDR dy, GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j, GM_ADDR f,
     GM_ADDR o, GM_ADDR tanhct, GM_ADDR seq_length, GM_ADDR dw, GM_ADDR db, GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dc_prev,
     GM_ADDR workspace, GM_ADDR rnnGradTiling)
 {
     GET_TILING_DATA(tiling_data, rnnGradTiling);
-    const DynamicRnnGradTilingData* __restrict tilingData = &tiling_data;
+    const SingleLayerLstmGradTilingData* __restrict tilingData = &tiling_data;
     const TCubeTiling* __restrict dwMMTiling = &(tilingData->dwMMParam);
     const TCubeTiling* __restrict dgateMMTiling = &(tilingData->dgateMMParam);
     TPipe pipe;

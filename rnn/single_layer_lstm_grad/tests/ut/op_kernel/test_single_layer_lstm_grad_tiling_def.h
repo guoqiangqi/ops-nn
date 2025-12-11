@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file test_dynamic_rnn_grad_tiling_def.cpp
+ * \file test_single_layer_lstm_grad_tiling_def.h
  * \brief
  */
-#ifndef TEST_DYNAMIC_RNN_GRAD_TILING_DEF_H_
-#define TEST_DYNAMIC_RNN_GRAD_TILING_DEF_H_
+#ifndef TEST_SINGLE_LAYER_LSTM_GRAD_TILING_DEF_H_
+#define TEST_SINGLE_LAYER_LSTM_GRAD_TILING_DEF_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 
-struct DynamicRnnGradTilingDataTest {
+struct SingleLayerLstmGradTilingDataTest {
     int64_t ubSize = 0;
-    // rnn input tiling
+    // lstm input tiling
     int64_t timeStep = 0;
     int64_t batch = 0;
     int64_t inputSize = 0;
@@ -45,7 +45,7 @@ struct DynamicRnnGradTilingDataTest {
     int64_t maxReduceNumOnce = 0;
     int64_t reduceBlockSize = 0;
 
-    // rnn attr
+    // lstm attr
     int64_t gateOrder = 0;
     int64_t direction = 0;
     float cellClip = 0;
@@ -66,12 +66,12 @@ struct DynamicRnnGradTilingDataTest {
     TCubeTiling dgateMMParam;
 };
 
-inline void InitDynamicRnnGradTilingDataTest(uint8_t* tiling, DynamicRnnGradTilingDataTest* data)
+inline void InitSingleLayerLstmGradTilingDataTest(uint8_t* tiling, SingleLayerLstmGradTilingDataTest* data)
 {
-    memcpy(data, tiling, sizeof(DynamicRnnGradTilingDataTest));
+    memcpy(data, tiling, sizeof(SingleLayerLstmGradTilingDataTest));
 }
 
 #define GET_TILING_DATA(tiling_data, tiling_arg)                    \
-    DynamicRnnGradTilingDataTest tiling_data;                  \
-    InitDynamicRnnGradTilingDataTest(tiling_arg, &tiling_data)
+    SingleLayerLstmGradTilingDataTest tiling_data;                  \
+    InitSingleLayerLstmGradTilingDataTest(tiling_arg, &tiling_data)
 #endif // FUSED_LINEAR_ONLINE_MAX_SUM_TILING_H_TEST_KERNEL

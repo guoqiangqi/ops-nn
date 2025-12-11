@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file dynamic_rnn_grad_tiling.h
+ * \file single_layer_lstm_grad_tiling.h
  * \brief
  */
-#ifndef _DYNAMIC_RNN_GRAD_H_
-#define _DYNAMIC_RNN_GRAD_H_
+#ifndef _SINGLE_LAYER_LSTM_GRAD_TILING_H_
+#define _SINGLE_LAYER_LSTM_GRAD_TILING_H_
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 
@@ -46,7 +46,7 @@ namespace optiling {
     END_TILING_DATA_DEF;
     REGISTER_TILING_DATA_CLASS(CutBatchTilingOp, CutBatchTiling)
 
-    BEGIN_TILING_DATA_DEF(DynamicRnnGradTilingData)
+    BEGIN_TILING_DATA_DEF(SingleLayerLstmGradTilingData)
         TILING_DATA_FIELD_DEF(int64_t, ubSize);
         // rnn input tiling
         TILING_DATA_FIELD_DEF(int64_t, timeStep);
@@ -93,9 +93,9 @@ namespace optiling {
         TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dwMMParam);
         TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dgateMMParam);
     END_TILING_DATA_DEF;
-    REGISTER_TILING_DATA_CLASS(DynamicRnnGrad, DynamicRnnGradTilingData)
+    REGISTER_TILING_DATA_CLASS(SingleLayerLstmGrad, SingleLayerLstmGradTilingData)
 
-    struct DynamicRnnGradTilingParams {
+    struct SingleLayerLstmGradTilingParams {
         // include 2 matmul tiling
       int64_t tilingKey{0};
       int64_t usedCoreNum{0};
@@ -144,7 +144,7 @@ namespace optiling {
       int64_t oneLineAligned{0};
     };
 
-    struct DynamicRnnGradCompileInfo {
+    struct SingleLayerLstmGradCompileInfo {
         uint32_t aicCoreNum{0};
         uint32_t aivCoreNum{0};
         int64_t sysWorkspaceSize{0};

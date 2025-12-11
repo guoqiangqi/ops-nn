@@ -1,4 +1,4 @@
-# DynamicRnnGrad
+# SingleLayerLstmGrad
 ## 产品支持情况
 
 | 产品                                                                            | 是否支持 |
@@ -342,77 +342,13 @@ $$
       <td>FLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
-        <tr>
-      <td>cell_type</td>
-      <td>属性</td>
-      <td>RNN类型，默认且仅支持"LSTM"。</td>
-      <td>STRING</td>
-      <td>-</td>
-    </tr>
     <tr>
       <td>direction</td>
       <td>属性</td>
-      <td>RNN循环迭代方向。仅支持"UNIDIRECTIONAL"与"REDIRECTIONAL"。默认"UNIDIRECTIONAL"表示前向，"REDIRECTIONAL"表示反向。</td>
+      <td>LSTM循环迭代方向。仅支持"UNIDIRECTIONAL"与"REDIRECTIONAL"。默认"UNIDIRECTIONAL"表示前向，"REDIRECTIONAL"表示反向。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
-    <tr>
-      <td>cell_depth</td>
-      <td>属性</td>
-      <td>multi_rnn的级数，默认且仅支持1。</td>
-      <td>INT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>use_peephole</td>
-      <td>属性</td>
-      <td>是否使用peephole, 默认且仅支持false。</td>
-      <td>BOOL</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>keep_prob</td>
-      <td>属性</td>
-      <td>神经元被保留的概率，默认且仅支持1.0。</td>
-      <td>FLOAT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>cell_clip</td>
-      <td>属性</td>
-      <td>对cell是否截断，默认且仅支持-1.0。</td>
-      <td>FLOAT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>num_proj</td>
-      <td>属性</td>
-      <td>用projection的降维后的维度，默认且仅支持0表示不降维。</td>
-      <td>INT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>time_major</td>
-      <td>属性</td>
-      <td>输入数据x的排列方式是否T在第一维，默认且仅支持True表示T在第一维。</td>
-      <td>BOOL</td>
-      <td>-</td>
-    </tr>
-    <tr>
-    <td>activation</td>
-      <td>属性</td>
-      <td>默认且仅支持激活函数"tanh"。</td>
-      <td>STRING</td>
-      <td>-</td>
-    </tr>
-    <tr>
-    <td>forget_bias</td>
-      <td>属性</td>
-      <td>遗忘门计算中的偏置，默认且仅支持1.0。</td>
-      <td>FLOAT</td>
-      <td>-</td>
-    </tr>
-    <tr>
     <td>gate_order</td>
       <td>属性</td>
       <td>ijfo的排布顺序。支持"ijfo"或"ifjo"。</td>
@@ -429,4 +365,4 @@ $$
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_lstm_backward.cpp](examples/test_aclnn_lstm_backward.cpp) | 通过[aclnnLstmBackward](docs/aclnnLstmBackward.md)接口方式调用DynamicRnnGrad算子。 |      |
+| aclnn接口  | [test_aclnn_lstm_backward.cpp](examples/test_aclnn_lstm_backward.cpp) | 通过[aclnnLstmBackward](docs/aclnnLstmBackward.md)接口方式调用SingleLayerLstmGrad算子。 |      |

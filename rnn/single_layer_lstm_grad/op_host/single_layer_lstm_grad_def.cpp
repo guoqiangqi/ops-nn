@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file dynamic_rnn_grad.cpp
+ * \file single_layer_lstm_grad_def.cpp
  * \brief
  */
 
@@ -17,9 +17,9 @@
 #include "runtime/infer_shape_context.h"
 
 namespace ops {
-class DynamicRnnGrad : public OpDef {
+class SingleLayerLstmGrad : public OpDef {
 public:
-    explicit DynamicRnnGrad(const char* name) : OpDef(name)
+    explicit SingleLayerLstmGrad(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -131,15 +131,7 @@ public:
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Attr("cell_type").AttrType(OPTIONAL).String("LSTM");
         this->Attr("direction").AttrType(OPTIONAL).String("UNIDIRECTIONAL");
-        this->Attr("cell_depth").AttrType(OPTIONAL).Int(1);
-        this->Attr("use_peephole").AttrType(OPTIONAL).Bool(false);
-        this->Attr("keep_prob").AttrType(OPTIONAL).Float(-1.0);
-        this->Attr("cell_clip").AttrType(OPTIONAL).Float(-1.0);
-        this->Attr("num_proj").AttrType(OPTIONAL).Int(0);
-        this->Attr("time_major").AttrType(OPTIONAL).Bool(true);
-        this->Attr("forget_bias").AttrType(OPTIONAL).Float(0.0);
         this->Attr("gate_order").AttrType(OPTIONAL).String("ijfo");
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)
@@ -150,5 +142,5 @@ public:
     }
 };
 
-OP_ADD(DynamicRnnGrad);
+OP_ADD(SingleLayerLstmGrad);
 }

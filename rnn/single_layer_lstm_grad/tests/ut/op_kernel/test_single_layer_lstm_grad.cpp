@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_dynamic_rnn_grad.cpp
+ * \file test_single_layer_lstm_grad.cpp
  * \brief
  */
 
@@ -20,32 +20,32 @@
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
-#include "test_dynamic_rnn_grad_tiling_def.h"
+#include "test_single_layer_lstm_grad_tiling_def.h"
 #include "data_utils.h"
 
 using namespace std;
 
-extern "C" void dynamic_rnn_grad(
+extern "C" void single_layer_lstm_grad(
     GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR y, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR h, GM_ADDR c, GM_ADDR dy,
     GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j, GM_ADDR f, GM_ADDR o, GM_ADDR tanhct, GM_ADDR seq_length,
     GM_ADDR dw, GM_ADDR db, GM_ADDR dx, GM_ADDR dh_prev,
     GM_ADDR dc_prev, GM_ADDR workspace, GM_ADDR rnnGradTiling);
 
-class DynamicRnnGradKernel : public testing::Test
+class SingleLayerLstmGradKernel : public testing::Test
 {
 protected:
     static void SetUpTestCase()
     {
-        cout << "DynamicRnnGrad Kernel SetUp\n" << endl;
+        cout << "SingleLayerLstmGrad Kernel SetUp\n" << endl;
     }
     static void TearDownTestCase()
     {
-        cout << "DynamicRnnGrad Kernel TearDown\n" << endl;
+        cout << "SingleLayerLstmGrad Kernel TearDown\n" << endl;
     }
 };
 
 template <typename T>
-void TestDynamicRnnGradKernel(
+void TestSingleLayerLstmGradKernel(
     uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t blockDim,
     uint64_t tilingKey)
 {
@@ -55,7 +55,7 @@ void TestDynamicRnnGradKernel(
     size_t wBits= 4 * hiddenSize * (hiddenSize + inputSize) * sizeof(T);
     size_t bBits= 4 * hiddenSize * sizeof(T);
     
-    size_t tilingDataSize = sizeof(DynamicRnnGradTilingDataTest);
+    size_t tilingDataSize = sizeof(SingleLayerLstmGradTilingDataTest);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xBits);
     uint8_t* w = (uint8_t*)AscendC::GmAlloc(wBits);
@@ -131,10 +131,10 @@ void TestDynamicRnnGradKernel(
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    DynamicRnnGradTilingDataTest* tilingDatafromBin = reinterpret_cast<DynamicRnnGradTilingDataTest*>(tiling);
+    SingleLayerLstmGradTilingDataTest* tilingDatafromBin = reinterpret_cast<SingleLayerLstmGradTilingDataTest*>(tiling);
 
     tilingDatafromBin->ubSize = 196352;
-    // rnn input tiling
+    // lstm input tiling
     tilingDatafromBin->timeStep = 1;
     tilingDatafromBin->batch = 20;
     tilingDatafromBin->inputSize = 8;
@@ -160,7 +160,7 @@ void TestDynamicRnnGradKernel(
     tilingDatafromBin->maxReduceNumOnce = 3052;
     tilingDatafromBin->reduceBlockSize = 20;
 
-    // rnn attr
+    // lstm attr
     tilingDatafromBin->gateOrder = 0;
     tilingDatafromBin->direction = 0;
     tilingDatafromBin->cellClip = 0;
@@ -309,7 +309,7 @@ void TestDynamicRnnGradKernel(
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
-        dynamic_rnn_grad, blockDim, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
+        single_layer_lstm_grad, blockDim, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
             dhPrev, dcPrev, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -338,7 +338,7 @@ void TestDynamicRnnGradKernel(
 }
 
 template <typename T>
-void TestDynamicRnnGradKernelLarge(
+void TestSingleLayerLstmGradKernelLarge(
     uint64_t batchSize, uint64_t timeStep, uint64_t inputSize, uint64_t hiddenSize, uint64_t workspaceSize, uint64_t blockDim,
     uint64_t tilingKey)
 {
@@ -348,7 +348,7 @@ void TestDynamicRnnGradKernelLarge(
     size_t wBits= 4 * hiddenSize * (hiddenSize + inputSize) * sizeof(T);
     size_t bBits= 4 * hiddenSize * sizeof(T);
     
-    size_t tilingDataSize = sizeof(DynamicRnnGradTilingDataTest);
+    size_t tilingDataSize = sizeof(SingleLayerLstmGradTilingDataTest);
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xBits);
     uint8_t* w = (uint8_t*)AscendC::GmAlloc(wBits);
@@ -424,10 +424,10 @@ void TestDynamicRnnGradKernelLarge(
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
-    DynamicRnnGradTilingDataTest* tilingDatafromBin = reinterpret_cast<DynamicRnnGradTilingDataTest*>(tiling);
+    SingleLayerLstmGradTilingDataTest* tilingDatafromBin = reinterpret_cast<SingleLayerLstmGradTilingDataTest*>(tiling);
 
     tilingDatafromBin->ubSize = 196352;
-    // rnn input tiling
+    // lstm input tiling
     tilingDatafromBin->timeStep = 1;
     tilingDatafromBin->batch = 20;
     tilingDatafromBin->inputSize = 8;
@@ -453,7 +453,7 @@ void TestDynamicRnnGradKernelLarge(
     tilingDatafromBin->maxReduceNumOnce = 6104;
     tilingDatafromBin->reduceBlockSize = 20;
 
-    // rnn attr
+    // lstm attr
     tilingDatafromBin->gateOrder = 1;
     tilingDatafromBin->direction = 0;
     tilingDatafromBin->cellClip = 0;
@@ -602,7 +602,7 @@ void TestDynamicRnnGradKernelLarge(
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(
-        dynamic_rnn_grad, blockDim, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
+        single_layer_lstm_grad, blockDim, x, w, b, y, inith, initc, h, c, dy, dh, dc, i, j, f, o, tanhc, nullptr, dw, db, dx,
             dhPrev, dcPrev, workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
@@ -630,20 +630,20 @@ void TestDynamicRnnGradKernelLarge(
     AscendC::GmFree(tiling);
 }
 
-TEST_F(DynamicRnnGradKernel, dynamic_rnn_grad_case_float_0)
+TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_0)
 {
     uint64_t workspaceSize = 5120;
     uint64_t blockDim = 20;
     uint64_t tilingKey = 0;
-    TestDynamicRnnGradKernel<float>(
+    TestSingleLayerLstmGradKernel<float>(
         20, 1, 8, 8, workspaceSize, blockDim, tilingKey);
 }
 
-TEST_F(DynamicRnnGradKernel, dynamic_rnn_grad_case_float_1100)
+TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_1100)
 {
     uint64_t workspaceSize = 5120;
     uint64_t blockDim = 20;
     uint64_t tilingKey = 1100;
-    TestDynamicRnnGradKernelLarge<float>(
+    TestSingleLayerLstmGradKernelLarge<float>(
         20, 1, 8, 8, workspaceSize, blockDim, tilingKey);
 }
