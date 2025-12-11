@@ -208,7 +208,7 @@ __aicore__ inline void KernelSigmoid<SOC_VERSION>::ComputePoly()
         AscendC::Maxs(tmpTensor2, tmpTensor2, POLY_0, processDataNum);
 
         // 3. 结果 Cast 回 bf16
-        AscendC::Cast(yLocal, tmpTensor2, AscendC::RoundMode::CAST_NONE, processDataNum);
+        AscendC::Cast(yLocal, tmpTensor2, AscendC::RoundMode::CAST_ROUND, processDataNum);
     } else { // 输入为 float 或 half，直接使用原始类型 DTYPE_X 计算
         AscendC::LocalTensor<DTYPE_X> tmpTensor1 = tmpForPloy1.Get<DTYPE_X>();
         AscendC::LocalTensor<DTYPE_X> tmpTensor2 = tmpForPloy2.Get<DTYPE_X>();
