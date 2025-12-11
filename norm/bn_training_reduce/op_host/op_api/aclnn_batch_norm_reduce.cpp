@@ -127,16 +127,13 @@ static bool CheckShape(const aclTensor* x, const aclTensor* sum, const aclTensor
 
 static aclnnStatus CheckParams(const aclTensor* x, aclTensor* sum, aclTensor* squareSum)
 {
-    // 1. 检查必选输入/输出是否为空指针
-    CHECK_RET(CheckNotNull(x, sum, squareSum), ACLNN_ERR_PARAM_NULLPTR);
-
-    // 2. 检查输入/输出的数据类型是否合法
+    // 1. 检查输入/输出的数据类型是否合法
     CHECK_RET(CheckDtypeValid(x, sum, squareSum), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输入/输出的shape大小
+    // 2. 检查输入/输出的shape大小
     CHECK_RET(CheckFormat(x, sum, squareSum), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输入/输出的shape大小
+    // 3. 检查输入/输出的shape大小
     CHECK_RET(CheckShape(x, sum, squareSum), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -187,6 +184,9 @@ aclnnStatus aclnnBatchNormReduceGetWorkspaceSize(
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 检查必选输入/输出是否为空指针
+    CHECK_RET(CheckNotNull(x, sum, squareSum), ACLNN_ERR_PARAM_NULLPTR);
 
     if (x->IsEmpty() || sum->IsEmpty() || squareSum->IsEmpty()) {
         auto ret = op::ProcessEmptyTensorWithValue(sum, 0, uniqueExecutor.get());
