@@ -328,6 +328,8 @@
 | [aclnnSigmoidBackward](../../activation/sigmoid_grad/docs/aclnnSigmoidBackward.md) |完成sigmoid的反向传播，根据sigmoid反向传播梯度与正向输出计算sigmoid的梯度输入。|默认确定性实现|
 | [aclnnSilu](../../activation/swish/docs/aclnnSilu.md) |该算子也被称为Swish函数。|默认确定性实现|
 | [aclnnSiluBackward](../../activation/silu_grad/docs/aclnnSiluBackward.md) |aclnnSilu的反向传播，根据silu反向传播梯度与正向输出计算silu的梯度输入。|默认确定性实现|
+| [aclnnSilentCheck](../../reliability/silent_check/docs/aclnnSilentCheck.md) |根据输入特征值（val），与绝对阈值、相对阈值比较，来识别是否触发静默检测故障。|默认确定性实现|
+| [aclnnSilentCheckV2](../../reliability/silent_check_v2/docs/aclnnSilentCheckV2.md) |根据stepRef参数判断val与新增马尔可夫不等式阈值进行对比校验。|默认确定性实现|
 | [aclnnSmoothL1Loss](../../loss/smooth_l1_loss_v2/docs/aclnnSmoothL1Loss.md) | 计算SmoothL1损失函数。 |默认确定性实现|
 | [aclnnSmoothL1LossBackward](../../loss/smooth_l1_loss_grad_v2/docs/aclnnSmoothL1LossBackward.md) | 计算aclnnSmoothL1Loss api的反向传播。 |默认确定性实现|
 | [aclnnSoftMarginLoss](../../loss/soft_margin_loss/docs/aclnnSoftMarginLoss.md) | 计算输入self和目标target的二分类逻辑损失函数。 |默认确定性实现|
