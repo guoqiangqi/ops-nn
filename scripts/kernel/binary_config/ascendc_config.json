@@ -356,7 +356,7 @@
     {"name": "LogSoftmaxV2", "compute_units": ["ascend950", "mc62"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "mc62": ["--cce-no-dcache-flush"]}},
     {"name": "ConfusionSoftmaxGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name": "SoftmaxGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
-    {"name": "LogSoftmaxGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
+    {"name": "LogSoftmaxGrad", "compute_units": ["ascend950", "ascend910b"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"MoeGatingTopK", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : false},
     {"name":"MoeGatingTopKSoftmax", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"MoeGatingTopKSoftmaxV2", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : {"ascend910b": false, "ascend910_93": false, "ascend950": true}},
