@@ -22,7 +22,7 @@ fi
 _CURR_PATH=$(dirname $(readlink -f $0))
 _FILELIST_FILE="${_CURR_PATH}""/filelist.csv"
 _COMMON_PARSER_FILE="${_CURR_PATH}""/install_common_parser.sh"
-_VERSION_INFO_FILE="${_CURR_PATH}""/../../version.info"
+_VERSION_INFO_FILE="${_CURR_PATH}""/../version.info"
 _INSTALL_SHELL_FILE="${_CURR_PATH}""/opp_install.sh"
 SCENE_FILE="${_CURR_PATH}""/../scene.info"
 platform_data=$(grep -e "arch" "$SCENE_FILE" | cut --only-delimited -d"=" -f2-)
@@ -383,16 +383,7 @@ if [ ! -f "${_UNINSTALL_SHELL_FILE}" ]; then
     _UNINSTALL_SHELL_FILE="${install_version_dir}""/share/info/${ops_nn_platform_dir}/scripts/opp_uninstall.sh"
 fi
 
-if [ "$pkg_is_multi_version" = "true" ] && [ "${is_upgrade}" = "y" ]; then
-    _INSTALL_INFO_FILE="${upgrade_install_info}"
-    if [ -z ${upgrade_install_info} ]; then
-        if [ -f ${upgrade_old_install_info} ]; then
-            _INSTALL_INFO_FILE="${upgrade_old_install_info}"
-        fi
-    fi
-else
-    _INSTALL_INFO_FILE="${install_version_dir}/${_INSTALL_INFO_SUFFIX}"
-fi
+_INSTALL_INFO_FILE="${install_version_dir}/${_INSTALL_INFO_SUFFIX}"
 _IS_ADAPTER_MODE="false"
 if [ ! -f "${_INSTALL_INFO_FILE}" ]; then
     _INSTALL_INFO_FILE="/etc/ascend_install.info"
@@ -413,8 +404,8 @@ checkinstalledtype "${install_type}"
 checkfileexist "${_FILELIST_FILE}"
 checkfileexist "${_COMMON_PARSER_FILE}"
 # check the ops_nn module sub directory exist or not
-opp_sub_dir="${_TARGET_INSTALL_PATH}/${upgrade_version_dir}""/share/info/${ops_nn_platform_dir}/"
-old_opp_sub_dir="${_TARGET_INSTALL_PATH}/${upgrade_old_version_dir}""/share/info/${ops_nn_platform_old_dir}/"
+opp_sub_dir="${install_version_dir}/${upgrade_version_dir}""/share/info/${ops_nn_platform_dir}/"
+old_opp_sub_dir="${install_version_dir}/${upgrade_old_version_dir}""/share/info/${ops_nn_platform_old_dir}/"
 if [ -d ${old_opp_sub_dir}/built-in ]; then
     opp_sub_dir=${old_opp_sub_dir}
 fi
@@ -514,7 +505,7 @@ logandprint "[INFO]: Install ops_nn module path in the install folder."
 setenv
 
 sh "${_COMMON_PARSER_FILE}" --package="${ops_nn_platform_dir}" --install --username="${_TARGET_USERNAME}" --usergroup="${_TARGET_USERGROUP}" --set-cann-uninstall \
-    --version=${pkg_version} --version-dir=$pkg_version_dir $upgrade_option ${in_install_for_all} ${in_feature_1} ${chip_type_1} "${install_type}" "${_TARGET_INSTALL_PATH}" "${_FILELIST_FILE}"
+    --use-share-info --version=${pkg_version} --version-dir=$pkg_version_dir $upgrade_option ${in_install_for_all} ${in_feature_1} ${chip_type_1} "${install_type}" "${_TARGET_INSTALL_PATH}" "${_FILELIST_FILE}"
 logwitherrorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Install ops_nn module files failed."
 logandprint "[INFO]: upgradePercentage:50%"
 

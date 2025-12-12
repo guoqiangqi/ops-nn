@@ -1537,18 +1537,6 @@ fi
 
 if [ "${is_upgrade}" = "y" ];then
     # if latest dir has no ops_nn module exit first!
-    if [ "$pkg_is_multi_version" = "true" ]; then
-        get_package_upgrade_version_dir "upgrade_version_dir" "${_TARGET_INSTALL_PATH}" "${opp_platform_dir}"
-        get_package_upgrade_version_dir "upgrade_old_version_dir" "${_TARGET_INSTALL_PATH}" "${opp_old_platform_dir}"
-        if [ -z "${upgrade_version_dir}" ] && [ -z "${upgrade_old_version_dir}" ]; then
-            logandprint "[ERROR]: latest path has no ops_nn module"
-            upgrade_path=$(ls "${_TARGET_INSTALL_PATH}" 2> /dev/null)
-            if [ "${upgrade_path}" = "" ]; then
-                rm -rf "${_TARGET_INSTALL_PATH}"
-            fi
-            exit 1
-        fi
-    fi
     if [ "${is_for_all}" = y ] && [ $(id -u) -ne 0 ]; then
         check_dir_permission_for_common_user "${target_dir}"
     fi
