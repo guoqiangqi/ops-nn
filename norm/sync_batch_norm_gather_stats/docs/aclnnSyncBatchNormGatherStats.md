@@ -42,6 +42,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](common/两段式接口.md)，必须先调用“aclnnSyncBatchNormGatherStatsGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnSyncBatchNormGatherStats”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnSyncBatchNormGatherStatsGetWorkspaceSize(
   const aclTensor   *totalSum,
@@ -75,7 +76,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
   <col style="width: 300px">
   <col style="width: 330px">
   <col style="width: 212px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
@@ -287,7 +288,8 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
 
 ## 约束说明
 
-无
+- 确定性计算：
+  - aclnnSyncBatchNormGatherStats默认确定性实现。
 
 ## 调用示例
 

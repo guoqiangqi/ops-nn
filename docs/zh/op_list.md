@@ -724,6 +724,16 @@
     <td>AI Core</td>
     <td>实现卷积功能，支持 1D 卷积、2D 卷积、3D 卷积，同时支持转置卷积、空洞卷积、分组卷积。</td>
   </tr>
+<tr>
+    <td>conv</td>
+    <td><a href="../../conv/deformable_conv2d/README.md">deformable_conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。</td>
+  </tr>
   <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
@@ -2426,6 +2436,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/sync_batch_norm_gather_stats/README.md">sync_batch_norm_gather_stats</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/sync_batch_norm_gather_stats_with_counts/README.md">sync_batch_norm_gather_stats_with_counts</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -2703,6 +2723,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加quant操作，实现输入x的SwiGluQuant计算，支持int8或int4量化输出。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/trans_quant_param/README.md">trans_quant_param</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>quant</td>

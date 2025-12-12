@@ -19,7 +19,7 @@
   1. `out`为64位格式，初始为0。
 
   2. `scale`按bit位取高19位截断，存储于`out`的bit位32位处，并将46位修改为1。
-     
+
      $$
      out = out\ |\ (scale\ \&\ 0XFFFFE000)\ |\ (1\ll46)
      $$
@@ -28,12 +28,13 @@
      - 若`offset`不存在，不再进行后续计算。
      - 若`offset`存在：
        1. 将`offset`值处理为int，范围为[-256, 255]。
-     
+
           $$
           offset = Max(Min(INT(Round(offset)),255),-256)
           $$
 
        2. 再将`offset`按bit位保留9位并存储于out的37到45位。
+
           $$
           out = (out\ \&\ 0x4000FFFFFFFF)\ |\ ((offset\ \&\ 0X1FF)\ll37)
           $$
@@ -54,14 +55,14 @@ aclnnStatus aclnnTransQuantParam(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -145,8 +146,8 @@ aclnnStatus aclnnTransQuantParam(
   
   接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -189,10 +190,13 @@ aclnnStatus aclnnTransQuantParam(
 
 ## 约束说明
 
-无
+- 确定性计算：
+  - aclnnTransQuantParam默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
 #include <iostream>
 #include "acl/acl.h"

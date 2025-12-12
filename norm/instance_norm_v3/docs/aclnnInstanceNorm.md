@@ -13,6 +13,7 @@
 |  <term>Atlas 200/300/500 推理产品</term>       |     ×    |
 
 ## 功能说明
+
 - 接口功能：用于执行Instance Normalization（实例归一化）操作。与[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)相比，aclnnInstanceNorm在每个样本的实例上进行归一化，而不是在整个批次上进行归一化，这使得该函数更适合处理图像等数据。
 - 计算公式：
 
@@ -37,6 +38,7 @@ aclnnStatus aclnnInstanceNormGetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnInstanceNorm(
   void          *workspace,
@@ -49,14 +51,14 @@ aclnnStatus aclnnInstanceNorm(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -150,7 +152,7 @@ aclnnStatus aclnnInstanceNorm(
       <td>ND</td>
       <td>4</td>
       <td>√</td>
-    </tr>            
+    </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
@@ -180,8 +182,8 @@ aclnnStatus aclnnInstanceNorm(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -231,6 +233,7 @@ aclnnStatus aclnnInstanceNorm(
   </tbody></table>
 
 ## aclnnInstanceNorm
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
@@ -273,16 +276,19 @@ aclnnStatus aclnnInstanceNorm(
   aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)）
 
 ## 约束说明
-- **功能维度**
-  * 数据类型支持
-    * x，gamma，beta，y，mean，variance支持：FLOAT32、FLOAT16。
-  * 数据格式支持：ND。
-  * x，y的shape要求4维，gamma/beta的维度要求1维，且和x，y的C轴一致。
-  * x，y的H\*W大小需要大于等于32Bytes，且C轴大于等于32Bytes。
-  * 参数dataFormat仅支持"NHWC"和"NCHW"。
-- **边界值场景说明**
-  * 当输入是Inf时，输出为Inf。
-  * 当输入是NaN时，输出为NaN。
+
+- 功能维度：
+  - 数据类型支持：
+    - x，gamma，beta，y，mean，variance支持：FLOAT32、FLOAT16。
+  - 数据格式支持：ND。
+  - x，y的shape要求4维，gamma/beta的维度要求1维，且和x，y的C轴一致。
+  - x，y的H\*W大小需要大于等于32Bytes，且C轴大于等于32Bytes。
+  - 参数dataFormat仅支持"NHWC"和"NCHW"。
+- 边界值场景说明：
+  - 当输入是Inf时，输出为Inf。
+  - 当输入是NaN时，输出为NaN。
+- 确定性计算：
+  - aclnnInstanceNorm默认确定性实现。
 
 ## 调用示例
 

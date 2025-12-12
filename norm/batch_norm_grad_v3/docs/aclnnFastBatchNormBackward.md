@@ -18,28 +18,29 @@
 - 计算公式：
   
   - 当training为true时：
-    
+
     $$
     gradInput = \frac{weight}{ n{\sqrt{saveVar + eps}} }(n * gradOut - \sum^m_{i=0}{gradOut} - \frac{x-saveMean}{ {\sqrt{saveVar + eps}} }\sum^m_{i=0}({gradOut} *\frac{x-saveMean}{ {\sqrt{saveVar + eps}} } ))
     $$
-    
+
     $$
     gradWeight = \sum^m_{i=0}[{gradOut} * (x - saveMean)] * \frac{1}{ {\sqrt{saveVar + eps}} }
     $$
-    
+
     $$
     gradBias = \sum^m_{i=0}{gradOut}
     $$
+
   - 当training为false时：
-    
+
     $$
     gradInput = gradOut * \frac{1}{ {\sqrt{runningVar + eps}} } * weight
     $$
-    
+
     $$
     gradWeight = \sum^m_{i=0}[{gradOut} * (x - runningMean)] * \frac{1}{ {\sqrt{runningVar + eps}} }
     $$
-    
+
     $$
     gradBias = \sum^m_{i=0}{gradOut}
     $$
@@ -80,14 +81,14 @@ aclnnStatus aclnnFastBatchNormBackward(
 
 - **参数说明：**
   
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -171,7 +172,6 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-    </tr>       
     </tr>
     <tr>
       <td>training</td>
@@ -242,7 +242,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-    </tr>     
+    </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
@@ -267,7 +267,7 @@ aclnnStatus aclnnFastBatchNormBackward(
   </table>
   
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    
+
     - 参数`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradWeight`、`gradBias`的数据类型与`gradOut`的保持一致。
 - **返回值：**
   
@@ -275,8 +275,8 @@ aclnnStatus aclnnFastBatchNormBackward(
   
   第一段接口完成入参校验，出现以下场景时报错：
   
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -380,7 +380,8 @@ aclnnStatus aclnnFastBatchNormBackward(
 
 ## 约束说明
 
-无
+- 确定性计算：
+  - aclnnFastBatchNormBackward默认确定性实现。
 
 ## 调用示例
 

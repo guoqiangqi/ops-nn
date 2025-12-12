@@ -96,6 +96,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
   uint64_t           *workspaceSize,
   aclOpExecutor     **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAddRmsNormDynamicQuantV2(
   void          *workspace,
@@ -108,14 +109,14 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-    <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+    <col style="width: 170px">
     <col style="width: 120px">
     <col style="width: 271px">
-    <col style="width: 392px">
-    <col style="width: 228px">
+    <col style="width: 330px">
+    <col style="width: 223px">
     <col style="width: 101px">
-    <col style="width: 100px">
+    <col style="width: 190px">
     <col style="width: 145px">
     </colgroup>
     <thead>
@@ -224,7 +225,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>y2Out</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
-      <td><ul><li>不支持空Tensor。</li><!--<li>当smoothScale2Optional不存在时，此输出无意义。</li>--><li>shape需要与`y1Out`保持一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><!--<li>当smoothScale2Optional不存在时，此输出无意义。</li>--><li>如果`y2Out`为有效输出时，shape需要与`y1Out`保持一致；如果`y2Out`为无效输出时，shape为[1]。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>2-8</td>
@@ -289,8 +290,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -379,6 +380,9 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     | ---------- | ---------- | ------------- | ---------------------------- | ---------------------------- | -------------------- | ------------- | ------------- | ----------------- | ----------------- |
     | FLOAT16    | FLOAT16    | FLOAT16       | FLOAT16                      | FLOAT16                      | FLOAT16              | INT8          | INT8          | FLOAT32           | FLOAT32           |
     | BFLOAT16   | BFLOAT16   | BFLOAT16      | BFLOAT16                     | BFLOAT16                     | BFLOAT16             | INT8          | INT8          | FLOAT32           | FLOAT32           |
+
+- 确定性计算：
+  - aclnnAddRmsNormDynamicQuantV2默认确定性实现。
 
 ## 调用示例
 

@@ -126,14 +126,14 @@ aclnnStatus aclnnAddLayerNormQuant(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1503px"><colgroup>
-  <col style="width: 146px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 392px">
-  <col style="width: 228px">
+  <col style="width: 330px">
+  <col style="width: 223px">
   <col style="width: 101px">
-  <col style="width: 100px">
+  <col style="width: 190px">
   <col style="width: 145px">
   </colgroup>
   <thead>
@@ -357,8 +357,8 @@ aclnnStatus aclnnAddLayerNormQuant(
   
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
-  <col style="width: 253px">
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
   </colgroup>
@@ -409,6 +409,7 @@ aclnnStatus aclnnAddLayerNormQuant(
   </tbody></table>
 
 ## aclnnAddLayerNormQuant
+
 - **参数说明：**
 
   <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
@@ -451,7 +452,8 @@ aclnnStatus aclnnAddLayerNormQuant(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-- **功能维度**
+
+- 功能维度：
   
   * 可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）支持的可选输入组合如下所示：
     | scales1Optional | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | quantMode | 是否合法 |
@@ -471,12 +473,12 @@ aclnnStatus aclnnAddLayerNormQuant(
     | F               | F               | F                   | F                   | "dynamic"         | T       |
     | X               | X               | T                   | X                   | "dynamic"         | F       |
     | X               | X               | X                   | T                   | "dynamic"         | F       |
-    
+
     其中：
     - `T`代表可选输入存在，`/`合法。
     - `F`代表可选输入不存在，`/`不合法。
     - `X`代表任意情况均可。
-- **数据类型支持说明**
+- 数据类型支持说明：
   - 当`quantMode`为"static"时：
     | x1 数据类型 | x2 数据类型 | gamma 数据类型 | beta 数据类型 | bias 数据类型 | scale1 数据类型 | scale2 数据类型 | zeroPoints1 数据类型 | zeroPoints2 数据类型 | y1 数据类型 | y2 数据类型 | x 数据类型 | outScale1 数据类型 | outScale2 数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
@@ -491,6 +493,10 @@ aclnnStatus aclnnAddLayerNormQuant(
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
     | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
     | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | BFLOAT16           | BFLOAT16            | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
+
+- 确定性计算：
+  - aclnnAddLayerNormQuant默认确定性实现。
+
 
 ## 调用示例
 
