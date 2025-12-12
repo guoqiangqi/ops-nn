@@ -74,6 +74,7 @@ filter_coverage() {
   lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
                                     '/usr/include/*'          \
                                     '*/third_party/*' \
+                                    '*/opensource/*' \
                                     '*/common/*'    \
                                     '*/ops-nn-dev/tests/*'  \
                                     '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors inconsistent
@@ -112,6 +113,11 @@ if [[ -z "${ASCEND_PARENT_PATH}" ]]; then
   exit 1
 fi
 
-generate_coverage "${_src}" "${_cov_file}"
-filter_coverage   "${_cov_file}" "${_cov_file}_filtered"
-generate_html     "${_cov_file}_filtered" "${_out}"
+# 检查目录是否存在且有覆盖率数据
+if [ -d "${_src}" ] && [ -n "$(find "${_src}" -name "*.gcda" -print -quit 2>/dev/null)" ]; then
+  generate_coverage "${_src}" "${_cov_file}"
+  filter_coverage   "${_cov_file}" "${_cov_file}_filtered"
+  generate_html     "${_cov_file}_filtered" "${_out}"
+else
+  logging "No coverage data found"
+fi

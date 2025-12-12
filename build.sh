@@ -375,7 +375,7 @@ check_param() {
     fi
   fi
 
-    if [[ -n "${BUILD_TYPE}" ]]; then
+  if [[ -n "${BUILD_TYPE}" ]]; then
     if [[ "${BUILD_TYPE}" != "Release" && "${BUILD_TYPE}" != "Debug" ]]; then
       echo "[ERROR] --build-type only support Release/Debug Mode"
       exit 1
