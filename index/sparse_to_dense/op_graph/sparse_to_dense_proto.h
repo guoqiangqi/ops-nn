@@ -26,13 +26,13 @@ namespace ge {
 
 * @par Inputs:
 * Four inputs, including:
-* @li indices: A 0D, 1D or 2D Tensor of type int32 or int64.
+* @li indices: A ND Tensor of type int32 or int64. Dimension must be 0D, 1D or 2D.
 * indices should be sorted in lexicographic order and that there are no repeats.
 * Index cannot exceed the size of each dimension of output.
-* @li output_shape: An 1D Tensor of type int32 or int64, has the same dtype of indices.
-* @li values: A 1D Tensor, Values corresponding to each row of indices, or a scalar value to be used for all sparse indices. \n
+* @li output_shape: A ND Tensor has the same dtype of indices. Dimension must be 1D.
+* @li values: A ND Tensor with dimension 1D, Values corresponding to each row of indices, or a scalar value to be used for all sparse indices. \n
 * Must be one of the following types: float32, float16, bfloat16, int16, uint16, int32, int64, int8, uint8, bool, double.
-* @li default_value: An ND Tensor of the same dtype as values . \n
+* @li default_value: A ND Tensor of the same dtype as values . \n
 * Size must be 1.
 
 * @par Attributes:
