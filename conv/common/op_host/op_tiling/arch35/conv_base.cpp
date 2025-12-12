@@ -474,9 +474,11 @@ ge::graphStatus ConvBase::CheckL1SizeLimitsInMSplitMode()
 
 ge::graphStatus ConvBase::CheckC04L1SizeLimitsInHWSplitMode()
 {
-    // c04 require wi fulload L1
+    // c04 require wi fulload L1 if hi > 1
+    uint64_t tempWi = shapeInfo_.hi > 1 ? shapeInfo_.wi : ConvInferWiL1(convOpsConstParams_.m0,
+        shapeInfo_.wi, shapeInfo_.kw, attrInfo_.dilationW, attrInfo_.strideW);
     uint64_t usdL1SizeUnderMinHWtiling = CalcMinUsedL1SizeInHWsplitMode(C04_CIN_SIZE, ConvAlignB(
-        C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0), shapeInfo_.wi);
+        C04_CIN_SIZE * shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0), tempWi);
     if (usdL1SizeUnderMinHWtiling > opInfo_->l1Size) {
         OP_LOGD(context_->GetNodeName(),
             "%s AscendC: c04 minUsedL1SizeInHWmode: %lu > maxL1Size: %lu, c04 mode cannot be enabled.",

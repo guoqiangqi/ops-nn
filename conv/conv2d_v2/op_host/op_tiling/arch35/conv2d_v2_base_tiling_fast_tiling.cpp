@@ -103,8 +103,7 @@ ge::graphStatus Conv2dBaseTiling::Conv2DInfoInitAndCheck()
 
 ge::graphStatus Conv2dBaseTiling::GetTilingSplitMode()
 {
-    if ((shapeInfo_.hi != 1 && flagInfo_.enableC04Flag) ||
-        (flagInfo_.extendConvFlag && flagInfo_.enableC04Flag)) {
+    if (flagInfo_.enableC04Flag) {
         return GetC04TilingSplitMode();
     }
 
