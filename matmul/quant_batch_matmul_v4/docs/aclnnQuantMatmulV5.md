@@ -637,7 +637,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - 数据类型为BFLOAT16时，shape是1维或2维, 即（1, ）或（n, ）或（n, ceil(k / groupSize)），其中n与x2的n一致;
     - 数据类型为FLOAT8_E8M0时，
       - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，shape为(n, ceil(k / groupSize))；
-      - 当x1和x2同为FLOAT8_E4M3FN/FLOAT8_E5M2或同为FLOAT4_E2M1/FLOAT4_E1M2时，shape支持3维。当transposeX2为true时，shape为(t, d, 2)；当transposeX2为false时，shape为(d, t, 2), t = m, d = ceil(k / 64)。其中n与x2的n一致, k与x2的k一致。
+      - 当x1和x2同为FLOAT8_E4M3FN/FLOAT8_E5M2或同为FLOAT4_E2M1/FLOAT4_E1M2时，shape支持3维。当transposeX2为true时，shape为(t, d, 2)；当transposeX2为false时，shape为(d, t, 2), t = n, d = ceil(k / 64)。其中n与x2的n一致, k与x2的k一致。
     - 数据类型为FLOAT32时，shape可为1维或多维。
       - 当x1的m大于1且x1Scale的shape为（1, ），x2Scale的shape为（1, ）;
       - 当x1Scale输入nullptr或x1Scale的shape是1维（m, ）其中m与x1的m一致，x2Scale的shape是1维（1, ）或（n, ）其中n与x2的n一致;
