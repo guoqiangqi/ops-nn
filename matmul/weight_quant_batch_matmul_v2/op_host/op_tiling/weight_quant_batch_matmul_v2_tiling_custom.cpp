@@ -23,6 +23,8 @@
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 
 using Ops::NN::Optiling::RecursiveSum;
+using Ops::NN::GenWqbmmTiling;
+using Ops::NN::WQBMM_CUSTOM;
 
 namespace optiling {
 

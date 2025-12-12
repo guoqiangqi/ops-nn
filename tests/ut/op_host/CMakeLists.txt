@@ -56,37 +56,27 @@ if(UT_TEST_ALL OR OP_HOST_UT)
 
     add_dependencies(${OP_HOST_UT_EXE} json)
 
-    find_package(optiling MODULE REQUIRED)
     if(ENABLE_UT_EXEC)
-        if(NOT LIB_OP_TILING_SO_PATH)
-            message(FATAL_ERROR "Can not found optiling so!")
-            return()
-        endif()
         if(${ENABLE_ASAN} STREQUAL "TRUE")
             add_custom_command(
                 TARGET ${OP_HOST_UT_EXE} POST_BUILD
-                COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} && BUILD_PATH=${BUILD_PATH}
+                COMMAND BUILD_PATH=${BUILD_PATH}
                 LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 && ./${OP_HOST_UT_EXE}
                 COMMENT "Run ops op_host utest with asan"
             )
         else()
             add_custom_command(
                 TARGET ${OP_HOST_UT_EXE} POST_BUILD
-                COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} && ./${OP_HOST_UT_EXE}
+                COMMAND ./${OP_HOST_UT_EXE}
                 COMMENT "Run ops op_host utest"
             )
         endif()
     endif()
 
     if(${ENABLE_VALGRIND} STREQUAL "TRUE")
-        if(NOT LIB_OP_TILING_SO_PATH)
-            message(FATAL_ERROR "Can not found optiling so!")
-            return()
-        endif()
         add_custom_command(
             TARGET ${OP_HOST_UT_EXE} POST_BUILD
-            COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
-            valgrind --undef-value-errors=no --leak-check=full ./${OP_HOST_UT_EXE}
+            COMMAND valgrind --undef-value-errors=no --leak-check=full ./${OP_HOST_UT_EXE}
             COMMENT "Run ops op_host utest by valgrind"
         )
     endif()

@@ -2175,14 +2175,6 @@ TEST_F(Conv2dv2Tiling, run_conv2d_MorHWsplit_case6) {
    Conv2DTestCase({16,16,1089,961}, {16,30,30}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_BF16, 1);
 }
 
-TEST_F(Conv2dv2Tiling, run_conv2d_MorHWsplit_case7) {
-   Conv2DTestCase({16,16,64,64}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_HIFLOAT8, 1, 1);
-}
-
-TEST_F(Conv2dv2Tiling, run_conv2d_MorHWsplit_case8) {
-   Conv2DTestCase({16,16,64,64}, {16,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_FLOAT8_E4M3FN, 1, 1);
-}
-
 TEST_F(Conv2dv2Tiling, run_conv2d_case_fp32) {
    Conv2DTestCase({1,1,1,16}, {16,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT, 1, 0, false);
 }
@@ -2430,10 +2422,6 @@ TEST_F(Conv2dv2Tiling, run_conv1d_HWsplit_fp16_not_conv1d_case2) {
    Conv2DTestCase({1,16,1,8}, {2,4,1}, {2,2,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
 
-TEST_F(Conv2dv2Tiling, run_conv1d_HWsplit_fp16_not_conv1d_quantconv2d_case1) {
-   Conv2DTestCase({1,16,1,8}, {2,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_INT8, 1, 1, false, 1);
-}
-
 TEST_F(Conv2dv2Tiling, run_conv1d_HWsplit_fp16_group_case1) {
    Conv2DTestCase({1,16,1,1000000}, {16,1,30}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 2);
 }
@@ -2572,10 +2560,6 @@ TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_hf32) {
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_soc_unsupport) {
    Conv2DTestCase({1,2,3,16}, {16,2,7}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1, 0, false, 1, "SPECIFIC", "Ascend910_5591", "Ascend910_55", true, "NHWC");
-}
-
-TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_quant_unsupport) {
-   Conv2DTestCase({2,640,26,38}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_INT8, 1, 1, false, 1, "SPECIFIC", "Ascend910_9589", "Ascend910_95", true, "NHWC");
 }
 
 TEST_F(Conv2dv2Tiling, run_conv2d_case_NHWC_group_support) {

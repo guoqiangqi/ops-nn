@@ -26,7 +26,6 @@ if (TARGET ${OPHOST_NAME}_infer_obj OR TARGET ${OPHOST_NAME}_tiling_obj OR TARGE
                 c_sec
                 -Wl,--no-as-needed
                 register
-                $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
                 $<$<TARGET_EXISTS:opsbase>:opsbase>
                 -Wl,--as-needed
                 -Wl,--whole-archive

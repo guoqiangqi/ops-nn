@@ -33,6 +33,9 @@
 using AscendC::BLOCK_CUBE;    // uint32_t 16
 using AscendC::ONE_BLK_SIZE;  // uint32_t 32
 using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::CheckSupportConditionQbmm;
+using Ops::NN::GenTiling;
+using Ops::NN::TilingPrepareForOpCache;
 using ge::float32_t;
 
 namespace {
@@ -730,7 +733,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::DoOpTiling()
     tilingData_.params.batchA = inputParams_.batchA;
     tilingData_.params.batchB = inputParams_.batchB;
     tilingData_.params.batchC = inputParams_.batchC;
-    tilingData_.params.singleCoreBatch = 
+    tilingData_.params.singleCoreBatch =
         ops::CeilDiv(inputParams_.batchC, static_cast<uint64_t>(tbeTiling_.batch_dim));
     tilingData_.params.biasThreeDim = static_cast<uint32_t>(inputParams_.batchBias > 1UL);
     tilingData_.params.isPerTensor = static_cast<uint32_t>(inputParams_.isPerTensor);

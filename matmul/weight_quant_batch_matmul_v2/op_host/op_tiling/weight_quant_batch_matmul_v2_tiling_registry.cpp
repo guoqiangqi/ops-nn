@@ -25,6 +25,7 @@
 #include "platform/platform_infos_def.h"
 
 using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::TilingPrepareForOpCache;
 
 namespace optiling {
 

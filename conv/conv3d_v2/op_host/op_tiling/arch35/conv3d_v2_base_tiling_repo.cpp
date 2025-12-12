@@ -7,7 +7,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file conv3d_V2_base_tiling_repo.cpp
  * \brief
@@ -15,7 +15,7 @@
 #include "conv3d_v2_base_tiling.h"
 #include "runtime_kb_api.h"
 #include <memory>
- 
+
 namespace optiling {
 namespace conv_ops_tiling {
 const bool Conv3dBaseTilingV2::GetTilingFromRepo()
@@ -25,12 +25,11 @@ const bool Conv3dBaseTilingV2::GetTilingFromRepo()
         static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
     OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
     auto opInfo_tmp = *compileInfoPtr;
-    // RuntimeKb::PlatformInfo platformInfoAoe(opInfo_->aicoreNum, opInfo_tmp.socVersion);
     std::shared_ptr<void> inputArgs = nullptr;
     std::size_t inputArgsSize = 0;
     GetTilingInputArgs(inputArgs, inputArgsSize);
 
-    uint32_t ret = RuntimeKb::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DV2", opInfo_tmp.socVersion,
+    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DV2", opInfo_tmp.socVersion,
         opInfo_->aicoreNum, tuningTiling);
     if (ret != 0 || tuningTiling == nullptr) {
         return false;
@@ -188,7 +187,7 @@ void Conv3dBaseTilingV2::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2
 uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling) {
     uint64_t aL1SpaceSize = 0;
     uint64_t fmapSize = dtypeSizeTab.at(descInfo_.fMapDtype);
- 
+
     uint64_t dilatedKernelH = (convRepoTiling->kernelH - 1) * convRepoTiling->dilationH + 1;
     if (convRepoTiling->mMode == 1) {
         uint64_t mL1Max = convRepoTiling->hoL1 < convRepoTiling->singleCoreHo ? convRepoTiling->hoL1 : convRepoTiling->singleCoreHo;
@@ -196,35 +195,35 @@ uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2T
             convRepoTiling->orgHo);
         uint64_t hiAL1Max = (hoL1Max - 1) * convRepoTiling->strideH + dilatedKernelH;
         hiAL1Max = hiAL1Max > convRepoTiling->orgHi ? convRepoTiling->orgHi : hiAL1Max;
- 
+
         aL1SpaceSize = tilingData_.conv3dApiTiling.get_cinAInCore() * hiAL1Max * convRepoTiling->orgWi;
     } else {
         uint64_t hiAL1Max = (convRepoTiling->hoL1 - 1) * convRepoTiling->strideH + dilatedKernelH;
         hiAL1Max = hiAL1Max > convRepoTiling->orgHi ? convRepoTiling->orgHi : hiAL1Max;
- 
+
         uint64_t wiAL1Max = 0;
         if (convRepoTiling->isC04Flag && convRepoTiling->singleCoreWo == convRepoTiling->woL1) {
             wiAL1Max = convRepoTiling->orgWi;
- 
+
             aL1SpaceSize = ConvAlignB(hiAL1Max * wiAL1Max, C0_SIZE /
                 (fmapSize * C04_CIN_SIZE)) * C04_CIN_SIZE;
         } else {
             uint64_t dilatedKernelW = (convRepoTiling->kernelW - 1) * convRepoTiling->dilationW + 1;
             wiAL1Max = (convRepoTiling->woL1 - 1) * convRepoTiling->strideW + dilatedKernelW;
             wiAL1Max = wiAL1Max > convRepoTiling->orgWi ? convRepoTiling->orgWi : wiAL1Max;
- 
+
             aL1SpaceSize = tilingData_.conv3dApiTiling.get_cinAInCore() * hiAL1Max * wiAL1Max;
         }
     }
     aL1SpaceSize = ConvAlignB(aL1SpaceSize * fmapSize, C0_SIZE);
- 
-    return static_cast<uint32_t>(aL1SpaceSize);    
+
+    return static_cast<uint32_t>(aL1SpaceSize);
 }
- 
+
 void Conv3dBaseTilingV2::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling) {
     uint32_t kernelHxkernelW = convRepoTiling->kernelH * convRepoTiling->kernelW;
     uint32_t cinAInCore = convRepoTiling->kAL1 / kernelHxkernelW;
-    uint32_t kAL1Tail = 
+    uint32_t kAL1Tail =
         (ConvAlignB(convRepoTiling->singleCoreCi, convOpsConstParams_.k0) * kernelHxkernelW * convRepoTiling->kernelD) %
         convRepoTiling->kAL1;
     kAL1Tail = kAL1Tail == 0 ? convRepoTiling->kAL1 : kAL1Tail;
