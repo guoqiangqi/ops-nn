@@ -70,7 +70,7 @@ aclnnStatus aclnnNLLLoss(
 
 ## aclnnNLLLossGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
    <table style="undefined;table-layout: fixed; width: 1349px"><colgroup>
     <col style="width: 158px">
     <col style="width: 120px">
@@ -107,7 +107,7 @@ aclnnStatus aclnnNLLLoss(
       <td>target</td>
       <td>输入</td>
       <td>表示真实标签。</td>
-      <td><ul><li>当self的shape为(N,C)时，target的shape为(N)</li><li>当self的shape为(C)时，target的shape为()，其中每个元素的取值范围是[0, C - 1]。</li></td>
+      <td><ul><li>当self的shape为(N,C)时，target的shape为(N)</li><li>当self的shape为(C)时，target的shape为()，其中每个元素的取值范围是[0, C - 1]。</li></ul></td>
       <td>INT64、UINT8、INT32</td>
       <td>ND</td>
       <td>-</td>
@@ -187,10 +187,11 @@ aclnnStatus aclnnNLLLoss(
     </tbody>
      </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-    第一段接口完成入参校验，出现以下场景时报错：
+    
+  第一段接口完成入参校验，出现以下场景时报错：
 
     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
       <col style="width: 276px">
@@ -228,7 +229,7 @@ aclnnStatus aclnnNLLLoss(
 
 ## aclnnNLLLoss
 
-- **参数说明：**
+- **参数说明**
 
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
       <col style="width: 200px">
@@ -246,7 +247,7 @@ aclnnStatus aclnnNLLLoss(
       <td>workspace</td>
       <td>输入</td>
       <td>在Device侧申请的workspace内存地址。</td>
-    </tr>
+    </tr> 
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
@@ -265,7 +266,7 @@ aclnnStatus aclnnNLLLoss(
     </tbody>
      </table>
  
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
