@@ -1,12 +1,12 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 
 #include "aclnn_scaled_masked_softmax_backward.h"
 #include <dlfcn.h>
@@ -65,8 +65,23 @@ static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, 
     bool formatValid = gradOutput->GetStorageFormat() == op::Format::FORMAT_ND &&
                        y->GetStorageFormat() == op::Format::FORMAT_ND &&
                        out->GetStorageFormat() == op::Format::FORMAT_ND;
+    if (!formatValid) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Input and output format only support [ND]. Actual: gradOutput:[%s], y:[%s], out:[%s].",
+            op::ToString(gradOutput->GetStorageFormat()).GetString(), op::ToString(y->GetStorageFormat()).GetString(),
+                op::ToString(out->GetStorageFormat()).GetString());
+        return false;
+    }
     if (mask != nullptr) {
         formatValid = formatValid && mask->GetStorageFormat() == op::Format::FORMAT_ND;
+    }
+    if (!formatValid) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Mask format only support [ND]. Actual: mask:[%s].",
+            op::ToString(mask->GetStorageFormat()).GetString());
+        return false;
     }
     return formatValid;
 }

@@ -1,12 +1,12 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 
 /*!
  * \file ut_op_common.cpp
@@ -21,7 +21,6 @@
 #include "gnode.h"
 #include "any_value.h"
 #include "op_impl_registry.h"
-#include "../../../common/stub/op_tiling/op_cache_def_tiling.h"
 
 static const std::map<std::string, Ops::NN::AnyValue::ValueType> kAttrTypesMap = {
   {"VT_INT", Ops::NN::AnyValue::ValueType::VT_INT},
@@ -203,7 +202,7 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
             case Ops::NN::AnyValue::ValueType::VT_STRING: {
               std::string value;
               if(op.GetAttr(item, value) != GRAPH_SUCCESS) return GRAPH_FAILED;
-                faker.Attr(item, value);
+              faker.Attr(item, AscendString(value.c_str()));
             }
             break;
             case Ops::NN::AnyValue::ValueType::VT_LIST_INT: {
@@ -342,7 +341,6 @@ ge::graphStatus InferDataTypeTest(ge::Operator& op, const Runtime2TestParam& par
       }
     }
     faker.InputDataTypes(input_datatype_ref);
-    faker.InputTensors(input_tensors_ref);
   }
 
   std::vector<ge::DataType> output_datatype(output_size);
@@ -385,7 +383,7 @@ ge::graphStatus InferDataTypeTest(ge::Operator& op, const Runtime2TestParam& par
             case Ops::NN::AnyValue::ValueType::VT_STRING: {
               std::string value;
               if(op.GetAttr(item, value) != GRAPH_SUCCESS) return GRAPH_FAILED;
-                faker.Attr(item, value);
+                faker.Attr(item, AscendString(value.c_str()));
             }
             break;
             case Ops::NN::AnyValue::ValueType::VT_LIST_INT: {

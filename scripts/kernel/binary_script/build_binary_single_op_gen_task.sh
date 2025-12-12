@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -84,7 +84,6 @@ function get_simplified_key_config_file() {
     fi
   done
   if [ -z "${simplified_key_config_file}" ]; then
-    echo "[ERROR]  get_simplified_key_config_file ${op_file_name}_simplified_key.ini failed" >&2
     return 1
   fi
   echo "$simplified_key_config_file"
@@ -164,6 +163,10 @@ main() {
   if [[ "$op_name" == "dynamic_rnn_v2" ]]; then
     op_name="dynamic_rnnv2"
   fi
+  if [[ "$op_name" == "embedding_bag" ]]; then
+    op_file_name_prefix="embedding_bag"
+  fi
+
   local binary_config_file=$(get_binary_config_file ${workdir} ${soc_version_lower} ${op_type} ${op_name})
   local binary_bin_path="${output_path}/${soc_version_lower}/${op_name}/"
   local binary_compile_json_file="${output_path}/config/${soc_version_lower}/${op_file_name_prefix}.json"
@@ -193,7 +196,9 @@ main() {
   # step 4: get simplified_key_mode from binary_simplified_key_mode.ini
   local simplified_key_file=$(get_simplified_key_config_file ${workdir} ${op_type} ${op_name} ${soc_version_lower})
   local key_mode_default=0
-  if [ -f ${simplified_key_file} ]; then
+  if [ -z ${simplified_key_file} ] || [ ! -f ${simplified_key_file} ]; then
+    echo "[INFO] No simplified_key_file found. Using default key_mode_default=0"
+  else
     if file "$simplified_key_file" | grep -q "CRLF"; then
       if ! command -vv dos2unix &> /dev/null; then
         echo "[ERROR] dos2unix is not installed. Cannot convert simplified_key_file to unix line endings !"

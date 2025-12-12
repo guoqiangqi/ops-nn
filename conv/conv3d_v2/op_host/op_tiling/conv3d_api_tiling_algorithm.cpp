@@ -1,12 +1,12 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 
 /*!
  * \file conv3d_tiling_algorithm.cpp
@@ -255,8 +255,8 @@ void Conv3dTilingAlgorithm::GetL1TilingRange()
         this->l1TilingRange.kBL1Range.emplace_back(dk * tilingIns_->shapeCalc.singleCi1);
     }
     // kAL1 has limit of postk due to load3d instr
-    const uint64_t limitKAL1 = (static_cast<uint64_t>(POSTK_LIMIT) + static_cast<uint64_t>(tilingIns_->cubeInfo.k0)) /
-        this->l1TilingCalc.ci0HkWk;
+    // ensure final kAL1 (after multiplying by ci0HkWk) <= POSTK_LIMIT (65535)
+    const uint64_t limitKAL1 = static_cast<uint64_t>(POSTK_LIMIT) / this->l1TilingCalc.ci0HkWk;
     std::vector<uint64_t>::iterator up = std::upper_bound(this->l1TilingRange.kAL1Range.begin(),
                                                           this->l1TilingRange.kAL1Range.end(), limitKAL1);
     this->l1TilingRange.kAL1Range.erase(up, this->l1TilingRange.kAL1Range.end());
