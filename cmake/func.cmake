@@ -562,3 +562,18 @@ function(map_compute_unit compute_unit compute_unit_long)
         set(${compute_unit_long} ${compute_unit} PARENT_SCOPE)
     endif()
 endfunction()
+
+###################################################################################################
+# get target dir of different socVersions
+###################################################################################################
+function(get_target_dir compute_unit_long target_dir)
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend910_9599")
+  set(target_dir_values "arch22" "" "" "arch35")
+  list(FIND compute_unit_long_values ${compute_unit_long} index)
+  if(NOT index EQUAL -1)
+        list(GET target_dir_values ${index} mapped_value)
+        set(${target_dir} ${mapped_value} PARENT_SCOPE)
+    else()
+        set(${target_dir} "" PARENT_SCOPE)
+    endif()
+endfunction()
