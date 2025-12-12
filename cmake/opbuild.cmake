@@ -27,11 +27,24 @@ function(gen_opbuild_target)
   target_compile_options(gen_op_host_${OPBUILD_PREFIX} PRIVATE -fno-common)
   string(REPLACE ";" "\;" OPS_PRODUCT_NAME "${ASCEND_COMPUTE_UNIT}")
 
+  if(ENABLE_ASAN)
+    execute_process(
+      COMMAND ${CMAKE_C_COMPILER} -print-file-name=libasan.so
+      OUTPUT_VARIABLE LIBASAN_PATH
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      RESULT_VARIABLE result
+    )
+    if(NOT result EQUAL 0)
+      message(FATAL_ERROR "compiler not support asan, please disable asan")
+    endif()
+  endif()
+  message("LIBASAN_PATH = ${LIBASAN_PATH}")
   add_custom_command(
     OUTPUT ${OPBUILD_OUT_SRCS} ${OPBUILD_OUT_HEADERS}
     COMMAND
       OPS_PROTO_SEPARATE=1 OPS_PROJECT_NAME=${OPBUILD_PREFIX} OPS_ACLNN_GEN=${OPBUILD_GENACLNN}
       OPS_PRODUCT_NAME=\"${OPS_PRODUCT_NAME}\"
+      env LD_PRELOAD=${LIBASAN_PATH}
       env LD_LIBRARY_PATH=${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64:$ENV{LD_LIBRARY_PATH} ${OP_BUILD_TOOL}
       $<TARGET_FILE:gen_op_host_${OPBUILD_PREFIX}> ${OPBUILD_OUT_DIR}/${OPBUILD_OUT_SUB_DIR})
 
