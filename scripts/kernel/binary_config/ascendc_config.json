@@ -320,7 +320,7 @@
     {"name":"SoftmaxV2", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": ""},
     {"name":"LogSoftmaxV2", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": ""},
     {"name":"SoftmaxGrad", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": ""},
-    {"name":"LogSoftmaxGrad", "compute_units": ["ascend910_95"], "auto_sync": false, "impl_mode": ""},
+    {"name":"LogSoftmaxGrad", "compute_units": ["ascend910_95", "ascend910b"], "auto_sync": true, "impl_mode": "high_performance"},
     {"name":"MoeGatingTopK", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : false},
     {"name":"MoeGatingTopKSoftmax", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"MoeGatingTopKSoftmaxV2", "compute_units": ["ascend910b", "ascend910_93", "ascend910_95"], "auto_sync" : {"ascend910b": false, "ascend910_93": false, "ascend910_95": true}},
