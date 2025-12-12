@@ -33,8 +33,8 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 851px"><colgroup>
-  <col style="width: 121px">
+<table style="undefined;table-layout: fixed; width: 951px"><colgroup>
+  <col style="width: 221px">
   <col style="width: 144px">
   <col style="width: 213px">
   <col style="width: 257px">

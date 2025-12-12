@@ -100,8 +100,8 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 300px">
@@ -438,6 +438,9 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnDequantSwigluQuantV2默认确定性实现。
 
 - 输入x对应activateDim的维度需要是2的倍数，且x的维数必须大于1维。
 - 当输入x的数据类型为INT32时，weightScaleOptional不能为空；当输入x的数据类型不为INT32时，weightScaleOptional不允许输入，传入空指针。

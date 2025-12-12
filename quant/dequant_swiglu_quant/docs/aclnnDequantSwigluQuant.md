@@ -66,8 +66,8 @@ aclnnStatus aclnnDequantSwigluQuant(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1380px"><colgroup>
-  <col style="width: 101px">
+  <table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
+  <col style="width: 201px">
   <col style="width: 115px">
   <col style="width: 200px">
   <col style="width: 300px">
@@ -329,6 +329,9 @@ aclnnStatus aclnnDequantSwigluQuant(
 
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnDequantSwigluQuant默认确定性实现。
 
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>：
   - x的最后一维需要是2的倍数，且x的维数必须大于1维。
