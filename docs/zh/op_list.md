@@ -1919,7 +1919,7 @@
     <td><a href="../../matmul/fused_mat_mul/README.md">fused_mat_mul</a></td>
     <td><a href="../../matmul/fused_mat_mul/op_kernel">op_kernel</a></td>
     <td><a href="../../matmul/fused_mat_mul/op_host">op_host</a></td>
-    <td><a href="../../matmul/fused_mat_mul/op_api">op_api</a></td>
+    <td><a href="../../matmul/fused_mat_mul/op_host/op_api">op_api</a></td>
     <td><a href="../../matmul/fused_mat_mul/op_graph">op_graph</a></td>
     <td>AI_CORE</td>
     <td>矩阵乘与通用向量计算融合。</td>
@@ -2454,16 +2454,7 @@
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
-  <tr>
-    <td>ops-nn-dev-oplist</td>
-    <td><a href="../../ops-nn-dev-oplist/docs/README.md">docs</a></td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
+
   <tr>
     <td>optim</td>
     <td><a href="../../optim/advance_step/README.md">advance_step</a></td>
