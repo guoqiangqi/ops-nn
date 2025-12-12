@@ -68,13 +68,14 @@
 第一段接口完成入参校验，出现以下场景时报错：
 161001 (ACLNN_ERR_PARAM_NULLPTR): 1. 传入的gradOutput、self、target、weight、totalWeight或out是空指针。
 161002 (ACLNN_ERR_PARAM_INVALID): 1. gradOutput、self、target、weight、totalWeight或out的数据类型不在支持的范围之内。
-                                  2. target非3维tensor，self非4维tensor。
-                                  3. weight的元素个数不是C。
-                                  4. self的第0，2，3维的元素个数和target的第0，1，2维元素个数不相等。
-                                  5. totalWeight的元素个数不是1。
-                                  6. reduction是none时，gradOutput的维数不是3或者gradOutput的第0，1，2维的元素个数和target的第0，1，2维元素个数不相等。
-                                  7. reduction不是none时，gradOutput的维数大于1或者元素个数不为1。
-                                  8. reduction值不在0~2范围之内。
+                                  2. gradOutput、self、weight、totalWeight、out的数据类型不一致。
+                                  3. target非3维tensor，self非4维tensor。
+                                  4. weight的元素个数不是C。
+                                  5. self的第0，2，3维的元素个数和target的第0，1，2维元素个数不相等。
+                                  6. totalWeight的元素个数不是1。
+                                  7. reduction是none时，gradOutput的维数不是3或者gradOutput的第0，1，2维的元素个数和target的第0，1，2维元素个数不相等。
+                                  8. reduction不是none时，gradOutput的维数大于1或者元素个数不为1。
+                                  9. reduction值不在0~2范围之内。
 ```
 
 ## aclnnNLLLoss2dBackward
