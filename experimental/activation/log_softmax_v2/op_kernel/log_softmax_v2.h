@@ -51,8 +51,65 @@ public:
         
         pipe.InitBuffer(inQueue, 2, 32768);
         pipe.InitBuffer(outQueue, 2, 32768);
+        pipe.InitBuffer(workQueue1, 16384);
     }
-    
+#if defined(HIGH_PERFORMANCE)&&HIGH_PERFORMANCE == 1
+    __aicore__ inline void Process1(int start, int end)
+    {
+        LocalTensor<half> workLocal1 = workQueue1.Get<half>();
+        LocalTensor<float> inputLocal = inQueue.AllocTensor<float>();
+        DataCopy(inputLocal, inputGm[start*n], align_to(n,32));
+        inQueue.EnQue(inputLocal);
+        
+        for(int i = start; i != end; i++) {
+            inputLocal = inQueue.DeQue<float>();
+            if(i != end - 1) {
+                LocalTensor<float> aLocal = inQueue.AllocTensor<float>();
+                DataCopy(aLocal, inputGm[(i+1)*n], align_to(n,32));
+                inQueue.EnQue(aLocal);
+            }
+            Cast(workLocal1, inputLocal, RoundMode::CAST_RINT, n);
+            ReduceMax<half>(workLocal1, workLocal1, workLocal1, n, true);
+            half maxIndex = workLocal1.GetValue(1);
+            uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
+
+            LocalTensor<float> outLocal = outQueue.AllocTensor<float>();
+            
+            Adds(outLocal, inputLocal, -inputLocal(int(realIndex)), n);
+            Exp(inputLocal, outLocal, n);
+            
+            SetMaskCount();
+            for(int j = 0; j != iters; j++) {
+                SetVectorMask<float>(0, length[j]);
+                BlockReduceSum<float, false>(inputLocal, inputLocal, 1, MASK_PLACEHOLDER,
+                    1, 1, 8);
+                PipeBarrier<PIPE_V>();
+            }
+            SetVectorMask<float>(0, length[iters]);
+            WholeReduceSum<float, false>(inputLocal, inputLocal, 1, MASK_PLACEHOLDER,
+                1, 1, 8);
+            PipeBarrier<PIPE_V>();
+            SetMaskNorm();
+            
+            Ln(inputLocal, inputLocal, 8);
+            
+            Adds(outLocal, outLocal, -inputLocal(0), n);
+            
+            outQueue.EnQue(outLocal);
+            outQueue.DeQue<float>();
+            
+            if(n%8) {
+                DataCopyExtParams copyParams{1, static_cast<uint32_t>(n * 4), 0, 0, 0};
+                DataCopyPad(outGm[i*n], outLocal, copyParams);
+            } else {
+                DataCopy(outGm[i*n], outLocal, n);
+            }
+            outQueue.FreeTensor(outLocal);
+            
+            inQueue.FreeTensor(inputLocal);
+        }
+    }
+#else
     __aicore__ inline void Process1(int start, int end)
     {
         LocalTensor<float> inputLocal = inQueue.AllocTensor<float>();
@@ -118,6 +175,7 @@ public:
             inQueue.FreeTensor(inputLocal);
         }
     }
+#endif
     
 private:
     static constexpr int BUFFER_NUM = 2;
@@ -126,6 +184,7 @@ private:
     TPipe pipe;
     TQue<QuePosition::VECIN, 1> inQueue;
     TQue<QuePosition::VECOUT, 1> outQueue;
+    TBuf<TPosition::VECCALC> workQueue1;
     
     GlobalTensor<float> inputGm;
     GlobalTensor<float> outGm;

@@ -72,7 +72,6 @@ __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR wo
     //     int end = (blockIdx + 1) * total / blockDim;
     //     if(end > start) op.Process1(start, end);
     // }
-    #if defined(HIGH_PERFORMANCE)&&HIGH_PERFORMANCE == 1
     if (schMode == 1) {
         LogSoftmax op;
         op.Init(input, out, shape[0], shape[1]);
@@ -118,5 +117,4 @@ __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR wo
         int end = (blockIdx + 1) * total / blockDim;
         if(end > start) op.Process1(start, end);
     }
-    #endif
 }
