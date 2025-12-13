@@ -161,6 +161,8 @@ static const aclTensor *GenerateAssistMatrix(const aclTensor *self, const aclInt
     }
     n *= selfShape[i];
   }
+  blocknum = blocknum == 0 ? 1 : blocknum;
+  n = n == 0 ? 1 : n;
   blocksize = n / blocknum;
 
   float initVal = flag ? 1 : 0;
