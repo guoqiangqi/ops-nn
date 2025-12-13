@@ -33,7 +33,7 @@
   axis = -2
   ```
 
-      data[i][j][indices[i][k]] = updates[i][j][0][k] # if dim=-2
+      data[i][j][indices[i]][k] = updates[i][j][0][k] # if dim=-2
       data[i][j][k][indices[i]] = updates[i][j][k][0] # if dim=-1
 
   **场景二：** indices为1维，axis指定更新的维度shape大于1，indices指定的是每个batch维度（最高维）在axis维度的偏移。
