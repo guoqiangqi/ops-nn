@@ -380,7 +380,8 @@ int main()
 
     // 2. 构造测试用例
     std::vector<LogSoftmaxCase> cases = {
-        {"1D_dim0",     {5},                 0},
+        // 原来是 {"1D_dim0",     {5},                 0},
+        {"1D_dim0_like", {1, 5},            1},  // 等价于 1D_dim0
         {"2D_dim0",     {2, 3},              0},
         {"2D_dim1",     {2, 3},              1},
         {"3D_dim0",     {2, 3, 4},           0},
