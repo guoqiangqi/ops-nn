@@ -108,29 +108,29 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     aclTensor* selfX = nullptr;
     void* selfXDeviceAddr = nullptr;
-    std::vector<int64_t> selfXShape = {2, 2, 3, 3};
-    std::vector<DataType> selfXHostData(36, 7);
+    std::vector<int64_t> selfXShape = {2, 3, 4, 5};
+    std::vector<DataType> selfXHostData(120, 7);
     ret = CreateAclTensor(selfXHostData, selfXShape, &selfXDeviceAddr, aclDataType::ACL_FLOAT, &selfX);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     aclTensor* out = nullptr;
     void* outDeviceAddr = nullptr;
-    std::vector<int64_t> outShape = {2, 2,3, 3};
-    std::vector<DataType> outHostData(36, 7);
+    std::vector<int64_t> outShape = {2, 3, 4, 5};
+    std::vector<DataType> outHostData(120, 7);
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     aclTensor* outs = nullptr;
     void* outsDeviceAddr = nullptr;
-    std::vector<int64_t> outsShape = {2, 2,3, 3};
-    std::vector<DataType> outsHostData(36, 7);
+    std::vector<int64_t> outsShape = {2, 3, 4, 5};
+    std::vector<DataType> outsHostData(120, 0);
     ret = CreateAclTensor(outsHostData, outsShape, &outsDeviceAddr, aclDataType::ACL_FLOAT, &outs);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     aclTensor* outm = nullptr;
     void* outmDeviceAddr = nullptr;
-    std::vector<int64_t> outmShape = {2, 2,3, 3};
-    std::vector<DataType> outmHostData(36, 7);
+    std::vector<int64_t> outmShape = {2, 3, 4, 5};
+    std::vector<DataType> outmHostData(120, 0);
     ret = CreateAclTensor(outmHostData, outmShape, &outmDeviceAddr, aclDataType::ACL_FLOAT, &outm);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     
@@ -164,7 +164,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    std::vector<int64_t> outShape1 = {8};
+    std::vector<int64_t> outShape1 = {120};
     PrintOutResult(outShape1, &outDeviceAddr);
 
     // 7. 释放aclTensor，需要根据具体API的接口定义修改
