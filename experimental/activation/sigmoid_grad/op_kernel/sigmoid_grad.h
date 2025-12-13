@@ -32,9 +32,7 @@ public:
     __aicore__ inline KernelSigmoidGrad(){};
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR z, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
-        uint64_t tailBlockNuma);
+        GM_ADDR x, GM_ADDR y, GM_ADDR z, const SigmoidGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -62,23 +60,21 @@ private:
 
 template <typename TYPE_X>
 __aicore__ inline void KernelSigmoidGrad<TYPE_X>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR z, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
-    uint64_t tailBlockNum)
+    GM_ADDR x, GM_ADDR y, GM_ADDR z, const SigmoidGradTilingData* tilingData)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
-    uint64_t globalBufferIndex = bigCoreDataNum * coreId;
-    this->tileDataNum = tileDataNum;
-    if (coreId < tailBlockNum) {
-        this->coreDataNum = bigCoreDataNum;
-        this->tileNum = finalBigTileNum;
-        this->tailDataNum = bigTailDataNum;
+    uint64_t globalBufferIndex = tilingData->bigCoreDataNum * coreId;
+    this->tileDataNum = tilingData->tileDataNum;
+    if (coreId < tilingData->tailBlockNum) {
+        this->coreDataNum = tilingData->bigCoreDataNum;
+        this->tileNum = tilingData->finalBigTileNum;
+        this->tailDataNum = tilingData->bigTailDataNum;
     } else {
-        this->coreDataNum = smallCoreDataNum;
-        this->tileNum = finalSmallTileNum;
-        this->tailDataNum = smallTailDataNum;
-        globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
+        this->coreDataNum = tilingData->smallCoreDataNum;
+        this->tileNum = tilingData->finalSmallTileNum;
+        this->tailDataNum = tilingData->smallTailDataNum;
+        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
     }
     xGm.SetGlobalBuffer((__gm__ TYPE_X*)x + globalBufferIndex, this->coreDataNum);
     yGm.SetGlobalBuffer((__gm__ TYPE_X*)y + globalBufferIndex, this->coreDataNum);

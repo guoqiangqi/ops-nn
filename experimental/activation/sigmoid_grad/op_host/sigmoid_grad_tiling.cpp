@@ -92,9 +92,10 @@ static ge::graphStatus CalculateCoreBlockNums(
     uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
     uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
 {
-    if (0 == BLOCK_SIZE || 0 == coreNum || 0 == tileBlockNum || 0 == inputBytes) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(0 == BLOCK_SIZE, OP_LOGE("CalculateCoreBlockNums", "BLOCK_SIZE is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(0 == coreNum, OP_LOGE("CalculateCoreBlockNums", "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(0 == tileBlockNum, OP_LOGE("CalculateCoreBlockNums", "tileBlockNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(0 == inputBytes, OP_LOGE("CalculateCoreBlockNums", "inputBytes is 0"), return ge::GRAPH_FAILED);
     uint64_t everyCoreInputBlockNum = inputLengthAlgin32 / BLOCK_SIZE / coreNum;
     tailBlockNum = (inputLengthAlgin32 / BLOCK_SIZE) % coreNum;
     smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;

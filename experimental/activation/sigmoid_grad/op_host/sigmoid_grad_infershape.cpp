@@ -9,40 +9,35 @@
 */
 
 /*!
- * \file sigmoid_grad_infer.cpp
- * \brief
+ * \file sigmoid_grad_graph_infer.cpp
+ * \brief sigmoid_grad operater graph infer resource
  */
+
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
+namespace ops {
 using namespace ge;
 
-namespace ops {
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferShapeSigmoidGrad(gert::InferShapeContext* context)
+/**
+ * @brief InferDataType for SigmoidGrad in graph mode
+ * 
+ * For element-wise operation, output dtype is the same as input dtype
+ */
+static ge::graphStatus InferDataTypeSigmoidGrad(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSigmoidGrad");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeSigmoidGrad");
 
-    // get input shapes
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    // Set output dtype same as input dtype
+    ge::DataType inputDtype = context->GetInputDataType(IDX_0);
+    context->SetOutputDataType(IDX_0, inputDtype);
 
-    // get output shapes
-    gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
-    // 填充输出shape大小
-    auto xShapeSize = xShape->GetDimNum();
-    yShape->SetDimNum(xShapeSize);
-    for (size_t i = 0; i < xShapeSize; i++) {
-        int64_t dim = xShape->GetDim(i);
-        yShape->SetDim(i, dim);
-    }
-
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeSigmoidGrad");
+    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeSigmoidGrad");
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SigmoidGrad).InferShape(InferShapeSigmoidGrad);
+IMPL_OP(SigmoidGrad).InferDataType(InferDataTypeSigmoidGrad);
+
 } // namespace ops

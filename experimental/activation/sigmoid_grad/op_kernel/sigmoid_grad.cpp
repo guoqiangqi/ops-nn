@@ -17,9 +17,7 @@
 
 enum class SigmoidGradTilingKey : uint32_t
 {
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_HALF = 1,
-    TILING_KEY_EXAMPLE_BF16 = 2,
+    TILING_KEY_EXAMPLE_FLOAT = 0
 };
 template <uint32_t schMode>
 __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
@@ -27,6 +25,6 @@ __global__ __aicore__ void sigmoid_grad(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR
      REGISTER_TILING_DEFAULT(SigmoidGradTilingData);
      GET_TILING_DATA_WITH_STRUCT(SigmoidGradTilingData, tilingData, tiling);
      MySigmoidGrad::KernelSigmoidGrad<DTYPE_X> op; 
-     op.Init(y, x, z, tilingData.smallCoreDataNum,tilingData.bigCoreDataNum, tilingData.finalBigTileNum,tilingData.finalSmallTileNum, tilingData.tileDataNum,tilingData.smallTailDataNum, tilingData.bigTailDataNum,tilingData.tailBlockNum);      // 算子kernel实例初始化
+     op.Init(y, x, z, &tilingData);      // 算子kernel实例初始化
      op.Process();                       
 }
