@@ -32,19 +32,16 @@ using namespace AscendC;
 // 轴向 tile 长度（以 float 为单位）
 constexpr int32_t AXIS_TILE_MAX = 1024;
 
-// bf16 类型别名
-// using bf16 = bfloat16_t;
-
-// 简单的 float <-> uint32_t 位转换
+// ==== 简单 float <-> uint32_t 位转换 ====
 union FloatBits {
     float    f;
     uint32_t u;
 };
 
-// 设备端 exp(x) 近似实现（纯算术，避免使用 host 的 expf）
+// ==== 设备端 exp(x) 近似实现（不依赖 math.h） ====
 __aicore__ inline float deviceExp(float x)
 {
-    // 避免极端溢出
+    // 防止极端溢出
     if (x < -80.0f) {
         return 0.0f;
     }
@@ -52,12 +49,11 @@ __aicore__ inline float deviceExp(float x)
         x = 80.0f;
     }
 
-    // x = k * ln2 + r,  r ∈ [-ln2/2, ln2/2]
+    // x = k * ln2 + r , r ∈ [-ln2/2, ln2/2]
     const float LOG2E = 1.44269504088896341f;   // log2(e)
     const float LN2   = 0.69314718055994531f;   // ln(2)
 
     float kf = x * LOG2E;
-    // 自己实现 roundf，不能调 math.h
     int   k  = (kf >= 0.0f) ? static_cast<int>(kf + 0.5f)
                             : static_cast<int>(kf - 0.5f);
 
@@ -90,11 +86,14 @@ __aicore__ inline float deviceExp(float x)
     return twoPowK * poly;
 }
 
-// 设备端 log(x) 近似实现（纯算术，避免 logf）
+// ==== 设备端 log(x) 近似实现（不依赖 logf） ====
+// 思路：x = m * 2^e,  m ∈ [1, 2)
+// log(x) = e * ln2 + log(m)
+// 其中 log(m) ≈ 多项式 P(m - 1)，在 [1,2) 上 6 阶拟合，最大绝对误差 ~ 3e-6
 __aicore__ inline float deviceLog(float x)
 {
     if (x <= 0.0f) {
-        // 非法值时给个非常小的 log（约等于 log(1e-38)）
+        // 非法值时给一个非常小的 log（近似 log(1e-38)）
         return -87.33654475f;
     }
 
@@ -105,26 +104,39 @@ __aicore__ inline float deviceLog(float x)
     int expBits = static_cast<int>((fb.u >> 23) & 0xFFU);
     int e       = expBits - 127;
 
-    fb.u = (fb.u & 0x7FFFFFU) | (127U << 23); // 把指数设成 127 得到 m∈[1,2)
+    fb.u = (fb.u & 0x7FFFFFU) | (127U << 23); // 指数设为 127 得到 m∈[1,2)
     float m = fb.f;
 
-    // log(m) = log(1 + t), t ∈ [0,1)
+    // 在 [1,2) 上拟合 log(m) 的多项式 P(t)，t = m - 1 ∈ [0,1)
     float t  = m - 1.0f;
     float t2 = t * t;
     float t3 = t2 * t;
     float t4 = t3 * t;
+    float t5 = t4 * t;
+    float t6 = t5 * t;
 
-    // log(1+t) 的级数：t - t^2/2 + t^3/3 - t^4/4
-    float log1pt = t
-                 - 0.5f * t2
-                 + (1.0f / 3.0f) * t3
-                 - 0.25f * t4;
+    // 6 阶拟合系数（float 精度）
+    const float c0 = 3.47298962e-06f;
+    const float c1 = 9.99793172e-01f;
+    const float c2 = -4.96982723e-01f;
+    const float c3 = 3.14604104e-01f;
+    const float c4 = -1.88801116e-01f;
+    const float c5 = 8.17384005e-02f;
+    const float c6 = -1.72106695e-02f;
+
+    float logm = c0
+               + c1 * t
+               + c2 * t2
+               + c3 * t3
+               + c4 * t4
+               + c5 * t5
+               + c6 * t6;
 
     const float LN2 = 0.69314718055994531f;
-    return static_cast<float>(e) * LN2 + log1pt;
+    return static_cast<float>(e) * LN2 + logm;
 }
 
-// 类型到 float 的转换（计算时用 float 提高精度）
+// ==== 类型到 float 的转换（计算时统一用 float 提升精度） ====
 template <typename T>
 __aicore__ inline float ToFloat(T v)
 {
@@ -137,7 +149,7 @@ __aicore__ inline float ToFloat<float>(float v)
     return v;
 }
 
-// 从 float 转回目标类型
+// ==== 从 float 转回目标类型 ====
 template <typename T>
 __aicore__ inline T FromFloat(float v)
 {
@@ -150,7 +162,7 @@ __aicore__ inline float FromFloat<float>(float v)
     return v;
 }
 
-// ---------------- 核心 ND 实现 ----------------
+// ================= ND 主体实现 =================
 template <typename T>
 class LogSoftmaxV3ND {
 public:
@@ -206,7 +218,7 @@ public:
 private:
     __aicore__ inline void ComputeRange(int64_t startLine, int64_t endLine)
     {
-        // 局部缓冲，默认 Local Memory（不能加 __ubuf__ 之类修饰）
+        // 局部缓冲，默认 Local Memory（不要加 __ubuf__ 修饰）
         float xUb[AXIS_TILE_MAX];
         float expUb[AXIS_TILE_MAX];
         float yUb[AXIS_TILE_MAX];
@@ -309,10 +321,10 @@ private:
 };
 
 // --- 类型别名（供 kernel entry 分派） ---
-using LogSoftmaxV3DNZFloat16  = LogSoftmaxV3ND<half>;
-using LogSoftmaxV3DNZFloat    = LogSoftmaxV3ND<float>;
-// 暂不支持 bfloat16，避免 “not support bf16 type cast” 编译错误
-// using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bf16>;
+using LogSoftmaxV3DNZFloat16 = LogSoftmaxV3ND<half>;
+using LogSoftmaxV3DNZFloat   = LogSoftmaxV3ND<float>;
+// 暂不支持 bfloat16，避免后端 "not support bf16 type cast" 错误
+// using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bfloat16_t>;
 
 } // namespace LogSoftmaxV3
 
