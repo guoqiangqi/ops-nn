@@ -19,6 +19,8 @@
 #define LOG_SOFTMAX_V3_KERNEL_H
 
 #include <cfloat>
+#include <cmath>  // for expf / logf
+
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "log_softmax_v3_tiling_data.h"
@@ -28,25 +30,37 @@ namespace LogSoftmaxV3 {
 
 using namespace AscendC;
 
-// 轴向 tile（按 float 临时缓冲估算）
-// 你可以按 UB 进一步调大/调小
+// 轴向 tile 大小（按 float 临时缓冲估算）
+// 可以根据 UB 容量微调
 constexpr int32_t AXIS_TILE_MAX = 1024;
 
-// --- 类型映射：bf16 用 bfloat16_t（你之前报错也提示过） ---
+// bf16 类型别名
 using bf16 = bfloat16_t;
 
 // 统一中间计算类型：float
 template <typename T>
-__aicore__ inline float ToFloat(T v) { return static_cast<float>(v); }
+__aicore__ inline float ToFloat(T v)
+{
+    return static_cast<float>(v);
+}
 
 template <>
-__aicore__ inline float ToFloat<float>(float v) { return v; }
+__aicore__ inline float ToFloat<float>(float v)
+{
+    return v;
+}
 
 template <typename T>
-__aicore__ inline T FromFloat(float v) { return static_cast<T>(v); }
+__aicore__ inline T FromFloat(float v)
+{
+    return static_cast<T>(v);
+}
 
 template <>
-__aicore__ inline float FromFloat<float>(float v) { return v; }
+__aicore__ inline float FromFloat<float>(float v)
+{
+    return v;
+}
 
 // ---------------- 核心 ND 实现 ----------------
 template <typename T>
@@ -60,6 +74,7 @@ public:
                                 const LogSoftmaxV3TilingData *td)
     {
         (void)workspace;
+
         inputGm_  = reinterpret_cast<__gm__ const T *>(input);
         outputGm_ = reinterpret_cast<__gm__ T *>(output);
 
@@ -68,24 +83,34 @@ public:
         innerSize_   = td->innerSize;
         needCoreNum_ = td->needCoreNum;
         axis_        = td->axis;
+
         blockIdx_    = GetBlockIdx();
     }
 
     __aicore__ inline void Process()
     {
-        if (outerSize_ <= 0 || axisSize_ <= 0 || innerSize_ <= 0) return;
+        if (outerSize_ <= 0 || axisSize_ <= 0 || innerSize_ <= 0) {
+            return;
+        }
 
-        int64_t totalLines = outerSize_ * innerSize_;
-        if (totalLines <= 0) return;
+        const int64_t totalLines = outerSize_ * innerSize_;
+        if (totalLines <= 0) {
+            return;
+        }
 
         const int64_t linesPerCore =
-            (totalLines + static_cast<int64_t>(needCoreNum_) - 1) / static_cast<int64_t>(needCoreNum_);
+            (totalLines + static_cast<int64_t>(needCoreNum_) - 1) /
+            static_cast<int64_t>(needCoreNum_);
 
         int64_t startLine = static_cast<int64_t>(blockIdx_) * linesPerCore;
-        int64_t endLine = startLine + linesPerCore;
+        int64_t endLine   = startLine + linesPerCore;
 
-        if (startLine >= totalLines) return;
-        if (endLine > totalLines) endLine = totalLines;
+        if (startLine >= totalLines) {
+            return;
+        }
+        if (endLine > totalLines) {
+            endLine = totalLines;
+        }
 
         ComputeRange(startLine, endLine);
     }
@@ -93,16 +118,15 @@ public:
 private:
     __aicore__ inline void ComputeRange(int64_t startLine, int64_t endLine)
     {
-        // UB 临时缓冲：用 Vector<float> 做向量化 exp/log/加减
-        // 注意：不同版本 AscendC 的 Vector/LocalTensor API 可能略不同
-        __ubuf__ float xUb[AXIS_TILE_MAX];
-        __ubuf__ float expUb[AXIS_TILE_MAX];
-        __ubuf__ float yUb[AXIS_TILE_MAX];
+        // UB 临时缓冲：本地数组，自动放在 Local Memory
+        float xUb[AXIS_TILE_MAX];
+        float expUb[AXIS_TILE_MAX];
+        float yUb[AXIS_TILE_MAX];
 
         for (int64_t line = startLine; line < endLine; ++line) {
             // line -> (outerIdx, innerIdx)
-            int64_t outerIdx = line / innerSize_;
-            int64_t innerIdx = line % innerSize_;
+            const int64_t outerIdx = line / innerSize_;
+            const int64_t innerIdx = line % innerSize_;
 
             // baseOffset = outerIdx * axisSize * innerSize + innerIdx
             const int64_t baseOffset = outerIdx * axisSize_ * innerSize_ + innerIdx;
@@ -112,7 +136,9 @@ private:
 
             for (int64_t a = 0; a < axisSize_; a += AXIS_TILE_MAX) {
                 int64_t curTile = axisSize_ - a;
-                if (curTile > AXIS_TILE_MAX) curTile = AXIS_TILE_MAX;
+                if (curTile > AXIS_TILE_MAX) {
+                    curTile = AXIS_TILE_MAX;
+                }
 
                 // load tile: xUb[i] = input[idx]
                 for (int64_t i = 0; i < curTile; ++i) {
@@ -120,7 +146,6 @@ private:
                     xUb[i] = ToFloat<T>(inputGm_[idx]);
                 }
 
-                // 向量化 reduce max（退化时可用标量）
                 float tileMax = xUb[0];
                 for (int64_t i = 1; i < curTile; ++i) {
                     tileMax = (xUb[i] > tileMax) ? xUb[i] : tileMax;
@@ -133,7 +158,9 @@ private:
 
             for (int64_t a = 0; a < axisSize_; a += AXIS_TILE_MAX) {
                 int64_t curTile = axisSize_ - a;
-                if (curTile > AXIS_TILE_MAX) curTile = AXIS_TILE_MAX;
+                if (curTile > AXIS_TILE_MAX) {
+                    curTile = AXIS_TILE_MAX;
+                }
 
                 // xUb = x - max
                 for (int64_t i = 0; i < curTile; ++i) {
@@ -141,27 +168,31 @@ private:
                     xUb[i] = ToFloat<T>(inputGm_[idx]) - maxVal;
                 }
 
-                // expUb = exp(xUb) —— 用 AscendC 数学 API（矢量化）
-                // 如果你环境 API 名称不同，把 Exp 替换成对应接口即可
-                // 这里用标量 fallback 保证能跑通
+                // expUb = exp(xUb)
                 for (int64_t i = 0; i < curTile; ++i) {
-                    expUb[i] = Exp(xUb[i]);
+                    expUb[i] = expf(xUb[i]);
                 }
 
                 float tileSum = 0.0f;
-                for (int64_t i = 0; i < curTile; ++i) tileSum += expUb[i];
+                for (int64_t i = 0; i < curTile; ++i) {
+                    tileSum += expUb[i];
+                }
                 sumVal += tileSum;
             }
 
-            if (sumVal <= 0.0f) sumVal = 1.0f;
+            if (sumVal <= 0.0f) {
+                sumVal = 1.0f;  // 避免 log(0) -> -inf/nan
+            }
 
             // logS = log(sumVal)
-            const float logS = Ln(sumVal);
+            const float logS = logf(sumVal);
 
             // ---- 3) y = (x - max) - logS ----
             for (int64_t a = 0; a < axisSize_; a += AXIS_TILE_MAX) {
                 int64_t curTile = axisSize_ - a;
-                if (curTile > AXIS_TILE_MAX) curTile = AXIS_TILE_MAX;
+                if (curTile > AXIS_TILE_MAX) {
+                    curTile = AXIS_TILE_MAX;
+                }
 
                 // yUb = (x - max) - logS
                 for (int64_t i = 0; i < curTile; ++i) {
@@ -169,7 +200,7 @@ private:
                     yUb[i] = ToFloat<T>(inputGm_[idx]) - maxVal - logS;
                 }
 
-                // store
+                // store 回 GM
                 for (int64_t i = 0; i < curTile; ++i) {
                     const int64_t idx = baseOffset + (a + i) * innerSize_;
                     outputGm_[idx] = FromFloat<T>(yUb[i]);
@@ -179,18 +210,18 @@ private:
     }
 
 private:
-    __gm__ const T *inputGm_{nullptr};
-    __gm__ T *outputGm_{nullptr};
+    __gm__ const T *inputGm_  {nullptr};
+    __gm__ T       *outputGm_ {nullptr};
 
-    int64_t outerSize_{0};
-    int64_t axisSize_{0};
-    int64_t innerSize_{0};
-    uint32_t needCoreNum_{1};
-    int32_t axis_{-1};
-    int32_t blockIdx_{0};
+    int64_t  outerSize_   {0};
+    int64_t  axisSize_    {0};
+    int64_t  innerSize_   {0};
+    uint32_t needCoreNum_ {1};
+    int32_t  axis_        {-1};
+    int32_t  blockIdx_    {0};
 };
 
-// --- 类型别名（与你之前 cpp dispatch 匹配） ---
+// --- 类型别名（与 cpp 里 dispatch 对应） ---
 using LogSoftmaxV3DNZFloat16  = LogSoftmaxV3ND<half>;
 using LogSoftmaxV3DNZFloat    = LogSoftmaxV3ND<float>;
 using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bf16>;

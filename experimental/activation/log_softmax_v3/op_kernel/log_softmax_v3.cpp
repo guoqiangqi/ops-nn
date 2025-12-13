@@ -30,7 +30,8 @@ extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
     REGISTER_TILING_DEFAULT(LogSoftmaxV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV3TilingData, tilingData, tiling);
 
-    const uint32_t key = static_cast<uint32_t>(GetTilingKey());
+    // 注意：GetTilingKey 在 AscendC 命名空间里
+    const uint32_t key = static_cast<uint32_t>(AscendC::GetTilingKey());
 
     if (key == static_cast<uint32_t>(LogSoftmaxV3TilingKey::TILING_KEY_FP16)) {
         LogSoftmaxV3DNZFloat16 op;
@@ -45,7 +46,7 @@ extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
         op.Init(input, output, workspace, &tilingData);
         op.Process();
     } else {
-        // fallback：按 fp32
+        // fallback：按 fp32 计算
         LogSoftmaxV3DNZFloat op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
