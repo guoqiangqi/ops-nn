@@ -76,7 +76,7 @@ private:
     uint32_t dim;
     uint32_t lastdimnum;
     uint32_t dimNum;
-    int32_t* dimarr;   // 获取通用数据类型数组变量arrSample
+    int32_t  dimarr[4];   
     SoftmaxV2vTilingData tiling;
 };
 
@@ -89,24 +89,26 @@ __aicore__ inline void SoftmaxV2v<T>::Init(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_
         int32_t* dimarr = tiling.dimarr;  
         lastdimnum = dimarr[dimNum-1];
         if(AscendC::GetBlockIdx()<tiling.big_core_num){
-        this->blockLength = tiling.big_tile_length;
-        this->tileNum = tiling.big_tile_times;
-        this->tailNum = tiling.big_tail_num;
+            this->blockLength = tiling.big_tile_length;
+            this->tileNum = tiling.big_tile_times;
+            this->tailNum = tiling.big_tail_num;
+            rowsss = this->blockLength * AscendC::GetBlockIdx();
         }else{
-        this->blockLength = tiling.small_tile_length;
-        this->tileNum = tiling.small_tile_times;
-        this->tailNum = tiling.small_tail_num;
+            this->blockLength = tiling.small_tile_length;
+            this->tileNum = tiling.small_tile_times;
+            this->tailNum = tiling.small_tail_num;
+            rowsss = this->blockLength * AscendC::GetBlockIdx() + tiling.big_core_num;
         }
         if(AscendC::GetBlockIdx()<tiling.big_core_num){
-        xGm.SetGlobalBuffer((__gm__ T *)x + this->blockLength * AscendC::GetBlockIdx()*lastdimnum, this->blockLength*lastdimnum);
-        sGm.SetGlobalBuffer((__gm__ T *)s , tiling.sumspace);
-        mGm.SetGlobalBuffer((__gm__ T *)m , tiling.sumspace);
-        zGm.SetGlobalBuffer((__gm__ T *)z + this->blockLength * AscendC::GetBlockIdx()*lastdimnum, this->blockLength*lastdimnum);
+            xGm.SetGlobalBuffer((__gm__ T *)x + this->blockLength * AscendC::GetBlockIdx()*lastdimnum, this->blockLength*lastdimnum);
+            sGm.SetGlobalBuffer((__gm__ T *)s , tiling.sumspace);
+            mGm.SetGlobalBuffer((__gm__ T *)m , tiling.sumspace);
+            zGm.SetGlobalBuffer((__gm__ T *)z + this->blockLength * AscendC::GetBlockIdx()*lastdimnum, this->blockLength*lastdimnum);
         }else{
-        xGm.SetGlobalBuffer((__gm__ T *)x + (this->blockLength * AscendC::GetBlockIdx()+tiling.big_core_num)*lastdimnum, this->blockLength *lastdimnum);
-        sGm.SetGlobalBuffer((__gm__ T *)s , tiling.sumspace);
-        mGm.SetGlobalBuffer((__gm__ T *)m , tiling.sumspace);
-        zGm.SetGlobalBuffer((__gm__ T *)z + (this->blockLength * AscendC::GetBlockIdx()+tiling.big_core_num)*lastdimnum, this->blockLength *lastdimnum);
+            xGm.SetGlobalBuffer((__gm__ T *)x + (this->blockLength * AscendC::GetBlockIdx()+tiling.big_core_num)*lastdimnum, this->blockLength *lastdimnum);
+            sGm.SetGlobalBuffer((__gm__ T *)s , tiling.sumspace);
+            mGm.SetGlobalBuffer((__gm__ T *)m , tiling.sumspace);
+            zGm.SetGlobalBuffer((__gm__ T *)z + (this->blockLength * AscendC::GetBlockIdx()+tiling.big_core_num)*lastdimnum, this->blockLength *lastdimnum);
         }
 
         pipe.InitBuffer(inQueueX, BUFFER_NUM, lastdimnum* sizeof(T));
@@ -115,62 +117,50 @@ __aicore__ inline void SoftmaxV2v<T>::Init(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_
         pipe.InitBuffer(outQueueS, BUFFER_NUM, lastdimnum * sizeof(T));//往gm搬
         pipe.InitBuffer(inQueueM, BUFFER_NUM, lastdimnum * sizeof(T));//往ub搬
         pipe.InitBuffer(outQueueM, BUFFER_NUM, lastdimnum * sizeof(T));//往gm搬
+        pipe.InitBuffer(workQueue, 1, lastdimnum * sizeof(T));
     }
 
 template <typename T>
  __aicore__ inline void SoftmaxV2v<T>::CopyIn(int32_t progress,int32_t row,int32_t circle)//
     {        
-        //第一次循环 求每一个维度的sum
-        //第二次循环 搬进来求和 --> 得到了求和丢入slocal --> 在dim是否为最后一个维度 看怎么规约求和
-        //第三次循环 搬slocal进来来求商 -->  slocal怎么搬 在dim是否为最后一个维度 看怎么搬 --> 之后就是直接除 接着的问题自然就是搬出 正常搬出
-        if(AscendC::GetBlockIdx()<tiling.big_core_num){
-            rowsss = this->blockLength * AscendC::GetBlockIdx();
-        }else{
-            rowsss = this->blockLength * AscendC::GetBlockIdx() + tiling.big_core_num;
-        }
         if(circle==0||circle==1){
         AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
-        AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum * sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+        AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum * sizeof(T)), 0, 0, 0}; 
         AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, 0};//
-        AscendC::DataCopyPad(xLocal, xGm[(progress * tiling.core_tile_x1 + row) * lastdimnum], copyParams,padParams); //1*1+0=1
+        AscendC::DataCopyPad(xLocal, xGm[(progress * tiling.core_tile_x1 + row) * lastdimnum], copyParams,padParams); 
         inQueueX.EnQue(xLocal);
             if(dim == dimNum-1){//求这一行的对应的行数
                 int hangshu =  progress* tiling.core_tile_x1 + row  + rowsss;
                 AscendC::LocalTensor<T> mLocalin = inQueueM.AllocTensor<T>();
-                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(sizeof(T)), 0, 0, 0}; 
                 AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
                 AscendC::DataCopyPad(mLocalin, mGm[hangshu], copyParams,padParams); 
                 inQueueM.EnQue(mLocalin);
             }else{  //不是最后一个维度就搬入一行
                 //分到每一个的行数
                 int hangshu=  rowsss + progress*tiling.core_tile_x1 +row;
-                int parts= tiling.rows / tiling.partnum;//一个部分最多的行数  inparts * sumtimes
+                int parts= tiling.rows / tiling.partnum;//一个部分最多的行数 
                 int inparts= tiling.sumspacerows / tiling.partnum;//一个部分的行数 
                 int elepartnum =  hangshu / parts;//部分偏移
                 int eleinparts =  hangshu % inparts;//部内偏移
                 //要从搬到这个mLocalin里面
                 AscendC::LocalTensor<T> mLocalin = inQueueM.AllocTensor<T>();
-                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum*sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum*sizeof(T)), 0, 0, 0}; 
                 AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
                 AscendC::DataCopyPad(mLocalin, mGm[elepartnum * lastdimnum *inparts  + lastdimnum*eleinparts], copyParams,padParams); 
                 inQueueM.EnQue(mLocalin);
             }
         }else{
-            if(AscendC::GetBlockIdx()<tiling.big_core_num){
-                rowsss = this->blockLength * AscendC::GetBlockIdx();
-            }else{
-                rowsss = this->blockLength * AscendC::GetBlockIdx() + tiling.big_core_num;
-            }
             AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
             //得搬相对行数
-            AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum * sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+            AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum * sizeof(T)), 0, 0, 0}; 
             AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, 0};//
-            AscendC::DataCopyPad(xLocal, xGm[(progress * tiling.core_tile_x1 + row) * lastdimnum], copyParams,padParams); //1*1+0=1
+            AscendC::DataCopyPad(xLocal, xGm[(progress * tiling.core_tile_x1 + row) * lastdimnum], copyParams,padParams);
             inQueueX.EnQue(xLocal);
             if(dim == dimNum-1){//求这一行的对应的行数
                 int hangshu =  progress* tiling.core_tile_x1 + row  + rowsss;
                 AscendC::LocalTensor<T> sLocalin = inQueueS.AllocTensor<T>();
-                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(sizeof(T)), 0, 0, 0}; 
                 AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
                 AscendC::DataCopyPad(sLocalin, sGm[hangshu], copyParams,padParams); 
                 AscendC::LocalTensor<T> mLocalin = inQueueM.AllocTensor<T>();
@@ -180,13 +170,13 @@ template <typename T>
             }else{  //不是最后一个维度就搬入一行
                 //分到每一个的行数
                 int hangshu=  rowsss + progress*tiling.core_tile_x1 +row;
-                int parts= tiling.rows / tiling.partnum;//一个部分最多的行数  inparts * sumtimes
+                int parts= tiling.rows / tiling.partnum;//一个部分最多的行数
                 int inparts= tiling.sumspacerows / tiling.partnum;//一个部分的行数 
                 int elepartnum =  hangshu / parts;//部分偏移
                 int eleinparts =  hangshu % inparts;//部内偏移
                 //要从搬到这个sLocalin里面
                 AscendC::LocalTensor<T> sLocalin = inQueueS.AllocTensor<T>();
-                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum*sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+                AscendC::DataCopyExtParams copyParams{1,  static_cast<uint32_t>(lastdimnum*sizeof(T)), 0, 0, 0}; 
                 AscendC::DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
                 AscendC::DataCopyPad(sLocalin, sGm[elepartnum * lastdimnum *inparts  + lastdimnum*eleinparts], copyParams,padParams); 
                 AscendC::LocalTensor<T> mLocalin = inQueueM.AllocTensor<T>();
@@ -200,11 +190,6 @@ template <typename T>
 template <typename T>
   __aicore__ inline void SoftmaxV2v<T>::CopyOut(int32_t progress,int32_t row,int32_t circle)
     {   
-        if(AscendC::GetBlockIdx()<tiling.big_core_num){
-            rowsss = this->blockLength * AscendC::GetBlockIdx();
-        }else{
-            rowsss = this->blockLength * AscendC::GetBlockIdx() + tiling.big_core_num;
-        }
         if(circle==0){
             if(dim == dimNum-1){
             AscendC::LocalTensor<T> mLocalout = outQueueM.DeQue<T>();
@@ -214,43 +199,38 @@ template <typename T>
             }else{
                 //分到每一个的行数
                 int hangshu=  rowsss + progress*tiling.core_tile_x1 +row;
-                int parts= tiling.rows / tiling.partnum;//一个部分最多的行数  inparts * sumtimes
+                int parts= tiling.rows / tiling.partnum;//一个部分最多的行数
                 int inparts= tiling.sumspacerows / tiling.partnum;//一个部分的行数 
                 int elepartnum =  hangshu / parts;//部分偏移
                 int eleinparts =  hangshu % inparts;//部内偏移
-                //要从搬到这个sLocalout里面
                 AscendC::LocalTensor<T> mLocalout = outQueueM.DeQue<T>();
                 AscendC::DataCopyExtParams copyParams2{static_cast<uint16_t>(1),  static_cast<uint32_t>(lastdimnum*sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
                 AscendC::DataCopyPad(mGm[elepartnum * lastdimnum *inparts  +  lastdimnum * eleinparts], mLocalout,copyParams2); 
                 outQueueM.FreeTensor(mLocalout);
             }
         }else if(circle==1){
-        if(dim == dimNum-1){
-        AscendC::LocalTensor<T> sLocalout = outQueueS.DeQue<T>();
-        sum = 0.0f;
-        for (int i = 0 ; i <lastdimnum; i++) 
-        {
-            float temp = sLocalout.GetValue(i);
-            sum = temp+sum;   
-        }
-        sLocalout.SetValue(0,sum);
-        AscendC::DataCopyExtParams copyParams2{static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
-        AscendC::DataCopyPad(sGm[progress * tiling.core_tile_x1 + row + rowsss], sLocalout, copyParams2); 
-        outQueueS.FreeTensor(sLocalout);
-        }else{
-            //分到每一个的行数
-            int hangshu=  rowsss + progress*tiling.core_tile_x1 +row;
-            int parts= tiling.rows / tiling.partnum;//一个部分最多的行数  inparts * sumtimes
-            int inparts= tiling.sumspacerows / tiling.partnum;//一个部分的行数 
-            int elepartnum =  hangshu / parts;//部分偏移
-            int eleinparts =  hangshu % inparts;//部内偏移
-            AscendC::LocalTensor<T> sLocalout = outQueueS.DeQue<T>();
-            AscendC::DataCopyExtParams copyParams2{static_cast<uint16_t>(1),  static_cast<uint32_t>(lastdimnum*sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
-            AscendC::SetAtomicAdd<T>();
-            AscendC::DataCopyPad(sGm[elepartnum * lastdimnum *inparts  +  lastdimnum * eleinparts], sLocalout,copyParams2); 
-            AscendC::SetAtomicNone();
-            outQueueS.FreeTensor(sLocalout);
-        }
+            if(dim == dimNum-1){
+                AscendC::LocalTensor<T> sLocalout = outQueueS.DeQue<T>();
+
+                AscendC::ReduceSum<T>(sLocalout, xLocal, sharedTmpBuffer, lastdimnum);//规约到第一个数
+                
+                AscendC::DataCopyExtParams copyParams2{static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+                AscendC::DataCopyPad(sGm[progress * tiling.core_tile_x1 + row + rowsss], sLocalout, copyParams2); 
+                outQueueS.FreeTensor(sLocalout);
+            }else{
+                //分到每一个的行数
+                int hangshu=  rowsss + progress*tiling.core_tile_x1 +row;
+                int parts= tiling.rows / tiling.partnum;//一个部分最多的行数
+                int inparts= tiling.sumspacerows / tiling.partnum;//一个部分的行数 
+                int elepartnum =  hangshu / parts;//部分偏移
+                int eleinparts =  hangshu % inparts;//部内偏移
+                AscendC::LocalTensor<T> sLocalout = outQueueS.DeQue<T>();
+                AscendC::DataCopyExtParams copyParams2{static_cast<uint16_t>(1),  static_cast<uint32_t>(lastdimnum*sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+                AscendC::SetAtomicAdd<T>();
+                AscendC::DataCopyPad(sGm[elepartnum * lastdimnum *inparts  +  lastdimnum * eleinparts], sLocalout,copyParams2); 
+                AscendC::SetAtomicNone();
+                outQueueS.FreeTensor(sLocalout);
+            }
         }else{
             AscendC::LocalTensor<T> zlocal = outQueueZ.DeQue<T>();
             AscendC::DataCopyExtParams copyParams2{static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)*lastdimnum), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
@@ -263,61 +243,54 @@ template <typename T>
     __aicore__ inline void SoftmaxV2v<T>::Compute(int32_t progress,int32_t row,int32_t circle)
     {
         if(circle==0){//第一个循环获取每个维度的max
-        if(dim == dimNum-1){
+            if(dim == dimNum-1){
+                    AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+                    AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
+                    AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
+                    AscendC::LocalTensor<T> sharedTmpBuffer = workQueue.AllocTensor<T>();
+                    //s取求和所得值
+
+                    AscendC::ReduceMax<T>(mLocalout, xLocal, sharedTmpBuffer, lastdimnum);//规约到第一个数
+
+                    inQueueX.FreeTensor(xLocal);
+                    inQueueM.FreeTensor(mLocalin);
+                    outQueueM.EnQue<T>(mLocalout);
+                }else{
+                    AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+                    AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
+                    AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
+
+                    AscendC::Max(mLocalout,xLocal, mLocalin, lastdimnum);
+
+                    inQueueX.FreeTensor(xLocal);
+                    inQueueM.FreeTensor(mLocalin);
+                    outQueueM.EnQue<T>(mLocalout);
+            }
+        }else if(circle==1){
+            if(dim == dimNum-1){
                 AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
                 AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
-                AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
-                //s取求和所得值
+                AscendC::LocalTensor<T> sLocalout = outQueueS.AllocTensor<T>();
+
                 float max = static_cast<float>(mLocalin.GetValue(0));
-                for (int i = 0 ; i <lastdimnum; i++) 
-                {
-                    float temp = xLocal.GetValue(i);
-                    if(temp>max){
-                        max=temp;
-                    } 
-                }
-                T max_t = static_cast<T>(max);
-                mLocalout.SetValue(0,max_t);
+                T max_t = static_cast<T>(-max);
+
+                AscendC::Adds(xLocal,xLocal, max_t, lastdimnum);
+                AscendC::Exp(sLocalout, xLocal, lastdimnum);
 
                 inQueueX.FreeTensor(xLocal);
                 inQueueM.FreeTensor(mLocalin);
-                outQueueM.EnQue<T>(mLocalout);
+                outQueueS.EnQue<T>(sLocalout);
             }else{
                 AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
                 AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
-                AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
-
-                AscendC::Max(mLocalout,xLocal, mLocalin, lastdimnum);//e(x-max)
-
+                AscendC::LocalTensor<T> sLocalout = outQueueS.AllocTensor<T>();
+                AscendC::Sub(xLocal,xLocal, mLocalin, lastdimnum);
+                AscendC::Exp(sLocalout, xLocal, lastdimnum);
                 inQueueX.FreeTensor(xLocal);
                 inQueueM.FreeTensor(mLocalin);
-                outQueueM.EnQue<T>(mLocalout);
+                outQueueS.EnQue<T>(sLocalout);
             }
-        }else if(circle==1){
-        if(dim == dimNum-1){
-            AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
-            AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
-            AscendC::LocalTensor<T> sLocalout = outQueueS.AllocTensor<T>();
-            //s取求和所得值
-            float max = static_cast<float>(mLocalin.GetValue(0));
-            T max_t = static_cast<T>(-max);
-
-            AscendC::Adds(xLocal,xLocal, max_t, lastdimnum);//x-max
-            AscendC::Exp(sLocalout, xLocal, lastdimnum);//e(x-max)
-
-            inQueueX.FreeTensor(xLocal);
-            inQueueM.FreeTensor(mLocalin);
-            outQueueS.EnQue<T>(sLocalout);
-        }else{
-            AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
-            AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
-            AscendC::LocalTensor<T> sLocalout = outQueueS.AllocTensor<T>();
-            AscendC::Sub(xLocal,xLocal, mLocalin, lastdimnum);//x-max
-            AscendC::Exp(sLocalout, xLocal, lastdimnum);//e(x-max)
-            inQueueX.FreeTensor(xLocal);
-            inQueueM.FreeTensor(mLocalin);
-            outQueueS.EnQue<T>(sLocalout);
-        }
         }else{
             if(dim == dimNum-1){
                 AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
@@ -327,8 +300,8 @@ template <typename T>
                 //s取求和所得值
                 float max = static_cast<float>(mLocalin.GetValue(0));
                 T max_t = static_cast<T>(-max);
-                AscendC::Adds(xLocal,xLocal, max_t, lastdimnum);//(x-max)
-                AscendC::Exp(xLocal, xLocal, lastdimnum);//e(x-max)
+                AscendC::Adds(xLocal,xLocal, max_t, lastdimnum);
+                AscendC::Exp(xLocal, xLocal, lastdimnum);
                 T temp = sLocalin.GetValue(0);
                 AscendC::Duplicate<T>(sLocalin, temp, lastdimnum);
                 AscendC::Div(zLocal, xLocal, sLocalin, lastdimnum);
@@ -358,23 +331,24 @@ template <typename T>
     __aicore__ inline void SoftmaxV2v<T>::Process()
     {
         for(int k=0;k<3;k++){
-        int32_t loopCount = this->tileNum;
-        this->processNum = tiling.core_tile_x1;//1
-        for (int32_t i = 0; i < loopCount-1; i++)
-        {
-            for(int32_t j = 0; j<this->processNum ;j++){
-                CopyIn(i,j,k);
-                Compute(i,j,k);
-                CopyOut(i,j,k);
+            int32_t loopCount = this->tileNum;
+            this->processNum = tiling.core_tile_x1;
+            for (int32_t i = 0; i < loopCount-1; i++)
+            {
+                for(int32_t j = 0; j<this->processNum ;j++){
+                    CopyIn(i,j,k);
+                    Compute(i,j,k);
+                    CopyOut(i,j,k);
+                }
             }
+            this->processNum = this->tailNum;
+            for(int32_t j =0;j<this->processNum ; j++){
+                CopyIn(loopCount-1,j,k);
+                Compute(loopCount-1,j,k);
+                CopyOut(loopCount-1,j,k);
+            }
+            AscendC::SyncAll();
         }
-        this->processNum = this->tailNum;//1
-        for(int32_t j =0;j<this->processNum ; j++){
-            CopyIn(loopCount-1,j,k);
-            Compute(loopCount-1,j,k);
-            CopyOut(loopCount-1,j,k);
-        }
-    }
     } 
 
 } // namespace NsSoftmaxV2v

@@ -37,7 +37,7 @@ using namespace Ops::NN::OpTiling;
 const uint32_t BLOCK_SIZE = 32;
 const uint32_t BUFFER_NUM = 2;
 const uint32_t BLOCK_DIM = 8;
-const uint32_t DOUBLE = 2;//
+const uint32_t DOUBLE = 2;//倍增的参数
 static inline uint64_t AlignUp(uint64_t x, uint64_t a) {
     if (a == 0) {
         return x;  
@@ -45,7 +45,7 @@ static inline uint64_t AlignUp(uint64_t x, uint64_t a) {
     return (x + a - 1) / a * a;
 }
 
-const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
+constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
 struct SoftmaxV2vCompileInfo {};
 
@@ -64,7 +64,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 }
 
 // 获取属性，shape信息
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
 {
     // 获取输入shape信息
     auto inputX = context->GetInputShape(0);
@@ -82,7 +82,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     auto ascendcPlatform = platform_ascendc:: PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
@@ -110,7 +110,9 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(memset_s(tiling, sizeof(SoftmaxV2vTilingData), 0, sizeof(SoftmaxV2vTilingData)) != EOK,
     OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-   auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto xTensor = context->GetInputTensor(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xTensor);
     const auto xShape = context->GetInputTensor(0)->GetOriginShape();
     const auto inputDataType = context->GetInputTensor(0)->GetDataType();
     auto attrs = context->GetAttrs();
@@ -128,15 +130,6 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
             break;
         case ge::DT_FLOAT:   
             typeSize = sizeof(float);    
-            break;
-        case ge::DT_INT32:   
-            typeSize = sizeof(int32_t);  
-            break;
-        case ge::DT_INT16:   
-            typeSize = sizeof(int16_t);  
-            break;
-        case ge::DT_UINT8:   
-            typeSize = sizeof(uint8_t);
             break;
         default: // 不支持的数据类型
             return ge::GRAPH_FAILED;
@@ -174,18 +167,18 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
         // 总 UB = 双缓冲 * (x + z + y + temp)
         uint64_t total = BUFFER_NUM * (xBytes *4 );
          // 预留 5% 余量
-        return total <= (ubSize * 95 / 100);
+        return total <= ubSize ;
     };
 
-        while (FitsUB(core_tile_x1) && core_tile_x1 * DOUBLE < big_tile_length) {// 调整核内分块参数以适应UB
-            core_tile_x1 *= DOUBLE;//倍增
-        }
-        if (core_tile_x1 != 1) { // 判断是否倍增了 
-            core_tile_x1 /= DOUBLE;  // 溯到倍增前的结果
-        }
-        if (!FitsUB(core_tile_x1)) {
+    while (FitsUB(core_tile_x1) && core_tile_x1 * DOUBLE < big_tile_length) {// 调整核内分块参数以适应UB
+        core_tile_x1 *= DOUBLE;//倍增
+    }
+    if (core_tile_x1 != 1) { // 判断是否倍增了 
+        core_tile_x1 /= DOUBLE;  // 溯到倍增前的结果
+    }
+    if (!FitsUB(core_tile_x1)) {
             return ge::GRAPH_FAILED;
-        }
+    }
 
     uint32_t small_tile_times = small_tile_length/core_tile_x1; 
     uint32_t big_tile_times = big_tile_length / core_tile_x1; 
