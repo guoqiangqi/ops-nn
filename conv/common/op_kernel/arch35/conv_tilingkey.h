@@ -187,7 +187,7 @@ ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                            
 ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_GROUP_TYPE_NORMAL_CONV)
 
-#define CONV_COMMON_GROUP_SEL()                                                                                      \
+#define CONV_COMMON_OPT_GROUP_SEL()                                                                                  \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_FMAP_TILING_OTHER),                                                                                         \
 ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
@@ -201,8 +201,23 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
 ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST,                                                                 \
-    CONV_GROUP_TYPE_ORI_GROUP_CONV, CONV_GROUP_TYPE_OPT_GROUP_CONV)
+    CONV_GROUP_TYPE_OPT_GROUP_CONV)
 
+#define CONV_COMMON_ORI_GROUP_SEL()                                                                                  \
+ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_FMAP_TILING_OTHER),                                                                                         \
+ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_WEIGHT_TILING_OTHER),                                                                                       \
+ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L1_PINGPONG_ALL_CLOSE, CONV_L1_PINGPONG_ALL_OPEN),                                                          \
+ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L0_PINGPONG_ALL_CLOSE, CONV_L0_PINGPONG_AL0_OPEN, CONV_L0_PINGPONG_BL0_OPEN, CONV_L0_PINGPONG_ALL_OPEN),    \
+ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
+    CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
+ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
+ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_GROUP_TYPE_ORI_GROUP_CONV)
 }
 
 #endif // CONV_TILINGKEY_H
