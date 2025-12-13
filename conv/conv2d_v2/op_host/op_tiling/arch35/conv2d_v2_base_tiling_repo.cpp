@@ -19,7 +19,7 @@
 
 namespace optiling {
 namespace conv_ops_tiling {
-const bool Conv2dBaseTiling::GetTilingFromRepo()
+bool Conv2dBaseTiling::GetTilingFromRepo()
 {
     string nodeType = context_->GetNodeType();
     if (nodeType == "QuantConv2D") {
@@ -28,13 +28,13 @@ const bool Conv2dBaseTiling::GetTilingFromRepo()
     return GetConv2DTilingFromRepo();
 }
 
-const bool Conv2dBaseTiling::QueryTilingBank(std::string socVersion, uint32_t aicoreNum)
+bool Conv2dBaseTiling::QueryTilingBank(std::string socHardWareVersion, uint32_t aicoreNum)
 {
     shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     shared_ptr<void> inputArgs = nullptr;
     size_t inputArgsSize = 0;
     GetTilingInputArgs(inputArgs, inputArgsSize);
-    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", socVersion,
+    uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv2DV2", socHardWareVersion,
         aicoreNum, tuningTiling);
     if (ret != 0 || tuningTiling == nullptr) {
         return false;
@@ -42,7 +42,7 @@ const bool Conv2dBaseTiling::QueryTilingBank(std::string socVersion, uint32_t ai
     return TranslateRepoTiling(tuningTiling);
 }
 
-const bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
+bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
 {
     auto compileInfoPtr =
         static_cast<const Conv2DTilingParseInfo*>(context_->GetCompileInfo());
@@ -52,7 +52,7 @@ const bool Conv2dBaseTiling::GetQuantConv2DTilingFromRepo()
     return QueryTilingBank(opInfo_tmp.socVersion, opInfo_->aicoreNum);
 }
 
-const bool Conv2dBaseTiling::GetConv2DTilingFromRepo()
+bool Conv2dBaseTiling::GetConv2DTilingFromRepo()
 {
     auto compileInfoPtr =
         static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());

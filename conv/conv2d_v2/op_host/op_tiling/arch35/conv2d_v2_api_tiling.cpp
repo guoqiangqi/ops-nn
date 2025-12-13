@@ -534,9 +534,9 @@ void Conv2dTiling::PrintTilingData() const
     TILING_LOG_DEBUG("innerBatch: %d", innerBatch);
 }
 
-void Conv2dTiling::SetOutputOrder(int8_t outputOrder)
+void Conv2dTiling::SetOutputOrder(int8_t outOrder)
 {
-    this->outputOrder = outputOrder;
+    this->outputOrder = outOrder;
 }
 
 void Conv2dTiling::SetOrgWeightShape(int64_t orgCo, int64_t orgkH, int64_t orgkW)
@@ -624,10 +624,10 @@ void Conv2dTiling::SetOutputType(TPosition pos, ConvFormat format, ConvDtype dty
     descInfo.outputType.dtype = dtype;
 }
  
-void Conv2dTiling::SetHF32(bool hf32Enable, bool hf32TransMode = false)
+void Conv2dTiling::SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag = false)
 {
-    this->hf32Enable = hf32Enable;
-    this->hf32TransMode = hf32TransMode;
+    this->hf32Enable = hf32EnableFlag;
+    this->hf32TransMode = hf32TransModeFlag;
 }
 
 void Conv2dTiling::SetQuantScale(bool hasScale)
@@ -638,9 +638,9 @@ void Conv2dTiling::SetQuantScale(bool hasScale)
     }
 }
 
-void Conv2dTiling::SetExtendConvFlag(bool extendConvFlag)
+void Conv2dTiling::SetExtendConvFlag(bool extendConvEnable)
 {
-    this->extendConvFlag = extendConvFlag;
+    this->extendConvFlag = extendConvEnable;
 }
 
 void Conv2dTiling::SetFixpipeParams(FixpipeInfo& fixpipeInfo)
@@ -660,9 +660,9 @@ void Conv2dTiling::SetOffsetx(int8_t offsetx)
     attrInfo.offsetx = offsetx;
 }
 
-void Conv2dTiling::SetC04Flag(bool isC04Flag)
+void Conv2dTiling::SetC04Flag(bool isC04Enable)
 {
-    this->isC04Flag = isC04Flag;
+    this->isC04Flag = isC04Enable;
 }
 
 void Conv2dTiling::SetRoundMode(int8_t roundMode)

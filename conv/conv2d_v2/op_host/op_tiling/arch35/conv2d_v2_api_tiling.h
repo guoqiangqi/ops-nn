@@ -85,14 +85,14 @@ public:
     void SetPadding(int32_t padTop, int32_t padBottom, int32_t padLeft, int32_t padRight);
     void SetDilation(int32_t dilationH, int32_t dilationW);
     void SetStride(int32_t strideH, int32_t strideW);
-    void SetHF32(bool hf32Enable, bool hf32TransMode);
+    void SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag);
     void SetQuantScale(bool hasScale);
-    void SetExtendConvFlag(bool extendConvFlag);
+    void SetExtendConvFlag(bool extendConvEnable);
     void SetFixpipeParams(FixpipeInfo& fixpipeInfo);
     void SetOffsetx(int8_t offsetx);
-    void SetC04Flag(bool isC04Flag);
+    void SetC04Flag(bool isC04Enable);
     void SetRoundMode(int8_t roundMode);
-    void SetOutputOrder(int8_t outputOrder);
+    void SetOutputOrder(int8_t outOrder);
     void SetTilingAlgorithmType(int8_t tilingAlgorithmType);
     bool GetCoreBindingDecisionFactor(Conv2DBasicBlockInfo& conv2DBasicBlockInfo);
     void SetGroups(int32_t groups);

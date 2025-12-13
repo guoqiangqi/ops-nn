@@ -64,10 +64,10 @@ protected:
     ge::graphStatus Conv2DInfoInitAndCheck();
 
     void SetBlockDimRes();
-    const bool GetTilingFromRepo();
-    const bool QueryTilingBank(std::string socVersion, uint32_t aicoreNum);
-    const bool GetConv2DTilingFromRepo();
-    const bool GetQuantConv2DTilingFromRepo();
+    bool GetTilingFromRepo();
+    bool QueryTilingBank(std::string socHardWareVersion, uint32_t aicoreNum);
+    bool GetConv2DTilingFromRepo();
+    bool GetQuantConv2DTilingFromRepo();
     bool TranslateRepoTiling(tuningtiling::TuningTilingDefPtr &tuningTiling);
     void TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> aoeTiling);
     void TranslateRunInfo(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> aoeTiling);

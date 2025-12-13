@@ -441,7 +441,7 @@ bool Conv2dBaseTiling::CmpFirstAdjustMnTile(int64_t availableL1Size, int64_t& mT
     int64_t weightDtypeSize = dtypeSizeTab.at(descInfo_.weightDtype);
     int64_t cmpN = availableL1Size / weightDtypeSize / CONST_VALUE_2 / convOpsConstParams_.k0 /
                     shapeInfo_.kh / shapeInfo_.kw;
-    if (ConvAlignB(cmpM, convOpsConstParams_.m0) <= min(static_cast<int64_t>(basicBlockM), maxHoWoL1)) {
+    if (static_cast<int64_t>(ConvAlignB(cmpM, convOpsConstParams_.m0)) <= min(static_cast<int64_t>(basicBlockM), maxHoWoL1)) {
         mTile = ConvAlignB(cmpM, convOpsConstParams_.m0);
     } else {
         mTile = min(min(cmpM, maxHoWoL1), static_cast<int64_t>(basicBlockM));
