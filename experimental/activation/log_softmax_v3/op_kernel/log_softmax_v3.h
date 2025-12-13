@@ -12,15 +12,14 @@
 
 /*!
  * \file log_softmax_v3.h
- * \brief LogSoftmaxV3 aicore kernel head file (vectorized UB version)
+ * \brief LogSoftmaxV3 aicore kernel head file (vectorized ND version)
  */
 
 #ifndef LOG_SOFTMAX_V3_KERNEL_H
 #define LOG_SOFTMAX_V3_KERNEL_H
 
 #include <cfloat>
-#include <cmath>  // for expf / logf
-
+#include <cstdint>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "log_softmax_v3_tiling_data.h"
@@ -30,14 +29,102 @@ namespace LogSoftmaxV3 {
 
 using namespace AscendC;
 
-// 轴向 tile 大小（按 float 临时缓冲估算）
-// 可以根据 UB 容量微调
+// 轴向 tile 长度（以 float 为单位）
 constexpr int32_t AXIS_TILE_MAX = 1024;
 
 // bf16 类型别名
 using bf16 = bfloat16_t;
 
-// 统一中间计算类型：float
+// 简单的 float <-> uint32_t 位转换
+union FloatBits {
+    float    f;
+    uint32_t u;
+};
+
+// 设备端 exp(x) 近似实现（纯算术，避免使用 host 的 expf）
+__aicore__ inline float deviceExp(float x)
+{
+    // 避免极端溢出
+    if (x < -80.0f) {
+        return 0.0f;
+    }
+    if (x > 80.0f) {
+        x = 80.0f;
+    }
+
+    // x = k * ln2 + r,  r ∈ [-ln2/2, ln2/2]
+    const float LOG2E = 1.44269504088896341f;   // log2(e)
+    const float LN2   = 0.69314718055994531f;   // ln(2)
+
+    float kf = x * LOG2E;
+    // 自己实现 roundf，不能调 math.h
+    int   k  = (kf >= 0.0f) ? static_cast<int>(kf + 0.5f)
+                            : static_cast<int>(kf - 0.5f);
+
+    float r = x - static_cast<float>(k) * LN2;
+
+    // 在小区间上用 4 阶多项式近似 e^r
+    float r2 = r * r;
+    float r3 = r2 * r;
+    float r4 = r3 * r;
+
+    float poly = 1.0f
+               + r
+               + 0.5f * r2
+               + (1.0f / 6.0f) * r3
+               + (1.0f / 24.0f) * r4;
+
+    // 2^k 用 float 的指数位实现
+    int expBits = k + 127;
+    if (expBits <= 0) {
+        return 0.0f;
+    }
+    if (expBits >= 255) {
+        expBits = 254; // 避免 Inf
+    }
+
+    FloatBits fb;
+    fb.u = static_cast<uint32_t>(expBits) << 23;
+    float twoPowK = fb.f;
+
+    return twoPowK * poly;
+}
+
+// 设备端 log(x) 近似实现（纯算术，避免 logf）
+__aicore__ inline float deviceLog(float x)
+{
+    if (x <= 0.0f) {
+        // 非法值时给个非常小的 log（约等于 log(1e-38)）
+        return -87.33654475f;
+    }
+
+    FloatBits fb;
+    fb.f = x;
+
+    // 拆出指数和尾数：x = m * 2^e，m ∈ [1, 2)
+    int expBits = static_cast<int>((fb.u >> 23) & 0xFFU);
+    int e       = expBits - 127;
+
+    fb.u = (fb.u & 0x7FFFFFU) | (127U << 23); // 把指数设成 127 得到 m∈[1,2)
+    float m = fb.f;
+
+    // log(m) = log(1 + t), t ∈ [0,1)
+    float t  = m - 1.0f;
+    float t2 = t * t;
+    float t3 = t2 * t;
+    float t4 = t3 * t;
+
+    // log(1+t) 的级数：t - t^2/2 + t^3/3 - t^4/4
+    float log1pt = t
+                 - 0.5f * t2
+                 + (1.0f / 3.0f) * t3
+                 - 0.25f * t4;
+
+    const float LN2 = 0.69314718055994531f;
+    return static_cast<float>(e) * LN2 + log1pt;
+}
+
+// 类型到 float 的转换（计算时用 float 提高精度）
 template <typename T>
 __aicore__ inline float ToFloat(T v)
 {
@@ -50,6 +137,7 @@ __aicore__ inline float ToFloat<float>(float v)
     return v;
 }
 
+// 从 float 转回目标类型
 template <typename T>
 __aicore__ inline T FromFloat(float v)
 {
@@ -93,12 +181,12 @@ public:
             return;
         }
 
-        const int64_t totalLines = outerSize_ * innerSize_;
+        int64_t totalLines = outerSize_ * innerSize_;
         if (totalLines <= 0) {
             return;
         }
 
-        const int64_t linesPerCore =
+        int64_t linesPerCore =
             (totalLines + static_cast<int64_t>(needCoreNum_) - 1) /
             static_cast<int64_t>(needCoreNum_);
 
@@ -118,20 +206,21 @@ public:
 private:
     __aicore__ inline void ComputeRange(int64_t startLine, int64_t endLine)
     {
-        // UB 临时缓冲：本地数组，自动放在 Local Memory
+        // 局部缓冲，默认 Local Memory（不能加 __ubuf__ 之类修饰）
         float xUb[AXIS_TILE_MAX];
         float expUb[AXIS_TILE_MAX];
         float yUb[AXIS_TILE_MAX];
 
         for (int64_t line = startLine; line < endLine; ++line) {
             // line -> (outerIdx, innerIdx)
-            const int64_t outerIdx = line / innerSize_;
-            const int64_t innerIdx = line % innerSize_;
+            int64_t outerIdx = line / innerSize_;
+            int64_t innerIdx = line % innerSize_;
 
             // baseOffset = outerIdx * axisSize * innerSize + innerIdx
-            const int64_t baseOffset = outerIdx * axisSize_ * innerSize_ + innerIdx;
+            const int64_t baseOffset =
+                outerIdx * axisSize_ * innerSize_ + innerIdx;
 
-            // ---- 1) max over axis ----
+            // ---------- 1) 计算 axis 维上的 max ----------
             float maxVal = -FLT_MAX;
 
             for (int64_t a = 0; a < axisSize_; a += AXIS_TILE_MAX) {
@@ -140,7 +229,7 @@ private:
                     curTile = AXIS_TILE_MAX;
                 }
 
-                // load tile: xUb[i] = input[idx]
+                // 加载 tile 到 xUb
                 for (int64_t i = 0; i < curTile; ++i) {
                     const int64_t idx = baseOffset + (a + i) * innerSize_;
                     xUb[i] = ToFloat<T>(inputGm_[idx]);
@@ -153,7 +242,7 @@ private:
                 maxVal = (tileMax > maxVal) ? tileMax : maxVal;
             }
 
-            // ---- 2) sum(exp(x - max)) ----
+            // ---------- 2) 计算 sum(exp(x - max)) ----------
             float sumVal = 0.0f;
 
             for (int64_t a = 0; a < axisSize_; a += AXIS_TILE_MAX) {
@@ -170,7 +259,7 @@ private:
 
                 // expUb = exp(xUb)
                 for (int64_t i = 0; i < curTile; ++i) {
-                    expUb[i] = expf(xUb[i]);
+                    expUb[i] = deviceExp(xUb[i]);
                 }
 
                 float tileSum = 0.0f;
@@ -181,26 +270,24 @@ private:
             }
 
             if (sumVal <= 0.0f) {
-                sumVal = 1.0f;  // 避免 log(0) -> -inf/nan
+                sumVal = 1.0f; // 防止 log(0)
             }
 
-            // logS = log(sumVal)
-            const float logS = logf(sumVal);
+            const float logS = deviceLog(sumVal);
 
-            // ---- 3) y = (x - max) - logS ----
+            // ---------- 3) y = (x - max) - logS ----------
             for (int64_t a = 0; a < axisSize_; a += AXIS_TILE_MAX) {
                 int64_t curTile = axisSize_ - a;
                 if (curTile > AXIS_TILE_MAX) {
                     curTile = AXIS_TILE_MAX;
                 }
 
-                // yUb = (x - max) - logS
                 for (int64_t i = 0; i < curTile; ++i) {
                     const int64_t idx = baseOffset + (a + i) * innerSize_;
                     yUb[i] = ToFloat<T>(inputGm_[idx]) - maxVal - logS;
                 }
 
-                // store 回 GM
+                // 写回 GM
                 for (int64_t i = 0; i < curTile; ++i) {
                     const int64_t idx = baseOffset + (a + i) * innerSize_;
                     outputGm_[idx] = FromFloat<T>(yUb[i]);
@@ -210,18 +297,18 @@ private:
     }
 
 private:
-    __gm__ const T *inputGm_  {nullptr};
-    __gm__ T       *outputGm_ {nullptr};
+    __gm__ const T *inputGm_{nullptr};
+    __gm__ T *outputGm_{nullptr};
 
-    int64_t  outerSize_   {0};
-    int64_t  axisSize_    {0};
-    int64_t  innerSize_   {0};
-    uint32_t needCoreNum_ {1};
-    int32_t  axis_        {-1};
-    int32_t  blockIdx_    {0};
+    int64_t outerSize_{0};
+    int64_t axisSize_{0};
+    int64_t innerSize_{0};
+    uint32_t needCoreNum_{1};
+    int32_t axis_{-1};
+    int32_t blockIdx_{0};
 };
 
-// --- 类型别名（与 cpp 里 dispatch 对应） ---
+// --- 类型别名（供 kernel entry 分派） ---
 using LogSoftmaxV3DNZFloat16  = LogSoftmaxV3ND<half>;
 using LogSoftmaxV3DNZFloat    = LogSoftmaxV3ND<float>;
 using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bf16>;
