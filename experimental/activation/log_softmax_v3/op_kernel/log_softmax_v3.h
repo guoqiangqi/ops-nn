@@ -32,16 +32,16 @@ using namespace AscendC;
 // 轴向 tile 长度（以 float 为单位）
 constexpr int32_t AXIS_TILE_MAX = 1024;
 
-// 用于 float <-> uint32 的位级转换// 简单的 float <-> uint32_t 位转换
+// 简单的 float <-> uint32_t 位转换
 union FloatBits {
     float    f;
     uint32_t u;
 };
 
-// 设备端 exp(x) 高精度近似实现
+// ------------------- 设备端 exp(x) 近似实现 -------------------
 __aicore__ inline float deviceExp(float x)
 {
-    // 防止极端溢出
+    // 避免极端溢出
     if (x < -80.0f) {
         return 0.0f;
     }
@@ -49,18 +49,18 @@ __aicore__ inline float deviceExp(float x)
         x = 80.0f;
     }
 
-    // x = k * ln2 + r,  r 在一个很小的区间里
+    // x = k * ln2 + r,  r ∈ [-ln2/2, ln2/2]
     const float LOG2E = 1.44269504088896341f;   // log2(e)
     const float LN2   = 0.69314718055994531f;   // ln(2)
 
     float kf = x * LOG2E;
-    // AscendC 上不能用 roundf，这里手写四舍五入
+    // 自己实现 roundf，不能调 math.h
     int   k  = (kf >= 0.0f) ? static_cast<int>(kf + 0.5f)
                             : static_cast<int>(kf - 0.5f);
 
     float r = x - static_cast<float>(k) * LN2;
 
-    // 在小区间上用 7 阶多项式近似 e^r
+    // 在小区间上用高阶多项式近似 e^r
     float r2 = r * r;
     float r3 = r2 * r;
     float r4 = r3 * r;
@@ -68,7 +68,6 @@ __aicore__ inline float deviceExp(float x)
     float r6 = r5 * r;
     float r7 = r6 * r;
 
-    // 泰勒展开：1 + r + r^2/2! + ... + r^7/7!
     float poly = 1.0f
                + r
                + 0.5f        * r2
@@ -94,27 +93,25 @@ __aicore__ inline float deviceExp(float x)
     return twoPowK * poly;
 }
 
-// 设备端 log(x) 高精度近似实现
+// ------------------- 设备端 log(x) 近似实现 -------------------
 __aicore__ inline float deviceLog(float x)
 {
     if (x <= 0.0f) {
-        // 非法值时给一个非常小的 log（约等于 log(1e-38)）
+        // 非法值时给个非常小的 log（约等于 log(1e-38)）
         return -87.33654475f;
     }
 
     FloatBits fb;
     fb.f = x;
 
-    // 拆出指数 e 和尾数 m：x = m * 2^e， m ∈ [1,2)
+    // 拆出指数和尾数：x = m * 2^e，m ∈ [1, 2)
     int expBits = static_cast<int>((fb.u >> 23) & 0xFFU);
     int e       = expBits - 127;
 
-    // 把指数位改成 127 得到 m ∈ [1,2)
-    fb.u = (fb.u & 0x7FFFFFU) | (127U << 23);
+    fb.u = (fb.u & 0x7FFFFFU) | (127U << 23); // 把指数设成 127 得到 m∈[1,2)
     float m = fb.f;
 
-    // 使用 t = (m - 1) / (m + 1) 的对称形式
-    // log(m) = 2 * (t + t^3/3 + t^5/5 + t^7/7 + t^9/9)
+    // 用 t = (m-1)/(m+1) 的多项式逼近 log(m)
     float t  = (m - 1.0f) / (m + 1.0f);
     float t2 = t * t;
     float t3 = t2 * t;
@@ -122,6 +119,7 @@ __aicore__ inline float deviceLog(float x)
     float t7 = t5 * t2;
     float t9 = t7 * t2;
 
+    // log(m) ≈ 2 * (t + t^3/3 + t^5/5 + t^7/7 + t^9/9)
     float logm = 2.0f * (t
                        + (1.0f/3.0f) * t3
                        + (1.0f/5.0f) * t5
@@ -132,43 +130,7 @@ __aicore__ inline float deviceLog(float x)
     return static_cast<float>(e) * LN2 + logm;
 }
 
-{
-    if (x <= 0.0f) {
-        // 非法输入时给一个很小的 log 值（约等于 log(1e-38)）
-        return -87.33654475f;
-    }
-
-    FloatBits fb;
-    fb.f = x;
-
-    // 拆指数和尾数：x = m * 2^e，m ∈ [1, 2)
-    uint32_t expBits = (fb.u >> 23) & 0xFFU;
-    int e = static_cast<int>(expBits) - 127;
-
-    // 把指数改为 127，得到 m ∈ [1, 2)
-    fb.u = (fb.u & 0x7FFFFFU) | (127U << 23);
-    float m = fb.f;
-
-    // 用 t = (m - 1) / (m + 1)，让 t ∈ [-1/3, 1/3]，收敛更快
-    float t  = (m - 1.0f) / (m + 1.0f);
-    float t2 = t * t;
-    float t3 = t2 * t;
-    float t5 = t3 * t2;
-    float t7 = t5 * t2;
-    float t9 = t7 * t2;
-
-    // log(m) ≈ 2 * (t + t^3/3 + t^5/5 + t^7/7 + t^9/9)
-    float logm = 2.0f * ( t
-                        + t3 / 3.0f
-                        + t5 / 5.0f
-                        + t7 / 7.0f
-                        + t9 / 9.0f );
-
-    const float LN2 = 0.69314718055994531f;
-    return static_cast<float>(e) * LN2 + logm;
-}
-
-// ---------------- 类型到 float 的转换（计算统一用 float） ----------------
+// ---------------- 类型到 float 的转换 ----------------
 template <typename T>
 __aicore__ inline float ToFloat(T v)
 {
@@ -181,7 +143,7 @@ __aicore__ inline float ToFloat<float>(float v)
     return v;
 }
 
-// 从 float 转回目标类型
+// ---------------- 从 float 转回目标类型 ----------------
 template <typename T>
 __aicore__ inline T FromFloat(float v)
 {
@@ -250,7 +212,7 @@ public:
 private:
     __aicore__ inline void ComputeRange(int64_t startLine, int64_t endLine)
     {
-        // 局部缓冲，使用 Local Memory（不能加 __ubuf__/__gm__ 等修饰）
+        // 局部缓冲，默认 Local Memory
         float xUb[AXIS_TILE_MAX];
         float expUb[AXIS_TILE_MAX];
         float yUb[AXIS_TILE_MAX];
@@ -353,10 +315,10 @@ private:
 };
 
 // --- 类型别名（供 kernel entry 分派） ---
-using LogSoftmaxV3DNZFloat16  = LogSoftmaxV3ND<half>;
-using LogSoftmaxV3DNZFloat    = LogSoftmaxV3ND<float>;
+using LogSoftmaxV3DNZFloat16 = LogSoftmaxV3ND<half>;
+using LogSoftmaxV3DNZFloat   = LogSoftmaxV3ND<float>;
 // 暂不支持 bfloat16，避免 “not support bf16 type cast” 编译错误
-// using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bfloat16_t>;
+// using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bf16>;
 
 } // namespace LogSoftmaxV3
 
