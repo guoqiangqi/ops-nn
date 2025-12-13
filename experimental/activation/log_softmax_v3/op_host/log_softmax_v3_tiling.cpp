@@ -152,6 +152,7 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     tilingData->innerSize = innerSize;
     tilingData->needCoreNum = needCoreNum;
     tilingData->axis = axis;
+    tilingCtx_->SetBlockDim(needCoreNum);
 
     // workspace = 0
     size_t *workspaceSizes = tilingCtx_->GetWorkspaceSizes(1);
