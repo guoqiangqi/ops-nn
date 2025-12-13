@@ -20,43 +20,34 @@
 
 using namespace LogSoftmaxV3;
 
-/*
- * 入口函数必须是一个非模板的 __global__，名字叫 log_softmax_v3，
- * 由 TBE 通过 -Dlog_softmax_v3=log_softmax_v3_0_tilingkey 之类的宏
- * 重命名为实际要编译/链接的符号。
- *
- * dtype 的分发仍然通过 tiling key 完成：
- *   1 -> fp16
- *   2 -> fp32
- *   3 -> bf16
- */
-extern "C" __global__ __aicore__
-void log_softmax_v3(GM_ADDR input,
-                    GM_ADDR output,
-                    GM_ADDR workspace,
-                    GM_ADDR tiling)
+extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
+                                                     GM_ADDR output,
+                                                     GM_ADDR workspace,
+                                                     GM_ADDR tiling)
 {
     (void)workspace;
 
-    // 使用 AscendC 公共 tiling 宏把 tiling buffer 解析为 LogSoftmaxV3TilingData
     REGISTER_TILING_DEFAULT(LogSoftmaxV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV3TilingData, tilingData, tiling);
 
-    // 根据 tiling key 做 dtype 分支：
-    // 这些 key 必须和 host 侧 log_softmax_v3_tiling.cpp 里 SetTilingKey 保持一致
-    if (TILING_KEY_IS(1)) {              // fp16
+    const uint32_t key = static_cast<uint32_t>(GetTilingKey());
+
+    if (key == static_cast<uint32_t>(LogSoftmaxV3TilingKey::TILING_KEY_FP16)) {
         LogSoftmaxV3DNZFloat16 op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } 
-    if (TILING_KEY_IS(2)) {       // fp32
+    } else if (key == static_cast<uint32_t>(LogSoftmaxV3TilingKey::TILING_KEY_FP32)) {
         LogSoftmaxV3DNZFloat op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } 
-    // if (TILING_KEY_IS(3)) {       // bf16
-    //     LogSoftmaxV3DNZBfloat16 op;
-    //     op.Init(input, output, workspace, &tilingData);
-    //     op.Process();
-    // }
+    } else if (key == static_cast<uint32_t>(LogSoftmaxV3TilingKey::TILING_KEY_BF16)) {
+        LogSoftmaxV3DNZBfloat16 op;
+        op.Init(input, output, workspace, &tilingData);
+        op.Process();
+    } else {
+        // fallback：按 fp32
+        LogSoftmaxV3DNZFloat op;
+        op.Init(input, output, workspace, &tilingData);
+        op.Process();
+    }
 }

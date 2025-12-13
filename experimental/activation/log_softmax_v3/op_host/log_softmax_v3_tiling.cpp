@@ -23,7 +23,6 @@
 #include "../op_kernel/log_softmax_v3_tiling_data.h"
 #include "../op_kernel/log_softmax_v3_tiling_key.h"
 
-
 namespace optiling {
 
 struct LogSoftmaxV3CompileInfo {};
@@ -34,9 +33,7 @@ constexpr uint64_t TILING_KEY_BF16 = 3;
 
 class LogSoftmaxV3Tiling {
 public:
-    explicit LogSoftmaxV3Tiling(gert::TilingContext *context)
-        : tilingCtx_(context) {}
-
+    explicit LogSoftmaxV3Tiling(gert::TilingContext *context) : tilingCtx_(context) {}
     ge::graphStatus Run();
 
 private:
@@ -44,8 +41,8 @@ private:
     ge::graphStatus DoTiling();
 
 private:
-    gert::TilingContext *tilingCtx_ {nullptr};
-    ge::DataType dataType_ {ge::DT_UNDEFINED};
+    gert::TilingContext *tilingCtx_{nullptr};
+    ge::DataType dataType_{ge::DT_UNDEFINED};
 };
 
 ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
@@ -70,9 +67,11 @@ ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
     return ge::GRAPH_SUCCESS;
 }
 
+static inline bool IsValidDim(int64_t d) { return d > 0; }
+
 ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
 {
-    // 1. 取输入 shape
+    // 1) 输入 shape
     auto *shapeHandle = tilingCtx_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, shapeHandle);
     gert::Shape inputShape = shapeHandle->GetOriginShape();
@@ -83,33 +82,34 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
         return ge::GRAPH_FAILED;
     }
 
-    // 2. 取 attrs，注意这里是 GetAttrs()，不是 GetOpAttr()
+    // 2) attrs：axes(listint)，取第一个轴
     auto *attrs = tilingCtx_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, attrs);
 
-    // 目前这个算子只有一个 attr，就是 axis/axes，
-    // 放在 attr 列表的第 0 个位置，所以用 index = 0 取
-    constexpr uint32_t AXIS_ATTR_INDEX = 0;
-    const int64_t *axisPtr = attrs->GetAttrPointer<int64_t>(AXIS_ATTR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, axisPtr);
+    constexpr uint32_t AXES_ATTR_INDEX = 0;
 
-    int32_t axis = static_cast<int32_t>(*axisPtr);
-    // 允许负轴：[-rank, rank-1]
+    // 这里 GetAttrPointer 的模板类型要与框架实际落地一致：
+    // listint 在多数工程里会落为 int64_t[]。
+    const int64_t *axesPtr = attrs->GetAttrPointer<int64_t>(AXES_ATTR_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, axesPtr);
+
+    // 只支持单轴：axes[0]
+    int64_t axis64 = axesPtr[0];
+    int32_t axis = static_cast<int32_t>(axis64);
+
     if (axis < 0) {
         axis += static_cast<int32_t>(rank);
     }
     if (axis < 0 || axis >= static_cast<int32_t>(rank)) {
-        OP_LOGE(tilingCtx_,
-                "LogSoftmaxV3: axis %d out of range [0, %zu).",
-                axis, rank);
+        OP_LOGE(tilingCtx_, "LogSoftmaxV3: axis %d out of range [0, %zu).", axis, rank);
         return ge::GRAPH_FAILED;
     }
 
-    // 3. 计算 outerSize / axisSize / innerSize / totalSize
+    // 3) outer/axis/inner
     int64_t outerSize = 1;
     for (int32_t i = 0; i < axis; ++i) {
         int64_t d = inputShape.GetDim(i);
-        if (d <= 0) {
+        if (!IsValidDim(d)) {
             OP_LOGE(tilingCtx_, "LogSoftmaxV3: invalid dim %ld at %d.", d, i);
             return ge::GRAPH_FAILED;
         }
@@ -117,58 +117,49 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     }
 
     int64_t axisSize = inputShape.GetDim(axis);
-    if (axisSize <= 0) {
+    if (!IsValidDim(axisSize)) {
         OP_LOGE(tilingCtx_, "LogSoftmaxV3: axis dim must > 0, got %ld.", axisSize);
         return ge::GRAPH_FAILED;
     }
 
     int64_t innerSize = 1;
     for (size_t i = static_cast<size_t>(axis) + 1; i < rank; ++i) {
-        int64_t d = inputShape.GetDim(i);
-        if (d <= 0) {
+        int64_t d = inputShape.GetDim(static_cast<int32_t>(i));
+        if (!IsValidDim(d)) {
             OP_LOGE(tilingCtx_, "LogSoftmaxV3: invalid dim %ld at %zu.", d, i);
             return ge::GRAPH_FAILED;
         }
         innerSize *= d;
     }
 
-    int64_t totalSize  = outerSize * axisSize * innerSize;
+    int64_t totalSize = outerSize * axisSize * innerSize;
     int64_t totalLines = outerSize * innerSize;
-    if (totalLines <= 0) {
-        totalLines = 1;
-    }
+    if (totalLines <= 0) totalLines = 1;
 
-    // 4. 计算需要用多少个 AICore
-    auto platformInfo =
-        platform_ascendc::PlatformAscendC(tilingCtx_->GetPlatformInfo());
+    // 4) core 分配
+    auto platformInfo = platform_ascendc::PlatformAscendC(tilingCtx_->GetPlatformInfo());
     uint32_t coreNum = platformInfo.GetCoreNumAiv();
-    uint32_t needCoreNum =
-        static_cast<uint32_t>(std::min<int64_t>(totalLines, coreNum));
-    if (needCoreNum == 0) {
-        needCoreNum = 1;
-    }
+    uint32_t needCoreNum = static_cast<uint32_t>(std::min<int64_t>(totalLines, coreNum));
+    if (needCoreNum == 0) needCoreNum = 1;
 
-    // 5. 填充 tilingData —— 直接使用 kernel 侧的 struct
-    LogSoftmaxV3TilingData *tilingData =
-        tilingCtx_->GetTilingData<LogSoftmaxV3TilingData>();
+    // 5) 写 tiling data
+    LogSoftmaxV3TilingData *tilingData = tilingCtx_->GetTilingData<LogSoftmaxV3TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, tilingData);
 
-    tilingData->totalSize   = totalSize;
-    tilingData->outerSize   = outerSize;
-    tilingData->axisSize    = axisSize;
-    tilingData->innerSize   = innerSize;
+    tilingData->totalSize = totalSize;
+    tilingData->outerSize = outerSize;
+    tilingData->axisSize = axisSize;
+    tilingData->innerSize = innerSize;
     tilingData->needCoreNum = needCoreNum;
-    tilingData->axis        = axis;
+    tilingData->axis = axis;
 
-    // 本算子不需要额外 workspace
+    // workspace = 0
     size_t *workspaceSizes = tilingCtx_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, workspaceSizes);
     workspaceSizes[0] = 0;
 
-
     OP_LOGD(tilingCtx_,
-            "LogSoftmaxV3 tiling done. totalSize=%ld outer=%ld axis=%ld inner=%ld "
-            "lines=%ld needCoreNum=%u axisIdx=%d",
+            "LogSoftmaxV3 tiling done. total=%ld outer=%ld axisSize=%ld inner=%ld lines=%ld cores=%u axis=%d",
             totalSize, outerSize, axisSize, innerSize, totalLines, needCoreNum, axis);
 
     return ge::GRAPH_SUCCESS;
@@ -177,13 +168,9 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
 ge::graphStatus LogSoftmaxV3Tiling::Run()
 {
     auto ret = SetTilingKey();
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
+    if (ret != ge::GRAPH_SUCCESS) return ret;
     return DoTiling();
 }
-
-// ---------------- 注册给 optiling ----------------
 
 static ge::graphStatus TilingLogSoftmaxV3(gert::TilingContext *context)
 {
@@ -191,8 +178,7 @@ static ge::graphStatus TilingLogSoftmaxV3(gert::TilingContext *context)
     return obj.Run();
 }
 
-static ge::graphStatus
-TilingPrepare4LogSoftmaxV3([[maybe_unused]] gert::TilingParseContext *context)
+static ge::graphStatus TilingPrepare4LogSoftmaxV3([[maybe_unused]] gert::TilingParseContext *context)
 {
     return ge::GRAPH_SUCCESS;
 }

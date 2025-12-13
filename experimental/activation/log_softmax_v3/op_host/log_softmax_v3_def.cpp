@@ -41,7 +41,7 @@ public:
         // attr: axes (listInt, optional, default -1, "all")
         // 这里按 CANN 新接口写法，具体 AttrBuilder API 如有出入，按你本地版本小改一下即可
         this->Attr("axes")
-            .AttrType(OPTIONAL)
+            .AttrType("ListInt")
             .ListInt({-1});
 
         // “value: all” 语义上表示可以取任意合法轴，range 不再额外限制
