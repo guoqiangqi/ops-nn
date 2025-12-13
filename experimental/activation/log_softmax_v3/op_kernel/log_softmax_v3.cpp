@@ -30,8 +30,7 @@ extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
     REGISTER_TILING_DEFAULT(LogSoftmaxV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV3TilingData, tilingData, tiling);
 
-    // 这里一定要用 TILING_KEY_IS + 宏常量（LOGSOFTMAX_V3_TILING_KEY_*），
-    // 否则 precompile 阶段会报 “Var: static_cast<...> can not be processed...”
+    // 使用 TILING_KEY_IS + 宏常量，避免 precompile 阶段 static_cast 报错
     if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP16)) {
         LogSoftmaxV3DNZFloat16 op;
         op.Init(input, output, workspace, &tilingData);
@@ -41,7 +40,7 @@ extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
         op.Init(input, output, workspace, &tilingData);
         op.Process();
     }
-    // BF16 先关掉，后端目前报 "not support bf16 type cast"
+    // 如果后面要支持 BF16，再解开这一段，同时在头文件里打开对应别名
     // else if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_BF16)) {
     //     LogSoftmaxV3DNZBfloat16 op;
     //     op.Init(input, output, workspace, &tilingData);
