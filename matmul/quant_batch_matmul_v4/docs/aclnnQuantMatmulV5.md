@@ -61,10 +61,10 @@
     - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
 
       $$
-      out = x1@x2 * scale * x1Scale + bias
+      out = x1@x2 * x2Scale * x1Scale + bias
       $$
 
-    - x1，x2为INT8，x1Scale, x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pertoken-pergroup量化):
+    - x1，x2为INT8，x1Scale, x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pergroup-perblock量化):
 
       $$
       out = (x1 @ x2) * x1Scale * x2Scale + bias
@@ -485,7 +485,8 @@ aclnnStatus aclnnQuantMatmulV5(
     | ------------------------- | ------------------------- | -------------- | ------------- | -------- | ------- | ------------ | ------------ | ------------ | ------------ |
     | INT8                    |INT32                   |FLOAT32              |UINT64             | （m, k）|（k, n // 8）|（m, 1）|（（k // 256），n）| (n) | [0, 0, 256]|
     | INT8                    |INT8                   |FLOAT32              |FLOAT32             | （m, k）|（n, k）|（m, k // 128）|（（k // 128），（n // 128））| null | [1, 128, 128]|
-    | INT4                    |INT4                   |FLOAT32              |FLOAT32             | （m, k）|（n, k）|（m, 1）| (k // 128, n) | (k // 128, n) | [0, 0, 256]|
+    | INT4                    |INT4                   |FLOAT32              |FLOAT32             | （m, k）|（n, k）|（m, 1）| (k // 256, n) | null | [0, 0, 256]|
+表格中未列举的输入组合属于aclnnQuantMatmulV3、aclnnQuantMatmulV4接口的输入组合，这两个接口不支持输入groupsize，groupsize默认为0。
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   - x1数据类型支持INT8、INT32、INT4。
     - 当数据类型为INT32、INT4时，为INT4量化场景、transposeX1为false情况。
