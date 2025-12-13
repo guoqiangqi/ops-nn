@@ -34,18 +34,15 @@ extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
         LogSoftmaxV3DNZFloat16 op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP32)) {
-        LogSoftmaxV3DNZFloat op;
-        op.Init(input, output, workspace, &tilingData);
-        op.Process();
-    } else if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_BF16)) {
-        LogSoftmaxV3DNZBfloat16 op;
-        op.Init(input, output, workspace, &tilingData);
-        op.Process();
-    } else {
-        // 兜底：默认按 fp32
+    } 
+    if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP32)) {
         LogSoftmaxV3DNZFloat op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
     }
+    // if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_BF16)) {
+    //     LogSoftmaxV3DNZBfloat16 op;
+    //     op.Init(input, output, workspace, &tilingData);
+    //     op.Process();
+    // }
 }

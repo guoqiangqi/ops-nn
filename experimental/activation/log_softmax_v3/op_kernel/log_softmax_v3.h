@@ -33,7 +33,7 @@ using namespace AscendC;
 constexpr int32_t AXIS_TILE_MAX = 1024;
 
 // bf16 类型别名
-using bf16 = bfloat16_t;
+// using bf16 = bfloat16_t;
 
 // 简单的 float <-> uint32_t 位转换
 union FloatBits {
@@ -311,7 +311,8 @@ private:
 // --- 类型别名（供 kernel entry 分派） ---
 using LogSoftmaxV3DNZFloat16  = LogSoftmaxV3ND<half>;
 using LogSoftmaxV3DNZFloat    = LogSoftmaxV3ND<float>;
-using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bf16>;
+// 暂不支持 bfloat16，避免 “not support bf16 type cast” 编译错误
+// using LogSoftmaxV3DNZBfloat16 = LogSoftmaxV3ND<bf16>;
 
 } // namespace LogSoftmaxV3
 
