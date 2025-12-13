@@ -90,7 +90,44 @@ __aicore__ inline float deviceExp(float x)
 // 思路：x = m * 2^e,  m ∈ [1, 2)
 // log(x) = e * ln2 + log(m)
 // 其中 log(m) ≈ 多项式 P(m - 1)，在 [1,2) 上 6 阶拟合，最大绝对误差 ~ 3e-6
+// 设备端 log(x) 高精度实现（无需 logf）
 __aicore__ inline float deviceLog(float x)
+{
+    if (x <= 0.0f) {
+        // 给一个非常小的 log 值，约等于 log(1e-38)
+        return -87.33654475f;
+    }
+
+    FloatBits fb;
+    fb.f = x;
+
+    // 拆指数和尾数：x = m * 2^e, m ∈ [1, 2)
+    uint32_t expBits = (fb.u >> 23) & 0xFFU;
+    int e = static_cast<int>(expBits) - 127;
+
+    // 设指数为 127，得到 m ∈ [1, 2)
+    fb.u = (fb.u & 0x7FFFFFU) | (127U << 23);
+    float m = fb.f;
+
+    // 用 t = (m-1)/(m+1) 让 t ∈ [-1/3, 1/3]
+    float t  = (m - 1.0f) / (m + 1.0f);
+    float t2 = t * t;
+    float t3 = t2 * t;
+    float t5 = t3 * t2;
+    float t7 = t5 * t2;
+    float t9 = t7 * t2;
+
+    // log(m) ≈ 2 * (t + t^3/3 + t^5/5 + t^7/7 + t^9/9)
+    float logm = 2.0f * ( t
+                        + t3 / 3.0f
+                        + t5 / 5.0f
+                        + t7 / 7.0f
+                        + t9 / 9.0f );
+
+    const float LN2 = 0.69314718055994531f;
+    return static_cast<float>(e) * LN2 + logm;
+}
+
 {
     if (x <= 0.0f) {
         // 非法值时给一个非常小的 log（近似 log(1e-38)）
