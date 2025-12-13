@@ -18,7 +18,14 @@
 #ifndef log_softmax_v3_TILING_KEY_H
 #define log_softmax_v3_TILING_KEY_H
 
+
+
 #include <cstdint>
+
+
+#define LOGSOFTMAX_V3_TILING_KEY_FP16 1U
+#define LOGSOFTMAX_V3_TILING_KEY_FP32 2U
+#define LOGSOFTMAX_V3_TILING_KEY_BF16 3U
 
 /*
  * kernel 侧使用的 tiling key 需要与 host 侧 log_softmax_v3_tiling.cpp 中

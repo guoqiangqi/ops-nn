@@ -27,25 +27,23 @@ extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
 {
     (void)workspace;
 
-    // 注册 & 解析 tiling 数据
     REGISTER_TILING_DEFAULT(LogSoftmaxV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV3TilingData, tilingData, tiling);
 
-    // 这里不要再直接调用 GetTilingKey()，而是用 TILING_KEY_IS 宏来判断
-    if (TILING_KEY_IS(static_cast<uint32_t>(LogSoftmaxV3TilingKey::TILING_KEY_FP16))) {
+    if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP16)) {
         LogSoftmaxV3DNZFloat16 op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(static_cast<uint32_t>(LogSoftmaxV3TilingKey::TILING_KEY_FP32))) {
+    } else if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP32)) {
         LogSoftmaxV3DNZFloat op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(static_cast<uint32_t>(LogSoftmaxV3TilingKey::TILING_KEY_BF16))) {
+    } else if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_BF16)) {
         LogSoftmaxV3DNZBfloat16 op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
     } else {
-        // 兜底：默认按 fp32 处理
+        // 兜底：默认按 fp32
         LogSoftmaxV3DNZFloat op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
