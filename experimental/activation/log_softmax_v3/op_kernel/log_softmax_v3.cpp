@@ -30,20 +30,17 @@ extern "C" __global__ __aicore__ void log_softmax_v3(GM_ADDR input,
     REGISTER_TILING_DEFAULT(LogSoftmaxV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV3TilingData, tilingData, tiling);
 
-    // 使用 TILING_KEY_IS + 宏常量，避免 precompile 阶段 static_cast 报错
     if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP16)) {
-        LogSoftmaxV3DNZFloat16 op;
+        LogSoftmaxV3ND_F16 op;
         op.Init(input, output, workspace, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP32)) {
-        LogSoftmaxV3DNZFloat op;
-        op.Init(input, output, workspace, &tilingData);
-        op.Process();
+        return;
     }
-    // 如果后面要支持 BF16，再解开这一段，同时在头文件里打开对应别名
-    // else if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_BF16)) {
-    //     LogSoftmaxV3DNZBfloat16 op;
-    //     op.Init(input, output, workspace, &tilingData);
-    //     op.Process();
-    // }
+
+    if (TILING_KEY_IS(LOGSOFTMAX_V3_TILING_KEY_FP32)) {
+        LogSoftmaxV3ND_F32 op;
+        op.Init(input, output, workspace, &tilingData);
+        op.Process();
+        return;
+    }
 }

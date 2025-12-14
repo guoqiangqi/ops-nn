@@ -22,35 +22,29 @@ class LogSoftmaxV3 : public OpDef {
 public:
     explicit LogSoftmaxV3(const char *name) : OpDef(name)
     {
-        // input0: logits
         this->Input("logits")
             .ParamType(REQUIRED)
-            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16 })                  // float16,float,bfloat16
-            .Format({ ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND })                // ND,ND,ND
-            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND })      // 动态 shape 也是 ND
+            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT /*, ge::DT_BF16*/ })
+            .Format({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
+            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
             .AutoContiguous();
 
-        // output0: logsoftmax
         this->Output("logsoftmax")
             .ParamType(REQUIRED)
-            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16 })                  // 与输入一致
-            .Format({ ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND })
+            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT /*, ge::DT_BF16*/ })
+            .Format({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
+            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
             .AutoContiguous();
 
-        // attr: axes (listInt, optional, default -1, "all")
-        // 这里按 CANN 新接口写法，具体 AttrBuilder API 如有出入，按你本地版本小改一下即可
-        this->Attr("axes")
+        // ✅ 对齐 aclnnLogSoftmax 的接口：用 dim，而不是 axes(listint)
+        // 默认 -1：最后一维
+        this->Attr("dim")
             .AttrType(OPTIONAL)
-            .ListInt({-1});
+            .Int(-1);
 
-        // “value: all” 语义上表示可以取任意合法轴，range 不再额外限制
-
-        // Ascend910B 的 AICore 配置；其他 SoC 需要时可以仿照这里再补
         this->AICore().AddConfig("ascend910b");
     }
 };
 
-// 注册算子信息
 OP_ADD(LogSoftmaxV3);
 } // namespace ops
