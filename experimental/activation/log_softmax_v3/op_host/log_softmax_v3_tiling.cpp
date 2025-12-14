@@ -86,9 +86,18 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     auto *attrs = tilingCtx_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, attrs);
 
-    constexpr uint32_t DIM_ATTR_INDEX = 0; // 你只有一个 attr：dim
-    const int64_t *dimPtr = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX);
-    int64_t dim64 = (dimPtr == nullptr) ? -1 : dimPtr[0];
+    // 2) ✅ 读取 dim（兼容 int64 / int32）
+    // attr 只有一个 dim，index=0
+    constexpr uint32_t DIM_ATTR_INDEX = 0;
+
+    int64_t dim64 = -1;
+    if (const int64_t *p64 = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX); p64 != nullptr) {
+        dim64 = p64[0];
+    } else if (const int32_t *p32 = attrs->GetAttrPointer<int32_t>(DIM_ATTR_INDEX); p32 != nullptr) {
+        dim64 = static_cast<int64_t>(p32[0]);
+    } else {
+        dim64 = -1; // default
+    }
 
     int32_t axis = static_cast<int32_t>(dim64);
     if (axis < 0) axis += rank;
@@ -96,6 +105,7 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
         OP_LOGE(tilingCtx_, "LogSoftmaxV3: dim=%ld out of range for rank=%d", dim64, rank);
         return ge::GRAPH_FAILED;
     }
+
 
     // 3) outer/axis/inner
     int64_t outerSize = 1;
