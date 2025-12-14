@@ -15,33 +15,30 @@
  * \brief LogSoftmaxV3 tiling data struct definition for kernel side
  */
 
-#ifndef log_softmax_v3_TILING_DATA_H
-#define log_softmax_v3_TILING_DATA_H
+
+#ifndef LOG_SOFTMAX_V3_TILING_DATA_H
+#define LOG_SOFTMAX_V3_TILING_DATA_H
 
 #include <cstdint>
+#include "kernel_tiling/kernel_tiling.h"
 
-/*
- * 这里的 LogSoftmaxV3TilingData 结构体需要和 host 侧
- * op_host/log_softmax_v3_tiling.h 中的定义一致：
- *
- * BEGIN_TILING_DATA_DEF(LogSoftmaxV3TilingData)
- *   TILING_DATA_FIELD_DEF(int64_t, totalSize);
- *   TILING_DATA_FIELD_DEF(int64_t, outerSize);
- *   TILING_DATA_FIELD_DEF(int64_t, axisSize);
- *   TILING_DATA_FIELD_DEF(int64_t, innerSize);
- *   TILING_DATA_FIELD_DEF(uint32_t, needCoreNum);
- *   TILING_DATA_FIELD_DEF(int32_t, axis);
- * END_TILING_DATA_DEF;
- *
- * 这里直接复用同名字段，类型保持一致即可。
- */
-struct LogSoftmaxV3TilingData {
-    int64_t  totalSize;
-    int64_t  outerSize;
-    int64_t  axisSize;
-    int64_t  innerSize;
-    uint32_t needCoreNum;
-    int32_t  axis;
-};
+// ✅ 用宏定义，保证和 host 侧 BEGIN_TILING_DATA_DEF 完全一致的布局/对齐
+BEGIN_TILING_DATA_DEF(LogSoftmaxV3TilingData)
+  TILING_DATA_FIELD_DEF(int64_t, totalSize);
+  TILING_DATA_FIELD_DEF(int64_t, outerSize);
+  TILING_DATA_FIELD_DEF(int64_t, axisSize);
+  TILING_DATA_FIELD_DEF(int64_t, innerSize);
+  TILING_DATA_FIELD_DEF(uint32_t, needCoreNum);
+  TILING_DATA_FIELD_DEF(int32_t, axis);
+END_TILING_DATA_DEF;
 
-#endif // log_softmax_v3_TILING_DATA_H
+// struct LogSoftmaxV3TilingData {
+//     int64_t  totalSize;
+//     int64_t  outerSize;
+//     int64_t  axisSize;
+//     int64_t  innerSize;
+//     uint32_t needCoreNum;
+//     int32_t  axis;
+// };
+
+#endif // LOG_SOFTMAX_V3_TILING_DATA_H

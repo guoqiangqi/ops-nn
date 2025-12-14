@@ -140,11 +140,11 @@ __aicore__ inline void Process()
 
     int64_t totalLines = outerSize_ * innerSize_;
     if (totalLines <= 0) {
-        return;
+        return;GetBlockNum
     }
 
     // ✅ 用运行时真实 blockDim，而不是 tilingData 里的 needCoreNum
-    uint32_t realBlocks = GetBlockDim();
+    uint32_t realBlocks = GetBlockNum();
     if (realBlocks == 0) realBlocks = 1;
 
     int64_t linesPerBlock =

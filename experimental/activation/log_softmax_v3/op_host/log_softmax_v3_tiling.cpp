@@ -154,12 +154,18 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     tilingData->innerSize   = innerSize;
     tilingData->needCoreNum = needCoreNum;
     tilingData->axis        = axis;
+    // ✅ 很重要：部分版本需要显式声明 tiling 数据大小
+    tilingCtx_->SetTilingDataSize(sizeof(LogSoftmaxV3TilingData));
 
     tilingCtx_->SetBlockDim(needCoreNum);
 
     size_t *workspaceSizes = tilingCtx_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, workspaceSizes);
     workspaceSizes[0] = 0;
+
+    OP_LOGI(tilingCtx_,
+            "LogSoftmaxV3 tiling: rank=%zu axis=%d outer=%ld axisSize=%ld inner=%ld totalLines=%ld blockDim=%u dtype=%d",
+            rank, axis, outerSize, axisSize, innerSize, totalLines, needCoreNum, (int)dataType_);
 
     return ge::GRAPH_SUCCESS;
 }
