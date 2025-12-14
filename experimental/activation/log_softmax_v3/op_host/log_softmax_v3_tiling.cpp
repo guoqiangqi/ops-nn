@@ -96,36 +96,41 @@ static auto TryGetAttrSize(const Attrs* a, size_t idx, int)
 template <typename Attrs>
 static size_t TryGetAttrSize(const Attrs*, size_t, long) { return 0; }
 
-static bool GetAxisFromAxesAttr(const gert::RuntimeAttrs* attrs,
-                                size_t rank,
-                                int32_t& axisOut)
+// 判断一个 candidate 是否像 axis
+static inline bool IsAxisCandidate(int64_t v, size_t rank)
 {
-    if (attrs == nullptr || rank == 0) {
-        return false;
-    }
+    return (v >= -static_cast<int64_t>(rank)) && (v < static_cast<int64_t>(rank));
+}
 
-    // 先按 int64 取（大概率是 int64）
-    const int64_t* axesPtr64 = attrs->GetAttrPointer<int64_t>(AXES_ATTR_INDEX);
-    if (axesPtr64 != nullptr) {
-        // 尝试拿到该 attr 的字节数，用来判断至少有几个 int64
-        size_t bytes = TryGetAttrSize(attrs, AXES_ATTR_INDEX, 0);
+template <typename Attrs>
+static bool ExtractAxisFromOneIndex(const Attrs* attrs, size_t idx, size_t rank, int32_t& axisOut)
+{
+    if (attrs == nullptr || rank == 0) return false;
+
+    // 先按 int64
+    if (const int64_t* p64 = attrs->template GetAttrPointer<int64_t>(idx)) {
+        size_t bytes  = TryGetAttrSize(attrs, idx, 0);
         size_t elemCnt = (bytes > 0) ? (bytes / sizeof(int64_t)) : 0;
 
-        int64_t axisCand = axesPtr64[0];
+        int64_t cand = p64[0];
 
-        // ✅ 关键：识别 [len, axis] 布局
-        // 常见：elemCnt>=2 且 axesPtr64[0] 看起来像 len（1~rank），axesPtr64[1] 看起来像 axis（[-rank, rank)）
+        // ✅ 兼容 listint: [len, axis] / [axis]
         if (elemCnt >= 2) {
-            int64_t maybeLen  = axesPtr64[0];
-            int64_t maybeAxis = axesPtr64[1];
-            if (maybeLen >= 1 && maybeLen <= static_cast<int64_t>(rank) &&
-                maybeAxis >= -static_cast<int64_t>(rank) &&
-                maybeAxis <  static_cast<int64_t>(rank)) {
-                axisCand = maybeAxis;
+            int64_t maybeLen  = p64[0];
+            int64_t maybeAxis = p64[1];
+            if (maybeLen >= 1 && maybeLen <= static_cast<int64_t>(rank) && IsAxisCandidate(maybeAxis, rank)) {
+                cand = maybeAxis;
+            }
+        } else {
+            // elemCnt 不可得时，也尝试 p64[1]
+            if (!IsAxisCandidate(cand, rank) && IsAxisCandidate(p64[1], rank)) {
+                cand = p64[1];
             }
         }
 
-        int32_t axis = static_cast<int32_t>(axisCand);
+        if (!IsAxisCandidate(cand, rank)) return false;
+
+        int32_t axis = static_cast<int32_t>(cand);
         if (axis < 0) axis += static_cast<int32_t>(rank);
         if (axis < 0 || axis >= static_cast<int32_t>(rank)) return false;
 
@@ -133,16 +138,32 @@ static bool GetAxisFromAxesAttr(const gert::RuntimeAttrs* attrs,
         return true;
     }
 
-    // 再 fallback 按 int32 取
-    const int32_t* axesPtr32 = attrs->GetAttrPointer<int32_t>(AXES_ATTR_INDEX);
-    if (axesPtr32 != nullptr) {
-        int32_t axis = axesPtr32[0];
+    // 再按 int32
+    if (const int32_t* p32 = attrs->template GetAttrPointer<int32_t>(idx)) {
+        int64_t cand = static_cast<int64_t>(p32[0]);
+        if (!IsAxisCandidate(cand, rank)) return false;
+
+        int32_t axis = static_cast<int32_t>(cand);
         if (axis < 0) axis += static_cast<int32_t>(rank);
         if (axis < 0 || axis >= static_cast<int32_t>(rank)) return false;
+
         axisOut = axis;
         return true;
     }
 
+    return false;
+}
+
+template <typename Attrs>
+static bool GetAxisFromAttrsAutoIndex(const Attrs* attrs, size_t rank, int32_t& axisOut)
+{
+    // 一般这种 op attr 很少，扫 8~16 个足够
+    constexpr size_t MAX_SCAN = 16;
+    for (size_t i = 0; i < MAX_SCAN; ++i) {
+        if (ExtractAxisFromOneIndex(attrs, i, rank, axisOut)) {
+            return true;
+        }
+    }
     return false;
 }
 } // anonymous namespace
@@ -165,9 +186,11 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, attrs);
 
     int32_t axis = -1;
-    if (!GetAxisFromAxesAttr(tilingCtx_, attrs, rank, axis)) {
+    if (!GetAxisFromAttrsAutoIndex(attrs, rank, axis)) {
+        OP_LOGE(tilingCtx_, "LogSoftmaxV3: cannot parse axis from attrs.");
         return ge::GRAPH_FAILED;
     }
+
 
     // 3) outer/axis/inner
     int64_t outerSize = 1;
