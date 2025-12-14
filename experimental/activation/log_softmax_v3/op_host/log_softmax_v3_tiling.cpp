@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstddef>
 
 #include "../op_kernel/log_softmax_v3_tiling_data.h"
 #include "../op_kernel/log_softmax_v3_tiling_key.h"
@@ -60,6 +61,8 @@ private:
     ge::DataType dataType_{ge::DT_UNDEFINED};
 };
 
+
+
 ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 {
     auto *inputDesc = tilingCtx_->GetInputDesc(0);
@@ -83,62 +86,66 @@ ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 }
 
 static inline bool IsValidDim(int64_t d) { return d > 0; }
-
-// 关键：兼容不同版本 attrs 类型（RuntimeAttrs / OpAttrs / ...），只要有 GetAttrPointer<T>()
-// 同时兼容 listint 落地为 int64_t[] 或 int32_t[] 两种情况
-template <typename AttrsT>
-static inline bool GetAxisFromAxesAttr(gert::TilingContext *ctx,
-                                       const AttrsT *attrs,
-                                       size_t rank,
-                                       int32_t &axisOut)
-{
-    constexpr uint32_t AXES_ATTR_INDEX = 0;
-
-    if (attrs == nullptr) {
-        OP_LOGE(ctx, "LogSoftmaxV3: attrs is null.");
-        return false;
-    }
-
-    // 优先按 int64 取；取不到再按 int32 取
-    const int64_t *axes64 = attrs->template GetAttrPointer<int64_t>(AXES_ATTR_INDEX);
-    const int32_t *axes32 = nullptr;
-    if (axes64 == nullptr) {
-        axes32 = attrs->template GetAttrPointer<int32_t>(AXES_ATTR_INDEX);
-    }
-
-    int64_t n = 0;
-    int64_t rawAxis = -1;
-
-    if (axes64 != nullptr) {
-        // listint 常见布局：[N, v0, v1, ...]
-        n = axes64[0];
-        rawAxis = (n >= 1) ? axes64[1] : -1;
-    } else if (axes32 != nullptr) {
-        n = static_cast<int64_t>(axes32[0]);
-        rawAxis = (n >= 1) ? static_cast<int64_t>(axes32[1]) : -1;
-    } else {
-        OP_LOGE(ctx, "LogSoftmaxV3: cannot read axes attr (no int64/int32 pointer).");
-        return false;
-    }
-
-    int32_t axis = static_cast<int32_t>(rawAxis);
-    if (axis < 0) {
-        axis += static_cast<int32_t>(rank);
-    }
-    if (axis < 0 || axis >= static_cast<int32_t>(rank)) {
-        OP_LOGE(ctx, "LogSoftmaxV3: axis %d out of range [0, %zu). raw=%ld, n=%ld",
-                axis, rank, rawAxis, n);
-        return false;
-    }
-
-    axisOut = axis;
-
-    // 建议先保留这条日志，跑通后再删
-    OP_LOGD(ctx, "LogSoftmaxV3 axes decode: n=%ld raw_axis=%ld axis=%d rank=%zu",
-            n, rawAxis, axisOut, rank);
-
-    return true;
+namespace {
+// SFINAE: 兼容不同版本 RuntimeAttrs 是否有 GetAttrSize
+template <typename Attrs>
+static auto TryGetAttrSize(const Attrs* a, size_t idx, int)
+    -> decltype(a->GetAttrSize(idx), size_t{}) {
+    return a->GetAttrSize(idx);
 }
+template <typename Attrs>
+static size_t TryGetAttrSize(const Attrs*, size_t, long) { return 0; }
+
+static bool GetAxisFromAxesAttr(const gert::RuntimeAttrs* attrs,
+                                size_t rank,
+                                int32_t& axisOut)
+{
+    if (attrs == nullptr || rank == 0) {
+        return false;
+    }
+
+    // 先按 int64 取（大概率是 int64）
+    const int64_t* axesPtr64 = attrs->GetAttrPointer<int64_t>(AXES_ATTR_INDEX);
+    if (axesPtr64 != nullptr) {
+        // 尝试拿到该 attr 的字节数，用来判断至少有几个 int64
+        size_t bytes = TryGetAttrSize(attrs, AXES_ATTR_INDEX, 0);
+        size_t elemCnt = (bytes > 0) ? (bytes / sizeof(int64_t)) : 0;
+
+        int64_t axisCand = axesPtr64[0];
+
+        // ✅ 关键：识别 [len, axis] 布局
+        // 常见：elemCnt>=2 且 axesPtr64[0] 看起来像 len（1~rank），axesPtr64[1] 看起来像 axis（[-rank, rank)）
+        if (elemCnt >= 2) {
+            int64_t maybeLen  = axesPtr64[0];
+            int64_t maybeAxis = axesPtr64[1];
+            if (maybeLen >= 1 && maybeLen <= static_cast<int64_t>(rank) &&
+                maybeAxis >= -static_cast<int64_t>(rank) &&
+                maybeAxis <  static_cast<int64_t>(rank)) {
+                axisCand = maybeAxis;
+            }
+        }
+
+        int32_t axis = static_cast<int32_t>(axisCand);
+        if (axis < 0) axis += static_cast<int32_t>(rank);
+        if (axis < 0 || axis >= static_cast<int32_t>(rank)) return false;
+
+        axisOut = axis;
+        return true;
+    }
+
+    // 再 fallback 按 int32 取
+    const int32_t* axesPtr32 = attrs->GetAttrPointer<int32_t>(AXES_ATTR_INDEX);
+    if (axesPtr32 != nullptr) {
+        int32_t axis = axesPtr32[0];
+        if (axis < 0) axis += static_cast<int32_t>(rank);
+        if (axis < 0 || axis >= static_cast<int32_t>(rank)) return false;
+        axisOut = axis;
+        return true;
+    }
+
+    return false;
+}
+} // anonymous namespace
 
 ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
 {
