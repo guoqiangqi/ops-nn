@@ -126,8 +126,8 @@ public:
         outerSize_   = td->outerSize;
         axisSize_    = td->axisSize;
         innerSize_   = td->innerSize;
-        needCoreNum_ = static_cast<uint32_t>(td->needCoreNum);
-        axis_        = static_cast<int32_t>(td->axis);
+        needCoreNum_ = td->needCoreNum;
+        axis_        = td->axis;
 
         blockIdx_    = GetBlockIdx();
     }

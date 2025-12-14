@@ -20,19 +20,16 @@
 #define LOG_SOFTMAX_V3_TILING_DATA_H
 
 #include <cstdint>
-struct alignas(32) LogSoftmaxV3TilingData {
-    int64_t totalSize;     // outer * axis * inner
-    int64_t outerSize;     // prod(dims[0..axis-1])
-    int64_t axisSize;      // dims[axis]
-    int64_t innerSize;     // prod(dims[axis+1..])
-    int64_t needCoreNum;   // 使用 int64 避免 32-bit 对齐问题
-    int64_t axis;          // 也用 int64，避免 32-bit 对齐问题
-
-    // padding：确保 size 是 32 的倍数（方便框架/设备侧 memcpy）
-    int64_t reserved0;
-    int64_t reserved1;
+struct LogSoftmaxV3TilingData {
+    int64_t  totalSize;
+    int64_t  outerSize;
+    int64_t  axisSize;
+    int64_t  innerSize;
+    uint32_t needCoreNum;
+    int32_t  axis;
 };
 
-static_assert(sizeof(LogSoftmaxV3TilingData) % 32 == 0, "TilingData size must be multiple of 32");
+#endif
+
 
 #endif // LOG_SOFTMAX_V3_TILING_DATA_H

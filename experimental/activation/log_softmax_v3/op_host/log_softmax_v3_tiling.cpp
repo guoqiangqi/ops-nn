@@ -31,8 +31,6 @@ constexpr uint64_t TILING_KEY_FP16 = 1;
 constexpr uint64_t TILING_KEY_FP32 = 2;
 constexpr uint64_t TILING_KEY_BF16 = 3;
 
-static inline bool IsValidDim(int64_t d) { return d > 0; }
-
 class LogSoftmaxV3Tiling {
 public:
     explicit LogSoftmaxV3Tiling(gert::TilingContext *context) : tilingCtx_(context) {}
@@ -69,6 +67,8 @@ ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
     return ge::GRAPH_SUCCESS;
 }
 
+static inline bool IsValidDim(int64_t d) { return d > 0; }
+
 ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
 {
     // 1) 输入 shape
@@ -82,30 +82,23 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
         return ge::GRAPH_FAILED;
     }
 
-    // 2) ✅ 读取 dim(int64) 标量
+    // 2) attrs：dim(int)，与 aclnnLogSoftmax 的 dim 对齐
     auto *attrs = tilingCtx_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, attrs);
 
-    // 2) ✅ 读取 dim（兼容 int64 / int32）
-    // attr 只有一个 dim，index=0
-    constexpr uint32_t DIM_ATTR_INDEX = 0;
+    constexpr uint32_t DIM_ATTR_INDEX = 0; // 只有一个 attr：dim
+    const int64_t *dimPtr = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, dimPtr);
 
-    int64_t dim64 = -1;
-    if (const int64_t *p64 = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX); p64 != nullptr) {
-        dim64 = p64[0];
-    } else if (const int32_t *p32 = attrs->GetAttrPointer<int32_t>(DIM_ATTR_INDEX); p32 != nullptr) {
-        dim64 = static_cast<int64_t>(p32[0]);
-    } else {
-        dim64 = -1; // default
-    }
-
+    int64_t dim64 = dimPtr[0];
     int32_t axis = static_cast<int32_t>(dim64);
-    if (axis < 0) axis += rank;
+    if (axis < 0) {
+        axis += rank;
+    }
     if (axis < 0 || axis >= rank) {
-        OP_LOGE(tilingCtx_, "LogSoftmaxV3: dim=%ld out of range for rank=%d", dim64, rank);
+        OP_LOGE(tilingCtx_, "LogSoftmaxV3: dim/axis %d out of range [0, %d).", axis, rank);
         return ge::GRAPH_FAILED;
     }
-
 
     // 3) outer/axis/inner
     int64_t outerSize = 1;
@@ -134,14 +127,15 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
         innerSize *= d;
     }
 
-    int64_t totalSize  = outerSize * axisSize * innerSize;
-    int64_t totalLines = outerSize * innerSize;
-    if (totalLines <= 0) totalLines = 1;
+    const int64_t totalSize  = outerSize * axisSize * innerSize;
+    const int64_t totalLines = outerSize * innerSize;
 
     // 4) core 分配
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingCtx_->GetPlatformInfo());
-    uint32_t coreNum = platformInfo.GetCoreNumAic();
-    uint32_t needCoreNum = static_cast<uint32_t>(std::min<int64_t>(totalLines, static_cast<int64_t>(coreNum)));
+    uint32_t coreNum = platformInfo.GetCoreNumAiv();
+    uint32_t needCoreNum = static_cast<uint32_t>(
+        std::min<int64_t>((totalLines > 0 ? totalLines : 1), static_cast<int64_t>(coreNum))
+    );
     if (needCoreNum == 0) needCoreNum = 1;
 
     // 5) 写 tiling data
@@ -152,11 +146,8 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     tilingData->outerSize   = outerSize;
     tilingData->axisSize    = axisSize;
     tilingData->innerSize   = innerSize;
-    tilingData->needCoreNum = static_cast<int64_t>(needCoreNum);
-    tilingData->axis        = static_cast<int64_t>(axis);
-    tilingData->reserved0   = 0;
-    tilingData->reserved1   = 0;
-
+    tilingData->needCoreNum = needCoreNum;
+    tilingData->axis        = axis;
     tilingCtx_->SetBlockDim(needCoreNum);
 
     // workspace = 0
@@ -164,10 +155,10 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, workspaceSizes);
     workspaceSizes[0] = 0;
 
-    OP_LOGI(tilingCtx_,
-            "LogSoftmaxV3 tiling: rank=%zu axis=%d outer=%ld axisSize=%ld inner=%ld totalLines=%ld blockDim=%u sizeof(td)=%zu",
-            rank, axis, outerSize, axisSize, innerSize, totalLines, needCoreNum, sizeof(LogSoftmaxV3TilingData));
-
+    OP_LOGD(tilingCtx_,
+            "LogSoftmaxV3 tiling done. total=%ld outer=%ld axisSize=%ld inner=%ld lines=%ld cores=%u axis=%d",
+            totalSize, outerSize, axisSize, innerSize,
+            (totalLines > 0 ? totalLines : 1), needCoreNum, axis);
 
     return ge::GRAPH_SUCCESS;
 }
