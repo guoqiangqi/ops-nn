@@ -5,57 +5,25 @@
     {
       "bin_filename": "log_softmax_v3_fp16_binary",
       "inputs": [
-        {
-          "dtype": "float16",
-          "format": "ND",
-          "ori_format": "ND",
-          "shape": [-2],
-          "ori_shape": [-2]
-        }
+        { "dtype": "float16", "format": "ND", "ori_format": "ND", "shape": [-2], "ori_shape": [-2] }
       ],
       "outputs": [
-        {
-          "dtype": "float16",
-          "format": "ND",
-          "ori_format": "ND",
-          "shape": [-2],
-          "ori_shape": [-2]
-        }
+        { "dtype": "float16", "format": "ND", "ori_format": "ND", "shape": [-2], "ori_shape": [-2] }
       ],
       "attrs": [
-        {
-          "name": "axes",
-          "dtype": "listint",
-          "value": null
-        }
+        { "name": "dim", "dtype": "int", "value": null }
       ]
     },
     {
       "bin_filename": "log_softmax_v3_fp32_binary",
       "inputs": [
-        {
-          "dtype": "float32",
-          "format": "ND",
-          "ori_format": "ND",
-          "shape": [-2],
-          "ori_shape": [-2]
-        }
+        { "dtype": "float32", "format": "ND", "ori_format": "ND", "shape": [-2], "ori_shape": [-2] }
       ],
       "outputs": [
-        {
-          "dtype": "float32",
-          "format": "ND",
-          "ori_format": "ND",
-          "shape": [-2],
-          "ori_shape": [-2]
-        }
+        { "dtype": "float32", "format": "ND", "ori_format": "ND", "shape": [-2], "ori_shape": [-2] }
       ],
       "attrs": [
-        {
-          "name": "axes",
-          "dtype": "listint",
-          "value": null
-        }
+        { "name": "dim", "dtype": "int", "value": null }
       ]
     }
   ]

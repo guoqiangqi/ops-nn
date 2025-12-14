@@ -24,20 +24,19 @@ public:
     {
         this->Input("logits")
             .ParamType(REQUIRED)
-            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT /*, ge::DT_BF16*/ })
-            .Format({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
-            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
+            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16 })
+            .Format({ ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND })
+            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND })
             .AutoContiguous();
 
         this->Output("logsoftmax")
             .ParamType(REQUIRED)
-            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT /*, ge::DT_BF16*/ })
-            .Format({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
-            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND /*, ge::FORMAT_ND*/ })
+            .DataType({ ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16 })
+            .Format({ ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND })
+            .UnknownShapeFormat({ ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND })
             .AutoContiguous();
 
-        // ✅ 对齐 aclnnLogSoftmax 的接口：用 dim，而不是 axes(listint)
-        // 默认 -1：最后一维
+        // ✅ 改这里：dim(int64), default=-1
         this->Attr("dim")
             .AttrType(OPTIONAL)
             .Int(-1);
