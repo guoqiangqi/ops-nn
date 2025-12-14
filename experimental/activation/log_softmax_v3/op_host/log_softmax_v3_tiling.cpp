@@ -76,27 +76,27 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, shapeHandle);
     gert::Shape inputShape = shapeHandle->GetOriginShape();
 
-    const int32_t rank = static_cast<int32_t>(inputShape.GetDimNum());
-    if (rank <= 0) {
+    const size_t rank = static_cast<size_t>(inputShape.GetDimNum());
+    if (rank == 0) {
         OP_LOGE(tilingCtx_, "LogSoftmaxV3: rank must > 0.");
         return ge::GRAPH_FAILED;
     }
 
-    // 2) attrs：dim(int)，与 aclnnLogSoftmax 的 dim 对齐
+    // 2) attrs：axes(listint)，取 axes[0]
     auto *attrs = tilingCtx_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, attrs);
 
-    constexpr uint32_t DIM_ATTR_INDEX = 0; // 只有一个 attr：dim
-    const int64_t *dimPtr = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, dimPtr);
+    constexpr uint32_t AXES_ATTR_INDEX = 0;
+    const int64_t *axesPtr = attrs->GetAttrPointer<int64_t>(AXES_ATTR_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, axesPtr);
 
-    int64_t dim64 = dimPtr[0];
-    int32_t axis = static_cast<int32_t>(dim64);
+    int64_t axis64 = axesPtr[0];
+    int32_t axis = static_cast<int32_t>(axis64);
     if (axis < 0) {
-        axis += rank;
+        axis += static_cast<int32_t>(rank);
     }
-    if (axis < 0 || axis >= rank) {
-        OP_LOGE(tilingCtx_, "LogSoftmaxV3: dim/axis %d out of range [0, %d).", axis, rank);
+    if (axis < 0 || axis >= static_cast<int32_t>(rank)) {
+        OP_LOGE(tilingCtx_, "LogSoftmaxV3: axis %d out of range [0, %zu).", axis, rank);
         return ge::GRAPH_FAILED;
     }
 
@@ -118,25 +118,21 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     }
 
     int64_t innerSize = 1;
-    for (int32_t i = axis + 1; i < rank; ++i) {
-        int64_t d = inputShape.GetDim(i);
+    for (size_t i = static_cast<size_t>(axis) + 1; i < rank; ++i) {
+        int64_t d = inputShape.GetDim(static_cast<int32_t>(i));
         if (!IsValidDim(d)) {
-            OP_LOGE(tilingCtx_, "LogSoftmaxV3: invalid dim %ld at %d.", d, i);
+            OP_LOGE(tilingCtx_, "LogSoftmaxV3: invalid dim %ld at %zu.", d, i);
             return ge::GRAPH_FAILED;
         }
         innerSize *= d;
     }
 
-    const int64_t totalSize  = outerSize * axisSize * innerSize;
-    const int64_t totalLines = outerSize * innerSize;
+    int64_t totalSize  = outerSize * axisSize * innerSize;
+    int64_t totalLines = outerSize * innerSize;
+    if (totalLines <= 0) totalLines = 1;
 
-    // 4) core 分配
-    auto platformInfo = platform_ascendc::PlatformAscendC(tilingCtx_->GetPlatformInfo());
-    uint32_t coreNum = platformInfo.GetCoreNumAiv();
-    uint32_t needCoreNum = static_cast<uint32_t>(
-        std::min<int64_t>((totalLines > 0 ? totalLines : 1), static_cast<int64_t>(coreNum))
-    );
-    if (needCoreNum == 0) needCoreNum = 1;
+    // 4) 关键：先强制单核，避免 blockDim 与 needCoreNum 不一致导致“漏算”
+    uint32_t needCoreNum = 1;
 
     // 5) 写 tiling data
     LogSoftmaxV3TilingData *tilingData = tilingCtx_->GetTilingData<LogSoftmaxV3TilingData>();
@@ -148,6 +144,7 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     tilingData->innerSize   = innerSize;
     tilingData->needCoreNum = needCoreNum;
     tilingData->axis        = axis;
+
     tilingCtx_->SetBlockDim(needCoreNum);
 
     // workspace = 0
@@ -156,9 +153,8 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     workspaceSizes[0] = 0;
 
     OP_LOGD(tilingCtx_,
-            "LogSoftmaxV3 tiling done. total=%ld outer=%ld axisSize=%ld inner=%ld lines=%ld cores=%u axis=%d",
-            totalSize, outerSize, axisSize, innerSize,
-            (totalLines > 0 ? totalLines : 1), needCoreNum, axis);
+            "LogSoftmaxV3 tiling done. total=%ld outer=%ld axisSize=%ld inner=%ld lines=%ld blockDim=%u axis=%d (raw=%ld rank=%zu)",
+            totalSize, outerSize, axisSize, innerSize, totalLines, needCoreNum, axis, axis64, rank);
 
     return ge::GRAPH_SUCCESS;
 }
