@@ -90,15 +90,30 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     const int64_t *axesPtr = attrs->GetAttrPointer<int64_t>(AXES_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, axesPtr);
 
-    int64_t axis64 = axesPtr[0];
+    // listint 常见布局: [size, v0, v1, ...]
+    int64_t listSize = axesPtr[0];
+
+    // 默认：如果取不到，就按 -1（最后一维）
+    int64_t axis64 = -1;
+
+    // 只支持单轴：取 v0
+    if (listSize >= 1) {
+        axis64 = axesPtr[1];
+    }
+
     int32_t axis = static_cast<int32_t>(axis64);
     if (axis < 0) {
         axis += static_cast<int32_t>(rank);
     }
     if (axis < 0 || axis >= static_cast<int32_t>(rank)) {
-        OP_LOGE(tilingCtx_, "LogSoftmaxV3: axis %d out of range [0, %zu).", axis, rank);
+        OP_LOGE(tilingCtx_, "LogSoftmaxV3: axis %d out of range [0, %zu). raw_axis=%ld listSize=%ld",
+                axis, rank, axis64, listSize);
         return ge::GRAPH_FAILED;
     }
+
+    // 可选：加一条日志，确认 axes 的真实内容
+    OP_LOGD(tilingCtx_, "axes(listint) raw: size=%ld v0=%ld (use axis=%d, rank=%zu)",
+            listSize, (listSize >= 1 ? axesPtr[1] : -9999L), axis, rank);
 
     // 3) outer/axis/inner
     int64_t outerSize = 1;
