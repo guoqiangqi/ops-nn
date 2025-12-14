@@ -29,7 +29,4 @@ struct LogSoftmaxV3TilingData {
     int32_t  axis;
 };
 
-#endif
-
-
 #endif // LOG_SOFTMAX_V3_TILING_DATA_H
