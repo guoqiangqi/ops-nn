@@ -20,25 +20,19 @@
 #define LOG_SOFTMAX_V3_TILING_DATA_H
 
 #include <cstdint>
-#include "kernel_tiling/kernel_tiling.h"
+struct alignas(32) LogSoftmaxV3TilingData {
+    int64_t totalSize;     // outer * axis * inner
+    int64_t outerSize;     // prod(dims[0..axis-1])
+    int64_t axisSize;      // dims[axis]
+    int64_t innerSize;     // prod(dims[axis+1..])
+    int64_t needCoreNum;   // 使用 int64 避免 32-bit 对齐问题
+    int64_t axis;          // 也用 int64，避免 32-bit 对齐问题
 
-// ✅ 用宏定义，保证和 host 侧 BEGIN_TILING_DATA_DEF 完全一致的布局/对齐
-BEGIN_TILING_DATA_DEF(LogSoftmaxV3TilingData)
-  TILING_DATA_FIELD_DEF(int64_t, totalSize);
-  TILING_DATA_FIELD_DEF(int64_t, outerSize);
-  TILING_DATA_FIELD_DEF(int64_t, axisSize);
-  TILING_DATA_FIELD_DEF(int64_t, innerSize);
-  TILING_DATA_FIELD_DEF(uint32_t, needCoreNum);
-  TILING_DATA_FIELD_DEF(int32_t, axis);
-END_TILING_DATA_DEF;
+    // padding：确保 size 是 32 的倍数（方便框架/设备侧 memcpy）
+    int64_t reserved0;
+    int64_t reserved1;
+};
 
-// struct LogSoftmaxV3TilingData {
-//     int64_t  totalSize;
-//     int64_t  outerSize;
-//     int64_t  axisSize;
-//     int64_t  innerSize;
-//     uint32_t needCoreNum;
-//     int32_t  axis;
-// };
+static_assert(sizeof(LogSoftmaxV3TilingData) % 32 == 0, "TilingData size must be multiple of 32");
 
 #endif // LOG_SOFTMAX_V3_TILING_DATA_H
