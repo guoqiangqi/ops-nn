@@ -268,6 +268,9 @@ static bool RunOneCaseACLNN(const LogSoftmaxCase &cfg,
                             int runIters = 50,
                             float atol = 1e-4f)
 {
+
+
+    
     std::cout << "==== ACLNN Case: " << cfg.name
               << ", shape=";
     for (auto d : cfg.shape) std::cout << d << " ";
@@ -306,6 +309,21 @@ static bool RunOneCaseACLNN(const LogSoftmaxCase &cfg,
     std::cout << "  [Accuracy] max |y_npu - y_ref| = " << maxDiff << std::endl;
     bool passAcc = (maxDiff <= atol);
     std::cout << "  ==> accuracy " << (passAcc ? "PASS" : "FAIL") << std::endl;
+
+    if (!passAcc) {
+        int32_t rank = static_cast<int32_t>(cfg.shape.size());
+        float best = 1e30f;
+        int bestAxis = -999;
+        for (int a = -rank; a < rank; ++a) {
+            ShapeInfo info2 = MakeShapeInfo(cfg.shape, a);
+            std::vector<float> yRef2;
+            CpuLogSoftmax(xHost, yRef2, info2);
+            float d = MaxAbsDiff(yHost, yRef2);
+            if (d < best) { best = d; bestAxis = a; }
+        }
+        std::cout << "  [Diag] closest axis=" << bestAxis
+                << ", min maxdiff=" << best << std::endl;
+    }
 
     // 4. 性能测试：warmup + 多次执行
     for (int i = 0; i < warmupIters; ++i) {
