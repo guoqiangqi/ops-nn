@@ -140,7 +140,7 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
 
     // 4) core 分配
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingCtx_->GetPlatformInfo());
-    uint32_t coreNum = platformInfo.GetCoreNumAiv();
+    uint32_t coreNum = platformInfo.GetCoreNumAic();
     uint32_t needCoreNum = static_cast<uint32_t>(std::min<int64_t>(totalLines, static_cast<int64_t>(coreNum)));
     if (needCoreNum == 0) needCoreNum = 1;
 

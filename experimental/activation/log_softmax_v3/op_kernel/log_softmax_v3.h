@@ -132,24 +132,37 @@ public:
         blockIdx_    = GetBlockIdx();
     }
 
-    __aicore__ inline void Process()
-    {
-        if (outerSize_ <= 0 || axisSize_ <= 0 || innerSize_ <= 0) return;
-
-        int64_t totalLines = outerSize_ * innerSize_;
-        if (totalLines <= 0) return;
-
-        int64_t linesPerCore =
-            (totalLines + static_cast<int64_t>(needCoreNum_) - 1) /
-            static_cast<int64_t>(needCoreNum_);
-
-        int64_t startLine = static_cast<int64_t>(blockIdx_) * linesPerCore;
-        int64_t endLine   = startLine + linesPerCore;
-        if (startLine >= totalLines) return;
-        if (endLine > totalLines) endLine = totalLines;
-
-        ComputeRange(startLine, endLine);
+__aicore__ inline void Process()
+{
+    if (outerSize_ <= 0 || axisSize_ <= 0 || innerSize_ <= 0) {
+        return;
     }
+
+    int64_t totalLines = outerSize_ * innerSize_;
+    if (totalLines <= 0) {
+        return;
+    }
+
+    // ✅ 用运行时真实 blockDim，而不是 tilingData 里的 needCoreNum
+    uint32_t realBlocks = GetBlockDim();
+    if (realBlocks == 0) realBlocks = 1;
+
+    int64_t linesPerBlock =
+        (totalLines + static_cast<int64_t>(realBlocks) - 1) /
+        static_cast<int64_t>(realBlocks);
+
+    int64_t startLine = static_cast<int64_t>(GetBlockIdx()) * linesPerBlock;
+    int64_t endLine   = startLine + linesPerBlock;
+
+    if (startLine >= totalLines) {
+        return;
+    }
+    if (endLine > totalLines) {
+        endLine = totalLines;
+    }
+
+    ComputeRange(startLine, endLine);
+}
 
 private:
     __aicore__ inline void ComputeRange(int64_t startLine, int64_t endLine)
