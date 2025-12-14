@@ -58,7 +58,7 @@
     {"name":"Ceil", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "" },
     {"name":"Gelu", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "" },
     {"name":"GeluGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"SwishGrad", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "" },
+    {"name":"SwishGrad", "compute_units": ["ascend910b"], "auto_sync" : false, "impl_mode" : "" },
     {"name":"Sin", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "" },
     {"name":"Cos", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "" },
     {"name":"Swish", "compute_units": ["ascend910_95"], "auto_sync": true, "impl_mode" : ""},

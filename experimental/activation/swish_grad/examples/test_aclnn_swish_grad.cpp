@@ -108,7 +108,6 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. 调用CANN算子库API，需要修改为具体的Api名称
-  std::cout << "--------------zeng--------------" << std::endl;
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnSwishBackward第一段接口
@@ -123,7 +122,6 @@ int main() {
   // 调用aclnnSwishBackward第二段接口
   ret = aclnnSwishBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwishBackward failed. ERROR: %d\n", ret); return ret);
-  std::cout << "--------------zeng--------------" << std::endl;
 
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
