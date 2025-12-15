@@ -73,7 +73,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 //工作空间
-ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, LpNormV3CompileInfoShapeInfo& info)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, LpNormV3CompileInfoShapeInfo& info)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     // 系统workspace大小
@@ -96,7 +96,7 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, LpNormV3CompileIn
     return ge::GRAPH_SUCCESS;
 }
 //形状属性
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t ubSize, LpNormV3CompileInfoShapeInfo& info)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t ubSize, LpNormV3CompileInfoShapeInfo& info)
 {
     OP_CHECK_IF(
         context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
@@ -141,7 +141,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t ubSize,
     return ge::GRAPH_SUCCESS;
 }
 //分块信息
-ge::graphStatus CalculateCoreBlockNums(int64_t coreNum, LpNormV3CompileInfoShapeInfo& info)
+static ge::graphStatus CalculateCoreBlockNums(int64_t coreNum, LpNormV3CompileInfoShapeInfo& info)
 {
     if(0 == BLOCK_SIZE || 0 == coreNum || 0 == info.tileBlockNum || 0 == info.inputBytes) {
         return ge::GRAPH_FAILED;
