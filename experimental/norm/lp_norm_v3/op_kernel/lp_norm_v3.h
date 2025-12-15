@@ -33,8 +33,8 @@
 namespace NsLpNormV3 {
 using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
-constexpr int32_t DataCacheClean_Need = 64 ;//64B
-constexpr int32_t SLOT_STRIDE = DataCacheClean_Need / sizeof(float);
+constexpr int32_t DATA_CACHE_CLEAN_NEED = 64 ;//64B
+constexpr int32_t SLOT_STRIDE = DATA_CACHE_CLEAN_NEED / sizeof(float);
 constexpr uint32_t POS_INF_BITS = 0x7F800000u;
 constexpr uint32_t NEG_INF_BITS = 0xFF800000u;
 template <typename T>
