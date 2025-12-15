@@ -1,112 +1,20 @@
 # 算子调用
-> **说明1**：本项目阐述如何与社区版CANN开发套件包配合使用，对于**商发版（8.3.RC1版本）** CANN开发套件包，其使用指导请参见“[商发版本说明](commercial_release.md)”，此处不详细介绍。
->
-> **说明2**：本项目可调用的算子参见[算子列表](../op_list.md)，算子对应aclnn接口参见[aclnn列表](../op_api_list.md)。
-
 ## 前提条件
 
-使用本项目前，请确保如下基础依赖、NPU驱动和固件已安装。
-
-1. **安装依赖**
-
-   本项目源码编译用到的依赖如下，请注意版本要求。
-
-   - python >= 3.7.0
-   - gcc >= 7.3.0
-   - cmake >= 3.16.0
-   - pigz（可选，安装后可提升打包速度，建议版本 >= 2.4）
-   - dos2unix
-   - gawk
-   - googletest（仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
-
-   上述依赖包可通过项目根目录下install\_deps.sh安装，命令如下，若遇到不支持系统，请参考该文件自行适配：
-   ```bash
-   bash install_deps.sh
-   ```
-
-2. **安装驱动与固件（运行态依赖）**
-
-   运行算子时必须安装驱动与固件，若仅编译算子，可跳过本操作，安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》。
-## 环境准备
-
-1. **安装社区版CANN toolkit包**
-
-    根据实际环境，下载对应`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`包，下载链接为[toolkit x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/Ascend-cann-toolkit_8.5.0.alpha001_linux-x86_64.run)、[toolkit aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/Ascend-cann-toolkit_8.5.0.alpha001_linux-aarch64.run)。
-
-    ```bash
-    # 确保安装包具有可执行权限
-    chmod +x Ascend-cann-toolkit_${cann_version}_linux-${arch}.run
-    # 安装命令
-    ./Ascend-cann-toolkit_${cann_version}_linux-${arch}.run --full --force --install-path=${install_path}
-    ```
-    - \$\{cann\_version\}：表示CANN包版本号。
-    - \$\{arch\}：表示CPU架构，如aarch64、x86_64。
-    - \$\{install\_path\}：表示指定安装路径，默认安装在`/usr/local/Ascend`目录。
-
-2. **安装社区版CANN legacy包（运行态依赖）**
-
-    运行算子时必须安装本包，若仅编译算子，可跳过本操作。
-
-    根据产品型号和环境架构，下载对应`cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run`包，下载链接如下：
-
-    - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910b-opp_legacy-8.5.0.alpha001-linux-86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910b-opp_legacy-8.5.0.alpha001-linux-aarch64.run)。
-    - Atlas A3 训练系列产品/Atlas A3 推理系列产品：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910_93-opp_legacy-8.5.0.alpha001-linux-x86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910_93-opp_legacy-8.5.0.alpha001-linux-aarch64.run)。
-
-    ```bash
-    # 确保安装包具有可执行权限
-    chmod +x cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run
-    # 安装命令
-    ./cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}
-    ```
-    - \$\{soc\_name\}：表示NPU型号名称，即${soc_version}删除“ascend”后剩余的内容。
-    - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
-
-3. **安装社区版CANN ops-math包（可选）**
-
-    如需本地运行项目算子，需额外安装此包，否则跳过本操作。
-
-    根据产品型号和环境架构，下载对应`cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run`包，下载链接如下：
-
-    - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：[ops-math x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-ops-math_8.3.RC1_linux-x86_64.run)、[ops-math aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-ops-math_8.3.RC1_linux-aarch64.run)。
-    - Atlas A3 训练系列产品/Atlas A3 推理系列产品：[ops-math x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-ops-math_8.3.RC1_linux-x86_64.run)、[ops-math aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-ops-math_8.3.RC1_linux-aarch64.run)。
-
-    ```bash
-    # 确保安装包具有可执行权限
-    chmod +x cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run
-    # 安装命令
-    ./cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run --full --install-path=${install_path}
-    ```
-
-    - \$\{soc\_name\}：表示NPU型号名称，即${soc_version}删除“ascend”后剩余的内容。
-    - ${install_path}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
-
-4. **配置环境变量**
-
-	根据实际场景，选择合适的命令。
-
-    ```bash
-   # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
-   source /usr/local/Ascend/set_env.sh
-   # 指定路径安装
-   # source ${install_path}/set_env.sh
-    ```
-
-5. **下载源码**
-
-    ```bash
-    # 下载项目源码，以master分支为例
-    git clone https://gitcode.com/cann/ops-nn-dev.git
-    # 安装根目录requirements.txt依赖
-    cd ops-nn-dev
-    pip3 install -r requirements.txt
-    ```
+- 环境部署：调用项目算子之前，请先参考[环境部署](../context/quick_install.md)完成基础环境搭建。
+- 调用算子列表：项目可调用的算子参见[算子列表](../op_list.md)，算子对应的aclnn接口参见[aclnn列表](../op_api_list.md)。
 
 ## 编译执行
 
-若基于社区版CANN包对算子源码修改，可使用[自定义算子包](#自定义算子包)和[ops-nn包](#ops-nn包)方式编译执行。
+基于社区版CANN包对算子源码修改时，可采用如下方式进行源码编译：
 
-- 自定义算子包：选择部分算子编译生成的包称为自定义算子包，以**挂载**形式作用于CANN包，不改变原始包内容。注意自定义算子包优先级高于原始CANN包。
-- ops-nn包：选择整个项目编译生成的包称为ops-nn包，可**完整替换**CANN包对应部分。
+- [自定义算子包](#自定义算子包)：选择部分算子编译生成的包称为自定义算子包，以**挂载**形式作用于CANN包，不改变原始包内容。生成的自定义算子包优先级高于原始CANN包。该包支持aclnn方式和图模式调用算子。
+
+- [ops-nn包](#ops-nn包)：选择整个项目编译生成的包称为ops-nn包，可**完整替换**CANN包对应部分。该包支持aclnn方式和图模式调用算子。
+
+- [ops-nn静态库](#ops-nn静态库)：指整个项目编译为一个静态库文件，包含libcann-nn-static.a和aclnn接口头文件。该包仅支持aclnn方式调用算子。
+
+  >说明：若您需要**基于本项目进行二次发布**并且对**软件包大小有要求**时，建议采用静态库编译，该库可以链接您的应用开发程序，仅保留业务所需的算子，从而实现软件最小化部署。
 
 ### 自定义算子包
 
@@ -130,17 +38,24 @@
 
     若提示如下信息，说明编译成功。
     ```bash
-    Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
+    Self-extractable archive "cann-ops-nn-${vendor_name}_linux-${arch}.run" successfully created.
     ```
     编译成功后，run包存放于项目根目录的build_out目录下。
-
+    
 2. **安装自定义算子包**
-
+   
     ```bash
-    ./cann-ops-nn-${vendor_name}-linux.${arch}.run
+    ./cann-ops-nn-${vendor_name}_linux-${arch}.run
     ```
+    
+    自定义算子包安装路径为`${ASCEND_HOME_PATH}/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest。注意自定义算子包不支持卸载。
 
-    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest。注意自定义算子包不支持卸载。
+3. **（可选）卸载自定义算子包**
+
+    自定义算子包安装后在`${ASCEND_HOME_PATH}/vendors/custom_nn/scripts`目录下会生成`uninstall.sh`脚本，通过执行该脚本可卸载自定义算子包，具体命令如下：
+    ```bash
+    bash ${ASCEND_HOME_PATH}/vendors/custom_nn/scripts/uninstall.sh
+    ```
 
 ### ops-nn包
 
@@ -165,12 +80,73 @@
 2. **安装ops-nn包**
 
     ```bash
+    # 安装命令
     ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=${install_path}
     ```
 
     \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
 
-## 本地验证
+3. **（可选）卸载ops-nn包**
+
+    ```bash
+    # 卸载命令
+    ./${install_path}/latest/ops_nn/script/uninstall.sh
+    ```
+
+
+### ops-nn静态库
+
+1. **编译ops-nn静态库压缩包**
+
+   进入项目根目录，执行如下编译命令：
+
+    ```bash
+    bash build.sh --pkg --static --soc=${soc_version}
+    ```
+    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
+
+   若提示如下信息，说明编译并压缩成功。
+
+    ```bash
+    [SUCCESS] Build static lib success!
+    Successfully created compressed package: ${repo_path}/build_out/cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}.tar.gz
+    ```
+
+   \$\{repo\_path\}表示项目根目录绝对路径，\$\{soc\_name\}表示NPU型号名称，即\$\{soc\_version\}删除“ascend”后剩余的内容。编译成功后，压缩包存放于build_out目录下。
+
+
+2. **解压ops-nn静态库压缩包**
+
+   进入到build_out目录下，执行解压命令：
+
+    ```bash
+   tar --zxvf ./cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}.tar.gz -C ${static_lib_path}
+    ```
+
+   \$\{static\_lib\_path\}：表示静态库解压路径。解压后目录格式如下：
+    ```
+    ├── cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}
+    │   ├── lib64
+    │   │   ├── libcann-nn-static.a               # 静态库文件
+    │   └── include
+    |       ├── ...                                 # aclnn接口头文件
+    ```
+   
+3. **静态库使用方法**
+    
+    基于静态库xxx，示例如下，仅供参考：
+    
+    ```bash
+    g++ ${file} -I ${TEST_PATH}/include -L ${TEST_PATH} -L ${ASCEND_HOME_PATH}/lib64 -Wl,--allow-multiple-definition \
+    -Wl,--start-group -lcann_nn_static -lcann_math_static -lcann_legacy_static -Wl,--end-group -lgraph -lgraph_base \
+   -lpthread -lmmpa -lmetadef -lascendalog -lregister -lopp_registry -lops_base -lascendcl -ltiling_api -lplatform \
+   -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog -o ${exec_name}
+   ```
+   \$\{file\}表示aclnn测试代码源文件；\$\{TEST\_PATH\}表示静态库解压路径；\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest；\$\{exec\_name\}表示最终可执行文件的名字。
+   
+   其中lcann\_nn\_static、lmetadef等库表示算子依赖的底层库，可在CANN toolkit包找到。
+
+## 本地验证 
 
 通过项目根目录build.sh脚本，可快速调用算子和UT用例，验证项目功能是否正常，build参数介绍参见[build参数说明](../context/build.md)。目前算子支持API方式（aclnn接口）和图模式调用，**推荐aclnn调用**。
 
