@@ -22,11 +22,11 @@ __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR wo
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV2TilingData, tilingData, tiling);
     const uint32_t axis = tilingData.axis;
     const uint32_t dims = tilingData.dims;
-    const uint32_t* shape = tilingData.shape;
+    const uint64_t* shape = tilingData.shape;
     
     int blockIdx = GetBlockIdx();
     int blockDim = GetBlockNum();
-
+    PRINTF("%d\n", blockIdx);
     // if (TILING_KEY_IS(1)) {
     //     LogSoftmax op;
     //     op.Init(input, out, shape[0], shape[1]);
