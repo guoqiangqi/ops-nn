@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入x进行量化操作，支持设置axis以指定scale和offset对应的轴，scale和offset的shape需要满足和axis指定x的轴相等或1。axis当前支持设置最后两个维度。
+- 接口功能：对输入x进行量化操作，支持设置axis以指定scale和offset对应的轴，scale和offset的shape需要满足和axis指定x的轴相等或1。
 - 计算公式：
   - sqrtMode为false时，计算公式为：
 
@@ -152,7 +152,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr> 
+    </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
@@ -256,7 +256,7 @@ aclnnStatus aclnnAscendQuantV3(
       <td>y的数据类型为INT4时，x的shape尾轴大小不是偶数。</td>
     </tr>
     <tr>
-      <td>y的数据类型为INT32时，y的shape尾轴不是x的shape尾轴大小的8倍，或者x与y的shape的非尾轴的大小不一致。</td>
+      <td>y的数据类型为INT32时，y的shape尾轴不是x的shape尾轴大小的1/8，或者x与y的shape的非尾轴的大小不一致。</td>
     </tr>
   </tbody></table>
 

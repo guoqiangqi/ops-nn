@@ -188,9 +188,15 @@ aclnnStatus aclnnDynamicQuant(
       <td>传入的x或out参数是空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT32时，x的最后一维不能被8整除。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>

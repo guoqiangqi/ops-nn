@@ -21,53 +21,69 @@
 - 计算公式：
   - 对称量化：
     - 若不输入smoothScalesOptional，则
+
       $$
         scaleOut=row\_max(abs(x))/127
       $$
+
       $$
         yOut=round(x/scaleOut)
       $$
+
     - 若输入smoothScalesOptional，则
+
       $$
         input = x\cdot smoothScalesOptional
       $$
+
       $$
         scaleOut=row\_max(abs(input))/127
       $$
+
       $$
         yOut=round(input/scaleOut)
       $$
+
   - 非对称量化：
     - 若不输入smoothScalesOptional，则
+
       $$
         scaleOut=(row\_max(x) - row\_min(x))/scale\_opt
       $$
+
       $$
         offset=offset\_opt-row\_max(x)/scaleOut
       $$
+
       $$
         yOut=round(x/scaleOut+offset)
       $$
+
     - 若输入smoothScalesOptional，则
+
       $$
         input = x\cdot smoothScalesOptional
       $$
+
       $$
         scaleOut=(row\_max(input) - row\_min(input))/scale\_opt
       $$
+
       $$
         offset=offset\_opt-row\_max(input)/scaleOut
       $$
+
       $$
         yOut=round(input/scaleOut+offset)
       $$
+
   其中row\_max代表每行求最大值，row_min代表每行求最小值。当输出yOut类型为INT8时，scale_opt为255.0，offset_opt为127.0；yOut类型为INT4时，scale_opt为15.0，offset_opt为7.0。
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDynamicQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicQuantV2”接口执行计算。
 
-```cpp
+```Cpp
 aclnnStatus aclnnDynamicQuantV2GetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *smoothScalesOptional,
@@ -79,7 +95,8 @@ aclnnStatus aclnnDynamicQuantV2GetWorkspaceSize(
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
-```cpp
+
+```Cpp
 aclnnStatus aclnnDynamicQuantV2(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -237,9 +254,15 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>传入的x或yOut参数是空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>参数的数据类型、数据格式、维度等不在支持范围内。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT4时，x或yOut的最后一维不是偶数。</td>
+    </tr>
+    <tr>
+      <td>yOut的数据类型为INT32时，x的最后一维不能被8整除。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
@@ -248,7 +271,7 @@ aclnnStatus aclnnDynamicQuantV2(
     </tr>
   </tbody></table>
 
-## aclnnDynamicQuant
+## aclnnDynamicQuantV2
 
 - **参数说明：**
 

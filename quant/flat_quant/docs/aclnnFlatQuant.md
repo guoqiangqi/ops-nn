@@ -20,7 +20,7 @@
 
 - **计算公式**：
   
-  1.输入x右乘kroneckerP2: 
+  1.输入x右乘kroneckerP2：
   
     $$
     x' = x @ kroneckerP2
@@ -153,7 +153,7 @@ aclnnStatus aclnnFlatQuant(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-    </tr>            
+    </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>

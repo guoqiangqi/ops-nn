@@ -16,7 +16,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量进行量化处理。
+- 接口功能：对输入张量x进行量化处理。
 - 计算公式：
   
   $$
@@ -97,7 +97,7 @@ aclnnStatus aclnnQuantize(
       <td>zeroPoints</td>
       <td>输入</td>
       <td>表示量化过程中对x进行offset的张量，对应公式中的`zeroPoints`。</td>
-      <td><ul><li>支持空Tensor。</li><li>支持传入空指针。</li><li>size需要为1或和输入x中axis轴的size相等，并与scales的size相等。/li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>支持传入空指针。</li><li>size需要为1或和输入x中axis轴的size相等，并与scales的size相等。</li></ul></td>
       <td>INT32、INT8、UINT8、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -167,7 +167,7 @@ aclnnStatus aclnnQuantize(
     - 数据类型：
       - 入参`zeroPoints`不支持FLOAT32。且当数据类型为BFLOAT16时，`x`、`scales`数据类型均为BFLOAT16。
       - 出参`out`仅支持INT8、UINT8、INT32。
-    - 入参`dstType`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。 
+    - 入参`dstType`仅支持取值ACL_INT8、ACL_UINT8、ACL_INT32。
   
 - **返回值**
 
