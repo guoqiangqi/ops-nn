@@ -313,6 +313,15 @@ static const aclTensor* DoSliceIndex(const aclTensor* index, aclOpExecutor* exec
     aclIntArray* sizeArray = executor->AllocIntArray(sizeVector.data(), sizeVector.size());
     CHECK_RET(sizeArray != nullptr, nullptr);
 
+    if (indexViewShape.GetDimNum() == 2) { // 2 is 2维
+        auto res = const_cast<aclTensor*>(index);
+        op::Shape expandShape;
+        expandShape.AppendDim(indexViewShape.GetDim(0));
+        res->SetViewShape(expandShape);
+        auto resContiguous = l0op::Contiguous(res, executor);
+        return resContiguous;
+    }
+
     auto indexSlice = l0op::Slice(index, offsetArray, sizeArray, executor);
     CHECK_RET(indexSlice != nullptr, nullptr);
     auto indexReshape = l0op::Reshape(indexSlice, reshapeArray, executor);
