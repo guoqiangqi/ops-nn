@@ -37,7 +37,7 @@ constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE =  16U * 1024U* 1024U; // 16MB
 constexpr uint64_t UB_DATA_NUMBER_FLOAT = 10;
-constexpr uint32_t DataCacheClean_Need = 64;//64B
+constexpr uint32_t DATA_CACHE_CLEAN_NEED = 64;//64B
 constexpr uint32_t SLOT_STRIDE = DataCacheClean_Need /sizeof(float) ;        
 
 struct LpNormV3CompileInfo {};
