@@ -31,7 +31,7 @@
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
-const uint32_t BLOCK_SIZE = 32;
+const uint32_t BLOCK_SIZE = 512;
 const uint32_t BUFFER_NUM = 2;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
@@ -86,6 +86,10 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 // tiling 分发入口
 static ge::graphStatus BinaryCrossEntropyGradV2TilingFunc(gert::TilingContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("BinaryCrossEntropyGradV2","Tiling context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
     // 1、获取平台运行信息
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
@@ -101,9 +105,9 @@ static ge::graphStatus BinaryCrossEntropyGradV2TilingFunc(gert::TilingContext* c
     auto attrs = context->GetAttrs();
     int64_t reduction = 0;
     if (attrs) {
-    const int64_t* attrRed = attrs->GetInt(0); 
-    if (attrRed != nullptr) {
-        reduction = *attrRed;
+        const int64_t* attrRed = attrs->GetInt(0); 
+        if (attrRed != nullptr) {
+            reduction = *attrRed;
         }
     }
     // 3、获取WorkspaceSize信息
@@ -184,10 +188,8 @@ static ge::graphStatus BinaryCrossEntropyGradV2TilingFunc(gert::TilingContext* c
 
     if (reduction == kReductionNone) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0); // none
-    } else if (reduction == kReductionSum) {
-        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1); // sum
-    } else if (reduction == kReductionMean) {
-        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_2); // mean
+    } else if (reduction == kReductionSum || reduction == kReductionMean) {
+        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1); // sum or mean 
     } else {
         OP_LOGE(context, "Unsupported reduction value: %ld", reduction);
         return ge::GRAPH_FAILED;

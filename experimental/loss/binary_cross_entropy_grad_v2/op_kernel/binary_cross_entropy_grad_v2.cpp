@@ -25,34 +25,19 @@
 #include "binary_cross_entropy_grad_v2.h"
 #include "binary_cross_entropy_grad_v2_ms.h"
 
-enum class BinaryCrossEntropyGradV2TilingKey : uint32_t
-{
-    TILING_KEY_EXAMPLE_NONE = 0,
-    TILING_KEY_EXAMPLE_SUM = 1,
-    TILING_KEY_EXAMPLE_MEAN = 2
-};
-
 template <uint32_t schMode>
 __global__ __aicore__ void binary_cross_entropy_grad_v2(GM_ADDR grad, GM_ADDR logits, GM_ADDR labels, GM_ADDR weight, GM_ADDR outgrad, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(BinaryCrossEntropyGradV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(BinaryCrossEntropyGradV2TilingData, tilingData, tiling);
-
     // 场景1
-    if constexpr (schMode == static_cast<uint32_t>(BinaryCrossEntropyGradV2TilingKey::TILING_KEY_EXAMPLE_NONE)) {
+    if (TILING_KEY_IS(0)) {
         NsBinaryCrossEntropyGradV2::BinaryCrossEntropyGradV2<DTYPE_GRAD> op; // 算子kernel实例获取
         op.Init(grad, logits, labels, weight, outgrad, &tilingData);      // 算子kernel实例初始化
         op.Process();                       // 算子kernel实例执行
     }
-
     // 场景2
-    if constexpr (schMode == static_cast<uint32_t>(BinaryCrossEntropyGradV2TilingKey::TILING_KEY_EXAMPLE_SUM)) {
-        NsBinaryCrossEntropyGradV2::BinaryCrossEntropyGradV2MS<DTYPE_GRAD> op; // 算子kernel实例获取
-        op.Init(grad, logits, labels, weight, outgrad, &tilingData);        // 算子kernel实例初始化
-        op.Process();                         // 算子kernel实例执行
-    }
-
-    if constexpr (schMode == static_cast<uint32_t>(BinaryCrossEntropyGradV2TilingKey::TILING_KEY_EXAMPLE_MEAN)) {
+    else if (TILING_KEY_IS(1))  {
         NsBinaryCrossEntropyGradV2::BinaryCrossEntropyGradV2MS<DTYPE_GRAD> op; // 算子kernel实例获取
         op.Init(grad, logits, labels, weight, outgrad, &tilingData);        // 算子kernel实例初始化
         op.Process();                         // 算子kernel实例执行
