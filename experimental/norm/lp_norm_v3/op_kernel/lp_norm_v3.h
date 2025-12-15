@@ -172,8 +172,6 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace
         }else{
             Duplicate(this->localSum, 0.0f, 1);
         }
-    }else{
-        PRINTF("illegal axis data");
     }
 }
 template <typename T>
