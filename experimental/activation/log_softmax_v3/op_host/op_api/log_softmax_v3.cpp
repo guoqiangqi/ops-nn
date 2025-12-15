@@ -35,7 +35,7 @@ static const aclTensor *LogSoftmaxAiCore(const aclTensor *x, aclIntArray *dimLis
                                          aclOpExecutor *executor) {
   L0_DFX(LogSoftmaxAiCore, x, dimList, logSoftmaxOut);
 
-  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LogSoftmaxV3, OP_INPUT(x), OP_OUTPUT(logSoftmaxOut), OP_ATTR(dimList));
+  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LogSoftmaxV3, OP_ATTR_NAMES({"axes"}), OP_INPUT(x), OP_OUTPUT(logSoftmaxOut), OP_ATTR(dimList));
   OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LogSoftmaxAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
   return logSoftmaxOut;
 }
