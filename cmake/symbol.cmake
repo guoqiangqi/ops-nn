@@ -43,36 +43,36 @@ endfunction()
 
 # graph_plugin shared
 function(gen_opgraph_symbol)
-  if(TARGET ${GRAPH_PLUGIN_NAME}_obj)
-    unset(GRAPH_SOURCE)
-    get_target_property(GRAPH_SOURCE ${GRAPH_PLUGIN_NAME}_obj SOURCE)
-    if(GRAPH_SOURCE)
-      add_library(
-        ${OPGRAPH_NAME} SHARED
-        $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
-        )
+  add_library(
+    ${OPGRAPH_NAME} SHARED
+    $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
+  )
+  add_dependencies(${OPGRAPH_NAME} merge_ops_proto)
 
-      target_link_libraries(
-        ${OPGRAPH_NAME}
-        PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
-                c_sec
-                -Wl,--no-as-needed
-                register
-                $<$<TARGET_EXISTS:opsbase>:opsbase>
-                -Wl,--as-needed
-                -Wl,--whole-archive
-                rt2_registry_static
-                -Wl,--no-whole-archive
-        )
+  target_sources(
+    ${OPGRAPH_NAME} PRIVATE ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
+  )
+  target_link_libraries(
+    ${OPGRAPH_NAME}
+    PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
+            c_sec
+            -Wl,--no-as-needed
+            register
+            $<$<TARGET_EXISTS:opsbase>:opsbase>
+            -Wl,--as-needed
+            -Wl,--whole-archive
+            rt2_registry_static
+            -Wl,--no-whole-archive
+    )
 
-      target_link_directories(${OPGRAPH_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
-
-      install(
-        TARGETS ${OPGRAPH_NAME}
-        LIBRARY DESTINATION ${OPGRAPH_LIB_INSTALL_DIR}
-        )
-    endif()
-  endif()
+  target_link_directories(${OPGRAPH_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
+  set_target_properties(${OPGRAPH_NAME} PROPERTIES 
+    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/opp/built-in/op_proto
+  )
+  install(
+    TARGETS ${OPGRAPH_NAME}
+    LIBRARY DESTINATION ${OPGRAPH_LIB_INSTALL_DIR}
+    )
 
   install(
     FILES ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.h

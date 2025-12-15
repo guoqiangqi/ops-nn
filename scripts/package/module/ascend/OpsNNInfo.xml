@@ -21,6 +21,10 @@
         <file value="op" optional="true" install_mod="555"/>
     </file_info>
 
+    <file_info value="op_graph" src_path="op_host" dst_path="built-in/op_graph/lib/linux/$(ARCH)" install_path="opp/built-in/op_graph/lib/linux/$(ARCH)">
+        <file value="libopgraph_nn.so" file_type="shared" install_mod="555"/>
+    </file_info>
+
     <file_info value="op_host" src_path="op_host" dst_path="built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)" install_path="opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/$(ARCH)">
         <file value="libophost_nn.so" file_type="shared" install_mod="555"/>
     </file_info>
@@ -46,6 +50,9 @@
         <path value="opp/built-in" install_mod="550"/>
         <path value="opp/built-in/op_graph" install_mod="550"/>
         <path value="opp/built-in/op_graph/inc" install_mod="550"/>
+        <path value="opp/built-in/op_graph/lib" install_mod="550"/>
+        <path value="opp/built-in/op_graph/lib/linux" install_mod="550"/>
+        <path value="opp/built-in/op_graph/lib/linux/$(ARCH)" install_mod="550"/>
         <path value="opp/built-in/data" install_mod="550"/>
         <path value="opp/built-in/data/op" install_mod="550"/>
         <path value="opp/built-in/op_impl" install_mod="550"/>
