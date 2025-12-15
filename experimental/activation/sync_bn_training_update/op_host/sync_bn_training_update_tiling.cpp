@@ -104,8 +104,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
 
     auto attrs = context->GetAttrs();
     info.momentum = 0.9f;  // 默认值
-    if(attrs) {
-        if (attrs->GetFloat(0)) {
+    if(attrs != nullptr) {
+        if (attrs->GetFloat(0) != nullptr ) {
             info.momentum = *(attrs->GetFloat(0));
         }
     }
