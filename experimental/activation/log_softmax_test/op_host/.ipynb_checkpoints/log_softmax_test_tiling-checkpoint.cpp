@@ -63,9 +63,12 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
     
     // 获取axis属性
     const gert::RuntimeAttrs *attrs = context->GetAttrs();
-    int64_t axis = 0;
-    if (attrs != nullptr && attrs->GetInt(0) != nullptr) {
-        axis = *(attrs->GetInt(0));
+    auto *attr0 = attrs->GetListInt(0);
+    int64_t axis = -1;
+    if (attr0 != nullptr && attr0->GetSize() > 0) {
+        // 获取数据指针，然后访问第一个元素
+        const int64_t* data_ptr = attr0->GetData();
+        axis = data_ptr[0];  
     }
     
     // 获取平台信息
@@ -93,7 +96,6 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
         shape[i] = x1_shape->GetStorageShape().GetDim(i);
     }
     std::cout << "axis: " << axis << " dims: " << dims << " shape0: " << shape[0] << " shape1: " << shape[1] << " shape2: " << shape[2] << std::endl;
-    axis=0;
     // 处理axis
     if (axis == -1) axis = dims - 1;
     
@@ -143,22 +145,22 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
     
     // 根据数据类型和维度设置tiling key
     auto dt = context->GetInputTensor(0)->GetDataType();
-    if (dt == ge::DT_FLOAT) {
-        if (dims == 2)
-            context->SetTilingKey(1);
-        else
-            context->SetTilingKey(4);
-    } else if (dt == ge::DT_FLOAT16) {
-        if (dims == 2)
-            context->SetTilingKey(2);
-        else
-            context->SetTilingKey(5);
-    } else if (dt == ge::DT_BF16) {
-        if (dims == 2)
-            context->SetTilingKey(3);
-        else
-            context->SetTilingKey(6);
-    }
+    // if (dt == ge::DT_FLOAT) {
+    //     if (dims == 2)
+    //         context->SetTilingKey(1);
+    //     else
+    //         context->SetTilingKey(4);
+    // } else if (dt == ge::DT_FLOAT16) {
+    //     if (dims == 2)
+    //         context->SetTilingKey(2);
+    //     else
+    //         context->SetTilingKey(5);
+    // } else if (dt == ge::DT_BF16) {
+    //     if (dims == 2)
+    //         context->SetTilingKey(3);
+    //     else
+    //         context->SetTilingKey(6);
+    // }
     
     // 计算workspace大小
     OP_CHECK_IF(

@@ -63,9 +63,12 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
     
     // 获取axis属性
     const gert::RuntimeAttrs *attrs = context->GetAttrs();
-    int64_t axis = 0;
-    if (attrs != nullptr && attrs->GetInt(0) != nullptr) {
-        axis = *(attrs->GetInt(0));
+    auto *attr0 = attrs->GetListInt(0);
+    int64_t axis = -1;
+    if (attr0 != nullptr && attr0->GetSize() > 0) {
+        // 获取数据指针，然后访问第一个元素
+        const int64_t* data_ptr = attr0->GetData();
+        axis = data_ptr[0];  
     }
     
     // 获取平台信息
