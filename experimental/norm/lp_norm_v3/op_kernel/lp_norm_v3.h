@@ -29,10 +29,14 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "lp_norm_v3_tiling_data.h"
 #include "lp_norm_v3_tiling_key.h"
+
 namespace NsLpNormV3 {
 using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
-constexpr int32_t SLOT_STRIDE = 64 / sizeof(float);
+constexpr int32_t DataCacheClean_Need = 64 ;//64B
+constexpr int32_t SLOT_STRIDE = DataCacheClean_Need / sizeof(float);
+constexpr uint32_t POS_INF_BITS = 0x7F800000u;
+constexpr uint32_t NEG_INF_BITS = 0xFF800000u;
 template <typename T>
 class LpNormV3 {
 public:
@@ -83,13 +87,13 @@ template <typename T>
 __aicore__ inline bool LpNormV3<T>::IsPosInf(float val)
 {
     uint32_t bits = *reinterpret_cast<uint32_t*>(&val);
-    return bits == 0x7F800000;
+    return bits == POS_INF_BITS;
 }
 template <typename T>
 __aicore__ inline bool LpNormV3<T>::IsNegInf(float val)
 {
     uint32_t bits = *reinterpret_cast<uint32_t*>(&val);
-    return bits == 0xFF800000;
+    return bits == NEG_INF_BITS;
 }
 template <typename T>
 __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, LpNormV3TilingData* tilingData)
@@ -243,7 +247,7 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
     // 累加到localSum
     if(axis == -1){
         if(this->isposinf){//正无穷范数
-            float tileSum = static_cast<float>(0xFF800000);
+            float tileSum = static_cast<float>(NEG_INF_BITS);
             for (uint32_t i = 0; i < this->processDataNum; ++i) {
                 if( tileFloat.GetValue(i) > tileSum ){
                     tileSum = tileFloat.GetValue(i);
@@ -251,7 +255,7 @@ __aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
             }
             this->localSum.SetValue(0, tileSum > localSum.GetValue(0) ? tileSum : localSum.GetValue(0));
         }else{
-            float tileSum = static_cast<float>(0x7F800000);
+            float tileSum = static_cast<float>(POS_INF_BITS);
             for (uint32_t i = 0; i < this->processDataNum; ++i) {
                 if( tileFloat.GetValue(i) < tileSum ){
                     tileSum = tileFloat.GetValue(i);
