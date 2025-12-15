@@ -35,7 +35,7 @@ static ge::graphStatus InferDataTypeReluV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeReluV2");
 
-    // 设置输出的dtype Relu算子逻辑是两个数相除，因此输出dataType与输入dataType一致
+    // 设置输出的dtype Relu算子逻辑是一个数和0求最大值
     ge::DataType sizeDtype = context->GetInputDataType(IDX_0);
     context->SetOutputDataType(IDX_0, sizeDtype);
 
