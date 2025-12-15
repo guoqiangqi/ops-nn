@@ -159,6 +159,7 @@ function(gen_cust_optiling_symbol)
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
     PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:optiling>>
             $<$<TARGET_EXISTS:opsbase>:opsbase>
+            -Wl,-Bsymbolic
     )
 endfunction()
 
