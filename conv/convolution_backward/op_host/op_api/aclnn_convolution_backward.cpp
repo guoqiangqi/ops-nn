@@ -782,7 +782,7 @@ static const aclTensor *CalculateConv2DBackpropInput(ConvolutionBackwardInputTen
   return dxGradInputNC1HWC0Res;
 }
 
-static aclTensor *CalculateReducesumResult(const aclTensor *gradReshapeND, const aclIntArray *pdim, aclOpExecutor *executor){
+static const aclTensor *CalculateReducesumResult(const aclTensor *gradReshapeND, const aclIntArray *pdim, aclOpExecutor *executor){
   SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
   const aclTensor* gradBiasResult;
   const aclTensor* gradBiasTemp;
