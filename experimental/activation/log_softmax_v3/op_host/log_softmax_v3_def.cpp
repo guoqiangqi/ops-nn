@@ -37,9 +37,9 @@ public:
             .AutoContiguous();
 
         // ✅ 改这里：dim(int64), default=-1
-        this->Attr("dim")
+        this->Attr("axes")
             .AttrType(OPTIONAL)
-            .Int(-1);
+            .ListInt({-1});
 
         this->AICore().AddConfig("ascend910b");
     }

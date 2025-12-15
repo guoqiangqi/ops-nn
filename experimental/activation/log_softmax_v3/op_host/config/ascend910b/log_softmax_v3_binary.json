@@ -11,7 +11,7 @@
         { "dtype": "float16", "format": "ND", "ori_format": "ND", "shape": [-2], "ori_shape": [-2] }
       ],
       "attrs": [
-        { "name": "dim", "dtype": "int", "value": null }
+        { "name": "axes", "dtype": "list_int", "value": [-1] }
       ]
 
     },
@@ -24,7 +24,7 @@
         { "dtype": "float32", "format": "ND", "ori_format": "ND", "shape": [-2], "ori_shape": [-2] }
       ],
       "attrs": [
-        { "name": "dim", "dtype": "int", "value": null }
+        { "name": "axes", "dtype": "list_int", "value": [-1] }
       ]
 
     }

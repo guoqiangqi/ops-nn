@@ -14,7 +14,6 @@
  * \file log_softmax_v3.h
  * \brief LogSoftmaxV3 aicore kernel head file (vectorized ND version)
  */
-
 #ifndef LOG_SOFTMAX_V3_KERNEL_H
 #define LOG_SOFTMAX_V3_KERNEL_H
 
@@ -57,11 +56,11 @@ __aicore__ inline float deviceExp(float x)
 
     float poly = 1.0f
                + r
-               + 0.5f         * r2
-               + (1.0f/6.0f)  * r3
-               + (1.0f/24.0f) * r4
-               + (1.0f/120.0f)* r5
-               + (1.0f/720.0f)* r6
+               + 0.5f          * r2
+               + (1.0f/6.0f)   * r3
+               + (1.0f/24.0f)  * r4
+               + (1.0f/120.0f) * r5
+               + (1.0f/720.0f) * r6
                + (1.0f/5040.0f)* r7;
 
     int expBits = k + 127;
@@ -126,43 +125,40 @@ public:
         outerSize_   = td->outerSize;
         axisSize_    = td->axisSize;
         innerSize_   = td->innerSize;
+
+        // ✅ 这些字段现在会被真正用于分块
         needCoreNum_ = td->needCoreNum;
         axis_        = td->axis;
 
-        blockIdx_    = GetBlockIdx();
+        blockIdx_    = static_cast<uint32_t>(GetBlockIdx());
     }
 
-__aicore__ inline void Process()
-{
-    if (outerSize_ <= 0 || axisSize_ <= 0 || innerSize_ <= 0) {
-        return;
+    __aicore__ inline void Process()
+    {
+        if (outerSize_ <= 0 || axisSize_ <= 0 || innerSize_ <= 0) return;
+
+        int64_t totalLines = outerSize_ * innerSize_;
+        if (totalLines <= 0) return;
+
+        // ✅ 按 tiling 的 needCoreNum_ 分块（与 SetBlockDim 保持一致）
+        uint32_t blocks = needCoreNum_;
+        if (blocks == 0) blocks = 1;
+
+        // （可选）防御：如果运行时返回了合法 blockNum，就以运行时为准
+        uint32_t rtBlocks = static_cast<uint32_t>(GetBlockNum());
+        if (rtBlocks != 0) blocks = rtBlocks;
+
+        int64_t linesPerBlock =
+            (totalLines + static_cast<int64_t>(blocks) - 1) / static_cast<int64_t>(blocks);
+
+        int64_t startLine = static_cast<int64_t>(blockIdx_) * linesPerBlock;
+        int64_t endLine   = startLine + linesPerBlock;
+
+        if (startLine >= totalLines) return;
+        if (endLine > totalLines) endLine = totalLines;
+
+        ComputeRange(startLine, endLine);
     }
-
-    int64_t totalLines = outerSize_ * innerSize_;
-    if (totalLines <= 0) {
-        return;
-    }
-
-    // ✅ 用运行时真实 blockDim，而不是 tilingData 里的 needCoreNum
-    uint32_t realBlocks = GetBlockNum();
-    if (realBlocks == 0) realBlocks = 1;
-
-    int64_t linesPerBlock =
-        (totalLines + static_cast<int64_t>(realBlocks) - 1) /
-        static_cast<int64_t>(realBlocks);
-
-    int64_t startLine = static_cast<int64_t>(GetBlockIdx()) * linesPerBlock;
-    int64_t endLine   = startLine + linesPerBlock;
-
-    if (startLine >= totalLines) {
-        return;
-    }
-    if (endLine > totalLines) {
-        endLine = totalLines;
-    }
-
-    ComputeRange(startLine, endLine);
-}
 
 private:
     __aicore__ inline void ComputeRange(int64_t startLine, int64_t endLine)
@@ -237,9 +233,11 @@ private:
     int64_t outerSize_{0};
     int64_t axisSize_{0};
     int64_t innerSize_{0};
+
     uint32_t needCoreNum_{1};
-    int32_t axis_{-1};
-    int32_t blockIdx_{0};
+    int32_t  axis_{-1};
+
+    uint32_t blockIdx_{0};
 };
 
 using LogSoftmaxV3ND_F16 = LogSoftmaxV3ND<half>;

@@ -15,18 +15,6 @@
  * \brief LogSoftmaxV3 tiling source file
  */
 
-/**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
- * either express or implied, including but not limited to non-infringement, merchantability,
- * or fitness for a particular purpose.
- * See LICENSE in the root of the software repository for the full text of the License.
- */
-
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling_base/tiling_util.h"
@@ -61,8 +49,6 @@ private:
     ge::DataType dataType_{ge::DT_UNDEFINED};
 };
 
-
-
 ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 {
     auto *inputDesc = tilingCtx_->GetInputDesc(0);
@@ -86,7 +72,9 @@ ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 }
 
 static inline bool IsValidDim(int64_t d) { return d > 0; }
+
 namespace {
+
 // SFINAE: 兼容不同版本 RuntimeAttrs 是否有 GetAttrSize
 template <typename Attrs>
 static auto TryGetAttrSize(const Attrs* a, size_t idx, int)
@@ -96,77 +84,69 @@ static auto TryGetAttrSize(const Attrs* a, size_t idx, int)
 template <typename Attrs>
 static size_t TryGetAttrSize(const Attrs*, size_t, long) { return 0; }
 
-// 判断一个 candidate 是否像 axis
 static inline bool IsAxisCandidate(int64_t v, size_t rank)
 {
     return (v >= -static_cast<int64_t>(rank)) && (v < static_cast<int64_t>(rank));
 }
 
+/**
+ * 约定：axes(listint) 是本 op 的唯一 attr，固定在 attrs index=0。
+ * 兼容两种常见布局：
+ *   1) [axis]
+ *   2) [len, axis]   (len 一般为 1)
+ */
 template <typename Attrs>
-static bool ExtractAxisFromOneIndex(const Attrs* attrs, size_t idx, size_t rank, int32_t& axisOut)
+static bool ParseAxisFromAxesAttrIndex0(const Attrs* attrs, size_t rank, int32_t& axisOut, int64_t defaultAxis = -1)
 {
-    if (attrs == nullptr || rank == 0) return false;
+    if (rank == 0) return false;
 
-    // 先按 int64
-    if (const int64_t* p64 = attrs->template GetAttrPointer<int64_t>(idx)) {
-        size_t bytes  = TryGetAttrSize(attrs, idx, 0);
+    int64_t cand = defaultAxis;
+
+    // 优先 int64
+    if (const int64_t* p64 = attrs->template GetAttrPointer<int64_t>(0)) {
+        size_t bytes = TryGetAttrSize(attrs, 0, 0);
         size_t elemCnt = (bytes > 0) ? (bytes / sizeof(int64_t)) : 0;
 
-        int64_t cand = p64[0];
-
-        // ✅ 兼容 listint: [len, axis] / [axis]
         if (elemCnt >= 2) {
+            // 尝试识别 [len, axis]
             int64_t maybeLen  = p64[0];
             int64_t maybeAxis = p64[1];
             if (maybeLen >= 1 && maybeLen <= static_cast<int64_t>(rank) && IsAxisCandidate(maybeAxis, rank)) {
                 cand = maybeAxis;
+            } else {
+                cand = p64[0];
             }
         } else {
-            // elemCnt 不可得时，也尝试 p64[1]
+            // elemCnt 不可得/只有 1 个元素：按 [axis] 取
+            cand = p64[0];
+
+            // 极端兼容：如果 p64[0] 不像 axis，但 p64[1] 像 axis，尝试 p64[1]
             if (!IsAxisCandidate(cand, rank) && IsAxisCandidate(p64[1], rank)) {
                 cand = p64[1];
             }
         }
-
-        if (!IsAxisCandidate(cand, rank)) return false;
-
-        int32_t axis = static_cast<int32_t>(cand);
-        if (axis < 0) axis += static_cast<int32_t>(rank);
-        if (axis < 0 || axis >= static_cast<int32_t>(rank)) return false;
-
-        axisOut = axis;
-        return true;
-    }
-
-    // 再按 int32
-    if (const int32_t* p32 = attrs->template GetAttrPointer<int32_t>(idx)) {
-        int64_t cand = static_cast<int64_t>(p32[0]);
-        if (!IsAxisCandidate(cand, rank)) return false;
-
-        int32_t axis = static_cast<int32_t>(cand);
-        if (axis < 0) axis += static_cast<int32_t>(rank);
-        if (axis < 0 || axis >= static_cast<int32_t>(rank)) return false;
-
-        axisOut = axis;
-        return true;
-    }
-
-    return false;
-}
-
-template <typename Attrs>
-static bool GetAxisFromAttrsAutoIndex(const Attrs* attrs, size_t rank, int32_t& axisOut)
-{
-    // 一般这种 op attr 很少，扫 8~16 个足够
-    constexpr size_t MAX_SCAN = 16;
-    for (size_t i = 0; i < MAX_SCAN; ++i) {
-        if (ExtractAxisFromOneIndex(attrs, i, rank, axisOut)) {
-            return true;
+    } else if (const int32_t* p32 = attrs->template GetAttrPointer<int32_t>(0)) {
+        // fallback int32
+        cand = static_cast<int64_t>(p32[0]);
+        if (!IsAxisCandidate(cand, rank) && IsAxisCandidate(static_cast<int64_t>(p32[1]), rank)) {
+            cand = static_cast<int64_t>(p32[1]);
         }
+    } else {
+        // attr 缺失：使用默认 -1（最后一维）
+        cand = defaultAxis;
     }
-    return false;
+
+    if (!IsAxisCandidate(cand, rank)) return false;
+
+    int32_t axis = static_cast<int32_t>(cand);
+    if (axis < 0) axis += static_cast<int32_t>(rank);
+    if (axis < 0 || axis >= static_cast<int32_t>(rank)) return false;
+
+    axisOut = axis;
+    return true;
 }
-} // anonymous namespace
+
+} // namespace
 
 ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
 {
@@ -181,16 +161,15 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
         return ge::GRAPH_FAILED;
     }
 
-    // 2) attrs：axes(listint)
+    // 2) attrs：axes(listint)，固定 index=0
     auto *attrs = tilingCtx_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, attrs);
 
     int32_t axis = -1;
-    if (!GetAxisFromAttrsAutoIndex(attrs, rank, axis)) {
-        OP_LOGE(tilingCtx_, "LogSoftmaxV3: cannot parse axis from attrs.");
+    if (!ParseAxisFromAxesAttrIndex0(attrs, rank, axis, /*defaultAxis=*/-1)) {
+        OP_LOGE(tilingCtx_, "LogSoftmaxV3: cannot parse axis from axes attr (index=0).");
         return ge::GRAPH_FAILED;
     }
-
 
     // 3) outer/axis/inner
     int64_t outerSize = 1;
