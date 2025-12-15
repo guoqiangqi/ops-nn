@@ -64,10 +64,9 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
 
     // ---------- 3. 获取 dim ----------
     uint64_t dim = 0;
-    {
-        auto attrs = context->GetAttrs();
-        dim = *(attrs->GetAttrPointer<uint64_t>(0));
-    }
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    dim = *(attrs->GetAttrPointer<uint64_t>(0));
     OP_CHECK_IF(dim >= xShape.GetDimNum(), OP_LOGE(context, "dim out of range"), return ge::GRAPH_FAILED);
 
     // ---------- 4. 获取 dtype 长度并计算对齐 ----------
@@ -99,7 +98,10 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     if (totalRows < (uint64_t)coreNum && totalRows > 0) {
         usedCore = (uint32_t)totalRows;
     }
-    if (usedCore == 0) usedCore = 1;
+    if (usedCore == 0) {
+        OP_LOGE(context, "coreNum is 0");
+        return ge::GRAPH_FAILED; 
+    }
 
     // ---------- 7. tileSize ----------
     constexpr uint64_t RESERVED_UB = 1024;
