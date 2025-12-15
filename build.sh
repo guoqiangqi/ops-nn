@@ -513,7 +513,6 @@ make_clean_all() {
 
 checkopts() {
   THREAD_NUM=$(awk '/^processor/ {count++} END {print (count > 32) ? 32 : count}' /proc/cpuinfo)
-  THREAD_NUM=8
   VERBOSE=""
   BUILD_MODE=""
   COMPILED_OPS=""
