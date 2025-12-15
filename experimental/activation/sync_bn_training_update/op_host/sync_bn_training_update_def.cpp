@@ -43,8 +43,6 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND}) 
             .AutoContiguous();   
 
-        /* ...此处补充其他输入输出参数说明 */
-
         // 输出参数说明
         this->Output("y1") // 输出y定义
             .ParamType(REQUIRED)
@@ -61,13 +59,6 @@ public:
         this->Attr("momentum").AttrType(OPTIONAL).Float(0.9f);
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "sync_bn_training_update");    // 这里制定的值会对应到kernel入口文件名.cpp
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
