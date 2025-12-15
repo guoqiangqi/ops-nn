@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file matmul_v3_asw_basic_tiling.h
  * \brief
@@ -23,16 +22,15 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3AswBasicApiTiling : public MatMulV3AswTiling {
 public:
-    MatMulV3AswBasicApiTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
-        : MatMulV3AswTiling(context, cfg) {};
+    MatMulV3AswBasicApiTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3AswTiling(context, cfg){};
 
-    ~MatMulV3AswBasicApiTiling() override {};
+    ~MatMulV3AswBasicApiTiling() override{};
 
 protected:
     bool IsCapable() override;
 
     uint64_t GetTilingKey() const override;
 };
-} // namespace matmul_v3
+} // namespace matmul_v3_advanced
 } // namespace optiling
 #endif // __OP_HOST_MATMUL_V3_ASW_BASIC_TILING_H__

@@ -43,7 +43,7 @@ private:
     uint64_t batchOutNum_{1};
     uint64_t preCoreBatch_{1};
     uint64_t inputSizeOneBatch_{1};
-    MatMulV3Model iterBatchBiasModel_{MatMulV3Model::ITER_BATCH_BATCH_BIAS};
+    MatMulV3BatchModel iterBatchBiasModel_{MatMulV3BatchModel::MULTI_BATCH_MODEL};
 };
 }
 }

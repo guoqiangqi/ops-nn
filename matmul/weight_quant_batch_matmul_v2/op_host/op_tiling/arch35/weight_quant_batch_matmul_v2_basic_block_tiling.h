@@ -135,7 +135,7 @@ protected:
     void InitL1TilingParam();
     void InitPlatformParam();
     void GetBasicBlockTable();
-    void SingleShapeTiling(const std::vector<BasicBlock>& basicBlockTable);
+    void SingleShapeTiling(const RowView& basicBlockTable);
     bool ValidateInputParam() const;
     bool GetCachelineAlignFlag(int64_t dtypeBits, int64_t cacheline) const;
     int64_t GetBaseK(int64_t baseM, int64_t baseN) const;
@@ -147,7 +147,7 @@ protected:
     bool GetInvalidFlag(bool isCubeBoundSolution, int64_t stepKMax) const;
     void GetL1Param(bool isCubeBoundSolution, int64_t stepKMax, int64_t stepKaTmp, int64_t stepKbTmp);
     void DoL1Tiling(bool isCubeBoundSolution);
-    bool GetHalfSingleShape(const std::vector<BasicBlock>& basicBlockTable, int64_t& halfSingleM, int64_t& halfSingleN);
+    bool GetHalfSingleShape(const RowView& basicBlockTable, int64_t& halfSingleM, int64_t& halfSingleN);
     bool GetFinalResult();
     bool DoL1TilingForCubeBoundResult();
     bool ValidateTilingResult() const;

@@ -34,9 +34,21 @@ protected:
 
     virtual ge::graphStatus CheckArgs();
 
+    virtual void GetFormat();
+
+    virtual ge::graphStatus GetShape();
+
+    virtual ge::graphStatus BaseOpSpecificCheck();
+
+    virtual ge::graphStatus CheckSelfSlice(int64_t (&dims)[2]);
+
+    virtual ge::graphStatus CheckMat2Transpose(int64_t (&dims)[2]);
+
+    virtual bool CheckIsNonContiguous(int64_t (&mkDims)[2], int64_t (&knDims)[2]);
 protected:
     gert::TilingContext *context_ = nullptr;
     MatMulV3Args args_;
+    bool isSelfSlice_ = false;
 };
 }
 }
