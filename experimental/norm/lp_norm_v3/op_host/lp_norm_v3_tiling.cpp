@@ -194,18 +194,18 @@ static ge::graphStatus LpNormV3TilingFunc(gert::TilingContext* context)
         return ret;
     }
     //设置tiling数据
-    tiling->smallCoreDataNum = (uint32_t)shapeInfo.smallCoreDataNum;
-    tiling->bigCoreDataNum = (uint32_t)shapeInfo.bigCoreDataNum;
-    tiling->tileDataNum = (uint32_t)shapeInfo.tileDataNum;
-    tiling->smallTailDataNum = (uint32_t)shapeInfo.smallTailDataNum;
-    tiling->bigTailDataNum = (uint32_t)shapeInfo.bigTailDataNum;
-    tiling->finalSmallTileNum = (uint32_t)shapeInfo.finalSmallTileNum;
-    tiling->finalBigTileNum = (uint32_t)shapeInfo.finalBigTileNum;
-    tiling->tailBlockNum = (uint32_t)shapeInfo.tailBlockNum;
-    tiling->p = (float)shapeInfo.p;
-    tiling->axis = (int32_t)shapeInfo.axis;
-    tiling->rows = (uint32_t)shapeInfo.rows;
-    tiling->cols = (uint32_t)shapeInfo.cols;
+    tiling->smallCoreDataNum =  static_cast<uint32_t>(shapeInfo.smallCoreDataNum);
+    tiling->bigCoreDataNum = static_cast<uint32_t>(shapeInfo.bigCoreDataNum);
+    tiling->tileDataNum = static_cast<uint32_t>(shapeInfo.tileDataNum);
+    tiling->smallTailDataNum = static_cast<uint32_t>(shapeInfo.smallTailDataNum);
+    tiling->bigTailDataNum = static_cast<uint32_t>(shapeInfo.bigTailDataNum);
+    tiling->finalSmallTileNum = static_cast<uint32_t>(shapeInfo.finalSmallTileNum);
+    tiling->finalBigTileNum = static_cast<uint32_t>(shapeInfo.finalBigTileNum);
+    tiling->tailBlockNum = static_cast<uint32_t>(shapeInfo.tailBlockNum);
+    tiling->p = static_cast<float>(shapeInfo.p);
+    tiling->axis = static_cast<int32_t>(shapeInfo.axis);
+    tiling->rows = static_cast<uint32_t>(shapeInfo.rows);
+    tiling->cols = static_cast<uint32_t>(shapeInfo.cols);
     //计算workspace大小
     OP_CHECK_IF(GetWorkspaceSize(context, shapeInfo) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
     context->SetBlockDim(coreNum);
