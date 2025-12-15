@@ -123,22 +123,22 @@ template <class Intf, uint32_t ImplType>
 struct GetTensorC {
     template <template <typename> class TensorTypeT, const FixpipeConfig &config, bool sync = true>
     static __aicore__ inline void call(
-        Intf *self, const TensorTypeT<typename Intf::OutputT> &output, bool enSequentialWrite = false)
+        Intf *self, const TensorTypeT<typename Intf::OutputT> &output, CopyUbInfo* ubInfo = nullptr, bool enSequentialWrite = false)
     {
         GlobalTensor<typename Intf::Output1T> output1;
-        GetTensorC<Intf, ImplType>::call<TensorTypeT, config>(self, output, output1);
+        GetTensorC<Intf, ImplType>::call<TensorTypeT, config>(self, output, output1, ubInfo);
     }
 
     template <template <typename> class TensorTypeT, const FixpipeConfig &config, bool sync = true>
     static __aicore__ inline void call(
-        Intf *self, const TensorTypeT<typename Intf::OutputT> &output0,
-        const GlobalTensor<typename Intf::Output1T> &output1, bool enSequentialWrite = false)
+        Intf *self, const TensorTypeT<typename Intf::OutputT> &output0, const GlobalTensor<typename Intf::Output1T> &output1,
+        CopyUbInfo* ubInfo = nullptr, bool enSequentialWrite = false)
     {
         if ASCEND_IS_AIC_CONV {
-            self->ctx.copyOutIns.template CopyOut<TensorTypeT, config>(output0);
+            self->ctx.copyOutIns.template CopyOut<TensorTypeT, config>(output0, ubInfo);
             if constexpr (Intf::isExtendConv2d) {
                 if (self->ctx.convTiling->dualOutput) {
-                    self->ctx.copyOutIns1.template CopyOut<GlobalTensor, config>(output1);
+                    self->ctx.copyOutIns1.template CopyOut<GlobalTensor, config>(output1, ubInfo);
                 }
             }
 
