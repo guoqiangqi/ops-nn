@@ -200,8 +200,6 @@ int VerifyResult(
     return 0;
 }
 
-
-
 int main()
 {
     // 1. 调用acl进行device/stream初始化
@@ -226,13 +224,10 @@ int main()
     std::vector<int64_t> selfX2Shape = {2};                // [running_mean, running_var]
     std::vector<int64_t> out1Shape = selfX1Shape;              // 归一化结果shape与x一致
     std::vector<int64_t> out2Shape = selfX2Shape; 
-
     aclTensor* selfX1 = nullptr;
     aclTensor* selfX2 = nullptr;
     aclTensor* out1 = nullptr;
     aclTensor* out2 = nullptr;
-
-
     void* selfX1DeviceAddr = nullptr;
     void* selfX2DeviceAddr = nullptr;
     void* out1DeviceAddr = nullptr;
@@ -247,11 +242,6 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(out2HostData, out2Shape, &out2DeviceAddr, aclDataType::ACL_FLOAT, &out2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    
-
-
-
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
