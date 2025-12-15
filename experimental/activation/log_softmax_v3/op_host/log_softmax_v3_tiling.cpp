@@ -20,9 +20,6 @@
 #include "tiling_base/tiling_util.h"
 #include "log/log.h"
 
-// ✅ 用到 aclIntArray
-#include "acl/acl_base.h"
-
 #include <algorithm>
 #include <cstdint>
 
@@ -36,6 +33,19 @@ struct LogSoftmaxV3CompileInfo {};
 constexpr uint64_t TILING_KEY_FP16 = 1;
 constexpr uint64_t TILING_KEY_FP32 = 2;
 
+// ✅ 不依赖 aclIntArray，自己定义同布局兼容结构体
+namespace {
+struct IntArrayCompat {
+    const int64_t *data;
+    uint64_t size;
+};
+static inline bool IsValidDim(int64_t d) { return d > 0; }
+static inline bool IsAxisCandidate(int64_t v, size_t rank)
+{
+    return (v >= -static_cast<int64_t>(rank)) && (v < static_cast<int64_t>(rank));
+}
+} // namespace
+
 class LogSoftmaxV3Tiling {
 public:
     explicit LogSoftmaxV3Tiling(gert::TilingContext *context) : tilingCtx_(context) {}
@@ -44,19 +54,12 @@ public:
 private:
     ge::graphStatus SetTilingKey();
     ge::graphStatus DoTiling();
-
     bool GetAxisFromAttrs(size_t rank, int32_t &axisOut) const;
 
 private:
     gert::TilingContext *tilingCtx_{nullptr};
     ge::DataType dataType_{ge::DT_UNDEFINED};
 };
-
-static inline bool IsValidDim(int64_t d) { return d > 0; }
-static inline bool IsAxisCandidate(int64_t v, size_t rank)
-{
-    return (v >= -static_cast<int64_t>(rank)) && (v < static_cast<int64_t>(rank));
-}
 
 ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 {
@@ -80,13 +83,15 @@ ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 
 bool LogSoftmaxV3Tiling::GetAxisFromAttrs(size_t rank, int32_t &axisOut) const
 {
-    axisOut = static_cast<int32_t>(rank) - 1; // 默认 last dim
+    // 默认 last dim
+    axisOut = static_cast<int32_t>(rank) - 1;
+    if (rank == 0) return false;
 
     auto *attrs = tilingCtx_->GetAttrs();
-    if (attrs == nullptr || rank == 0) return false;
+    if (attrs == nullptr) return false;
 
-    // ✅ 正确方式：按 aclIntArray 读取
-    if (const aclIntArray *axes = attrs->GetAttrPointer<aclIntArray>(0)) {
+    // ✅ 正确读取：运行时传的是 “int array” 结构（data + size）
+    if (const IntArrayCompat *axes = attrs->GetAttrPointer<IntArrayCompat>(0)) {
         if (axes->size > 0 && axes->data != nullptr) {
             int64_t a = axes->data[0];
             if (!IsAxisCandidate(a, rank)) return false;
@@ -94,11 +99,11 @@ bool LogSoftmaxV3Tiling::GetAxisFromAttrs(size_t rank, int32_t &axisOut) const
             axisOut = static_cast<int32_t>(a);
             return true;
         }
-        // axes 存在但为空：走默认 last dim
+        // axes 存在但为空：用默认 last dim
         return true;
     }
 
-    // ✅ 兜底：有些版本可能把单轴直接落成 int64
+    // ✅ 兜底：某些场景可能直接落成 int64
     if (const int64_t *p64 = attrs->GetAttrPointer<int64_t>(0)) {
         int64_t a = p64[0];
         if (!IsAxisCandidate(a, rank)) return false;
