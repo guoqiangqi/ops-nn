@@ -35,6 +35,15 @@ struct AddLayerNormQuantTilingData {
     uint32_t scaleOffsetMode = 0;
     uint32_t isPerTensor = 0;
     uint32_t workspaceSize = 0;
+    uint32_t numLastDimAlign = 0;
+    uint32_t numLastDimAlign32 = 0;
+    uint32_t mulLoopFp32 = 0;
+    uint32_t mulTailFp32 = 0;
+    uint32_t dstRepStrideFp32 = 0;
+    uint32_t firstDimPerTimeTail = 0;
+    uint32_t rowTailPerBlock = 0;
+    uint32_t rowTailLastBlock = 0;
+    uint32_t gmOffset = 0;
 };
 
 #pragma pack()
@@ -63,5 +72,14 @@ struct AddLayerNormQuantTilingData {
     (tilingData).isXOut = tilingDataPointer->isXOut;                                 \
     (tilingData).scaleOffsetMode = tilingDataPointer->scaleOffsetMode;               \
     (tilingData).isPerTensor = tilingDataPointer->isPerTensor;                       \
-    (tilingData).workspaceSize = tilingDataPointer->workspaceSize;
+    (tilingData).workspaceSize = tilingDataPointer->workspaceSize;                   \
+    (tilingData).numLastDimAlign = tilingDataPointer->numLastDimAlign;               \
+    (tilingData).numLastDimAlign32 = tilingDataPointer->numLastDimAlign32;           \
+    (tilingData).mulLoopFp32 = tilingDataPointer->mulLoopFp32;                       \
+    (tilingData).mulTailFp32 = tilingDataPointer->mulTailFp32;                       \
+    (tilingData).dstRepStrideFp32 = tilingDataPointer->dstRepStrideFp32;             \
+    (tilingData).firstDimPerTimeTail = tilingDataPointer->firstDimPerTimeTail;       \
+    (tilingData).rowTailPerBlock = tilingDataPointer->rowTailPerBlock;               \
+    (tilingData).rowTailLastBlock = tilingDataPointer->rowTailLastBlock;             \
+    (tilingData).gmOffset = tilingDataPointer->gmOffset;
 #endif
