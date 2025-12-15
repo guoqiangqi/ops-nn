@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -137,11 +137,13 @@ static aclnnStatus GetWorkspaceSizeCommon(
 
     // 调用Elu算子kernel
     const aclTensor* eluOut;
-    if (std::isinf(alpha->ToFloat()) || std::isnan(alpha->ToFloat()) || std::isinf(inputScale->ToFloat()) || std::isnan(inputScale->ToFloat())) {
+    if (std::isinf(alpha->ToFloat()) || std::isnan(alpha->ToFloat()) || std::isinf(inputScale->ToFloat()) ||
+        std::isnan(inputScale->ToFloat())) {
         aclDataType dataType = aclDataType::ACL_DT_UNDEFINED;
         aclGetDataType(contiguousSelf, &dataType);
         auto oriDataType = dataType;
-        if (oriDataType == aclDataType::ACL_DOUBLE || oriDataType == aclDataType::ACL_FLOAT16 || oriDataType == aclDataType::ACL_BF16) {
+        if (oriDataType == aclDataType::ACL_DOUBLE || oriDataType == aclDataType::ACL_FLOAT16 ||
+            oriDataType == aclDataType::ACL_BF16) {
             dataType = aclDataType::ACL_FLOAT;
         }
         float zeroValue = 0.0f;
@@ -167,7 +169,8 @@ static aclnnStatus GetWorkspaceSizeCommon(
         aclDestroyScalar(zeroScalar);
         aclDestroyScalar(negAlphaScalar);
     } else {
-        eluOut = l0op::Elu(contiguousSelf, alpha->ToFloat(), scale->ToFloat(), inputScale->ToFloat(), uniqueExecutor.get());
+        eluOut =
+            l0op::Elu(contiguousSelf, alpha->ToFloat(), scale->ToFloat(), inputScale->ToFloat(), uniqueExecutor.get());
     }
 
     CHECK_RET(eluOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
