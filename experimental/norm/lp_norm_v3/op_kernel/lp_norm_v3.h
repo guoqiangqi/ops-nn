@@ -344,8 +344,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
         SetAtomicNone();
     }
     SyncAll();
-    // 所有核等待原子操作完成（关键！用Barrier同步）
-    Barrier();
+    PipeBarrier();
     // 无穷范数直接使用最大/最小值，无需额外运算
     if ( GetBlockIdx() == 0) {//核0刷新缓存
         if(axis == -1){
@@ -360,7 +359,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAllInf(int32_t axis)
             }
         }
     }
-    Barrier();
+    PipeBarrier();
     SyncAll();
 }
 template <typename T>
@@ -394,8 +393,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
         SetAtomicNone();
     }
     SyncAll();
-    // 所有核等待原子操作完成（关键！用Barrier同步）
-    Barrier();
+    PipeBarrier();
     if ( GetBlockIdx() == 0) {//核0计算开方
 
         if(axis == -1){
@@ -427,7 +425,7 @@ __aicore__ inline void LpNormV3<T>::SumAndSyncAll(int32_t axis)
             }
         }
     }
-    Barrier();
+    PipeBarrier();
     SyncAll();
 }
 template <typename T>
