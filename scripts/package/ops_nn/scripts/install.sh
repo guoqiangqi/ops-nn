@@ -1129,13 +1129,6 @@ done
 
 logandprint "[INFO]: Command install"
 architecture=$(uname -m)
-# check platform
-if [ "${architecture}" != "${platform_data}" ] ; then
-    logandprint "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:the architecture of the run package \
-is inconsistent with that of the current environment. "
-    exitlog
-    exit 1
-fi
 #root install set is_for_all y
 if [ "$(id -u)" = "0" ] ; then
     is_for_all=y
