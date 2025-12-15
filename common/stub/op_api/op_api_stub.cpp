@@ -1,12 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file op_legacy_api.cpp
@@ -22,8 +22,6 @@
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
 #include "level0/add.h"
-#include "level0/avgpool_update.h"
-#include "level0/avgpool_v2.h"
 #include "level0/axpy.h"
 #include "level0/broadcast_to.h"
 #include "level0/dot.h"
@@ -36,22 +34,13 @@
 #include "level0/logical_or.h"
 #include "level0/padv3.h"
 #include "level0/sort.h"
-#include "level0/pooling.h"
-#include "level0/dilation.h"
 #include "level0/zero_op.h"
 #include "level0/squeeze.h"
 #include "level0/unsqueeze.h"
 #include "level0/adaptive_avg_pool2d_assist_matrix.h"
 #include "level0/max_pool3d_with_argmax_v2.h"
 #include "level0/max_pool3d_grad_with_argmax.h"
-#include "level0/max_pool_grad_with_argmax_v1.h"
-#include "level0/max_pool_grad_with_argmax_v3.h"
-#include "level0/max_pool_with_argmax_v1.h"
-#include "level0/max_pool_with_argmax_v3.h"
 #include "level0/reduce_mean_with_count.h"
-#include "level0/sync_bn_training_update.h"
-#include "level0/lp_norm_reduce_v2.h"
-#include "level0/lp_norm_update_v2.h"
 #include "level0/rsqrt.h"
 #include "level0/matmul_v2tov3.h"
 #include "level0/batch_matmul_v2tov3.h"
@@ -59,13 +48,14 @@
 #include "level0/div.h"
 #include "level0/realdiv.h"
 #include "level0/threshold.h"
+#include "level0/topk.h"
 namespace l0op {
 const aclTensor* TensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
 {
     return x;
 }
 const aclTensor* Threshold(
-    const aclTensor* self, const aclScalar* /*threshold*/, const aclScalar* /*value*/, aclOpExecutor* /*executor*/)
+    const aclTensor* self, const aclScalar* threshold, const aclScalar* /*value*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
@@ -74,24 +64,6 @@ const aclTensor* ZerosLike(const aclTensor* self, aclOpExecutor* /*executor*/)
     return self;
 }
 const aclTensor* Maximum(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
-const aclTensor* GatherV2(
-    const aclTensor* self, int64_t /*axis*/, const aclTensor* /*indices*/, aclOpExecutor* /*executor*/,
-    int /*batchDims = 0*/, bool /*negativeIndexSupport = false*/)
-{
-    return self;
-}
-
-const aclTensor* GatherV2WithImplMode(
-    const aclTensor* self, int64_t /*axis*/, const aclTensor* /*indices*/, int64_t /*implMode*/,
-    aclOpExecutor* /*executor*/, int /*batchDims = 0*/, bool /*negativeIndexSupport = false*/)
-{
-    return self;
-}
-const aclTensor* GatherElements(
-    const aclTensor* self, const int64_t /*dim*/, const aclTensor* /*index*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
@@ -107,23 +79,6 @@ const aclTensor* Cast(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExe
 const aclTensor* ConcatD(const aclTensorList* /*inputs*/, int64_t /*dim*/, op::DataType /*outDtype*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
-}
-
-const aclTensor* MaxPoolGradWithArgmaxV1(
-    const aclTensor* /*gradOutput*/, const aclTensor* self, const aclTensor* /*indices*/,
-    const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
-    const aclIntArray* /*dilation*/, bool /*ceilMode*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
-
-const aclTensor* MaxPoolGradWithArgmaxV3(
-    const aclTensor* /*gradOutput*/, const aclTensor* self, const aclTensor* /*indices*/,
-    const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/, const aclIntArray* /*padding*/,
-    const ge::DataType /*dtype*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string& /*dataFormat*/,
-    aclOpExecutor* /*executor*/)
-{
-    return self;
 }
 
 const aclTensor* CastOnlyForConvBackward(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
@@ -245,21 +200,6 @@ const aclTensor* Axpy(const aclTensor* self, const aclTensor* /*other*/, float /
 {
     return self;
 }
-const aclTensor* AvgPoolNchw(
-    const aclTensor* x, const aclIntArray* /*window*/, const aclIntArray* /*stride*/,
-    const std::string& /*paddingMode*/, const aclIntArray* /*pad*/, const std::string& /*dataFormat*/,
-    const bool /*globalPooling*/, const bool /*ceilMode*/, const bool /*exclusive*/, const int64_t /*divisorOverride*/,
-    aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-const aclTensor* AvgPoolUpdate5Hd(
-    const aclTensor* x1, const aclTensor* /*x2*/, const aclIntArray* /*ksize*/, const aclIntArray* /*strides*/,
-    const char* /*paddingMode*/, const aclIntArray* /*pads*/, const char* /*dataFormat*/, const bool /*ceilMode*/,
-    const bool /*exclusive*/, aclOpExecutor* /*executor*/)
-{
-    return x1;
-}
 const aclTensor* BroadcastTo(
     const aclTensor* x, const aclTensor* /*y*/, const aclTensor* /*shape*/, aclOpExecutor* /*executor*/)
 {
@@ -285,6 +225,10 @@ const aclTensor* Fill(
     const aclTensor* /*dims*/, const aclTensor* value, const aclIntArray* /*outShape*/, aclOpExecutor* /*executor*/)
 {
     return value;
+}
+const aclTensor* MaskedScatterWithPosition(const aclTensor* x, const aclTensor* /*mask*/, const aclTensor* /*position*/, const aclTensor* /*updates*/, aclOpExecutor* /*executor*/)
+{
+    return x;
 }
 const aclTensor* Mul(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
@@ -321,22 +265,11 @@ const aclTensor *LogicalOr(const aclTensor *self, const aclTensor /*other*/, acl
     return self;
 }
 
-const aclTensor* Dilation(
-    const aclTensor* x, const aclIntArray* /*dilations*/, const aclIntArray* /*pads*/, float /*paddingValue*/,
-    aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-
 const aclTensor *Less(const aclTensor *self, const aclTensor /*other*/, aclOpExecutor /*executor*/)
 {
     return self;
 }
 
-const aclTensor* Shape_op(const aclTensor* x, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
 const std::array<aclTensor*, 3> AdaptiveAvgPool2dAssistMatrix(
     const aclTensor* /*input*/, const aclTensor* /*origin_input*/, const aclIntArray* /*output_size*/,
     aclOpExecutor* /*executor*/)
@@ -371,13 +304,6 @@ const aclTensor* PadV3(
 {
     return self;
 }
-const aclTensor* Pooling5Hd(
-    const aclTensor* x, const aclTensor* /*weight*/, int64_t /*mode*/, bool /*globalPooling*/,
-    const aclIntArray* /*window*/, const aclIntArray* /*stride*/, const aclIntArray* /*pad*/,
-    const int64_t /*ceilMode*/, const char* /*dataFormat*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
 const aclTensor* UnsqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/)
 {
     return x;
@@ -388,35 +314,8 @@ const aclTensor* UnsqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor*
     return x;
 }
 
-const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(
-    const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/,
-    const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, aclOpExecutor* /*executor*/)
-{
-    return std::make_tuple(nullptr, nullptr);
-}
-
-const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV3(
-    const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/,
-    const aclIntArray* /*padding*/, const op::DataType /*dtype*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/,
-    std::string& /*dataFormat*/, aclOpExecutor* /*executor*/)
-{
-    return std::make_tuple(nullptr, nullptr);
-}
-
 const aclTensor* ReduceSumOp(
     const aclTensor* x, const aclIntArray* /*axes*/, bool /*keep_dims*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-
-const aclTensor* LpNormReduceV2(
-    const aclTensor* x, float /*p*/, const aclIntArray* /*dims*/, bool /*keepDim*/, float /*epsilon*/,
-    aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-
-const aclTensor* LpNormUpdateV2(const aclTensor* x, float /*p*/, float /*epsilon*/, aclOpExecutor* /*executor*/)
 {
     return x;
 }
@@ -426,12 +325,6 @@ const aclTensor* ReduceMeanWithCount(
     bool /*keepDims*/, aclOpExecutor* /*executor*/)
 {
     return input;
-}
-
-const aclTensor* SyncBNTrainingUpdate(
-    const aclTensor* meanAll, const aclTensor* /*runningMean*/, const float /*momentum*/, aclOpExecutor* /*executor*/)
-{
-    return meanAll;
 }
 
 const aclTensor* Rsqrt(const aclTensor* self, aclOpExecutor* /*executor*/)
@@ -467,6 +360,14 @@ const aclTensor* Div(const aclTensor* self, const aclTensor* /*other*/, aclOpExe
 const aclTensor* RealDiv(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
+}
+std::tuple<aclTensor*, aclTensor*> Topk(
+    const aclTensor* self, int64_t /*k*/, int64_t /*dim*/, bool /*largest*/, bool /*sorted*/,
+    op::DataType /*indicesDType*/, aclOpExecutor* /*executor*/)
+{
+    return std::make_tuple(
+        const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
+        const_cast<aclTensor*>(self));
 }
 
 } // namespace l0op
