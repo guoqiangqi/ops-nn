@@ -4,7 +4,6 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
 
 ## 功能说明
@@ -13,34 +12,34 @@
 
 - 计算公式：
 $$
-N = \sum_{i=0}^{K-1} n_i \quad (\text{总元素数，} K \text{为核数})\
+N = \sum_{i=0}^{K-1} n_i \quad (\text{总元素数，} K \text{为核数})
 $$
 $$
-sum = \sum_{i=0}^{K-1} sum_i \quad (\text{全局总和})\
+sum = \sum_{i=0}^{K-1} sum_i \quad (\text{全局总和})
 $$
 $$
-sum\_sq = \sum_{i=0}^{K-1} sum\_sq_i \quad (\text{全局平方和})\
+sum\_sq = \sum_{i=0}^{K-1} sum\_sq_i \quad (\text{全局平方和})
 $$
 $$
-\mu = \frac{sum}{N} \quad (\text{全局均值})\
+\mu = \frac{sum}{N} \quad (\text{全局均值})
 $$
 $$
-\text{var} = \frac{sum\_sq}{N} - \mu^2 \quad (\text{全局方差})\
+\text{var} = \frac{sum\_sq}{N} - \mu^2 \quad (\text{全局方差})
 $$
 $$
-\hat{x}_{i,j} = x_{i,j} - \mu \quad (\text{子块元素中心化})\
+\hat{x}_{i,j} = x_{i,j} - \mu \quad (\text{子块元素中心化})
 $$
 $$
-\sigma_{\varepsilon, i,j} = \sqrt{\sigma^2 + \varepsilon} \quad (\text{稳定化标准差计算})\
+\sigma_{\varepsilon, i,j} = \sqrt{\sigma^2 + \varepsilon} \quad (\text{稳定化标准差计算})
 $$
 $$
-y_{i,j} = \frac{x_{i,j} - \mu}{\sqrt{\sigma^2 + \varepsilon}} \quad (\text{子块归一化结果})\
+y_{i,j} = \frac{x_{i,j} - \mu}{\sqrt{\sigma^2 + \varepsilon}} \quad (\text{子块归一化结果})
 $$
 $$
-\text{new\_running\_mean} = \text{momentum} \times \text{running\_mean} + (1 - \text{momentum}) \times \mu\
+\text{new\_running\_mean} = \text{momentum} \times \text{running\_mean} + (1 - \text{momentum}) \times \mu
 $$
 $$
-\text{new\_running\_var} = \text{momentum} \times \text{running\_var} + (1 - \text{momentum}) \times \text{var}\
+\text{new\_running\_var} = \text{momentum} \times \text{running\_var} + (1 - \text{momentum}) \times \text{var}
 $$
 ## 参数说明
 
@@ -99,3 +98,5 @@ $$
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_sync_bn_training_update_example](./examples/test_aclnn_sync_bn_training_update.cpp) | 通过aclnnSyncBnTrainingUpdate接口方式调用SyncBnTrainingUpdate算子。 |
+
+## 贡献说明
