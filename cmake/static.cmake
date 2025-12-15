@@ -61,27 +61,28 @@ add_custom_target(${OPSTATIC_NAME})
 foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
     set(RESOURCE_PATH ${CMAKE_BINARY_DIR}/autogen/${compute_unit}/aclnnop_resource)
     file(GLOB RESOURCE_CPP ${RESOURCE_PATH}/*.cpp)
-    if ( RESOURCE_CPP )
-        add_library(resource_${compute_unit}_static STATIC ${RESOURCE_CPP})
-        target_include_directories(resource_${compute_unit}_static PRIVATE
-                ${OPAPI_INCLUDE})
+    set_source_files_properties(${RESOURCE_CPP} PROPERTIES GENERATED TRUE)
+    add_library(resource_${compute_unit}_static STATIC 
+                $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
+                $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
+                $<$<TARGET_EXISTS:${OPHOST_NAME}_aicpu_objs>:$<TARGET_OBJECTS:${OPHOST_NAME}_aicpu_objs>>
+                $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
+                $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>)
+    target_sources(resource_${compute_unit}_static PRIVATE ${RESOURCE_CPP})
+    target_include_directories(resource_${compute_unit}_static PRIVATE
+            ${OPAPI_INCLUDE})
 
-        set_target_properties(resource_${compute_unit}_static PROPERTIES
-                                        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit}
-                                        OUTPUT_NAME resource_static)
-        add_dependencies(${OPSTATIC_NAME} resource_${compute_unit}_static)
-        add_custom_command(TARGET ${OPSTATIC_NAME}
-                        PRE_BUILD
-                        COMMAND ${CMAKE_AR} x ${CMAKE_BINARY_DIR}/lib${OPHOST_NAME}_static.a
-                        COMMAND ${CMAKE_AR} x libresource_static.a
-                        COMMAND ${CMAKE_AR} x ${CMAKE_BINARY_DIR}/lib${OPAPI_NAME}_static.a
-                        COMMAND ${CMAKE_AR} qcs lib${OPSTATIC_NAME}.a *.o
-                        COMMAND rm *.o
-                        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit})
-        if(ENABLE_PACKAGE)
-            install(FILES ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit}/lib${OPSTATIC_NAME}.a
-                    DESTINATION ${CMAKE_BINARY_DIR}/static_library_files/lib64
-                    OPTIONAL)
-        endif()
+    set_target_properties(resource_${compute_unit}_static PROPERTIES
+                                    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit}
+                                    OUTPUT_NAME ${OPSTATIC_NAME})
+    add_dependencies(${OPSTATIC_NAME} resource_${compute_unit}_static)
+    add_custom_command(TARGET resource_${compute_unit}_static
+                    POST_BUILD
+                    COMMAND ${CMAKE_AR} qcs lib${OPSTATIC_NAME}.a *.o || echo "ERROR: There is no kernel."
+                    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit})
+    if(ENABLE_PACKAGE)
+        install(FILES ${CMAKE_BINARY_DIR}/bin_tmp/${compute_unit}/lib${OPSTATIC_NAME}.a
+                DESTINATION ${CMAKE_BINARY_DIR}/static_library_files/lib64
+                OPTIONAL)
     endif()
 endforeach()

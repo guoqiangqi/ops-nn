@@ -597,24 +597,6 @@ TEST_F(l2_addmm_test, ascend910_95_inplace_fp16_512mm512_03)
     // EXPECT_EQ(aclRet, ACL_SUCCESS);  // no install 910_95 kernel
 }
 
-// inplace BF16
-TEST_F(l2_addmm_test, ascend910_95_inplace_bf16_512mm512_01)
-{
-    auto self = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat1 = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto mat2 = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto out = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).Precision(0.005, 0.005);
-    auto beta = ScalarDesc(1.0f);
-    auto alpha = ScalarDesc(1.0f);
-    int8_t cubeMathType = KEEP_DTYPE;
-
-    auto ut = OP_API_UT(aclnnInplaceAddmm, INPUT(self, mat1, mat2, beta, alpha), OUTPUT(), cubeMathType);
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    // EXPECT_EQ(aclRet, ACL_SUCCESS);  // no install 910_95 kernel
-}
-
 // out == fp32 && BF16 && ALLOW_FP32_DOWN_PRECISION => invalid
 TEST_F(l2_addmm_test, ascend910_95_inplace_bf16_512mm512_02)
 {

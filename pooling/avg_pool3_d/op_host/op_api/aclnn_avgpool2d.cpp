@@ -10,6 +10,7 @@
 
 #include "aclnn_avgpool2d.h"
 
+#include "../../../../matmul/common/op_host/op_api/cube_util.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -35,8 +36,8 @@
 #include "avgpool3d.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transpose.h"
-#include "cube_util.h"
 
+using namespace Ops::NN;
 using namespace op;
 
 namespace {

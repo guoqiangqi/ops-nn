@@ -124,7 +124,7 @@ export EAGER_LIBRARY_OPP_PATH="${ASCEND_OPP_PATH}/lib64"
 export EAGER_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
 export GRAPH_LIBRARY_STUB_PATH="${ASCEND_HOME_PATH}/compiler/lib64/stub"
 export GRAPH_LIBRARY_PATH="${ASCEND_HOME_PATH}/compiler/lib64"
-CANN_3RD_LIB_PATH="${BASE_PATH}/third_party"
+CANN_3RD_LIB_PATH="${BUILD_PATH}/third_party"
 # print usage message
 usage() {
   local specific_help="$1"
@@ -868,12 +868,16 @@ build_static_lib() {
     UNITS+=("ascend910b")
   fi
   cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  local jit_command=""
+  if [[ "$ENABLE_JIT" == "TRUE" ]]; then
+    jit_command="-j"
+  fi
   for unit in "${UNITS[@]}"; do
     rm -fr ${BUILD_PATH}/autogen/${unit}
-    python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH}
-    python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" StaticCompile -s ${unit} -b ${BUILD_PATH} -n=0 -a=${ARCH_INFO}
+    mkdir -p ${BUILD_PATH}/bin_tmp/${unit}
+    python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH} ${jit_command}
+    python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" StaticCompile -s ${unit} -b ${BUILD_PATH} -n=0 -a=${ARCH_INFO} ${jit_command}
   done
-  cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
   cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
   print_success "Build static lib success!"
 }
@@ -1318,13 +1322,13 @@ main() {
   if [ "$ENABLE_CREATE_LIB" == "TRUE" ]; then
     build_lib
   fi
-  if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE" ]]; then
+  if [[ ("$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE") && "$ENABLE_JIT" == "FALSE" ]]; then
     build_binary
   fi
   if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
     build_static_lib
   fi
-  if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
+  if [[ "$ENABLE_PACKAGE" == "TRUE" || "$ENABLE_JIT" == "TRUE" ]]; then
     build_pkg
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static
