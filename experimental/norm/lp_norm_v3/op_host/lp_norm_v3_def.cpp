@@ -45,13 +45,6 @@ public:
         this->Attr("p").AttrType(OPTIONAL).Float(2.0f);
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "lp_norm_v3");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
