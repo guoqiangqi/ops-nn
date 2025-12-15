@@ -193,7 +193,7 @@ __aicore__ inline void LpNormV3<T>::CopyOut(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void LpNormV3<T>::Reduce(int32_t progress,int32_t axis)
+__aicore__ inline void LpNormV3<T>::Reduce(int32_t progress, int32_t axis)
 {
     LocalTensor<T> tileLocal = inQueue.DeQue<T>();
     // half -> float 转换
@@ -231,7 +231,7 @@ __aicore__ inline void LpNormV3<T>::Reduce(int32_t progress,int32_t axis)
     inQueue.FreeTensor(tileLocal);
 }
 template <typename T>
-__aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress,int32_t axis)
+__aicore__ inline void LpNormV3<T>::ReduceInf(int32_t progress, int32_t axis)
 {
     LocalTensor<T> tileLocal = inQueue.DeQue<T>();
     // half -> float 转换
