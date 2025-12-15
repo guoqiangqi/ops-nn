@@ -203,9 +203,14 @@ def split_list_by_num_groups(lst, num_groups):
 
 
 def main(repository_path, soc, group_size):
-    result = []
-    conv = []
-    matmul = []
+    result = [[], [], [], [], []]
+    remain = []
+    op_map_1 = ["quant_batch_matmul_v3", "conv3d_v2"]
+    op_map_2 = ["weight_quant_batch_matmul_v2", "batch_mat_mul_v3", "apply_adam_w_v2"]
+    op_map_3 = ["scatter_elements_v2", "add_layer_norm", "layer_norm_grad_v3", 
+                "masked_softmax_with_rel_pos_bias", "group_norm_grad",
+                "group_norm_swish", "scatter_list", "group_norm_swish_grad"]
+    zero_tensor_num = 0
     for root, dirs, files in os.walk(repository_path):
         # 过滤掉不需要的目录
         dirs[:] = [d for d in dirs if not should_skip_directory(d)]
@@ -224,17 +229,22 @@ def main(repository_path, soc, group_size):
                 # 获取三层父目录的文件名
                 parent_dir_name = os.path.basename(current_path)
                 if soc in ai_core_configs:
-                    if parent_dir_name == "matmul" and group_size > 8:
-                        matmul.append(op_name)
-                    elif parent_dir_name == "conv" and group_size > 8:
-                        conv.append(op_name)
+                    if (op_name == "mat_mul_v3"):
+                        result[0].append(op_name)
+                    elif (op_name == "gemm_v3"):
+                        result[1].append(op_name)
+                    elif op_name in op_map_1:
+                        result[2].append(op_name)
+                    elif op_name in op_map_2:
+                        result[3].append(op_name)
+                    elif op_name in op_map_3:
+                        result[4].append(op_name)
                     else:
-                        result.append(op_name)
-    matmul = sorted(matmul)
-    conv = sorted(conv)
+                        remain.append(op_name)
+    zero_tensor_num = sum(1 for lst in result if len(lst) == 0)
     result = sorted(result)
-    result = split_list_by_num_groups(result, group_size - 4 if group_size > 8 else group_size)
-    if group_size > 8:
-        result.extend(split_list_by_num_groups(matmul, 2))
-        result.extend(split_list_by_num_groups(conv, 2))
+    remain = sorted(remain)
+    remain = split_list_by_num_groups(remain, group_size - 5 + zero_tensor_num if group_size > 8 else group_size)
+    result.extend(remain)
+
     return result
