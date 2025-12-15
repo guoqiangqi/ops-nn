@@ -144,7 +144,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
 //分块信息
 static ge::graphStatus CalculateCoreBlockNums(int64_t coreNum, LpNormV3CompileInfoShapeInfo& info)
 {
-    if(0 == BLOCK_SIZE || 0 == coreNum || 0 == info.tileBlockNum || 0 == info.inputBytes) {
+    if( 0 == coreNum || 0 == info.tileBlockNum || 0 == info.inputBytes) {
         return ge::GRAPH_FAILED;
     }
     uint64_t everyCoreInputBlockNum = info.inputLengthAlign32 / BLOCK_SIZE / coreNum;
