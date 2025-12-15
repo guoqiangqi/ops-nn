@@ -1,38 +1,48 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This file is part of the OpenBOAT project at Harbin Institute of Technology (HIT)
+ * and is contributed to the CANN Open Software.
+ *
+ * Copyright (c) 2025 AISS Group, Harbin Institute of Technology (HIT).
+ * All Rights Reserved.
+ *
+ * Authors (accounts):
+ * - Pei Haobo<@xiaopei-1>
+ * - Su Tonghua <@sutonghua>
+ *
+ * This program is free software: you can redistribute it and/or modify it.
+ * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * See the LICENSE file at the root of the repository for the full text of the License.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 
 /*!
- * \file hard_swish.h
+ * \file hard_swish_v2.h
  * \brief
  */
-#ifndef HARD_SWISH_H
-#define HARD_SWISH_H
+#ifndef HARD_SWISH_V2_H
+#define HARD_SWISH_V2_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "hard_swish_tiling_data.h"
-#include "hard_swish_tiling_key.h"
+#include "hard_swish_v2_tiling_data.h"
+#include "hard_swish_v2_tiling_key.h"
 
-namespace NsHardSwish {
+namespace NsHardSwishV2 {
 
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 
 template <typename T>
-class HardSwish
+class HardSwishV2
 {
 public:
-    __aicore__ inline HardSwish(){};
+    __aicore__ inline HardSwishV2(){};
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR z, const HardSwishTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR z, const HardSwishV2TilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -57,7 +67,7 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void HardSwish<T>::Init(GM_ADDR x, GM_ADDR z, const HardSwishTilingData* tilingData)
+__aicore__ inline void HardSwishV2<T>::Init(GM_ADDR x, GM_ADDR z, const HardSwishV2TilingData* tilingData)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint32_t coreNum = AscendC::GetBlockIdx();
@@ -88,7 +98,7 @@ __aicore__ inline void HardSwish<T>::Init(GM_ADDR x, GM_ADDR z, const HardSwishT
 }
 
 template <typename T>
-__aicore__ inline void HardSwish<T>::CopyIn(int32_t progress)
+__aicore__ inline void HardSwishV2<T>::CopyIn(int32_t progress)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.AllocTensor<T>();
     AscendC::DataCopy(xLocal, inputGMX[progress * this->tileDataNum], this->processDataNum);
@@ -96,7 +106,7 @@ __aicore__ inline void HardSwish<T>::CopyIn(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void HardSwish<T>::CopyOut(int32_t progress)
+__aicore__ inline void HardSwishV2<T>::CopyOut(int32_t progress)
 {
     AscendC::LocalTensor<T> zLocal = outputQueueZ.DeQue<T>();
     AscendC::DataCopy(outputGMZ[progress * this->tileDataNum], zLocal, this->processDataNum);
@@ -104,11 +114,11 @@ __aicore__ inline void HardSwish<T>::CopyOut(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void HardSwish<T>::Compute(int32_t progress)
+__aicore__ inline void HardSwishV2<T>::Compute(int32_t progress)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
-    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
+    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value || AscendC::Std::is_same<T, float16_t>::value) {
         AscendC::LocalTensor<float> tmp0 = tmpBuf0.Get<float>();
         AscendC::LocalTensor<float> tmp1 = tmpBuf1.Get<float>(); 
         // 将输入从bfloat16转换为float
@@ -128,8 +138,12 @@ __aicore__ inline void HardSwish<T>::Compute(int32_t progress)
         PipeBarrier<PIPE_V>();
         AscendC::Mul(tmp1, tmp0, tmp1, this->processDataNum); // 使用原始x值
         PipeBarrier<PIPE_V>();
-        // 将结果从float转换回bfloat16
-        AscendC::Cast(zLocal, tmp1,AscendC::RoundMode::CAST_RINT, this->processDataNum);
+        // 将结果从float转换回bfloat16或float16
+        if(AscendC::Std::is_same<T, bfloat16_t>::value){
+            AscendC::Cast(zLocal, tmp1,AscendC::RoundMode::CAST_RINT, this->processDataNum);
+        }else{
+            AscendC::Cast(zLocal, tmp1, AscendC::RoundMode::CAST_NONE, this->processDataNum);     
+        }
     }else{
         AscendC::LocalTensor<T> tmp0 = tmpBuf0.Get<T>();
         AscendC::Adds(zLocal, xLocal, (T)3.0f,this->processDataNum);
@@ -149,7 +163,7 @@ __aicore__ inline void HardSwish<T>::Compute(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void HardSwish<T>::Process()
+__aicore__ inline void HardSwishV2<T>::Process()
 {
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
@@ -163,5 +177,5 @@ __aicore__ inline void HardSwish<T>::Process()
     }
 }
 
-} // namespace NsHardSwish
-#endif // HARD_SWISH_H
+} // namespace NsHardSwishV2
+#endif // HARD_SWISH_V2_H

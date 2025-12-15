@@ -1,38 +1,44 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This file is part of the OpenBOAT project at Harbin Institute of Technology (HIT)
+ * and is contributed to the CANN Open Software.
+ *
+ * Copyright (c) 2025 AISS Group, Harbin Institute of Technology (HIT).
+ * All Rights Reserved.
+ *
+ * Authors (accounts):
+ * 
+ * - Pei Haobo<@xiaopei-1>
+ * - Su Tonghua <@sutonghua>
+ *
+ * This program is free software: you can redistribute it and/or modify it.
+ * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
+ * You may not use this file except in compliance with the License.
+ * See the LICENSE file at the root of the repository for the full text of the License.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
 
 /*!
- * \file hard_swish_tiling.cpp
+ * \file hard_swish_v2_tiling.cpp
  * \brief
  */
+
 #include "log/log.h"
 #include "util/math_util.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "../op_kernel/hard_swish_tiling_data.h"
-#include "../op_kernel/hard_swish_tiling_key.h"
+#include "../op_kernel/hard_swish_v2_tiling_data.h"
+#include "../op_kernel/hard_swish_v2_tiling_key.h"
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-const uint32_t BLOCK_SIZE = 32;
-const uint32_t BUFFER_NUM = 2;
-const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
-const int32_t DIMS_LIMIT = 4;
-constexpr int32_t ATTRPOS0 = 0;
-constexpr uint32_t INDEXZERO = 0;
-constexpr uint32_t INDEXONE = 1;
-constexpr uint32_t INDEXTWO = 2;
-constexpr uint32_t INDEXTHREE = 3;
+constexpr uint32_t BLOCK_SIZE = 32;
+constexpr uint32_t BUFFER_NUM = 2;
+constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
-struct HardSwishCompileInfo {
+struct HardSwishV2CompileInfo {
 };
 
 // 获取平台信息如ubSize, coreNum
@@ -50,33 +56,42 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 }
 
 // 获取属性，shape信息
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
 {
     // 获取输入shape信息
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
     // 如果输入shape 是标量 转换为{1}，否则保持原 shape 不变
-    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
-
+    auto inputShapeX = inputX->GetStorageShape();
+    
     auto outZ = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outZ);
-    auto outShapeZ = EnsureNotScalar(outZ->GetStorageShape());
+    auto outShapeZ = outZ->GetStorageShape();
 
     // shape校验
-    OP_CHECK_IF(
-        inputShapeX.GetDimNum() != DIMS_LIMIT ||
-            outShapeZ.GetDimNum() != DIMS_LIMIT,
+    bool shapeMatch = true;
+    // 校验维度数一致
+    if (inputShapeX.GetDimNum() != outShapeZ.GetDimNum()) {
+        shapeMatch = false;
+    } else {
+        // 校验每个维度的大小一致
+        size_t dimNum = inputShapeX.GetDimNum();
+        for (size_t i = 0; i < dimNum; i++) {
+            if (inputShapeX.GetDim(i) != outShapeZ.GetDim(i)) {
+                shapeMatch = false;
+                break;
+            }
+        }
+    }
+
+    // 形状不匹配则报错
+     OP_CHECK_IF(
+        !shapeMatch,
         OP_LOGE(
-            context, "HardSwish: inputx, outputz shape dim = %zu, %zu, should be equal 4",
+            context, "HardSwishV2: inputx,outputz shape not match! dim num: x=%zu,  z=%zu",
             inputShapeX.GetDimNum(), outShapeZ.GetDimNum()),
         return ge::GRAPH_FAILED);
-
-    // 获取shape dim值
-    auto nDim = inputShapeX.GetDim(INDEXZERO);
-    auto cDim = inputShapeX.GetDim(INDEXONE);
-    auto hDim = inputShapeX.GetDim(INDEXTWO);
-    auto wDim = inputShapeX.GetDim(INDEXTHREE);
-    totalIdx = nDim * cDim * hDim * wDim;
+    totalIdx = inputX->GetStorageShape().GetShapeSize();
     // dtype校验
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16,ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
@@ -89,33 +104,37 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
+    auto ascendcPlatform = platform_ascendc:: PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    currentWorkspace[0] = WS_SYS_SIZE + sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
 // tiling 分发入口
-static ge::graphStatus HardSwishTilingFunc(gert::TilingContext* context)
+static ge::graphStatus HardSwishV2TilingFunc(gert::TilingContext* context)
 {
     // 1、获取平台运行信息
-    uint64_t ubSize;
-    int64_t coreNum;
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    
     // 2、获取shape、属性信息
     int64_t totalIdx = 0;
     ge::DataType dataType;
 
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    
     // handle empty input
     if (totalIdx <= 0) {
-        HardSwishTilingData* tiling = context->GetTilingData<HardSwishTilingData>();
+        HardSwishV2TilingData* tiling = context->GetTilingData<HardSwishV2TilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-        memset_s(tiling, sizeof(HardSwishTilingData), 0, sizeof(HardSwishTilingData));
+        memset_s(tiling, sizeof(HardSwishV2TilingData), 0, sizeof(HardSwishV2TilingData));
         context->SetBlockDim(1);
         return ge::GRAPH_SUCCESS;
     }
@@ -124,9 +143,9 @@ static ge::graphStatus HardSwishTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     // 4、设置tiling信息
-    HardSwishTilingData* tiling = context->GetTilingData<HardSwishTilingData>();
+    HardSwishV2TilingData* tiling = context->GetTilingData<HardSwishV2TilingData>();
     //OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(HardSwishTilingData), 0, sizeof(HardSwishTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(HardSwishV2TilingData), 0, sizeof(HardSwishV2TilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     // --- safer numeric types ---
     uint32_t typeLength = 0;
@@ -139,7 +158,7 @@ static ge::graphStatus HardSwishTilingFunc(gert::TilingContext* context)
     uint64_t inputLengthBytes = static_cast<uint64_t>(totalIdx) * inputBytes;
 
     // ub-based tileBlockNum guard (避免为0)
-    uint32_t ubDataNumber =  5U;
+    uint32_t ubDataNumber = 4U;
     uint64_t tmp = (ubSize / BLOCK_SIZE / BUFFER_NUM);
     uint32_t tileBlockNum = 1U;
     if (tmp > 0) {
@@ -154,7 +173,9 @@ static ge::graphStatus HardSwishTilingFunc(gert::TilingContext* context)
     // 总 block 数（向上取整）
     uint64_t blocksTotal = (inputLengthBytes + BLOCK_SIZE - 1ULL) / BLOCK_SIZE;
     uint64_t coreNum64 = static_cast<uint64_t>(coreNum);
-    if (coreNum64 > blocksTotal) coreNum64 = blocksTotal;
+    if (coreNum64 > blocksTotal){
+        coreNum64 = blocksTotal;
+    }
     if (coreNum64 == 0ULL) coreNum64 = 1ULL; // 最少 1 core
     uint32_t finalCoreNum = static_cast<uint32_t>(coreNum64);
 
@@ -193,11 +214,13 @@ static ge::graphStatus HardSwishTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForHardSwish([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForHardSwishV2([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
 // tiling注册入口.
-IMPL_OP_OPTILING(HardSwish).Tiling(HardSwishTilingFunc).TilingParse<HardSwishCompileInfo>(TilingParseForHardSwish);
+IMPL_OP_OPTILING(HardSwishV2)
+    .Tiling(HardSwishV2TilingFunc)
+    .TilingParse<HardSwishV2CompileInfo>(TilingParseForHardSwishV2);
 } // namespace optiling
