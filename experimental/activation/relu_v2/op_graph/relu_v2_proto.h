@@ -35,18 +35,18 @@ namespace ge {
 *@brief Returns x1.
 *@par Inputs:
 *Two inputs, including:
-* @li x1: A NCHW or NHWC Tensor. Must be one of the following types: float32.
+* @li x1: A NCHW or NHWC Tensor. Must be one of the following types: float32,float16,int16,int32,bf16.
 
 *@par Outputs:
-*y: A NCHW or NHWC Tensor. Must be one of the following types: float32.
+*y: A NCHW or NHWC Tensor. Must be one of the following types: float32,float16,int16,int32,bf16.
 *@par Third-party framework compatibility
 *Compatible with the TensorFlow operator Relu.
 */
 REG_OP(ReluV2)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16,DT_INT32,DT_INT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16,DT_INT32,DT_INT16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16,DT_INT32,DT_INT16,DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16,DT_INT32,DT_INT16,DT_BF16}))
     .OP_END_FACTORY_REG(ReluV2)
     
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_RELU_H_
+#endif // OPS_OP_PROTO_INC_RELUV2_H_

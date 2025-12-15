@@ -30,7 +30,7 @@ class ReluV2 : public OpDef {
 public:
     explicit ReluV2(const char* name) : OpDef(name)
     {
-        this->Input("x1")                                       // 输入x1定义
+        this->Input("x")                                       // 输入x1定义
             .ParamType(REQUIRED)                                // 必选输入
             .DataType({ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT16, ge::DT_FLOAT16,ge::DT_BF16})             // 支持数据类型
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})             // 支持format格式

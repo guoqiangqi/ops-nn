@@ -5,7 +5,7 @@
         "bin_filename": "ReluV2_a1532827238e1555db7b997c7bce2928",
         "inputs": [
           {
-            "name": "x1",
+            "name": "x",
             "index": 0,
             "dtype": "float32",
             "format": "ND",
@@ -36,7 +36,7 @@
         "bin_filename": "ReluV2_11132827238e1555db7b997c7bce2929",
         "inputs": [
           {
-            "name": "x1",
+            "name": "x",
             "index": 0,
             "dtype": "int32",
             "format": "ND",
@@ -67,7 +67,7 @@
         "bin_filename": "ReluV2_11132827238e1555db7b997c7bce2930",
         "inputs": [
           {
-            "name": "x1",
+            "name": "x",
             "index": 0,
             "dtype": "int16",
             "format": "ND",
@@ -98,7 +98,7 @@
         "bin_filename": "ReluV2_11132827238e1555db7b997c7bce2931",
         "inputs": [
           {
-            "name": "x1",
+            "name": "x",
             "index": 0,
             "dtype": "float16",
             "format": "ND",
@@ -129,7 +129,7 @@
         "bin_filename": "ReluV2_11132827238e1555db7b997c7bce2932",
         "inputs": [
           {
-            "name": "x1",
+            "name": "x",
             "index": 0,
             "dtype": "bfloat16",
             "format": "ND",

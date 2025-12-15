@@ -30,7 +30,7 @@ __global__ __aicore__ void relu_v2(GM_ADDR x,  GM_ADDR z, GM_ADDR workspace, GM_
 {
     REGISTER_TILING_DEFAULT(ReluV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(ReluV2TilingData, tilingData, tiling);
-    NsReluV2::ReluV2<DTYPE_X1> op; // 算子kernel实例获取
+    NsReluV2::ReluV2<DTYPE_X> op; // 算子kernel实例获取
     op.Init(x, z, &tilingData);      // 算子kernel实例初始化
     op.Process();                       // 算子kernel实例执行
 }
