@@ -22,14 +22,7 @@
 
 #include <algorithm>
 #include <cstdint>
-
-// ✅ 必须引入 aclIntArray 定义（别自己猜布局）
-// 不同版本 CANN 头可能路径不同，用 __has_include 兼容
-#if __has_include("acl/acl_base.h")
-  #include "acl/acl_base.h"
-#elif __has_include("acl/acl.h")
-  #include "acl/acl.h"
-#endif
+#include <cstddef>
 
 #include "../op_kernel/log_softmax_v3_tiling_data.h"
 #include "../op_kernel/log_softmax_v3_tiling_key.h"
@@ -46,6 +39,7 @@ public:
 private:
     ge::graphStatus SetTilingKey();
     ge::graphStatus DoTiling();
+
     bool GetAxisFromAttrs(size_t rank, int32_t &axisOut) const;
 
 private:
@@ -54,6 +48,20 @@ private:
 };
 
 static inline bool IsValidDim(int64_t d) { return d > 0; }
+
+static inline bool IsAxisCandidate(int64_t v, size_t rank)
+{
+    return (v >= -static_cast<int64_t>(rank)) && (v < static_cast<int64_t>(rank));
+}
+
+// SFINAE：兼容不同版本 RuntimeAttrs 是否有 GetAttrSize
+template <typename Attrs>
+static auto TryGetAttrSize(const Attrs* a, size_t idx, int)
+    -> decltype(a->GetAttrSize(idx), size_t{}) {
+    return a->GetAttrSize(idx);
+}
+template <typename Attrs>
+static size_t TryGetAttrSize(const Attrs*, size_t, long) { return 0; }
 
 ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 {
@@ -77,23 +85,59 @@ ge::graphStatus LogSoftmaxV3Tiling::SetTilingKey()
 
 bool LogSoftmaxV3Tiling::GetAxisFromAttrs(size_t rank, int32_t &axisOut) const
 {
-    // attr 顺序只有一个 axes，所以 index=0
     auto *attrs = tilingCtx_->GetAttrs();
     if (attrs == nullptr || rank == 0) return false;
 
-    // ✅ 正确方式：直接按 aclIntArray 取
-    const aclIntArray *axes = attrs->GetAttrPointer<aclIntArray>(0);
-    if (axes == nullptr || axes->size == 0 || axes->data == nullptr) {
-        // 默认 -1
-        axisOut = static_cast<int32_t>(rank - 1);
+    // ✅ op_def 里只有一个 attr(axes)，所以 index=0
+    const int64_t *p64 = attrs->template GetAttrPointer<int64_t>(0);
+    if (p64 == nullptr) {
+        // 有些版本可能给 int32
+        const int32_t *p32 = attrs->template GetAttrPointer<int32_t>(0);
+        if (p32 == nullptr) return false;
+
+        int64_t cand = static_cast<int64_t>(p32[0]);
+        if (!IsAxisCandidate(cand, rank)) return false;
+        if (cand < 0) cand += static_cast<int64_t>(rank);
+        if (cand < 0 || cand >= static_cast<int64_t>(rank)) return false;
+        axisOut = static_cast<int32_t>(cand);
         return true;
     }
 
-    int64_t axis64 = axes->data[0]; // 只支持单轴
-    if (axis64 < 0) axis64 += static_cast<int64_t>(rank);
-    if (axis64 < 0 || axis64 >= static_cast<int64_t>(rank)) return false;
+    size_t bytes = TryGetAttrSize(attrs, 0, 0);
+    size_t cnt   = (bytes > 0) ? (bytes / sizeof(int64_t)) : 0;
 
-    axisOut = static_cast<int32_t>(axis64);
+    int64_t cand = p64[0];
+
+    // ✅ 仅当我们“确定有至少2个元素”才访问 p64[1]，避免 OOB/Segfault
+    if (cnt >= 2) {
+        int64_t first = p64[0];
+
+        // 常见 ListInt 内存： [len, v0, v1, ...]
+        // 如果 bytes 恰好等于 (len+1)*8，可认为 first=length
+        bool headerLike = (first >= 1) &&
+                          (static_cast<size_t>(first) <= (cnt - 1)) &&
+                          (bytes == static_cast<size_t>(first + 1) * sizeof(int64_t));
+
+        if (headerLike) {
+            cand = p64[1];  // 取 v0
+        } else {
+            cand = p64[0];  // 认为就是标量 axis
+        }
+    } else {
+        // cnt==0（拿不到 size）或 cnt==1（只有一个元素）：只能用 p64[0]
+        cand = p64[0];
+    }
+
+    // 默认 -1：如果没给或者给了非法，你也可以选择回退到 -1
+    if (!IsAxisCandidate(cand, rank)) {
+        // 回退到最后一维
+        cand = static_cast<int64_t>(rank - 1);
+    }
+
+    if (cand < 0) cand += static_cast<int64_t>(rank);
+    if (cand < 0 || cand >= static_cast<int64_t>(rank)) return false;
+
+    axisOut = static_cast<int32_t>(cand);
     return true;
 }
 
@@ -115,6 +159,7 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
         return ge::GRAPH_FAILED;
     }
 
+    // outer/axis/inner
     int64_t outerSize = 1;
     for (int32_t i = 0; i < axis; ++i) {
         int64_t d = inputShape.GetDim(i);
@@ -150,7 +195,7 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
     uint32_t needCoreNum = static_cast<uint32_t>(std::min<int64_t>(totalLines, coreNum));
     if (needCoreNum == 0) needCoreNum = 1;
 
-    LogSoftmaxV3TilingData *tilingData = tilingCtx_->GetTilingData<LogSoftmaxV3TilingData>();
+    auto *tilingData = tilingCtx_->GetTilingData<LogSoftmaxV3TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, tilingData);
 
     tilingData->totalSize   = totalSize;
@@ -162,6 +207,7 @@ ge::graphStatus LogSoftmaxV3Tiling::DoTiling()
 
     tilingCtx_->SetBlockDim(needCoreNum);
 
+    // workspace = 0
     size_t *workspaceSizes = tilingCtx_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingCtx_, workspaceSizes);
     workspaceSizes[0] = 0;
