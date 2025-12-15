@@ -25,6 +25,12 @@ using namespace op;
 
 static const uint64_t INT32_MAX_LIMIT = 2147483647;
 static const uint64_t CAST_MAX_NUM = 16777216;
+static const uint64_t INDICES_BASE = 20000;
+static const uint64_t INDICES_LIMIT = 100000;
+static const uint64_t SLICESIZE_LIMIT = 1024;
+static const uint64_t SLICESIZE_BASE = 128;
+static const uint64_t INDICES_MIN_LIMIT = 100;
+static const uint64_t SLICESIZE_FP16_LIMIT = 30000;
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDEX_PUT_WITH_SORT = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
@@ -167,7 +173,43 @@ static bool CheckDataSize(aclTensor *selfRef, const aclTensorList *indices, cons
   return true;
 }
 
-bool IsIndexPutWithSortSupport(aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values) {
+static bool IndexPutWithSortBetter(aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values) {
+  auto indicesNums = (*indices)[0]->GetViewShape().GetShapeSize();
+  int64_t sliceSize = 1;
+  int64_t indicesSize = static_cast<int64_t>(indices->Size());
+  int64_t selfRefSize = selfRef->GetViewShape().GetDimNum();
+  auto selfShape = selfRef->GetViewShape();
+  if (selfRefSize > indicesSize) {
+      for (size_t i = indicesSize; i < selfRefSize; i++) {
+          sliceSize *= selfShape.GetDim(i);
+      }
+  }
+  OP_LOGD("IndexPutWitSort Op indicesNums %ld, sliceSize %ld", indicesNums, sliceSize);
+  if (sliceSize > INT32_MAX_LIMIT) {
+     OP_LOGD("IndexPutWithSort Op not support sliceSize greater than %ld!", INT32_MAX_LIMIT);
+     return false;
+  }
+  if (indicesNums >= INDICES_BASE && sliceSize <= SLICESIZE_BASE) {
+    // 小尾轴场景
+    return true;
+  }
+  if (selfRef->GetDataType() == op::DataType::DT_FLOAT &&
+      indicesNums >= INDICES_LIMIT && sliceSize <= SLICESIZE_LIMIT) {
+     // 输入索引多且尾轴稍大
+     return true;
+  }
+  if (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16) {
+    // 索引多 或 尾轴大 或 尾轴较大且索引较多
+    if (indicesNums >= INDICES_LIMIT || sliceSize >= INDICES_LIMIT ||
+        (indicesNums >= INDICES_MIN_LIMIT && sliceSize >= SLICESIZE_FP16_LIMIT)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool IsIndexPutWithSortSupport(aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values,
+                               int64_t deterministicValue, const bool accumulate) {
   // 1. 芯片限制
   if (!CheckSocVersion()) {
     return false;
@@ -194,6 +236,14 @@ bool IsIndexPutWithSortSupport(aclTensor *selfRef, const aclTensorList *indices,
   }
   // 7. 数据量限制，每个索引的取值范围不超过CAST_MAX_NUM，且self尾轴个数不超过INT32_MAX_LIMIT
   if(!CheckDataSize(selfRef, indices, values)) {
+    return false;
+  }
+  // 8. indexputv2优势限制
+  if(deterministicValue == 0 && (!IndexPutWithSortBetter(selfRef, indices, values))) {
+    return false;
+  }
+  // 9. 非确定性计算的替换模式不走indexputwithsort
+  if (deterministicValue == 0 && (!accumulate)) {
     return false;
   }
   return true;

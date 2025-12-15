@@ -1114,8 +1114,8 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
   if (retRts != RT_ERROR_NONE) {
       deterministicValue = 0;
   }
-  bool useIndexPutWithSortSupport = l0op::IsIndexPutWithSortSupport(selfRef, indices, values) &&
-                                    deterministicValue == 1;
+  bool useIndexPutWithSortSupport = l0op::IsIndexPutWithSortSupport(selfRef, indices, values,
+                                                                    deterministicValue, accumulate);
   if (!useIndexPutWithSortSupport){
     if (accumulate && (selfRef->GetDataType() == op::DataType::DT_FLOAT16 ||
         selfRef->GetDataType() == op::DataType::DT_BF16)) {
