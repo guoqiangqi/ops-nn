@@ -1605,6 +1605,16 @@
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
+    <td>index</td>
+    <td><a href="../../index/where/README.md">where</a></td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
     <td>loss</td>
     <td><a href="../../loss/binary_cross_entropy/README.md">binary_cross_entropy</a></td>
     <td>✗</td>
