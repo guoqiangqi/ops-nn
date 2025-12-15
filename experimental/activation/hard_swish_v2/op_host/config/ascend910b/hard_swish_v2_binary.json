@@ -1,8 +1,8 @@
 {
-  "op_type": "HardSwish",
+  "op_type": "HardSwishV2",
   "op_list": [
     {
-      "bin_filename": "HardSwish_a1532827238e1555db7b997c7bce2928",
+      "bin_filename": "HardSwishV2_a1532827238e1555db7b997c7bce2928",
       "inputs": [
         {
           "name": "x",
@@ -33,7 +33,7 @@
       ]
     },
     {
-      "bin_filename": "HardSwish_11132827238e1555db7b997c7bce2928",
+      "bin_filename": "HardSwishV2_11132827238e1555db7b997c7bce2928",
       "inputs": [
         {
           "name": "x",
@@ -64,7 +64,7 @@
       ]
     },
     {
-      "bin_filename": "HardSwish_bfloat_0",
+      "bin_filename": "HardSwishV2_bfloat_0",
       "inputs": [
         {
           "name": "x",
