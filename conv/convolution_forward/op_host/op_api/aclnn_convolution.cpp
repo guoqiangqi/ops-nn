@@ -3793,8 +3793,8 @@ private:
     bool ConvTranspose1dSwapHW = false;
     bool isConvTransposed1dSwitchHW()
     {   
-        //针对特定场景进行优化 pad=0 dilation=1 outputPadding=1 outW>4096 N=1 inC<=768
-        if(!op::IsSupportND() && (*padding)[0] == 0 && (*dilation)[0] == 1 && (*outputPadding)[0] == 0
+        //针对特定场景进行优化 outW>4096 N=1 inC<=768
+        if(!op::IsSupportND()
         && output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
         && input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1 
         && input->GetViewShape().GetDim(C_DIM_NCL_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
@@ -3889,7 +3889,7 @@ private:
     bool ConvTransposed2dSwitchHW = false;
     bool isConvTransposed2dSwitchHW()
     {   
-        //针对特定场景进行优化 pad=0 dilation=1 outputPadding=1 groups =1  outW>4096 N=1 inC<=768
+        //针对特定场景进行优化 pad=0 dilation=1 outputPadding=0 outW>4096 N=1 inC<=768
         if (!op::IsSupportND() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 && (*outputPadding)[0] == 0
         && output->GetViewShape().GetDim(W_DIM_NCHW_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
         && input->GetViewShape().GetDim(N_DIM_NCHW_INDEX) == 1 

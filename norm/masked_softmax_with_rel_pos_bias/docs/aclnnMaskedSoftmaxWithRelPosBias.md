@@ -20,9 +20,9 @@
 
 - 计算公式：
 
-$$
-out = \operatorname{softmax}(scaleValue * x + attenMaskOptional + relativePosBias)
-$$
+  $$
+  out = \operatorname{softmax}(scaleValue * x + attenMaskOptional + relativePosBias)
+  $$
 
 ## 函数原型
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaskedSoftmaxWithRelPosBiasGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaskedSoftmaxWithRelPosBias”接口执行计算。
