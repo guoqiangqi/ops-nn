@@ -183,8 +183,8 @@ __aicore__ inline void SyncBnTrainingUpdate<T>::SumAndSyncAll()
     DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[0]);
     SyncAll();
 
-    // 所有核等待原子操作完成（关键！用Barrier同步）
-    Barrier();
+    // 所有核等待原子操作完成（关键！用PipeBarrier();同步）
+    PipeBarrier();
 
     if (GetBlockIdx() == 0) {//核0计算全局均值和方差
         float u =  workGm.GetValue(0) / this->inputNum;
@@ -195,7 +195,7 @@ __aicore__ inline void SyncBnTrainingUpdate<T>::SumAndSyncAll()
 
         DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[0]);
     }
-    Barrier();
+    PipeBarrier();
     SyncAll();
 }
 
