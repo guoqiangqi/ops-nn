@@ -125,10 +125,6 @@ __aicore__ inline void LpNormV3<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace
         workGmSize = rows * SLOT_STRIDE;
     }else if(axis == 1){
         workGmSize = cols * SLOT_STRIDE;
-    }else {
-        PRINTF("illegal axis data , trans to -1");
-        axis = -1;
-        workGmSize = 1 * SLOT_STRIDE;
     }
     //多核操作时，更新全局缓存以64B为一个整体，若多核在64B内同时操作会导致随机覆写，故workGm设置大小为范数数量*16（范数以float存储）
     workGm.SetGlobalBuffer((__gm__ float*)workspace , workGmSize);
