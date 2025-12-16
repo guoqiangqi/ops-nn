@@ -70,7 +70,7 @@ public:
 private:
     TilingStrategy SelectStrategy();
     void CalcTiling();
-    void CalcTilingParam(int64_t TilingDim, int totalElements, bool useDtiling = false);
+    void CalcTilingParam(int64_t TilingDim, int64_t totalElements, bool useDtiling = false);
     void SetTiling();
     void PrintTilingData();
     gert::TilingContext* context = nullptr;
@@ -201,7 +201,7 @@ void ModulateTilingOp::CalcTiling()
     SetTiling();
 }
 
-void ModulateTilingOp::CalcTilingParam(int64_t TilingDim, int totalElements, bool useDtiling)
+void ModulateTilingOp::CalcTilingParam(int64_t TilingDim, int64_t totalElements, bool useDtiling)
 {
     context->SetTilingKey(TilingDim);
     this->tilingData.tailLength = totalElements / this->coreNum;

@@ -90,6 +90,11 @@ static bool CheckShape(
 {
     op::Shape selfShape = self->GetViewShape();
     size_t selfDimNum = selfShape.GetDimNum();
+    // 对非ND数据格式增加warning
+    if (self->GetStorageFormat() != op::Format::FORMAT_ND || scaleOptional->GetStorageFormat() != op::Format::FORMAT_ND 
+                                                    || shiftOptional->GetStorageFormat() != op::Format::FORMAT_ND) {
+        OP_LOGW("aclnnModulate only support ND format");
+    }
     // self的维度必须为3
     if (selfDimNum != 3) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of self must be 3, but got %zu.", selfDimNum);

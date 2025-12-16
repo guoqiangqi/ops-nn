@@ -155,7 +155,7 @@ aclnnStatus aclnnModulate(
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>self、scaleOptional、shiftOptional的数据类型和数据格式不在支持的范围之内。</td>
+      <td>self、scaleOptional、shiftOptional的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>self、scaleOptional、shiftOptional之间的shape不满足约束。</td>
