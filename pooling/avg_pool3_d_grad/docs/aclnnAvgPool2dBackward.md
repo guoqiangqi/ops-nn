@@ -45,11 +45,11 @@ aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(
   const aclIntArray *kernelSize,
   const aclIntArray *stride,
   const aclIntArray *padding,
-  const bool         ceilMode,
-  const bool         countIncludePad,
-  const int64_t      divisorOverride,
-  const int8_t       cubeMathType,
-  const aclTensor   *gradInput,
+  bool               ceilMode,
+  bool               countIncludePad,
+  int64_t            divisorOverride,
+  int8_t             cubeMathType,
+  aclTensor         *gradInput,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

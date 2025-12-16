@@ -60,8 +60,8 @@
 aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(
   const aclTensor   *self,
   const aclIntArray *outputSize,
-  const aclTensor   *outputOut,
-  const aclTensor   *indicesOut,
+  aclTensor         *outputOut,
+  aclTensor         *indicesOut,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

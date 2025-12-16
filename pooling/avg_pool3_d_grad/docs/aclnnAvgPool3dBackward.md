@@ -34,9 +34,11 @@
   $$
 
   若ceil_mode为true，且满足
+
   $$
   (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
   $$
+  
   则D_{out}的shape需减1。H_{out},W_{out}同理。
 
 ## 函数原型
@@ -50,10 +52,10 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(
   const aclIntArray *kernelSize,
   const aclIntArray *stride,
   const aclIntArray *padding,
-  const bool         ceilMode,
-  const bool         countIncludePad,
-  const int64_t      divisorOverride,
-  const aclTensor   *output,
+  bool               ceilMode,
+  bool               countIncludePad,
+  int64_t            divisorOverride,
+  aclTensor         *output,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

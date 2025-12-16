@@ -46,7 +46,7 @@ aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
   const bool         countIncludePad,
   const int64_t      divisorOverride,
   const int8_t       cubeMathType,
-  const aclTensor   *out,
+  aclTensor         *out,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

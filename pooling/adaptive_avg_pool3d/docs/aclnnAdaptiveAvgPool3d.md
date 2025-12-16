@@ -23,7 +23,7 @@
 aclnnStatus aclnnAdaptiveAvgPool3dGetWorkspaceSize(
   const aclTensor   *self,
   const aclIntArray *outputSize,
-  const aclTensor   *out,
+  aclTensor         *out,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

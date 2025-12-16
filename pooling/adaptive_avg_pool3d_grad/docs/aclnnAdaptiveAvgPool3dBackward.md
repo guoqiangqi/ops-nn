@@ -23,7 +23,7 @@
 aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(
   const aclTensor   *gradOutput,
   const aclTensor   *self,
-  const aclTensor   *out,
+  aclTensor         *out,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

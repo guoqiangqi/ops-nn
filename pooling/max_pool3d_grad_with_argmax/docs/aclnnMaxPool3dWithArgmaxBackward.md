@@ -31,7 +31,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize(
   const aclIntArray *padding,
   const aclIntArray *dilation,
   bool               ceilMode,
-  const aclTensor   *gradInput,
+  aclTensor         *gradInput,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

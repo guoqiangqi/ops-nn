@@ -25,8 +25,8 @@
 aclnnStatus aclnnAdaptiveMaxPool2dGetWorkspaceSize(
   const aclTensor   *self,
   const aclIntArray *outputSize,
-  const aclTensor   *outputOut,
-  const aclTensor   *indicesOut,
+  aclTensor         *outputOut,
+  aclTensor         *indicesOut,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```
@@ -182,7 +182,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
         <td>outputOut的shape与实际输出shape不匹配。</td>
       </tr>
       <tr>
-        <td>self的format不是NCHW/NHWC/NCL这两种format。</td>
+        <td>self的format不是NCHW/NHWC/NCL这三种format。</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_INNER_NULLPTR</td>

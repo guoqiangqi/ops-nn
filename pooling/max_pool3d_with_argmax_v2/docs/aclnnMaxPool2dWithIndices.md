@@ -45,8 +45,8 @@ aclnnStatus aclnnMaxPool2dWithIndicesGetWorkspaceSize(
   const aclIntArray *padding,
   const aclIntArray *dilation,
   bool               ceilMode,
-  const aclTensor   *out,
-  const aclTensor   *indices,
+  aclTensor         *out,
+  aclTensor         *indices,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

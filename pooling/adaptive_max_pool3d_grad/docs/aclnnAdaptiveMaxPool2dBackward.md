@@ -38,7 +38,7 @@ aclnnStatus aclnnAdaptiveMaxPool2dBackwardGetWorkspaceSize(
   const aclTensor   *gradOutput,
   const aclTensor   *self,
   const aclTensor   *indices,
-  const aclTensor   *gradInput,
+  aclTensor         *gradInput,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```

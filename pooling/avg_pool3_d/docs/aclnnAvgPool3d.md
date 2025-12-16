@@ -49,7 +49,7 @@ aclnnStatus aclnnAvgPool3dGetWorkspaceSize(
   const bool         ceilMode,
   const bool         countIncludePad,
   const int64_t      divisorOverride,
-  const aclTensor   *out,
+  aclTensor         *out,
   uint64_t          *workspaceSize,
   aclOpExecutor     **executor)
 ```
