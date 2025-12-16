@@ -60,15 +60,35 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    
+    // 获取输入shape
+    uint32_t shape[8] = {0};
+    for(int i = 0; i != 8; i++) shape[i] = 1;
+    const gert::StorageShape* x1_shape = context->GetInputShape(0);
+    uint32_t dims = x1_shape->GetStorageShape().GetDimNum();
     // 获取axis属性
     const gert::RuntimeAttrs *attrs = context->GetAttrs();
     auto *attr0 = attrs->GetListInt(0);
-    int64_t axis = -1;
+    int64_t axis = -1, axisL = 9999, axisR = -1;
     if (attr0 != nullptr && attr0->GetSize() > 0) {
         // 获取数据指针，然后访问第一个元素
         const int64_t* data_ptr = attr0->GetData();
-        axis = data_ptr[0];  
+        for(int i = 0; i < attr0->GetSize(); i++) {
+            int curl = data_ptr[i];
+            curl = curl == -1 ? dims - 1 : curl;
+            axisL = curl < axisL ? curl : axisL;
+            axisR = curl > axisR ? curl : axisR;
+        }
+        int index = 0;
+        for (int i = 0; i < x1_shape->GetStorageShape().GetDimNum(); i++) {
+            if(i >= axisL && i <= axisR) {
+                shape[index] *= x1_shape->GetStorageShape().GetDim(i);
+                if(i == axisR) {axis = index; index++;}
+            } else {
+                shape[index] = x1_shape->GetStorageShape().GetDim(i);
+                index++;
+            }
+        }
+        dims = dims + axisL - axisR;
     }
     
     // 获取平台信息
@@ -87,18 +107,18 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     
     // 获取输入shape
-    uint32_t shape[8] = {0};
-    const gert::StorageShape* x1_shape = context->GetInputShape(0);
-    uint32_t dims = x1_shape->GetStorageShape().GetDimNum();
+    // uint32_t shape[8] = {0};
+    // const gert::StorageShape* x1_shape = context->GetInputShape(0);
+    // uint32_t dims = x1_shape->GetStorageShape().GetDimNum();
     
     // 复制原始shape
-    for (int i = 0; i < x1_shape->GetStorageShape().GetDimNum(); i++) {
-        shape[i] = x1_shape->GetStorageShape().GetDim(i);
-    }
-    std::cout << "axis: " << axis << " dims: " << dims << " shape0: " << shape[0] << " shape1: " << shape[1] << " shape2: " << shape[2] << std::endl;
+    // for (int i = 0; i < x1_shape->GetStorageShape().GetDimNum(); i++) {
+    //     shape[i] = x1_shape->GetStorageShape().GetDim(i);
+    // }
+    // std::cout << "axis: " << axis << " dims: " << dims << " shape0: " << shape[0] << " shape1: " << shape[1] << " shape2: " << shape[2] << std::endl;
     // 处理axis
-    if (axis == -1) axis = dims - 1;
-    
+    // if (axis == -1) axis = dims - 1;
+    auto dt = context->GetInputTensor(0)->GetDataType();
     // 根据axis重新组织shape
     if (axis == dims - 1) {
         // 当axis是最后一个维度时，转换为2D
@@ -113,6 +133,7 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
         }
         dims = 2;
         axis = 1;
+        coreNum = shape[0] < coreNum ? shape[0] : coreNum;
     } else {
         // 当axis不是最后一个维度时，转换为3D
         for (int i = axis + 2; i < dims; i++) {
@@ -131,6 +152,13 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
         }
         dims = 3;
         axis = 1;
+        if (dt == ge::DT_FLOAT16 || dt == ge::DT_FLOAT) {
+            int total = shape[0] * ((shape[2] + 63) / 64);
+            coreNum = total < coreNum ? total : coreNum;
+        } else {
+            int total = shape[0] * ((shape[2] + 127) / 128);
+            coreNum = total < coreNum ? total : coreNum;
+        }
     }
     
     // 设置tiling数据
@@ -144,7 +172,7 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(coreNum);
     
     // 根据数据类型和维度设置tiling key
-    auto dt = context->GetInputTensor(0)->GetDataType();
+    // auto dt = context->GetInputTensor(0)->GetDataType();
     // if (dt == ge::DT_FLOAT) {
     //     if (dims == 2)
     //         context->SetTilingKey(1);
