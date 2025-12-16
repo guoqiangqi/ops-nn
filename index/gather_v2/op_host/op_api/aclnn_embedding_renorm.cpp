@@ -187,6 +187,10 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef,
   auto firstGatherV2 = l0op::GatherV2(selfRefContiguous, GATHERV2_DEFAULT_AXIS, indicesReshape, uniqueExecutor.get());
   CHECK_RET(firstGatherV2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
+  if (std::isnan(maxNorm)) {
+      maxNorm = std::numeric_limits<float>::infinity();
+  }
+
   // 调用l0算子Renorm进行计算，mid_output-> embeddingRenormRenorm
   auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
                              static_cast<float>(maxNorm), uniqueExecutor.get());
