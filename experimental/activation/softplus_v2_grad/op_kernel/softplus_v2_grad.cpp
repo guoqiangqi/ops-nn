@@ -125,6 +125,7 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
     uint32_t copyLength = this->processDataNum;
     uint32_t offset = progress * this->tileDataNum;
     
+    // 0 --> float16
     if (dataType == 0) {
         LocalTensor<half> gradOutputLocal = gradOutputQueue.AllocTensor<half>();
         LocalTensor<half> selfLocal = selfQueue.AllocTensor<half>();
@@ -133,6 +134,7 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
         DataCopy(selfLocal, selfGmHalf[offset], copyLength);
         gradOutputQueue.EnQue(gradOutputLocal);
         selfQueue.EnQue(selfLocal);
+    // 1 --> float32
     } else if (dataType == 1) {
         LocalTensor<float> gradOutputLocal = gradOutputQueue.AllocTensor<float>();
         LocalTensor<float> selfLocal = selfQueue.AllocTensor<float>();
@@ -140,6 +142,7 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyIn(int32_t progress) {
         DataCopy(selfLocal, selfGmFloat[offset], copyLength);
         gradOutputQueue.EnQue(gradOutputLocal);
         selfQueue.EnQue(selfLocal);
+    // 2 --> bfloat16
     } else if (dataType == 2) {
         LocalTensor<bfloat16_t> gradOutputLocal = gradOutputQueue.AllocTensor<bfloat16_t>();
         LocalTensor<bfloat16_t> selfLocal = selfQueue.AllocTensor<bfloat16_t>();
