@@ -359,6 +359,35 @@ function(gen_ops_info_and_python)
   if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
     return()
   endif()
+
+  add_custom_target(common_copy
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
+    COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
+    COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/matmul_act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
+    COMMAND cp -r ${PROJECT_SOURCE_DIR}/*/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+    COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+  )
+
+  if(ENABLE_PACKAGE)
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/act
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/matmul_act
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch35/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/arch35
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/inc/
+      DESTINATION ${IMPL_INSTALL_DIR}/inc
+    )
+  endif()
   
   add_ops_impl_target(
     TARGET ascendc_impl_gen
