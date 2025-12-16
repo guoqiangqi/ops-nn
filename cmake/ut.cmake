@@ -258,13 +258,26 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     set(COMPILED_OPS_UT "${COMPILED_OPS_UT}" CACHE STRING "Compiled Ops" FORCE)
 
     set(KERNEL_COPY_TARGET "ascendc_kernel_ut_src_copy_${opName}")
-    ## kernel src copy
-    kernel_src_copy(
-        TARGET ${KERNEL_COPY_TARGET}
-        OP_LIST ${COMPILED_OPS_UT}
-        IMPL_DIR ${COMPILED_OP_DIRS_UT}
-        DST_DIR ${ASCEND_KERNEL_SRC_DST}
-    )
+    set(KERNEL_COMMON_COPY_TARGET "ascendc_kernel_ut_common_src_copy_${opName}")
+    if(NOT TARGET ${KERNEL_COPY_TARGET})
+        add_custom_target(${KERNEL_COMMON_COPY_TARGET}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/act
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/matmul_act/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/matmul_act
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/*/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
+        )
+        ## kernel src copy
+        kernel_src_copy(
+            TARGET ${KERNEL_COPY_TARGET}
+            OP_LIST ${COMPILED_OPS_UT}
+            IMPL_DIR ${COMPILED_OP_DIRS_UT}
+            DST_DIR ${ASCEND_KERNEL_SRC_DST}
+        )
+        add_dependencies(${KERNEL_COPY_TARGET} ${KERNEL_COMMON_COPY_TARGET})
+    endif()
 
     ## get/standardize opType
     set(opType "")
