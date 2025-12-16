@@ -78,7 +78,7 @@
 
 ## 约束说明
 
-- 不支持空tensor。
+- 支持空tensor，空tensor场景下不支持bias。
 - 支持连续tensor，[非连续tensor](../../docs/zh/context/非连续的Tensor.md)只支持转置场景。
 
 ## 调用说明
