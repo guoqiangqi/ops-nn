@@ -241,8 +241,15 @@ def main(repository_path, soc, group_size):
                         result[4].append(op_name)
                     else:
                         remain.append(op_name)
-    zero_tensor_num = sum(1 for lst in result if len(lst) == 0)
-    result = sorted(result)
+    filtered_result = []
+    for i in range(0, 5):
+        result[i] = sorted(result[i])
+        if len(result[i]) == 0:
+            zero_tensor_num += 1
+        else:
+            filtered_result.append(result[i])
+
+    result = sorted(filtered_result)
     remain = sorted(remain)
     remain = split_list_by_num_groups(remain, group_size - 5 + zero_tensor_num if group_size > 8 else group_size)
     result.extend(remain)
