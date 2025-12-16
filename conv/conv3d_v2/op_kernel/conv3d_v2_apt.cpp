@@ -13,9 +13,9 @@
  * \brief
  */
 
-#include "arch35/conv3dv2.h"    
-#include "arch35/group_conv3dv2.h"  
-#include "arch35/conv3dv2_tilingkey.h"
+#include "arch35/conv3d_v2.h"
+#include "arch35/conv3d_v2_group.h"
+#include "arch35/conv3d_v2_tilingkey.h"
 
 using namespace AscendC;
 using namespace Conv3DV2Key;
