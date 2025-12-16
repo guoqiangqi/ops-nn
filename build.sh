@@ -879,21 +879,7 @@ build_ut() {
     mkdir -p "${BUILD_PATH}"
   fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
-  if [[ "$CI_MODE" == "TRUE" ]]; then
-    # ci 模式
-    for triger_option in "${TRIGER_UTS[@]}"; do
-      ut_args=(${triger_option//:/ })
-      if [[ "${UT_TARGES[@]}" =~ "${ut_args[0]}" ]]; then
-        echo "Triger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
-        cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
-        cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
-      else
-        echo "Not need triger Ut: ${ut_args[0]}"
-      fi
-    done
-  else
-    cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
-  fi
+  cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
 }
 
 build_single_example() {
@@ -1062,12 +1048,6 @@ main() {
 
   mkdir -p "${BUILD_PATH}"
   cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} ..
-
-  if [[ "$CI_MODE" == "TRUE" ]]; then
-    set_ci_mode
-  elif [[ -n $COMPILED_OPS ]]; then
-    parse_op_dependencies
-  fi
 
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} ..
 
