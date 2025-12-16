@@ -1256,6 +1256,55 @@ affinity format.");
     return ACLNN_SUCCESS;
 }
 
+aclnnStatus aclnnQuantBatchMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
+                                                          const aclTensor *x2Scale, const aclTensor *yScale,
+                                                          const aclTensor *x1Offset, const aclTensor *x2Offset,
+                                                          const aclTensor *yOffset, const aclTensor *bias, bool transposeX1,
+                                                          bool transposeX2, int64_t groupSize, aclTensor *out,
+                                                          uint64_t *workspaceSize, aclOpExecutor **executor)
+{
+    L2_DFX_PHASE_1(aclnnQuantBatchMatmulWeightNz,
+                   DFX_IN(x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, transposeX1, transposeX2,
+                          groupSize),
+                   DFX_OUT(out));
+
+    if (!checkNotSupportParam(yScale, x1Offset, yOffset, groupSize)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    auto ret = CheckWeightNzParams910_95(x1, x2, out);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (x2 == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "QuantBatchMatmul WeightNz do not support x2 is nullptr.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    int64_t viewDimNum = x2->GetViewShape().GetDimNum();
+    if(viewDimNum < MIN_DIM_NUM_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %ld.", viewDimNum);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
+
+    op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2);
+    if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
+      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+              "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
+aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
+affinity format.");
+      return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(std::tie(x1, x2, x2Scale), std::tie(x2Offset, x1Scale, bias),
+                                                      std::tie(transposeX1, transposeX2), out, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnQuantMatmulV3(void *workspace, uint64_t workspaceSize,
                                aclOpExecutor *executor, aclrtStream stream) {
     L2_DFX_PHASE_2(aclnnQuantMatmulV3);
@@ -1271,5 +1320,11 @@ aclnnStatus aclnnQuantMatmulV4(void *workspace, uint64_t workspaceSize,
 aclnnStatus aclnnQuantMatmulWeightNz(void *workspace, uint64_t workspaceSize,
                                aclOpExecutor *executor, aclrtStream stream) {
     L2_DFX_PHASE_2(aclnnQuantMatmulWeightNz);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnQuantBatchMatmulWeightNz(void *workspace, uint64_t workspaceSize,
+                               aclOpExecutor *executor, aclrtStream stream) {
+    L2_DFX_PHASE_2(aclnnQuantBatchMatmulWeightNz);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

@@ -46,6 +46,13 @@ ACLNN_API aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *
                                                                bool transposeX2, int64_t groupSize, aclTensor *out,
                                                                uint64_t *workspaceSize, aclOpExecutor **executor);
 
+ACLNN_API aclnnStatus aclnnQuantBatchMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2,
+                                                                    const aclTensor *x1Scale, const aclTensor *x2Scale,
+                                                                    const aclTensor *yScale, const aclTensor *x1Offset,
+                                                                    const aclTensor *x2Offset, const aclTensor *yOffset,
+                                                                    const aclTensor *bias, bool transposeX1,
+                                                                    bool transposeX2, int64_t groupSize, aclTensor *out,
+                                                                    uint64_t *workspaceSize, aclOpExecutor **executor);
 /**
  * @brief aclnnQuantMatmulWeightNz的第二段接口，用于执行计算。
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
@@ -56,7 +63,8 @@ ACLNN_API aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *
  */
 ACLNN_API aclnnStatus aclnnQuantMatmulWeightNz(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
                                                aclrtStream stream);
-
+ACLNN_API aclnnStatus aclnnQuantBatchMatmulWeightNz(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
+                                                    aclrtStream stream);
 #ifdef __cplusplus
 }
 #endif
