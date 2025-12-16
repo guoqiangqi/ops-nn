@@ -158,14 +158,17 @@ __aicore__ inline void KernelSoftplusV2Grad::CopyOut(int32_t progress) {
     uint32_t copyLength = this->processDataNum;
     uint32_t offset = progress * this->tileDataNum;
     
+    // 0 --> float16
     if (dataType == 0) {
         LocalTensor<half> yLocal = gradInputQueue.DeQue<half>();
         DataCopy(gradInputGmHalf[offset], yLocal, copyLength);
         gradInputQueue.FreeTensor(yLocal);
+    // 1 --> float32
     } else if (dataType == 1) {
         LocalTensor<float> yLocal = gradInputQueue.DeQue<float>();
         DataCopy(gradInputGmFloat[offset], yLocal, copyLength);
         gradInputQueue.FreeTensor(yLocal);
+    // 2 --> bfloat16
     } else if (dataType == 2) {
         LocalTensor<bfloat16_t> yLocal = gradInputQueue.DeQue<bfloat16_t>();
         DataCopy(gradInputGmBf16[offset], yLocal, copyLength);
