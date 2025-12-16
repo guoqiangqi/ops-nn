@@ -743,10 +743,19 @@ void ConvBase::GetBlockDimRangeHWsplitMode()
     ConvCalcCommFactor(shapeInfo_.ho, aicoreNum_, blockDimRanges_.hoRange);
     ConvBlockDimFactorMix(shapeInfo_.ho, blockDimRanges_.hoRange, blockDimRanges_.aicNumRange);
     if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG) {
-        ConvCalcCommFactor(shapeInfo_.wo, aicoreNum_, blockDimRanges_.woRange);
-        ConvBlockDimFactorMix(shapeInfo_.wo, blockDimRanges_.woRange, blockDimRanges_.aicNumRange);
+        // 如果 L1 全载，优先使用在 batch 轴绑核, wo 最大的绑轴数量为 aicoreNum_ / max(batchRange),
+        uint64_t fMapDtypeSize = dtypeSizeTab.at(descInfo_.fMapDtype);
+        uint64_t kAL1max = ConvAlignB(shapeInfo_.ci, convOpsConstParams_.k0);
+        uint64_t fmapUsedL1Size = ConvAlignB(shapeInfo_.wi * kAL1max * fMapDtypeSize, C0_SIZE);
+        if (fmapUsedL1Size < ConvCeilDiv(opInfo_->l1Size, CONST_VALUE_2)) {
+            uint32_t woRangeMaxConv1D = ConvCeilDiv(aicoreNum_, shapeInfo_.batch);
+            ConvCalcCommFactor(shapeInfo_.wo, woRangeMaxConv1D, blockDimRanges_.woRange);
+        } else {
+            ConvCalcCommFactor(shapeInfo_.wo, aicoreNum_, blockDimRanges_.woRange);
+            ConvBlockDimFactorMix(shapeInfo_.wo, blockDimRanges_.woRange, blockDimRanges_.aicNumRange);
+        }
         return;
-    }
+    }                                         
     blockDimRanges_.woRange.emplace_back(1);
 
     if (shapeInfo_.wo < GetMinBurstNum()) {
