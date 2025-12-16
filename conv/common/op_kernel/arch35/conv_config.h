@@ -173,11 +173,7 @@ struct GetDstType<float> {
 
 template <>
 struct GetDstType<half> {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    using Type = int32_t;
-#else
     using Type = float;
-#endif
 };
 
 template <>

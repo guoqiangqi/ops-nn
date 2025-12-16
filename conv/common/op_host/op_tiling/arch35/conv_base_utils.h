@@ -259,11 +259,9 @@ constexpr uint64_t L0C_SIZE = 262144;
 constexpr uint64_t FB_SIZE_910_55 = 6144;
 constexpr uint64_t FB_SIZE_910_95 = 4096;
 constexpr uint64_t FB_SIZE_910B = 2048;
-constexpr uint64_t FB_SIZE_MC62CM12A = 6144;
 constexpr uint64_t BT_SIZE_910_55 = 4096;
 constexpr uint64_t BT_SIZE_910_95 = 4096;
 constexpr uint64_t BT_SIZE_910B = 1024;
-constexpr uint64_t BT_SIZE_MC62CM12A = 4096;
 constexpr uint64_t BIAS_TABLE_SIZE = 4096;
 constexpr uint64_t OPT_GROUP_RESERVED_SIZE = 256;
 constexpr uint64_t WEIGHT_UB_NUMS = 2;
@@ -323,12 +321,6 @@ const std::vector<std::vector<ge::Format>> SUPPORT_CONV2D_FORMAT_LIST = {
     {ge::Format::FORMAT_NHWC, ge::Format::FORMAT_HWCN, ge::Format::FORMAT_NHWC}
 };
 
-const std::vector<std::vector<ge::Format>> SUPPORT_CONV2D_FORMAT_LIST_MC62CM12A = {
-    {ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW},
-    {ge::Format::FORMAT_NCHW, ge::Format::FORMAT_HWCN, ge::Format::FORMAT_NCHW},
-    {ge::Format::FORMAT_NHWC, ge::Format::FORMAT_HWCN, ge::Format::FORMAT_NHWC}
-};
-
 const std::vector<std::vector<ge::Format>> SUPPORT_QUANT_CONV2D_FORMAT_LIST = {
     {ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW}
 };
@@ -353,13 +345,6 @@ const std::vector<std::vector<ge::Format>> SUPPORT_CONV3D_DEFAULT_FORMAT_LIST = 
 // ExtendConv2D fmap, weight, output supprot format list
 const std::vector<std::vector<ge::Format>> EXTENDCONV2D_SUPPORT_FORMAT_LIST = {
     {ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW},
-    {ge::Format::FORMAT_NHWC, ge::Format::FORMAT_HWCN, ge::Format::FORMAT_NHWC}
-};
-
-// ExtendConv2D fmap, weight, output supprot format list
-const std::vector<std::vector<ge::Format>> EXTENDCONV2D_SUPPORT_FORMAT_LIST_MC62CM12A = {
-    {ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_NCHW},
-    {ge::Format::FORMAT_NCHW, ge::Format::FORMAT_HWCN, ge::Format::FORMAT_NCHW},
     {ge::Format::FORMAT_NHWC, ge::Format::FORMAT_HWCN, ge::Format::FORMAT_NHWC}
 };
 

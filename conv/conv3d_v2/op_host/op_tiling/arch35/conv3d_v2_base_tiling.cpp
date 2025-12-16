@@ -61,8 +61,6 @@ void Conv3dBaseTilingV2::SetApiInputPlatformInfo(const platform_ascendc::SocVers
     apiInputPlatformInfo_.l0ASize = opInfo_->l0aSize;
     apiInputPlatformInfo_.l0BSize = opInfo_->l0bSize;
     apiInputPlatformInfo_.ubSize = opInfo_->ubSize;
-    apiInputPlatformInfo_.btSize = socBTsizeMap.at(curShortSoc);
-    apiInputPlatformInfo_.fbSize = socFBsizeMap.at(curShortSoc);
     OP_LOGD(context_->GetNodeName(),
         "%s AscendC: Tiling get platformInfo: l1Size: %ld, l0CSize: %ld, l0ASize: %ld, l0BSize: %ld, ubSize: %ld" \
         "btSize: %ld, fbSize: %ld, socName: %s.", paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize,

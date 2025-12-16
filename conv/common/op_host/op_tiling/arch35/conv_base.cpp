@@ -941,14 +941,6 @@ void ConvBase::GetSupportedFormats(bool quantFlag, bool is2dFlag, const platform
             supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST : SUPPORT_CONV3D_DEFAULT_FORMAT_LIST;
             ss << "(quantFlag is disable and inputDtype is HIFLOAT8) is ";
         }
-    } else if (socVersion == platform_ascendc::SocVersion::MC62CM12A) {
-        if (extendConvFlag) {
-            supportFormats = EXTENDCONV2D_SUPPORT_FORMAT_LIST_MC62CM12A;
-            ss << "(extendConvFlag is enable) is ";
-        } else {
-            supportFormats = SUPPORT_CONV2D_FORMAT_LIST_MC62CM12A;
-            ss << "(extendConvFlag is disable) is ";
-        }
     } else {
         supportFormats = is2dFlag ? SUPPORT_CONV2D_DEFAULT_FORMAT_LIST : SUPPORT_CONV3D_DEFAULT_FORMAT_LIST;
         ss << "(default soc version) is ";

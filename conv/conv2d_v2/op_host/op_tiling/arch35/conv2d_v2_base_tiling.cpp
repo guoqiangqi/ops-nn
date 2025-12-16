@@ -88,8 +88,6 @@ void Conv2dBaseTiling::SetApiInputPlatformInfo(const platform_ascendc::SocVersio
     apiInputPlatformInfo.l0ASize = opInfo_->l0aSize;
     apiInputPlatformInfo.l0BSize = opInfo_->l0bSize;
     apiInputPlatformInfo.ubSize = opInfo_->ubSize;
-    apiInputPlatformInfo.btSize = socBTsizeMap.at(curShortSoc);
-    apiInputPlatformInfo.fbSize = socFBsizeMap.at(curShortSoc);
     OP_LOGD(context_->GetNodeName(),
             "%s AscendC: Tiling get platformInfo: l1Size: %ld, l0CSize: %ld, l0ASize: %ld, l0BSize: %ld, ubSize: %ld," \
             "btSize: %ld, fbSize: %ld, socName: %s.", paramInfo_.nodeType.c_str(), opInfo_->l1Size, opInfo_->l0cSize,
@@ -231,11 +229,7 @@ void Conv2dBaseTiling::GetDescInfo()
         descInfo_.biasFormat =
             static_cast<ge::Format>(GetPrimaryFormat(context_->GetOptionalInputDesc(biasIndex)->GetStorageFormat()));
     }
-    if (IsMdcSoc(apiInputPlatformInfo.socVersion)) {
-        paramInfo_.paramsFormat = {descInfo_.fMapFormat, GetWeightFormat(), descInfo_.outFormat};
-    } else {
-        paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
-    }
+    paramInfo_.paramsFormat = {descInfo_.fMapFormat, descInfo_.weightFormat, descInfo_.outFormat};
     if (flagInfo_.extendConvFlag) {
         descInfo_.out1Format = static_cast<ge::Format>(
             GetPrimaryFormat(context_->GetOutputDesc(EXTENDCONV_OUTPUT_1_INDEX)->GetStorageFormat()));
@@ -256,10 +250,6 @@ uint64_t Conv2dBaseTiling::GetC04UbLoadMaxNsize()
 
 bool Conv2dBaseTiling::IsEnableC04()
 {
-    if (IsMdcSoc(apiInputPlatformInfo.socVersion)) {
-        return descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04;
-    }
-
     if (apiInputPlatformInfo.socVersion == platform_ascendc::SocVersion::ASCEND910_55) {
         return false;
     }

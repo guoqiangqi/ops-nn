@@ -89,12 +89,6 @@ struct Conv2dOriginFormatAixsPosInfo {
     uint32_t wIndex = 0;
 };
 
-// the function used by new MDC chip supporting fix-point operation
-inline bool IsMdcSoc(const platform_ascendc::SocVersion shortSoc)
-{
-    return shortSoc == platform_ascendc::SocVersion::MC62CM12A;
-}
-
 // the function used by judgeing operation type
 inline bool isQuantConv2D(const string& nodeType)
 {

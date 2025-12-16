@@ -99,16 +99,10 @@ public:
                   ((static_cast<uint64_t>(self_->ctx.convTiling->dilationW) & MASK_8) << DILATIONW_OFFSET) |
                   ((static_cast<uint64_t>(self_->ctx.convTiling->dilationH) & MASK_8) << DILATIONH_OFFSET) |
                   ((static_cast<uint64_t>(channelSize_) & MASK_16) << CIN_OFFSET);
-            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-            #else
             param_.SetConfig1(xt_);
-            #endif
         }
         xm_ = ((currentKL0 & MASK_16) << 0) | ((posK & MASK_16) << POSK_OFFSET) | xmtmp_;
-        #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        #else
         param_.SetConfig0(xm_);
-        #endif
 
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
             uint32_t srcOffset = 0;
@@ -117,23 +111,13 @@ public:
                 self_->ctx.convTiling->cinAInCore : alignCinATailInCore_) * realHixWi;
             uint32_t dstBatchStride = currentML0Align_ * self_->ctx.convTiling->kL0;
             for (uint16_t batchIter = 0; batchIter < self_->ctx.innerBatch; batchIter++) {
-                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                img2colv2_cbuf_to_ca((__ca__ typename Intf::FmapT *)self_->ctx.al0[dstOffset].GetPhyAddr(),
-                                    (__cbuf__ typename Intf::FmapT *)self_->ctx.al1[srcOffset].GetPhyAddr(), xm_, xt_);
-                #else
                 LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(self_->ctx.al0[dstOffset],
                                                                             self_->ctx.al1[srcOffset], param_);
-                #endif
                 srcOffset += srcBatchStride;
                 dstOffset += dstBatchStride;
             }
         } else {
-            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-            img2colv2_cbuf_to_ca((__ca__ typename Intf::FmapT *)self_->ctx.al0.GetPhyAddr(),
-                            (__cbuf__ typename Intf::FmapT *)self_->ctx.al1.GetPhyAddr(), xm_, xt_);
-            #else
             LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(self_->ctx.al0, self_->ctx.al1, param_);
-            #endif
         }
     };
 
@@ -154,10 +138,7 @@ private:
     uint16_t channelSize_ = 0;
     uint64_t c04KStepTail = 0;
     uint64_t realHixWi = 0;
-    #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    #else
     Load3DBitModeParam param_;
-    #endif
 };
 
 template <class Intf, typename OutputT, uint64_t FixpipeIdx = 0>

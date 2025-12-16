@@ -18,8 +18,7 @@ namespace optiling {
 namespace conv_ops_tiling {
 bool Conv2dBaseTiling::CheckSupportCacheTiling()
 {
-    if (apiInputPlatformInfo.socVersion != platform_ascendc::SocVersion::ASCEND910_95 &&
-        apiInputPlatformInfo.socVersion != platform_ascendc::SocVersion::MC62CM12A) {
+    if (apiInputPlatformInfo.socVersion != platform_ascendc::SocVersion::ASCEND910_95) {
         return false;
     }
 
