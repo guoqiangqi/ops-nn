@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -81,6 +81,8 @@ struct QuantBatchMatmulV3TestParam {
     uint64_t kernel_template_type;
     uint64_t pertoken;
     uint64_t option_attr;
+    // Tiling Key for A5 csv, default 0 in A2/A3
+    uint64_t tilingKey;
     std::string tilingData;
 };
 
@@ -178,6 +180,7 @@ public:
             param.kernel_template_type = stol(testParam[idx++]);
             param.pertoken = stol(testParam[idx++]);
             param.option_attr = stol(testParam[idx++]);
+            param.tilingKey = stol(testParam[idx++]);
             param.tilingData = testParam[idx++];
             params.push_back(param);
         }
@@ -229,7 +232,7 @@ public:
         if (param.kernelUtTarget == "quant_batch_matmul_v3_int32") {
             AscendC::SetKernelMode(KernelMode::AIC_MODE);
         } else {
-            AscendC::SetKernelMode(KernelMode::MIX_AIC_1_1);
+            AscendC::SetKernelMode(KernelMode::MIX_MODE);
         }
 
         auto wrapper = [param](
