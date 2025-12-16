@@ -28,10 +28,8 @@
             "attrs": [
                 {
                     "name": "axes",
-                    "index": 0,
-                    "dtype": "int32",
-                    "paramType": "required",
-                    "value": -1
+                    "dtype": "listint",
+                    "value": [-1]
                 }
             ]
         },
@@ -62,10 +60,8 @@
             "attrs": [
                 {
                     "name": "axes",
-                    "index": 0,
-                    "dtype": "int32",
-                    "paramType": "required",
-                    "value": -1
+                    "dtype": "listint",
+                    "value": [-1]
                 }
             ]
         },
@@ -96,10 +92,8 @@
             "attrs": [
                 {
                     "name": "axes",
-                    "index": 0,
-                    "dtype": "int32",
-                    "paramType": "required",
-                    "value": -1
+                    "dtype": "listint",
+                    "value": [-1]
                 }
             ]
         },
@@ -130,10 +124,8 @@
             "attrs": [
                 {
                     "name": "axes",
-                    "index": 0,
-                    "dtype": "int32",
-                    "paramType": "required",
-                    "value": -1
+                    "dtype": "listint",
+                    "value": [-1]
                 }
             ]
         },
@@ -164,10 +156,8 @@
             "attrs": [
                 {
                     "name": "axes",
-                    "index": 0,
-                    "dtype": "int32",
-                    "paramType": "required",
-                    "value": -1
+                    "dtype": "listint",
+                    "value": [-1]
                 }
             ]
         },
@@ -198,10 +188,8 @@
             "attrs": [
                 {
                     "name": "axes",
-                    "index": 0,
-                    "dtype": "int32",
-                    "paramType": "required",
-                    "value": -1
+                    "dtype": "listint",
+                    "value": [-1]
                 }
             ]
         }
