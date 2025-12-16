@@ -189,6 +189,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
     LocalTensor<float> gradInputFloat = mainCompute[tensorSize * 2];
 
     // 数据类型转换
+    // 0 --> float16
     if (dataType == 0) {
         LocalTensor<half> gradOutputLocal = gradOutputQueue.DeQue<half>();
         LocalTensor<half> selfLocal = selfQueue.DeQue<half>();
@@ -196,6 +197,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
         Cast(selfFloat, selfLocal, RoundMode::CAST_NONE, this->processDataNum);
         gradOutputQueue.FreeTensor(gradOutputLocal);
         selfQueue.FreeTensor(selfLocal);
+    // 1 --> float32
     } else if (dataType == 1) {
         LocalTensor<float> gradOutputLocal = gradOutputQueue.DeQue<float>();
         LocalTensor<float> selfLocal = selfQueue.DeQue<float>();
@@ -203,6 +205,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
         DataCopy(selfFloat, selfLocal, this->processDataNum);
         gradOutputQueue.FreeTensor(gradOutputLocal);
         selfQueue.FreeTensor(selfLocal);
+    // 2 --> bfloat16
     } else if (dataType == 2) {
         LocalTensor<bfloat16_t> gradOutputLocal = gradOutputQueue.DeQue<bfloat16_t>();
         LocalTensor<bfloat16_t> selfLocal = selfQueue.DeQue<bfloat16_t>();
@@ -229,14 +232,17 @@ __aicore__ inline void KernelSoftplusV2Grad::Compute(int32_t progress) {
     Mul(gradInputFloat, gradOutputFloat, intermediate, computeLength);
 
     // 结果类型转换
+    // 0 --> float16
     if (dataType == 0) {
         LocalTensor<half> outputLocal = gradInputQueue.AllocTensor<half>();
         Cast(outputLocal, gradInputFloat, RoundMode::CAST_RINT, this->processDataNum);
         gradInputQueue.EnQue(outputLocal);
+    // 1 --> float32
     } else if (dataType == 1) {
         LocalTensor<float> outputLocal = gradInputQueue.AllocTensor<float>();
         DataCopy(outputLocal, gradInputFloat, this->processDataNum);
         gradInputQueue.EnQue(outputLocal);
+    // 2 --> float32
     } else if (dataType == 2) {
         LocalTensor<bfloat16_t> outputLocal = gradInputQueue.AllocTensor<bfloat16_t>();
         Cast(outputLocal, gradInputFloat, RoundMode::CAST_RINT, this->processDataNum);
