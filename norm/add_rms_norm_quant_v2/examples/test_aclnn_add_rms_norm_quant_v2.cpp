@@ -84,9 +84,9 @@ int main()
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> xShape = {64, 2};
-    std::vector<int64_t> gammaShape = {2};
-    std::vector<int64_t> yShape = {64, 2};
+    std::vector<int64_t> xShape = {64, 32};
+    std::vector<int64_t> gammaShape = {32};
+    std::vector<int64_t> yShape = {64, 32};
     long long xShapeSize = GetShapeSize(xShape);
     long long gammaShapeSize = GetShapeSize(gammaShape);
     void* x1DeviceAddr = nullptr;
