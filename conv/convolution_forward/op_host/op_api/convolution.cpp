@@ -981,14 +981,17 @@ static aclnnStatus ConvTranspose2dWithFlag(const aclTensor *input, const aclTens
     // 将inputSize刷新成预期的out的shape
     auto outputShapeVector = op::ToShapeVector(output->GetViewShape());
     inputSize = InitializeTensor(outputShapeVector, executor, input);
+    uint32_t execMode = useHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
     if (bias) {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DTranspose, OP_INPUT(inputSize, input, weight, bias), OP_OUTPUT(output),
                                     OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p,
-                                            auto_pad, output_shape1, hf32));
+                                    auto_pad, output_shape1, hf32),
+                                    OP_MODE(execMode));
     } else {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv2DTranspose, OP_INPUT(inputSize, input, weight), OP_OUTPUT(output),
                                     OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, outputPad4, 0, padding_p,
-                                            auto_pad, output_shape1, hf32));
+                                    auto_pad, output_shape1, hf32),
+                                    OP_MODE(execMode));
     }
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                           "ConvTranspose2d ADD_TO_LAUNCHER_LIST_AICORE failed.");
@@ -1049,22 +1052,22 @@ static aclnnStatus ConvTranspose3dWithFlag(const aclTensor *input, const aclTens
     vector<int64_t> caseInfo;
     Conv3DTransPoseV2Prarams params = {input, weight, output, stride, padding, dilation, outputPadding, static_cast<int>(groups)};
     ConstructCaseInfo(params, caseInfo);
+    uint32_t execMode = useHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
     if (groups > 1 || params.input->GetDataType() == DataType::DT_FLOAT ||
         IsConv3DTransposeV2WhiteListCase(caseInfo, CONV3D_TRANSPOSE_V2_WHITE_LIST) ||
         IsConv3DTransposeUseV2(params)) {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTransposeV2, OP_INPUT(inputSize, input, weight, nullptr, nullptr),
                                           OP_OUTPUT(output), OP_ATTR(stride5, pad5, dilation5, groups,
-                                          dataFormat, outputPad5, 0, paddingP, hf32));
-        OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                             "ConvTranspose3d ADD_TO_LAUNCHER_LIST_AICORE failed.");
+                                          dataFormat, outputPad5, 0, paddingP, hf32),
+                                          OP_MODE(execMode));
     } else {
         ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DTranspose, OP_INPUT(inputSize, input, weight), OP_OUTPUT(output),
                                           OP_ATTR(stride5, pad5, dilation5, groups,
-                                          dataFormat, outputPad5, 0, paddingP));
-        OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
-                                             "ConvTranspose3d ADD_TO_LAUNCHER_LIST_AICORE failed.");
+                                          dataFormat, outputPad5, 0, paddingP, hf32),
+                                          OP_MODE(execMode));
     }
-
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
+                                         "ConvTranspose3d ADD_TO_LAUNCHER_LIST_AICORE failed.");
     return ACLNN_SUCCESS;
 }
 
