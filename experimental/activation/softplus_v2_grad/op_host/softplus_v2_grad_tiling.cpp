@@ -23,7 +23,9 @@ namespace optiling {
 
 // 对齐计算函数（保留，用于host侧对齐计算）
 static uint32_t AlignSize(uint32_t size, uint32_t alignment) {
-    assert(alignment != 0 && "Alignment must not be zero (divide by zero risk)");
+    if (alignment == 0) {
+        return size;  // 避免除0
+    }
     return (size + alignment - 1) / alignment * alignment;
 }
 
@@ -84,19 +86,19 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
     // 设置数据类型标识
     uint32_t dataTypeFlag = 0;
     if (dataType == ge::DT_FLOAT16) {
-        // 枚举数据类型：代表DT_FLOAT16
+        // 枚举数据类型：0 代表DT_FLOAT16
         dataTypeFlag = 0;
-        // float16 输入 + float32多个缓冲区
+        // float16 输入 + float32多个缓冲区  --> 24
         UB_DATA_NUMBER = 24;
     } else if (dataType == ge::DT_FLOAT) {
-        // 枚举数据类型：代表DT_FLOAT
+        // 枚举数据类型：1 代表DT_FLOAT
         dataTypeFlag = 1;
-        // float32 输入 + float32多个缓冲区
+        // float32 输入 + float32多个缓冲区   --> 13
         UB_DATA_NUMBER = 13;
     } else if (dataType == ge::DT_BF16) {
-        // 枚举数据类型：代表DT_BF16
+        // 枚举数据类型：2 代表DT_BF16 
         dataTypeFlag = 2;
-        // bfloat16 输入 + float32多个缓冲区
+        // bfloat16 输入 + float32多个缓冲区  -- > 24
         UB_DATA_NUMBER = 24;
     }
 
