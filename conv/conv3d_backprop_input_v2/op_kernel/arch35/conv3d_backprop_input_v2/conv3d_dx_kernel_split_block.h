@@ -220,8 +220,10 @@ protected:
         if (this->enableVecTrans_) {
             kernelSplitStrideB_ = this->tiling_->wk *
                 (((this->tiling_->cin + BLOCK_CUBE - 1) >> 4) << 4); // 4 : 2的4次方
-        } else {
+        } else if (this->filterCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
             kernelSplitStrideB_ = this->tiling_->wk * this->tiling_->cin;
+        } else {
+            kernelSplitStrideB_ = this->tiling_->wk;
         }
     }
 
