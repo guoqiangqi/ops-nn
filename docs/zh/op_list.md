@@ -607,9 +607,9 @@
   <tr>
     <td>control</td>
     <td><a href="../../control/assert/README.md">assert</a></td>
+    <td>✓</td>
+    <td>✓</td>
     <td>✗</td>
-    <td>✓</td>
-    <td>✓</td>
     <td>✓</td>
     <td>AI CPU</td>
     <td>断言给定条件为 true，如果输入张量 input_condition 判定为 false，则打印 input_data 中的张量列表。</td>
@@ -617,12 +617,12 @@
   <tr>
     <td>control</td>
     <td><a href="../../control/identity/README.md">identity</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>AI CPU</td>
+    <td>返回一个与输入张量x具有相同形状和内容的张量y。</td>
   </tr>
   <tr>
     <td>control</td>
