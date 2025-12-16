@@ -28,6 +28,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGeGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeGlu”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnGeGluGetWorkspaceSize(
   const aclTensor *self,
@@ -77,7 +78,7 @@ aclnnStatus aclnnGeGlu(
       <td>self</td>
       <td>输入</td>
       <td>待进行GeGlu计算的入参，公式中的self。</td>
-      <td>支持空Tensor。</td>
+      <td>-</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -92,7 +93,7 @@ aclnnStatus aclnnGeGlu(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr> 
+    </tr>
       <tr>
       <td>approximate</td>
       <td>输入</td>
@@ -102,7 +103,7 @@ aclnnStatus aclnnGeGlu(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr> 
+    </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
@@ -146,9 +147,8 @@ aclnnStatus aclnnGeGlu(
   </tbody>
   </table>
   
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
   
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。

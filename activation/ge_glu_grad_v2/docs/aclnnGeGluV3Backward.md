@@ -21,6 +21,7 @@
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGeGluV3BackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeGluV3Backward”接口执行计算。
+
 ```Cpp
 aclnnStatus aclnnGeGluV3BackwardGetWorkspaceSize(
   const aclTensor *gradOutput,
@@ -72,7 +73,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>待进行GeGluV3Backward计算的入参，公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</li></ul></td>
+      <td><ul><li>shape中除dim维外，其它维的大小跟self一样，dim维的大小是self的一半。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -82,7 +83,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td>self</td>
       <td>输入</td>
       <td>GeGluV3Backward计算的入参，公式中的self。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
+      <td><ul><li>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -91,7 +92,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td>gelu</td>
       <td>输入</td>
       <td>GeGluV3Backward计算的入参，公式中的gelu。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput一样。</li><li>数据类型与self一致。</li></ul></td>
+      <td><ul><li>shape需要与gradOutput一样。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -106,7 +107,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr> 
+    </tr>
       <tr>
       <td>approximate</td>
       <td>输入</td>
@@ -116,7 +117,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr> 
+    </tr>
        <tr>
       <td>activateLeft</td>
       <td>输入</td>
@@ -126,7 +127,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td>-</td>
       <td>-</td>
       <td>-</td>
-    </tr> 
+    </tr>
     <tr>
       <td>gradInput</td>
       <td>输出</td>
@@ -160,9 +161,8 @@ aclnnStatus aclnnGeGluV3Backward(
   </tbody>
   </table>
 
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16。
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT32、FLOAT16。
   
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
@@ -200,7 +200,7 @@ aclnnStatus aclnnGeGluV3Backward(
       <td>参数approximate的取值范围不是0和1。</td>
     </tr>
   </tbody></table>
- 
+
 ## aclnnGeGluV3Backward
 
 - **参数说明：**
@@ -415,4 +415,3 @@ int main()
     return 0;
 }
 ```
-

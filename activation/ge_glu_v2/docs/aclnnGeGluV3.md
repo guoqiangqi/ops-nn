@@ -85,7 +85,7 @@ aclnnStatus aclnnGeGluV3(
       <td>self</td>
       <td>输入</td>
       <td>待进行GeGluV3计算的入参，公式中的self。</td>
-      <td>支持空Tensor。</td>
+      <td>-</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
