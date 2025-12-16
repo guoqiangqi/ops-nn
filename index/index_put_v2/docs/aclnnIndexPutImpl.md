@@ -113,8 +113,8 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>accumulate</td>
         <td>输入</td>
-        <td>累加或更新的操作类型标志位，True为累加，False为更新，Host侧的布尔值。</td>
-        <td>当accumulate为False，且indices有重复索引值的时候，结果不保序。</td>
+        <td>累加或更新的操作类型标志位，Host侧的布尔值。</td>
+        <td><ul><li>accumulate为True时为累加；</li><li>accumulate为False时为更新。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -153,6 +153,7 @@ aclnnStatus aclnnIndexPutImpl(
     </tbody></table>
 
     - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT。
+    - <term>昇腾910_95 AI处理器</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
 
 * **返回值**
 
