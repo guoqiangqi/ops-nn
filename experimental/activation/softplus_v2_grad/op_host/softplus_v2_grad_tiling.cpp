@@ -1,13 +1,12 @@
 /**
- * This program is free software, you can redistribute it and/or modify it.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 
 #include "../op_kernel/softplus_v2_grad_tiling_data.h"
 #include "tiling_base/tiling_util.h"
@@ -24,6 +23,7 @@ namespace optiling {
 
 // 对齐计算函数（保留，用于host侧对齐计算）
 static uint32_t AlignSize(uint32_t size, uint32_t alignment) {
+    assert(alignment != 0 && "Alignment must not be zero (divide by zero risk)");
     return (size + alignment - 1) / alignment * alignment;
 }
 
@@ -84,13 +84,19 @@ static ge::graphStatus SoftplusV2GradTilingFunc(gert::TilingContext* context) {
     // 设置数据类型标识
     uint32_t dataTypeFlag = 0;
     if (dataType == ge::DT_FLOAT16) {
+        // 枚举数据类型：代表DT_FLOAT16
         dataTypeFlag = 0;
+        // float16 输入 + float32多个缓冲区
         UB_DATA_NUMBER = 24;
     } else if (dataType == ge::DT_FLOAT) {
+        // 枚举数据类型：代表DT_FLOAT
         dataTypeFlag = 1;
+        // float32 输入 + float32多个缓冲区
         UB_DATA_NUMBER = 13;
     } else if (dataType == ge::DT_BF16) {
+        // 枚举数据类型：代表DT_BF16
         dataTypeFlag = 2;
+        // bfloat16 输入 + float32多个缓冲区
         UB_DATA_NUMBER = 24;
     }
 
