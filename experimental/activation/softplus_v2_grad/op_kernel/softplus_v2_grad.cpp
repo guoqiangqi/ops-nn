@@ -49,6 +49,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(TPipe* pipeIn, GM_ADDR gradOut
     }
 
     // 绑定全局缓冲区
+    // 0 --> float16
     if (dataType == 0) {
         auto gradOutputHalf = reinterpret_cast<__gm__ half*>(gradOutput);
         auto selfHalf = reinterpret_cast<__gm__ half*>(self);
@@ -57,6 +58,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(TPipe* pipeIn, GM_ADDR gradOut
         gradOutputGmHalf.SetGlobalBuffer(gradOutputHalf + globalOffset, this->coreDataNum);
         selfGmHalf.SetGlobalBuffer(selfHalf + globalOffset, this->coreDataNum);
         gradInputGmHalf.SetGlobalBuffer(gradInputHalf + globalOffset, this->coreDataNum);
+    // 1 --> float32
     } else if (dataType == 1) {
         auto gradOutputFloat = reinterpret_cast<__gm__ float*>(gradOutput);
         auto selfFloat = reinterpret_cast<__gm__ float*>(self);
@@ -65,6 +67,7 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(TPipe* pipeIn, GM_ADDR gradOut
         gradOutputGmFloat.SetGlobalBuffer(gradOutputFloat + globalOffset, this->coreDataNum);
         selfGmFloat.SetGlobalBuffer(selfFloat + globalOffset, this->coreDataNum);
         gradInputGmFloat.SetGlobalBuffer(gradInputFloat + globalOffset, this->coreDataNum);
+    // 2 --> bfloat16
     } else if (dataType == 2) {
         auto gradOutputBf16 = reinterpret_cast<__gm__ bfloat16_t*>(gradOutput);
         auto selfBf16 = reinterpret_cast<__gm__ bfloat16_t*>(self);
@@ -92,8 +95,10 @@ __aicore__ inline void KernelSoftplusV2Grad::Init(TPipe* pipeIn, GM_ADDR gradOut
     pipe->InitBuffer(selfQueue, BUFFER_NUM, bufferSizeCopy);
     pipe->InitBuffer(gradInputQueue, BUFFER_NUM, bufferSizeCopy);
     
+    // 3 --> 申请3个连续长度为bufferSizeCompute 缓冲区
     pipe->InitBuffer(mainComputeBuf, bufferSizeCompute * 3);
     pipe->InitBuffer(intermediateBuf, bufferSizeCompute);
+    // 4 --> 除4是因为mask使用int占空间为float的1/4
     pipe->InitBuffer(maskBuf, bufferSizeCompute / 4);
     pipe->InitBuffer(tempBuf1, bufferSizeCompute);
     pipe->InitBuffer(tempBuf2, bufferSizeCompute);
