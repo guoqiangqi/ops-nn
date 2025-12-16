@@ -83,10 +83,14 @@ public:
     }
 
     __aicore__ inline void CopyIn(uint32_t tileLIndex){
+        PipeBarrier<PIPE_ALL>();
         uint32_t allOffset, scaleOffset,LenD,lenD;
         CalculateOffsets(tileLIndex,allOffset,scaleOffset,LenD,lenD);
+        PipeBarrier<PIPE_ALL>();
         CopyInInput(allOffset,LenD,lenD);
+        PipeBarrier<PIPE_ALL>();
         CopyInGradOutput(allOffset,LenD,lenD);
+        PipeBarrier<PIPE_ALL>();
         CopyInScale(scaleOffset,lenD);
     }
     
@@ -98,17 +102,18 @@ public:
         computegradInputLocal.SetSize(currentL_ * alignedRowBytes);
 
         ComputeGradients(computeinputLocal,computegradOutputLocal,computescaleLocal,computegradInputLocal);
-
+        PipeBarrier<PIPE_ALL>();
         inputQueue_.FreeTensor(computeinputLocal);
         gradOutputQueue_.FreeTensor(computegradOutputLocal);
         scaleQueue_.FreeTensor(computescaleLocal);
+        PipeBarrier<PIPE_ALL>();
     }
     __aicore__ inline void CopyOut(uint32_t tileIndex){
         uint32_t allOffset, scaleOffset,LenD,lenD;
         CalculateOffsets(tileLIndex,allOffset,scaleOffset,LenD,lenD);
-
+        PipeBarrier<PIPE_ALL>();
         CopyOutGradInput(allOffset,LenD,lenD);
-
+        PipeBarrier<PIPE_ALL>();
         if (tileLIndex == tileNumL_ - 1 && (has_scale_ || has_shift_)){
             CopyOutScaleShift(scaleOffset, lenD);
         }
@@ -118,9 +123,12 @@ public:
         if (coreId_ >= cores_) return;
         for (tileBIndex = 0; tileBIndex < tileNumB_;++tileBIndex){
             for (tileDIndex = 0; tileDIndex < tileNumD_; ++tileDIndex){
+                UpdatetileParamsDsize();
                 for (tileLIndex = 0; tileLIndex < tileNumL_; ++tileLIndex){
                     CopyIn(tileLIndex);
+                    PipeBarrier<PIPE_ALL>();
                     Compute(tileLIndex);
+                    PipeBarrier<PIPE_ALL>();
                     CopyOut(tileLIndex);
                     PipeBarrier<PIPE_ALL>();
                 }
@@ -140,6 +148,17 @@ private:
         gradScaleGm_.SetGlobalBuffer((__gm__ float*)gradScaleGm);
     }
 
+    __aicore__ inline void UpdatetileParamsDsize(){
+        if (isDOverflow) {
+            d_size = (tileDIndex == tileNumD_ - 1) ? lastTileLengthD_ : totalcutD_ ;
+            rowBytes = d_size * sizeof(float);
+            uint32_t rowPadBytes = (32 - (rowBytes % 32)) % 32;
+            alignedRowBytes = rowBytes + rowPadBytes;
+            currentD_ = alignedRowBytes / sizeof(T);
+            rowPadElements = rowPadBytes / sizeof(T);
+            len_ = currentL_ * alignedRowBytes;
+        }
+    }
     __aicore__ inline void InitTilingParams(const ModulateGradTiling& tiling){
         has_scale_=tiling.has_scale;
         has_shift_=tiling.has_shift;
@@ -177,6 +196,7 @@ private:
             }
             cores_ = tiling.usedCores;
         }else{
+            d_start_ = 0;
             if (coreId_ < formerNum_){
                 b_index_ = coreId_ * formerLength_;
                 tileNumB_ = formerLength_;
@@ -195,7 +215,15 @@ private:
 
         if (isDOverflow) {
             totalcutD_ = MAX_TILE_LENGTH;
-            d_size = isDOverflow ? ((tileDIndex == tileNumD_ - 1) ? lastTileLengthD_ : totalcutD_) : totalD_;
+            uint32_t standard_rowBytes = totalcutD_ * sizeof(float);
+            uint32_t standard_rowPadBytes = (32 - (standard_rowBytes % 32)) % 32;
+            uint32_t standard_alignedRowBytes = standard_rowBytes + standard_rowPadBytes;
+            uint32_t standard_currentD = standard_alignedRowBytes / sizeof(T);
+
+            tileNumD_ = (totalD_ + standard_currentD -1) / standard_currentD;
+            lastTileLengthD_ = totalD_ - (tileNumD_ - 1) * standard_currentD;
+        
+            d_size = (tileDIndex == tileNumD_ - 1) ? lastTileLengthD_ : totalcutD_ ;
             rowBytes = d_size * sizeof(float);
             uint32_t rowPadBytes = (32 - (rowBytes % 32)) % 32;
             alignedRowBytes = rowBytes + rowPadBytes;
@@ -203,9 +231,7 @@ private:
             rowPadElements = rowPadBytes / sizeof(T);
             maxRowsPerTile_ = 1;
             currentL_ = 1;
-            tileNumD_ = (totalD_ + currentD_ -1) / currentD_;
             tileNumL_ = L_;
-            lastTileLengthD_ = totalD_ - (tileNumD_ - 1) * currentD_;
             len_ = currentL_ * alignedRowBytes;
         }else{
             d_size = totalD_;
@@ -215,7 +241,7 @@ private:
             currentD_ = alignedRowBytes / sizeof(T);
             rowPadElements = rowPadBytes / sizeof(T);
             maxRowsPerTile_ = MAX_TILE_LENGTH / currentD_;
-            tileNumD_ = 1;
+            tileNumD_ = 1; 
             tileNumL_ = (L_ + maxRowsPerTile_ -1) / maxRowsPerTile_;
             lastTileLengthL_ = L_ - (tileNumL_ - 1) * maxRowsPerTile_;
             currentL_ = (tileLIndex == tileNumL_ -1) ? lastTileLengthL_ : maxRowsPerTile_;
@@ -237,16 +263,32 @@ private:
 
     __aicore__ inline void CalculateOffsets(uint32_t tileLIndex, uint32_t& allOffset,uint32_t& scaleOffset,
                                                 uint32_t& LenD, uint32_t& lenD){
-        LenD = D_;
+        LenD = D_;                   
         if (isDOverflow){
             lenD = (tileDIndex == tileNumD_ - 1) ? lastTileLengthD_ : MAX_TILE_LENGTH;
-            uint32_t offset = tileLIndex * maxRowsPerTile_;
-            allOffset = (b_index_ + tileBIndex) * L_ * D_ + offset * D_ + d_start_ + MAX_TILE_LENGTH * tileDIndex;
-            scaleOffset = (b_index_ + tileBIndex) * D_ + d_start_ + MAX_TILE_LENGTH * tileDIndex;
+            uint32_t d_block_offset;
+            if (tileDIndex == 0){
+                d_block_offset = 0;
+            }else {
+                d_block_offset = tileDIndex * MAX_TILE_LENGTH;
+                if (d_block_offset + lenD >totalD_){
+                    d_block_offset = totalD_ - lenD;
+                }
+            }
+            uint32_t offset = tileLIndex;
+            allOffset = (b_index_ + tileBIndex) * L_ * D_ + offset * D_ + d_start_ + d_block_offset;
+            scaleOffset = (b_index_ + tileBIndex) * D_ + d_start_ + d_block_offset;
         }else{
             lenD = totalD_;
-            currentL_ = (tileLIndex == tileNumL_ - 1) ? lastTileLengthL_ : maxRowsPerTile_;
-            uint32_t offset = tileLIndex * maxRowsPerTile_;
+            uint32_t offset;
+            if(tileLIndex == tileNumL_ -1)
+            {
+                currentL_ = lastTileLengthL_;
+                offset = L_ - lastTileLengthL_;
+            }else {
+                currentL_ = maxRowsPerTile_;
+                offset = tileLIndex * maxRowsPerTile_;
+            }
             allOffset = (b_index_ + tileBIndex) * L_ * D_ + offset * D_ + d_start_;
             scaleOffset = (b_index_ + tileBIndex) * D_ + d_start_;
         }    
@@ -266,6 +308,7 @@ private:
 
         DataCopyPad(inputLocal[0],inputGm_[allOffset],inputCopyParams,inputpadParams);
         inputQueue_.EnQue(inputLocal);
+        PipeBarrier<PIPE_ALL>();
     }
     __aicore__ inline void CopyInGradOutput(uint32_t allOffset, uint32_t LenD,uint32_t lenD){
         LocalTensor<T> gradOutputLocal = gradOutputQueue_.AllocTensor<T>();
@@ -281,6 +324,7 @@ private:
 
         DataCopyPad(gradOutputLocal[0],gradOutputGm_[allOffset],gradOutputCopyParams,gradOutputCopypadParams);
         gradOutputQueue_.EnQue(gradOutputLocal);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyInScale(uint32_t scaleOffset, uint32_t lenD){
@@ -297,6 +341,7 @@ private:
 
         DataCopyPad(scaleLocal,scaleGm_[scaleOffset],scaleParams,scalePadParams);
         scaleQueue_.EnQue(scaleLocal);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void ComputeGradients(LocalTensor<T>& computeinputLocal,LocalTensor<T>& computegradOutputLocal, LocalTensor<T>& computescaleLocal,LocalTensor<T>& computegradInputLocal){
@@ -323,6 +368,7 @@ private:
             gradScaleLocalQueue_.EnQue(computegradScaleLocal_);}
         computegradShiftLocal_ = gradShiftLocalQueue_.DeQue<float>();
         computegradScaleLocal_ = gradScaleLocalQueue_.DeQue<float>();
+        PipeBarrier<PIPE_ALL>();
         if (has_scale_ || has_shift_){
             for (uint32_t l = 0; l<currentL_;++l){
                 uint32_t address = currentD_ * l;
@@ -331,9 +377,11 @@ private:
                 }
                 if(has_scale_){
                     Mul(computegradInputLocal[address],computegradOutputLocal[address],computescaleLocal[0],d_size);
+                    PipeBarrier<PIPE_V>();
                     Mul(currenttileGradScale[0],computeinputLocal[address],computegradOutputLocal[address],d_size);
                     PipeBarrier<PIPE_V>();
                     Add(tileGradScale[0],tileGradScale[0],currenttileGradScale[0],d_size);
+                    PipeBarrier<PIPE_V>();
                 }else{
                     DataCopy(computegradInputLocal[address],computegradOutputLocal[address],d_size);
                 }
@@ -341,9 +389,11 @@ private:
         }
         if (has_scale_){
             Add(computegradScaleLocal_, computegradScaleLocal_,tileGradScale, d_size);
+            PipeBarrier<PIPE_V>();
         }
         if (has_shift_){
             Add(computegradShiftLocal_, computegradShiftLocal_,tileGradShift, d_size);
+            PipeBarrier<PIPE_V>();
         }
         gradInputQueue_.EnQue(computegradInputLocal);
         gradScaleLocalQueue_.EnQue(computegradScaleLocal_);
@@ -351,6 +401,7 @@ private:
         tileGradShiftQueue_.FreeTensor(tileGradShift);
         tileGradScaleQueue_.FreeTensor(tileGradScale);
         currenttileGradScaleQueue_.FreeTensor(currenttileGradScale);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyOutGradInput(uint32_t allOffset,uint32_t LenD,uint32_t lenD){
@@ -364,8 +415,8 @@ private:
             0
         };
         DataCopyPad(gradInputGm_[allOffset],gradInputLocalout[0],inputParams);
-        PipeBarrier<PIPE_ALL>();
         gradInputQueue_.FreeTensor(gradInputLocalout);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyOutScaleShift(uint32_t ssOffset, uint32_t lenD){
@@ -374,18 +425,22 @@ private:
                 DataCopyExtParams scaleParams{1,static_cast<uint32_t>(rowBytes),0,0,0};
                 DataCopyPad(gradScaleGm_[ssOffset],gradScaleLocalout[0],scaleParams);
                 gradScaleLocalQueue_.FreeTensor(gradScaleLocalout);
+                PipeBarrier<PIPE_ALL>();
             }else{
                 LocalTensor<T> gradScaleLocalout = gradScaleLocalQueue_.DeQue<float>();
                 gradScaleLocalQueue_.FreeTensor(gradScaleLocalout);
+                PipeBarrier<PIPE_ALL>();
             }
         if (has_shift_){
                 LocalTensor<T> gradShiftLocalout = gradShiftLocalQueue_.DeQue<float>();
                 DataCopyExtParams shiftParams{1,static_cast<uint32_t>(rowBytes),0,0,0};
                 DataCopyPad(gradShiftGm_[ssOffset],gradShiftLocalout[0],shiftParams);
                 gradShiftLocalQueue_.FreeTensor(gradShiftLocalout);
+                PipeBarrier<PIPE_ALL>();
             }else{
                 LocalTensor<T> gradShiftLocalout = gradShiftLocalQueue_.DeQue<float>();
                 gradShiftLocalQueue_.FreeTensor(gradShiftLocalout);
+                PipeBarrier<PIPE_ALL>();
             }
     }
 };
@@ -402,10 +457,10 @@ extern "C" __global__ __aicore__ void modulate_grad(
 
     using namespace AscendC;
     ModulateGradKernel<float> kernel;
-
+    PipeBarrier<PIPE_ALL>();
     kernel.Init(
         tiling_data, Input, grad_Output,
         grad_input, Scale, grad_scale, grad_shift);
-
+    PipeBarrier<PIPE_ALL>();
     kernel.Process();
 }
