@@ -425,6 +425,17 @@ static aclnnStatus ProcessBroadcast(
     return ACLNN_SUCCESS;
 }
 
+static void CheckFormat(const aclTensor* self, const aclTensor* mask, const aclTensor* source)
+{
+    ge::Format selfStorageFormat = self->GetStorageFormat();
+    ge::Format maskStorageFormat = mask->GetStorageFormat();
+    ge::Format sourceStorageFormat = source->GetStorageFormat();
+    if (selfStorageFormat != ge::Format::FORMAT_ND || maskStorageFormat != ge::Format::FORMAT_ND ||
+        maskStorageFormat != ge::Format::FORMAT_ND) {
+        OP_LOGW("aclnnInplaceMaskedScatter only support format ND.");
+    }
+}
+
 aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     aclTensor* selfRef, const aclTensor* mask, const aclTensor* source, uint64_t* workspaceSize,
     aclOpExecutor** executor)
@@ -438,6 +449,8 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     // 固定写法，参数检查
     auto ret = CheckParams(selfRef, mask, source);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    CheckFormat(selfRef, mask, source);
 
     if (selfRef->IsEmpty() || mask->IsEmpty()) {
         // 根据实际支持情况补充
