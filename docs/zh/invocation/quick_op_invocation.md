@@ -1,7 +1,7 @@
 # 算子调用
 ## 前提条件
 
-- 环境部署：调用项目算子之前，请先参考[环境部署](../context/quick_install.md)完成基础环境搭建。
+- 环境部署：调用算子之前，请先参考[环境部署](../context/quick_install.md)完成基础环境搭建。
 - 调用算子列表：项目可调用的算子参见[算子列表](../op_list.md)，算子对应的aclnn接口参见[aclnn列表](../op_api_list.md)。
 
 ## 编译执行
@@ -21,20 +21,20 @@
 1. **编译自定义算子包**
 
     进入项目根目录，执行如下编译命令：
-
+    
     ```bash
     bash build.sh --pkg --soc=${soc_version} [--vendor_name=${vendor_name}] [--ops=${op_list}]
     # 以TransposeBatchMatMul算子编译为例
     # bash build.sh --pkg --soc=ascend910b --vendor_name=transpose_batch_mat_mul --ops=transpose_batch_mat_mul
-    # 编译experimental贡献目录下的算子
+    # 编译experimental贡献目录下的用户算子
     # bash build.sh --pkg --experimental --soc=ascend910b --ops=${experimental_op}
     ```
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
+    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend910_95"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"transpose_batch_mat_mul,gemm,..."，多算子之间用英文逗号","分隔。
     - --experimental（可选）：表示编译experimental贡献目录下的算子，${experimental_op}为新贡献算子目录名，贡献说明参见[贡献指南](../../CONTRIBUTING.md)。
-
-    说明：若\$\{vendor\_name\}和\$\{op\_list\}都不传入编译的是built-in包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
+    
+    说明：若\$\{vendor\_name\}和\$\{op\_list\}都不传入编译的是ops-nn包；若编译所有算子的自定义算子包，需传入\$\{vendor\_name\}。
 
     若提示如下信息，说明编译成功。
     ```bash
@@ -48,13 +48,13 @@
     ./cann-ops-nn-${vendor_name}_linux-${arch}.run
     ```
     
-    自定义算子包安装路径为`${ASCEND_HOME_PATH}/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest。注意自定义算子包不支持卸载。
+    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann。
 
 3. **（可选）卸载自定义算子包**
 
-    自定义算子包安装后在`${ASCEND_HOME_PATH}/vendors/custom_nn/scripts`目录下会生成`uninstall.sh`脚本，通过执行该脚本可卸载自定义算子包，具体命令如下：
+    自定义算子包安装后在`${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts`目录会生成`uninstall.sh`脚本，通过执行该脚本可卸载自定义算子包，具体命令如下：
     ```bash
-    bash ${ASCEND_HOME_PATH}/vendors/custom_nn/scripts/uninstall.sh
+    bash ${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts/uninstall.sh
     ```
 
 ### ops-nn包
@@ -64,10 +64,14 @@
     进入项目根目录，执行如下编译命令：
 
     ```bash
+    # 编译除experimental贡献目录外的所有算子
     bash build.sh --pkg [--jit] --soc=${soc_version}
+    # 编译experimental贡献目录下的所有算子
+    # bash build.sh --pkg --experimental [--jit] --soc=${soc_version}
     ```
     - --jit（可选）：设置后表示不编译算子二进制文件，如需使用aclnn调用算子，该选项无需设置。
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
+    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend910_95"。
+    - --experimental（可选）：表示编译experimental贡献目录下的算子。
 
     若提示如下信息，说明编译成功。
 
@@ -90,40 +94,41 @@
 
     ```bash
     # 卸载命令
-    ./${install_path}/latest/ops_nn/script/uninstall.sh
+    ./${install_path}/cann/share/info/ops_nn/script/uninstall.sh
     ```
-
 
 ### ops-nn静态库
 
-1. **编译ops-nn静态库压缩包**
+> 说明：Ascend 950PR/Ascend 950DT暂不支持使用静态库。
+
+1. **编译ops-nn静态库**
 
    进入项目根目录，执行如下编译命令：
 
     ```bash
-    bash build.sh --pkg --static --soc=${soc_version}
+   bash build.sh --pkg --static --soc=${soc_version}
     ```
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"。
+   \$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"。
 
    若提示如下信息，说明编译并压缩成功。
 
     ```bash
-    [SUCCESS] Build static lib success!
-    Successfully created compressed package: ${repo_path}/build_out/cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}.tar.gz
+   [SUCCESS] Build static lib success!
+   Successfully created compressed package: ${repo_path}/build_out/cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}.tar.gz
     ```
 
-   \$\{repo\_path\}表示项目根目录绝对路径，\$\{soc\_name\}表示NPU型号名称，即\$\{soc\_version\}删除“ascend”后剩余的内容。编译成功后，压缩包存放于build_out目录下。
+   \$\{repo\_path\}表示项目根目录，\$\{soc\_name\}表示NPU型号名称，即\$\{soc\_version\}删除“ascend”后剩余的内容。编译成功后，压缩包存放于build_out目录下。
 
 
-2. **解压ops-nn静态库压缩包**
+2. **解压ops-nn静态库**
 
-   进入到build_out目录下，执行解压命令：
+   进入build_out目录执行解压命令：
 
     ```bash
    tar --zxvf ./cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}.tar.gz -C ${static_lib_path}
     ```
 
-   \$\{static\_lib\_path\}：表示静态库解压路径。解压后目录格式如下：
+   \$\{static\_lib\_path\}表示静态库解压路径。解压后目录结构如下：
     ```
     ├── cann-${soc_name}-ops-nn-static_${cann_version}_linux-${arch}
     │   ├── lib64
@@ -133,8 +138,8 @@
     ```
    
 3. **静态库使用方法**
-    
-    基于静态库xxx，示例如下，仅供参考：
+   
+    使用示例如下，仅供参考：
     
     ```bash
     g++ ${file} -I ${TEST_PATH}/include -L ${TEST_PATH} -L ${ASCEND_HOME_PATH}/lib64 -Wl,--allow-multiple-definition \
@@ -142,27 +147,17 @@
    -lpthread -lmmpa -lmetadef -lascendalog -lregister -lopp_registry -lops_base -lascendcl -ltiling_api -lplatform \
    -ldl -lc_sec -lnnopbase -lruntime -lerror_manager -lunified_dlog -o ${exec_name}
    ```
-   \$\{file\}表示aclnn测试代码源文件；\$\{TEST\_PATH\}表示静态库解压路径；\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/latest；\$\{exec\_name\}表示最终可执行文件的名字。
+   \$\{file\}表示aclnn测试代码源文件；\$\{TEST\_PATH\}表示静态库解压路径；\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann；\$\{exec\_name\}表示最终可执行文件的名字。
    
-   其中lcann\_nn\_static、lmetadef等库表示算子依赖的底层库，可在CANN toolkit包找到。
+   其中lcann\_nn\_static、lmetadef等表示算子依赖的底层库文件，可在CANN toolkit包获取。
 
 ## 本地验证 
 
-通过项目根目录build.sh脚本，可快速调用算子和UT用例，验证项目功能是否正常，build参数介绍参见[build参数说明](../context/build.md)。目前算子支持API方式（aclnn接口）和图模式调用，**推荐aclnn调用**。
+通过项目根目录build.sh执行算子和UT用例，验证项目功能是否正常，build参数参见[build参数说明](../context/build.md)。目前算子支持API方式（aclnn接口）和图模式调用，**推荐aclnn调用**。
 
 - **执行算子样例**
-
-    - 完成ops-nn包安装后，执行命令如下：
-        ```bash
-        bash build.sh --run_example ${op} ${mode}
-        # 以TransposeBatchMatMul算子example执行为例
-        # bash build.sh --run_example transpose_batch_mat_mul eager
-        ```
-
-        - \$\{op\}：表示待执行算子，算子名为小写下划线形式，如transpose_batch_mat_mul。
-        - \$\{mode\}：表示算子执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
-
-    - 完成自定义算子包安装后，执行命令如下：
+  
+    - 完成自定义算子包安装后，执行如下命令：
         ```bash
         bash build.sh --run_example ${op} ${mode} ${pkg_mode} [--example_name=${example_name}] [--vendor_name=${vendor_name}] [--soc=${soc_version}]
         # 以TransposeBatchMatMul算子执行test_aclnn_transpose_batch_mat_mul.cpp为例
@@ -178,7 +173,17 @@
 
         说明：\$\{mode\}为graph时，不指定\$\{pkg_mode\}和\$\{vendor\_name\}
 
-    执行算子样例后会打印执行结果，以TransposeBatchMatMul算子为例，结果如下：
+    - 完成ops-nn包安装后，执行命令如下：
+        ```bash
+        bash build.sh --run_example ${op} ${mode}
+        # 以TransposeBatchMatMul算子example执行为例
+        # bash build.sh --run_example transpose_batch_mat_mul eager
+        ```
+        
+        - \$\{op\}：表示待执行算子，算子名为小写下划线形式，如transpose_batch_mat_mul。
+        - \$\{mode\}：表示算子执行模式，目前支持eager（aclnn调用）、graph（图模式调用）。
+    
+    执行算子样例后会打印结果，以TransposeBatchMatMul算子执行为例：
 
     ```
     result[0] is: 0.000000

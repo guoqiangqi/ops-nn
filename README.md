@@ -15,8 +15,9 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 若您希望快速体验算子的调用和开发过程，请访问如下文档获取简易教程。
 
 - [算子列表](docs/zh/op_list.md)：介绍项目提供的全量算子信息，方便快速查询。
-- [算子调用](docs/zh/invocation/quick_op_invocation.md)：介绍调用算子的基本步骤，快速搭建环境，实现算子编译执行。
-- [算子开发](docs/zh/develop/aicore_develop_guide.md)：介绍开发算子的基本流程，一键创建算子工程目录，实现Tiling、Kernel核心交付件。
+- [环境部署](docs/zh/context/quick_install.md)：介绍项目基础环境的搭建，包括软件包和第三方依赖的获取和安装。
+- [算子调用](docs/zh/invocation/quick_op_invocation.md)：环境部署后，介绍如何快速调用算子，包括编译执行算子包和UT等。
+- [算子开发](docs/zh/develop/aicore_develop_guide.md)：环境部署后，介绍如何快速开发算子，包括创建算子工程、实现Tiling和Kernel核心交付件等。
 
 ## 📖学习教程
 
@@ -48,7 +49,7 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 │   │   │   └── op_api                 # 算子aclnn接口实现目录
 │   │   ├── op_kernel                  # 算子Kernel目录
 │   │   ├── CMakeLists.txt             # 算子编译配置文件
-│   │   └── README.md                  # 算子说明文档
+│   │   └── README.md                  # 算子介绍文档
 │   ├── ...
 │   └── CMakeLists.txt                 # 算子编译配置文件
 ├── ...
@@ -60,7 +61,7 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 ├── README.md
 ├── build.sh                           # 项目工程编译脚本
 ├── install_deps.sh                    # 安装依赖包脚本
-└── requirements.txt                   # 本项目需要的第三方依赖包
+└── requirements.txt                   # 项目需要的第三方依赖包
 ```
 
 ## 📝相关信息
@@ -68,4 +69,3 @@ ops-nn是[CANN](https://hiascend.com/software/cann) （Compute Architecture for 
 - [贡献指南](CONTRIBUTING.md)
 - [安全声明](SECURITY.md)
 - [许可证](LICENSE)
-

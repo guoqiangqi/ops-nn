@@ -1,6 +1,4 @@
 # 环境部署
-> **说明**：本项目阐述如何与社区版CANN开发套件包配合使用，对于**商发版（8.3.RC1版本）** CANN开发套件包，其使用指导请参见“[商发版本说明](commercial_release.md)”，此处不详细介绍。
-
 ## 前提条件
 
 使用本项目前，请确保如下基础依赖、NPU驱动和固件已安装。
@@ -17,7 +15,7 @@
    - gawk
    - googletest（仅执行UT时依赖，建议版本 [release-1.11.0](https://github.com/google/googletest/releases/tag/release-1.11.0)）
 
-   上述依赖包可通过项目根目录下install\_deps.sh安装，命令如下，若遇到不支持系统，请参考该文件自行适配：
+   上述依赖包可通过项目根目录install\_deps.sh安装，命令如下，若遇到不支持系统，请参考该文件自行适配。
    ```bash
    bash install_deps.sh
    ```
@@ -25,76 +23,52 @@
 2. **安装驱动与固件（运行态依赖）**
 
    运行算子时必须安装驱动与固件，若仅编译算子，可跳过本操作，安装指导详见《[CANN 软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstSoftware)》。
-## 环境准备
+
+## 软件包安装
 
 1. **安装社区版CANN toolkit包**
 
-    根据实际环境，下载对应`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`包，下载链接为[toolkit x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/Ascend-cann-toolkit_8.5.0.alpha001_linux-x86_64.run)、[toolkit aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/Ascend-cann-toolkit_8.5.0.alpha001_linux-aarch64.run)。
-
+    单击[下载链接](https://mirrors.huaweicloud.com/artifactory/cann-run/software)，根据实际环境架构，获取对应的`Ascend-cann-toolkit_${cann_version}_linux-${arch}.run`包。
+    
     ```bash
     # 确保安装包具有可执行权限
     chmod +x Ascend-cann-toolkit_${cann_version}_linux-${arch}.run
     # 安装命令
-    ./Ascend-cann-toolkit_${cann_version}_linux-${arch}.run --full --force --install-path=${install_path}
+    ./Ascend-cann-toolkit_${cann_version}_linux-${arch}.run --install --force --install-path=${install_path}
     ```
     - \$\{cann\_version\}：表示CANN包版本号。
     - \$\{arch\}：表示CPU架构，如aarch64、x86_64。
     - \$\{install\_path\}：表示指定安装路径，默认安装在`/usr/local/Ascend`目录。
 
-2. **安装社区版CANN legacy包（运行态依赖）**
+2. **安装社区版CANN ops包（运行态依赖）**
 
     运行算子时必须安装本包，若仅编译算子，可跳过本操作。
 
-    根据产品型号和环境架构，下载对应`cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run`包，下载链接如下：
-
-    - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910b-opp_legacy-8.5.0.alpha001-linux-86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910b-opp_legacy-8.5.0.alpha001-linux-aarch64.run)。
-    - Atlas A3 训练系列产品/Atlas A3 推理系列产品：[legacy x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910_93-opp_legacy-8.5.0.alpha001-linux-x86_64.run)、[legacy aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/8.5.0.alpha001/cann-910_93-opp_legacy-8.5.0.alpha001-linux-aarch64.run)。
+    单击[下载链接](https://mirrors.huaweicloud.com/artifactory/cann-run/software)，根据实际产品型号和环境架构，获取对应的`Ascend-cann-${soc_name}-ops_${cann_version}_linux-${arch}.run`包。
 
     ```bash
     # 确保安装包具有可执行权限
-    chmod +x cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run
+    chmod +x Ascend-cann-${soc_name}-ops_${cann_version}_linux-${arch}.run
     # 安装命令
-    ./cann-${soc_name}-opp_legacy-${cann_version}-linux-${arch}.run --full --install-path=${install_path}
+    ./Ascend-cann-${soc_name}-ops_${cann_version}_linux-${arch}.run --install --install-path=${install_path}
     ```
-    - \$\{soc\_name\}：表示NPU型号名称，即${soc_version}删除“ascend”后剩余的内容。
+    - \$\{soc\_name\}：表示NPU型号名称，即\$\{soc\_version\}删除“ascend”后剩余的内容。
     - \$\{install\_path\}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
 
-3. **安装社区版CANN ops-math包（运行态依赖）**
+## 环境变量配置
 
-    如需本地运行项目算子，需额外安装此包，否则跳过本操作。
+```bash
+# 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
+source /usr/local/Ascend/cann/set_env.sh
+# 指定路径安装
+# source ${install_path}/cann/set_env.sh
+```
 
-    根据产品型号和环境架构，下载对应`cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run`包，下载链接如下：
+## 源码下载
 
-    - Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件：[ops-math x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-ops-math_8.3.RC1_linux-x86_64.run)、[ops-math aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910b-ops-math_8.3.RC1_linux-aarch64.run)。
-    - Atlas A3 训练系列产品/Atlas A3 推理系列产品：[ops-math x86_64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-ops-math_8.3.RC1_linux-x86_64.run)、[ops-math aarch64包](https://ascend-cann.obs.cn-north-4.myhuaweicloud.com/CANN/community/cann-910_93-ops-math_8.3.RC1_linux-aarch64.run)。
-
-    ```bash
-    # 确保安装包具有可执行权限
-    chmod +x cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run
-    # 安装命令
-    ./cann-${soc_name}-ops-math_${cann_version}_linux-${arch}.run --full --install-path=${install_path}
-    ```
-
-    - \$\{soc\_name\}：表示NPU型号名称，即${soc_version}删除“ascend”后剩余的内容。
-    - ${install_path}：表示指定安装路径，需要与toolkit包安装在相同路径，默认安装在`/usr/local/Ascend`目录。
-
-4. **配置环境变量**
-
-    根据实际场景，选择合适的命令。
-
-    ```bash
-   # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
-   source /usr/local/Ascend/set_env.sh
-   # 指定路径安装
-   # source ${install_path}/set_env.sh
-    ```
-
-5. **下载源码**
-
-    ```bash
-    # 下载项目源码，以master分支为例
-    git clone https://gitcode.com/cann/ops-nn-dev.git
-    # 安装根目录requirements.txt依赖
-    cd ops-nn-dev
-    pip3 install -r requirements.txt
-    ```
+```bash
+# 下载项目源码，以master分支为例
+git clone https://gitcode.com/cann/ops-nn-dev.git
+# 安装根目录requirements.txt依赖
+pip3 install -r requirements.txt
+```

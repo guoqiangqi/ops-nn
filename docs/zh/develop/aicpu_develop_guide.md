@@ -31,7 +31,7 @@ graph LR
 ##  工程创建
 **1. 环境部署**
 
-开发算子前，请参考[环境准备](../invocation/quick_op_invocation.md#环境准备)完成环境搭建。
+开发算子前，请先参考[环境部署](../context/quick_install.md)完成基础环境搭建。
 
 **2. 目录创建**
 
@@ -78,13 +78,13 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 开发算子前需要先确定目标算子的功能和计算逻辑。
 
-以自定义`AddExample`算子说明为例，请参考[AddExample算子说明](../../examples/add_example/README.md)。
+以自定义`AddExample`算子说明为例，请参考[AddExample算子说明](../../../examples/add_example/README.md)。
 
 **交付件2：${op_name}_def.cpp**
 
 算子信息库。
 
-以自定义`AddExample`算子说明为例，请参考[AddExample算子信息库](../../examples/add_example_aicpu/op_host/add_example_def.cpp)。
+以自定义`AddExample`算子说明为例，请参考[AddExample算子信息库](../../../examples/add_example_aicpu/op_host/add_example_def.cpp)。
 
 **交付件3：${op_name}_proto.h**
 
@@ -125,13 +125,13 @@ class AddExampleCpuKernel : public CpuKernel {
   uint32_t Compute(CpuKernelContext &ctx) override;
 };
 }  // namespace aicpu
-```
+   ```
 
 **交付件2：${op_name}_aicpu.cpp**
    Compute函数实现与AI CPU 算子注册
 
    获取输入/输出Tensor信息并进行合法性校验，然后实现核心计算逻辑（如加法操作），并将计算结果设置到输出Tensor中。
-   
+
    示例如下，`AddExample`算子完整代码请参考`examples/add_example_aicpu/op_kernel_aicpu`下[add_example_aicpu.cpp](../../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.cpp)。
 
 ```C++
@@ -232,12 +232,12 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
     ```bash
    ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
     ```
-   自定义算子包安装在`${ASCEND_HOME_PATH}/latest/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。自定义算子包不支持卸载。
+   自定义算子包安装在`${ASCEND_HOME_PATH}/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。自定义算子包不支持卸载。
 
 ## 算子验证
 ```bash
     # 执行前需要导入环境变量
-    export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/latest/opp/vendors/${vendor_name}/op_api/lib:${LD_LIBRARY_PATH}
+    export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}/op_api/lib:${LD_LIBRARY_PATH}
 ```
 
 1. **图模式调用验证**
