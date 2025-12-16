@@ -1474,6 +1474,15 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& 
         return false;
     }
 
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
+        auto dtype_mat1 = mat1->GetDataType();
+        auto dtype_mat2 = mat2->GetDataType();
+        if (!((dtype_mat1 == DataType::DT_FLOAT16 && dtype_mat2 == DataType::DT_FLOAT16) || 
+              (dtype_mat1 == DataType::DT_BF16 && dtype_mat2 == DataType::DT_BF16))) {
+                return false;
+              }
+    }
+
     // 解析当前规格matmulop支持的dtype format能力
     mmOpInfo = GetMatmulOpInfo(mat1, mat2, cubeMathType);
 
@@ -1502,6 +1511,15 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, const aclT
         socVersion != SocVersion::ASCEND910_93) {
         OP_LOGI("Current SOC version does not support GemmV3.");
         return false;
+    }
+
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
+        auto dtype_mat1 = mat1->GetDataType();
+        auto dtype_mat2 = mat2->GetDataType();
+        if (!((dtype_mat1 == DataType::DT_FLOAT16 && dtype_mat2 == DataType::DT_FLOAT16) || 
+              (dtype_mat1 == DataType::DT_BF16 && dtype_mat2 == DataType::DT_BF16))) {
+                return false;
+              }
     }
 
     // 解析当前规格matmulop支持的dtype、format能力
