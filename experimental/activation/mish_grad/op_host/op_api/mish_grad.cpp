@@ -31,7 +31,7 @@ const aclTensor* MishGrad(const aclTensor* gradOutput, const aclTensor* self, ac
   L0_DFX(MishGrad, gradOutput, self);
   auto out = executor->AllocTensor(self->GetViewShape(), self->GetDataType(), self->GetStorageFormat());
   CHECK_RET(out != nullptr, nullptr);
-  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MishGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out));
+  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MishGrad, OP_INPUT(gradOutput, self, nullptr), OP_OUTPUT(out));
   OP_CHECK(ret ==  ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MishGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
     return nullptr);
   return out;
