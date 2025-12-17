@@ -80,10 +80,10 @@ static bool CheckShape(const aclTensor *self, const aclIntArray *index,
 
   int64_t transferDim = dim >= 0 ? dim : (selfDim > 0 ? (dim + selfDim) : 0);
   for (int64_t i = 0; i < static_cast<int64_t>(index->Size()); i++) {
-    auto dimSize = static_cast<int64_t>(selfShape.GetDim(transferDim));
+    auto dimSize = selfDim == 0 ? 1 : static_cast<int64_t>(selfShape.GetDim(transferDim));
     if ((*index)[i] >= dimSize || (*index)[i] < (-dimSize)) {
       OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Index value[%ld] is out of range, it should be smaller than [%ld].",
-             (*index)[i], selfShape.GetDim(transferDim));
+            (*index)[i], dimSize);
       return false;
     }
   }
@@ -184,6 +184,10 @@ static const aclTensor *GenerateAssistMatrix(const aclTensor *self, const aclInt
         addr[j] = value;
       }
       count++;
+      // Scalar场景，一次循环即可退出，防止shape越界访问
+      if (selfDim == 0){
+        break;
+      }
       k = idx + selfShape[dim] * count;
     }
   }
