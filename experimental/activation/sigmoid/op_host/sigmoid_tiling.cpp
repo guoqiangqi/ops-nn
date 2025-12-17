@@ -154,8 +154,11 @@ static ge::graphStatus GetShapeAttrsInfo(
     inputBytes = inputLength / inputNum;
     
     uint64_t ubDataNumber = GetUbDataNum(context);
-    OP_CHECK_IF(ubDataNumber == 0, OP_LOGE(context, "ubDataNumber is 0"), return ge::GRAPH_FAILED);
 
+    if(ubDataNumber == 0) {
+        OP_LOGE(context, "ubDataNumber is 0");
+        return ge::GRAPH_FAILED;
+    }
     if (BLOCK_SIZE == 0) {
         OP_LOGE(context, "BLOCK_SIZE is 0");
         return ge::GRAPH_FAILED;
