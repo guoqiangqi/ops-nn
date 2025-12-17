@@ -409,11 +409,6 @@ function(gen_ops_info_and_python)
     INSTALL_DIR ${IMPL_DYNAMIC_INSTALL_DIR}
   )
 
-  merge_graph_headers(
-    TARGET merge_ops_proto ALL
-    OUT_DIR ${ASCEND_GRAPH_CONF_DST}
-  )
-
   set(ascendc_impl_gen_depends ascendc_kernel_src_copy opbuild_custom_gen_aclnn_all common_copy)
   foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
