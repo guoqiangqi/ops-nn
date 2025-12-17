@@ -66,4 +66,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_sigmoid](./examples/test_aclnn_sigmoid.cpp) | 通过[aclnnSigmoid](./docs/aclnnSigmoid.md)接口方式调用Sigmoid算子。 |    
+| aclnn调用 | [test_aclnn_sigmoid](./examples/test_aclnn_sigmoid.cpp) | 通过[aclnnSigmoid]或[aclnnInplaceSigmoid](./docs/aclnnSigmoid&aclnnInplaceSigmoid.md)接口方式调用Sigmoid算子。 |    
