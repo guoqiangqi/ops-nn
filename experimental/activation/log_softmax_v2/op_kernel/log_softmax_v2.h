@@ -69,7 +69,7 @@ public:
 //                 DataCopy(aLocal, inputGm[(i+1)*n], align_to(n,32));
 //                 inQueue.EnQue(aLocal);
 //             }
-//             Cast(workLocal1, inputLocal, RoundMode::CAST_RINT, n);
+//             Cast(workLocal1, inputLocal, RoundMode::CAST_RINT, align_to(n, 16));
 //             ReduceMax<half>(workLocal1, workLocal1, workLocal1, n, true);
 //             half maxIndex = workLocal1.GetValue(1);
 //             uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
@@ -114,7 +114,7 @@ public:
     {
         LocalTensor<half> workLocal1 = workQueue1.Get<half>();
         LocalTensor<float> workLocal2 = workQueue2.Get<float>();
-        Duplicate(workLocal1, half(-65504), 8192);
+        // Duplicate(workLocal1, half(-65504), 8192);
         LocalTensor<float> inputLocal = inQueue.AllocTensor<float>();
         int align_n;
         if(n <= 128) {
@@ -128,72 +128,96 @@ public:
         int loop = (end - start + step - 1) / step;
         int tail = (end - start) % step;
         tail = tail == 0 ? step : tail; 
-        DataCopyParams copyParams{uint16_t(tail), uint16_t(n / 8), 0, uint16_t((align_n-n)/8)};
+        DataCopyExtParams copyParams{uint16_t(tail), uint32_t(n*4), 0, uint32_t((align_n-n)/8), 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
+        DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
         // DataCopy(inputLocal, inputGm[start*n], align_to(n,32));
-        DataCopy(inputLocal, inputGm[start*n], copyParams);
+        DataCopyPad(inputLocal, inputGm[start*n], copyParams, padParams);
         inQueue.EnQue(inputLocal);
-        DataCopyParams copyParamsOut{uint16_t(tail), uint16_t(n / 8), uint16_t((align_n-n)/8), 0};
+        DataCopyExtParams copyParamsOut{uint16_t(tail), static_cast<uint32_t>(n * 4), uint32_t((align_n-n)/8), 0, 0};
         int offset = start * n;
         for(int i = 0; i != loop; i++) {
             inputLocal = inQueue.DeQue<float>();
             if(i != loop - 1) {
                 LocalTensor<float> aLocal = inQueue.AllocTensor<float>();
                 copyParams.blockCount = step;
-                DataCopy(aLocal, inputGm[(i*step+start+tail)*n], copyParams);
+                DataCopyPad(aLocal, inputGm[(i*step+start+tail)*n], copyParams, padParams);
                 // DataCopy(aLocal, inputGm[(i+1)*n], align_to(n,32));
                 inQueue.EnQue(aLocal);
             }
             int lines = i == 0 ? tail : step;
             Cast(workLocal1, inputLocal, RoundMode::CAST_RINT, lines*align_n);
             LocalTensor<float> outLocal = outQueue.AllocTensor<float>();
-            SetMaskCount();
+            // SetMaskCount();
+            // if(align_n == 128) {
+            //     SetVectorMask<half>(0, lines * 128);
+            //     WholeReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
+            //         1, 1, 8);
+            //     PipeBarrier<PIPE_V>();
+            // } else if(align_n == 2048) {
+            //     int next = (n + 15) / 16;
+            //     for(int j = 0; j != lines; j++) {
+            //         SetVectorMask<half>(0, n);
+            //         BlockReduceMax<half, false>(workLocal1[j*2048], workLocal1[j*2048], 1, MASK_PLACEHOLDER,
+            //             1, 1, 8);
+            //         PipeBarrier<PIPE_V>();
+            //         SetVectorMask<half>(0, next);
+            //         WholeReduceMax<half, false>(workLocal1[j*128], workLocal1[j*128], 1, MASK_PLACEHOLDER,
+            //             1, 1, 8);
+            //         PipeBarrier<PIPE_V>();
+            //     }
+            // } else {
+            //     SetVectorMask<half>(0, n);
+            //     BlockReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
+            //         1, 1, 8);
+            //     int next = (n + 15) / 16;
+            //     PipeBarrier<PIPE_V>();
+            //     SetVectorMask<half>(0, next);
+            //     BlockReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
+            //         1, 1, 8);
+            //     next = (next + 15) / 16;
+            //     PipeBarrier<PIPE_V>();
+            //     SetVectorMask<half>(0, next);
+            //     WholeReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
+            //         1, 1, 8);
+            //     PipeBarrier<PIPE_V>();
+            // }
+            // SetMaskNorm();
+            // // DumpTensor(workLocal1, 1, 16);
+            // Cast(outLocal, workLocal1, RoundMode::CAST_NONE, align_to(lines, 32));
+            // // DumpTensor(outLocal, 1, 8);
+            // Brcb(workLocal2, outLocal, uint8_t((lines+7)/8), {1, 8});
+            // if(align_n == 128) {
+            //     Sub(outLocal, inputLocal, workLocal2, 64, uint8_t(lines), {1, 1, 0, 16, 16, 1});
+            //     Sub(outLocal[64], inputLocal[64], workLocal2, 64, uint8_t(lines), {1, 1, 0, 16, 16, 1});
+            // } else if(align_n == 2048) {
+            //     for(int j = 0; j != lines; j++) {
+            //         Adds(outLocal[j*2048], inputLocal[j*2048], -float(workLocal1(j*128)), n);
+            //     }
+            // } else {
+            //     Adds(outLocal, inputLocal, -workLocal2(0), n);
+            // }
+            
             if(align_n == 128) {
-                SetVectorMask<half>(0, lines * 128);
-                WholeReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
-                    1, 1, 8);
-                PipeBarrier<PIPE_V>();
-            } else if(align_n == 2048) {
-                int next = (n + 15) / 16;
                 for(int j = 0; j != lines; j++) {
-                    SetVectorMask<half>(0, n);
-                    BlockReduceMax<half, false>(workLocal1[j*2048], workLocal1[j*2048], 1, MASK_PLACEHOLDER,
-                        1, 1, 8);
-                    PipeBarrier<PIPE_V>();
-                    SetVectorMask<half>(0, next);
-                    WholeReduceMax<half, false>(workLocal1[j*128], workLocal1[j*128], 1, MASK_PLACEHOLDER,
-                        1, 1, 8);
-                    PipeBarrier<PIPE_V>();
+                    ReduceMax<half>(workLocal1[j*128], workLocal1[j*128], workLocal1[j*128], n, true);
+                    half maxIndex = workLocal1.GetValue(1+j*128);
+                    uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
+                    Adds(outLocal[j*128], inputLocal[j*128], -float(inputLocal(j*128+realIndex)), n);
+                }
+            } else if(align_n == 2048) {
+                for(int j = 0; j != lines; j++) {
+                    ReduceMax<half>(workLocal1[j*2048], workLocal1[j*2048], workLocal1[j*2048], n, true);
+                    half maxIndex = workLocal1.GetValue(1+j*2048);
+                    uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
+                    Adds(outLocal[j*2048], inputLocal[j*2048], -float(inputLocal(j*2048+realIndex)), n);
                 }
             } else {
-                SetVectorMask<half>(0, n);
-                BlockReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
-                    1, 1, 8);
-                int next = (n + 15) / 16;
-                PipeBarrier<PIPE_V>();
-                SetVectorMask<half>(0, next);
-                BlockReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
-                    1, 1, 8);
-                next = (next + 15) / 16;
-                PipeBarrier<PIPE_V>();
-                SetVectorMask<half>(0, next);
-                WholeReduceMax<half, false>(workLocal1, workLocal1, 1, MASK_PLACEHOLDER,
-                    1, 1, 8);
-                PipeBarrier<PIPE_V>();
+                ReduceMax<half>(workLocal1, workLocal1, workLocal1, n, true);
+                half maxIndex = workLocal1.GetValue(1);
+                uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
+                Adds(outLocal, inputLocal, -float(inputLocal(realIndex)), n);
             }
-            SetMaskNorm();
-
-            Cast(outLocal, workLocal1, RoundMode::CAST_RINT, lines);
-            Brcb(workLocal2, outLocal, uint8_t((lines+7)/8), {1, 8});
-            if(align_n == 128) {
-                Sub(outLocal, inputLocal, workLocal2, 64, uint8_t(lines), {1, 1, 0, 16, 16, 1});
-                Sub(outLocal[64], inputLocal[64], workLocal2, 64, uint8_t(lines), {1, 1, 0, 16, 16, 1});
-            } else if(align_n == 2048) {
-                for(int j = 0; j != lines; j++) {
-                    Adds(outLocal[j*2048], inputLocal[j*2048], -float(workLocal1(j*128)), n);
-                }
-            } else {
-                Adds(outLocal, inputLocal, -workLocal2(0), n);
-            }
+            
             if(align_n == 8192) {
                 Exp(inputLocal, outLocal, n);
             } else {
@@ -225,7 +249,7 @@ public:
             outQueue.DeQue<float>();
             
             copyParamsOut.blockCount = lines;
-            DataCopy(outGm[offset], outLocal, copyParamsOut);
+            DataCopyPad(outGm[offset], outLocal, copyParamsOut);
             offset += lines * n;
             outQueue.FreeTensor(outLocal);
         }
@@ -369,7 +393,7 @@ public:
                 inputLocal = inQueue.DeQue<float>();
 
                 LocalTensor<float> outLocal = outQueue.AllocTensor<float>();
-                Duplicate(newmax, -1e10f, 64);
+                Duplicate(newmax, -3.4028235e38f, 64);
                 Max(newmax, inputLocal, newmax, 64, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 8, 0});
 
                 Sub(outLocal, inputLocal, newmax, 64, static_cast<uint8_t>(coltail), {1, 1, 1, 8, 8, 0});
@@ -398,7 +422,7 @@ public:
                 int batch = i / rowiters;
                 int index = i % rowiters;
                 int len = index == (rowiters - 1) ? rowtail : 64;
-                Duplicate(oldmax, -1e10f, 64);
+                Duplicate(oldmax, -3.4028235e38f, 64);
                 Duplicate(expsum, 0.0f, 64);
                 for(int j = 0; j != coliters; j++) {
                     LocalTensor<float> inputLocal = inQueue.AllocTensor<float>();
@@ -411,7 +435,7 @@ public:
                     inputLocal = inQueue.DeQue<float>();
                     
                     LocalTensor<float> outLocal = outQueue.AllocTensor<float>();
-                    Duplicate(newmax, -1e10f, 64);
+                    Duplicate(newmax, -3.4028235e38f, 64);
                     Max(newmax, inputLocal, newmax, 64, static_cast<uint8_t>(collen), {1, 1, 1, 0, 8, 0});
                     Max(newmax, newmax, oldmax, 64);
                     Sub(outLocal, inputLocal, newmax, 64, static_cast<uint8_t>(collen), {1, 1, 1, 8, 8, 0});
@@ -483,7 +507,7 @@ public:
                 inputLocal = inQueue.DeQue<float>();
 
                 LocalTensor<float> outLocal = outQueue.AllocTensor<float>();
-                Duplicate(newmax, -1e10f, 128);
+                Duplicate(newmax, -3.4028235e38f, 128);
                 Max(newmax, inputLocal, newmax, 64, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 16, 0});
                 Max(newmax[64], inputLocal[64], newmax[64], 64, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 16, 0});
 
@@ -516,7 +540,7 @@ public:
                 int batch = i / rowiters;
                 int index = i % rowiters;
                 int len = index == (rowiters - 1) ? rowtail : 128;
-                Duplicate(oldmax, -1e10f, 128);
+                Duplicate(oldmax, -3.4028235e38f, 128);
                 Duplicate(expsum, 0.0f, 128);
                 for(int j = 0; j != coliters; j++) {
                     LocalTensor<float> inputLocal = inQueue.AllocTensor<float>();
@@ -529,7 +553,7 @@ public:
                     inputLocal = inQueue.DeQue<float>();
                     
                     LocalTensor<float> outLocal = outQueue.AllocTensor<float>();
-                    Duplicate(newmax, -1e10f, 128);
+                    Duplicate(newmax, -3.4028235e38f, 128);
                     Max(newmax, inputLocal, newmax, 64, static_cast<uint8_t>(collen), {1, 1, 1, 0, 16, 0});
                     Max(newmax[64], inputLocal[64], newmax[64], 64, static_cast<uint8_t>(collen), {1, 1, 1, 0, 16, 0});
                     Max(newmax, newmax, oldmax, 128);
@@ -896,7 +920,7 @@ public:
                 int batch = i / rowiters;
                 int index = i % rowiters;
                 int len = index == (rowiters - 1) ? rowtail : 64;
-                Duplicate(oldmax, -1e10f, 64);
+                Duplicate(oldmax, -3.4028235e38f, 64);
                 Duplicate(expsum, 0.0f, 64);
                 for(int j = 0; j != coliters; j++) {
                     LocalTensor<half> inputLocal = inQueue.AllocTensor<half>();
@@ -1026,8 +1050,7 @@ public:
 //                 inQueue.EnQue(aLocal);
 //             }
             
-//             Cast(workLocal1, inputLocal, RoundMode::CAST_RINT, n);
-            
+//             Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, n);
 //             LocalTensor<float> srcLocal = workLocal1;
 //             LocalTensor<bfloat16_t> outLocal = outQueue.AllocTensor<bfloat16_t>();
             
@@ -1064,7 +1087,6 @@ public:
 //             Ln(workLocal1, workLocal1, 8);
             
 //             Adds(workLocal2, workLocal2, -workLocal1(0), n);
-            
 //             Cast(outLocal, workLocal2, RoundMode::CAST_RINT, n);
             
 //             outQueue.EnQue(outLocal);
@@ -1108,7 +1130,7 @@ public:
                 inQueue.EnQue(aLocal);
             }
             int lines = i == 0 ? tail : step;
-            Cast(workLocal1, inputLocal, RoundMode::CAST_RINT, align_n*lines);
+            Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, align_n*lines);
             inQueue.FreeTensor(inputLocal);
             LocalTensor<float> srcLocal, dstLocal;
             LocalTensor<bfloat16_t> outLocal = outQueue.AllocTensor<bfloat16_t>();
@@ -1227,7 +1249,7 @@ public:
                 int len = index == (rowiters - 1) ? rowtail : 128;
                 LocalTensor<bfloat16_t> inputLocal = inQueue.AllocTensor<bfloat16_t>();
                 
-                DataCopyExtParams copyParams{static_cast<uint16_t>(coltail), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), static_cast<uint32_t>(16-(len+15)/16), 0};
+                DataCopyExtParams copyParams{static_cast<uint16_t>(coltail), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), static_cast<uint32_t>(8-(len+15)/16), 0};
                 DataCopyPadExtParams<bfloat16_t> padParams{false, 0, 0, 0};
 
                 DataCopyPad(inputLocal, inputGm[batch*m*n + index*128], copyParams, padParams);
@@ -1235,7 +1257,7 @@ public:
                 inputLocal = inQueue.DeQue<bfloat16_t>();
 
                 LocalTensor<bfloat16_t> outLocal = outQueue.AllocTensor<bfloat16_t>();
-                Duplicate(newmax, -1e10f, 128);
+                Duplicate(newmax, -3.4028235e38f, 128);
                 Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, coltail*128);
                 Max(newmax, workLocal1, newmax, 64, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 16, 0});
                 Max(newmax[64], workLocal1[64], newmax[64], 64, static_cast<uint8_t>(coltail), {1, 1, 1, 0, 16, 0});
@@ -1260,7 +1282,7 @@ public:
                 outQueue.EnQue(outLocal);
                 outQueue.DeQue<bfloat16_t>();
 
-                DataCopyExtParams copyoutParams{static_cast<uint16_t>(coltail), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>(16-(len+7)/8), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), 0};
+                DataCopyExtParams copyoutParams{static_cast<uint16_t>(coltail), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>(8-(len+15)/16), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), 0};
                 
                 DataCopyPad(outGm[batch*m*n + index*128], outLocal, copyoutParams);
                 outQueue.FreeTensor(outLocal);
@@ -1272,12 +1294,12 @@ public:
                 int batch = i / rowiters;
                 int index = i % rowiters;
                 int len = index == (rowiters - 1) ? rowtail : 128;
-                Duplicate(oldmax, -1e10f, 128);
+                Duplicate(oldmax, -3.4028235e38f, 128);
                 Duplicate(expsum, 0.0f, 128);
                 for(int j = 0; j != coliters; j++) {
                     LocalTensor<bfloat16_t> inputLocal = inQueue.AllocTensor<bfloat16_t>();
                     int collen = j == (coliters - 1) ? coltail : 64;
-                    DataCopyExtParams copyParams{static_cast<uint16_t>(collen), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), static_cast<uint32_t>(16-(len+7)/8), 0};
+                    DataCopyExtParams copyParams{static_cast<uint16_t>(collen), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), static_cast<uint32_t>(8-(len+15)/16), 0};
                     DataCopyPadExtParams<bfloat16_t> padParams{false, 0, 0, 0};
 
                     DataCopyPad(inputLocal, inputGm[batch*m*n + index*128 + j*64*n], copyParams, padParams);
@@ -1285,8 +1307,8 @@ public:
                     inputLocal = inQueue.DeQue<bfloat16_t>();
                     
                     LocalTensor<bfloat16_t> outLocal = outQueue.AllocTensor<bfloat16_t>();
-                    Duplicate(newmax, -1e10f, 128);
-                    Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, coltail*128);
+                    Duplicate(newmax, -3.4028235e38f, 128);
+                    Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, collen*128);
 
                     Max(newmax, workLocal1, newmax, 64, static_cast<uint8_t>(collen), {1, 1, 1, 0, 16, 0});
                     Max(newmax[64], workLocal1[64], newmax[64], 64, static_cast<uint8_t>(collen), {1, 1, 1, 0, 16, 0});
@@ -1308,7 +1330,7 @@ public:
                     outQueue.EnQue(outLocal);
                     outQueue.DeQue<bfloat16_t>();
 
-                    DataCopyExtParams copyoutParams{static_cast<uint16_t>(collen), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>(16-(len+7)/8), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), 0};
+                    DataCopyExtParams copyoutParams{static_cast<uint16_t>(collen), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>(8-(len+15)/16), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), 0};
 
                     DataCopyPad(outGm[batch*m*n + index*128 + j*64*n], outLocal, copyoutParams);
                     outQueue.FreeTensor(outLocal);
@@ -1319,24 +1341,33 @@ public:
                 Ln(expsum, expsum, 128);
                 Add(oldmax, oldmax, expsum, 128);
                 Muls(oldmax, oldmax, -1.0f, 128);
-                // DumpTensor(expsum, 1, 8);
-                // DumpTensor(oldmax, 2, 8);
-                LocalTensor<bfloat16_t> outLocal = outQueue.AllocTensor<bfloat16_t>();
-                Cast(outLocal[8192], oldmax, RoundMode::CAST_RINT, 128);
-                Copy(outLocal, outLocal[8192], 128, 64, { 1, 1, 8, 0 });
-                outQueue.EnQue(outLocal);
-                outQueue.DeQue<bfloat16_t>();
-                
-                SetAtomicAdd<bfloat16_t>();
+                int32_t eventIDMTE3_MTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+                SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3_MTE2);
+                WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3_MTE2);
                 for(int j = 0; j != coliters; j++) {
                     int collen = j == (coliters - 1) ? coltail : 64;
+                    LocalTensor<bfloat16_t> inputLocal = inQueue.AllocTensor<bfloat16_t>();
+                    DataCopyExtParams copyParams{static_cast<uint16_t>(collen), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), static_cast<uint32_t>(8-(len+15)/16), 0};
+                    DataCopyPadExtParams<bfloat16_t> padParams{false, 0, 0, 0};
+
+                    DataCopyPad(inputLocal, outGm[batch*m*n + index*128 + j*64*n], copyParams, padParams);
+                    inQueue.EnQue(inputLocal);
+                    inputLocal = inQueue.DeQue<bfloat16_t>();
+                    Cast(workLocal1, inputLocal, RoundMode::CAST_NONE, collen*128);
+                    inQueue.FreeTensor(inputLocal);
+                    Add(workLocal1, workLocal1, oldmax, 64, uint8_t(collen), {1, 1, 1, 16, 16, 0});
+                    Add(workLocal1[64], workLocal1[64], oldmax[64], 64, uint8_t(collen), {1, 1, 1, 16, 16, 0});
                     
-                    DataCopyExtParams copyoutParams{static_cast<uint16_t>(collen), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>(16-(len+7)/8), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), 0};
+                    LocalTensor<bfloat16_t> outLocal = outQueue.AllocTensor<bfloat16_t>();
+                    Cast(outLocal, workLocal1, RoundMode::CAST_RINT, collen*128);
+                    outQueue.EnQue(outLocal);
+                    outQueue.DeQue<bfloat16_t>();
+                    
+                    DataCopyExtParams copyoutParams{static_cast<uint16_t>(collen), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>(8-(len+15)/16), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), 0};
 
                     DataCopyPad(outGm[batch*m*n + index*128 + j*64*n], outLocal, copyoutParams);
+                    outQueue.FreeTensor(outLocal);
                 }
-                SetAtomicNone();
-                outQueue.FreeTensor(outLocal);
             }
         }
     }

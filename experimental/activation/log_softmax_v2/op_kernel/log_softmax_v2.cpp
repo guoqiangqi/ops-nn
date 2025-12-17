@@ -95,14 +95,6 @@ __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR wo
     else if (std::is_same_v<DTYPE_INPUT, float> && dims == 3) {
         LogSoftmaxCol op;
         op.Init(input, out, shape[1], shape[2]);
-        int total = ((shape[2] + 63) / 64) * shape[0];
-        int start = blockIdx * total / blockDim;
-        int end = (blockIdx + 1) * total / blockDim;
-        if(end > start) op.Process1(start, end);
-    }
-    else if (std::is_same_v<DTYPE_INPUT, half> && dims == 3) {
-        LogSoftmaxHalfCol op;
-        op.Init(input, out, shape[1], shape[2]);
         if(shape[2] <= 1024) {
             int total = ((shape[2] + 63) / 64) * shape[0];
             int start = blockIdx * total / blockDim;
@@ -112,8 +104,16 @@ __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR wo
             int total = ((shape[2] + 127) / 128) * shape[0];
             int start = blockIdx * total / blockDim;
             int end = (blockIdx + 1) * total / blockDim;
-            if(end > start) op.Process1(start, end);
+            if(end > start) op.Process2(start, end);
         }
+    }
+    else if (std::is_same_v<DTYPE_INPUT, half> && dims == 3) {
+        LogSoftmaxHalfCol op;
+        op.Init(input, out, shape[1], shape[2]);
+        int total = ((shape[2] + 63) / 64) * shape[0];
+        int start = blockIdx * total / blockDim;
+        int end = (blockIdx + 1) * total / blockDim;
+        if(end > start) op.Process1(start, end);
     }
     else if (std::is_same_v<DTYPE_INPUT, bfloat16_t> && dims == 3) {
         LogSoftmaxBF16Col op;
