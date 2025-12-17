@@ -152,9 +152,7 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
     inputBytes = inputLength / inputNum;
-    
     uint64_t ubDataNumber = GetUbDataNum(context);
-
     if(ubDataNumber == 0) {
         OP_LOGE(context, "ubDataNumber is 0");
         return ge::GRAPH_FAILED;
@@ -163,7 +161,6 @@ static ge::graphStatus GetShapeAttrsInfo(
         OP_LOGE(context, "BLOCK_SIZE is 0");
         return ge::GRAPH_FAILED;
     }
-
     tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
     
     if (inputBytes == 0) {
