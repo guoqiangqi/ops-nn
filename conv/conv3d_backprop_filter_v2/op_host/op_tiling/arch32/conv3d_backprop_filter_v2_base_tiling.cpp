@@ -72,6 +72,10 @@ const std::map<std::string, Ops::NN::Conv::TilingValueDw> TILINGDATA_MAP_B2 {
     {"8_20_1_128_128_4_130_130_3_3_3_1_1_1_0_0_0_0_0_0_1_1_1",
     {2, 1, 1, 1, 6, 2, 80, 1, 1, 16, 96, 22, 2, 2, 2, 2, 1, 16, 16, 864, 1, 1, 176, 44, 1, 112320}},
 };
+const std::map<std::string, Ops::NN::Conv::TilingValueDw> TILINGDATA_MAP_TMP {
+    {"1_1_1_27_4_1_1_1_336_135_26_53_4_52_151_151_253_253_140_140_1_3_3",
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+};
 
 int32_t CalcHi(int32_t ho, int32_t stride_h, int32_t kernel_h_dilation, int32_t ori_hi) {
     return static_cast<int32_t>(std::min(
@@ -672,6 +676,9 @@ void Conv3DBackpropFilterV2Tiling::SetDwTilingFromTbeTiling()
         tilingParams = TILINGDATA_MAP_B3.at(key);
     } else if (coreNum_ == CORE_NUM_910B2 && TILINGDATA_MAP_B2.find(key) != TILINGDATA_MAP_B2.end() && !enableDeterministic_) {
         tilingParams = TILINGDATA_MAP_B2.at(key);
+    } else if (TILINGDATA_MAP_TMP.find(key) != TILINGDATA_MAP_TMP.end() && !enableDeterministic_) {
+        InitTilingValue(tilingParams);
+        tilingParams.stepN = 390U;
     } else {
         InitTilingValue(tilingParams);
     }
