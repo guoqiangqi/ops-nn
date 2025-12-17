@@ -147,7 +147,7 @@ protected:
     void InitBasicMetrics(std::vector<uint64_t>& basicMetrics);
     bool IsMNSmallForMultiCores(uint64_t coreNum) const;
     void ProcessMNSmallShape(uint64_t baseM, uint64_t baseN, uint64_t coreNum);
-    // void ModifyNZBase(uint64_t &baseN, uint64_t coreNum) const;
+    uint64_t CalcL1LoadSize(uint64_t baseM, uint64_t baseN) const;
     int8_t CheckLoadAndCalcSize(
         uint64_t baseM, uint64_t baseN, uint64_t bestRound, uint64_t round, uint64_t& bestLoadSize) const;
     void ModifyBase(uint64_t& baseM, uint64_t& baseN) const;
@@ -179,7 +179,7 @@ protected:
     template <typename T>
     T GetShapeWithDataType(T size, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+        if (dtype == ge::DT_INT4) {
             return size + size;
         } else {
             return size / static_cast<T>(ge::GetSizeByDataType(dtype));

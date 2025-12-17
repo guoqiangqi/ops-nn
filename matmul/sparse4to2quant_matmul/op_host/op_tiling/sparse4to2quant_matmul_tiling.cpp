@@ -61,7 +61,7 @@ constexpr uint64_t IDX_L2_LOAD = 2UL;
 constexpr uint64_t ROUND_BIG_SHAPE = 5UL; // 较大shape定义
 constexpr uint64_t SELECT_COL_PARAM = 5UL;
 
-constexpr uint64_t INIT_DEPTH_A1_B1 = 8UL;
+constexpr uint64_t INIT_DEPTH_A1_B1 = 16UL;
 constexpr uint64_t L2_TILE_M_WINDOW = 4UL;
 constexpr double L2_TILE_TAIL_RATIO = 0.8; // L2cahe切分，尾块是主块的最小比例，目的是让切分后分区更加均匀
 constexpr double SPARSE_WEIGHT_RATIO = 0.625; // sparseweight的访问数据量系数 5/8
@@ -96,7 +96,7 @@ constexpr int64_t MB_SIZE = 1048576;  // 1024 * 1024
 const std::vector<uint64_t> ALL_BASE = {64, 80, 96, 128, 192, 256, 320, 384, 512};
 const std::vector<uint64_t> INNER_AXIS_ALIGN_NZ_BASE = {64, 96, 128, 160, 192, 256, 320, 384, 512};
 // baseM/N from small to large, so baseK from large to small
-const std::vector<uint64_t> K_BASE = {1024, 512, 256, 128, 64, 32};
+const std::vector<uint64_t> K_BASE = {1024, 512, 256, 128, 64};
 } // namespace
 
 ge::graphStatus Sparse4to2QuantMatmulTiling::GetPlatformInfo()
@@ -364,6 +364,11 @@ std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> Sparse4to2QuantMatmulTiling::
     return std::make_tuple(maxMCoreClash, maxNCoreClash, numL2CacheMCnt, numL2CacheNCnt);
 }
 
+uint64_t Sparse4to2QuantMatmulTiling::CalcL1LoadSize(uint64_t baseM, uint64_t baseN) const{
+    return inputParams_.mSize * ops::CeilDiv(inputParams_.nSize, baseN) +
+           inputParams_.nSize * ops::CeilDiv(inputParams_.mSize, baseM) * SPARSE_WEIGHT_RATIO;
+}
+
 /*
 从L1总加载量和单核计算量指标判断优劣适合m,n较大场景，一般都能用满核
 loadSize in L1 when no split k:
@@ -371,17 +376,16 @@ for mCnt(ceil(M / baseM))
     for nCnt(ceil(N / baseN))
         for k
             A: m * k * nCnt -> L1
-            B: n * k * MCnt -> L1
-loadSize = m * k * nCnt + n * k * MCnt = (m * ceil(N / baseN) + n * ceil(M / baseM)) * k
+            B + index: n * k * SPARSE_WEIGHT_RATIO * MCnt -> L1
+loadSize = m * k * nCnt + n * k * SPARSE_WEIGHT_RATIO * MCnt
+         = (m * ceil(N / baseN) + n * ceil(M / baseM) * SPARSE_WEIGHT_RATIO) * k
 k is same for the same case, and the formula is simplified as
-loadSize = m * ceil(N / baseN) + n * ceil(M / baseM)
-calcSingleCoreMN = (baseM * baseN) * round
+loadSize = m * ceil(N / baseN) + n * ceil(M / baseM) * SPARSE_WEIGHT_RATIO
 */
 int8_t Sparse4to2QuantMatmulTiling::CheckLoadAndCalcSize(
     uint64_t baseM, uint64_t baseN, uint64_t bestRound, uint64_t round, uint64_t& bestLoadSize) const
 {
-    uint64_t curLoadSize = inputParams_.mSize * ops::CeilDiv(inputParams_.nSize, baseN) +
-                           inputParams_.nSize * ops::CeilDiv(inputParams_.mSize, baseM);
+    uint64_t curLoadSize = CalcL1LoadSize(baseM, baseN);
     // 过大的L1加载量直接不考虑
     if (curLoadSize * LIMIT_RATIO > bestLoadSize) {
         return static_cast<int8_t>(-1);
@@ -393,10 +397,6 @@ int8_t Sparse4to2QuantMatmulTiling::CheckLoadAndCalcSize(
         // 0.95: 经验值，较大shape时，缩小MTE2的阈值，选到MTE2（L1加载量）小的base块
         isUpdate = isUpdate || (std::min(baseM, baseN) >= BASIC_BLOCK_SIZE_128 && basicLoadSize * 0.95 > curLoadSize);
     }
-    if (isUpdate) {
-        return 1;
-    }
-    bestLoadSize = std::min(bestLoadSize, curLoadSize);
     if (isUpdate) {
         return 1;
     }
@@ -479,6 +479,8 @@ void Sparse4to2QuantMatmulTiling::CompareBase(std::vector<uint64_t>& basicMetric
             basicMetrics[1] = coreClash;
             basicMetrics[IDX_L2_LOAD] = firstL2Load; // 2: idx of firstL2Load in basicMetrics
         }
+        // 3: idx of dataSize of L1 in basicMetrics
+        basicMetrics[3] = CalcL1LoadSize(baseM, baseN);
     }
 }
 
@@ -530,18 +532,6 @@ bool Sparse4to2QuantMatmulTiling::CheckMTE1(uint64_t baseM, uint64_t baseN) cons
     return (baseM < baseN && isMNClose);
 }
 
-bool Sparse4to2QuantMatmulTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const
-{
-    // bias int32(BT 1024B)对baseN的影响，不超过256; 开DB不超过128
-    // scale uint64(FB 2048B)目前对baseN无影响，api会对超256的scale再做tiling
-    uint64_t maxBiasBaseN = dbL0c == 1 ? BASIC_BLOCK_SIZE_256 : BASIC_BLOCK_SIZE_128;
-    // FB 2KB, api再切分，tbe tiling亦如此
-    uint64_t maxScaleBaseN = dbL0c == 1 ? BASIC_BLOCK_SIZE_512 : BASIC_BLOCK_SIZE_128;
-    bool isBiasInvalid = inputParams_.hasBias && (inputParams_.biasDtype == ge::DT_INT32) && baseN > maxBiasBaseN;
-    bool isScaleInvalid = !isUbQuant_ && baseN > maxScaleBaseN;
-    return !(isBiasInvalid || isScaleInvalid);
-}
-
 uint64_t Sparse4to2QuantMatmulTiling::GetMaxBaseN() const
 {
     // bias int32(BT 1024B)对baseN的影响，不超过256; 开DB不超过128
@@ -557,7 +547,7 @@ bool Sparse4to2QuantMatmulTiling::CheckDbL0c() const
     // dataDtype of l0c is int32_t
     uint64_t dbBaseMN = compileInfo_.l0cSize / NUM_DB / sizeof(int32_t);
     // 不超过L0C大小也不超过BT/FB大小
-    return (basicTiling_.baseM * basicTiling_.baseN <= dbBaseMN) && CheckBiasAndScale(basicTiling_.baseN, NUM_DB);
+    return (basicTiling_.baseM * basicTiling_.baseN <= dbBaseMN);
 }
 
 bool Sparse4to2QuantMatmulTiling::GetBaseK(uint64_t baseM, uint64_t baseN)
@@ -583,8 +573,9 @@ void Sparse4to2QuantMatmulTiling::CalcClashAndFirstL2Load(
     uint64_t calcOrder = GetCalcOrder(mCnt, nCnt, inputParams_.mSize, inputParams_.nSize, basicTiling_.usedCoreNum);
     auto coreDist = CalcCoreDistribution(mCnt, nCnt, calcOrder, round, basicTiling_.usedCoreNum);
     coreClash = std::max(std::get<0>(coreDist), std::get<1>(coreDist));
-    // 2: idx of firstL2Load in basicMetrics; 2: idx of numL2CacheMCnt; 3: idx of numL2CacheNCnt
-    firstL2Load = std::get<2>(coreDist) * basicTiling_.baseM + std::get<3>(coreDist) * basicTiling_.baseN;
+    firstL2Load =
+        std::get<2>(coreDist) * basicTiling_.baseM +  // 2: idx of firstL2Load in basicMetrics
+        std::get<3>(coreDist) * basicTiling_.baseN * SPARSE_WEIGHT_RATIO; // 3: idx of numL2CacheNCnt
 }
 
 void Sparse4to2QuantMatmulTiling::InitBasicMetrics(std::vector<uint64_t>& basicMetrics)
@@ -594,7 +585,7 @@ void Sparse4to2QuantMatmulTiling::InitBasicMetrics(std::vector<uint64_t>& basicM
     // 2: idx of firstL2Load in basicMetrics
     CalcClashAndFirstL2Load(basicMetrics[1], basicMetrics[IDX_L2_LOAD], mCnt, nCnt, basicMetrics[0]);
     // 3: idx of dataSize of L1 in basicMetrics
-    basicMetrics[3] = inputParams_.mSize * nCnt + inputParams_.nSize * mCnt;
+    basicMetrics[3] = inputParams_.mSize * nCnt + inputParams_.nSize * mCnt * SPARSE_WEIGHT_RATIO;
 }
 
 // m,n都为外轴时，核是否用满，适合m,n都不大但超过256的场景
@@ -663,7 +654,7 @@ bool Sparse4to2QuantMatmulTiling::SetBase(const std::vector<uint64_t>& mBases, c
             // 为小shape场景更新base组合
             ModifyBase(baseM, baseN);
             // 剪枝：L0C放不下、bias/scale放不下BT/FB，L0C开DB时需考虑bias/scale
-            if (BASIC_BLOCK_SIZE / baseM < baseN || !CheckBiasAndScale(baseN)) {
+            if (BASIC_BLOCK_SIZE / baseM < baseN) {
                 break;
             }
             if (isMNSmallForMultiCores) {
@@ -758,7 +749,6 @@ bool Sparse4to2QuantMatmulTiling::CalcL1Tiling()
     // 不切K
     basicTiling_.singleCoreK = inputParams_.kaSize;
     uint64_t l1Size = compileInfo_.l1Size;
-    uint64_t reserveL1Size = CalcL1SizeForBiasAndScale();
     basicTiling_.depthA1 = INIT_DEPTH_A1_B1;
     basicTiling_.depthB1 = INIT_DEPTH_A1_B1;
     uint64_t depthASize =
@@ -766,13 +756,17 @@ bool Sparse4to2QuantMatmulTiling::CalcL1Tiling()
     uint64_t depthBSize = GetShapeWithDataType(
         basicTiling_.depthB1 * basicTiling_.baseN * basicTiling_.baseK / SPARSE_K_MULTI, inputParams_.bDtype);
     uint64_t indexSize = depthBSize / SPARSE_INDEX_MULTI;
-    if (depthASize + depthBSize + indexSize >= l1Size - reserveL1Size) {
-        if (basicTiling_.depthA1 >= basicTiling_.depthB1) {
+    while (depthASize + depthBSize + indexSize >= l1Size) {
+        if (basicTiling_.depthA1 > basicTiling_.depthB1) {
             basicTiling_.depthA1 = basicTiling_.depthA1 / HALF_FACTOR;
+            depthASize /= HALF_FACTOR;
         } else {
             basicTiling_.depthB1 = basicTiling_.depthB1 / HALF_FACTOR;
+            depthBSize /= HALF_FACTOR;
+            indexSize /= HALF_FACTOR;
         }
     }
+
     basicTiling_.stepKa = basicTiling_.depthA1 / NUM_DB;
     basicTiling_.stepKb = basicTiling_.depthB1 / NUM_DB;
     OP_TILING_CHECK(
@@ -911,7 +905,7 @@ void Sparse4to2QuantMatmulTiling::DoL2CacheTiling()
 }
 
 // A矩阵全载可能超过一半L1，考虑scale和bias占用的L1空间
-// 纯cube和mix cv冰雪在增量场景下baseN不同。
+// 纯cube和mix cv并行在增量场景下baseN不同。
 // 小shape场景可能L0C可以开DB，需判断并设置
 // L0的计算访存比，防止大shape下选到差距大的base块
 bool Sparse4to2QuantMatmulTiling::DoBasicTiling()
