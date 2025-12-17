@@ -1033,12 +1033,17 @@ build_ut() {
     done
   else
     enable_cov=TRUE
+    local all_targets=$(cmake --build . --target help)
     if echo "${UT_TARGES[@]}" | grep -q "op_kernel"; then
-      echo "exec pre_op_kernel_ut..."
-      cmake --build . --target pre_op_kernel_ut -- ${VERBOSE} -j $THREAD_NUM
-      cmake ${CMAKE_ARGS} ..
+      if grep -wq "pre_op_kernel_ut" <<< "${all_targets}"; then
+        echo "exec pre_op_kernel_ut..."
+        cmake --build . --target pre_op_kernel_ut -- ${VERBOSE} -j $THREAD_NUM
+        cmake ${CMAKE_ARGS} ..
+      fi
     fi
-    cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
+    if grep -wq "${REPOSITORY_NAME}_op_kernel_ut" <<< "${all_targets}"; then
+      cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
+    fi
   fi
 
   if [[ "$ENABLE_COVERAGE" =~ "TRUE" && "$enable_cov" == "TRUE" ]]; then
