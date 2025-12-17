@@ -1095,6 +1095,9 @@ build_example() {
     usage "run_example"
     exit 1
   fi
+  export ASCEND_GLOBAL_EVENT_ENABLE=1
+  export ASCEND_SLOG_PRINT_TO_STDOUT=1
+  export ASCEND_GLOBAL_LOG_LEVEL=1
 
   OLDIFS=$IFS
   IFS=$'\n'
