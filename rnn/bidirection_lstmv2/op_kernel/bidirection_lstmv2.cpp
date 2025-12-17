@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "../../bidirection/op_kernel/lstm_bidir_fp16.cpp"
+#include "../bidirection_lstm/lstm_bidir_fp16.cpp"
 
 extern "C" __global__ __aicore__ void bidirection_lstmv2(GM_ADDR x, GM_ADDR init_h, GM_ADDR init_c, GM_ADDR w_ih, GM_ADDR w_hh,
                                                   GM_ADDR b_ih, GM_ADDR b_hh, GM_ADDR w_ih_reverse, GM_ADDR w_hh_reverse,
