@@ -146,7 +146,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
         workspaces[0] = useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * Mceil * N * BYTE_LEN_4) + WORK_SPACE_SIZE;
     } else if (mmMode == MM_DOUBLE_MODE) {
         K += (K % FACTOR_TWO);
-        workspaces[0] = (K * Mceil * N + FACTOR_TWO * Mceil * FACTOR_TWO * Mceil) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+        workspaces[0] = (K * Mceil * N + Mceil * Mceil) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     } else {
         workspaces[0] = (K * Mceil * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     }

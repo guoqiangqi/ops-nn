@@ -97,24 +97,25 @@ public:
     }
 
     aifunc void ProcessP1(){
-        int64_t calM = DOUBLE * shape.Mceil;
         int64_t startM = GetBlockIdx() * K_PER_VEC;
-        if (startM >= calM) {
+        if (startM >= shape.Mceil) {
             return;
         }
-        Duplicate(xTensor, (T)0, K_PER_VEC * calM);
-        SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-        WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-        int64_t inputM = startM % shape.Mceil;
-        if (inputM < shape.M) {
-            uint16_t prows = shape.M - inputM < K_PER_VEC ? shape.M - inputM : K_PER_VEC;
-            DataCopyExtParams copyParams{prows, static_cast<uint32_t>(shape.M * sizeof(T)), 0, static_cast<uint32_t>(shape.Mceil/CEIL_SIZE), 0};
+        Duplicate(xTensor, (T)0, K_PER_VEC * shape.Mceil);
+        if (startM < shape.M) {
+            SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+            WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+            uint16_t prows = shape.M - startM < K_PER_VEC ? shape.M - startM : K_PER_VEC;
+            DataCopyExtParams copyParams{prows, static_cast<uint32_t>(shape.M * sizeof(T)), 0, 0, 0};
             DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(shape.Mceil - shape.M), 0};
-            DataCopyPad(xTensor[startM >= shape.Mceil ? shape.Mceil : 0], p1GM[inputM * shape.M], copyParams, padParams);
+            DataCopyPad(xTensor, p1GM[startM * shape.M], copyParams, padParams);
+            SetFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
+            WaitFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
+        } else {
+            SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         }
-        SetFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
-        WaitFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
-        DataCopy(doubleP1GM[startM * calM], xTensor, K_PER_VEC * calM);
+        DataCopy(doubleP1GM[startM * shape.Mceil], xTensor, K_PER_VEC * shape.Mceil);
     }
 
     aifunc void ClearQuant(){

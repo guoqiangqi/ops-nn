@@ -41,7 +41,7 @@ public:
         yTensor = x2Tensor[shape.calM * shape.Nceil];
         y2Tensor = yTensor[shape.calM * shape.Nceil];
         p1Tensor = y2Tensor[shape.calM * shape.Nceil];
-        p2Tensor = p1Tensor[shape.calM * shape.calM];
+        p2Tensor = p1Tensor[shape.Mceil * shape.Mceil];
 
         pipe.InitBuffer(l0aBuf, DOUBLE * DATA_COUNT * sizeof(T));
         aTensor = l0aBuf.Get<T>();
@@ -69,7 +69,9 @@ public:
         shape.Mceil = shape.fractalM * CEIL_SIZE;
         shape.Nceil = shape.fractalN * CEIL_SIZE;
         shape.calM = shape.Mceil;
-        shape.realM = shape.M;
+        shape.calN = shape.Nceil;
+        shape.calFractalM = shape.fractalM;
+        shape.calFractalN = shape.fractalN;
 
         if constexpr (MM_MODE == MM_SPLIT_MODE) {
             int64_t splitM = (shape.Mceil + BASE_SIZE - 1) / BASE_SIZE;
@@ -79,9 +81,10 @@ public:
             matmulInfo.splitCount1 = matmulInfo.splitCount * splitM;
         }
         if constexpr (MM_MODE == MM_DOUBLE_MODE) {
-            shape.fractalM = DOUBLE * shape.fractalM;
-            shape.calM = DOUBLE * shape.Mceil;
-            shape.realM = shape.Mceil + shape.M;
+            shape.calM = shape.Mceil << 1;
+            shape.calN = shape.Nceil << 1;
+            shape.calFractalM = shape.fractalM << 1;
+            shape.calFractalN = shape.fractalN << 1;
         }
         invalidK = static_cast<int64_t>(static_cast<float>(shape.K * shape.M - shape.Mceil) / static_cast<float>(shape.M));
     }
@@ -91,13 +94,13 @@ public:
         l0empty.setall();
         outempty.setall();
         // set zero for L1
-        int dataCount = shape.calM * shape.calM + shape.Nceil * shape.Nceil + DOUBLE * DOUBLE * shape.calM * shape.Nceil;
+        int dataCount = shape.Mceil * shape.Mceil + shape.Nceil * shape.Nceil + DOUBLE * DOUBLE * shape.calM * shape.Nceil;
         InitConstValue(xTensor, {1, static_cast<uint16_t>(dataCount / CEIL_SIZE), 0, (T)0});
         AscendC::PipeBarrier<PIPE_MTE2>();
         // Preload P1,P2
         CrossCoreWaitFlag(VEC_CUBE_SYNC_ID);
         if constexpr (MM_MODE == MM_DOUBLE_MODE) {
-            CopyGmToL1(p1Tensor, doubleP1GM, shape.calM, shape.calM, shape.calM);
+            CopyGmToL1(p1Tensor, doubleP1GM, shape.Mceil, shape.Mceil, shape.Mceil);
         } else {
             CopyGmToL1(p1Tensor, p1GM, shape.M, shape.M, shape.Mceil);
         }
@@ -150,24 +153,19 @@ public:
             int32_t numM = (shape.Mceil - mIdx < BASE_SIZE) ? shape.Mceil - mIdx : BASE_SIZE;
             for (int32_t nIdx = 0; nIdx < shape.Nceil; nIdx += BASE_SIZE) {
                 int32_t numN = (shape.Nceil - nIdx < BASE_SIZE) ? shape.Nceil - nIdx : BASE_SIZE;
+                outempty.wait();
                 for (int32_t kIdx = 0; kIdx < shape.Nceil; kIdx += BASE_SIZE) {
                     int32_t numK = (shape.Nceil - kIdx < BASE_SIZE) ? shape.Nceil - kIdx : BASE_SIZE;
                     l0empty.wait();
                     LoadDataSplitXP2(numM, mIdx, numN, nIdx, numK, kIdx, p, k);
                     l0ready.set();
-                    if (mIdx + numM == shape.Mceil && nIdx + numN == shape.Nceil && kIdx + numK == shape.Nceil) {
-                        l1empty.set();
-                    }
-
-                    if (kIdx == 0) {
-                        outempty.wait();
-                    }
                     l0ready.wait();
                     CalMatrix(GetCTensor(c), GetATensor(p), GetBTensor(p), numM, numK, numN, kIdx + numK == shape.Nceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
                     PipeBarrier<PIPE_M>();
                     l0empty.set();
                     p ++;
                 }
+
                 QuantMode_t quantMode = F322F16;
                 if constexpr(std::is_same<T, bfloat16_t>::value) {
                     quantMode = F322BF16;
@@ -179,6 +177,7 @@ public:
                 c ++;
             }
         }
+        l1empty.set();
         x2ready.set();
     }
 
@@ -240,8 +239,8 @@ public:
                     int32_t realK = (shape.M - kIdx < BASE_SIZE) ? shape.M - kIdx : BASE_SIZE;
                     l0empty.wait();
                     LoadDataSplitP1X(numM, mIdx, numN, nIdx, numK, kIdx, p, k);
-                    x2p1ready.set();
-                    x2p1ready.wait();
+                    l0ready.set();
+                    l0ready.wait();
                     CalMatrix(GetCTensor(c), GetATensor(p), GetBTensor(p), realM, realK, realN, kIdx + numK == shape.Mceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
                     PipeBarrier<PIPE_M>();
                     l0empty.set();
@@ -343,10 +342,10 @@ public:
         l0empty.wait();
 #if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
         // Zz => Nz
-        for (int32_t mblk = 0; mblk < shape.fractalM; ++mblk) {
+        for (int32_t mblk = 0; mblk < shape.calFractalM; ++mblk) {
             LoadData(
                 GetATensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], GetXTensor(p)[mblk * shape.Nceil * CEIL_SIZE],
-                LoadData2DParamsV2(0, 0, 1, shape.fractalN, 1, shape.fractalM, false, 0));
+                LoadData2DParamsV2(0, 0, 1, shape.fractalN, 1, shape.calFractalM, false, 0));
         }
         // Zz => Zn
         for (int32_t nblk = 0; nblk < shape.fractalN; ++nblk) {
@@ -356,7 +355,7 @@ public:
         }
 #else
         // Zz => Zz
-        LoadData(GetATensor(p), GetXTensor(p), LoadData2DParams(0, shape.fractalM * shape.fractalN, 1, 0, 0, false, 0));
+        LoadData(GetATensor(p), GetXTensor(p), LoadData2DParams(0, shape.calFractalM * shape.fractalN, 1, 0, 0, false, 0));
         // Zz => Zn
         LoadData(GetBTensor(p), p2Tensor, LoadData2DParams(0, shape.fractalN * shape.fractalN, 1, 0, 0, true, 0));
 #endif
@@ -383,27 +382,26 @@ public:
         // Zz => Nz
         for (int32_t mblk = 0; mblk < shape.fractalM; ++mblk) {
             LoadData(
-                GetATensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], p1Tensor[mblk * shape.calM * CEIL_SIZE],
+                GetATensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], p1Tensor[mblk * shape.Mceil * CEIL_SIZE],
                 LoadData2DParamsV2(0, 0, 1, shape.fractalM, 1, shape.fractalM, false, 0));
         }
         // Nz => Zn
         for (int32_t mblk = 0; mblk < shape.fractalM; ++mblk) {
             LoadData(
-                GetBTensor(p)[mblk * shape.Nceil * CEIL_SIZE], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE],
-                LoadData2DParamsV2(0, 0, 1, shape.fractalN, shape.fractalM, 1, true, 0));
+                GetBTensor(p)[mblk * CEIL_SIZE * shape.calN], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE],
+                LoadData2DParamsV2(0, 0, 1, shape.calFractalN, shape.fractalM, 1, true, 0));
         }
 #else
         // Zz => Zz
         LoadData(GetATensor(p), p1Tensor, LoadData2DParams(0, shape.fractalM * shape.fractalM, 1, 0, 0, false, 0));
         // Nz => Zn
         for (int mblk = 0; mblk < shape.fractalM; ++mblk) {
-            LoadData(GetBTensor(p)[mblk * shape.Nceil * CEIL_SIZE], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], LoadData2DParams(0, shape.fractalN, shape.fractalM, 0, 0, true, 0));
+            LoadData(GetBTensor(p)[mblk * CEIL_SIZE * shape.calN], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], LoadData2DParams(0, shape.calFractalN, shape.fractalM, 0, 0, true, 0));
         }
 #endif
-        x2p1ready.set();
-
-        x2p1ready.wait();
-        CalMatrix(GetCTensor(p), GetATensor(p), GetBTensor(p), shape.realM, shape.realM, shape.N, UFMode3, false, false, true);
+        l0ready.set();
+        l0ready.wait();
+        CalMatrix(GetCTensor(p), GetATensor(p), GetBTensor(p), shape.M, shape.M, shape.calN, UFMode3, false, false, true);
         l0empty.set();
 
         DataCopyCO12DstParams dataCopyParams(shape.N, shape.calM, shape.N, shape.calM, F322F16, 0, false, true);
@@ -465,7 +463,6 @@ private:
     DEvent<PIPE_MTE1, PIPE_M> l0ready{EVENT_ID4, EVENT_ID5};
     DEvent<PIPE_M, PIPE_MTE1> l0empty{EVENT_ID4, EVENT_ID5};
     DEvent<PIPE_FIX, PIPE_MTE1> x2ready{EVENT_ID4, EVENT_ID5};
-    DEvent<PIPE_MTE1, PIPE_M> x2p1ready{EVENT_ID2, EVENT_ID3};
     DEvent<PIPE_FIX, PIPE_M> outempty{EVENT_ID4, EVENT_ID5};
 
     int64_t invalidK = 0; // 从invalidK开始，需要区分尾块/非尾块搬入x

@@ -42,7 +42,6 @@ constexpr int32_t UB_SIZE = 192 * 1024;
 constexpr int32_t HIGH_UB_SIZE = 148 * 1024;
 constexpr int32_t L1_SIZE = 512 * 1024;
 constexpr int32_t DATA_COUNT = 16384;
-constexpr int32_t CAST_COUNT = 8192;
 constexpr int32_t SCALE_COUNT = 2048;
 constexpr int32_t BASE_SIZE = 128;
 constexpr int32_t LOG2_128 = 7;
@@ -61,8 +60,10 @@ struct FlatQuantShapeInfo {
     int64_t Nceil; // ceil shape
     int64_t fractalM;
     int64_t fractalN;
+    int64_t calFractalM;
+    int64_t calFractalN;
     int64_t calM;
-    int64_t realM;
+    int64_t calN;
 };
 
 struct MatmulInfo {
@@ -78,11 +79,6 @@ struct MatmulInfo {
 template <pipe_t p1, pipe_t p2>
 class DEvent {
 public:
-    aifunc DEvent(int e_id1, int e_id2)
-    {
-        id1 = (event_t)e_id1;
-        id2 = (event_t)e_id2;
-    }
     aifunc DEvent(event_t e_id1, event_t e_id2)
     {
         id1 = e_id1;
