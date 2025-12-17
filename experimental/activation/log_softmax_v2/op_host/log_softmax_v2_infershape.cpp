@@ -20,7 +20,7 @@ namespace ops {
         return GRAPH_SUCCESS;
     }
 
-    static ge::graphstatus InferDataTypeLogSoftmaxV2(gert::InferDataTypeContext* context)
+    static ge::graphStatus InferDataTypeLogSoftmaxV2(gert::InferDataTypeContext* context)
     {
         return GRAPH_SUCCESS;
     }
