@@ -161,7 +161,7 @@ static bool IsLastAxisSupport(const aclTensor *self, const aclTensor *index, con
   // Normal branches
   if (is_last_axis && if_same_dim_value_except_axis) {
     // unaligned cases
-    if (index_axis % large_num_per_block) {
+    if (index_axis % large_num_per_block != 0) {
       while (repeat_per_core * index_axis % large_num_per_block != 0) {
         repeat_per_core++;
       }
@@ -191,15 +191,17 @@ static bool IsAiCoreSupport(const aclTensor *self, const aclTensor *index, const
       }
     }
 
+    if (socVersion == SocVersion::ASCEND910_95) {
+        return true;
+    }
+
     if (GetDtypeSize(self->GetDataType()) * GetTensorSize(self) > INT_MAX_NUM) {
         return false;
     }
     if (self->GetViewShape()[axis] > (INT_MAX_NUM / HALF)) {
         return false;
     }
-    if (socVersion == SocVersion::ASCEND910_95) {
-        return true;
-    }
+
     if (IsLastAxisSupport(self, index, axis)) {
         return true;
     }
