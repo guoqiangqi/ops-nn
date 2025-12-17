@@ -44,6 +44,9 @@ endfunction()
 
 # graph_plugin shared
 function(gen_opgraph_symbol)
+  if (NOT EXISTS ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp)
+    file(APPEND ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp "// ops_proto_nn.cpp")
+  endif()
   add_library(
     ${OPGRAPH_NAME} SHARED
     $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
