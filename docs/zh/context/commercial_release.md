@@ -89,14 +89,14 @@ source /usr/local/Ascend/cann/set_env.sh
     
     若提示如下信息，说明编译成功。
     ```bash
-    Self-extractable archive "cann-ops-nn-${vendor_name}-linux.${arch}.run" successfully created.
+    Self-extractable archive "cann-ops-${ops_project}-${vendor_name}-linux.${arch}.run" successfully created.
     ```
     
     编译成功后，run包存放于项目根目录的build_out目录下。
 
 2. **安装自定义算子包。**
     ```bash
-    ./cann-ops-nn-${vendor_name}-linux-${arch}.run
+    ./cann-ops-${ops_project}-${vendor_name}-linux-${arch}.run
     ```
 
-    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann。注意自定义算子包不支持卸载。
+    自定义算子包安装路径为`${ASCEND_HOME_PATH}/opp/vendors`，\$\{ASCEND\_HOME\_PATH\}已通过环境变量配置，表示CANN toolkit包安装路径，一般为\$\{install\_path\}/cann。

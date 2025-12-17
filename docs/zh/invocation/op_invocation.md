@@ -121,7 +121,7 @@ int main()
    add_compile_options(-std=c++11)
 
    # 设置编译输出目录为当前目录下的bin文件夹
-   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY  "./bin")
+   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY  "./bin")    
 
    # 设置调试和发布模式的编译选项
    set(CMAKE_CXX_FLAGS_DEBUG "-fPIC -O0 -g -Wall")
@@ -133,7 +133,7 @@ int main()
    endif()
    set(LD_LIB_PATH "$ENV{LD_LIBRARY_PATH}")
 
-   # 分割路径列表并找到包含/vendors/的路径（仅自定义算子需要）
+   # 分割路径列表并找到包含/vendors/的路径（仅自定义算子需要）  
    string(REPLACE ":" ";" LD_LIB_LIST "${LD_LIB_PATH}")
    set(TARGET_PATH "")
    foreach(path ${LD_LIB_LIST})
@@ -153,11 +153,11 @@ int main()
    endif()
 
    # 添加可执行文件（请替换为实际算子可执行文件），指定算子调用的*.cpp文件
-   add_executable(test_aclnn_add_example
-   test_aclnn_add_example.cpp)
+   add_executable(test_aclnn_add_example              
+   test_aclnn_add_example.cpp)         
 
    # ASCEND_PATH（CANN软件包目录，请根据实际路径修改）
-   if(NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")
+   if(NOT "$ENV{ASCEND_HOME_PATH}" STREQUAL "")      
        set(ASCEND_PATH $ENV{ASCEND_HOME_PATH})
    else()
        set(ASCEND_PATH "/usr/local/Ascend/cann")
@@ -182,7 +182,7 @@ int main()
        # ${ASCEND_PATH}/lib64/libopapi_nn.so    # 仅内置算子需要
    )
 
-   # 安装目标文件到bin目录
+   # 安装目标文件到bin目录  
    install(TARGETS test_aclnn_add_example DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
     ```
 
