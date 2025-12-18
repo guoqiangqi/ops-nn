@@ -713,13 +713,13 @@ public:
                 LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
 
                 MicroAPI::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, rstdValue, pregMain);
+                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
 
                 MicroAPI::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
-                MicroAPI::Mul(binaryAddR2, binaryAddR2, rstdValue, pregLoop);
+                MicroAPI::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
 
-                MicroAPI::Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                MicroAPI::Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
+                MicroAPI::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
+                MicroAPI::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
                 MicroAPI::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
                 MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
                 MicroAPI::ReduceSum(vlSum, binaryAddQ1, pregMain);
@@ -731,8 +731,8 @@ public:
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
                 LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
                 MicroAPI::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, rstdValue, pregMain);
-                MicroAPI::Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
+                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+                MicroAPI::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
                 MicroAPI::ReduceSum(vlSum, binaryAddQ1, pregMain);
                 MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__local_mem__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
@@ -819,22 +819,22 @@ public:
                     i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset_);
 
                 MicroAPI::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, rstdValue, pregMain);
+                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
 
                 MicroAPI::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
-                MicroAPI::Mul(binaryAddR2, binaryAddR2, rstdValue, pregLoop);
+                MicroAPI::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
 
-                MicroAPI::Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                MicroAPI::Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
+                MicroAPI::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
+                MicroAPI::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
 
                 MicroAPI::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
-                MicroAPI::Mul(binaryAddQ2Tail, binaryAddQ2Tail, rstdValue, pregTailLoop);
+                MicroAPI::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
 
                 MicroAPI::Sub(binaryAddR2Tail, binaryAddR2Tail, meanValue, pregTailReminderLoop);
-                MicroAPI::Mul(binaryAddR2Tail, binaryAddR2Tail, rstdValue, pregTailReminderLoop);
+                MicroAPI::Mul(binaryAddR2Tail, binaryAddR2Tail, binaryAddR1Tail, pregTailReminderLoop);
 
-                MicroAPI::Mul(binaryAddQ1Tail, binaryAddQ1Tail, binaryAddQ2Tail, pregTailLoop);
-                MicroAPI::Mul(binaryAddR1Tail, binaryAddR1Tail, binaryAddR2Tail, pregTailReminderLoop);
+                MicroAPI::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
+                MicroAPI::Mul(binaryAddR1Tail, rstdValue, binaryAddR2Tail, pregTailReminderLoop);
 
                 MicroAPI::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
                 MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
@@ -856,12 +856,12 @@ public:
                 LoadOneTensor<DY_TYPE>(
                     xAddr, binaryAddQ2Tail, pregTailLoop, (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset_);
                 MicroAPI::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, rstdValue, pregMain);
-                MicroAPI::Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
+                MicroAPI::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+                MicroAPI::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
 
                 MicroAPI::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
-                MicroAPI::Mul(binaryAddQ2Tail, binaryAddQ2Tail, rstdValue, pregTailLoop);
-                MicroAPI::Mul(binaryAddQ1Tail, binaryAddQ1Tail, binaryAddQ2Tail, pregTailLoop);
+                MicroAPI::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
+                MicroAPI::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
                 MicroAPI::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
                 MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
 
@@ -912,8 +912,8 @@ public:
             LoadOneTensor<DY_TYPE>(dyAddr, y, pregLoop, 0);
             LoadOneTensor<DY_TYPE>(xAddr, x, pregLoop, 0);
             MicroAPI::Sub(x, x, meanValue, pregLoop);
-            MicroAPI::Mul(x, x, rstdValue, pregLoop);
-            MicroAPI::Mul(x, y, x, pregLoop);
+            MicroAPI::Mul(x, x, y, pregLoop);
+            MicroAPI::Mul(x, rstdValue, x, pregLoop);
             MicroAPI::ReduceSum(sum, x, pregLoop);
             MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__local_mem__ float*)dgammaAddr) + idxInLevel0Cache, sum, pregMerge);
@@ -950,12 +950,12 @@ public:
             LoadOneTensor<DY_TYPE>(xAddr, xTail, pregTailLoop, halfXBufOffset_);
 
             MicroAPI::Sub(x, x, meanValue, pregLoop);
-            MicroAPI::Mul(x, x, rstdValue, pregLoop);
-            MicroAPI::Mul(x, y, x, pregLoop);
+            MicroAPI::Mul(x, x, y, pregLoop);
+            MicroAPI::Mul(x, rstdValue, x, pregLoop);
 
             MicroAPI::Sub(xTail, xTail, meanValue, pregTailLoop);
-            MicroAPI::Mul(xTail, xTail, rstdValue, pregTailLoop);
-            MicroAPI::Mul(xTail, yTail, xTail, pregTailLoop);
+            MicroAPI::Mul(xTail, xTail, yTail, pregTailLoop);
+            MicroAPI::Mul(xTail, rstdValue, xTail, pregTailLoop);
             MicroAPI::Add(tmp, x, xTail, pregTailLoop);
             MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
             MicroAPI::ReduceSum(sum, x, pregLoop);
