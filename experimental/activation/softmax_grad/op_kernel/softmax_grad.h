@@ -20,33 +20,23 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "softmax_grad_tiling_data.h"
 #include <type_traits>
 
 namespace SoftmaxGrad {
 
 using namespace AscendC;
 
-// 和 Host 对齐的 tiling 结构（Host 负责填充）
-#include "softmax_grad_tiling_data.h"
-
-// UB / tile 相关配置（参考 heaviside/fatrelu_mul）
+// UB / tile 配置
 constexpr int32_t MAX_UB_SIZE    = 192 * 1024;
-constexpr int32_t PP_ELEMENT_NUM = 1024;    // 单 tile 最大元素数（D 方向）
-constexpr int32_t ONE_BLOCK_SIZE = 32;
-
-// 简单帮助函数：向上按 block 对齐
-__aicore__ inline int32_t AlignUpToBlock(int32_t value, int32_t elemSize)
-{
-    int32_t oneBlockNum = ONE_BLOCK_SIZE / elemSize;
-    return (value + oneBlockNum - 1) / oneBlockNum * oneBlockNum;
-}
+constexpr int32_t PP_ELEMENT_NUM = 1024;
 
 template <typename T>
 class SoftmaxGradND
 {
 public:
     TPipe pipe;
-    __aicore__ inline SoftmaxGradND() {};
+    __aicore__ inline SoftmaxGradND() {}
 
     __aicore__ inline void Init(
         GM_ADDR gradSoftmax,
@@ -60,19 +50,15 @@ public:
 private:
     __aicore__ inline void ProcessRow(int64_t rowIndex);
 
-    // 根据 pingPongFlag 选择当前 tile 的 UB 段
-    __aicore__ inline void SetTileUbTensor();
-
 private:
-    // UB 总 buffer
+    // UB buffer
     TBuf<QuePosition::VECCALC> ubTBuf;
     LocalTensor<uint8_t> tmpTensor;
 
-    // 每个 tile 使用的局部 buffer（指向 tmpTensor 的不同位置）
-    LocalTensor<T> dyTmp;         // grad_softmax (T)
-    LocalTensor<T> yTmp;          // softmax (T)
-    LocalTensor<float> dyFp32;    // grad_softmax (fp32)
-    LocalTensor<float> yFp32;     // softmax (fp32)
+    LocalTensor<T>     dyTmp;   // grad_softmax (T)
+    LocalTensor<T>     yTmp;    // softmax (T)
+    LocalTensor<float> dyFp32;  // grad_softmax (fp32)
+    LocalTensor<float> yFp32;   // softmax (fp32)
 
     // GM
     GlobalTensor<T> gradSoftmaxGm;
@@ -80,19 +66,10 @@ private:
     GlobalTensor<T> gradXGm;
 
     // tiling
-    int64_t batchSize;        // N
-    int64_t lastDimSize;      // D
-    uint32_t needCoreNumber;  // 核数
-    int32_t tileSize;         // 单 tile 实际处理元素数 (<= PP_ELEMENT_NUM)
-
-    // tile 布局参数
-    int32_t elemTBytes;       // PP_ELEMENT_NUM * sizeof(T)
-    int32_t elemFBytes;       // PP_ELEMENT_NUM * sizeof(float)
-    int32_t halfBytes;        // 每个 ping-pong 半区占用的总字节数
-
-    int32_t blockIdx;
-    event_t eventId = EVENT_ID0;
-    int32_t pingPongFlag = 0;
+    int64_t  batchSize      = 0;   // N
+    int64_t  lastDimSize    = 0;   // D
+    uint32_t needCoreNumber = 1;   // 核数
+    int32_t  tileSize       = PP_ELEMENT_NUM; // 单 tile 处理元素数
 };
 
 // ===================== 模板实现 =====================
@@ -105,7 +82,7 @@ __aicore__ inline void SoftmaxGradND<T>::Init(
     GM_ADDR workspace,
     const SoftmaxGradTilingData* tilingData)
 {
-    (void)workspace; // 当前不使用 workspace，可后续扩展
+    (void)workspace; // 当前不使用 workspace
 
     gradSoftmaxGm.SetGlobalBuffer((__gm__ T*)gradSoftmax);
     softmaxGm.SetGlobalBuffer((__gm__ T*)softmax);
@@ -114,53 +91,50 @@ __aicore__ inline void SoftmaxGradND<T>::Init(
     batchSize      = tilingData->batchSize;
     lastDimSize    = tilingData->lastDimSize;
     needCoreNumber = tilingData->needCoreNum;
+    tileSize       = static_cast<int32_t>(tilingData->tileSize);
 
-    // Host 给了 tileSize 就用 Host 的；否则按 PP_ELEMENT_NUM 限制
-    tileSize = static_cast<int32_t>(tilingData->tileSize);
+    // 安全兜底
     if (tileSize <= 0 || tileSize > PP_ELEMENT_NUM) {
         tileSize = PP_ELEMENT_NUM;
     }
+    if (tileSize > static_cast<int32_t>(lastDimSize)) {
+        tileSize = static_cast<int32_t>(lastDimSize);
+    }
 
-    blockIdx = GetBlockIdx();
-
+    // 申请一整块 UB，按「dy / y / dy_fp32 / y_fp32」四段划分
     pipe.InitBuffer(ubTBuf, MAX_UB_SIZE);
     tmpTensor = ubTBuf.Get<uint8_t>();
 
-    // 按 ping-pong 将 UB 划成两半，每半含：
-    //   dyTmp(T) + yTmp(T) + dyFp32(float) + yFp32(float)
-    elemTBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(T));
-    elemFBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(float));
-    halfBytes  = 2 * elemTBytes + 2 * elemFBytes;
-}
+    int32_t elemTBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(T));
+    int32_t elemFBytes = PP_ELEMENT_NUM * static_cast<int32_t>(sizeof(float));
 
-template <typename T>
-__aicore__ inline void SoftmaxGradND<T>::SetTileUbTensor()
-{
-    // 每个 ping-pong 半区的起始偏移
-    int32_t base = pingPongFlag ? halfBytes : 0;
-
-    // 布局：
-    //   [0, elemTBytes)                         -> dyTmp (T)
-    //   [elemTBytes, 2*elemTBytes)             -> yTmp (T)
-    //   [2*elemTBytes, 2*elemTBytes+elemFBytes)-> dyFp32
-    //   [2*elemTBytes+elemFBytes, ... )        -> yFp32
-    dyTmp  = tmpTensor[base].ReinterpretCast<T>();
-    yTmp   = tmpTensor[base + elemTBytes].ReinterpretCast<T>();
-    dyFp32 = tmpTensor[base + 2 * elemTBytes].ReinterpretCast<float>();
-    yFp32  = tmpTensor[base + 2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
+    dyTmp  = tmpTensor.ReinterpretCast<T>();
+    yTmp   = tmpTensor[elemTBytes].ReinterpretCast<T>();
+    dyFp32 = tmpTensor[2 * elemTBytes].ReinterpretCast<float>();
+    yFp32  = tmpTensor[2 * elemTBytes + elemFBytes].ReinterpretCast<float>();
 }
 
 template <typename T>
 __aicore__ inline void SoftmaxGradND<T>::Process()
 {
-    if (blockIdx >= static_cast<int32_t>(needCoreNumber)) {
+    int32_t blockIdx = GetBlockIdx();
+    if (blockIdx < 0) {
         return;
     }
 
-    // 简单按行均分到各核
+    int32_t coreNum = static_cast<int32_t>(needCoreNumber);
+    if (coreNum <= 0) {
+        coreNum = 1;
+    }
+
+    if (blockIdx >= coreNum) {
+        return;
+    }
+
+    // 按 batch 维均分到各个 AICore
     int64_t rowsPerCore =
-        (batchSize + static_cast<int64_t>(needCoreNumber) - 1) /
-        static_cast<int64_t>(needCoreNumber);
+        (batchSize + static_cast<int64_t>(coreNum) - 1) /
+        static_cast<int64_t>(coreNum);
 
     int64_t rowBegin = rowsPerCore * blockIdx;
     int64_t rowEnd   = rowBegin + rowsPerCore;
@@ -180,7 +154,7 @@ __aicore__ inline void SoftmaxGradND<T>::Process()
 template <typename T>
 __aicore__ inline void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
 {
-    int64_t baseOffset = rowIndex * lastDimSize;
+    const int64_t baseOffset = rowIndex * lastDimSize;
 
     // ================== 第一遍: 计算 s = sum(dy * y) ==================
     float s = 0.0f;
@@ -188,28 +162,13 @@ __aicore__ inline void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
     int64_t remaining = lastDimSize;
     int64_t offset    = 0;
 
-    pingPongFlag = 0;
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
-
     while (remaining > 0) {
-        int32_t count = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
+        int32_t count =
+            static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
 
-        eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;
-        SetTileUbTensor();
-
-        // 等待上一轮 MTE3->MTE2 完成
-        WaitFlag<HardEvent::MTE3_MTE2>(eventId);
-
-        DataCopyExtParams copyParam{
-            1,
-            static_cast<uint32_t>(count * sizeof(T)),
-            0, 0, 0};
-        DataCopyPadExtParams<T> padParam{false, 0, 0, 0};
-
-        // GM -> UB: dy / y (T)
-        DataCopyPad(dyTmp, gradSoftmaxGm[baseOffset + offset], copyParam, padParam);
-        DataCopyPad(yTmp,  softmaxGm[baseOffset + offset],     copyParam, padParam);
+        // GM -> UB
+        DataCopy(dyTmp, gradSoftmaxGm[baseOffset + offset], count);
+        DataCopy(yTmp,  softmaxGm[baseOffset + offset],     count);
         PipeBarrier<PIPE_MTE2>();
 
         // Cast 到 fp32
@@ -217,55 +176,30 @@ __aicore__ inline void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
         PipeBarrier<PIPE_V>();
 
-        // 向量乘：tmp = dy * y
+        // tmp = dy * y
         Mul(dyFp32, dyFp32, yFp32, count);
         PipeBarrier<PIPE_V>();
 
-        // 标量累加本 tile 的和
-        int32_t alignedCount =
-            AlignUpToBlock(count, static_cast<int32_t>(sizeof(float)));
-        for (int32_t i = 0; i < alignedCount; ++i) {
-            if (i < count) {
-                s += dyFp32.GetValue(i);
-            }
+        // 标量累加
+        for (int32_t i = 0; i < count; ++i) {
+            s += dyFp32.GetValue(i);
         }
-
-        // 通知本 ping-pong 半区的 MTE3_MTE2 流水结束
-        SetFlag<HardEvent::MTE3_MTE2>(eventId);
 
         offset    += count;
         remaining -= count;
-        pingPongFlag = 1 - pingPongFlag;
     }
-
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
 
     // ================== 第二遍: dx = y * (dy - s) ==================
     remaining = lastDimSize;
     offset    = 0;
 
-    pingPongFlag = 0;
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
-
     while (remaining > 0) {
-        int32_t count = static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
+        int32_t count =
+            static_cast<int32_t>((remaining > tileSize) ? tileSize : remaining);
 
-        eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;
-        SetTileUbTensor();
-
-        WaitFlag<HardEvent::MTE3_MTE2>(eventId);
-
-        DataCopyExtParams copyParam{
-            1,
-            static_cast<uint32_t>(count * sizeof(T)),
-            0, 0, 0};
-        DataCopyPadExtParams<T> padParam{false, 0, 0, 0};
-
-        // GM -> UB: dy / y (T)
-        DataCopyPad(dyTmp, gradSoftmaxGm[baseOffset + offset], copyParam, padParam);
-        DataCopyPad(yTmp,  softmaxGm[baseOffset + offset],     copyParam, padParam);
+        // GM -> UB
+        DataCopy(dyTmp, gradSoftmaxGm[baseOffset + offset], count);
+        DataCopy(yTmp,  softmaxGm[baseOffset + offset],     count);
         PipeBarrier<PIPE_MTE2>();
 
         // Cast 到 fp32
@@ -273,18 +207,14 @@ __aicore__ inline void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         Cast(yFp32,  yTmp,  RoundMode::CAST_NONE, count);
         PipeBarrier<PIPE_V>();
 
-        // dyFp32 = dy - s（逐元素减标量）
-        int32_t alignedCount =
-            AlignUpToBlock(count, static_cast<int32_t>(sizeof(float)));
-        for (int32_t i = 0; i < alignedCount; ++i) {
-            if (i < count) {
-                float v = dyFp32.GetValue(i);
-                dyFp32.SetValue(i, v - s);
-            }
+        // dyFp32 = dy - s
+        for (int32_t i = 0; i < count; ++i) {
+            float v = dyFp32.GetValue(i) - s;
+            dyFp32.SetValue(i, v);
         }
         PipeBarrier<PIPE_V>();
 
-        // 向量乘：dx = y * (dy - s)，结果仍放在 dyFp32 中
+        // dx = y * (dy - s)
         Mul(dyFp32, yFp32, dyFp32, count);
         PipeBarrier<PIPE_V>();
 
@@ -296,20 +226,13 @@ __aicore__ inline void SoftmaxGradND<T>::ProcessRow(int64_t rowIndex)
         }
         PipeBarrier<PIPE_V>();
 
-        // UB(T) -> GM(T)
-        // 注意：GlobalTensor 作为 dst 的 DataCopyPad 只有 3 参数版本
-        DataCopyPad(gradXGm[baseOffset + offset], dyTmp, copyParam);
+        // UB -> GM
+        DataCopy(gradXGm[baseOffset + offset], dyTmp, count);
         PipeBarrier<PIPE_MTE2>();
-
-        SetFlag<HardEvent::MTE3_MTE2>(eventId);
 
         offset    += count;
         remaining -= count;
-        pingPongFlag = 1 - pingPongFlag;
     }
-
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
 }
 
 } // namespace SoftmaxGrad
