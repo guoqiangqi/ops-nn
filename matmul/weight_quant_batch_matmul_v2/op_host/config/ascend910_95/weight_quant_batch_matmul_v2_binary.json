@@ -104,9 +104,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -213,9 +224,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -322,9 +344,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -431,9 +464,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -540,9 +584,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -649,9 +704,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -758,9 +824,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -867,9 +944,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -976,9 +1064,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1085,9 +1184,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1194,9 +1304,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1303,9 +1424,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1412,9 +1544,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1521,9 +1664,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1630,9 +1784,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1739,9 +1904,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1848,9 +2024,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -1957,9 +2144,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -2066,9 +2264,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -2175,9 +2384,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -2284,9 +2504,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -2393,9 +2624,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -2502,9 +2744,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         },
@@ -2611,9 +2864,20 @@
                     "value": 0
                 },
                 {
+<<<<<<< HEAD
                   "name": "dtype",
                   "dtype": "int",
                   "value": -1
+=======
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": -1
+                },
+                {
+                    "name": "inner_precise",
+                    "dtype": "int",
+                    "value": 0
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 }
             ]
         }

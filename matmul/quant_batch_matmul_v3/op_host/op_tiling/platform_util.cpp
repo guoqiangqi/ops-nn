@@ -37,6 +37,10 @@ void PlatformUtil::GetLocalMemSize(fe::PlatFormInfos &platform_info, const strin
 }
 
 void PlatformUtil::ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
+<<<<<<< HEAD
+=======
+  (void) op_name;
+>>>>>>> e1a9705d (nndev2nn_batchmm)
   platform_info.GetLocalMemSize(fe::LocalMemType::UB, compileInfo.ubSize);
   platform_info.GetLocalMemSize(fe::LocalMemType::L1, compileInfo.l1Size);
   platform_info.GetLocalMemSize(fe::LocalMemType::L2, compileInfo.l2Size);

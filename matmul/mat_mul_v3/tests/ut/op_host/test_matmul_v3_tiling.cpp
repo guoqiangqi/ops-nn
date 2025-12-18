@@ -153,7 +153,11 @@ static void TestSlice(const TilingTestParam &param) {
   fe::PlatFormInfos platform_info;
 
   platform_info.Init();
+<<<<<<< HEAD
 
+=======
+  
+>>>>>>> e1a9705d (nndev2nn_batchmm)
   optiling::MatmulV3CompileInfo compile_info;
   auto kernel_holder = gert::KernelRunContextFaker()
                     .KernelIONum(2, 1)
@@ -194,7 +198,11 @@ static void TestSlice(const TilingTestParam &param) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_a)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset_x)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.opImplMode)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<bool>(param.opImplMode)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
                     .NodeInputTd(1, param.input_dtype, param.x2_ori_format, param.x2_format)
                     .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
@@ -1119,7 +1127,11 @@ TEST_F(MatMulV3BiasTilingRuntime, bias_cases) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1205,7 +1217,11 @@ TEST_F(MatMulV3BiasTilingRuntime, 910d_bias_cases) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1292,7 +1308,11 @@ TEST_F(MatMulV3BiasTilingRuntime, big_axis_cases) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1366,7 +1386,11 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_bias_dim_value_case) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1440,7 +1464,11 @@ TEST_F(MatMulV3BiasTilingRuntime, abnormal_wrong_k_case) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1513,7 +1541,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_fp32) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1593,7 +1625,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleM) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1673,7 +1709,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_indivisibleN) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1753,7 +1793,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddK) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1833,7 +1877,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddM) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1913,7 +1961,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_oddN) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1993,7 +2045,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_invalidRatio) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2073,7 +2129,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_bigMN) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2153,7 +2213,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_targetShape) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2232,7 +2296,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape1) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2311,7 +2379,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_nkm_randomShape2) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2390,7 +2462,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigK) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2469,7 +2545,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_mkn_bigN) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2548,7 +2628,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_bigM) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -2627,7 +2711,11 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_targetShape) {
                     .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                 {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+<<<<<<< HEAD
                                 {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+=======
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                     .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                     .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)

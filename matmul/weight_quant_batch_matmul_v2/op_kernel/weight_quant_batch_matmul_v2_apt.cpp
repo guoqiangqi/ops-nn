@@ -121,6 +121,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
             DtypeBias, WeightQuantBatchMatmulV2RegBaseKernel, TRANS_A, TRANS_B, HAS_ANTIQUANT_OFFSET, antiquantType,
             IS_WEIGHT_NZ);
 #endif
+<<<<<<< HEAD
     } else if constexpr (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_GROUP) {
 #if defined(A16) && (defined(S4))
         InvokeActKernel<
@@ -143,18 +144,34 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(
         static constexpr VecAntiQuantConfig vecAntiQuantConfig =
             TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT ?
                 defaultVecAntiQuantConfig :
+=======
+    } else {
+#if defined(A16) && defined(MICROSCALING)
+        static constexpr QuantType quantType = static_cast<QuantType>(QUANT_TYPE);
+        static constexpr VecAntiQuantConfig vecAntiQuantConfig =
+            TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT ?
+                VEC_ANTIQUANT_CONFIG_1 :
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 VEC_ANTIQUANT_CONFIGS[TEMPLATE_CUSTOM];
         static constexpr CubeFormat cubeFormat = IS_WEIGHT_NZ ? CubeFormat::NZ : CubeFormat::ND;
         static constexpr WqmmConfig wqmmCfg = {TRANS_A,   TRANS_B,   antiquantType, HAS_ANTIQUANT_OFFSET,
                                                quantType, cubeFormat};
         INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(
             DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg, vecAntiQuantConfig);
+<<<<<<< HEAD
 #else
+=======
+#endif
+#if defined(A16) && (defined(S4) || defined(S8) || defined(WEIGHT_F8_INPUT))
+>>>>>>> e1a9705d (nndev2nn_batchmm)
         InvokeActKernel<
             TEMPLATE_CUSTOM, TRANS_A, TRANS_B, ANTIQUANT_TYPE, HAS_ANTIQUANT_OFFSET, IS_BIAS_FP32, IS_WEIGHT_NZ>(
             KERNEL_PARAMS);
 #endif
+<<<<<<< HEAD
 #endif
+=======
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     }
 #elif defined(__DAV_310R6__)
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;

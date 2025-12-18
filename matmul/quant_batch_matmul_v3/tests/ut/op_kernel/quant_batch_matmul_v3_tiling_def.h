@@ -15,7 +15,11 @@
 #include <cstring>
 
 #include "kernel_tiling/kernel_tiling.h"
+<<<<<<< HEAD
 #include "quant_batch_matmul_v3_kernel_tiling_data.h"
+=======
+#include "quant_batch_matmul_v3_kernel_tiling_data.h" 
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 
 #define __aicore__
 

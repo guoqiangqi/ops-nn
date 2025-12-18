@@ -9,6 +9,11 @@
  */
 #ifndef ARCH35_ACT_UTILS_TENSOR_TRAITS_H
 #define ARCH35_ACT_UTILS_TENSOR_TRAITS_H
+<<<<<<< HEAD
+=======
+#include "kernel_operator.h"
+#include "act/utils/integral_constant.h"
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act {
 

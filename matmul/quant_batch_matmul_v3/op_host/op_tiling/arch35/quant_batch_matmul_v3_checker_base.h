@@ -15,6 +15,13 @@
 #ifndef QUANT_BATCH_MATMUL_V3_CHECKER_BASE_H
 #define QUANT_BATCH_MATMUL_V3_CHECKER_BASE_H
 #include "../quant_batch_matmul_v3_tiling_base.h"
+<<<<<<< HEAD
+=======
+#include <cstdint>
+#include <vector>
+#include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/tiling_context.h"
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 
 namespace optiling {
 
@@ -31,7 +38,11 @@ public:
         return false;
     }
     virtual bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape *biasShape,
+<<<<<<< HEAD
                             const gert::StorageShape *pertokenShape, const std::vector<int64_t> &DimValueOfMKN) const
+=======
+                            const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     {
         return false;
     }

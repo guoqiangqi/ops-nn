@@ -399,7 +399,12 @@ __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
             // (n1, k1, k0, n0)
             uint64_t kAlign = DequantBmm::Align16(tilingData_->matmulTiling.Kb);
             offset_.offsetB = nOffset * kAlign;  // tiling保证切到n1
+<<<<<<< HEAD
             offset_.offsetB += offset_.batchBOffset * DequantBmm::Align32(tilingData_->matmulTiling.N) * kAlign;
+=======
+            offset_.offsetB +=
+                offset_.batchBOffset * kAlign * DequantBmm::Align(tilingData_->matmulTiling.N, X2_C0_SIZE);
+>>>>>>> e1a9705d (nndev2nn_batchmm)
         }
     }
 

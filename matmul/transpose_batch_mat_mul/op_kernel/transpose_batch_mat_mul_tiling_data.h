@@ -16,6 +16,10 @@
 #ifndef TRANSPOSE_BATCH_MAT_MUL_TILING_DATA_H
 #define TRANSPOSE_BATCH_MAT_MUL_TILING_DATA_H
 
+<<<<<<< HEAD
+=======
+#include <cstdint>
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 #include "kernel_tiling/kernel_tiling.h"
 
 #if defined(__CCE_AICORE__)

@@ -29,4 +29,8 @@ struct BlockMmadAct {
 };
 } // namespace Block
 } // namespace WeightQuantBatchMatmulV2::Arch35::Act
+<<<<<<< HEAD
+=======
+#include "block_mmad_a_prefetch_b_prologue.h"
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 #endif

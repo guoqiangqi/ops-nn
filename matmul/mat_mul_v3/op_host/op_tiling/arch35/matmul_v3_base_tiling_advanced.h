@@ -114,6 +114,14 @@ protected:
         return (MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::K_EQUAL_ZERO);
     }
 
+<<<<<<< HEAD
+=======
+    bool CheckMatMulStreamK(uint64_t tilingkey) const
+    {
+        return (MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::STREAM_K);
+    }
+
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     // 针对非全载右矩阵是否进入L2条件
     L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const
     {
@@ -204,6 +212,9 @@ protected:
         }
         context_->SetBlockDim(tiling.blockDim);
         context_->SetTilingKey(tiling.tilingKey);
+        if (CheckMatMulStreamK(tiling.tilingKey)) {
+            context_->SetScheduleMode(1);
+        }
         if (tiling.workspaceSize.size() > 0) {
             size_t *workspaces = context_->GetWorkspaceSizes(1); // set workapce
             OP_TILING_CHECK(workspaces == nullptr,
@@ -248,6 +259,33 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
     
+    ge::graphStatus SetTilingData(const TilingResult& tiling) const
+    {
+        if ((strcmp(context_->GetNodeType(), "MatMulV3") == 0) && (tiling.tilingDataSize <= TILINGDATA_OFFSET) &&
+            (!CheckBasicApiTilingKey(tiling.tilingKey)) && (!CheckIterBatchBasicApi(tiling.tilingKey))) {
+            for (uint64_t i = 0; i < TILINGDATA_SPLIT_NUM; ++i) {
+                errno_t ret = memcpy_s((uint8_t*)context_->GetRawTilingData()->GetData() + i * TILINGDATA_OFFSET,
+                                       context_->GetRawTilingData()->GetCapacity() - i * TILINGDATA_OFFSET,
+                                       tiling.tilingData, tiling.tilingDataSize);
+                if (ret != EOK) {
+                    OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+                    return ge::GRAPH_FAILED;
+                }
+            }
+            context_->GetRawTilingData()->SetDataSize(ops::CeilAlign(tiling.tilingDataSize, TILINGDATA_OFFSET) +
+                                                      tiling.tilingDataSize);
+        } else {
+            errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                                   tiling.tilingData, tiling.tilingDataSize);
+            if (ret != EOK) {
+                OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+                return ge::GRAPH_FAILED;
+            }
+            context_->GetRawTilingData()->SetDataSize(tiling.tilingDataSize);
+        }
+        return ge::GRAPH_SUCCESS;
+    };
+
     ge::graphStatus SetTilingData(const TilingResult& tiling) const
     {
         if ((strcmp(context_->GetNodeType(), "MatMulV3") == 0) && (tiling.tilingDataSize <= TILINGDATA_OFFSET) &&

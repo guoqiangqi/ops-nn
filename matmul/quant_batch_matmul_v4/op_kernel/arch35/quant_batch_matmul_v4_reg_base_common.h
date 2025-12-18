@@ -20,7 +20,10 @@
 #include "quant_batch_matmul_v4_constant.h"
 #include "quant_batch_matmul_v4_tiling_data.h"
 #include "quant_batch_matmul_v4_vf.h"
+<<<<<<< HEAD
 #include "../../common/anti_quant.h"
+=======
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 
 using AscendC::BLOCK_CUBE;
 using AscendC::CrossCoreSetFlag;
@@ -56,6 +59,10 @@ using matmul::MatmulType;
 
 namespace QuantBatchMatmulV4
 {
+<<<<<<< HEAD
+=======
+using AscendC::IsSameType;
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 
 constexpr uint8_t MAX_AL1_BUF_NUM = 4;
 template <TPosition POSITION, CubeFormat FORMAT, typename TYPE, bool ISTRANS = false,

@@ -59,6 +59,7 @@ void QuantBatchMatmulV3IterbatchTiling::Reset()
     }
 }
 
+<<<<<<< HEAD
 bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
 {
     bool isSupportMultibatchOptim =
@@ -77,18 +78,39 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
     if (inputParams_.batchA4 != inputParams_.batchB4) {
         broadcastNum = broadcastNum + 1UL;
         innerBatchNum = 1UL;
+=======
+void QuantBatchMatmulV3IterbatchTiling::GetBroadCastInfo(
+    uint64_t& broadcastNum, uint64_t& innerBatchNum, bool& isBroadcastA, bool& isBroadcastB)
+{
+    if (inputParams_.batchA4 != inputParams_.batchB4) {
+        broadcastNum = broadcastNum + 1UL;
+        innerBatchNum = 1UL;
+        isBroadcastA = (inputParams_.batchA4 < inputParams_.batchB4 || isBroadcastA);
+        isBroadcastB = (inputParams_.batchA4 > inputParams_.batchB4 || isBroadcastB);
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     }
     if (inputParams_.batchA3 != inputParams_.batchB3) {
         broadcastNum = broadcastNum + 1UL;
         innerBatchNum = inputParams_.batchC4;
+<<<<<<< HEAD
+=======
+        isBroadcastA = (inputParams_.batchA3 < inputParams_.batchB3 || isBroadcastA);
+        isBroadcastB = (inputParams_.batchA3 > inputParams_.batchB3 || isBroadcastB);
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     }
     if (inputParams_.batchA2 != inputParams_.batchB2) {
         broadcastNum = broadcastNum + 1UL;
         innerBatchNum = inputParams_.batchC4 * inputParams_.batchC3;
+<<<<<<< HEAD
+=======
+        isBroadcastA = (inputParams_.batchA2 < inputParams_.batchB2 || isBroadcastA);
+        isBroadcastB = (inputParams_.batchA2 > inputParams_.batchB2 || isBroadcastB);
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     }
     if (inputParams_.batchA1 != inputParams_.batchB1) {
         broadcastNum = broadcastNum + 1UL;
         innerBatchNum = inputParams_.batchC4 * inputParams_.batchC3 * inputParams_.batchC2;
+<<<<<<< HEAD
     }
     if (!compileInfo_.supportMmadS8S4) {
         OP_LOGI(inputParams_.opName, "the iter batch template doesn't support current platform");
@@ -112,15 +134,63 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
     }
     if (!inputParams_.isPerChannel && !inputParams_.isPerTensor) {
         OP_LOGI(inputParams_.opName, "the iter batch template only support per-channel or per-tensor mode");
+=======
+        isBroadcastA = (inputParams_.batchA1 < inputParams_.batchB1 || isBroadcastA);
+        isBroadcastB = (inputParams_.batchA1 > inputParams_.batchB1 || isBroadcastB);
+    }
+}
+
+bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
+{
+    // 在QuantBatchMatmulV3TilingBase::InferOutBatchDim函数
+    // 已经约束了A B矩阵的每对batch轴不能是非1且不相等的，无需重复校验。
+    if (inputParams_.batchB == 1UL && !inputParams_.transA) {
+        OP_LOGI(inputParams_.opName, "When transA = False and batchB = 1, batchA can be co-axial with M");
+        return false;
+    }
+    if (inputParams_.batchA == 1 && inputParams_.batchB == 1) {
+        OP_LOGI(inputParams_.opName,
+                "When both batchA and batchB are equal to 1, there is no need to enable iter batch");
+        return false;
+    }
+
+    uint64_t broadcastNum = 0UL;
+    uint64_t innerBatchNum = 1UL;
+    bool isBroadcastA = false; // 矩阵A broadcast
+    bool isBroadcastB = false; // 矩阵B broadcast
+    GetBroadCastInfo(broadcastNum, innerBatchNum, isBroadcastA, isBroadcastB);
+
+    // 当前模板只支持A或B单个矩阵broadcast, 例如 batchA 1 1 2 2, batchB 2 2 1 1不能进行broadcast
+    if (isBroadcastA && isBroadcastB) {
+        OP_LOGI(
+            inputParams_.opName, "The multi-batch optimization currently only supports one matrix being broadcasted");
+        return false;
+    }
+
+    if (!(broadcastNum == 0 || broadcastNum == 1 || broadcastNum == 4)) { // 当前支持1个轴/4个轴进行broadcast
+        OP_LOGI(
+            inputParams_.opName,
+            "The multi-batch optimization currently only supports 1 or 4 batch axis being broadcasted, but it is %lu",
+            broadcastNum);
+        return false;
+    }
+    if (!inputParams_.isPerChannel && !inputParams_.isPerTensor) {
+        OP_LOGI(inputParams_.opName, "The iter batch template only support per-channel or per-tensor mode");
+>>>>>>> e1a9705d (nndev2nn_batchmm)
         return false;
     }
     if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8) {
         OP_LOGI(inputParams_.opName,
+<<<<<<< HEAD
                 "the iter batch template only support input dtype is int8, actual a dtype are %s and b dtype %s",
+=======
+                "The iter batch template only support input dtype is int8, actual a dtype are %s and b dtype %s",
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str());
         return false;
     }
+<<<<<<< HEAD
     if (inputParams_.transA) {
         OP_LOGI(inputParams_.opName, "the iter batch template only support transA is false");
         return false;
@@ -128,6 +198,11 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
     uint32_t iterBatch = CalcIterBatch();
     if (iterBatch <= 1UL) {
         OP_LOGI(inputParams_.opName, "the iter batch template doesn't support iter batch <= 1");
+=======
+    uint32_t iterBatch = CalcIterBatch();
+    if (iterBatch <= 1UL) {
+        OP_LOGI(inputParams_.opName, "The iter batch template doesn't support iter batch <= 1");
+>>>>>>> e1a9705d (nndev2nn_batchmm)
         return false;
     } else {
         uint64_t perCoreBatch = ops::CeilDiv(inputParams_.batchC, aicoreParams_.aicNum);
@@ -141,7 +216,11 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
         }
     }
     basicTiling_.iterBatch = iterBatch;
+<<<<<<< HEAD
     OP_LOGI(inputParams_.opName, "entering iter batch template. iterBatch = %u", basicTiling_.iterBatch);
+=======
+    OP_LOGI(inputParams_.opName, "Entering iter batch template. iterBatch = %u", basicTiling_.iterBatch);
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     return true;
 }
 
@@ -164,8 +243,14 @@ uint32_t QuantBatchMatmulV3IterbatchTiling::CalcIterBatch()
                             ? alignNValue * ge::GetSizeByDataType(inputParams_.scaleDtype)
                             : ge::GetSizeByDataType(inputParams_.scaleDtype);
     uint64_t l1SizeLeft = aicoreParams_.l1Size - biasSize - scaleSize;
+<<<<<<< HEAD
     uint32_t iterBatch = ops::FloorDiv(l1SizeLeft, (alignMValue * alignKValue * inputParams_.aDtype +
                                                        alignKValue * alignNValue * inputParams_.bDtype));
+=======
+    uint32_t iterBatch = ops::FloorDiv(
+        l1SizeLeft, GetSizeWithDataType(alignMValue * alignKValue, inputParams_.aDtype) +
+                        GetSizeWithDataType(alignKValue * alignNValue, inputParams_.bDtype));
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     return iterBatch;
 }
 

@@ -16,6 +16,10 @@
 #ifndef QUANT_BATCH_MATMUL_V4_TILING_DATA_H
 #define QUANT_BATCH_MATMUL_V4_TILING_DATA_H
 
+<<<<<<< HEAD
+=======
+#include <cstdint>
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 #include "kernel_tiling/kernel_tiling.h"
 
 #if defined(__CCE_AICORE__)

@@ -69,7 +69,10 @@ protected:
     bool CheckDimValue(const gert::StorageShape *scaleShape,
                        const gert::StorageShape *biasShape,
                        const gert::StorageShape *offsetShape,
+<<<<<<< HEAD
                        const gert::StorageShape *x2TableShape,
+=======
+>>>>>>> e1a9705d (nndev2nn_batchmm)
                        const std::vector<int64_t> &dimValueOfMKN) const;
     bool ExtraInputCheck() const override;
 };

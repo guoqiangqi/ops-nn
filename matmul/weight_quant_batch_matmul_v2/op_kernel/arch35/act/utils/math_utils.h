@@ -11,6 +11,10 @@
 #define ARCH35_ACT_UTILS_MATH_UTILS_H
 
 #include "device_utils.h"
+<<<<<<< HEAD
+=======
+#include "kernel_operator_intf.h"
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act {
 template <typename T>
@@ -28,6 +32,16 @@ DEVICE constexpr T CeilAlign(T a, T b)
 }
 
 template <typename T>
+<<<<<<< HEAD
+=======
+DEVICE constexpr T FloorAlign(T a, T b)
+{
+    ASCENDC_ASSERT(b != 0, { X_LOG("Division by zero error!"); });
+    return a / b * b;
+}
+
+template <typename T>
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 DEVICE T Min(T a, T b)
 {
 #if defined(__CCE_KT_TEST__)

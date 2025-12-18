@@ -2466,7 +2466,10 @@ bool MatmulV3BaseTiling::SupportMultiSplitK() const
     if (!compileInfo_.supportL12BtBf16 && !compileInfo_.supportL0c2out) {
         return false;
     }
+<<<<<<< HEAD
 
+=======
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     // 判断是否为分组累加模式
     if (SupportForceGrpAccForFp32()) {
         return true;

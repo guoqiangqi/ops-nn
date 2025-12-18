@@ -21,7 +21,10 @@
 
 namespace {
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+<<<<<<< HEAD
 constexpr int64_t LAST_AXIS_LIMIT = 2097151;  // 2^21-1
+=======
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 }  // namespace
 
 namespace optiling {
@@ -141,6 +144,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape 
     const char *dimName = shapeIdx == GetX1Idx() ? "x1" : "x2";
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
+<<<<<<< HEAD
         // 尾轴不超过2^21-1
         OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
@@ -148,6 +152,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape 
 larger than 2097151 but actual is %ld",
                                               dimName, curDim),
                         return false);
+=======
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 
         // x1或x2的shape每一维元素数不超过INT32_MAX
         OP_TILING_CHECK(

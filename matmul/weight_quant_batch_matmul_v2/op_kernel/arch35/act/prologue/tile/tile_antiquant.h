@@ -12,11 +12,19 @@
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue::Tile {
 
+<<<<<<< HEAD
 template <int32_t N_, int32_t K_, bool HasOffset_>
 struct AntiquantFixTile {
     static constexpr int32_t N = N_;
     static constexpr int32_t K = K_;
     static constexpr bool HAS_OFFSET = HasOffset_;
+=======
+template <int32_t N_, int32_t K_, bool HasOffset>
+struct AntiquantFixTile {
+    static constexpr int32_t N = N_;
+    static constexpr int32_t K = K_;
+    static constexpr bool HAS_OFFSET = HasOffset;
+>>>>>>> e1a9705d (nndev2nn_batchmm)
 };
 
 template <int32_t N_, int32_t K_, int32_t BufNum, bool HasOffset>

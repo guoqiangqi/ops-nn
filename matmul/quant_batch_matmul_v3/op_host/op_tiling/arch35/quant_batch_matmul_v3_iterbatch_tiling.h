@@ -45,6 +45,10 @@ public:
 
 protected:
     bool IsCapable() override;
+<<<<<<< HEAD
+=======
+    void GetBroadCastInfo(uint64_t& broadcastNum, uint64_t& innerBatchNum, bool& isBroadcastA, bool& isBroadcastB);
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape *> &mandatoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape,

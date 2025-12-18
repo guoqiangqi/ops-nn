@@ -135,6 +135,14 @@ __aicore__ inline void MatmulAswKernelABL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::
 
     // 统一申请buff
     pipe_->InitBuffer(InQueueABL1_, 1, bufferSize);
+<<<<<<< HEAD
+=======
+
+    // 尽可能将mm api init提前做 让ABL1的MTE2和MM的初始化并行起来
+    mm_.SetSubBlockIdx(0);
+    mm_.Init(&this->block_.tilingData_->matmulTiling, pipe_);
+
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     abl1Local_ = InQueueABL1_.AllocTensor<int8_t>();
     al1Local_ = abl1Local_[0].template ReinterpretCast<x1Type>();
     CopyInA1<x1Type, aTrans>(this->block_, this->block_.params_.mIndex, isMMultiCore_, al1Local_, this->aGlobal_);
@@ -161,9 +169,12 @@ __aicore__ inline void MatmulAswKernelABL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::
     }
     InQueueABL1_.EnQue(abl1Local_);
 
+<<<<<<< HEAD
     mm_.SetSubBlockIdx(0);
     mm_.Init(&this->block_.tilingData_->matmulTiling, pipe_);
 
+=======
+>>>>>>> e1a9705d (nndev2nn_batchmm)
     this->block_.offset_.batchCOffset = 0;
     this->block_.offset_.batchAOffset = 0;
     this->block_.offset_.batchBOffset = 0;
