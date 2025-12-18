@@ -209,7 +209,7 @@ ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext *context)
 
     // 把实际使用的 core 数回写给调度器
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
-
+   tilingCtx_->SetBlockDim(needCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
