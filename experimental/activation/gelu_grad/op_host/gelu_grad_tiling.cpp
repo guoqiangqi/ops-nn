@@ -32,7 +32,6 @@ const uint64_t BUFFER_NUM = 2;
 
 static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
 {
-    printf("GeluGradTilingFunc called\n");
     GeluGradTilingData* tiling = context->GetTilingData<GeluGradTilingData>();
     uint64_t ubSize;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -74,7 +73,6 @@ static ge::graphStatus GeluGradTilingFunc(gert::TilingContext* context)
         // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number of audits is the actual number of audits
         coreNum = (coreNum <  inputLengthAlgin32 / BLOCK_SIZE) ? coreNum : inputLengthAlgin32 / BLOCK_SIZE;
     }
-    printf("xxxxxxxxxxxxxxxxxx");
 
     uint64_t everyCoreInputBlockNum = inputLengthAlgin32 / BLOCK_SIZE / coreNum;
     uint64_t tailBlockNum = (inputLengthAlgin32 / BLOCK_SIZE) % coreNum;
