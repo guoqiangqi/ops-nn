@@ -44,15 +44,15 @@ ACLNN_API aclnnStatus aclnnTransSparse4to2Para(
  * @param [in] index: 压缩后的weight对应的index，数据类型支持：uint8。
  * @param [in] xScale: 量化参数，数据类型支持：float32。
  * @param [in] sparseWeightScale: 量化参数，数据类型支持：float32。
- * @param [in] bias: 偏置，数据类型支持：bfloat16。
+ * @param [in] biasOptional: 偏置，数据类型支持：bfloat16。
  * @param [out] out: 计算结果，数据类型：bfloat16。
  * @param [out] workspaceSize: 返回需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码
  */
-ACLNN_API aclnnStatus aclnnSparse4to2QuantMatmulGetWorkspaceSize(
+ACLNN_API aclnnStatus aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
     const aclTensor* x, const aclTensor* sparseWeight, const aclTensor* index, const aclTensor* xScale,
-    const aclTensor* sparseWeightScale, const aclTensor* bias, aclTensor* out, uint64_t* workspaceSize,
+    const aclTensor* sparseWeightScale, const aclTensor* biasOptional, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 
 /**
@@ -64,7 +64,7 @@ ACLNN_API aclnnStatus aclnnSparse4to2QuantMatmulGetWorkspaceSize(
  * @return aclnnStatus: 返回状态码
  */
 ACLNN_API aclnnStatus
-aclnnSparse4to2QuantMatmul(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+aclnnSparse4to2QuantMatmulWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }

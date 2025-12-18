@@ -15,7 +15,7 @@
 #include <stdlib.h>
 
 #include "acl/acl.h"
-#include "aclnnop/aclnn_sparse4to2quant_matmul.h"
+#include "aclnnop/aclnn_sparse4to2quant_matmul_weight_nz.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -236,11 +236,11 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     void* workspaceAddr = nullptr;
 
     // 调用aclnnSparse4to2QuantMatmul第一段接口
-    ret = aclnnSparse4to2QuantMatmulGetWorkspaceSize(
+    ret = aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
         x, sparseWeight, index, xScale, weightScale, bias, out, &workspaceSize, &executor);
 
     CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulGetWorkspaceSize failed. ERROR: %d\n", ret);
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
         return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtrTrans(nullptr, aclrtFree);
@@ -250,8 +250,8 @@ int aclnnSparse4to2QuantMatmulTest(int32_t deviceId, aclrtStream& stream)
         workspaceAddrPtrTrans.reset(workspaceAddr);
     }
     // 调用aclnnSparse4to2QuantMatmul第二段接口
-    ret = aclnnSparse4to2QuantMatmul(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmul failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnSparse4to2QuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);

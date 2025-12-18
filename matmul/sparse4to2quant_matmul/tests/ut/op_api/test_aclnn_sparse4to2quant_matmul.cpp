@@ -15,7 +15,7 @@
 #include <array>
 #include "gtest/gtest.h"
 
-#include "../../../op_host/op_api/aclnn_sparse4to2quant_matmul.h"
+#include "../../../op_host/op_api/aclnn_sparse4to2quant_matmul_weight_nz.h"
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -42,7 +42,7 @@ TEST_F(l2_Sparse4to2QuantMatmul_test, ascend910B2_test_normal_case_01)
     TensorDesc sparse_weight_scale_desc = TensorDesc({256}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({256}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({64, 256}, ACL_BF16, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnSparse4to2QuantMatmul,
+    auto ut = OP_API_UT(aclnnSparse4to2QuantMatmulWeightNz,
                         INPUT(x_desc, sparse_weight_desc, index_desc, x_scale_desc,
                               sparse_weight_scale_desc, bias_desc),
                         OUTPUT(out_desc));

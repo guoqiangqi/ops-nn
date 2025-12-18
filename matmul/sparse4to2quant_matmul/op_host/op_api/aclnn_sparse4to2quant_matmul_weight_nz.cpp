@@ -11,7 +11,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/reshape.h"
-#include "aclnn_sparse4to2quant_matmul.h"
+#include "aclnn_sparse4to2quant_matmul_weight_nz.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "sparse4to2quant_matmul.h"
 #include "util/math_util.h"
@@ -428,13 +428,14 @@ static const aclTensor* SetTensorToNZFormat(const aclTensor* input, op::Shape& s
 
 } // namespace
 
-aclnnStatus aclnnSparse4to2QuantMatmulGetWorkspaceSize(
+aclnnStatus aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
     const aclTensor* x, const aclTensor* sparseWeight, const aclTensor* index, const aclTensor* xScale,
-    const aclTensor* sparseWeightScale, const aclTensor* bias, aclTensor* out, uint64_t* workspaceSize,
+    const aclTensor* sparseWeightScale, const aclTensor* biasOptional, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
-        aclnnSparse4to2QuantMatmul, DFX_IN(x, sparseWeight, index, xScale, sparseWeightScale, bias), DFX_OUT(out));
+        aclnnSparse4to2QuantMatmulWeightNz, DFX_IN(x, sparseWeight, index, xScale, sparseWeightScale, biasOptional),
+        DFX_OUT(out));
 
     OP_CHECK(
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
@@ -458,11 +459,14 @@ aclnnStatus aclnnSparse4to2QuantMatmulGetWorkspaceSize(
     }
 
     auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    uniqueExecutor->AbandonCache();
+
     sparseWeight = SetTensorToNZFormat(sparseWeight, weightNzShape, uniqueExecutor.get());
     OP_CHECK(
         sparseWeight != nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Failed to reset format of sparseWeight."),
         return ACLNN_ERR_PARAM_INVALID);
-    Sparse4to2QuantMatmulParams params({x, sparseWeight, index, xScale, sparseWeightScale, bias, out});
+    Sparse4to2QuantMatmulParams params({x, sparseWeight, index, xScale, sparseWeightScale, biasOptional, out});
 
     auto ret = PreMatmulCalcProcess(params, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -473,7 +477,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulGetWorkspaceSize(
 
     // 调用l0算子进行计算
     auto matmulRet = l0op::Sparse4to2QuantMatmul(
-        x, sparseWeight, index, xScale, sparseWeightScale, bias, dtype, uniqueExecutor.get());
+        x, sparseWeight, index, xScale, sparseWeightScale, biasOptional, dtype, uniqueExecutor.get());
     CHECK_RET(PostMatmulCalcProcess(matmulRet, params, uniqueExecutor.get()) == ACLNN_SUCCESS, ret);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -482,9 +486,9 @@ aclnnStatus aclnnSparse4to2QuantMatmulGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnSparse4to2QuantMatmul(
+aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnSparse4to2QuantMatmul);
+    L2_DFX_PHASE_2(aclnnSparse4to2QuantMatmulWeightNz);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

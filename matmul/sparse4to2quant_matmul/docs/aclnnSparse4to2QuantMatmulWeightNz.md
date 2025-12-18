@@ -1,4 +1,4 @@
-# aclnnSparse4to2QuantMatmul
+# aclnnSparse4to2QuantMatmulWeightNz
 
 ## 产品支持情况
 
@@ -23,18 +23,18 @@
 
 每个算子分为[两段式接口](../../../docs/context/两段式接口.md)，必须先调用“aclnnSparse4to2QuantMatmulGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnSparse4to2QuantMatmul”接口执行计算。
 ```Cpp
-aclnnStatus aclnnSparse4to2QuantMatmulGetWorkspaceSize(
+aclnnStatus aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
     const aclTensor* x, const aclTensor* sparseWeight, const aclTensor* index, const aclTensor* xScale,
-    const aclTensor* sparseWeightScale, const aclTensor* bias, aclTensor* out, uint64_t* workspaceSize,
+    const aclTensor* sparseWeightScale, const aclTensor* biasOptional, aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 ```
 
 ```Cpp
-aclnnStatus aclnnSparse4to2QuantMatmul(
+aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 ```
 
-## aclnnSparse4to2QuantMatmulGetWorkspaceSize
+## aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize
 
 - **参数说明：**
 
@@ -74,17 +74,17 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
         <td>sparseWeight</td>
         <td>输入</td>
         <td>矩阵乘运算中的右矩阵，经过aclnnTransSparse4to2Para接口处理后的稀疏矩阵。</td>
-        <td><ul><li>仅支持2维输入，ViewShape可表达为（n，k_half），其中k_half=(k + 7) / 8 * 8 / 2。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参sparseWeightDims和sparseWeightDimsNum获取，获取的值为4维，与ViewShape的关系为(ceil(k_half / 32)，ceil(n / 16)，16，32)。</li></ul></td>
+        <td><ul><li>仅支持2维输入，ViewShape可表达为（n，k_half），其中k_half=ceil（k / 8） * 8 / 2。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参sparseWeightDims和sparseWeightDimsNum获取，获取的值为4维，与ViewShape的关系为（ceil（k_half / 32），ceil（n / 16），16，32）。</li></ul></td>
         <td>INT8</td>
         <td>FRACTAL_NZ</td>
-        <td>4</td>
+        <td>2</td>
         <td>×</td>
       </tr>
       <tr>
         <td>index</td>
         <td>输入</td>
         <td>经过aclnnTransSparse4to2Para接口压缩后计算得到的索引矩阵。</td>
-        <td><ul><li>4维输入，ViewShape可表达为(n，k_half)。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参indexDims和indexDimsNum获取, 获取的值为4维，与ViewShape的关系为(ceil(k_half / 32)，ceil(n / 16)，16，8)。</li></ul></td>
+        <td><ul><li>4维输入，ViewShape可表达为ceil（k_half / 32），ceil(n / 16)，16，8）。</li><li>StorageShape从aclnnTransSparse4to2Para接口出参indexDims和indexDimsNum获取, 获取的值为4维，与ViewShape相同，为（ceil（k_half / 32），ceil(n / 16)，16，8）。</li></ul></td>
         <td>UINT8</td>
         <td>ND</td>
         <td>4</td>
@@ -93,7 +93,7 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
       <tr>
         <td>xScale</td>
         <td>输入</td>
-        <td>可选量化参数，缩放因子。</td>
+        <td>量化参数，缩放因子。</td>
         <td><ul><li>shape可表达为（m，）。</li></ul></td>
         <td>FLOAT32</td>
         <td>ND</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
       <tr>
         <td>sparseWeightScale</td>
         <td>输入</td>
-        <td>可选量化参数，缩放因子。</td>
+        <td>量化参数，缩放因子。</td>
         <td><ul><li>shape可表达为（n，）。</li></ul></td>
         <td>FLOAT32</td>
         <td>ND</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
         <td>×</td>
       </tr>
       <tr>
-        <td>bias</td>
+        <td>biasOptional</td>
         <td>输入</td>
         <td>可选偏置。</td>
         <td><ul><li>shape可表达为（n，）。</li></ul></td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
     </tr>
   </tbody></table>
 
-## aclnnSparse4to2QuantMatmul
+## aclnnSparse4to2QuantMatmulWeightNz
 
 - **参数说明：**
 
@@ -243,7 +243,7 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
   #include <stdlib.h>
 
   #include "acl/acl.h"
-  #include "aclnnop/aclnn_sparse4to2quant_matmul.h"
+  #include "aclnnop/aclnn_sparse4to2quant_matmul_weight_nz.h"
 
   #define CHECK_RET(cond, return_expr) \
       do {                             \
@@ -464,11 +464,11 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
       void* workspaceAddr = nullptr;
 
       // 调用aclnnSparse4to2QuantMatmul第一段接口
-      ret = aclnnSparse4to2QuantMatmulGetWorkspaceSize(
+      ret = aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
           x, sparseWeight, index, xScale, weightScale, bias, out, &workspaceSize, &executor);
 
       CHECK_RET(
-          ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulGetWorkspaceSize failed. ERROR: %d\n", ret);
+          ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
           return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
       std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtrTrans(nullptr, aclrtFree);
@@ -478,8 +478,8 @@ aclnnStatus aclnnSparse4to2QuantMatmul(
           workspaceAddrPtrTrans.reset(workspaceAddr);
       }
       // 调用aclnnSparse4to2QuantMatmul第二段接口
-      ret = aclnnSparse4to2QuantMatmul(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmul failed. ERROR: %d\n", ret); return ret);
+      ret = aclnnSparse4to2QuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
       // 4. （固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);

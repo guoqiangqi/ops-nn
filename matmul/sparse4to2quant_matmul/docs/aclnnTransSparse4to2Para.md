@@ -12,7 +12,7 @@
 - 算子功能：
 
   对结构化稀疏的weight矩阵进行压缩预处理，输出压缩后的稀疏矩阵以及对应的索引矩阵。
-
+  假设原始稀疏矩阵的每4个元素中至少有2个零，压缩后的稀疏矩阵是一个在每4个元素中过滤掉2个零的矩阵。矩阵压缩过程成生成索引矩阵，原始矩阵中的每4个元素，将在index矩阵中生成2个2位索引，并按照规则进行编码。
 
 ## 函数原型
 
@@ -82,7 +82,7 @@ aclnnStatus aclnnTransSparse4to2Para(
         <td>sparseWeightDims</td>
         <td>输出</td>
         <td>矩阵乘运算中压缩后右矩阵StorageShape数组指针首地址。</td>
-        <td><ul><li>内存由调用者释放。</li></ul></td>
+        <td><ul><li>内存由调用者释放。</li><li>StorageShape可表达为（ceil（k_half / 32），ceil（n / 16），16，32），其中k_half=ceil（k / 8） * 8 / 2。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -112,7 +112,7 @@ aclnnStatus aclnnTransSparse4to2Para(
         <td>indexDims</td>
         <td>输出</td>
         <td>矩阵乘运算中的压缩后右矩阵对应的索引矩阵StorageShape数组指针首地址。</td>
-        <td><ul><li>内存由调用者释放。</li></ul></td>
+        <td><ul><li>内存由调用者释放。</li><li>StorageShape可表达为（ceil（k_half / 32），ceil（n / 16），16，8），其中k_half=ceil（k / 8） * 8 / 2。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnTransSparse4to2Para(
   #include <stdlib.h>
 
   #include "acl/acl.h"
-  #include "aclnnop/aclnn_sparse4to2quant_matmul.h"
+  #include "aclnnop/aclnn_sparse4to2quant_matmul_weight_nz.h"
 
   #define CHECK_RET(cond, return_expr) \
       do {                             \
@@ -397,11 +397,11 @@ aclnnStatus aclnnTransSparse4to2Para(
       void* workspaceAddr = nullptr;
 
       // 调用aclnnSparse4to2QuantMatmul第一段接口
-      ret = aclnnSparse4to2QuantMatmulGetWorkspaceSize(
+      ret = aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
           x, sparseWeight, index, xScale, weightScale, bias, out, &workspaceSize, &executor);
 
       CHECK_RET(
-          ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulGetWorkspaceSize failed. ERROR: %d\n", ret);
+          ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
           return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
       std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtrTrans(nullptr, aclrtFree);
@@ -411,8 +411,8 @@ aclnnStatus aclnnTransSparse4to2Para(
           workspaceAddrPtrTrans.reset(workspaceAddr);
       }
       // 调用aclnnSparse4to2QuantMatmul第二段接口
-      ret = aclnnSparse4to2QuantMatmul(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmul failed. ERROR: %d\n", ret); return ret);
+      ret = aclnnSparse4to2QuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
       // 4. （固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);

@@ -90,4 +90,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_sparse4to2quant_matmul](examples/test_aclnn_sparse4to2quant_matmul.cpp) | 通过<br>[aclnnSparse4to2QuantMatmul](docs/aclnnSparse4to2QuantMatmul.md)<br>等方式调用Sparse4to2QuantMatmul算子。 |
+| aclnn接口  | [test_aclnn_sparse4to2quant_matmul](examples/test_aclnn_sparse4to2quant_matmul.cpp) | 通过<br>[aclnnSparse4to2QuantMatmulWeightNz](docs/aclnnSparse4to2QuantMatmulWeightNz.md)<br>等方式调用Sparse4to2QuantMatmul算子。 |
