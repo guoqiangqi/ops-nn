@@ -38,6 +38,18 @@ static map<string, platform_ascendc::SocVersion> socConvertMap = {
     {"Ascend910_5591", platform_ascendc::SocVersion::ASCEND910_55},
 };
 
+static map<platform_ascendc::SocVersion, uint64_t> socBTsizeMap = {
+    {platform_ascendc::SocVersion::ASCEND910_95, BT_SIZE_910_95},
+    {platform_ascendc::SocVersion::ASCEND910_55, BT_SIZE_910_55},
+    {platform_ascendc::SocVersion::RESERVED_VERSION, 0}
+};
+
+static map<platform_ascendc::SocVersion, uint64_t> socFBsizeMap = {
+    {platform_ascendc::SocVersion::ASCEND910_95, FB_SIZE_910_95},
+    {platform_ascendc::SocVersion::ASCEND910_55, FB_SIZE_910_55},
+    {platform_ascendc::SocVersion::RESERVED_VERSION, 0}
+};
+
 static std::map<ge::DataType, std::string> dtypeToStrTab = {
     {ge::DataType::DT_FLOAT, "float32"}, {ge::DataType::DT_FLOAT16, "float16"},
     {ge::DataType::DT_BF16, "bfloat16"}, {ge::DataType::DT_INT64, "int64"},
