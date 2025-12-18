@@ -25,9 +25,10 @@ static ge::graphStatus InferShapeForBatchMatMulV3(gert::InferShapeContext* conte
 static ge::graphStatus InferShapeRangeForBatchMatMulV3(gert::InferShapeRangeContext *context) {
     return Ops::NN::InferShapeRangeForBatchMatMul(context, 0, BATCH_MATMUL_BIAS_IDX);
 }
+} // namespace
 
+namespace ops {
 IMPL_OP_INFERSHAPE(BatchMatMulV3)
     .InferShape(InferShapeForBatchMatMulV3)
     .InferShapeRange(InferShapeRangeForBatchMatMulV3);
-
-} // namespace
+}

@@ -19,7 +19,7 @@
 
 namespace ge {
 /**
-* @brief Multiplies matrix "x1" by matrix "x2", producing "x1 * x2".
+* @brief Multiplies matrix "x1" by matrix "x2", producing "x1 @ x2".
 * @par Inputs:
 * Four inputs, including:
 * @li x1: A matrix Tensor. Must be one of the following types: float16,
@@ -27,7 +27,8 @@ namespace ge {
 * @li x2: A matrix Tensor. Must be one of the following types: float16,
 * float32, bfloat16. 2D-6D. Has format [ND, NHWC, NCHW].
 * @li bias: A optional Tensor. Must be one of the following types: float16,
-* float32, bfloat16. Has format [ND, NHWC, NCHW].
+* float32, bfloat16. Has format [ND, NHWC, NCHW],
+* bfloat16 is only supported in Ascend 910_95 AI processor
 * @li offset_w: A optional Tensor. Must be one of the following types:
 * int8, int4. Has format [ND, NHWC, NCHW].
 
@@ -48,7 +49,7 @@ namespace ge {
 REG_OP(BatchMatMulV3)
     .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT, DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
     .ATTR(adj_x1, Bool, false)

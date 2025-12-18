@@ -21,6 +21,7 @@
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_constant.h"
 #include "anti_quant.h"
+#include "weight_quant_batch_matmul_v2_tiling_data.h"
 
 using AscendC::AIC;
 using AscendC::AIV;
@@ -37,7 +38,6 @@ using AscendC::DEFAULT_BLK_STRIDE;
 using AscendC::DEFAULT_REPEAT_STRIDE;
 using AscendC::GetBlockIdx;
 using AscendC::GlobalTensor;
-using AscendC::InitDump;
 using AscendC::int4b_t;
 using AscendC::LocalTensor;
 using AscendC::MAX_REPEAT_TIMES;

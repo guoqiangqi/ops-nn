@@ -142,7 +142,7 @@ protected:
     BatchMatmulTilingData &bmmTilingData_;
     TilingCalcSelect tilingSelect_ = TilingCalcSelect::ALL;
 private:
-    BatchMatmulTilingData bmmTilingDataSelf_;
+    BatchMatmulTilingData bmmTilingDataSelf_{};
     uint64_t aBatchDimAll_{1};
     uint64_t bBatchDimAll_{1};
     uint64_t cBatchDimAll_{1};

@@ -22,6 +22,7 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace matmul_v3_advanced;
+using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 class BatchMatMulV3IterBatchBasicApiTiling : public MatMulV3BaseTiling {
 public:
     BatchMatMulV3IterBatchBasicApiTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
@@ -38,12 +39,20 @@ protected:
 
     uint64_t GetBlockDim() const override;
 
+    bool IsMat2Transpose(const gert::Shape& shape) const;
+
+    bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
+
 private:
     uint64_t c0Size_{16};
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
-    uint64_t alignKaValue_{0};
-    uint64_t alignKbValue_{0};
+    uint64_t alignKValue_{0};
+    uint64_t iterBatchL0A_{0};
+    uint64_t iterBatchL0B_{0};
+    uint64_t iterBatchL0C_{0};
+    uint64_t iterBatchL1_{0};
+    bool l0CanLoadBatch_{false};
 };
 }
 }

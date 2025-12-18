@@ -415,7 +415,9 @@ static void ThreadFunc(const Sparse4to2QuantMatmulTilingTestParam *params, size_
     }
 }
 
-mutex compileMutex;
+namespace {
+mutex sparseQuantMatmulcompileMutex;
+}
 
 static void ThreadFuncPrepare(const Sparse4to2QuantMatmulTilingTestParam *params, size_t testcaseNum, size_t threadIdx,
                        size_t threadNum, map<size_t, Sparse4to2QuantMatmulCompileInfo> &compileInfos)
@@ -428,7 +430,7 @@ static void ThreadFuncPrepare(const Sparse4to2QuantMatmulTilingTestParam *params
     params[threadIdx].Prepare(compileInfo);
 
     {
-        lock_guard<mutex> lock(compileMutex);
+        lock_guard<mutex> lock(sparseQuantMatmulcompileMutex);
         compileInfos[threadIdx] = compileInfo;
     }
 }
