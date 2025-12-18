@@ -152,11 +152,14 @@ static ge::graphStatus LogSoftmaxV2TilingFunc(gert::TilingContext* context)
         }
         dims = 3;
         axis = 1;
-        if (dt == ge::DT_FLOAT16 || dt == ge::DT_FLOAT) {
+        if (dt == ge::DT_FLOAT16) {
             int total = shape[0] * ((shape[2] + 63) / 64);
             coreNum = total < coreNum ? total : coreNum;
+        } else if(dt == ge::DT_FLOAT) {
+            int total = shape[0] * ((shape[2] + 15) / 16);
+            coreNum = total < coreNum ? total : coreNum;
         } else {
-            int total = shape[0] * ((shape[2] + 127) / 128);
+            int total = shape[0] * ((shape[2] + 63) / 64);
             coreNum = total < coreNum ? total : coreNum;
         }
     }
