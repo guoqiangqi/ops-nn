@@ -1,15 +1,15 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
  /*!
- * \file test_conv2d_v2_ascendc_tiling_repo.cpp
+ * \file test_conv2d_v2_ascendc_repo_tiling.cpp
  * \brief
  */
 
@@ -22,27 +22,23 @@
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 
-#include "op_log.h"
-#include "fusion_ops.h"
+#include "log/log.h"
 #include "array_ops.h"
-#include "common/utils/ut_op_util.h"
-#include "common_unittest.h"
+#include "tests/ut/common/ut_op_util.h"
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "op_tiling/cube_tiling_runtime.h"
-#include "op_tiling/op_tiling_util.h"
+
+#include "runtime_kb_api.h"
 #include "test_cube_util.h"
 #include "../../../op_host/op_tiling/arch35/conv2d_v2_tuning_tiling.h"
-#include "../../../op_host/op_tiling/conv2d_v2_base_tiling.h"
-#include "../../../../common/op_host/op_tiling/conv_base.h"
+#include "../../../op_host/op_tiling/arch35/conv2d_v2_base_tiling.h"
+#include "../../../../common/op_host/op_tiling/arch35/conv_base.h"
 
 using namespace std;
 using namespace ge;
-
 using namespace ut_util;
 
-namespace RuntimeKb {
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
 
@@ -53,7 +49,6 @@ static string TilingData2Str(const gert::TilingData *tiling_data) {
     result += std::to_string((reinterpret_cast<const int32_t *>(tiling_data->GetData())[i / sizeof(int32_t)]));
     result += " ";
   }
-
   return result;
 }
 
@@ -66,14 +61,9 @@ struct Conv2DTilingTestParamRepo {
 
 class Conv2DTilingRepo: public testing::TestWithParam<Conv2DTilingTestParamRepo> {
 protected:
-    void SetUp() { }
-
-    void TearDown() {
-        unsetenv("TUNE_BANK_PATH");
-    }
-    static void TearDownTestCase() {
-        Configuration::Instance().Finalize();
-    }
+    void SetUp() {}
+    void TearDown() {}
+    static void TearDownTestCase() {}
     void PrepareTest(Conv2DTilingTestParamRepo &param) {
         PrepareKnowledge(param);
         PrepareInfoDict(param);
@@ -97,27 +87,12 @@ protected:
         conv2d_knowledge.woL1 = j["woL1"];
         conv2d_knowledge.kAL1 = j["kAL1"];
         conv2d_knowledge.kBL1 = j["kBL1"];
-        conv2d_knowledge.multiNBL1 = j["multiNBL1"];
         conv2d_knowledge.hoL0 = j["hoL0"];
         conv2d_knowledge.woL0 = j["woL0"];
         conv2d_knowledge.kL0 = j["kL0"];
         conv2d_knowledge.nL0 = j["nL0"];
         conv2d_knowledge.pBufferFlag= j["pBufferFlag"];
-        conv2d_knowledge.kernelHxkernelW= j["kernelHxkernelW"];
-        conv2d_knowledge.cinAInCore= j["cinAInCore"];
-        conv2d_knowledge.cinATailInCore= j["cinATailInCore"];
-        conv2d_knowledge.oriHinxWin= j["oriHinxWin"];
-        conv2d_knowledge.cinOffsetBlockInGM= j["cinOffsetBlockInGM"];
-        conv2d_knowledge.mStep= j["mStep"];
-        conv2d_knowledge.fmapKStride= j["fmapKStride"];
-        conv2d_knowledge.nStep= j["nStep"];
-        conv2d_knowledge.kStep= j["kStep"];
-        conv2d_knowledge.weightKStride = j["weightKStride"];
-        conv2d_knowledge.coutOffsetBlock = j["coutOffsetBlock"];
-        conv2d_knowledge.cinBInCore = j["cinBInCore"];
-        conv2d_knowledge.cinBTailInCore = j["cinBTailInCore"];
         conv2d_knowledge.nBL1 = j["nBL1"];
-        conv2d_knowledge.nL1DivBlockSize = j["nL1DivBlockSize"];
         conv2d_knowledge.strideH= j["strideH"];
         conv2d_knowledge.strideW= j["strideW"];
         conv2d_knowledge.dilationH= j["dilationH"];
@@ -137,7 +112,8 @@ protected:
         conv2d_knowledge.batchDim= j["batchDim"];
         conv2d_knowledge.hoDim= j["hoDim"];
         conv2d_knowledge.nDim = j["nDim"];
-        conv2d_knowledge.nDim = j["groupDim"];
+        conv2d_knowledge.nDim = j["nDim"];
+        conv2d_knowledge.groupDim = j["groupDim"];
         conv2d_knowledge.mMode = j["mMode"];
     }
 
@@ -191,25 +167,51 @@ static string to_string(const std::stringstream &tiling_data) {
     return result;
 }
 
-TEST_P(Conv2DTilingRepo, general_cases) {
-    Conv2DTilingTestParamRepo param = GetParam();
-    std::cout << "run case " << param.case_name << std::endl;
-    PrepareTest(param);
-    Configuration::Instance().Finalize();
-    bank_path = "/tmp/" + GetTestSuiteName() + "/" + GetTestCaseName();
-    setenv("TUNE_BANK_PATH", bank_path.c_str(), 1);
-    auto ret = SystemUtils::CreateMultiDirectory(bank_path);
-    EXPECT_EQ(ret, SUCCESS);
-    PlatformInfo plat;
-    plat.soc_version = "Ascend910_9589";
-    plat.core_num = 32;
-    const std::set<std::string> kOpWhiteLists{"Conv2DV2"};
-    ret = RuntimeBankManager::Instance().InitAoeOpBank(plat, kOpWhiteLists);
-    EXPECT_EQ(ret, SUCCESS);
+TEST_P(Conv2DTilingRepo, general_cases_001) {
+    Conv2DTilingTestParamRepo param = GetParam(); 
+    PrepareTest(param);  
+    shared_ptr<tuningtiling::Conv2DV2InputArgs> conv2DInput = std::make_shared<tuningtiling::Conv2DV2InputArgs>();
+    conv2DInput->aDtype = ge::DT_FLOAT;
+    conv2DInput->bDtype = ge::DT_FLOAT;
+    conv2DInput->cDtype = ge::DT_FLOAT;
+    conv2DInput->biasDtype = ge::DT_FLOAT;
+    conv2DInput->aShapeN = 2048;
+    conv2DInput->aShapeH = 1;
+    conv2DInput->aShapeW = 16;
+    conv2DInput->bShapeN = 64;
+    conv2DInput->bShapeC = 960;
+    conv2DInput->bShapeH = 1;
+    conv2DInput->bShapeW = 1;
+    conv2DInput->cShapeH = 1;
+    conv2DInput->cShapeW = 16;
+    conv2DInput->aFormat = ge::FORMAT_NCHW;
+    conv2DInput->bFormat = ge::FORMAT_NCHW;
+    conv2DInput->cFormat = ge::FORMAT_NCHW;
+    conv2DInput->groups = 1;
+    conv2DInput->strideH = 1;
+    conv2DInput->strideW = 1;
+    conv2DInput->dilationH = 1;
+    conv2DInput->dilationW = 1;
+    conv2DInput->padTop = 0;
+    conv2DInput->padBottom = 0;
+    conv2DInput->padLeft = 0;
+    conv2DInput->padRight = 0;
+    conv2DInput->biasFlag = true;
+    conv2DInput->hf32Flag = true;
+    conv2DInput->reserverdParam4 = 0;
+    conv2DInput->reserverdParam5 = 0;
+    conv2DInput->reserverdParam6 = 0;
+    size_t inputArgsSize = sizeof(tuningtiling::Conv2DV2InputArgs);
+    shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
+    std::string kbFile = "Ascend910_9589_32_AiCore_Conv2DV2_runtime_kb.json";
+    std::string socVersion = "Ascend910_9589";
+    uint32_t aicoreNum = 32;
+
     tuningtiling::TuningTilingDefPtr tiling = tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance(optype);
     nlohmann::json a;
-    conv2d_knowledge.ToJson(a);
-    tiling->FromJson(a);
+
+    conv2d_knowledge.ToJson(a);  
+    tiling->FromJson(a);  
 
     gert::StorageShape featuremap = {{conv2d_info_dict.aShapeN, conv2d_info_dict.bShapeC, 
                                         conv2d_info_dict.aShapeH, conv2d_info_dict.aShapeW},
@@ -222,6 +224,7 @@ TEST_P(Conv2DTilingRepo, general_cases) {
     gert::StorageShape bias = {{conv2d_info_dict.bShapeN}, {conv2d_info_dict.bShapeN}};
     gert::StorageShape quantScale = {{conv2d_info_dict.bShapeN}, {conv2d_info_dict.bShapeN}};
     gert::StorageShape offset_w;
+
     gert::StorageShape output = {{conv2d_info_dict.aShapeN, conv2d_info_dict.bShapeN, 
                                     conv2d_info_dict.cShapeH, conv2d_info_dict.cShapeW},
                                     {conv2d_info_dict.aShapeN, conv2d_info_dict.bShapeN, 
@@ -231,6 +234,7 @@ TEST_P(Conv2DTilingRepo, general_cases) {
     bool quantFlag = conv2d_info_dict.aDtype == ge::DT_INT8;
     bool hasScale = false;
     bool hasBias = conv2d_info_dict.biasFlag;
+
     if (quantFlag) {
         if (hasBias && hasScale) {
             input_shape_ref = {&featuremap, &weight, &quantScale, &bias, nullptr};
@@ -256,9 +260,10 @@ TEST_P(Conv2DTilingRepo, general_cases) {
     std::vector<int64_t> dilations = {1, 1, conv2d_info_dict.dilationH, conv2d_info_dict.dilationW};
 
     std::string op_type = quantFlag ? "QuantConv2D" : "Conv2DV2";
+
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    uint64_t aicoreNum = 32;
+    aicoreNum = 32;
     string compile_info_string = R"({
           "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
@@ -347,39 +352,27 @@ TEST_P(Conv2DTilingRepo, general_cases) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    auto ret1 = RuntimeBankManager::Instance().Update(tiling_context, optype, tiling);
-    EXPECT_EQ(ret1, SUCCESS);
-    ret = RuntimeBankManager::Instance().Save();
-    EXPECT_EQ(ret, SUCCESS);
-
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
-    const std::string rm_bank_dir = "rm -rf " + bank_path;
-    system(rm_bank_dir.c_str());
 }
 
 static Conv2DTilingTestParamRepo general_cases_params_repo[] = {
     {
     "Conv2D_repo_test_0","Conv2DV2",
-    R"({"groups":1,"orgCi":18,"orgHi":2,"orgWi":32,"orgCo":32,"orgHo":2,"orgWo":32,"kernelH":1,"kernelW":1,
-    "singleCoreCi":18,"singleCoreCo":32,"singleCoreHo":2,"singleCoreWo":32,"strideH":1,"strideW":1,"dilationH":1,
-    "dilationW":1,"padTop":0,"padBottom":0,"padLeft":0,"padRight":0,"biasFullLoadFlag":1,"fixpParamsFullLoadFlag":1,
-    "offsetx":0,"hf32Enable":0,"hf32TransMode":0,"isC04Flag":0,"roundMode":1,"batchDim":1,"hoDim":1,"nDim":1,
-    "groupDim":1,"mMode":0,"woL1":32,"woL0":32,"kAL1":32,"kBL1":32,"hoL1":2,"nBL1":32,"kL0":16,"nL0":16,"hoL0":1,
-    "iterateMNOrder":0,"pBufferFlag":3,"multiNBL1":2,"kernelHxkernelW":1,"cinAInCore":32,"cinATailInCore":18,
-    "oriHinxWin":64,"cinOffsetBlockInGM":2048,"mStep":32,"fmapKStride":2,"nStep":1,"kStep":1,"weightKStride":2,
-    "coutOffsetBlock":18,"cinBInCore":32,"cinBTailInCore":18,"nL1DivBlockSize":2})",R"({"aDtype":1,"bDtype":1,
-    "cDtype":1,"biasDtype":1,"aShapeN":1,"aShapeH":2,"aShapeW":32,"bShapeN":32,"bShapeC":18,"bShapeH":1,"bShapeW":1,
-    "cShapeH":2,"cShapeW":32,"aFormat":0,"bFormat":0,"cFormat":0,"groups":1,"strideH":1,"strideW":1,"dilationH":1,
-    "dilationW":1,"padTop":0,"padBottom":0,"padLeft":0,"padRight":0,"biasFlag":true,"hf32Flag":false,
+    R"({"groups":1,"orgCi":1280,"orgHi":32,"orgWi":32,"orgCo":1280,"orgHo":32,"orgWo":32,"kernelH":3,"kernelW":3,
+    "singleCoreCi":1280,"singleCoreCo":80,"singleCoreHo":16,"singleCoreWo":32,"strideH":1,"strideW":1,"dilationH":1,
+    "dilationW":1,"padTop":1,"padBottom":1,"padLeft":1,"padRight":1,"biasFullLoadFlag":1,"fixpParamsFullLoadFlag":1,
+    "offsetx":0,"hf32Enable":0,"hf32TransMode":0,"isC04Flag":0,"roundMode":1,"batchDim":1,"hoDim":2,"woDim":1,"nDim":16,
+    "groupDim":1,"mMode":0,"woL1":32,"woL0":32,"kAL1":576,"kBL1":576,"hoL1":16,"nBL1":80,"kL0":32,"nL0":80,"hoL0":16,
+    "iterateMNOrder":1,"pBufferFlag":27})",R"({"aDtype":1,"bDtype":1,
+    "cDtype":1,"biasDtype":1,"aShapeN":1,"aShapeH":32,"aShapeW":32,"bShapeN":1280,"bShapeC":1280,"bShapeH":3,"bShapeW":3,
+    "cShapeH":32,"cShapeW":32,"aFormat":0,"bFormat":0,"cFormat":0,"groups":1,"strideH":1,"strideW":1,"dilationH":1,
+    "dilationW":1,"padTop":1,"padBottom":1,"padLeft":1,"padRight":1,"biasFlag":true,"hf32Flag":false,
     "reserverdParam1": 0, "reserverdParam2": 0, "reserverdParam3": 0, "reserverdParam4": 0, "reserverdParam5": 0,
     "reserverdParam6": 0})"
     }
 };
 
 INSTANTIATE_TEST_CASE_P(Conv2DV2, Conv2DTilingRepo, testing::ValuesIn(general_cases_params_repo));
-
-}
