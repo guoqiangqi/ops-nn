@@ -23,7 +23,9 @@
             "format_match_mode": "FormatAgnostic"
           }
         ],
-        "attrs": [],
+        "attrs": [
+          { "name": "axes", "dtype": "listInt", "value": null }
+        ],
         "outputs": [
           {
             "name": "grad_x",
@@ -58,7 +60,9 @@
             "format_match_mode": "FormatAgnostic"
           }
         ],
-        "attrs": [],
+        "attrs": [
+          { "name": "axes", "dtype": "listInt", "value": null }
+        ],
         "outputs": [
           {
             "name": "grad_x",
