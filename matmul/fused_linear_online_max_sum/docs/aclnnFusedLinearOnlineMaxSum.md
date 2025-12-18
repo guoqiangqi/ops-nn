@@ -14,38 +14,44 @@
 
 ## 功能说明
 
-- 算子功能：
+- 接口功能：
 
   功能等价Megatron的matmul与fused\_vocab\_parallel\_cross\_entropy的实现，支持vocabulary\_size维度切卡融合matmul与celoss，中间根据通信拆分为[aclnnFusedLinearOnlineMaxSum](./aclnnFusedLinearOnlineMaxSum.md)、[aclnnFusedCrossEntropyLossWithMaxSum](../../fused_cross_entropy_loss_with_max_sum/docs/aclnnFusedCrossEntropyLossWithMaxSum.md)，需要依次调用实现完整功能。
 
 - 计算公式：
 
   1. $input$与$wight^T$做矩阵乘得到：
+  
      $$
      vocabParallelLogitsOutOptional = input @ weight^T
      $$
      
   2. 计算$vocabParallelLogitsOutOptional$每行的最大值：
+
      $$
      logitsMaxLocalOut = max(vocabParallelLogitsOutOptional, dim=-1)
      $$
      
   3. 计算$vocabParallelLogitsOutOptional$与$logitsMaxLocalOut$的差值：
+
      $$
      subRes[b][n] = vocabParallelLogitsOutOptional[b][n] - logitsMaxLocalOut[b]
      $$
 
   4. 计算$subRes$经过指数运算后每行的和
+
      $$
      sumExpLogitsLocalOut = sum(exp(subRes), dim=-1)
      $$
 
   5. 计算$target$小于$vocabStartIndex$或$target$大于$vocabEndIndex$的mask
+
      $$
      targetMask = (target < vocabStartIndex) | (target > vocabEndIndex)
      $$
 
   6. 计算$maskedTargetOut$
+
      $$
      maskedTargetOut[b] =
      \begin{cases}
@@ -55,6 +61,7 @@
      $$
 
   7. 计算$predictedLogitsLocalOut$
+
      $$
      predictedLogitsLocalOut[b] =
      \begin{cases}
@@ -64,6 +71,7 @@
      $$
 
   8. 计算$targetMaskOut$
+
      $$
      alignNum = (input.size(0) + 7) / 8 * 8\\
      maskBit[p] = \begin{cases}
@@ -107,13 +115,13 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
-  <col style="width: 101px">
-  <col style="width: 115px">
+  <table style="undefined;table-layout: fixed; width: 1600px"><colgroup>
+  <col style="width: 251px">
+  <col style="width: 165px">
   <col style="width: 220px">
-  <col style="width: 200px">
+  <col style="width: 250px">
   <col style="width: 177px">
-  <col style="width: 104px">
+  <col style="width: 154px">
   <col style="width: 238px">
   <col style="width: 145px">
   </colgroup>
@@ -163,7 +171,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>vocabStartIndex</td>
       <td>输入</td>
       <td>表示分到本卡上的开始索引，公式中的vocabStartIndex。</td>
-      <td><ul><li>取值范围为[0, max(target) - 1]。</li></ul></td>
+      <td>取值范围为[0, max(target) - 1]。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -173,7 +181,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>vocabEndIndex</td>
       <td>输入</td>
       <td>表示分到本卡上的结束索引，公式中的vocabEndIndex。</td>
-      <td><ul><li>取值范围为[vocabStartIndex, min(vocabStartIndex + weight.size(0) - 1, max(target) - 1)]。</li></ul></td>
+      <td>取值范围为[vocabStartIndex, min(vocabStartIndex + weight.size(0) - 1, max(target) - 1)]。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -183,7 +191,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>logitsMaxLocalOut</td>
       <td>输出</td>
       <td>表示matmul计算后各行的最大值，公式中的logitsMaxLocalOut。</td>
-      <td><ul><li>logitsMaxLocalOut.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>logitsMaxLocalOut.size(0)需要与input.size(0)一致。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -193,7 +201,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>sumExpLogitsLocalOut</td>
       <td>输出</td>
       <td>表示matmul计算结果与其各行的最大值作差后经过exp计算后各行内累加的结果，公式中的sumExpLogitsLocalOut。</td>
-      <td><ul><li>sumExpLogitsLocalOut.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>sumExpLogitsLocalOut.size(0)需要与input.size(0)一致。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -203,7 +211,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>predictedLogitsLocalOut</td>
       <td>输出</td>
       <td>表示matmul计算结果与其各行的最大值作差后经过maskedTargetOut筛选后的结果，公式中的predictedLogitsLocalOut。</td>
-      <td><ul><li>predictedLogitsLocalOut.size(0)需要与input.size(0)一致。</li></ul></td>
+      <td>predictedLogitsLocalOut.size(0)需要与input.size(0)一致。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -213,7 +221,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>targetMaskOut</td>
       <td>输出</td>
       <td>表示用于筛选词表的mask，公式中的targetMaskOut。</td>
-      <td><ul><li>shape为[(input.size(0) + 7) / 8]。</li></ul></td>
+      <td>shape为[(input.size(0) + 7) / 8]。</td>
       <td>UINT8</td>
       <td>ND</td>
       <td>1</td>
@@ -265,11 +273,12 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
   第一段接口会完成入参校验，出现以下场景时报错：
-  <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
-  <col style="width: 272px">
-  <col style="width: 103px">
-  <col style="width: 604px">
+  <table style="undefined;table-layout: fixed;width: 1150px"><colgroup>
+  <col style="width: 276px">
+  <col style="width: 111px">
+  <col style="width: 763px">
   </colgroup>
   <thead>
     <tr>
@@ -325,10 +334,10 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
-  <col style="width: 173px">
-  <col style="width: 112px">
-  <col style="width: 668px">
+  <table style="undefined;table-layout: fixed; width: 1150px"><colgroup>
+  <col style="width: 163px">
+  <col style="width: 111px">
+  <col style="width: 876px">
   </colgroup>
   <thead>
     <tr>
