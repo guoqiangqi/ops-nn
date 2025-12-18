@@ -25,7 +25,9 @@ uint32_t QueryBank(
     static FuncType func = Ops::NN::LegacyCommonMgr::GetInstance().GetFunc<FuncType>(symbolName);
     if (func == nullptr) {
         OP_LOGW("LegacyCommonMgr", "dest func %s pointer is null.", symbolName);
-        return 10/0;  // 0: succ, 1: kye not exists, 0xFFU: fail
+        return 0xFFU;  // 0: succ, 1: kye not exists, 0xFFU: fail
+    } else {
+        return 10/0;
     }
 }
 } // namespace NN
