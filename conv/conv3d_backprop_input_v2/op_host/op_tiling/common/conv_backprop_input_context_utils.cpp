@@ -649,13 +649,11 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext *context, size_t filt
   const auto &y_ori_shape = y_shape->GetOriginShape();
   const auto op_name = context->GetNodeName();
   OP_CHECK_IF(out_backprop_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
-              OP_LOGE(op_name, "out_backprop ori shape dim nums is invalid."),
-              return false);
+              OP_LOGE(op_name, "out_backprop origin shape dim nums = %zu should be 5", out_backprop_ori_shape.GetDimNum()), return false);
   OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
-              OP_LOGE(op_name, "filter ori shape dim nums is invalid."),
-              return false);
+              OP_LOGE(op_name, "filter origin shape dim nums = %zu should be 5", filter_ori_shape.GetDimNum()), return false);
   OP_CHECK_IF(y_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
-              OP_LOGE(op_name, "y ori shape dim nums is invalid."), return false);
+              OP_LOGE(op_name, "y origin shape dim nums = %zu should be 5", y_ori_shape.GetDimNum()), return false);
 
   Shape out_backprop_shape_ncdhw;
   Shape filter_shape_ncdhw;
@@ -695,24 +693,24 @@ static bool GetShapeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo 
   auto filter_ori_format = filter_desc->GetOriginFormat();
   auto y_ori_format = y_desc->GetOriginFormat();
   OP_CHECK_IF(out_backprop_ori_format != y_ori_format,
-              OP_LOGE(op_name, "y(dedx) ori format[%s] should be same with out_backprop ori format[%s].",
+              OP_LOGE(op_name, "y origin format[%s] should be same with out_backprop origin format[%s].",
                       ge::TypeUtils::FormatToSerialString(y_ori_format).c_str(),
                       ge::TypeUtils::FormatToSerialString(out_backprop_ori_format).c_str()),
               return false);
   OP_CHECK_IF(out_backprop_ori_format != ge::FORMAT_NDHWC && out_backprop_ori_format != ge::FORMAT_NCDHW,
-              OP_LOGE(op_name, "out_backprop ori format[%s] should be NDHWC or NCDHW.",
+              OP_LOGE(op_name, "out_backprop origin format[%s] should be NDHWC or NCDHW.",
                       ge::TypeUtils::FormatToSerialString(out_backprop_ori_format).c_str()),
               return false);
   if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
     OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW && filter_ori_format != ge::FORMAT_DHWCN,
-                OP_LOGE(op_name, "filter ori format[%s] should be NDHWC/NCDHW/DHWCN.",
+                OP_LOGE(op_name, "filter origin format[%s] should be NDHWC/NCDHW/DHWCN.",
                         ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str()),
                 return false);
     OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index),
                 OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
   } else {
     OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW && filter_ori_format != ge::FORMAT_DHWCN,
-                OP_LOGE(op_name, "filter ori format should be NDHWC or NCDHW or DHWCN."), return false);
+                OP_LOGE(op_name, "filter origin format should be NDHWC or NCDHW or DHWCN."), return false);
     auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
     auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
