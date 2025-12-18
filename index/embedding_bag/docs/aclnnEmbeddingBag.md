@@ -127,7 +127,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>-</td>
         <td>INT32、INT64</td>
         <td>ND</td>
-        <td>0-1</td>
+        <td>0-2</td>
         <td>√</td>
       </tr>
       <tr>
@@ -177,7 +177,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>仅在sum模式下，可以不是nullptr，其他模式必须为nullptr。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>-</td>
-        <td>1</td>
+        <td>0-2</td>
         <td>-</td>
       </tr>
       <tr>
@@ -262,7 +262,7 @@ aclnnStatus aclnnEmbeddingBag(
       </tr>
     </tbody></table>
 
-    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：数据类型不支持BFLOAT16。
+    - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> indices仅支持0-1维, perSampleWeights仅支持1维 。
 
 - **返回值**
 

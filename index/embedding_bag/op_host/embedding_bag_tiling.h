@@ -47,6 +47,7 @@ TILING_DATA_FIELD_DEF(int64_t, isNeedSampleWeight);
 TILING_DATA_FIELD_DEF(int64_t, indicesNumel);
 TILING_DATA_FIELD_DEF(int64_t, indicesLimit);
 TILING_DATA_FIELD_DEF(int64_t, sampleWeightNum);
+TILING_DATA_FIELD_DEF(int64_t, inclueLastOfst);
 
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(EmbeddingBag, EmbeddingBagTilingData)

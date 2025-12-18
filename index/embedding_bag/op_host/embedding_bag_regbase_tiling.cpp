@@ -447,7 +447,7 @@ void EmbeddingBagRegBaseTiling::SetTilingData()
     tilingData_.set_indicesNumel(indicesNumel_);
     tilingData_.set_indicesLimit(indicesLimit_);
     tilingData_.set_sampleWeightNum(sampleWeightNum_);
-
+    tilingData_.set_inclueLastOfst(static_cast<int64_t>(inclueLastOfst_));
     TilingDataPrint();
 }
 

@@ -267,7 +267,7 @@ public:
                     uint64_t dimNumber = (uint64_t)this->curCoreEmbedDim_;
                     int64_t outYofset = curOffsetStart * tiling_.embeddingDim + this->weightCoreOfset_;
                     GlobalTensor<T> yOutGm_ = this->yGm_[outYofset];
-                    InitGlobalMemory(yOutGm_, dimNumber, (T)(-1));
+                    InitGlobalMemory(yOutGm_, dimNumber, (T)(0));
                     GlobalTensor<I> maxIndicesOutGm_ = this->maxIndicesGm_[outYofset];
                     InitGlobalMemory(maxIndicesOutGm_, dimNumber, (I)(-1));
                     curOffsetStart = curOffsetStart + 1;
@@ -308,6 +308,7 @@ public:
             return;
         }
         ProcessNoPerSample();
+        DisposalBagSize(this->bagSizeGm_[0], tiling_.nBags, tiling_.inclueLastOfst);
     }
 
 private:

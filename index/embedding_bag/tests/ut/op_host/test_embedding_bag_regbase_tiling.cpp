@@ -466,7 +466,6 @@ TEST_F(EmbeddingBagRegbaseTiling, embedding_bag_regbase_tiling_simt_301)
  
     fe::PlatFormInfos platform_info;
     platform_info.Init();
- 
     struct EmbeddingBagCompileInfo {
         int32_t totalCoreNum = 0;
         int64_t sysWorkspaceSize = 0;
@@ -562,11 +561,8 @@ TEST_F(EmbeddingBagRegbaseTiling, embedding_bag_regbase_tiling_simt_302)
     map<string, string> intrinsics;
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
- 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
- 
     struct EmbeddingBagCompileInfo {
         int32_t totalCoreNum = 0;
         int64_t sysWorkspaceSize = 0;
@@ -593,7 +589,6 @@ TEST_F(EmbeddingBagRegbaseTiling, embedding_bag_regbase_tiling_simt_302)
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    
     
     gert::StorageShape input_0 = {{1024, 64}, {1024, 64}};  // 小vocab_size
     gert::StorageShape input_1 = {{512}, {512}};            // indices
@@ -640,7 +635,6 @@ TEST_F(EmbeddingBagRegbaseTiling, embedding_bag_regbase_tiling_simt_302)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 302);
 }
-
 
 TEST_F(EmbeddingBagRegbaseTiling, embedding_bag_regbase_tiling_simt_303)
 {
@@ -694,7 +688,6 @@ TEST_F(EmbeddingBagRegbaseTiling, embedding_bag_regbase_tiling_simt_303)
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     
-    
     gert::StorageShape input_0 = {{67108864, 64}, {67108864, 64}}; 
     gert::StorageShape input_1 = {{512}, {512}};                    
     gert::StorageShape input_2 = {{32}, {32}};                      
@@ -737,7 +730,6 @@ TEST_F(EmbeddingBagRegbaseTiling, embedding_bag_regbase_tiling_simt_303)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     
- 
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 303);
 }
