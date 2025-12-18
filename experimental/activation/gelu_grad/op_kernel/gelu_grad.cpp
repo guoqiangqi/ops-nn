@@ -19,7 +19,6 @@ extern "C" __global__ __aicore__ void gelu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR y
 {
     REGISTER_TILING_DEFAULT(GeluGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(GeluGradTilingData, tiling_data, tiling);
-    AscendC::printf("GeluGradTilingFunc called\n");
 
     if(TILING_KEY_IS(0))
     {

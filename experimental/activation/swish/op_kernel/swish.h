@@ -26,6 +26,7 @@ using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 
+template <typename TYPE_X, typename TYPE_SCALE, typename TYPE_Y>
 class KernelSwish
 {
 public:
@@ -53,13 +54,14 @@ public:
             this->tailDataNum = smallTailDataNum;
             globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (GetBlockIdx() - tailBlockNum);
         }
-        xGm.SetGlobalBuffer((__gm__ DTYPE_X *)x + globalBufferIndex, this->coreDataNum);
-        yGm.SetGlobalBuffer((__gm__ DTYPE_X *)y + globalBufferIndex, this->coreDataNum);
-        SGM.SetGlobalBuffer((__gm__ float *)scale, 1);
+        xGm.SetGlobalBuffer((__gm__ TYPE_X *)x + globalBufferIndex, this->coreDataNum);
+        yGm.SetGlobalBuffer((__gm__ TYPE_Y *)y + globalBufferIndex, this->coreDataNum);
+        SGM.SetGlobalBuffer((__gm__ TYPE_SCALE *)scale, 1);
+
         this->scale = -1.0f * SGM.GetValue(0);
-        pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(DTYPE_X));
-        pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(DTYPE_X));
-        if constexpr (!std::is_same_v<DTYPE_X, float>)
+        pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+        pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
+        if constexpr (!std::is_same_v<TYPE_X, float>)
         {
             pipe.InitBuffer(calcBuf1, this->tileDataNum * sizeof(float));
             pipe.InitBuffer(calcBuf2, this->tileDataNum * sizeof(float));
@@ -84,20 +86,20 @@ public:
 private:
     __aicore__ inline void CopyIn(int32_t progress)
     {
-        LocalTensor<DTYPE_X> xLocal = inQueueX.AllocTensor<DTYPE_X>();
+        LocalTensor<TYPE_X> xLocal = inQueueX.AllocTensor<TYPE_X>();
         DataCopy(xLocal, xGm[progress * this->tileDataNum], this->processDataNum);
         inQueueX.EnQue(xLocal);
     }
     __aicore__ inline void Compute(int32_t progress)
     {
-        LocalTensor<DTYPE_X> xLocal = inQueueX.DeQue<DTYPE_X>();
-        LocalTensor<DTYPE_X> yLocal = outQueueY.AllocTensor<DTYPE_X>();
-        if constexpr (std::is_same_v<DTYPE_X, float>){
-            Muls(yLocal, xLocal, (DTYPE_X)this->scale, this->processDataNum);
+        LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
+        LocalTensor<TYPE_Y> yLocal = outQueueY.AllocTensor<TYPE_Y>();
+        if constexpr (std::is_same_v<TYPE_X, float>){
+            Muls(yLocal, xLocal, (TYPE_SCALE)this->scale, this->processDataNum);
             Exp(yLocal, yLocal, this->processDataNum);
-            Adds(yLocal, yLocal, (DTYPE_X)1.0f, this->processDataNum);
+            Adds(yLocal, yLocal, (TYPE_X)1.0f, this->processDataNum);
             Div(yLocal, xLocal, yLocal, this->processDataNum);
-        }else if constexpr (!std::is_same_v<DTYPE_X, float>){
+        }else if constexpr (!std::is_same_v<TYPE_X, float>){
             LocalTensor<float> xLocalFp32 = calcBuf1.Get<float>();
             LocalTensor<float> yLocalFp32 = calcBuf2.Get<float>();
             
@@ -108,12 +110,12 @@ private:
             Div(yLocalFp32, xLocalFp32, yLocalFp32, this->processDataNum);
             Cast(yLocal, yLocalFp32, RoundMode::CAST_ROUND, this->processDataNum);
         }
-        outQueueY.EnQue<DTYPE_X>(yLocal);
+        outQueueY.EnQue<TYPE_Y>(yLocal);
         inQueueX.FreeTensor(xLocal);
     }
     __aicore__ inline void CopyOut(int32_t progress)
     {
-        LocalTensor<DTYPE_X> yLocal = outQueueY.DeQue<DTYPE_X>();
+        LocalTensor<TYPE_Y> yLocal = outQueueY.DeQue<TYPE_Y>();
         DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
         outQueueY.FreeTensor(yLocal);
     }
@@ -124,9 +126,9 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
     TBuf<QuePosition::VECCALC> calcBuf1;
     TBuf<QuePosition::VECCALC> calcBuf2;
-    GlobalTensor<DTYPE_X> xGm;
-    GlobalTensor<DTYPE_X> yGm;
-    GlobalTensor<float> SGM;
+    GlobalTensor<TYPE_X> xGm;
+    GlobalTensor<TYPE_Y> yGm;
+    GlobalTensor<TYPE_SCALE> SGM;
     uint32_t coreDataNum;
     uint32_t tileNum;
     uint32_t tileDataNum;
@@ -135,5 +137,5 @@ private:
     float scale;
 };
 
-} // namespace NsSwish
+// } // namespace NsSwish
 #endif // SWISH_H

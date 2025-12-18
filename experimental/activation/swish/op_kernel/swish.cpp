@@ -15,16 +15,20 @@
 
 #include "swish.h"
 
+#define DTYPE_X float
+#define DTYPE_SCALE float
+#define DTYPE_Y float
+
 extern "C" __global__ __aicore__ void swish(GM_ADDR x,GM_ADDR scale, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SwishTilingData);
     GET_TILING_DATA_WITH_STRUCT(SwishTilingData, tiling_data, tiling);
- 
-    KernelSwish op;
-    op.Init(x, scale,y,tiling_data.smallCoreDataNum, 
-        tiling_data.bigCoreDataNum, tiling_data.finalBigTileNum, 
-        tiling_data.finalSmallTileNum, tiling_data.tileDataNum, 
-        tiling_data.smallTailDataNum, tiling_data.bigTailDataNum, 
+
+    KernelSwish<DTYPE_X, DTYPE_SCALE, DTYPE_Y> op;
+    op.Init(x, scale,y,tiling_data.smallCoreDataNum,
+        tiling_data.bigCoreDataNum, tiling_data.finalBigTileNum,
+        tiling_data.finalSmallTileNum, tiling_data.tileDataNum,
+        tiling_data.smallTailDataNum, tiling_data.bigTailDataNum,
         tiling_data.tailBlockNum);
     op.Process();
 }
