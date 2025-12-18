@@ -99,7 +99,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>minScale</td>
       <td>输入</td>
       <td>参与scaleOut计算的最小scale值，对应公式中的`minScale`。</td>
-      <td>-</td>
+      <td>取值不小于0。</td>
       <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnDynamicBlockQuant(
       <td>roundModeOptional</td>
       <td>输入</td>
       <td>可选参数，指定cast到输出的转换方式，支持取值rint、round。</td>
-      <td>默认值为rint</td>
+      <td>默认值为rint。</td>
       <td>CHAR</td>
       <td>-</td>
       <td>-</td>
@@ -189,14 +189,12 @@ aclnnStatus aclnnDynamicBlockQuant(
   </table>
 
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - 参数`minScale`的值只支持0。
     - 参数`roundModeOptional`只支持rint。
     - 参数`dstType`仅支持取值2，代表ACL_INT8。
     - 参数`rowBlockSize`仅支持取值1。
     - 参数`yOut`的数据类型仅支持INT8。
   - <term>昇腾910_95 AI处理器</term>：
     - 参数`x`、`yOut`、`scaleOut`的shape仅支持2维。
-    - 参数`minScale`的值需要不小于0。
     - 参数`roundModeOptional`的取值与参数`yOut`的数据类型存在对应关系：
       - 当输出`yOut`的数据类型是HIFLOAT8时，参数`roundModeOptional`支持设置为round。
       - 当输出`yOut`的数据类型是FLOAT8_E4M3FN、FLOAT8_E5M2时，参数`roundModeOptional`支持设置为rint。
