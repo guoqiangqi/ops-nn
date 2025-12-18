@@ -184,14 +184,23 @@ aclnnStatus aclnnGatherV3GetWorkspaceSize(const aclTensor* self, int64_t dim, co
     CHECK_RET(indexParam != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
-  // 调用l0算子GatherV2进行计算
-  auto gatherV2Result = l0op::GatherV2WithImplMode(selfContiguous, dim, indexContiguous, mode,
-                                                    uniqueExecutor.get(), batchDims);
-  CHECK_RET(gatherV2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910_95 && GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    auto gatherV2Result = l0op::GatherV2(selfContiguous, dim, indexContiguous, uniqueExecutor.get(), batchDims);
+    CHECK_RET(gatherV2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
-  auto viewCopyResult = l0op::ViewCopy(gatherV2Result, out, uniqueExecutor.get());
-  CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
+    auto viewCopyResult = l0op::ViewCopy(gatherV2Result, out, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  } else {
+  // 调用l0算子GatherV2进行计算
+    auto gatherV2Result = l0op::GatherV2WithImplMode(selfContiguous, dim, indexContiguous, mode,
+                                                      uniqueExecutor.get(), batchDims);
+    CHECK_RET(gatherV2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
+    auto viewCopyResult = l0op::ViewCopy(gatherV2Result, out, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
 
   // 固定写法，获取计算过程中需要使用的workspace大小
   *workspaceSize = uniqueExecutor->GetWorkspaceSize();
