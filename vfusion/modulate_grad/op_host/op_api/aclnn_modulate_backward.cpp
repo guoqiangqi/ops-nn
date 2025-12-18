@@ -29,7 +29,7 @@
 
 using namespace op;
 
-static const int64_t MAX_SUPPORT_DIM = 8;
+static const int64_t MAX_SUPPORT_DIM = 3;
 static const int64_t SCALE_DIM = 2;
 static const int64_t FIRST_DIM = 0;
 static const int64_t MIDDLE_DIM = 1;
@@ -85,13 +85,29 @@ static bool CheckDtypeValid(const aclTensor* grad_output,const aclTensor* input,
     return true;
 }
 
-static bool CheckMaxDimension(const aclTensor *tensor){
-    OP_CHECK_MAX_DIM(tensor, MAX_SUPPORT_DIM,return false);
+static bool CheckMaxDimension(const aclTensor *grad_output, const aclTensor *input, const aclTensor *scale, const aclTensor *shift){
+    op::Shape gradoutputShape = grad_output->GetViewShape();
+    size_t gradoutputDimNum = gradoutputShape.GetDimNum();
+    op::Shape inputShape = input->GetViewShape();
+    size_t inputDimNum = inputShape.GetDimNum();
+    if (gradoutputDimNum !=MAX_SUPPORT_DIM || inputDimNum !=MAX_SUPPORT_DIM){
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of self must be 3");
+        return false;
+    }
+    if ((grad_output->IsEmpty() || input->IsEmpty()) && (!scale->IsEmpty() || !shift->IsEmpty())){
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when grad_output or input is empty, scale and shift must be empty");
+        return false;
+    }
+
     return true;
 }
 
 static bool CheckDimension(const aclTensor *grad_output, const aclTensor *input, const aclTensor *scale, const aclTensor *shift){
     auto gradoutput_Shape = grad_output->GetViewShape();
+    //检查Format
+    if(input->GetStorageFormat() != Format::FORMAT_ND || grad_output->GetStorageFormat() != Format::FORMAT_ND || scale->GetStorageFormat() != Format::FORMAT_ND || shift->GetStorageFormat() != Format::FORMAT_ND ){
+        OP_LOGW("Format only support ND");
+    }
     if (CheckNotNullForScaleAndShift(scale)){
         auto scale_Shape = scale->GetViewShape();
         if(scale_Shape.GetDimNum() != SCALE_DIM){
@@ -123,7 +139,7 @@ static aclnnStatus CheckParams(const aclTensor* grad_output,const aclTensor* inp
     //2.检查数据类型是否在支持的范围内
     CHECK_RET(CheckDtypeValid(grad_output, input, scale, shift, grad_input, grad_scale, grad_shift),ACLNN_ERR_PARAM_INVALID);
     //3.检查维度是否超过8维 在这里不会超过8维
-    CHECK_RET(CheckMaxDimension(grad_output)&&CheckMaxDimension(input)&&CheckMaxDimension(scale)&&CheckMaxDimension(shift),ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckMaxDimension(grad_output, input, scale, shift),ACLNN_ERR_PARAM_INVALID);
     //4.检查维度是否匹配
     CHECK_RET(CheckDimension(grad_output, input, scale, shift),ACLNN_ERR_PARAM_INVALID);
 

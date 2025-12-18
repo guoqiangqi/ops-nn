@@ -28,9 +28,9 @@ namespace optiling{
         uint32_t B;
         uint32_t L;
         uint32_t D;
-        uint32_t dataType;
+        uint32_t dataType = 2;
         uint32_t block_dim;
-        uint32_t dataTypeSize;
+        uint32_t dataTypeSize = 4;
 
         uint32_t splitB;
         uint32_t coresPerB;
@@ -43,41 +43,42 @@ namespace optiling{
         uint32_t has_shift;
     };
 
-    constexpr uint32_t DATA_TYPE_SIZE[]= {2,2,4};
-    constexpr uint32_t BLOCK_SIZE=32;
+    constexpr uint32_t DATA_TYPE_SIZE[] = {2,2,4};
+    constexpr uint32_t BLOCK_SIZE = 32;
     constexpr uint32_t BUFFER_NUM = 2;
     constexpr uint32_t UB_BLOCK_NUM = 384;
     constexpr uint32_t MAX_AVAILABLE_UB_BLOCK_NUM = UB_BLOCK_NUM / BUFFER_NUM * BUFFER_NUM;
 
     void PrintTilingData(gert::TilingContext* context, ModulateGradTilingData& tiling)
     {
-        OP_LOGD(context,"B:%ld.", tiling.B);
-        OP_LOGD(context,"L:%ld", tiling.L);
-        OP_LOGD(context,"D:%ld.", tiling.D);
-        OP_LOGD(context,"dataType:%ld.", tiling.dataType);
-        OP_LOGD(context,"block_dim:%ld.", tiling.block_dim);
-        OP_LOGD(context,"dataTypeSize:%ld.", tiling.dataTypeSize);
-        OP_LOGD(context,"splitB:%ld.", tiling.splitB);
-        OP_LOGD(context,"coresPerB:%ld.", tiling.coresPerB);
-        OP_LOGD(context,"usedCores:%ld.", tiling.usedCores);
-        OP_LOGD(context,"formerLength:%ld.", tiling.formerLength);
-        OP_LOGD(context,"tailNum:%ld.", tiling.tailNum);
-        OP_LOGD(context,"tailLength:%ld.", tiling.tailLength);
-        OP_LOGD(context,"has_scale:%ld.", tiling.has_scale);
-        OP_LOGD(context,"has_shift:%ld.", tiling.has_shift);
+        OP_LOGD(context,"B:%u.", tiling.B);
+        OP_LOGD(context,"L:%u", tiling.L);
+        OP_LOGD(context,"D:%u.", tiling.D);
+        OP_LOGD(context,"dataType:%u.", tiling.dataType);
+        OP_LOGD(context,"block_dim:%u.", tiling.block_dim);
+        OP_LOGD(context,"dataTypeSize:%u.", tiling.dataTypeSize);
+        OP_LOGD(context,"splitB:%u.", tiling.splitB);
+        OP_LOGD(context,"coresPerB:%u.", tiling.coresPerB);
+        OP_LOGD(context,"usedCores:%u.", tiling.usedCores);
+        OP_LOGD(context,"formerLength:%u.", tiling.formerLength);
+        OP_LOGD(context,"tailNum:%u.", tiling.tailNum);
+        OP_LOGD(context,"tailLength:%u.", tiling.tailLength);
+        OP_LOGD(context,"has_scale:%u.", tiling.has_scale);
+        OP_LOGD(context,"has_shift:%u.", tiling.has_shift);
     }
-    void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t blockDim, bool has_sacle, bool has_shift){
-        uint32_t B = tiling -> B;
-        uint32_t L = tiling -> L;
-        uint32_t D = tiling -> D;
+    void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t blockDim){
+        uint32_t B = tiling->B;
+        uint32_t L = tiling->L;
+        uint32_t D = tiling->D;
         uint32_t dataTypeSize = 4;
         if (blockDim == 0){
             return ;
         }
+        blockDim = blockDim < B * D ? blockDim : B * D;
         uint32_t splitBlock = blockDim / 2; 
         tiling -> splitB = (B < splitBlock) ? 1 : 0;
 
-        if (tiling-> splitB){
+        if (tiling->splitB){
             tiling->coresPerB = blockDim / B;
             tiling->usedCores = tiling->coresPerB * B;
 
@@ -89,12 +90,13 @@ namespace optiling{
             tiling->tailNum = tiling-> coresPerB - remainderD;
             tiling->tailLength = dPerCore; 
         }else{
+            blockDim = blockDim < B ? blockDim : B;
             tiling->coresPerB = 1;
             uint32_t bPerCore = B / blockDim;
             tiling->usedCores = blockDim;
             uint32_t remainderB = B % blockDim;
 
-            tiling->formerNum =(remainderB == 0) ? 0 : remainderB;
+            tiling->formerNum = (remainderB == 0) ? 0 : remainderB;
             tiling->formerLength = (remainderB == 0) ? 0 : bPerCore+1;
             tiling->tailNum = (remainderB == 0)? blockDim : (blockDim - remainderB);
             tiling->tailLength = bPerCore; 
@@ -108,10 +110,10 @@ namespace optiling{
         constexpr uint32_t SHIFT_INDEX = 3;
         uint32_t has_scale = 0;
         uint32_t has_shift = 0;
-        context -> SetTilingKey(0);
+        context->SetTilingKey(0);
         ModulateGradTiling tilingData;
         ModulateGradTilingData tiling;
-        ge::DataType dataType = context -> GetInputDesc(0) ->GetDataType();
+        ge::DataType dataType = context->GetInputDesc(0)->GetDataType();
         const gert::StorageShape* grad_output_shape = context->GetInputShape(GRAD_OUTPUT_INDEX);
         const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
         auto scale_input = context->GetOptionalInputShape(SCALE_INDEX);
@@ -122,18 +124,20 @@ namespace optiling{
         if (shift_input){
             has_shift = 1;
         }
-        const uint32_t B = input_shape -> GetStorageShape().GetDim(0);
-        const uint32_t L = input_shape -> GetStorageShape().GetDim(1);
-        const uint32_t D = input_shape -> GetStorageShape().GetDim(2);
+        const uint32_t B = input_shape->GetStorageShape().GetDim(0);
+        const uint32_t L = input_shape->GetStorageShape().GetDim(1);
+        const uint32_t D = input_shape->GetStorageShape().GetDim(2);
         tiling.B = B;
         tiling.L = L;
         tiling.D = D;
         tiling.has_scale = has_scale;
         tiling.has_shift = has_shift;
-        const uint32_t block_dim = 48;
-        context -> SetBlockDim(block_dim);
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+        const uint32_t block_dim = ascendcPlatform.GetCoreNumAiv();
+        OP_LOGD(context, "ascendcPlatform CoreNum: %u.",block_dim);
         tiling.block_dim = block_dim;
-        GenerateTilingData(&tiling, block_dim, has_scale, has_shift);
+        GenerateTilingData(&tiling, block_dim);
+        context -> SetBlockDim(tiling.usedCores);
 
         tilingData.set_B(tiling.B);
         tilingData.set_L(tiling.L);
@@ -151,12 +155,11 @@ namespace optiling{
         tilingData.set_has_scale(tiling.has_scale);
         tilingData.set_has_shift(tiling.has_shift);
 
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-        uint8_t* tilingBuf = static_cast<uint8_t*>(context ->GetRawTilingData()->GetData());
-        const uint32_t tilingCapacity = context -> GetRawTilingData() ->GetCapacity();
+        uint8_t* tilingBuf = static_cast<uint8_t*>(context->GetRawTilingData()->GetData());
+        const uint32_t tilingCapacity = context->GetRawTilingData()->GetCapacity();
         PrintTilingData(context, tiling);
         tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(),context->GetRawTilingData()->GetCapacity());
-        context ->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+        context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
         size_t *currentWorkspace = context->GetWorkspaceSizes(1);
         currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
