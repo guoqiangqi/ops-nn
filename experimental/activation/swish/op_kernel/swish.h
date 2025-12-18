@@ -137,5 +137,5 @@ private:
     float scale;
 };
 
-// } // namespace NsSwish
+} // namespace NsSwish
 #endif // SWISH_H
