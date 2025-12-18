@@ -483,7 +483,7 @@ aclnnStatus aclnnBatchNormReduceBackwardGetWorkspaceSize(
         auto fillZeroRet = OutputParamFillZeroForEmptyTensor(
             input, inputG, weightG, biasG, sumDy, sumDyXmu, gradWeight, gradBias, uniqueExecutor.get());
         CHECK_RET(fillZeroRet == ACLNN_SUCCESS, fillZeroRet);
-        *workspaceSize = 0;
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
