@@ -211,7 +211,7 @@ TEST_F(l2_batch_matmul_test, case_13)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// 1980 Fp16 16Aligin Nd
+// 910 Fp16 16Aligin Nd
 TEST_F(l2_batch_matmul_test, ascend910A_case_14)
 {
     auto tensor_1_desc = TensorDesc({16, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -252,7 +252,7 @@ TEST_F(l2_batch_matmul_test, ascend910A_case_14)
     // SAMPLE: precision simulate
 }
 
-// 1980 Fp16 16notAligin Nd
+// 910 Fp16 16notAligin Nd
 TEST_F(l2_batch_matmul_test, ascend910A_case_18)
 {
     auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -289,7 +289,7 @@ TEST_F(l2_batch_matmul_test, ascend910A_case_18)
     // SAMPLE: precision simulate
 }
 
-// 1980 Fp32 16notAligin Nd
+// 910 Fp32 16notAligin Nd
 TEST_F(l2_batch_matmul_test, ascend910A_case_22)
 {
     auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -325,7 +325,7 @@ TEST_F(l2_batch_matmul_test, ascend910A_case_22)
     // SAMPLE: precision simulate
 }
 
-// 1980 Fp32 16Aligin Nd
+// 910 Fp32 16Aligin Nd
 TEST_F(l2_batch_matmul_test, ascend910A_case_23)
 {
     auto tensor_1_desc = TensorDesc({16, 16, 32}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
