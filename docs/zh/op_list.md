@@ -2376,6 +2376,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/multi_add_rms_norm_dynamic_quant/README.md">multi_add_rms_norm_dynamic_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子将RmsNorm的前n个Add算子和RmsNorm归一化的结果输出给DynamicQuant，以实现算子融合。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/quantize_add_layer_norm/README.md">quantize_add_layer_norm</a></td>
     <td>✓</td>
     <td>✓</td>
