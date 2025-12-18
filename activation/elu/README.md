@@ -132,5 +132,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_elu](./examples/test_aclnn_elu.cpp) | 通过[aclnnElu](./docs/aclnnElu&aclnnInplaceElu.md)接口方式调用Elu算子。 |
-| aclnn调用 | [test_aclnn_inplace_elu.cpp](./examples/test_aclnn_inplace_elu.cpp) | 通过[aclnnElu](./docs/aclnnElu&aclnnInplaceElu.md)接口方式调用Elu算子。 |
+| aclnn调用 | [test_aclnn_elu](./examples/test_aclnn_elu.cpp) | 通过[aclnnElu&aclnnInplaceElu](./docs/aclnnElu&aclnnInplaceElu.md)接口方式调用Elu算子。 |
+| aclnn调用 | [test_aclnn_inplace_elu](./examples/test_aclnn_inplace_elu.cpp) | 通过[aclnnElu](./docs/aclnnElu&aclnnInplaceElu.md)接口方式调用Elu算子。 |
