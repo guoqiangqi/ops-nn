@@ -392,12 +392,12 @@ export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/op_api/
 
 ### 算子工程迁移
 
-由于Ascend/samples工程与本项目工程有差异，在本项目创建工程后（参考[工程创建](#工程创建)），迁移请参考下表中的迁移方法。
+由于[Ascend/samples](https://gitee.com/ascend/samples/tree/master)工程与本项目工程（参考[工程创建](#工程创建)）有差异，因此算子实现交付件和数量不同，可参考下表迁移`operator`目录中的算子样例。
 
 <table border="1">
   <tr>
-    <th>cann-ops</th>
-    <th>gitcode</th>
+    <th>Ascend/samples</th>
+    <th>本项目</th>
     <th>迁移方法</th>
     <th>代码示例</th>
   </tr>
@@ -433,14 +433,14 @@ export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/op_api/
   <tr>
     <td rowspan="2">op_kernel/{op_name}.cpp</td>
     <td>op_kernel/{op_name}.h</td>
-    <td>保留原有op_host/{op_name}.cpp中kernel实现的算子类定义部分</td>
+    <td>保留原有op_host/{op_name}.cpp中Kernel实现的算子类定义部分</td>
     <td><a href="#op_kernel/{op_name}.h">op_kernel/{op_name}.h</a></td>
   </tr>
   <tr>
     <td>op_kernel/{op_name}.cpp</td>
-    <td>将原有op_host/{op_name}.cpp中kernel实现的核函数实现迁移至cpp文件，同时：
-      <br>. 新增REGISTER_TILING_DEFAULT调用注册Tiling结构体，使用GET_TILING_DATA_WITH_STRUCT获取TilingData
-      <br>. 添加tiling模板，支持模板参数的传入，根据模板参数的分支判断，选择不同的kernel侧是实现
+    <td>将原有op_host/{op_name}.cpp中Kernel实现的核函数迁移至cpp文件，同时:
+      <li>新增REGISTER_TILING_DEFAULT调用注册Tiling结构体，使用GET_TILING_DATA_WITH_STRUCT获取TilingData</li>
+      <li>添加Tiling模板，支持模板参数的传入，根据模板参数的分支选择不同的Kernel侧实现</li>
     </td>
     <td><a href="#op_kernel/{op_name}.cpp">op_kernel/{op_name}.cpp</a></td>
   </tr>
