@@ -187,9 +187,6 @@ aclnnStatus aclnnBatchMatMul(
       <td>self、mat2或out的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>self和mat2的第一维度不相等（非broadcast）。</td>
-    </tr>
-    <tr>
       <td>self和mat2的维度不是三维。</td>
     </tr>
     <tr>

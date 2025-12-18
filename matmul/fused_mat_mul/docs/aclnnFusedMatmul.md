@@ -256,7 +256,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType为add、mul时，传入的x3为空指针。</td>
       </tr>
       <tr>
-        <td>fusedOpType为add、mul、gelu_tanh、gelu_erf，传入的bias不是非空指针。</td>
+        <td>fusedOpType为add、mul、gelu_tanh、gelu_erf，传入的bias不是空指针。</td>
       </tr>
       <tr>
         <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
