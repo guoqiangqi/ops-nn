@@ -191,7 +191,7 @@ public:
             if constexpr (IS_CAST_FLOAT) {
                 PIPE_MTE2_V();
                 Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
-                Cast(updatesTemp, updatesLocal, RoundMode::CAST_NONE, indicesAlign);
+                Cast(updatesTemp, updatesLocal, RoundMode::CAST_NONE, updatesAlign);
             }
             if constexpr (IS_CAST_INT) {
                 PIPE_MTE2_V();

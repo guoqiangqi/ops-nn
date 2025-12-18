@@ -78,17 +78,17 @@ namespace optiling {
             OP_LOGD(context, "accumulate is: %d", tilingData.accumulate);
         } else if (tilingData.tilingKey == SCATTER_IN_CORE_KEY || tilingData.tilingKey == GATHER_DATA_KEY) {
             OP_LOGD(context, "Large numbers indexes, core split indexes!");
-            OP_LOGD(context, "tilingKey is: %d", tilingData.tilingKey);
-            OP_LOGD(context, "coreNums is: %d", tilingData.coreNums);
-            OP_LOGD(context, "sliceSize is: %ld", tilingData.sliceSize);
-            OP_LOGD(context, "sliceSizeAligned is: %ld", tilingData.sliceSizeAligned);
-            OP_LOGD(context, "frontCoreNums is: %d", tilingData.frontCoreNums);
-            OP_LOGD(context, "frontCoreIndicesNums is: %ld", tilingData.frontCoreIndicesNums);
-            OP_LOGD(context, "tailCoreIndicesNums is: %ld", tilingData.tailCoreIndicesNums);
-            OP_LOGD(context, "frontBlocks is: %ld", tilingData.frontBlocks);
-            OP_LOGD(context, "frontBlockSize is: %d", tilingData.frontBlockSize);
-            OP_LOGD(context, "lastBlockSize is: %d", tilingData.lastBlockSize);
-            OP_LOGD(context, "accumulate is: %d", tilingData.accumulate);
+            OP_LOGD(context, "tilingKey: %d", tilingData.tilingKey);
+            OP_LOGD(context, "coreNums: %d", tilingData.coreNums);
+            OP_LOGD(context, "sliceSize: %ld", tilingData.sliceSize);
+            OP_LOGD(context, "sliceSizeAligned: %ld", tilingData.sliceSizeAligned);
+            OP_LOGD(context, "frontCoreNums: %d", tilingData.frontCoreNums);
+            OP_LOGD(context, "frontCoreIndicesNums: %ld", tilingData.frontCoreIndicesNums);
+            OP_LOGD(context, "tailCoreIndicesNums: %ld", tilingData.tailCoreIndicesNums);
+            OP_LOGD(context, "frontBlocks: %ld", tilingData.frontBlocks);
+            OP_LOGD(context, "frontBlockSize: %d", tilingData.frontBlockSize);
+            OP_LOGD(context, "lastBlockSize: %d", tilingData.lastBlockSize);
+            OP_LOGD(context, "accumulate: %d", tilingData.accumulate);
         }
     }
 
