@@ -16,11 +16,8 @@
 #ifndef OPS_LOSS_CTC_LOSS_V2_OP_HOST_CTC_LOSS_V2_TILING_ARCH35_H_
 #define OPS_LOSS_CTC_LOSS_V2_OP_HOST_CTC_LOSS_V2_TILING_ARCH35_H_
 #include <cstdint>
-#include <vector>
 #include "register/tilingdata_base.h"
-#include "tiling/tiling_api.h"
 #include "tiling_base/tiling_base.h"
-#include "util/shape_util.h"
 
 namespace optiling {
 ge::graphStatus Tiling4CTCLossV2ForAscendC(gert::TilingContext* context);

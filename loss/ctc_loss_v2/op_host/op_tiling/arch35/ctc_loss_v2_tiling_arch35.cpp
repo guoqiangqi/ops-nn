@@ -14,7 +14,6 @@
  */
 #include <cmath>
 #include <climits>
-#include <nlohmann/json.hpp>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "loss/ctc_loss_v2/op_kernel/arch35/ctc_loss_v2_tiling_key.h"
@@ -47,14 +46,6 @@ constexpr int32_t THREAD_NUM_1024 = 1024;
 constexpr uint32_t SCHEDULE_MODE = 1;       // batchmode
 
 static const vector<DataType> SUPPORTED_DTYPE = { DT_FLOAT, DT_FLOAT16, DT_BF16 };
-
-inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
-  auto json_str = context->GetCompiledJson();
-  OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo =
-      std::make_unique<nlohmann::json>(nlohmann::json(nlohmann::json::parse(json_str)));
-  return parsed_object_cinfo;
-}
 
 inline static ge::graphStatus CTCLossV2SetTilingData(gert::TilingContext *context,
     CTCLossV2TilingData4AscendC &tilingData)
