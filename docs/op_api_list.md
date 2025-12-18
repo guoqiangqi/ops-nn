@@ -208,7 +208,7 @@
 | [aclnnLogSoftmax](../activation/logsoftmax_v2/docs/aclnnLogSoftmax.md) |对输入张量计算logsoftmax值。|
 | [aclnnLogSoftmaxBackward](../activation/logsoftmax_grad/docs/aclnnLogSoftmaxBackward.md) |完成aclnnLogSoftmax的反向传播。|
 | [aclnnMaskedSoftmaxWithRelPosBias](../norm/masked_softmax_with_rel_pos_bias/docs/aclnnMaskedSoftmaxWithRelPosBias.md) |替换在swinTransformer中使用window attention计算softmax的部分|
-| [aclnnMatmul](../matmul/mat_mul_v3/docs/aclnnMatmul.md) |完成1到6维张量self与张量mat2的矩阵乘计算。|
+| [aclnnMatmul](../matmul/mat_mul_v3/docs/aclnnMatmul.md) |完成1到6维张量self与张量mat2的矩阵乘计算。|默认确定性实现|
 | [aclnnMatmulWeightNz](../matmul/mat_mul_v3/docs/aclnnMatmulWeightNz.md) |完成张量self与张量mat2的矩阵乘计算，mat2仅支持昇腾亲和数据排布格式。|
 | [aclnnMaxPool2dWithIndices](../pooling/max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices.md)|对于输入信号的输入通道，提供2维（H，W维度）最大池化（max pooling）操作，输出池化后的值out和索引indices。|
 | [aclnnMaxPool2dWithIndicesBackward](../pooling/max_pool3d_grad_with_argmax/docs/aclnnMaxPool2dWithIndicesBackward.md)|正向最大池化aclnnMaxPool2dWithIndices的反向传播。|
