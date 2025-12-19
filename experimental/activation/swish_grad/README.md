@@ -14,10 +14,11 @@
 - 计算公式：
 
 $$
-grad_x=grad*(tanhx-x*(1-tan^{2}x)*e^{x})/(1+e^{x})
+y = sigmoid(scale*x) + x*sigmoid'(scale*x)
 $$
-
-
+$$
+sigmoid = sigmoid*(1 - sigmoid)
+$$
 
 ## 参数说明
 
