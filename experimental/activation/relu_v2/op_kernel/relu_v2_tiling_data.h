@@ -22,8 +22,8 @@
  * \file relu_v2_tiling_data.h
  * \brief tiling data struct
 */
-#ifndef _ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
-#define _ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
+#ifndef _RELUV2_TILING_DATA_H_
+#define _RELUV2_TILING_DATA_H_
 
 struct ReluV2TilingData {
     int64_t smallCoreDataNum;
