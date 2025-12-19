@@ -363,7 +363,7 @@ TEST_F(l2_batch_matmul_test, ascend910A_case_23)
     // SAMPLE: precision simulate
 }
 
-// 1971 Fp32 Nd
+// 910B Fp32 Nd
 TEST_F(l2_batch_matmul_test, ascend910B2_case_24)
 {
     auto tensor_1_desc = TensorDesc({1, 2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -398,7 +398,7 @@ TEST_F(l2_batch_matmul_test, ascend910B2_case_24)
     // SAMPLE: precision simulate
 }
 
-// 1971 Fp16 Nd  IsNdToNzOnTheFly = true,
+// 910B Fp16 Nd  IsNdToNzOnTheFly = true,
 TEST_F(l2_batch_matmul_test, ascend910B2_case_28)
 {
     auto tensor_1_desc = TensorDesc({1, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -437,7 +437,7 @@ TEST_F(l2_batch_matmul_test, ascend910B2_case_28)
     // SAMPLE: precision simulate
 }
 
-// 1971 Fp16 Nd  IsNdToNzOnTheFly = false,
+// 910B Fp16 Nd  IsNdToNzOnTheFly = false,
 TEST_F(l2_batch_matmul_test, ascend910B2_case_32)
 {
     auto tensor_1_desc = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
