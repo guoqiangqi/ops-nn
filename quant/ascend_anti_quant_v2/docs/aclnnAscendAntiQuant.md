@@ -13,13 +13,13 @@
 - 算子功能：对输入x进行反量化操作。
 - 计算公式：
   - sqrtMode为false时，计算公式为：
-    
+
     $$
     y = float16((x+offset) * scale)
     $$
 
   - sqrtMode为true时，计算公式为：
-    
+
     $$
     y = float16((x+offset) * scale * scale)
     $$
@@ -39,6 +39,7 @@ aclnnStatus aclnnAscendAntiQuantGetWorkspaceSize(
   uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnAscendAntiQuant(
   void          *workspace,
@@ -308,7 +309,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl API手册
+  // 1. （固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

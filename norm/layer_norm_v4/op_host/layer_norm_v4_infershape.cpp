@@ -1,12 +1,12 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- */
+*/
 
 /*!
  * \file layer_norm_v4_infershape.cpp
@@ -183,18 +183,24 @@ static ge::graphStatus InferShapeRange4LayerNormV4(gert::InferShapeRangeContext*
     if (is_need_update_mean_range) {
         mean_shape_range->GetMax()->SetDimNum(output_shape_dim_num);
         mean_shape_range->GetMin()->SetDimNum(output_shape_dim_num);
+        rstd_shape_range->GetMax()->SetDimNum(output_shape_dim_num);
+        rstd_shape_range->GetMin()->SetDimNum(output_shape_dim_num);
         for (size_t i = 0U; i < output_shape_dim_num; i++) {
             mean_shape_range->GetMax()->SetDim(i, x_shape_range->GetMax()->GetDim(i));
             mean_shape_range->GetMin()->SetDim(i, x_shape_range->GetMin()->GetDim(i));
+            rstd_shape_range->GetMax()->SetDim(i, x_shape_range->GetMax()->GetDim(i));
+            rstd_shape_range->GetMin()->SetDim(i, x_shape_range->GetMin()->GetDim(i));
             if (static_cast<int64_t>(i) >= static_cast<int64_t>(output_shape_dim_num) - norm_shape_min_len) {
                 mean_shape_range->GetMax()->SetDim(i, 1);
                 mean_shape_range->GetMin()->SetDim(i, 1);
+                rstd_shape_range->GetMax()->SetDim(i, 1);
+                rstd_shape_range->GetMin()->SetDim(i, 1);
             } else if (static_cast<int64_t>(i) >= static_cast<int64_t>(output_shape_dim_num) - norm_shape_max_len) {
                 mean_shape_range->GetMin()->SetDim(i, 0);
+                rstd_shape_range->GetMin()->SetDim(i, 0);
             }
         }
     }
-    *rstd_shape_range = *mean_shape_range;
     OP_LOGD(context, "InferShapeRange4LayerNormV4 end");
     return ge::GRAPH_SUCCESS;
 }
