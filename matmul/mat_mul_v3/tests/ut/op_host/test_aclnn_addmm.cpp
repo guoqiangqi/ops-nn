@@ -600,6 +600,7 @@ TEST_F(l2_addmm_test, ascend910_95_inplace_fp16_512mm512_03)
 // out == fp32 && BF16 && ALLOW_FP32_DOWN_PRECISION => invalid
 TEST_F(l2_addmm_test, ascend910_95_inplace_bf16_512mm512_02)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
     auto self = TensorDesc({512, 512}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -618,6 +619,7 @@ TEST_F(l2_addmm_test, ascend910_95_inplace_bf16_512mm512_02)
 // out == fp32 && BF16 && KEEP_DTYPE => success
 TEST_F(l2_addmm_test, ascend910_95_inplace_bf16_512mm512_03)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910_95);
     auto self = TensorDesc({512, 512}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({512, 512}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
