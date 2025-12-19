@@ -53,6 +53,8 @@ extern "C" {
  */
 
 constexpr size_t MAX_DIM_LEN = 8;
+const int32_t INT32_MAX_VAL = 2147483647;
+const int32_t Threshold = 128;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_SELFREF_DTYPE_SUPPORT_LIST = {
@@ -400,7 +402,15 @@ static aclnnStatus ProcessBroadcast(
     const aclTensor* opResult = nullptr;
     if (isAB || isBA) {
         OP_LOGD("aclnn_masked_scatter the call is MaskedScatterWithPosition.");
-        auto maskWithPosition = l0op::Cast(maskProcessed, DataType::DT_INT64, executor);
+        const aclTensor* maskWithPosition = nullptr;
+        auto maskSize = maskProcessed->GetViewShape().GetShapeSize();
+        bool isInt64Mask_ = maskSize > INT32_MAX_VAL;
+        if (!isInt64Mask_ && maskSize > Threshold) {
+            maskWithPosition = l0op::Cast(maskProcessed, DataType::DT_INT32, executor);
+        } else {
+            maskWithPosition = l0op::Cast(maskProcessed, DataType::DT_INT64, executor);
+        }
+
         op::Shape newSelfShape = {-1};
         const aclTensor* maskWithPositionReshape = l0op::Reshape(maskWithPosition, newSelfShape, executor);
         CHECK_RET(maskWithPositionReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -409,7 +419,9 @@ static aclnnStatus ProcessBroadcast(
         auto posIdx = executor->ConvertToTensor(posIdxVec.data(), posIdxVec.size(), DataType::DT_INT64);
         auto maskCumSum = l0op::Cumsum(maskWithPositionReshape, posIdx, executor);
         CHECK_RET(maskCumSum != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+        if (!isInt64Mask_ && maskSize > Threshold) {
+            maskCumSum = l0op::Cast(maskCumSum, DataType::DT_INT64, executor);
+        }
         const aclTensor* maskCumSumReshape = l0op::Reshape(maskCumSum, maskWithPosition->GetViewShape(), executor);
         CHECK_RET(maskCumSumReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

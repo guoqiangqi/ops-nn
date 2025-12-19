@@ -41,7 +41,7 @@ protected:
     void DumpTilingInfo() override;
 
 private:
-    ge::graphStatus CheckOutputShape();
+    ge::graphStatus CheckInputShape();
     ge::graphStatus CheckDataType();
     bool CanBroadcastBAOrAB(const gert::Shape xShape, const gert::Shape maskShape);
     void CanBroadcastBAOrABEqual(const std::vector<int64_t>& A, const std::vector<int64_t>& B, const size_t lenA, bool& left_ok, bool& right_ok);
