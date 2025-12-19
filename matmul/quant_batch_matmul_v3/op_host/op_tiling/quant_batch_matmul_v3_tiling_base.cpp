@@ -271,15 +271,18 @@ bool QuantBatchMatmulV3TilingBase::InferOutBatchDim(const gert::Shape &x1Shape, 
     return true;
 }
 
-int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape &x1Shape, const gert::Shape &x2Shape,
-                                                 const gert::Shape &biasShape, uint64_t fusedDimValue) const {
+int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape& x1Shape, const gert::Shape& x2Shape,
+                                                       const gert::StorageShape* biasShape,
+                                                       uint64_t fusedDimValue) const
+{
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     auto x1BatchLen = x1ShapeLen - 2;
     if (inputParams_.isPertoken) { // pertoken dim equals to original m dim, cannot fuse
         return 0;
     }
-    if (inputParams_.hasBias && biasShape.GetDimNum() > 1) { // 3 dim batch need original batch dim value, cannot fuse
+    if (inputParams_.hasBias && biasShape->GetStorageShape().GetDimNum() > 1) {
+        // The bias can only be a 1-D or 3-D tensor. The batch dim can be fused only in the 3-D case.
         return 0;
     }
     if (static_cast<int64_t>(fusedDimValue) > static_cast<int64_t>(INT32_MAX)) { // exceed axis limit, cannot fuse
@@ -521,7 +524,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
                                           "Multiple of output shape dims should be in boundary of INT64_MAX"),
                                           return false);
     uint64_t fusedDimValue = inputParams_.mSize * inputParams_.batchA;
-    int8_t resultCheckFusionBatchA = CheckFusionBatchA(x1Shape, x2Shape, biasShape->GetStorageShape(), fusedDimValue);
+    int8_t resultCheckFusionBatchA = CheckFusionBatchA(x1Shape, x2Shape, biasShape, fusedDimValue);
     OP_TILING_CHECK(resultCheckFusionBatchA == OUTPUT_INFER_FAIL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                     "The fused M [%lu] exceed INT32_MAX [%d] in a4w4 case",

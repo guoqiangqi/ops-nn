@@ -306,7 +306,7 @@ bool FusedQuantMatMulASWTiling::AnalyzeInputs() {
         return false);
 
     uint64_t fusedDimValue = inputParams_.mSize * inputParams_.batchA;
-    int8_t resultCheckFusionBatchA = CheckFusionBatchA(x1Shape, x2Shape, biasShape->GetStorageShape(), fusedDimValue);
+    int8_t resultCheckFusionBatchA = CheckFusionBatchA(x1Shape, x2Shape, biasShape, fusedDimValue);
     OP_TILING_CHECK(resultCheckFusionBatchA == OUTPUT_INFER_FAIL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The fused M [%lu] exceed INT32_MAX [%d] case",
                                           fusedDimValue, INT32_MAX),

@@ -172,8 +172,8 @@ protected:
     std::string QuantModeToString(BasicQuantMode quantMode) const;
     uint64_t GetBatchSize(const gert::Shape &shape) const;
     bool InferOutBatchDim(const gert::Shape &x1Shape, const gert::Shape &x2Shape);
-    int8_t CheckFusionBatchA(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& biasShape,
-                             uint64_t fusedDimValue) const;
+    int8_t CheckFusionBatchA(const gert::Shape& x1Shape, const gert::Shape& x2Shape,
+                             const gert::StorageShape* biasShape, uint64_t fusedDimValue) const;
     bool CheckOutputShapeAvailable() const;
     bool ReCalcGroupSize(uint64_t& groupSize, uint64_t inputSize, uint64_t scaleSize, const char* dimensionName);
     bool AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape);
