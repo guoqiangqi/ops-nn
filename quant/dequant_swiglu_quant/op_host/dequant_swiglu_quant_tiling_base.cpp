@@ -146,6 +146,8 @@ private:
 
     bool isPerformanceBranch();
 
+    bool CheckKernelUBUpBound();
+
     int64_t getTilingKeyStatic(
         const int32_t inputDtype, const ge::DataType biasType, const int64_t scaleSize) const;
 
@@ -178,6 +180,7 @@ private:
     const char* opName = "";
     SwiGluTilingData tilingData;
     platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    GluSingleTilingOptParam optTilingDb;
 };
 
 void DequantSwigluQuantTiling::Reset()
@@ -474,7 +477,6 @@ bool DequantSwigluQuantTiling::CalcTiling(
         OP_LOGE("DequantSwigluQuant", "input shape is not support Non-64B aligned");
         return false;
     }
-    GluSingleTilingOptParam optTilingDb;
     if (!CalcOptTiling(ubSize, xInputDataType, optTilingDb)) {
         return false;
     }
@@ -550,6 +552,9 @@ ge::graphStatus DequantSwigluQuantTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     isPerfBranch = isPerformanceBranch();
+    if(!CheckKernelUBUpBound()){
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -653,6 +658,50 @@ bool DequantSwigluQuantTiling::isPerformanceBranch() {
         return true;
     }
     return false;
+}
+
+bool DequantSwigluQuantTiling::CheckKernelUBUpBound() {
+    if (xInputDataType != ge::DT_INT32) {
+        return true;
+    }
+    int64_t rowNum = tilingData.get_rowLen();
+    if (rowNum < optTilingDb.maxTileLen) {
+        return true;
+    }
+    int64_t baseColLen = tilingData.get_baseColLen();
+    int64_t useCoreNum = tilingData.get_usedCoreNum();
+    int64_t colNum = tilingData.get_colLen();
+    int64_t baseRowLen = tilingData.get_baseRowLen();
+
+    int64_t allocateUb = 0;
+    int64_t perRoundCnt = useCoreNum == 0 ? 0 : rowNum / useCoreNum;
+    int64_t alignTileLength = AlignUp(baseColLen, static_cast<int64_t>(ALIGN_TYPE_INT32));
+    int64_t alignNumRound = AlignUp(perRoundCnt, static_cast<int64_t>(ALIGN_TYPE_INT32));
+    if (quantMode == 0) {
+        // static mode
+        allocateUb += alignTileLength * sizeof(float) * STATIC_BF16_INT16_TBUF_NUM_HALF;
+    } else if (quantMode == 1) {
+        // dynamic mode
+        allocateUb += alignTileLength * baseRowLen * sizeof(float) * NUMBER_OF_INPUT_SIZE;
+        allocateUb += alignNumRound * sizeof(float);
+    }
+    if (tilingData.get_quantScaleIsEmpty() == 0) {
+        allocateUb += alignTileLength * sizeof(float);
+    }
+    allocateUb += alignTileLength * sizeof(float) * DYNAMIC_INT16_TBUF_NUM_HALF;
+    if (tilingData.get_biasIsEmpty() == 0) {
+        allocateUb += alignTileLength * sizeof(float);
+    }
+    if (!isPerfBranch && tilingData.get_activateScaleIsEmpty() == 0) {
+        allocateUb += alignNumRound * sizeof(float);
+    }
+    OP_LOGI("DequantSwigluQuant", "CheckKernelUBUpBound alignTileLength:%u perRoundCnt:%u allocateUb:%u",
+        alignTileLength, perRoundCnt, allocateUb);
+    if (allocateUb > aicoreParams_.ubSize) {
+        OP_LOGE("DequantSwigluQuant", "CheckKernelUBUpBound fail allocateUb:%u ubSize:%u", allocateUb, aicoreParams_.ubSize);
+        return false;
+    }
+    return true;
 }
 
 uint64_t DequantSwigluQuantTiling::GetTilingKey() const
