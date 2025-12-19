@@ -26,7 +26,6 @@ static const aclTensor *SwishGradAiCore(const aclTensor *gradOutput, const aclTe
                                         float betaOptional, aclTensor *gradInput, aclOpExecutor *executor) {
     auto noNeed = self;
     L0_DFX(SwishGradAiCore, gradOutput, self, betaOptional, gradInput);
-    std::cout << "L0 start :" << std::endl;
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SwishGrad, OP_INPUT(gradOutput, self, noNeed), OP_OUTPUT(gradInput), OP_ATTR(betaOptional));
     OP_CHECK(ret ==  ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SwishGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
         return nullptr);
