@@ -32,7 +32,6 @@ static ge::graphStatus InferShapeMish(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    // 填充输出shape大小
     *yShape = *xShape;
     OP_LOGD(context->GetNodeName(), "End to do InferShapeMish");
     return GRAPH_SUCCESS;
