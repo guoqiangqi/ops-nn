@@ -365,6 +365,9 @@ aclnnStatus aclnnConvTbcBackward(
 
 ## 约束说明
 
+- 确定性计算
+  - aclnnConvTbcBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
 <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
     <col style="width:90px">
     <col style="width:200px">

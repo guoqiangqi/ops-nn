@@ -442,6 +442,9 @@ aclnnStatus aclnnConvolutionBackward(
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+  
+- 确定性计算
+  - aclnnConvolutionBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
   <table style="undefined;table-layout: fixed; width: 1300px"><colgroup>
     <col style="width:80px">

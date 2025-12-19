@@ -185,6 +185,9 @@ aclnnStatus aclnnDynamicMxQuant(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnDynamicMxQuant默认确定性实现。
+
  - 关于x、mxscaleOut的shape约束说明如下：
     - rank(mxscaleOut) = rank(x) + 1。
     - axis_change = axis if axis >= 0 else axis + rank(x)。

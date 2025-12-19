@@ -115,7 +115,8 @@
 
 ## 约束说明
 
-无
+- 确定性计算
+  - aclnnNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 

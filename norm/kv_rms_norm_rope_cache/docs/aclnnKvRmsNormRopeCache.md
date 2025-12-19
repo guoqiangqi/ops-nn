@@ -126,6 +126,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnKvRmsNormRopeCache默认确定性实现。
+
   * 参数说明里shape格式说明：
       * Bkv为输入kv的batch size，Skv为输入kv的sequence length，大小由用户输入场景决定，无明确限制。 
       * N为输入kv的head number。此算子与DeepSeekV3网络结构强相关，仅支持N=1的场景，不存在N非1的场景。

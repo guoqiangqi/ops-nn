@@ -292,6 +292,9 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnMultiScaleDeformableAttnFunction默认确定性实现。
+
 - <term>Atlas 推理系列产品</term>：
   - 通道数channels%32 = 0，且channels <= 256
   - 查询的数量32 <= num_queries< 500000

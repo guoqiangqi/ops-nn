@@ -232,6 +232,9 @@ aclnnStatus aclnnScaledMaskedSoftmax(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnScaledMaskedSoftmax默认确定性实现。
+
 - x的第四维需要在$(0,4096]$。
 - mask的shape支持前两维和x不同，但需要满足[broadcast关系](../../../docs/zh/context/broadcast关系.md)。
 

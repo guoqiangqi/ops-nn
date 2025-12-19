@@ -285,6 +285,9 @@ aclnnStatus aclnnConvDepthwise2d(
 
 ## 约束说明
 
+- 确定性计算
+  - aclnnConvDepthwise2d默认确定性实现。
+
   <table style="undefined;table-layout: fixed; width: 1500px"><colgroup>
     <col style="width:70px">
     <col style="width:200px">
