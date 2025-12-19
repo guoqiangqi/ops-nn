@@ -147,7 +147,7 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef,
 
   L2_DFX_PHASE_1(aclnnEmbeddingRenorm, DFX_IN(selfRef, indices, maxNorm, normType), DFX_OUT(selfRef));
 
-  // 固定写法 参数检查
+  // 固定写法，参数检查
   auto ret = CheckParams(selfRef, indices);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
 

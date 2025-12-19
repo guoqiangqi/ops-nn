@@ -90,7 +90,10 @@ ops-nn:
       - optim/apply_adam_w/op_kernel/arch35/apply_adam_w_dag.h
       - optim/apply_adam_w/op_kernel/arch35/apply_adam_w_tiling_key.h
       - optim/apply_adam_w/op_kernel/apply_adam_w.cpp
+      - pooling/max_pool_with_argmax_v3/op_kernel/max_pool_with_argmax_v3.cpp
+      - pooling/max_pool_grad_with_argmax_v3/op_kernel/max_pool_grad_with_argmax_v3.cpp
       - quant/dequant_swiglu_quant/op_kernel/dequant_swiglu_quant_cut_group.h
+      - quant/dynamic_mx_quant/op_kernel/dynamic_mx_quant.cpp
       - quant/flat_quant/op_kernel/flat_quant_cube.h
       - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_310p.h
       - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_high_perf.h
