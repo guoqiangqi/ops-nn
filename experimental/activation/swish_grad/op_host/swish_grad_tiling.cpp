@@ -135,7 +135,6 @@ ge::graphStatus CalculateCoreBlockNums(
 // tiling 分发入口
 static ge::graphStatus SwishGradTilingFunc(gert::TilingContext* context)
 {
-    std::cout << "来到了tilingFunc！" << std::endl;
     // 1、获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
