@@ -88,39 +88,39 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
 template <typename T, typename PD_GAMMA_TYPE>
 __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::Process()
 {
-    if (GetBlockIdx() >= td_->gammaBetaUsableBlocks) {
-        return;
-    }
-    // stage 1: 计算核内累加
-    tempTensor = tempBuffer.Get<float>();
-    cacheTensor0 = cacheBuffer0.Get<float>();
-    cacheTensor1 = cacheBuffer1.Get<float>();
 
-    int64_t totalRounds = td_->gammaBetaNloop + (td_->gammaBetaNtail > 0 ? 1 : 0);
+    if (GetBlockIdx() < td_->gammaBetaUsableBlocks) {
+        // stage 1: 计算核内累加
+        tempTensor = tempBuffer.Get<float>();
+        cacheTensor0 = cacheBuffer0.Get<float>();
+        cacheTensor1 = cacheBuffer1.Get<float>();
 
-    int64_t mfactor = BasicBlockLoop
-                          ? td_->gammaBetaMfactorBlockAligned
-                          : (M == td_->gammaBetaMfactorBlockAligned ? td_->gammaBetaMfactorBlockAligned : Mtail);
-    int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
+        int64_t totalRounds = td_->gammaBetaNloop + (td_->gammaBetaNtail > 0 ? 1 : 0);
 
-    for (int64_t round = 0; round < totalRounds; ++round) {
-        int64_t ni = (round < td_->gammaBetaNloop) ? round : td_->gammaBetaNloop;
-        int64_t nfactor = (round < td_->gammaBetaNloop) ? td_->gammaBetaNfactorBlockAligned : td_->gammaBetaNtail;
+        int64_t mfactor = BasicBlockLoop
+                              ? td_->gammaBetaMfactorBlockAligned
+                              : (M == td_->gammaBetaMfactorBlockAligned ? td_->gammaBetaMfactorBlockAligned : Mtail);
+        int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
 
-        PrologueStag1();
+        for (int64_t round = 0; round < totalRounds; ++round) {
+            int64_t ni = (round < td_->gammaBetaNloop) ? round : td_->gammaBetaNloop;
+            int64_t nfactor = (round < td_->gammaBetaNloop) ? td_->gammaBetaNfactorBlockAligned : td_->gammaBetaNtail;
 
-        for (int64_t i = 0; i < loopCnt; ++i) {
-            ProcessMainBlock(ni, i, mfactor, nfactor);
-            if (BasicBlockLoop != 0 && ((i < MainFoldCount) || (i == MainFoldCount && Mtail > 0))) {
-                ProcessFoldBlock(ni, i, (i < MainFoldCount) ? td_->gammaBetaMfactorBlockAligned : Mtail, nfactor);
+            PrologueStag1();
+
+            for (int64_t i = 0; i < loopCnt; ++i) {
+                ProcessMainBlock(ni, i, mfactor, nfactor);
+                if (BasicBlockLoop != 0 && ((i < MainFoldCount) || (i == MainFoldCount && Mtail > 0))) {
+                    ProcessFoldBlock(ni, i, (i < MainFoldCount) ? td_->gammaBetaMfactorBlockAligned : Mtail, nfactor);
+                }
+                ProcessSummation(ni, i, mfactor, td_->gammaBetaNfactorBlockAligned);
             }
-            ProcessSummation(ni, i, mfactor, td_->gammaBetaNfactorBlockAligned);
-        }
 
-        int64_t epilogueBase = (round < td_->gammaBetaNloop)
-                                   ? (round * td_->gammaBetaNfactorBlockAligned)
-                                   : (td_->gammaBetaNloop * td_->gammaBetaNfactorBlockAligned);
-        EpilogueStag1(epilogueBase, nfactor);
+            int64_t epilogueBase = (round < td_->gammaBetaNloop)
+                                       ? (round * td_->gammaBetaNfactorBlockAligned)
+                                       : (td_->gammaBetaNloop * td_->gammaBetaNfactorBlockAligned);
+            EpilogueStag1(epilogueBase, nfactor);
+        }
     }
 
     SyncAll();
@@ -143,12 +143,12 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
     MainFoldCount = td_->gammaBetaMMainFoldCountStg2;
     ResultCacheID = td_->gammaBetaMResultCacheIDStg2;
 
-    totalRounds = td_->gammaBetaNloop + (td_->gammaBetaNtail > 0 ? 1 : 0);
-    mfactor = BasicBlockLoop
+    int64_t totalRounds = td_->gammaBetaNloop + (td_->gammaBetaNtail > 0 ? 1 : 0);
+    int64_t mfactor = BasicBlockLoop
                   ? td_->gammaBetaMfactorBlockAligned
                   : (td_->gammaBetaUsableBlocks == td_->gammaBetaMfactorBlockAligned ? td_->gammaBetaMfactorBlockAligned
                                                                                      : Mtail);
-    loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
+    int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
     for (int64_t round = 0; round < totalRounds; ++round) {
         int64_t ni = (round < td_->gammaBetaNloop) ? round : td_->gammaBetaNloop;
         int64_t nfactor = (round < td_->gammaBetaNloop) ? td_->gammaBetaNfactorBlockAligned : td_->gammaBetaNtail;

@@ -406,58 +406,60 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigNBackward<T, U>::Init(
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradV3GroupedReduceBigNBackward<T, U>::Process()
 {
-    if (GetBlockIdx() >= td_->backwardBlockDim) {
-        return;
-    }
+    if (GetBlockIdx() < td_->backwardBlockDim) {
+        tempTensor = tempBuffer.Get<float>();
+        cacheTensor0 = cacheBuffer0.Get<float>();
+        cacheTensor1 = cacheBuffer1.Get<float>();
+        reduceSumTempTensor = reduceSumTempBuffer.Get<float>();
+        sum1Tensor = cacheTensor0[ResultCacheID * td_->backwardMfactorBlockAligned];
+        sum2Tensor = cacheTensor1[ResultCacheID * td_->backwardMfactorBlockAligned];
 
-    tempTensor = tempBuffer.Get<float>();
-    cacheTensor0 = cacheBuffer0.Get<float>();
-    cacheTensor1 = cacheBuffer1.Get<float>();
-    reduceSumTempTensor = reduceSumTempBuffer.Get<float>();
-    sum1Tensor = cacheTensor0[ResultCacheID * td_->backwardMfactorBlockAligned];
-    sum2Tensor = cacheTensor1[ResultCacheID * td_->backwardMfactorBlockAligned];
+        int64_t mainNfactor =
+            BasicBlockLoop ? td_->backwardNfactorBlockAligned
+                           : (nToProcess_ == td_->backwardNfactorBlockAligned ? td_->backwardNfactorBlockAligned : Ntail);
+        int64_t loopCount = BasicBlockLoop ? BasicBlockLoop : 1;
 
-    int64_t mainNfactor =
-        BasicBlockLoop ? td_->backwardNfactorBlockAligned
-                       : (nToProcess_ == td_->backwardNfactorBlockAligned ? td_->backwardNfactorBlockAligned : Ntail);
-    int64_t loopCount = BasicBlockLoop ? BasicBlockLoop : 1;
+        for (int64_t mi = 0; mi < td_->backwardMTotalLoop; ++mi) {
+            int64_t mFactor = (mi == td_->backwardMTotalLoop - 1) ? td_->backwardMtail : td_->backwardMfactor;
 
-    for (int64_t mi = 0; mi < td_->backwardMTotalLoop; ++mi) {
-        int64_t mFactor = (mi == td_->backwardMTotalLoop - 1) ? td_->backwardMtail : td_->backwardMfactor;
+            Prologue(mi, mFactor);
 
-        Prologue(mi, mFactor);
-
-        for (int64_t basicBlockIdx = 0; basicBlockIdx < loopCount; ++basicBlockIdx) {
-            ProcessMainBlock(mi, basicBlockIdx, mFactor, mainNfactor);
-            PRELOAD(2);  // 2*2K
-            if (BasicBlockLoop && (basicBlockIdx < MainFoldCount || (basicBlockIdx == MainFoldCount && Ntail > 0))) {
-                int64_t foldNFactor = basicBlockIdx < MainFoldCount ? td_->backwardNfactorBlockAligned : Ntail;
-                ProcessFoldBlock(mi, basicBlockIdx, mFactor, foldNFactor);
+            for (int64_t basicBlockIdx = 0; basicBlockIdx < loopCount; ++basicBlockIdx) {
+                ProcessMainBlock(mi, basicBlockIdx, mFactor, mainNfactor);
+                PRELOAD(2);  // 2*2K
+                if (BasicBlockLoop && (basicBlockIdx < MainFoldCount || (basicBlockIdx == MainFoldCount && Ntail > 0))) {
+                    int64_t foldNFactor = basicBlockIdx < MainFoldCount ? td_->backwardNfactorBlockAligned : Ntail;
+                    ProcessFoldBlock(mi, basicBlockIdx, mFactor, foldNFactor);
+                }
+                PRELOAD(2);  // 2*2K
+                ProcessSummation(mi, basicBlockIdx, mFactor, mainNfactor);
             }
-            PRELOAD(2);  // 2*2K
-            ProcessSummation(mi, basicBlockIdx, mFactor, mainNfactor);
+
+            Epilogue();
+
+            int64_t offset = GetBlockIdx() * td_->row + mi * td_->backwardMfactor;
+
+            LocalTensor<float> outTensor0 = outTmpQueue0.template AllocTensor<float>();
+            CopyUB2UB(outTensor0, sum1Tensor, mFactor);
+            outTmpQueue0.EnQue(outTensor0);
+            outTensor0 = outTmpQueue0.template DeQue<float>();
+            CopyOut(partialSum1GM[offset], outTensor0, mFactor);
+            outTmpQueue0.FreeTensor(outTensor0);
+
+            LocalTensor<float> outTensor1 = outTmpQueue1.template AllocTensor<float>();
+            CopyUB2UB(outTensor1, sum2Tensor, mFactor);
+            outTmpQueue1.EnQue(outTensor1);
+            outTensor1 = outTmpQueue1.template DeQue<float>();
+            CopyOut(partialSum2GM[offset], outTensor1, mFactor);
+            outTmpQueue1.FreeTensor(outTensor1);
         }
-
-        Epilogue();
-
-        int64_t offset = GetBlockIdx() * td_->row + mi * td_->backwardMfactor;
-
-        LocalTensor<float> outTensor0 = outTmpQueue0.template AllocTensor<float>();
-        CopyUB2UB(outTensor0, sum1Tensor, mFactor);
-        outTmpQueue0.EnQue(outTensor0);
-        outTensor0 = outTmpQueue0.template DeQue<float>();
-        CopyOut(partialSum1GM[offset], outTensor0, mFactor);
-        outTmpQueue0.FreeTensor(outTensor0);
-
-        LocalTensor<float> outTensor1 = outTmpQueue1.template AllocTensor<float>();
-        CopyUB2UB(outTensor1, sum2Tensor, mFactor);
-        outTmpQueue1.EnQue(outTensor1);
-        outTensor1 = outTmpQueue1.template DeQue<float>();
-        CopyOut(partialSum2GM[offset], outTensor1, mFactor);
-        outTmpQueue1.FreeTensor(outTensor1);
     }
 
     SyncAll();
+
+    if (GetBlockIdx() >= td_->backwardBlockDim) {
+        return;
+    }
 
     PRELOAD(4);  // 4*2K
     for (int64_t mi = 0; mi < td_->backwardMTotalLoop; ++mi) {
