@@ -100,3 +100,7 @@ $$
 | aclnn调用 | [test_aclnn_sync_bn_training_update_example](./examples/test_aclnn_sync_bn_training_update.cpp) | 通过aclnnSyncBnTrainingUpdate接口方式调用SyncBnTrainingUpdate算子。 |
 
 ## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| Shi xiangyang | 个人开发者 | SyncBnTrainingUpdate | 2025/11/25 |SyncBnTrainingUpdate算子适配开源仓 |
