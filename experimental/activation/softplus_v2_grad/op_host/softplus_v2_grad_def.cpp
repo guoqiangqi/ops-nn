@@ -9,7 +9,7 @@
 */
 
 /*!
- * \file softplus_backward.cpp
+ * \file softplus_v2_grad_def.cpp
  * \brief
  */
 
