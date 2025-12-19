@@ -278,7 +278,8 @@ public:
 
     aclnnStatus Impl() override{
         // bmmOut = batch1(matA) @ batch2(matB)
-        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor);
+        bool isBaddbmm = true;
+        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
         CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // mulOut = bmmOut * alpha
         const aclTensor* mulOut = l0op::Muls(bmmOut, alpha->ToFloat(), executor);
@@ -316,7 +317,8 @@ public:
         CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // bmmOut = batch1(matA) @ batch2(matB)
-        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor);
+        bool isBaddbmm = true;
+        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
         CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         
         // Add算子需要对两个输入做隐式数据类型转换，根据具体算子语义按需调用

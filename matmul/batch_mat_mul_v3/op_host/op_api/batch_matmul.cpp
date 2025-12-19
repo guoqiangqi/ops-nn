@@ -45,6 +45,27 @@ const aclTensor* BatchMatMulV3Nd(
     return bmmOut;
 }
 
+const aclTensor* BatchMatMulV3NdFp16Bf162Fp32(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* offsetW, const bool adjX1,
+    const bool adjX2, const bool offsetX, const bool enableHf32, aclOpExecutor* executor)
+{
+    L0_DFX(BatchMatMulV3NdFp16Bf162Fp32, x1, x2, bias, offsetW, adjX1, adjX2, offsetX, enableHf32);
+    auto bmmOut = executor->AllocTensor(op::DataType::DT_FLOAT, op::Format::FORMAT_ND, op::Format::FORMAT_ND);
+    auto ret = INFER_SHAPE(
+        BatchMatMulV3, OP_INPUT(x1, x2, bias, nullptr), OP_OUTPUT(bmmOut), OP_ATTR(adjX1, adjX2, offsetX, enableHf32));
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
+        return nullptr;
+    }
+    // 0x40 : 表示使能HF32
+    uint32_t execMode = enableHf32 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        BatchMatMulV3, OP_INPUT(x1, x2, bias, nullptr), OP_OUTPUT(bmmOut), OP_ATTR(adjX1, adjX2, offsetX, enableHf32),
+        OP_MODE(execMode)); 
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr, "Add to launcher list aicore failed.");
+    return bmmOut;
+}
+
 const aclTensor* BatchMatMulNd(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* offsetW, const bool adjX1,
     const bool adjX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor)

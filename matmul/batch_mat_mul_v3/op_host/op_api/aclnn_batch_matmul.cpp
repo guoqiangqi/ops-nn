@@ -438,7 +438,7 @@ static bool CheckAscendCScenario(
     }
 
     return l0op::BmmCheckHitV3Shape(x1, x2, bias, adjX1, adjX2, mmOpInfo.support_info.self_format,
-                                    mmOpInfo.support_info.mat2_format);
+                                    mmOpInfo.support_info.mat2_format, mmOpInfo.enableFp16Bf16InFp32Out);
 }
 
 const aclIntArray* GetOutputSize(
@@ -578,7 +578,7 @@ bool CheckSocIfBatchMatMulToMul(const aclTensor* self, const aclTensor* mat2, bo
 
 const aclTensor* GetBatchMatmulOp(
     const aclTensor* selfTransdata, const aclTensor* mat2Transdata, const aclTensor* bias, const MmOpInfo& matmulOpInfo,
-    bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor)
+    bool adjX1, bool adjX2, const bool offsetX, aclOpExecutor* executor, bool isBaddbmm)
 {
     auto bmmOpOut = selfTransdata;
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
@@ -591,8 +591,15 @@ const aclTensor* GetBatchMatmulOp(
                 selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX, executor);
         }
         OP_LOGI("Hit batch_mat_mul_v3 scenario.");
-        bmmOpOut = l0op::BatchMatMulV3Nd(
-            selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
+        if  ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 || matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && isBaddbmm) {
+            OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
+            bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
+                selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
+        } else {
+            bmmOpOut = l0op::BatchMatMulV3Nd(
+                selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
+        }
+
         return bmmOpOut;
     }
     // 输入是FP16的场景
@@ -653,7 +660,7 @@ static inline int64_t ProcessEqual1Cases(
 
 const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
-    int8_t cubeMathType, aclOpExecutor* executor, bool isTransposeMat2Contiguous)
+    int8_t cubeMathType, aclOpExecutor* executor, bool isTransposeMat2Contiguous, bool isBaddbmm)
 {
     CHECK_RET(CheckMathType(self, mat2, cubeMathType), nullptr);
     MmOpInfo matmulOpInfo;
@@ -696,11 +703,13 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
 
     const aclTensor* bmmOpOut = nullptr;
     if (isTransposeMat2Contiguous) {
-        bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor);
+        bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     } else if (ifKEqual1) {
-        bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
+        auto selfTransdataCast = l0op::Cast(selfTransdata, op::DataType::DT_FLOAT, executor);
+        auto mat2TransdataCast = l0op::Cast(mat2Transdata, op::DataType::DT_FLOAT, executor);
+        bmmOpOut = l0op::Mul(selfTransdataCast, mat2TransdataCast, executor);
     } else {
-        bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor);
+        bmmOpOut = GetBatchMatmulOp(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     }
 
     CHECK_RET(bmmOpOut != nullptr, nullptr);
@@ -719,7 +728,7 @@ const aclTensor* ExecBatchMatmulOp(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* out, bool adjX1, bool adjX2, int8_t cubeMathType,
     aclOpExecutor* executor)
 {
-    return ExecBatchMatmulOpWithBiasAndAttrs(self, mat2, nullptr, out, adjX1, adjX2, cubeMathType, executor, false);
+    return ExecBatchMatmulOpWithBiasAndAttrs(self, mat2, nullptr, out, adjX1, adjX2, cubeMathType, executor, false, false);
 }
 
 static aclnnStatus CheckBmmOp(
@@ -793,7 +802,7 @@ bool CheckTransNonContiguousShapeSupport(
 
 const aclTensor* ExecBmmOpWithBias(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-    aclOpExecutor* executor)
+    aclOpExecutor* executor, bool isBaddbmm)
 {
     CHECK_RET(CheckBmmOp(self, mat2, bias, out, cubeMathType) == ACLNN_SUCCESS, nullptr);
     if (self->IsEmpty() || mat2->IsEmpty()) {
@@ -881,7 +890,7 @@ const aclTensor* ExecBmmOpWithBias(
 
     auto batchMatmulOut = ExecBatchMatmulOpWithBiasAndAttrs(
         contiguousSelf, contiguousMat2, contiguousBias, reformatOut, transposeSelf, transposeMat2, cubeMathType,
-        executor, isTransposeMat2Contiguous);
+        executor, isTransposeMat2Contiguous, isBaddbmm);
 
     CHECK_RET(batchMatmulOut != nullptr, nullptr);
 
@@ -893,9 +902,9 @@ const aclTensor* ExecBmmOpWithBias(
 }
 
 const aclTensor* ExecBmmOp(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor, bool isBaddbmm)
 {
-    return ExecBmmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor);
+    return ExecBmmOpWithBias(self, mat2, nullptr, out, cubeMathType, executor, isBaddbmm);
 }
 
 // 空tensor计算图实现

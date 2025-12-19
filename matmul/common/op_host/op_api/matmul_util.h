@@ -61,6 +61,7 @@ struct MmOpInfo {
   int64_t opImplModeEnum = 0x1;
   bool enableHf32 = false;
   bool enableForceGrpAccForFp32 = false;
+  bool enableFp16Bf16InFp32Out = false;
   bool supporSplitK = false;
   int64_t aiCoreCnt;
   // mm api shape info
@@ -385,17 +386,17 @@ extern "C" {
 #endif
 const aclTensor* ExecBmmOpWithBias(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-    aclOpExecutor* executor);
+    aclOpExecutor* executor, bool isBaddbmm = false);
 
 const aclTensor *ExecBatchMatmulOpWithBiasAndAttrs(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
                                                    const aclTensor *out, bool adjX1, bool adjX2, int8_t cubeMathType,
-                                                   aclOpExecutor *executor, bool isTransposeMat2 = false);
+                                                   aclOpExecutor *executor, bool isTransposeMat2 = false, bool isBaddbmm = false);
 
 const aclTensor *ExecBatchMatmulOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, bool adjX1,
                                    bool adjX2, int8_t cubeMathType, aclOpExecutor *executor);
 
 const aclTensor *ExecBmmOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, int8_t cubeMathType,
-                           aclOpExecutor *executor);
+                           aclOpExecutor *executor, bool isBaddbmm = false);
 
 #ifdef __cplusplus
 }

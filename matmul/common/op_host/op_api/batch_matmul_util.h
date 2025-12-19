@@ -22,14 +22,14 @@ extern "C" {
 namespace Ops {
 namespace NN {
 const aclTensor *ExecBmmOpWithBiasV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
-    const aclTensor *out, int8_t cubeMathType, aclOpExecutor *executor);
+    const aclTensor *out, int8_t cubeMathType, aclOpExecutor *executor, bool isBaddbmm = false);
 
 const aclTensor *ExecBatchMatmulOpWithBiasAndAttrsV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
     const aclTensor *out, bool adjX1, bool adjX2,
-    int8_t cubeMathType, aclOpExecutor *executor, bool isTransposeMat2Contiguous = false);
+    int8_t cubeMathType, aclOpExecutor *executor, bool isTransposeMat2Contiguous = false, bool isBaddbmm = false);
 
 const aclTensor *ExecBmmOpV2(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, int8_t cubeMathType,
-    aclOpExecutor *executor);
+    aclOpExecutor *executor, bool isBaddbmm = false);
 
 }  // namespace Ops
 }  // namespace NN
