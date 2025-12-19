@@ -33,7 +33,8 @@
 namespace optiling {
 constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t BUFFER_NUM = 2;
-constexpr uint32_t WS_SYS_SIZE =  16U * 1024U* 1024U; // 16MB
+constexpr uint64_t DATA_CACHE_CLEAN_NEED = 64;//64b
+constexpr uint32_t WS_SYS_SIZE =  DATA_CACHE_CLEAN_NEED; // 16MB
 constexpr uint64_t UB_DATA_NUMBER_32 = 8;
 struct SyncBnTrainingUpdateCompileInfo {};
 struct SyncBnTrainingUpdateShapeInfo {
