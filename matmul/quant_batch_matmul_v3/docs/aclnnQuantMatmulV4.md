@@ -386,7 +386,8 @@ aclnnStatus aclnnQuantMatmulV4(
 
 ## 约束说明
 - 确定性计算
-  - aclnnQuantMatmulV4默认确定性实现。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmulV4默认确定性实现。
+  - <term>昇腾910_95 AI处理器</term>: aclnnQuantMatmulV4默认确定性实现。
 
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas 推理系列产品</term>：支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
 - <term>昇腾910_95 AI处理器</term>：

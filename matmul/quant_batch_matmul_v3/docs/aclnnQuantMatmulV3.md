@@ -314,7 +314,8 @@ aclnnStatus aclnnQuantMatmulV3(
 
 ## 约束说明
 - 确定性计算
-  - aclnnQuantMatmulV3默认确定性实现。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmulV3默认确定性实现。
+  - <term>昇腾910_95 AI处理器</term>: aclnnQuantMatmulV3默认确定性实现。
 
 - <term>Atlas 推理系列产品</term>：
   - x1的最后一维大小不能超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k。

@@ -488,7 +488,8 @@ aclnnStatus aclnnInplaceAddmm(
 
 ## 约束说明
 - 确定性计算
-  - aclnnAddmm&aclnnInplaceAddmm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnAddmm&aclnnInplaceAddmm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>昇腾910_95 AI处理器</term>: aclnnAddmm&aclnnInplaceAddmm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
   
 
 ## 调用示例
