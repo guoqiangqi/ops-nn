@@ -96,6 +96,13 @@ ops-nn:
       - vfusion/multi_scale_deformable_attn_function/op_kernel/ms_deform_attn_high_perf.h
       - index/where/op_host/where_infershape.cpp
       - index/where/op_kernel_aicpu/where_aicpu.cpp
+      - loss/smooth_l1_loss_grad_v2/op_host/arch35
+      - loss/smooth_l1_loss_grad_v2/op_host/smooth_l1_loss_grad_v2_infershape.cpp
+      - loss/smooth_l1_loss_grad_v2/op_graph/smooth_l1_loss_grad_v2_graph_infer.cpp
+      - activation/silu_grad/op_host/arch35
+      - activation/silu_grad/op_host/silu_grad_infershape.cpp
+      - activation/sigmoid_grad/op_host/arch35
+      - activation/sigmoid_grad/op_host/sigmoid_grad_infershape.cpp
       - rnn/bidirection_lstm/op_kernel
       - rnn/bidirection_lstmv2/op_kernel
       - activation/elu/op_host/arch35/

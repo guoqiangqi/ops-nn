@@ -65,6 +65,7 @@ TEST_F(l2_addmv_test, input_float16)
     auto input_tensor_desc = TensorDesc({10}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat_tensor_desc = TensorDesc({10, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto vec_tensor_desc = TensorDesc({5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    
     auto alpha_scalar_desc = ScalarDesc(5.9f);
     auto beta_scalar_desc = ScalarDesc(4.9f);
 
