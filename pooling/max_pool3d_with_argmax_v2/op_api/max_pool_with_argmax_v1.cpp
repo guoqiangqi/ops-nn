@@ -34,6 +34,13 @@ static const std::initializer_list<op::DataType> MASK_DTYPE_SUPPORT_910_LIST = {
 static const std::initializer_list<op::DataType> MASK_DTYPE_SUPPORT_910B_LIST = {op::DataType::DT_FLOAT16,
                                                                                  op::DataType::DT_FLOAT};
 static const int DTYPE = 3;
+const int64_t G_DIM_C = 1;
+const int64_t INPUT_C0 = 16;
+const int64_t SHAPE_FACTOR = 32;
+const int64_t PAD_FACTOR = 2;
+const int64_t SHAPE_H_DIM = 2;
+const int64_t SHAPE_W_DIM = 3;
+const int64_t CHW_DIM = 3;
 
 static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion(const bool isMask) {
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -64,6 +71,31 @@ static inline bool IsAiCoreSupport(const aclTensor* self, const bool isMask) {
   return true;
 }
 
+static inline int64_t DivRtn(int64_t x, int64_t y) {
+  if (y == 0) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y value cannot be zero.");
+    return x;
+  }
+  int64_t q = x / y;
+  int64_t r = x % y;
+  if ((r != 0) && ((r < 0) != (y < 0))) {
+    --q;
+  }
+  return q;
+}
+
+static inline int64_t CallMaxShape(const int64_t ksize, const int64_t strides, const int64_t pad, bool ceilMode,
+                           const int64_t dimSize) {
+    int64_t exact_size = dimSize + PAD_FACTOR * pad - (ksize - 1) - 1 + ((ceilMode == 1) ? (strides - 1) : 0);
+    int64_t outMaxShape = DivRtn(exact_size, strides) + 1;
+    if (ceilMode) {
+      if ((outMaxShape - 1) * strides >= dimSize + pad) {
+        outMaxShape = outMaxShape - 1;
+      }
+    }
+    return outMaxShape;
+}
+
 const inline std::tuple<aclTensor*, aclTensor*> MaxPoolWithArgmaxV1AiCore(
     const aclTensor* self, const aclIntArray* kernelSize4, const aclIntArray* stride4, const aclIntArray* padding4,
     const aclIntArray* dilation4, bool ceilMode, aclTensor* out, aclTensor* indices, aclOpExecutor* executor) {
@@ -81,14 +113,6 @@ const inline std::tuple<aclTensor*, aclTensor*> MaxPoolWithArgmaxV1AiCore(
 const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(
     const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
     const aclIntArray* dilation, bool ceilMode, aclOpExecutor* executor) {
-  // 申请out tensor和indices tensor
-  auto out = executor->AllocTensor(self->GetDataType(), self->GetStorageFormat(), self->GetOriginalFormat());
-
-  // 如果为NC1HWC0格式，则indices为out求mask的kernel位置的bit值
-  const bool isMask = (op::GetPrimaryFormat(self->GetStorageFormat()) == op::Format::FORMAT_NC1HWC0) ? true : false;
-  auto dataTpye = isMask ? op::DataType::DT_UINT16 : op::DataType::DT_INT32;
-  auto indices = executor->AllocTensor(dataTpye, self->GetStorageFormat(), self->GetOriginalFormat());
-
   const aclIntArray& kernelRef = *kernelSize;
   const int64_t kH = kernelRef[0];
   const int64_t kW = (kernelRef.Size() == 1) ? kH : kernelRef[1];
@@ -114,11 +138,43 @@ const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(
   aclIntArray* stride4 = executor->AllocIntArray(vecStride.data(), 4);
   aclIntArray* padding4 = executor->AllocIntArray(vecPadding.data(), 4);
   aclIntArray* dilation4 = executor->AllocIntArray(vecDilation.data(), 4);
-  auto ret = INFER_SHAPE(MaxPoolWithArgmaxV1, OP_INPUT(self), OP_OUTPUT(out, indices),
-                         OP_ATTR(kernelSize4, stride4, padding4, DTYPE, dilation4, ceilMode));
-  if (ret != ACLNN_SUCCESS) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
-    return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+
+  const int64_t dimNum = self->GetViewShape().GetDimNum();
+  const int64_t inputHDim = dimNum == CHW_DIM ? SHAPE_H_DIM - 1 : SHAPE_H_DIM;
+  const int64_t inputWDim = dimNum == CHW_DIM ? SHAPE_W_DIM - 1 : SHAPE_W_DIM;
+
+  // 申请out tensor和indices tensor
+  const int64_t outHeight = CallMaxShape(kH, dH, padH, ceilMode, self->GetViewShape().GetDim(inputHDim));
+  const int64_t outWidth = CallMaxShape(kW, dW, padW, ceilMode, self->GetViewShape().GetDim(inputWDim));
+  auto outputShape = self->GetViewShape();
+  outputShape.SetDim(inputHDim, outHeight);
+  outputShape.SetDim(inputWDim, outWidth);
+  auto outputStorageShape = self->GetStorageShape();
+  outputStorageShape.SetDim(inputHDim, outHeight);
+  outputStorageShape.SetDim(inputWDim, outWidth);
+  auto out = executor->AllocTensor(outputStorageShape, outputShape, self->GetDataType(), self->GetStorageFormat(), self->GetOriginalFormat());
+  if (out == nullptr) {
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor failed.");
+      return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+  }
+
+  // 如果为NC1HWC0格式，则indices为out求mask的kernel位置的bit值
+  const bool isMask = (op::GetPrimaryFormat(self->GetStorageFormat()) == op::Format::FORMAT_NC1HWC0) ? true : false;
+  auto dataTpye = isMask ? op::DataType::DT_UINT16 : op::DataType::DT_INT32;
+
+  const int64_t maskHeight = kH * kW;
+  const int64_t shapeFactor = isMask ? (SHAPE_FACTOR / sizeof(uint16_t)): (SHAPE_FACTOR / sizeof(int32_t));
+  const int64_t maskWidth = ((outHeight * outWidth + INPUT_C0 - 1) / INPUT_C0 + G_DIM_C) * shapeFactor;
+  auto maskShape = self->GetViewShape();
+  maskShape.SetDim(inputHDim, maskHeight);
+  maskShape.SetDim(inputWDim, maskWidth);
+  auto maskStorageShape = self->GetStorageShape();
+  maskStorageShape.SetDim(inputHDim, maskHeight);
+  maskStorageShape.SetDim(inputWDim, maskWidth);
+  auto indices = executor->AllocTensor(maskStorageShape, maskShape, dataTpye, self->GetStorageFormat(), self->GetOriginalFormat());
+  if (indices == nullptr) {
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc indices tensor failed.");
+      return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
   }
 
   if (IsAiCoreSupport(self, isMask)) {
