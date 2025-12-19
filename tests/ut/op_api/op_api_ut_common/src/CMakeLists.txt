@@ -20,6 +20,7 @@ target_compile_options(op_api_ut_common PRIVATE
 target_include_directories(op_api_ut_common PRIVATE
         ${JSON_INCLUDE}
         ${HI_PYTHON_INC}
+        ${ASCEND_DIR}/pkg_inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/aclnn
         )
