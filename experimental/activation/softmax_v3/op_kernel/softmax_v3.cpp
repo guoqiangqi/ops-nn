@@ -20,28 +20,17 @@
  */
 
 /*!
- * \file softmax_v2v_tiling_key.h
- * \brief softmax_v2v tiling key declare
+ * \file softmax_v3.cpp
+ * \brief
 */
-#ifndef __SOFTMAXV2V_TILING_KEY_H__
-#define __SOFTMAXV2V_TILING_KEY_H__
+#include "softmax_v3.h"
 
-#include "ascendc/host_api/tiling/template_argument.h"
-
-#define ELEMENTWISE_TPL_SCH_MODE_0 0
-#define ELEMENTWISE_TPL_SCH_MODE_1 1
-
-ASCENDC_TPL_ARGS_DECL(SoftmaxV2v,
-    ASCENDC_TPL_UINT_DECL(schMode, 1, 
-    ASCENDC_TPL_UI_LIST, 
-    ELEMENTWISE_TPL_SCH_MODE_0, 
-    ELEMENTWISE_TPL_SCH_MODE_1),);
-
-ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(
-    ASCENDC_TPL_UINT_SEL(schMode, 
-    ASCENDC_TPL_UI_LIST, 
-    ELEMENTWISE_TPL_SCH_MODE_0, 
-    ELEMENTWISE_TPL_SCH_MODE_1)),);
-
-#endif
+template <uint32_t schMode>
+__global__ __aicore__ void softmax_v3(GM_ADDR x,  GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+{
+    REGISTER_TILING_DEFAULT(SoftmaxV3TilingData);
+    GET_TILING_DATA_WITH_STRUCT(SoftmaxV3TilingData, tilingData, tiling);
+    NsSoftmaxV3::SoftmaxV3<DTYPE_X> op; // 算子kernel实例获取
+    op.Init(x, z,workspace,&tilingData);      // 算子kernel实例初始化
+    op.Process();                       // 算子kernel实例执行
+}

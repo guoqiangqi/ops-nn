@@ -20,29 +20,29 @@
  */
 
 /*!
- * \file softmax_v2v.h
+ * \file softmax_v3.h
  * \brief
 */
-#ifndef SOFTMAXV2V_H
-#define SOFTMAXV2V_H
+#ifndef SOFTMAXV3_H
+#define SOFTMAXV3_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "softmax_v2v_tiling_data.h"
-#include "softmax_v2v_tiling_key.h"
+#include "softmax_v3_tiling_data.h"
+#include "softmax_v3_tiling_key.h"
 
-namespace NsSoftmaxV2v {
+namespace NsSoftmaxV3 {
 
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 
 template <typename T>
-class SoftmaxV2v {
+class SoftmaxV3 {
 public:
-    __aicore__ inline SoftmaxV2v(){};
+    __aicore__ inline SoftmaxV3(){};
 
-    __aicore__ inline void Init(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_ADDR m,const SoftmaxV2vTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x,  GM_ADDR z, GM_ADDR workspace,const SoftmaxV3TilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -54,6 +54,7 @@ private:
     AscendC::TPipe pipe;
     AscendC::TQue<AscendC::TPosition::VECIN, BUFFER_NUM> inQueueX, inQueueS,inQueueM;
     AscendC::TQue<AscendC::TPosition::VECOUT, BUFFER_NUM> outQueueZ,outQueueS,outQueueM;
+    AscendC::TBuf<QuePosition::VECCALC> temp0,temp1;
     AscendC::GlobalTensor<T> xGm;
     AscendC::GlobalTensor<T> sGm;
     AscendC::GlobalTensor<T> zGm;
@@ -77,11 +78,11 @@ private:
     uint32_t lastdimnum;
     uint32_t dimNum;
     int32_t  dimarr[4];   
-    SoftmaxV2vTilingData tiling;
+    SoftmaxV3TilingData tiling;
 };
 
 template <typename T>
-__aicore__ inline void SoftmaxV2v<T>::Init(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_ADDR m, const SoftmaxV2vTilingData* tilingData)
+__aicore__ inline void SoftmaxV3<T>::Init(GM_ADDR x,  GM_ADDR z,GM_ADDR workspace, const SoftmaxV3TilingData* tilingData)
 {
         this->tiling = *tilingData;
         dim=tiling.dim;
@@ -101,13 +102,13 @@ __aicore__ inline void SoftmaxV2v<T>::Init(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_
         }
         if(AscendC::GetBlockIdx()<tiling.big_core_num){
             xGm.SetGlobalBuffer((__gm__ T *)x + this->blockLength * AscendC::GetBlockIdx()*lastdimnum, this->blockLength*lastdimnum);
-            sGm.SetGlobalBuffer((__gm__ T *)s , tiling.sumspace);
-            mGm.SetGlobalBuffer((__gm__ T *)m , tiling.sumspace);
+            sGm.SetGlobalBuffer((__gm__ T *)workspace , tiling.sumspace);
+            mGm.SetGlobalBuffer((__gm__ T *)workspace +tiling.sumspace , tiling.sumspace);
             zGm.SetGlobalBuffer((__gm__ T *)z + this->blockLength * AscendC::GetBlockIdx()*lastdimnum, this->blockLength*lastdimnum);
         }else{
             xGm.SetGlobalBuffer((__gm__ T *)x + (this->blockLength * AscendC::GetBlockIdx()+tiling.big_core_num)*lastdimnum, this->blockLength *lastdimnum);
-            sGm.SetGlobalBuffer((__gm__ T *)s , tiling.sumspace);
-            mGm.SetGlobalBuffer((__gm__ T *)m , tiling.sumspace);
+            sGm.SetGlobalBuffer((__gm__ T *)workspace , tiling.sumspace);
+            mGm.SetGlobalBuffer((__gm__ T *)workspace +tiling.sumspace , tiling.sumspace);
             zGm.SetGlobalBuffer((__gm__ T *)z + (this->blockLength * AscendC::GetBlockIdx()+tiling.big_core_num)*lastdimnum, this->blockLength *lastdimnum);
         }
 
@@ -117,11 +118,12 @@ __aicore__ inline void SoftmaxV2v<T>::Init(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_
         pipe.InitBuffer(outQueueS, BUFFER_NUM, lastdimnum * sizeof(T));//往gm搬
         pipe.InitBuffer(inQueueM, BUFFER_NUM, lastdimnum * sizeof(T));//往ub搬
         pipe.InitBuffer(outQueueM, BUFFER_NUM, lastdimnum * sizeof(T));//往gm搬
-        pipe.InitBuffer(workQueue, 1, lastdimnum * sizeof(T));
+        pipe.InitBuffer(temp0, lastdimnum * sizeof(T));
+        pipe.InitBuffer(temp1, lastdimnum * sizeof(T));
     }
 
 template <typename T>
- __aicore__ inline void SoftmaxV2v<T>::CopyIn(int32_t progress,int32_t row,int32_t circle)//
+ __aicore__ inline void SoftmaxV3<T>::CopyIn(int32_t progress,int32_t row,int32_t circle)//
     {        
         if(circle==0||circle==1){
         AscendC::LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
@@ -188,7 +190,7 @@ template <typename T>
     }
 
 template <typename T>
-  __aicore__ inline void SoftmaxV2v<T>::CopyOut(int32_t progress,int32_t row,int32_t circle)
+  __aicore__ inline void SoftmaxV3<T>::CopyOut(int32_t progress,int32_t row,int32_t circle)
     {   
         if(circle==0){
             if(dim == dimNum-1){
@@ -211,8 +213,8 @@ template <typename T>
         }else if(circle==1){
             if(dim == dimNum-1){
                 AscendC::LocalTensor<T> sLocalout = outQueueS.DeQue<T>();
-
-                AscendC::ReduceSum<T>(sLocalout, xLocal, sharedTmpBuffer, lastdimnum);//规约到第一个数
+                AscendC::LocalTensor<T> temp = temp1.Get<T>();
+                AscendC::ReduceSum<T>(sLocalout, sLocalout, temp, lastdimnum);//规约到第一个数
                 
                 AscendC::DataCopyExtParams copyParams2{static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(T)), 0, 0, 0}; // 结构体DataCopyExtParams最后一个参数是rsv保留位
                 AscendC::DataCopyPad(sGm[progress * tiling.core_tile_x1 + row + rowsss], sLocalout, copyParams2); 
@@ -240,31 +242,30 @@ template <typename T>
     }
 
 template <typename T>
-    __aicore__ inline void SoftmaxV2v<T>::Compute(int32_t progress,int32_t row,int32_t circle)
+    __aicore__ inline void SoftmaxV3<T>::Compute(int32_t progress,int32_t row,int32_t circle)
     {
         if(circle==0){//第一个循环获取每个维度的max
             if(dim == dimNum-1){
-                    AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
-                    AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
-                    AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
-                    AscendC::LocalTensor<T> sharedTmpBuffer = workQueue.AllocTensor<T>();
-                    //s取求和所得值
+                AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+                AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
+                AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
+                AscendC::LocalTensor<T> temp = temp0.Get<T>();
 
-                    AscendC::ReduceMax<T>(mLocalout, xLocal, sharedTmpBuffer, lastdimnum);//规约到第一个数
+                AscendC::ReduceMax<T>(mLocalout, xLocal, temp, lastdimnum);//规约到第一个数
 
-                    inQueueX.FreeTensor(xLocal);
-                    inQueueM.FreeTensor(mLocalin);
-                    outQueueM.EnQue<T>(mLocalout);
+                inQueueX.FreeTensor(xLocal);
+                inQueueM.FreeTensor(mLocalin);
+                outQueueM.EnQue<T>(mLocalout);
                 }else{
-                    AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
-                    AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
-                    AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
+                AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
+                AscendC::LocalTensor<T> mLocalin = inQueueM.DeQue<T>();
+                AscendC::LocalTensor<T> mLocalout = outQueueM.AllocTensor<T>();
 
-                    AscendC::Max(mLocalout,xLocal, mLocalin, lastdimnum);
+                AscendC::Max(mLocalout,xLocal, mLocalin, lastdimnum);
 
-                    inQueueX.FreeTensor(xLocal);
-                    inQueueM.FreeTensor(mLocalin);
-                    outQueueM.EnQue<T>(mLocalout);
+                inQueueX.FreeTensor(xLocal);
+                inQueueM.FreeTensor(mLocalin);
+                outQueueM.EnQue<T>(mLocalout);
             }
         }else if(circle==1){
             if(dim == dimNum-1){
@@ -328,7 +329,7 @@ template <typename T>
 }
 
 template <typename T>
-    __aicore__ inline void SoftmaxV2v<T>::Process()
+    __aicore__ inline void SoftmaxV3<T>::Process()
     {
         for(int k=0;k<3;k++){
             int32_t loopCount = this->tileNum;
@@ -351,5 +352,5 @@ template <typename T>
         }
     } 
 
-} // namespace NsSoftmaxV2v
-#endif // SoftmaxV2v_H
+} // namespace NsSoftmaxV3
+#endif // SoftmaxV3_H

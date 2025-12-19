@@ -18,19 +18,34 @@
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
-
 /*!
- * \file softmax_v2v.cpp
- * \brief
+ * \file softmax_v3_tiling_data.h
+ * \brief tiling data struct
 */
-#include "softmax_v2v.h"
+#ifndef _SOFTMAXV3_TILING_DATA_H_
+#define _SOFTMAXV3_TILING_DATA_H_
 
-template <uint32_t schMode>
-__global__ __aicore__ void softmax_v2v(GM_ADDR x,  GM_ADDR z, GM_ADDR s ,GM_ADDR m,GM_ADDR workspace, GM_ADDR tiling)
-{
-    REGISTER_TILING_DEFAULT(SoftmaxV2vTilingData);
-    GET_TILING_DATA_WITH_STRUCT(SoftmaxV2vTilingData, tilingData, tiling);
-    NsSoftmaxV2v::SoftmaxV2v<DTYPE_X1> op; // 算子kernel实例获取
-    op.Init(x, z, s,m,&tilingData);      // 算子kernel实例初始化
-    op.Process();                       // 算子kernel实例执行
-}
+struct SoftmaxV3TilingData {
+    uint32_t totalLengthx;
+    uint32_t totalLengthz;
+    uint32_t small_tile_times;
+    uint32_t big_tile_times;
+    uint32_t small_tail_num;
+    uint32_t big_tail_num;
+    uint32_t big_core_num;
+    uint32_t small_core_num;
+    uint32_t small_tile_length;
+    uint32_t big_tile_length;
+    uint32_t tileNum;
+    uint32_t core_tile_x1;
+    int32_t dim;
+    int32_t dimNum;
+    int32_t dimarr[4];
+    uint32_t sumtimes;
+    uint32_t partnum;
+    uint32_t elenum;
+    uint32_t sumspace;
+    uint32_t sumspacerows;
+    uint32_t rows;
+};
+#endif

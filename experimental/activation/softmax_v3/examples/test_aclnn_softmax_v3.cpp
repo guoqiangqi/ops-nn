@@ -21,7 +21,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnn_softmax_v2v.h"
+#include "aclnn_softmax_v3.h"
 // 修改测试数据类型
 using DataType = float;
 #define CHECK_RET(cond, return_expr) \
@@ -120,19 +120,6 @@ int main()
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    aclTensor* outs = nullptr;
-    void* outsDeviceAddr = nullptr;
-    std::vector<int64_t> outsShape = {2, 3, 4, 5};
-    std::vector<DataType> outsHostData(120, 0);
-    ret = CreateAclTensor(outsHostData, outsShape, &outsDeviceAddr, aclDataType::ACL_FLOAT, &outs);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    aclTensor* outm = nullptr;
-    void* outmDeviceAddr = nullptr;
-    std::vector<int64_t> outmShape = {2, 3, 4, 5};
-    std::vector<DataType> outmHostData(120, 0);
-    ret = CreateAclTensor(outmHostData, outmShape, &outmDeviceAddr, aclDataType::ACL_FLOAT, &outm);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
     
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 0;
@@ -143,10 +130,10 @@ int main()
     LOG_PRINT("Before GetWorkspaceSize: selfXDeviceAddr=%p, outDeviceAddr=%p\n",
           selfXDeviceAddr,outDeviceAddr);
     // 4. 调用aclnnSoftmaxv2Example第一段接口
-    ret = aclnnSoftmaxV2vGetWorkspaceSize(selfX,  dim, out, outs ,outm, &workspaceSize, &executor);
-    LOG_PRINT("aclnnSoftmaxV2vGetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n",
+    ret = aclnnSoftmaxV3GetWorkspaceSize(selfX,  dim, out, &workspaceSize, &executor);
+    LOG_PRINT("aclnnSoftmaxV3GetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n",
           ret, (unsigned long long)workspaceSize, (void*)executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftmaxV2vExampleGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftmaxV3ExampleGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -156,7 +143,7 @@ int main()
     }
 
     // 5. 调用aclnnSoftmaxv2Example第二段接口
-    ret = aclnnSoftmaxV2v(workspaceAddr, workspaceSize, executor, stream);
+    ret = aclnnSoftmaxV3(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftmaxv2Example failed. ERROR: %d\n", ret); return ret);
 
     // 6. （固定写法）同步等待任务执行结束
@@ -170,14 +157,10 @@ int main()
     // 7. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(selfX);
     aclDestroyTensor(out);
-    aclDestroyTensor(outs);
-    aclDestroyTensor(outm);
 
     // 8. 释放device资源
     aclrtFree(selfXDeviceAddr);
     aclrtFree(outDeviceAddr);
-    aclrtFree(outsDeviceAddr);
-    aclrtFree(outmDeviceAddr);
 
     if (workspaceSize > static_cast<uint64_t>(0)) {
         aclrtFree(workspaceAddr);

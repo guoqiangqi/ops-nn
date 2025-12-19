@@ -20,35 +20,23 @@
  */
 
 /*!
- * \file softmax_v2v.cpp
+ * \file softmax_v3.cpp
  * \brief
 */
 #include "register/op_def_registry.h"
 
 namespace ops {
-class SoftmaxV2v : public OpDef {
+class SoftmaxV3 : public OpDef {
 public:
-    explicit SoftmaxV2v(const char* name) : OpDef(name)
+    explicit SoftmaxV3(const char* name) : OpDef(name)
     {
-        this->Input("x1")                                       // 输入x1定义
+        this->Input("x")                                       // 输入x定义
             .ParamType(REQUIRED)                                // 必选输入
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})             // 支持数据类型
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})             // 支持format格式
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND}) // 未确定大小shape对应format格式
             .AutoContiguous();                                  // 内存自动连续化
         this->Output("y") // 输出y定义
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT,ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
-        this->Output("s") // 输出s定义
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT,ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
-        this->Output("m") // 输出m定义
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT,ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
@@ -66,9 +54,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "softmax_v2v");    // 这里制定的值会对应到kernel入口文件名.cpp
+            .ExtendCfgInfo("opFile.value", "softmax_v3");    // 这里制定的值会对应到kernel入口文件名.cpp
         this->AICore().AddConfig("ascend910b", aicoreConfig); // 其他的soc版本补充部分配置项
     }
 };
-OP_ADD(SoftmaxV2v); // 添加算子信息库
+OP_ADD(SoftmaxV3); // 添加算子信息库
 } // namespace ops

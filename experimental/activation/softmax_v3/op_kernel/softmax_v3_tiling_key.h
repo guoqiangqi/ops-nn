@@ -18,34 +18,30 @@
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
-/*!
- * \file softmax_v2v_tiling_data.h
- * \brief tiling data struct
-*/
-#ifndef _ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
-#define _ROTARY_POSITION_EMBEDDING_GRAD_TILING_DATA_H_
 
-struct SoftmaxV2vTilingData {
-    uint32_t totalLengthx;
-    uint32_t totalLengthz;
-    uint32_t small_tile_times;
-    uint32_t big_tile_times;
-    uint32_t small_tail_num;
-    uint32_t big_tail_num;
-    uint32_t big_core_num;
-    uint32_t small_core_num;
-    uint32_t small_tile_length;
-    uint32_t big_tile_length;
-    uint32_t tileNum;
-    uint32_t core_tile_x1;
-    int32_t dim;
-    int32_t dimNum;
-    int32_t dimarr[4];
-    uint32_t sumtimes;
-    uint32_t partnum;
-    uint32_t elenum;
-    uint32_t sumspace;
-    uint32_t sumspacerows;
-    uint32_t rows;
-};
+/*!
+ * \file softmax_v3_tiling_key.h
+ * \brief softmax_v3 tiling key declare
+*/
+#ifndef __SOFTMAXV3_TILING_KEY_H__
+#define __SOFTMAXV3_TILING_KEY_H__
+
+#include "ascendc/host_api/tiling/template_argument.h"
+
+#define ELEMENTWISE_TPL_SCH_MODE_0 0
+#define ELEMENTWISE_TPL_SCH_MODE_1 1
+
+ASCENDC_TPL_ARGS_DECL(SoftmaxV3,
+    ASCENDC_TPL_UINT_DECL(schMode, 1, 
+    ASCENDC_TPL_UI_LIST, 
+    ELEMENTWISE_TPL_SCH_MODE_0, 
+    ELEMENTWISE_TPL_SCH_MODE_1),);
+
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(
+    ASCENDC_TPL_UINT_SEL(schMode, 
+    ASCENDC_TPL_UI_LIST, 
+    ELEMENTWISE_TPL_SCH_MODE_0, 
+    ELEMENTWISE_TPL_SCH_MODE_1)),);
+
 #endif

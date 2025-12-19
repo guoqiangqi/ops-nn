@@ -1,11 +1,11 @@
 {
-    "op_type": "SoftmaxV2v",
+    "op_type": "SoftmaxV3",
     "op_list": [
       {
-        "bin_filename": "SoftmaxV2v_a1532827238e1555db7b997c7bce2928",
+        "bin_filename": "SoftmaxV3_a1532827238e1555db7b997c7bce2928",
         "inputs": [
           {
-            "name": "x1",
+            "name": "x",
             "index": 0,
             "dtype": "float32",
             "format": "ND",
@@ -27,28 +27,6 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          },
-          {
-            "name": "s",
-            "index": 1,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          },
-          {
-            "name": "m",
-            "index": 2,
             "dtype": "float32",
             "format": "ND",
             "paramType": "required",
@@ -60,10 +38,10 @@
         ]
       },
       {
-        "bin_filename": "SoftmaxV2v_a1532827238e1555db7b997c7bce2930",
+        "bin_filename": "SoftmaxV3_a1532827238e1555db7b997c7bce2930",
         "inputs": [
           {
-            "name": "x1",
+            "name": "x",
             "index": 0,
             "dtype": "float16",
             "format": "ND",
@@ -85,28 +63,6 @@
           {
             "name": "y",
             "index": 0,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          },
-          {
-            "name": "s",
-            "index": 1,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ],
-            "format_match_mode": "FormatAgnostic"
-          },
-          {
-            "name": "m",
-            "index": 2,
             "dtype": "float16",
             "format": "ND",
             "paramType": "required",
