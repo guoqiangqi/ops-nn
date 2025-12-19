@@ -287,7 +287,8 @@ aclnnStatus aclnnNLLLossBackward(
 
 ## 约束说明
 
-无。
+- 确定性计算： 
+    - aclnnNLLLossBackward默认确定性实现。
 
 ## 调用示例
 

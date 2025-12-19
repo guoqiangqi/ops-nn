@@ -339,6 +339,9 @@ aclnnStatus aclnnApplyAdamWV2(
 
 输入张量中varRef、mRef、vRef的数据类型一致时，数据类型支持FLOAT16、BFLOAT16、FLOAT32。
 
+- 确定性计算： 
+  - aclnnApplyAdamWV2默认确定性实现。  
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

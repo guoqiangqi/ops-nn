@@ -380,6 +380,9 @@ aclnnStatus aclnnCrossEntropyLossGrad(
   - target仅支持类标签索引，不支持概率输入。
   - gradLoss、logProb、gradZlossOptional、lseForZlossOptional、xGradOut数据类型需保持一致。
   - 当前暂不支持zloss功能，传入相关输入，即gradZlossOptional、lseForZlossOptional、lseSquareScaleForZloss，不会生效。
+  
+  - 确定性计算： 
+    - aclnnCrossEntropyLossGrad默认确定性实现。
 
 ## 调用示例
 

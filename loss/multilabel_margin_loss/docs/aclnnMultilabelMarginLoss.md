@@ -101,7 +101,8 @@ self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别
 
 ## 约束说明
 
-无
+- 确定性计算： 
+    - aclnnMultilabelMarginLoss默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
 ## 调用示例
 

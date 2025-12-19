@@ -330,6 +330,9 @@ aclnnStatus aclnnCrossEntropyLoss(
   - target仅支持类标签索引，不支持概率输入。
   - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
 
+  - 确定性计算： 
+    - aclnnCrossEntropyLoss默认确定性实现。
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

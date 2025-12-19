@@ -275,7 +275,8 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
 
 ## 约束说明
 
-无。
+- 确定性计算： 
+    - aclnnFusedCrossEntropyLossWithMaxSum默认确定性实现。
 
 ## 调用示例
 
