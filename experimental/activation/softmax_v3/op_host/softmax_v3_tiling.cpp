@@ -28,8 +28,8 @@
 #include "util/math_util.h"
 #include "tiling_base/tiling_util.h"
 #include "tiling_base/tiling_templates_registry.h"
-#include "../op_kernel/softmax_v2v_tiling_data.h"
-#include "../op_kernel/softmax_v2v_tiling_key.h"
+#include "../op_kernel/softmax_v3_tiling_data.h"
+#include "../op_kernel/softmax_v3_tiling_key.h"
 
 namespace optiling {
 
@@ -47,7 +47,7 @@ static inline uint64_t AlignUp(uint64_t x, uint64_t a) {
 
 constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 
-struct SoftmaxV2vCompileInfo {};
+struct SoftmaxV3CompileInfo {};
 
 // 获取平台信息如ubSize, coreNum
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
@@ -93,8 +93,8 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 // tiling 分发入口
-// 可直接替换你的 SoftmaxV2vTilingFunc 内部实现（保留函数签名）
-static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
+// 可直接替换你的 SoftmaxV3TilingFunc 内部实现（保留函数签名）
+static ge::graphStatus SoftmaxV3TilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
@@ -105,9 +105,9 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
    
-    SoftmaxV2vTilingData* tiling = context->GetTilingData<SoftmaxV2vTilingData>();
+    SoftmaxV3TilingData* tiling = context->GetTilingData<SoftmaxV3TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(SoftmaxV2vTilingData), 0, sizeof(SoftmaxV2vTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(SoftmaxV3TilingData), 0, sizeof(SoftmaxV3TilingData)) != EOK,
     OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -245,11 +245,6 @@ static ge::graphStatus SoftmaxV2vTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForSoftmaxV2v([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
 // tiling注册入口.
-IMPL_OP_OPTILING(SoftmaxV2v).Tiling(SoftmaxV2vTilingFunc).TilingParse<SoftmaxV2vCompileInfo>(TilingParseForSoftmaxV2v);
+IMPL_OP_OPTILING(SoftmaxV3).Tiling(SoftmaxV3TilingFunc);
 } // namespace optiling
