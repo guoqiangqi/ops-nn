@@ -30,8 +30,7 @@
 
 #define MAT_MUL_BASIC 0
 #define MAT_MUL_STREAM_K 1
-#define MAT_MUL_DOUBLE_ASWT 2
-#define MAT_MUL_K_EQUAL_ZERO 3
+#define MAT_MUL_K_EQUAL_ZERO 2
 
 #define MAT_MUL_NO_FULL_LOAD 0
 #define MAT_MUL_A_FULL_LOAD 1
@@ -73,7 +72,6 @@ enum class MatMulV3Model : std::uint8_t
 {
     BASIC = MAT_MUL_BASIC,
     STREAM_K = MAT_MUL_STREAM_K,
-    DOUBLE_ASWT = MAT_MUL_DOUBLE_ASWT,
     K_EQUAL_ZERO = MAT_MUL_K_EQUAL_ZERO
 };
 

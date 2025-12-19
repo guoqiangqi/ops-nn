@@ -213,7 +213,7 @@ protected:
             context_->SetScheduleMode(1);
         }
         if (tiling.workspaceSize.size() > 0) {
-            size_t *workspaces = context_->GetWorkspaceSizes(1); // set workapce
+            size_t *workspaces = context_->GetWorkspaceSizes(1); // set workspace
             OP_TILING_CHECK(workspaces == nullptr,
                 CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"), return ge::GRAPH_FAILED);
             workspaces[0] = tiling.workspaceSize[0];
@@ -355,8 +355,9 @@ protected:
     };
 
     virtual ge::graphStatus GetTilingData(BatchMatMulV3BasicTilingData &tilingData) const
-    {
-        tilingData.batchDimAll = batchInfo_->batchA;
+    {   
+        // A全载和B全载基础API当前只支持单边batch, 后续放开后不能再用batchC
+        tilingData.batchDimAll = batchInfo_->batchC;
         return GetTilingData(tilingData.matMulTilingData);
     };
 
