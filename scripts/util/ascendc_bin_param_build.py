@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -23,31 +23,6 @@ import const_var
 import opdesc_parser
 
 PYF_PATH = os.path.dirname(os.path.realpath(__file__))
-
-
-def convert_to_camel(op_names: str):
-    """
-    convert op_name(snake format) to op_type(camel format)
-    """
-    op_names = op_names.strip()
-    if "," in op_names:
-        op_names = op_names.split(",")
-    elif ";" in op_names:
-        op_names = op_names.split(";")
-    else:
-        op_names = [op_names]
-
-    op_types = []
-    for name in op_names:
-        op_type = ""
-        words = name.split("_")
-        if len(words) > 1:
-            for word in words:
-                op_type += word.strip().capitalize()
-        else:
-            op_type = name.capitalize()
-        op_types.append(op_type)
-    return op_types
 
 
 class BinParamBuilder(opdesc_parser.OpDesc):
@@ -177,7 +152,7 @@ class BinParamBuilder(opdesc_parser.OpDesc):
         compile_file = os.path.join(self.out_path, '-'.join(name_com) + '.sh')
         compile_file = os.path.realpath(compile_file)
 
-        bin_cmd_str = 'res=$(opc $1 --main_func={fun} --input_param={param} --soc_version={soc} \
+        bin_cmd_str = 'res=$(asc_opc $1 --main_func={fun} --input_param={param} --soc_version={soc} \
                 --output=$2 --impl_mode={impl} --simplified_key_mode=0 --op_mode=dynamic '
 
         build_cmd_var = "#!/bin/bash\n"
@@ -337,9 +312,10 @@ if __name__ == '__main__':
     args = parse_args(sys.argv)
     if len(args.argv) <= 3:
         raise RuntimeError('arguments must greater than 3')
-    ops = convert_to_camel(args.ops)
+    op_types = []
+    op_types.append(args.ops)
     gen_bin_param_file(args.argv[1],
                     args.argv[2],
                     args.argv[3],
                     opc_config_file=args.opc_config_file,
-                    ops=ops)
+                    ops=op_types)

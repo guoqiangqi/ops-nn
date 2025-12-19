@@ -16,9 +16,7 @@ endif()
 include(FindPackageHandleStandardArgs)
 
 set(OPBASE_HEAD_SEARCH_PATHS
-  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include  # for compatibility
-  ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc  # opbase new dir
-  ${TOP_DIR}/ops-base/include             # compile with ci, for compatibility
+  ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc
   ${TOP_DIR}/ops-base/pkg_inc             # compile with ci
 )
 
@@ -65,6 +63,5 @@ if(OPBASE_FOUND)
     ${OPBASE_INC_DIR}
     ${OPBASE_INC_DIR}/op_common
     ${OPBASE_INC_DIR}/op_common/op_host
-    ${OPBASE_INC_DIR}/op_common/atvoss
   )
 endif()

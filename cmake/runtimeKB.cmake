@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------
 #### CPACK runtime kb to package run #####
 
-set(OPS_RTKB_DIR ops_nn/built-in/data/op)
+set(OPS_RTKB_DIR opp/built-in/data/op)
 set(RTKB_FILE_ALL)
 foreach(OP_RTKB_CATEGORY ${OP_CATEGORY_LIST})
     if (IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${OP_RTKB_CATEGORY})

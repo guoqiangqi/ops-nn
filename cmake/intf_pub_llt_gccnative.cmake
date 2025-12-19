@@ -26,7 +26,7 @@ target_compile_options(intf_llt_pub INTERFACE
   -fprofile-arcs
   -ftest-coverage
   -w
-  $<$<COMPILE_LANGUAGE:CXX>:-std=c++11>
+  $<$<COMPILE_LANGUAGE:CXX>:-std=c++17>
   -fPIC
 )
 target_link_options(intf_llt_pub INTERFACE
@@ -56,7 +56,7 @@ target_compile_options(intf_llt_pub_asan INTERFACE
   -fprofile-arcs
   -ftest-coverage
   -w
-  $<$<COMPILE_LANGUAGE:CXX>:-std=c++11>
+  $<$<COMPILE_LANGUAGE:CXX>:-std=c++17>
   $<$<BOOL:${ENABLE_ASAN}>:-fsanitize=address -fsanitize-recover=address,all -fno-omit-frame-pointer -g>
   -fPIC
 )
