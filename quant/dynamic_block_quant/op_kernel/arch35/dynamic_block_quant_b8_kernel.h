@@ -432,21 +432,24 @@ __aicore__ inline void DynamicBlockQuantB8<T, U, RMode>::ComputeScaleVF(
         AscendC::MicroAPI::RegTensor<float> vreg4;
         AscendC::MicroAPI::RegTensor<float> vreg5;
         AscendC::MicroAPI::RegTensor<float> vreg6;
-
+        AscendC::MicroAPI::RegTensor<float> reciprocalScale;
+        AscendC::MicroAPI::RegTensor<float> minScaleReg;
         AscendC::MicroAPI::MaskReg preg0;
         AscendC::MicroAPI::MaskReg preg1;
 
         preg0 = AscendC::MicroAPI::CreateMask<float>();
 
         AscendC::MicroAPI::Duplicate(vreg3, fpMaxValue_);
-
+        AscendC::MicroAPI::Duplicate(reciprocalScale, 1.0f);
+        AscendC::MicroAPI::Duplicate(minScaleReg, minScale_);
+        AscendC::MicroAPI::Div<float, &mode>(reciprocalScale, reciprocalScale, minScaleReg, preg0);
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
             AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, scaleLocalTmp + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg2, vreg1, preg0);
             AscendC::MicroAPI::CompareScalar<float, CMPMODE::NE>(preg1, vreg2, (float)0.0, preg0);
-            AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg3, vreg2, preg1);
-            AscendC::MicroAPI::Maxs(vreg6, vreg5, minScale_, preg0);
+            AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg2, vreg3, preg1);
+            AscendC::MicroAPI::Min(vreg6, vreg5, reciprocalScale, preg0);
             AscendC::MicroAPI::DataCopy(scaleLocal + i * VL, vreg6, preg0);
         }
     }
@@ -464,6 +467,7 @@ __aicore__ inline void DynamicBlockQuantB8<T, U, RMode>::ComputeOutVF(
     uint16_t colVfLoopNum = (blockColNumAlign + VL - 1) / VL;
     uint32_t fp8BlockColNumAlign = (blockColNum + 128 - 1) / 128 * 128;
 
+    static constexpr AscendC::MicroAPI::DivSpecificMode mode = {AscendC::MicroAPI::MaskMergeMode::ZEROING, false};
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<T> vreg1;
@@ -487,7 +491,7 @@ __aicore__ inline void DynamicBlockQuantB8<T, U, RMode>::ComputeOutVF(
                     AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vreg1, xLocal + i * blockColNumAlign + j * VL);
                     AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg4, vreg1, preg0);
-                    AscendC::MicroAPI::Mul(vreg5, vreg4, vreg2, preg0);
+                    AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg4, vreg2, preg0);
 
                     AscendC::MicroAPI::Muls(vreg3, vreg4, 0.0f, preg0);
                     AscendC::MicroAPI::Compare<float, CMPMODE::NE>(preg1, vreg3, vreg3, preg0);
