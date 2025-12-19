@@ -21,8 +21,8 @@
 
 - 示例：
   - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
-  - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, 1, B*N)。
-  - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale为None，batchSplitFactor大于1时，计算输出out的shape是(batchSplitFactor, M, B/batchSplitFactor*N)。
+  - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, 1, B * N)。
+  - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale为None，batchSplitFactor大于1时，计算输出out的shape是(batchSplitFactor, M, B * N / batchSplitFactor)。
 
 ## 函数原型
 
@@ -83,7 +83,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>
           <ul>
             <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。同时x1的-1轴（末轴）<=65535。</li>
+            <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
           </ul>
@@ -101,7 +101,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <ul>
             <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的Reduce维度需要与x1的Reduce维度大小相等。</li>
-            <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。同时x1的-1轴（末轴）<=65535。</li>
+            <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
         </ul>
@@ -117,8 +117,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘的偏置矩阵，Device侧aclTensor。</td>
         <td>
         <ul>
-            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>shape仅支持二维且需要满足与mat1相乘条件。</li>
+            <li>预留参数，当前暂不支持。</li>
         </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
@@ -136,9 +135,9 @@ aclnnStatus aclnnTransposeBatchMatMul(
             <li>shape仅支持二维且需要满足与mat1相乘条件。</li>
         </ul>
         </td>
-        <td>BFLOAT16、FLOAT16、FLOAT32</td>
+        <td>INT64、UINT64</td>
         <td>ND</td>
-        <td>1(B * N,)</td>
+        <td>2</td>
         <td>√</td>
       </tr>
       <tr>
@@ -146,26 +145,24 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
-          <li> 支持{0, 1, 2}、{1, 0, 2}。</li>
+        <ul>
+          <li> 支持[0, 1, 2]、[1, 0, 2]。</li>
+        </ul>
         </td>
         <td>INT64</td>
-        <td>ND</td>
-        <td>3</td>
-        <td>√</td>
+        <td>-</td>
+        <td>1</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>permX2</td>
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray。</td>
-        <td>
-        <ul>
-          <li> 支持{0, 1, 2}。</li>
-        </ul>
-        </td>
+        <td>-</td>
         <td>INT64</td>
-        <td>ND</td>
-        <td>3</td>
-        <td>√</td>
+        <td>-</td>
+        <td>1</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>permY</td>
@@ -173,13 +170,13 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘输出矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
         <ul>
-            <li>支持{1, 0, 2}。</li>
+            <li>支持[1, 0, 2]。</li>
         </ul>
         </td>
         <td>INT64</td>
-        <td>ND</td>
-        <td>3</td>
-        <td>√</td>
+        <td>-</td>
+        <td>1</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>cubeMathType</td>
@@ -187,14 +184,14 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>用于指定Cube单元的计算逻辑，Host侧的整型。</td>
         <td>如果输入的数据类型存在互相推导关系，该参数默认对推导后的数据类型进行处理。具体的枚举值如下：<ul>
             <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
-            <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
-            <li>2：USE_FP16，支持将输入降为FLOAT16精度计算。</li>
-            <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+            <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当数据为其他数据类型时，保持输入类型计算。</li>
+            <li>2：USE_FP16，支持将输入降为FLOAT16精度计算，当输入数据类型为BFLOAT16时不支持该选项。</li>
+            <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。</li></ul>
         </td>
         <td>INT8</td>
-        <td>ND</td>
-        <td>2</td>
-        <td>√</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>batchSplitFactor</td>
@@ -202,7 +199,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>用于指定矩阵乘输出矩阵中N维的切分大小，Host侧的整型。</td>
         <td>
         <ul>
-          <li>取值范围为[1, N]且能被N整除。</li>
+          <li>取值范围为[1, B]且能被B整除。</li>
           <li>当scale不为空时，batchSplitFactor只能等于1。</li>
         </ul>
         </td>
@@ -218,27 +215,30 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>
         <ul>
           <li> 数据类型需要与x1与x2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-          <li> 当scale有值时，输出shape为{M, 1, B*N}。</li>
+          <li> 当scale有值时，输出shape为(M, 1, B * N)。</li>
         </ul>
         <ul>
-          当batchSplitFactor大于1时，out的输出shape为{batchSplitFactor, M, B*N/batchSplitFactor}。
-          <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为{2, 32, 1024}。</li>
-          <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为{4, 32, 512}。</li></ul>
+          当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B * N / batchSplitFactor)。
+          <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
+          <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li></ul>
         </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32、INT8</td>
         <td>ND</td>
         <td>3</td>
-        <td>√</td>
+        <td>-</td>
       </tr>
       </tbody>
       </table>
   
   - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当数据为其他数据类型时，保持输入类型计算。
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项。
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。
-
+    - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
+    - 当x1的输入shape为(B, M, K)时，K <= 65535；当x1的输入shape为(M, B, K)时，B * K <= 65535。
+    - permX2仅支持输入[0, 1, 2]。
+  - <term>昇腾910_95 AI处理器</term>：
+    - permX2支持输入[0, 1, 2]、[0, 2, 1]。
+    - 不支持scale。
+    - out不支持INT8类型。
 - **返回值：**
 
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
