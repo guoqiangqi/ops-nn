@@ -235,6 +235,9 @@ aclnnStatus aclnnIndexPutImpl(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
 - 输入参数selfRef, indices, values一般有以下约束：
   - indices中的Tensor个数不能超过selfRef的维度。
   - values的维度需满足以下公式或广播后满足以下公式：

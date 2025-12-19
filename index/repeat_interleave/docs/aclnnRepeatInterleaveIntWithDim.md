@@ -86,6 +86,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnRepeatInterleaveIntWithDim默认确定性实现。
+
 在计算时需要满足要求：outputSize = self的dim维度的size * repeats的值。
 
 ## 调用示例

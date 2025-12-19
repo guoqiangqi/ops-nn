@@ -65,6 +65,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnScatterNdUpdate默认确定性实现。
+
 - indices至少是2维，其最后1维的大小不能超过varRef的维度大小。
 - 假设indices最后1维的大小是a，则updates的shape等于indices除最后1维外的shape加上varRef除前a维外的shape。举例：varRef的shape是(4, 5, 6)，indices的shape是(3, 2)，则updates的shape必须是(3, 6)。
 

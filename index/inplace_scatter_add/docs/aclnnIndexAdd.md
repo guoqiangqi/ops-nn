@@ -249,6 +249,9 @@ aclnnStatus aclnnIndexAdd(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnIndexAdd默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
 index输入取值范围在[0，self.shape[dim])范围内，即索引值输入范围为self在dim维度上的shape大小。
 
 ## 调用示例

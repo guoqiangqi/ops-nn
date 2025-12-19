@@ -80,6 +80,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnRepeatInterleaveInt默认确定性实现。
+
 在计算时需要满足要求：outputSize的值必须等于 repeats的值 * 元素个数。
 
 ## 调用示例

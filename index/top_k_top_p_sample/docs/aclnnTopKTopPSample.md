@@ -406,6 +406,9 @@ aclnnStatus aclnnTopKTopPSample(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
+- 确定性计算：
+  - aclnnTopKTopPSample默认确定性实现。
 - 对于所有采样参数，它们的尺寸必须满足，batch>0，0<vocSize<=2^20。
 - topK和topP只接受非负值作为合法输入；传入0和负数不会跳过相应batch的采样，反而会引起预期之外的错误。
 - logits、q、logitsTopKPselect的尺寸和维度必须完全一致。

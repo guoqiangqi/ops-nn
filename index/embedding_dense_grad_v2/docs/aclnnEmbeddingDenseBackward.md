@@ -236,6 +236,9 @@ aclnnStatus aclnnEmbeddingDenseBackward(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnEmbeddingDenseBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
 - <term>Atlas 训练系列产品</term>：
   - 对于scale为true的场景，设定grad最后一维为embeddingDim，其大小超出指定范围时会被拦截报错。其合理范围如下：
     - indices为int32时，需满足

@@ -100,6 +100,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnInplaceScatterUpdate默认确定性实现。
+
 - updates shape的0轴与indices shape的0轴一致。
 - indices为0维时，updates shape的0轴为1。
 - updates shape的0轴小于等于data shape的0轴。

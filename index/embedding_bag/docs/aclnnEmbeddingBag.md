@@ -358,6 +358,9 @@ aclnnStatus aclnnEmbeddingBag(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnEmbeddingBag默认确定性实现。
+
 `sparse`与`scaleGradByFreq`仅支持输入`False`。
 
 ## 调用示例

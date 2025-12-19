@@ -70,7 +70,8 @@ $$
 
 ## 约束说明
 
-- aclnnTfScatterAdd默认为非确定性实现，可通过确定性计算配置为确定性实现。
+- 确定性计算：
+  - aclnnTfScatterAdd默认为非确定性实现，可通过确定性计算配置为确定性实现。
 - 需满足以下约束之一：
   - updates.shape = indices.shape + varRef.shape[1:]
   - indices.shape[-1] <= varRef.shape.rank 且 updates.shape = indices.shape[:-1] + varRef.shape[indices.shape[-1]:]

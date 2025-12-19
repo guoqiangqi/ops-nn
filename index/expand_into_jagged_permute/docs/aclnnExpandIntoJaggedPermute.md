@@ -233,6 +233,9 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnExpandIntoJaggedPermute默认确定性实现。
+
 1.inputOffset、outputOffset的shape要相同。
 
 2.permute、inputOffset、outputOffset、outputPermuteOut的数据类型需要相同。

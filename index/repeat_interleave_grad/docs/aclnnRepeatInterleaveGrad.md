@@ -82,6 +82,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnRepeatInterleaveGrad默认确定性实现。
+
 在计算时需要满足以下要求：
   - 如果repeats为0D tensor或者size为1的1D tensor，那么repeats的元素值必须为yGrad在axis上维数的约数。
     如果为1D tensor且size大于1，那么repeats的元素之和必须为yGrad在axis上的维数。

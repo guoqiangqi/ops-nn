@@ -69,6 +69,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnInplaceQuantScatterV2默认确定性实现。
+
 - indices的维数只能是1维或者2维；如果是2维，其第2维的大小必须是2；不支持索引越界，索引越界不校验；indices映射的selfRef数据段不能重合，若重合则会因为多核并发原因导致多次执行结果不一样。
 - selfRef，indices，updates，quantScales，quantZeroPoints数据类型输入组合包括：
   - <term>昇腾910_95 AI处理器</term>：

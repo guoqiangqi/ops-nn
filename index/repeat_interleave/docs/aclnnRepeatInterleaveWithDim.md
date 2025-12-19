@@ -89,6 +89,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnRepeatInterleaveWithDim默认确定性实现。
+
 在计算时需要满足以下要求：
   - repeats只能为0D / 1D tensor。
     如果为1D tensor，那么repeats的size必须为1或self的dim维度的size。

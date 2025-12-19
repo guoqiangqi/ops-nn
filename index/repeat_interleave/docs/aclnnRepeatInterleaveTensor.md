@@ -72,6 +72,9 @@
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnRepeatInterleaveTensor默认确定性实现。
+
 在计算时需要满足以下要求：
   - repeats只能为1D tensor（包括shape=[0,]的场景） 。
     repeats tensor中的值必须为自然数。
