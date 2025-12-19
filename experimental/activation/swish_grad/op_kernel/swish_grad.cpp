@@ -25,7 +25,6 @@ enum class SwishGradTilingKey : uint32_t
 template <uint32_t schMode>
 __global__ __aicore__ void swish_grad(GM_ADDR grad, GM_ADDR x, GM_ADDR y, GM_ADDR grad_x, GM_ADDR workspace, GM_ADDR tiling)
 {
-    AscendC::printf("核函数调用成功!\n");
     REGISTER_TILING_DEFAULT(SwishGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SwishGradTilingData, tilingData, tiling);
     NsSwishGrad::KernelSwishGrad<DTYPE_X> op; // 算子kernel实例获取
