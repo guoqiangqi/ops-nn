@@ -29,17 +29,17 @@ __global__ __aicore__ void optimized_transducer(GM_ADDR logits, GM_ADDR targets,
     GET_TILING_DATA_WITH_STRUCT(OptimizedTransducerTilingData, tilingData, tiling);
 
     if constexpr (schMode == static_cast<uint32_t>(OptimizedTransducerTilingKeyEnum::TILING_KEY_FLOAT)) {
-        NsOptimizedTransducer::OptimizedTransducer_float op;
+        NsOptimizedTransducer::OptimizedTransducer<float> op;
         op.Init(logits, targets, logitLengths, targetLengths, loss, grad, workspace,
             tilingData.maxT, tilingData.maxU, tilingData.V, tilingData.bigCoreNum, tilingData.bigCoreProcessNum, tilingData.smallCoreProcessNum,
-            tilingData.blank, tilingData.clamp, tilingData.reduction, tilingData.fused_log_softmax);
+            tilingData.blank, tilingData.clamp, tilingData.reduction, tilingData.fused_log_softmax, tilingData.requires_grad);
         op.Process();
     }
     if constexpr (schMode == static_cast<uint32_t>(OptimizedTransducerTilingKeyEnum::TILING_KEY_FLOAT16)) {
-        // NsOptimizedTransducer::OptimizedTransducer<half> op;
-        // op.Init(logits, targets, logitLengths, targetLengths, loss, grad, workspace,
-        //     tilingData.maxT, tilingData.maxU, tilingData.V, tilingData.bigCoreNum, tilingData.bigCoreProcessNum, tilingData.smallCoreProcessNum,
-        //     tilingData.blank, tilingData.clamp, tilingData.reduction, tilingData.fused_log_softmax);
-        // op.Process();
+        NsOptimizedTransducer::OptimizedTransducer<half> op;
+        op.Init(logits, targets, logitLengths, targetLengths, loss, grad, workspace,
+            tilingData.maxT, tilingData.maxU, tilingData.V, tilingData.bigCoreNum, tilingData.bigCoreProcessNum, tilingData.smallCoreProcessNum,
+            tilingData.blank, tilingData.clamp, tilingData.reduction, tilingData.fused_log_softmax, tilingData.requires_grad);
+        op.Process();
     }
 }

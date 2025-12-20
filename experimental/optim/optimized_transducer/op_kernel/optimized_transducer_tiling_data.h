@@ -28,5 +28,6 @@ struct OptimizedTransducerTilingData {
     float clamp;
     int reduction;
     bool fused_log_softmax;
+    bool requires_grad;
 };
 #endif

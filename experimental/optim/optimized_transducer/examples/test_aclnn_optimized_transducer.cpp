@@ -198,9 +198,10 @@ int main(int argc, char* argv[]) {
 
 // ============ 9. 调用算子 ============
     int64_t blank = 0;              // blank token id
-    double clamp = -1.0;            // clamp值，-1表示不做clamp
+    double clamp = 0.3;            // clamp值，-1表示不做clamp
     char *reduction = "mean";
     bool fused_log_softmax = true; // 是否融合计算softmax
+    bool requires_grad = true;
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
@@ -215,6 +216,7 @@ int main(int argc, char* argv[]) {
         clamp,              // clamp值
         reduction,
         fused_log_softmax,  // fused_log_softmax标志
+        requires_grad,
         lossTensor,         // loss输出
         gradsTensor,        // grads输出
         &workspaceSize,
