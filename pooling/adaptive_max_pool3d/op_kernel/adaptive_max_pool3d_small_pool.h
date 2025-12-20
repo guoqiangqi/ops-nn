@@ -21,7 +21,7 @@
 
 using namespace AscendC;
 
-template <typename T>
+template <typename T,typename maskdType>
 class AdaptiveMaxPool3dSmallPool
 {
 public:
@@ -110,8 +110,8 @@ private:
     SELMODE selMode = SELMODE::VSEL_TENSOR_TENSOR_MODE;
 };
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::InitTiling(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::InitTiling(
     const AdaptiveMaxPool3dSmallPoolTilingData* __restrict__ tiling)
 {
     useCoreNum = tiling->useCoreNum;
@@ -140,8 +140,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::InitTiling(
     ncTail = tiling->ncTail;
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::Init(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR workspace, TPipe* pipe,
     const AdaptiveMaxPool3dSmallPoolTilingData* __restrict__ tiling)
 {
@@ -181,8 +181,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::Init(
     pipe->InitBuffer(mulWBuffer, 64 * 1024);       // VL_NUM*diFactor*hiFactor*wiFactor16Align*sizeof(float)
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::OutTranspose(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::OutTranspose(
     LocalTensor<float> xLocalTrans, LocalTensor<float> xLocal, int32_t rowNum, int32_t colNum)
 {
     LocalTensor<float> dstList[16];
@@ -236,8 +236,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::OutTranspose(
     }
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::InitReset()
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::InitReset()
 {
     int32_t inputVal(0);
     LocalTensor<int32_t> resetIdx = resetIndexBuf.Get<int32_t>();
@@ -245,8 +245,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::InitReset()
     PipeBarrier<PIPE_V>();
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CalReset(const uint8_t diFactor, const uint8_t hiFactor)
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::CalReset(const uint8_t diFactor, const uint8_t hiFactor)
 {
     LocalTensor<int32_t> resetIdx = resetIndexBuf.Get<int32_t>();
 
@@ -260,8 +260,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CalReset(const uint8_t diF
     PipeBarrier<PIPE_V>();
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyIn(int64_t curIdx)
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::CopyIn(int64_t curIdx)
 {
     auto curNcIdx = curIdx / (doOuter * hoOuter * woOuter);
     auto curNcFactor = curNcIdx == (ncOuter - 1) ? ncTail : ncFactor;
@@ -291,8 +291,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyIn(int64_t curIdx)
     CopyInput(curNcFactor, diFactor, hiFactor, wiFactor, xGmOffset);
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyInput(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::CopyInput(
     int64_t curNcFactor, const uint8_t diFactor, const uint8_t hiFactor, const uint8_t wiFactor, int64_t xGmOffset)
 {
     LocalTensor<T> xLocal = inputQue.AllocTensor<T>();
@@ -318,8 +318,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyInput(
 /*
  * 功能：input类型转换 <T> -> <fp32>类型, 并转置，把[VL, D, H, W] 转为[D, H, W, VL]
  */
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransInput(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::TransInput(
     int64_t curNcFactor, const uint8_t diFactor, const uint8_t hiFactor, const uint8_t wiFactor)
 {
     const uint8_t wiFactor16Align = Ceil(wiFactor, 32 / sizeof(T)) * 32 / sizeof(T);
@@ -348,8 +348,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransInput(
     inputQue.FreeTensor(xLocal);
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolW(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::MaxPoolW(
     const uint8_t diFactor, const uint8_t hiFactor, const uint8_t wiFactor, int64_t curWoIdx, int64_t curWoFactor)
 {
     LocalTensor<int32_t> resetIdx = resetIndexBuf.Get<int32_t>();
@@ -363,8 +363,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolW(
     LocalTensor<int32_t> cmpIdx = nextCmpBuffer.Get<int32_t>();
     auto cmpIdxTmp = cmpIdx.ReinterpretCast<float>();
 
-    LocalTensor<uint16_t> cmpMask = cmpMaskBuffer.Get<uint16_t>();
-    LocalTensor<uint16_t> cmpMask2 = cmpNanMaskBuffer.Get<uint16_t>();
+    LocalTensor<maskdType> cmpMask = cmpMaskBuffer.Get<maskdType>();
+    LocalTensor<maskdType> cmpMask2 = cmpNanMaskBuffer.Get<maskdType>();
     uint64_t mask = 256 / sizeof(float);
     auto repeat = hiFactor * diFactor;
     UnaryRepeatParams repeatCopyParams{1, 1, 8, (uint8_t)(VL_NUM / 8 * wiFactorAlign)};
@@ -405,8 +405,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolW(
     }
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolH(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::MaxPoolH(
     const uint8_t diFactor, const uint8_t hiFactor, const uint8_t curWoFactor, int64_t curHoIdx, int64_t curHoFactor)
 {
     auto woFactorAlign = Ceil(curWoFactor, 8) * 8;
@@ -414,8 +414,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolH(
     int32_t kerHStartIdxTotal = ((curHoIdx * hoFactor) * Hi) / Ho;
     LocalTensor<int32_t> cmpIdx = nextCmpBuffer.Get<int32_t>();
     auto cmpIdxTmp = cmpIdx.ReinterpretCast<float>();
-    LocalTensor<uint16_t> cmpMask = cmpMaskBuffer.Get<uint16_t>();
-    LocalTensor<uint16_t> cmpMask2 = cmpNanMaskBuffer.Get<uint16_t>();
+    LocalTensor<maskdType> cmpMask = cmpMaskBuffer.Get<maskdType>();
+    LocalTensor<maskdType> cmpMask2 = cmpNanMaskBuffer.Get<maskdType>();
     uint64_t mask = 256 / sizeof(float);
     auto repeat = woFactorAlign * diFactor;
     UnaryRepeatParams repeatCopyParams{1, 1, 8, (uint8_t)(VL_NUM / 8 * hiFactor)};
@@ -458,8 +458,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolH(
     }
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolD(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::MaxPoolD(
     const uint8_t diFactor, const uint8_t hiFactor, const uint8_t curWoFactor, int64_t curDoIdx, int64_t curDoFactor)
 {
     auto woFactorAlign = Ceil(curWoFactor, 8) * 8;
@@ -467,8 +467,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolD(
     int32_t kerDStartIdxTotal = ((curDoIdx * doFactor) * Di) / Do;
     LocalTensor<int32_t> cmpIdx = nextCmpBuffer.Get<int32_t>();
     auto cmpIdxTmp = cmpIdx.ReinterpretCast<float>();
-    LocalTensor<uint16_t> cmpMask = cmpMaskBuffer.Get<uint16_t>();
-    LocalTensor<uint16_t> cmpMask2 = cmpNanMaskBuffer.Get<uint16_t>();
+    LocalTensor<maskdType> cmpMask = cmpMaskBuffer.Get<maskdType>();
+    LocalTensor<maskdType> cmpMask2 = cmpNanMaskBuffer.Get<maskdType>();
     uint64_t mask = 256 / sizeof(float);
     auto repeat = hoFactor * woFactorAlign;
     UnaryRepeatParams repeatCopyParams{1, 1, 8, (uint8_t)(VL_NUM / 8 * diFactor)};
@@ -516,8 +516,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolD(
  * 功能：<fp32>类型out和<int32>类型index的转置，把[D, H, W, VL]转为[VL, D, H, W]
  * 同时会cast out为<T>类型
  */
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransOutAndIdx(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::TransOutAndIdx(
     int64_t curDoFactor, int64_t curHoFactor, int64_t curWoFactor, int64_t UbIdxOffset)
 {
     auto curWoFactorAlign = Ceil(curWoFactor, 8) * 8;
@@ -563,8 +563,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransOutAndIdx(
 /*
  * 功能：搬出<T>类型out和<int32>类型index
  */
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyOutAndIdx(
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::CopyOutAndIdx(
     int64_t curNcFactor, int64_t curDoFactor, int64_t curHoFactor, int64_t curWoFactor, int64_t yGmOffset)
 {
     auto curWoFactorAlign = Ceil(curWoFactor, 8) * 8;
@@ -601,8 +601,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyOutAndIdx(
     indexQue.FreeTensor(indexLocal);
 }
 
-template <typename T>
-__aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::Process()
+template <typename T,typename maskdType>
+__aicore__ inline void AdaptiveMaxPool3dSmallPool<T, maskdType>::Process()
 {
     if (cBlockIdx >= useCoreNum) {
         return;
