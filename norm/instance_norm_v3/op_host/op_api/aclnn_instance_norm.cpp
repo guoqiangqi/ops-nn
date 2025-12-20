@@ -71,7 +71,9 @@ static bool CheckParamValid(const char* dataFormat)
 
 static aclnnStatus CheckPlatform()
 {
-    CHECK_RET(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P, ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnInstanceNorm only supports Ascend310p"),
+             return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -101,14 +103,15 @@ static aclnnStatus CheckInputAndWeightShape(
     int64_t xDimNums = x->GetViewShape().GetDimNum();
     int64_t gammaDimNums = gamma->GetViewShape().GetDimNum();
     int64_t betaDimNums = beta->GetViewShape().GetDimNum();
-    CHECK_RET(
-        (xDimNums == DIM_NUM) && (gammaDimNums == DIM_NUM_GAMMA) && (betaDimNums == DIM_NUM_GAMMA),
-        ACLNN_ERR_PARAM_INVALID);
-
+    OP_CHECK((xDimNums == DIM_NUM) && (gammaDimNums == DIM_NUM_GAMMA) && (betaDimNums == DIM_NUM_GAMMA),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dim should be 4, gamma dim should be 1, beta dim should be 1"),
+             return ACLNN_ERR_PARAM_INVALID);
     int64_t gammaDimValue = gamma->GetViewShape().GetDim(IDX_0);
     int64_t xCAxisValue = (needTranspose) ? x->GetViewShape().GetDim(IDX_3) : x->GetViewShape().GetDim(IDX_1);
     OP_LOGD("aclnnInstanceNormGetWorkspaceSize xCAxisValue: %ld, gammaDimValue: %ld", xCAxisValue, gammaDimValue);
-    CHECK_RET(xCAxisValue == gammaDimValue, ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(xCAxisValue == gammaDimValue,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gamma.shape[0] must be equal to x's C axis"),
+             return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
