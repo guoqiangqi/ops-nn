@@ -229,6 +229,7 @@ public:
 private:
     __aicore__ inline void LoadAl1Data()
     {
+        this->aL1Pos = 0;
         int64_t realHiTopGmIdx = hiTopPadIdx < 0 ? 0 : hiTopPadIdx;
         int64_t realWiTopGmIdx = wiLeftPadIdx < 0 ? 0 : wiLeftPadIdx;
 
@@ -255,7 +256,6 @@ private:
     __aicore__ inline void LoadAl1Data(int64_t realHiTopGmIdx, int64_t realWiTopGmIdx,
                                        int64_t al1Offset, int64_t aL1GmOffset)
     {
-        this->aL1Pos = 0;
         uint64_t aL1GmPos = self_->ctx.batchIter * self_->ctx.fmapOneBatchSize +
                             this->cinIdx * self_->ctx.orgDi * self_->ctx.convTiling->orgHixWi +
                             this->diIdx * self_->ctx.convTiling->orgHixWi +
@@ -273,7 +273,6 @@ private:
     __aicore__ inline void LoadAl1DataHWC(int64_t realHiTopGmIdx, int64_t realWiTopGmIdx,
                                           int64_t al1Offset, int64_t aL1GmOffset)
     {
-        this->aL1Pos = 0;
         uint64_t aL1GmPos = self_->ctx.batchIter * self_->ctx.fmapOneBatchSize +
                             this->diIdx * self_->ctx.convTiling->orgHixWi * self_->ctx.orgCi +
                             realHiTopGmIdx * self_->ctx.orgWi * self_->ctx.orgCi +
