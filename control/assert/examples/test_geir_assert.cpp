@@ -13,7 +13,6 @@
 #include <string.h>
 #include <stdint.h>
 #include <vector>
-#include <unistd.h>
 #include <string>
 #include <map>
 #include "assert.h"
@@ -200,7 +199,7 @@ int main(int argc, char *argv[])
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Initialize ge using ge global options failed\n", GetTime().c_str());
-        return -1;
+        return FAILED;
     }
     printf("%s - INFO - [XIR]: Initialize ge using ge global options success\n", GetTime().c_str());
 
@@ -216,7 +215,7 @@ int main(int argc, char *argv[])
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
-        return -1;
+        return FAILED;
     }
 
     if (!inputs.empty() && !outputs.empty()) {
@@ -231,7 +230,7 @@ int main(int argc, char *argv[])
 
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
-        return -1;
+        return FAILED;
     }
     printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: Start to add compute graph to ir session\n", GetTime().c_str());
@@ -253,7 +252,7 @@ int main(int argc, char *argv[])
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
         delete session;
         GEFinalize();
-        return -1;
+        return FAILED;
     }
     printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
 
@@ -293,8 +292,8 @@ int main(int argc, char *argv[])
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
-        return -1;
+        return FAILED;
     }
     printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
-    return 0;
+    return SUCCESS;
 }
