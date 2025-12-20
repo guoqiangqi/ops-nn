@@ -98,7 +98,6 @@ TEST_F(l2_addmv_test, input_nullptr)
     int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
 
     uint64_t workspace_size = 0;
-
     auto ut = OP_API_UT(
         aclnnAddmv, INPUT(nullptr, mat_tensor_desc, vec_tensor_desc, alpha_scalar_desc, beta_scalar_desc),
         OUTPUT(out_tensor_desc), cubeMathType);

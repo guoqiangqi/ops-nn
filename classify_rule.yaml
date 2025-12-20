@@ -145,6 +145,12 @@ ops-nn:
       - rnn/bidirection_lstmv2/op_kernel
       - activation/elu/op_host/arch35/
       - activation/elu/op_host/elu_infershape.cpp
+      - loss/kl_div_loss_grad/op_host/arch35
+      - loss/kl_div_loss_grad/op_host/kl_div_loss_grad_infershape.cpp
+      - loss/l1_loss_grad/op_host/arch35
+      - loss/l1_loss_grad/op_host/l1_loss_grad_infershape.cpp
+      - loss/l2_loss/op_host/arch35
+      - loss/l2_loss/op_host/l2_loss_infershape.cpp
   llt:
     ut_check: true
     st_check: false

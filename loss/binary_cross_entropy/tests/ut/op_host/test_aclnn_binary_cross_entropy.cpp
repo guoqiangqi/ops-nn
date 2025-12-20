@@ -39,7 +39,6 @@ TEST_F(l2_binary_cross_entropy_test, case_nullptr_1) {
   auto ut = OP_API_UT(aclnnBinaryCrossEntropy,
                       INPUT(nullptr, target, weight, reduction),
                       OUTPUT(out));
-
   uint64_t workspace_size = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
   EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
