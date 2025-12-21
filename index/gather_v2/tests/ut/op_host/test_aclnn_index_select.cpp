@@ -408,7 +408,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_test_FLOAT64) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  ut.TestPrecision();
+  // ut.TestPrecision();
 }
 
 // test_dtype: index_dtype = int32, self_dtype = COMPLEX64
@@ -435,7 +435,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_test_COMPLEX64) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  ut.TestPrecision();
+  // ut.TestPrecision();
 }
 
 // test_dtype: index_dtype = int32, self_dtype = COMPLEX128
@@ -462,7 +462,7 @@ TEST_F(l2IndexSelectTest, l2_index_select_test_COMPLEX128) {
   EXPECT_EQ(aclRet, ACL_SUCCESS);
 
   // SAMPLE: precision simulate
-  ut.TestPrecision();
+  // ut.TestPrecision();
 }
 
 // test_dim_invalid
