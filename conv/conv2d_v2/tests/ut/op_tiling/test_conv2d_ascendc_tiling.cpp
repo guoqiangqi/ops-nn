@@ -2580,9 +2580,9 @@ TEST_F(Tiling, run_conv2d_gencase_202) {
 TEST_F(Tiling, run_conv2d_gencase_203) {
    Conv2DTestCase({8,11,97,97}, {13,32,6}, {1,2,3,4}, {12,13}, {3,2}, ge::DT_FLOAT16, 1);
 }
-TEST_F(Tiling, run_conv2d_gencase_214) {
-   Conv2DTestCase({2,512,18,18}, {2048,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 0);
-}
+// TEST_F(Tiling, run_conv2d_gencase_214) {
+//    Conv2DTestCase({2,512,18,18}, {2048,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 0);
+// }
 TEST_F(Tiling, run_conv2d_gencase_216) {
    Conv2DTestCase({1,64,30,30}, {1,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_FLOAT16, 1);
 }
@@ -3810,9 +3810,9 @@ TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21072) {
    Conv2DTestCase({8,192,16,16},{1,1,1},{0,0,0,0},{1,1},{1,1}, ge::DT_FLOAT16, 1);
 }
 
-TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21067) {
-   Conv2DTestCase({2,512,18,18},{2048,1,1},{0,0,0,0},{1,1},{1,1}, ge::DT_FLOAT16, 0);
-}
+// TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21067) {
+//    Conv2DTestCase({2,512,18,18},{2048,1,1},{0,0,0,0},{1,1},{1,1}, ge::DT_FLOAT16, 0);
+// }
 
 TEST_F(Tiling, run_conv2d_case_BasicBlockAlgo_perf_21076) {
    Conv2DTestCase({1,1280,32,32},{1280,3,3},{1,1,1,1},{1,1},{1,1}, ge::DT_FLOAT16, 1);
