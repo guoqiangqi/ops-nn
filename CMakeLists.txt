@@ -86,12 +86,17 @@ else()
   endif()
 endif()
 
+get_filename_component(OPEN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../open_source" REALPATH)
+get_filename_component(OPEN_SOURCE_DIR_BAK "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../open_source" REALPATH)
+
 # Cmake Compile配置
 set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/dependencies.cmake)
 include(cmake/third_party/nlohmann_json.cmake)
+include(cmake/third_party/abseil-cpp.cmake)
+include(cmake/third_party/ascend_protobuf.cmake)
 include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
