@@ -155,7 +155,7 @@ static ge::graphStatus LogSoftmaxV2TilingFunc(gert::TilingContext* context)
         if (dt == ge::DT_FLOAT16) {
             int total;
             if(shape[0]*shape[2] <= 1024) {total = shape[0] * ((shape[2] + 63) / 64);}
-            else if(shape[2] >= 40*4096 || shape[1] <= 16) {total = ((shape[2] + 4095) / 4096)*shape[0];}
+            else if(shape[2] >= 40*2048 || shape[1] <= 16) {total = ((shape[2] + 2047) / 2048)*shape[0];}
             else {total = shape[0] * ((shape[2] + 255) / 256);}
             total *= 2;
             coreNum = total < coreNum ? total : coreNum;
@@ -168,7 +168,7 @@ static ge::graphStatus LogSoftmaxV2TilingFunc(gert::TilingContext* context)
             coreNum = total < coreNum ? total : coreNum;
         } else {
             int total;
-            if(shape[2] >= 40*4096) {total = shape[0] * ((shape[2] + 4095) / 4096);}
+            if(shape[2] >= 40*2048) {total = shape[0] * ((shape[2] + 2047) / 2048);}
             else if(shape[0] * shape[2] >= 1024) {total = ((shape[2] + 127) / 128)*shape[0];}
             else {total = shape[0] * ((shape[2] + 63) / 64);}
             total *= 2;

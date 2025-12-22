@@ -128,9 +128,9 @@ __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR wo
             int start = blockIdx * total / blockDim;
             int end = (blockIdx + 1) * total / blockDim;
             if(end > start) op.Process1(start, end);
-        } else if(shape[2] >= blockDim*4096 || shape[1] <= 16) {
+        } else if(shape[2] >= blockDim*2048 || shape[1] <= 16) {
             op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + 4095) / 4096);
+            int chunk = ((shape[2] + 2047) / 2048);
             int total = chunk * shape[0];
             int start = blockIdx * total / blockDim;
             int end = (blockIdx + 1) * total / blockDim;
@@ -150,9 +150,9 @@ __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR wo
     }
     else if (std::is_same_v<DTYPE_INPUT, bfloat16_t> && dims == 3) {
         LogSoftmaxBF16Col op;
-        if(shape[2] >= blockDim*4096) {
+        if(shape[2] >= blockDim*2048) {
             op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + 4095) / 4096);
+            int chunk = ((shape[2] + 2047) / 2048);
             int total = chunk * shape[0];
             int start = blockIdx * total / blockDim;
             int end = (blockIdx + 1) * total / blockDim;
