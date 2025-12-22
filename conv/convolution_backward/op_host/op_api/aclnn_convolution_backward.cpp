@@ -2782,7 +2782,7 @@ aclnnStatus aclnnConvolutionBackward(void *workspace, uint64_t workspaceSize, ac
                                      const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnConvolutionBackward);
-    OP_LOGD("Entering aclnnConvolutionBackward");
+    OP_LOGD("Entering aclnnConvolutionBackward1");
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
