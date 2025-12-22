@@ -1,10 +1,10 @@
 #!/bin/bash
-# This program is free software, you can redistribute it and/or modify.
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
@@ -72,14 +72,14 @@ detect_os() {
 }
 
 install_gawk() {
-    echo -e "\n==== 检查Gawk ===="
+    echo -e "\n==== 检查gawk ===="
 
     if command -v gawk &> /dev/null; then
-        echo "Gawk已安装"
+        echo "gawk已安装"
         return
     fi
 
-    echo "安装Gawk..."
+    echo "安装gawk..."
     case "$OS" in
         debian)
             run_command sudo $PKG_MANAGER update
@@ -94,9 +94,9 @@ install_gawk() {
     esac
 
     if command -v gawk &> /dev/null; then
-        echo "Gawk安装成功"
+        echo "gawk安装成功"
     else
-        echo "Gawk安装失败"
+        echo "gawk安装失败"
         exit 1
     fi
 }

@@ -284,10 +284,10 @@ aclnnStatus aclnnGroupNorm(
     </tr>
     <tr>
       <td>beta不为1维且元素数量不等于C。</td>
-    </tr>   
+    </tr>
     <tr>
       <td>self和out的格式不同时。</td>
-    </tr>                                                
+    </tr>
   </tbody></table>
 
 ## aclnnGroupNorm
@@ -404,7 +404,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl API手册
+  // 1. （固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
