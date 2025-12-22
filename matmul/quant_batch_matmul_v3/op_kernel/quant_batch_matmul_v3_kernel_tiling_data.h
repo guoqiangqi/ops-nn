@@ -16,6 +16,7 @@
 #ifndef QUANT_BATCH_MATMUL_V3_KERNEL_TILING_DATA_H
 #define QUANT_BATCH_MATMUL_V3_KERNEL_TILING_DATA_H
 
+#include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
 
 #pragma pack(push, 8)
