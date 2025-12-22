@@ -49,6 +49,9 @@ ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
     // calculate batchAL1 & batchBL1
     runInfo_.mergeBatchAL1 = runInfo_.mergeBatchL0;
     runInfo_.mergeBatchBL1 = runInfo_.mergeBatchL0;
+    // M和N在L1和L0里不切分
+    runInfo_.baseM = alignMValue_;
+    runInfo_.baseN = alignNValue_;
 
     OP_LOGI(args_.opName, "In MergeBatchBasicApi module, temp mergeBatchAL1 is %lu, temp mergeBatchBL1 is %lu, \
             temp mergeBatchL0 is %lu, kL1 is %lu, baseK is %lu", runInfo_.mergeBatchAL1, runInfo_.mergeBatchBL1,
