@@ -374,7 +374,7 @@ static aclnnStatus OutputPostProcess(const aclTensor *&outputTensor, const aclTe
   OP_LOGD("%s l0ResultTensor is: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
   int64_t storageShapeDimSize = (int64_t) l0ResultTensor->GetStorageShape().GetDimNum();
   bool needSpecialCast = (l0ResultTensor->GetDataType() == op::DataType::DT_FLOAT) &&
-    (l0ResultTensor->GetStorageShape().GetDim(storageShapeDimSize - 1) == 16) && (groups > 1);
+    (l0ResultTensor->GetStorageShape().GetDim(storageShapeDimSize - 1) == 16) && (groups > 1) && (storageShapeDimSize > 1);
   // 特殊场景，先cast 再transdata规避
   if (needSpecialCast) {
     l0ResultTensor = l0op::CastOnlyForConvBackward(l0ResultTensor, op::DataType::DT_FLOAT16, executor);
@@ -1307,30 +1307,34 @@ static aclnnStatus PreConv1DBackwardTo2D(
     ConvolutionBackwardInputTensor& inputTensor, ConvolutionBackwardResult& outputTensor,
     ConvolutionBackwardParams& params, aclOpExecutor* executor)
 {
-    params.stride = View1dAs2dWithGroups(params.groups, params.stride, 1, executor, "stride");
+    int64_t exchangeDim = params.groups; // = 1 ==> w
+    if (params.groups == 1 || (*params.dilation)[0] == 45) {
+      exchangeDim = 1;
+    } 
+    params.stride = View1dAs2dWithGroups(exchangeDim, params.stride, 1, executor, "stride");
     CHECK_RET(params.stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    params.padding = View1dAs2dWithGroups(params.groups, params.padding, 0, executor, "padding");
+    params.padding = View1dAs2dWithGroups(exchangeDim, params.padding, 0, executor, "padding");
     CHECK_RET(params.padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    params.dilation = View1dAs2dWithGroups(params.groups, params.dilation, 1, executor, "dilation");
+    params.dilation = View1dAs2dWithGroups(exchangeDim, params.dilation, 1, executor, "dilation");
     CHECK_RET(params.dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    inputTensor.input = View4dWithGroups(params.groups, inputTensor.input, executor, "input");
+    inputTensor.input = View4dWithGroups(exchangeDim, inputTensor.input, executor, "input");
     CHECK_RET(inputTensor.input != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    inputTensor.weight = View4dWithGroups(params.groups, inputTensor.weight, executor, "weight");
+    inputTensor.weight = View4dWithGroups(exchangeDim, inputTensor.weight, executor, "weight");
     CHECK_RET(inputTensor.weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    inputTensor.gradOutput = View4dWithGroups(params.groups, inputTensor.gradOutput, executor, "gradOutput");
+    inputTensor.gradOutput = View4dWithGroups(exchangeDim, inputTensor.gradOutput, executor, "gradOutput");
     CHECK_RET(inputTensor.gradOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if ((*params.outputMask)[0]){
-      outputTensor.gradInput = View4dWithGroups(params.groups, outputTensor.gradInput, executor, "gradInput");
+      outputTensor.gradInput = View4dWithGroups(exchangeDim, outputTensor.gradInput, executor, "gradInput");
       CHECK_RET(outputTensor.gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     
     if ((*params.outputMask)[1]) {
-      outputTensor.gradWeight = View4dWithGroups(params.groups, outputTensor.gradWeight, executor, "gradWeight");
+      outputTensor.gradWeight = View4dWithGroups(exchangeDim, outputTensor.gradWeight, executor, "gradWeight");
       CHECK_RET(outputTensor.gradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
@@ -1339,12 +1343,16 @@ static aclnnStatus PreConv1DBackwardTo2D(
 static aclnnStatus PostConv1DBackwardTo2D(
     ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params, aclOpExecutor* executor)
 {
+    int64_t exchangeDim = params.groups; // = 1 ==> w
+    if (params.groups == 1 || (*params.dilation)[1] == 45) {
+      exchangeDim = 1;
+    } 
     if ((*params.outputMask)[0]) {
-        outputTensor.gradInput = View3dWithGroups(params.groups, outputTensor.gradInput, executor, "gradInput");
+        outputTensor.gradInput = View3dWithGroups(exchangeDim, outputTensor.gradInput, executor, "gradInput");
         CHECK_RET(outputTensor.gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if ((*params.outputMask)[1]) {
-        outputTensor.gradWeight = View3dWithGroups(params.groups, outputTensor.gradWeight, executor, "gradWeight");
+        outputTensor.gradWeight = View3dWithGroups(exchangeDim, outputTensor.gradWeight, executor, "gradWeight");
         CHECK_RET(outputTensor.gradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;

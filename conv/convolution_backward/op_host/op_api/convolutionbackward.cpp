@@ -53,6 +53,46 @@ const vector<vector<int64_t>> CONV2D_BACKPROP_INPUT_V2_WHITE_LIST =
     1, 1,                  // padding
     1, 1,                  // dilation
     1                      // groups
+  },
+  {
+    DataType::DT_FLOAT,  // input data type
+    3, 2, 3, 3,        // input shape
+    2, 2, 1, 1,        // filter shape
+    3, 2, 3, 3,        // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT,  // input data type
+    1, 4, 1, 8,        // input shape
+    2, 4, 1, 4,        // filter shape
+    1, 2, 1, 5,        // outBackprop shape
+    1, 1,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT,  // input data type
+    1, 4, 1, 9,        // input shape
+    2, 4, 1, 4,        // filter shape
+    1, 2, 1, 8,        // outBackprop shape
+    1, 1,                  // stride
+    1, 1,                  // padding
+    1, 1,                  // dilation
+    1                      // groups
+  },
+  {
+    DataType::DT_FLOAT,  // input data type
+    4, 4, 4, 4,        // input shape
+    8, 4, 3, 3,        // filter shape
+    4, 8, 1, 1,        // outBackprop shape
+    3, 3,                  // stride
+    0, 0,                  // padding
+    1, 1,                  // dilation
+    1                      // groups
   }
 };
 
