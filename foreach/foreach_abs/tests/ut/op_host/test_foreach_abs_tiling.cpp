@@ -149,7 +149,7 @@ TEST_F(ForeachCommonTiling, foreach_abs_test_tiling_float32_2)
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
+    
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,

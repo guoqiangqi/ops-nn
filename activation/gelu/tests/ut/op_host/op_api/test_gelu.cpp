@@ -50,7 +50,7 @@ TEST_F(l2GeluTest, l2_gelu_test_003) {
   auto outDesc = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND);
 
   auto ut = OP_API_UT(aclnnGelu, INPUT(selfDesc), OUTPUT(outDesc));
-
+  
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);

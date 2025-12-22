@@ -35,7 +35,7 @@ TEST_F(l2_binary_cross_entropy_test, case_nullptr_1) {
   auto weight = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
   auto out = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
   int64_t reduction = Reduction::None;
-
+  
   auto ut = OP_API_UT(aclnnBinaryCrossEntropy,
                       INPUT(nullptr, target, weight, reduction),
                       OUTPUT(out));
