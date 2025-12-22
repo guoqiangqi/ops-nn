@@ -125,6 +125,7 @@ static aclnnStatus CreateBatchMatmulOpInfo(
     matmulOpInfo.ori_info.mat2_format = GetPrimaryFormat(mat2->GetStorageFormat());
     matmulOpInfo.ori_info.output_dtype = out->GetDataType();
     matmulOpInfo.ori_info.output_format = GetPrimaryFormat(out->GetStorageFormat());
+
     matmulOpInfo.support_info = matmulOpInfo.ori_info;
 
     SetBatchMatMulOpSupportInfoV2(self, mat2, bias, out, matmulOpInfo, cubeMathType);

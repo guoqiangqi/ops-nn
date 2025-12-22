@@ -19,6 +19,7 @@
 #include "matmul_v3_common_advanced.h"
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_key.h"
+#include "../../../op_kernel/arch35/mat_mul_v3_tiling_key_public.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {

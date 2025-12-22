@@ -45,7 +45,7 @@ private:
     uint64_t alignKValue_{0};
     const uint64_t MIN_BATCH_L0 = 4;
 
-    uint64_t CalBatchL0WithPolynomial(double singleBatchSize, uint64_t mValue);
+    uint64_t CalBatchL0WithPolynomial(double singleBatchSize, uint64_t mValue) const;
 };
 }
 }

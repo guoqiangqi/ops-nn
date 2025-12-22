@@ -654,7 +654,7 @@ static const aclTensor* SetTensorToNDFormat(const aclTensor* input)
 }
 
 static aclnnStatus SetMatmulOpSupportFormat(
-    const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo, int8_t cubeMathType)
+    const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo)
 {
     // 判断当前Shape是否支持使用ND输入输出
     SetMmSupportFormat(self, mat2, mmOpInfo);
@@ -960,7 +960,7 @@ aclnnStatus CreateMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, con
     // 不同芯片能力不同
     // 1980 1951 shape是否对齐
     // fp16 fp32 选择，1980 vector支持fp32
-    SetMatmulOpSupportFormat(self, mat2, mmOpInfo, cubeMathType);
+    SetMatmulOpSupportFormat(self, mat2, mmOpInfo);
 
     // 获取aicore数目
     mmOpInfo.aiCoreCnt = GetCurrentPlatformInfo().GetCubeCoreNum();
@@ -2227,7 +2227,7 @@ SocMatMulRuleBase::PromoteResult Ascend910BMatMulRule::GetUpperDtypeByLookUpTabl
 }
 
 op::DataType Ascend910BMatMulRule::UpdateOutputDtype(
-    op::DataType upperDtype, op::DataType outOriDtype, int8_t cubeMathType) {
+    op::DataType upperDtype, op::DataType outOriDtype, int8_t cubeMathType) const {
     // 支持FP32的类型的out参与计算, out可以保持输入要求的类型,不需要做cast
     if ((socVersion == op::SocVersion::ASCEND910B || socVersion == op::SocVersion::ASCEND910_93) &&
         (cubeMathType != USE_FP16) && outOriDtype == op::DataType::DT_FLOAT) {
@@ -2236,7 +2236,7 @@ op::DataType Ascend910BMatMulRule::UpdateOutputDtype(
     return upperDtype;
 }
 
-op::DataType Ascend910BMatMulRule::UpdateBiasDtype(op::DataType upperDtype, op::DataType biasOriDtype) {
+op::DataType Ascend910BMatMulRule::UpdateBiasDtype(op::DataType upperDtype, op::DataType biasOriDtype) const {
         if (biasOriDtype == op::DataType::DT_FLOAT) {
             return biasOriDtype;
         }
@@ -2338,7 +2338,7 @@ SocMatMulRuleBase::PromoteResult Ascend310AMatMulRule::GetUpperDtypeByLookUpTabl
         return promoteResultTable[inputCase][cubeMathType];
 }
 
-op::DataType Ascend310AMatMulRule::UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype) {
+op::DataType Ascend310AMatMulRule::UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype) const {
         // 如果输出类型是FP32，则按照16进32出的逻辑计算
         if (outOriDtype == op::DataType::DT_FLOAT) {
             return outOriDtype;
@@ -2346,7 +2346,7 @@ op::DataType Ascend310AMatMulRule::UpdateOutputDtype(op::DataType upperDtype, op
         return upperDtype;
 }
 
-op::DataType Ascend310AMatMulRule::PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) {
+op::DataType Ascend310AMatMulRule::PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const {
         if (biasOriDtype == op::DataType::DT_FLOAT || outputDtype == op::DataType::DT_FLOAT) {
             return op::DataType::DT_FLOAT;
         }

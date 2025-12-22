@@ -102,7 +102,7 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
     return true;
 }
 
-uint64_t BatchMatMulV3MergeBatchBasicApiTiling::CalBatchL0WithPolynomial(double singleBatchSize, uint64_t mValue)
+uint64_t BatchMatMulV3MergeBatchBasicApiTiling::CalBatchL0WithPolynomial(double singleBatchSize, uint64_t mValue) const
 {
     // 多项式求解最佳batchL0
     double a = double(mValue) / BASIC_BLOCK_SIZE_16;

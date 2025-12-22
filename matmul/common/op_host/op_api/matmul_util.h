@@ -111,7 +111,7 @@ aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType);
 aclnnStatus SetMmSupportFormat(const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo);
 
 aclnnStatus GetMmInfo(MmOpInfo mmOpInfo);
-MmOpInfo GetMatmulOpInfo(const aclTensor *self, const aclTensor *mat2, int8_t cubeMathType, bool isSlice = false);
+MmOpInfo GetMatmulOpInfo(const aclTensor *self, const aclTensor *mat2, int8_t cubeMathType, bool isSelfSlice = false);
 bool ContiguousAndCast(const aclTensor *&contiguousInput, const aclTensor *&castOut, bool &transposeFlag,
                                      op::DataType dtype, aclOpExecutor *executor);
 
@@ -152,7 +152,7 @@ aclnnStatus IfNEqual1Mat2ToNK(const aclTensor *&mat2Input, const aclTensor *&mat
 
 int64_t ProcessSpecialCases(
     const aclTensor*& selfCastOut, const aclTensor*& mat2CastOut, MmOpInfo& mmOpInfo, const aclTensor*& bias,
-    const aclTensor*& selfReshapeOutput, const aclTensor*& mat2ReshapeOutput, aclOpExecutor* executor, bool& isKEqual);
+    const aclTensor*& selfReshapeOutput, const aclTensor*& mat2ReshapeOutput, aclOpExecutor* executor, bool& ifKEqual1);
 
 uint64_t TransDequantScaleToM1(const float deqScale);
 
@@ -284,7 +284,7 @@ protected:
     // CheckInputTensorDtypeValid
     bool CheckInputTensorDtypeValid(const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out) ;
 
-    inline int GetIndexByDataType(op::DataType dataType) {
+    inline int GetIndexByDataType(op::DataType dataType) const {
         static const std::map<op::DataType, int> typeIndexMap = {
             {op::DataType::DT_FLOAT, 0},
             {op::DataType::DT_FLOAT16, 1},
@@ -332,9 +332,9 @@ private:
 
     PromoteResult GetUpperDtypeByLookUpTable(int inputCase, int8_t cubeMathType) override;
 
-    op::DataType UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype, int8_t cubeMathType) ;
+    op::DataType UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype, int8_t cubeMathType) const;
 
-    op::DataType UpdateBiasDtype(op::DataType upperDtype, op::DataType biasOriDtype) ;
+    op::DataType UpdateBiasDtype(op::DataType upperDtype, op::DataType biasOriDtype) const;
 };
 
 // 适用其他soc
@@ -355,9 +355,9 @@ private:
 
     PromoteResult GetUpperDtypeByLookUpTable(int inputCase, int8_t cubeMathType) override;
 
-    op::DataType UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype) ;
+    op::DataType UpdateOutputDtype(op::DataType upperDtype, op::DataType outOriDtype) const;
 
-    op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype);
+    op::DataType PromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasOriDtype) const;
 };
 
 // 单例
@@ -390,7 +390,7 @@ const aclTensor* ExecBmmOpWithBias(
 
 const aclTensor *ExecBatchMatmulOpWithBiasAndAttrs(const aclTensor *self, const aclTensor *mat2, const aclTensor *bias,
                                                    const aclTensor *out, bool adjX1, bool adjX2, int8_t cubeMathType,
-                                                   aclOpExecutor *executor, bool isTransposeMat2 = false, bool isBaddbmm = false);
+                                                   aclOpExecutor *executor, bool isTransposeMat2Contiguous = false, bool isBaddbmm = false);
 
 const aclTensor *ExecBatchMatmulOp(const aclTensor *self, const aclTensor *mat2, const aclTensor *out, bool adjX1,
                                    bool adjX2, int8_t cubeMathType, aclOpExecutor *executor);

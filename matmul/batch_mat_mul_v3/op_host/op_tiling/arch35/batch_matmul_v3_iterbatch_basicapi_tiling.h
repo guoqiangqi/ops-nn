@@ -39,7 +39,7 @@ protected:
 
     uint64_t GetBlockDim() const override;
 
-    bool IsMat2Transpose(const gert::Shape& shape) const;
+    bool IsMat2Transpose(const gert::Shape& viewShape) const;
 
     bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
 
