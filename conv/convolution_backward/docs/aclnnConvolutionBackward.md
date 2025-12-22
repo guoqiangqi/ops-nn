@@ -65,6 +65,7 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     const aclTensor     *input,
     const aclTensor     *weight,
     const aclIntArray   *biasSizes,
+    const aclIntArray   *stride,
     const aclIntArray   *padding,
     const aclIntArray   *dilation,
     bool                 transposed,
