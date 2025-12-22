@@ -28,8 +28,6 @@ using namespace std;
 using namespace ge;
 using namespace optiling;
 
-#ifdef USE_LEGACY_COMMON
-
 namespace {
 struct WeightQuantBatchMatmulV2WeightNzTilingTestParam {
     string caseName;
@@ -260,5 +258,3 @@ TEST_F(TestWeightQuantBatchMatmulV2WeightNzTiling, multi_thread)
     TestMultiThread(casesParams, sizeof(casesParams) / sizeof(WeightQuantBatchMatmulV2WeightNzTilingTestParam), 3);
 }
 } // namespace
-
-#endif
