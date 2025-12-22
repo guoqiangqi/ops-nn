@@ -10,7 +10,11 @@
 
 set -e
 RELEASE_TARGETS=("ophost" "opapi")
+<<<<<<< HEAD
 SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend910_95" "ascend910b" "ascend910")
+=======
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_55" "ascend910_93" "ascend910_95" "ascend910b" "ascend910" "mc62cm12a" "kirinx90")
+>>>>>>> 0db0459fa... kirinx90
 TRIGER_UTS=()
 
 # 所有支持的短选项
