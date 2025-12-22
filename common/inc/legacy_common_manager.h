@@ -62,9 +62,9 @@ private:
 
     bool GetSoPathForBuiltin(const std::string& parentPath, const std::string& currSoName, std::string& soPath) const;
 
-    bool GetSoPathForCustomOp(const std::string& parentPath, const std::string& currSoName, std::string& soPath) const;
+    bool GetSoPathForCustomOp(std::string& parentPath, const std::string& currSoName, std::string& soPath) const;
 
-    bool GetSoPathForOm(const std::string& parentPath, std::string& soPath) const;
+    bool GetSoPathForOm(std::string& parentPath, std::string& soPath) const;
 
     std::string GetCpuArch() const;
 

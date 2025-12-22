@@ -23,8 +23,6 @@ target_include_directories(opapi PRIVATE
     ${OPAPI_INCLUDE}
 )
 
-target_compile_options(opapi PRIVATE -Wno-unused-parameter)
-
 if(ENABLE_TEST)
     add_library(opapi_stub SHARED ${OP_API_FILES})
 
@@ -32,8 +30,6 @@ if(ENABLE_TEST)
         _GLIBCXX_USE_CXX11_ABI=0
         LOG_CPP
     )
-
-    target_compile_options(opapi_stub PRIVATE -Wno-unused-parameter)
 
     target_include_directories(opapi_stub PRIVATE
         ${OPAPI_INCLUDE}
