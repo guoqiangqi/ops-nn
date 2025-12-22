@@ -204,7 +204,6 @@ int main(int argc, char **argv)
     aclOpExecutor *executor;
     // 计算workspace大小并申请内存
     ret = aclnnGeluGradGetWorkspaceSize(inputDy, inputX, inputY, outputZ, &workspaceSize, &executor);
-    LOG_PRINT("aclnnGeluGradGetWorkspaceSize, workspaceSize=%lu\n", workspaceSize);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGeluGradGetWorkspaceSize failed. ERROR: %d\n", ret); return FAILED);
     void *workspaceAddr = nullptr;
     if (workspaceSize > 0) {
