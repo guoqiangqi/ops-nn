@@ -59,6 +59,13 @@ public:
         this->Attr("momentum").AttrType(OPTIONAL).Float(0.9f);
 
         OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "sync_bn_training_update");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
