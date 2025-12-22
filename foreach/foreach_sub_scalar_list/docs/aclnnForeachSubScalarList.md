@@ -36,12 +36,13 @@
 
 ```Cpp
 aclnnStatus aclnnForeachSubScalarListGetWorkspaceSize(
-  const aclTensorList        *x
+  const aclTensorList        *x,
   const aclScalarList        *scalars,
   const aclTensorList        *out,
   uint64_t                   *workspaceSize,
   aclOpExecutor             **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnForeachSubScalarList(
   void                  *workspace,

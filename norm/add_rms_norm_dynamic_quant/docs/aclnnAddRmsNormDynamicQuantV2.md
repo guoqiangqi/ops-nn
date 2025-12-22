@@ -88,11 +88,11 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
   const aclTensor    *betaOptional,
   double              epsilon,
   const aclBoolArray *outputMaskOptional,
-  const aclTensor    *y1Out,
-  const aclTensor    *y2Out,
-  const aclTensor    *xOut,
-  const aclTensor    *scale1Out,
-  const aclTensor    *scale2Out,
+  aclTensor          *y1Out,
+  aclTensor          *y2Out,
+  aclTensor          *xOut,
+  aclTensor          *scale1Out,
+  aclTensor          *scale2Out,
   uint64_t           *workspaceSize,
   aclOpExecutor     **executor)
 ```

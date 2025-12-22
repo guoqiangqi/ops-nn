@@ -35,7 +35,7 @@
 ```cpp
 aclnnStatus aclnnForeachMinimumScalarV2GetWorkspaceSize(
   const aclTensorList *x, 
-  const aclScalar      scalar, 
+  const aclScalar     *scalar,
   aclTensorList       *out, 
   uint64_t            *workspaceSize, 
   aclOpExecutor      **executor)

@@ -40,12 +40,13 @@ aclnnStatus aclnnForeachSubScalarV2GetWorkspaceSize(
   uint64_t            *workspaceSize, 
   aclOpExecutor      **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnForeachSubScalarV2(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
-  aclrtStream    stream)
+  void                *workspace, 
+  uint64_t             workspaceSize, 
+  aclOpExecutor       *executor, 
+  const aclrtStream    stream)
 ```
 
 ## aclnnForeachSubScalarV2GetWorkspaceSize

@@ -43,12 +43,13 @@ aclnnStatus aclnnForeachSubListV2GetWorkspaceSize(
   uint64_t            *workspaceSize, 
   aclOpExecutor      **executor)
 ```
+
 ```Cpp
 aclnnStatus aclnnForeachSubListV2(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
-  aclrtStream    stream)
+  void                *workspace, 
+  uint64_t             workspaceSize, 
+  aclOpExecutor       *executor, 
+  const aclrtStream    stream)
 ```
 
 ## aclnnForeachSubListV2GetWorkspaceSize
