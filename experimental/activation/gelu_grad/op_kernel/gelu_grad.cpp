@@ -15,7 +15,16 @@
 
 #include "gelu_grad.h"
 
-extern "C" __global__ __aicore__ void gelu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
+using namespace NsGeluGrad;
+
+enum class GeluGradTilingKey : uint32_t
+{
+    TILING_KEY_910B = 0,
+    TILING_KEY_310B = 1,
+};
+
+template <uint32_t schMode>
+__global__ __aicore__ void gelu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(GeluGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(GeluGradTilingData, tiling_data, tiling);
@@ -30,7 +39,7 @@ extern "C" __global__ __aicore__ void gelu_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR y
                 tiling_data.tailBlockNum, tiling_data.versionNum);
         op.Process();
     }
-     else if(TILING_KEY_IS(1))
+    else if(TILING_KEY_IS(1))
     {
         KernelGeluGrad<DTYPE_DY, DTYPE_X, DTYPE_Z, false> op;
         op.Init(dy, x, y, z, tiling_data.smallCoreDataNum,
