@@ -218,9 +218,10 @@ ge::graphStatus SparseToDenseTiling::DoOpTiling()
     defaultUbFactor_ = std::min(defaultUbFactor_, Ops::Base::CeilAlign(normCoreHandleDefaultValues_, valuesUbBlock));
     normBlockLoop_ = Ops::Base::CeilDiv(normCoreHandleDefaultValues_, defaultUbFactor_);
     normBlockTailLoopSize_ = normCoreHandleDefaultValues_ - defaultUbFactor_ * (normBlockLoop_ - 1);
-    tailBlockLoop_ = Ops::Base::CeilDiv(normCoreHandleDefaultValues_, defaultUbFactor_);
     int64_t tailCoreHandleDefaultValues = outSize_ - normCoreHandleDefaultValues_ * (defaultValueUsedCoreNum_ - 1);
+    tailBlockLoop_ = Ops::Base::CeilDiv(tailCoreHandleDefaultValues, defaultUbFactor_);
     tailBlockTailLoopSize_ = tailCoreHandleDefaultValues - defaultUbFactor_ * (tailBlockLoop_ - 1);
+
     sparseUsedCoreNum_ = Ops::Base::CeilDiv(numValues_, MIN_THREAD_NUM);
     sparseUsedCoreNum_ = std::min(totalCoreNum_, sparseUsedCoreNum_);
     normCoreHandleSparses_ = Ops::Base::CeilDiv(numValues_, sparseUsedCoreNum_);
