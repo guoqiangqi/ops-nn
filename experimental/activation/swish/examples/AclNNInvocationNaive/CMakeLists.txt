@@ -18,7 +18,7 @@ else ()
     message(STATUS "env INC_PATH: ${INC_PATH}")
 endif()
 
-set(CUST_PKG_PATH "${INC_PATH}/opp/vendors/custom_nn_wang/op_api")
+set(CUST_PKG_PATH "${INC_PATH}/opp/vendors/custom_wang_nn/op_api")
 
 set(LIB_PATH $ENV{NPU_HOST_LIB})
 
@@ -34,6 +34,7 @@ endif()
 # Header path
 include_directories(
     ${INC_PATH}/runtime/include
+    ${INC_PATH}/include
     ${INC_PATH}/atc/include
     ${CUST_PKG_PATH}/include
 )
