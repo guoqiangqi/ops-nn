@@ -27,8 +27,6 @@
 
 using namespace std;
 
-#ifdef USE_LEGACY_COMMON
-
 struct WeightQuantBatchMatmulV2TilingCustomTestParam {
     string caseName;
 
@@ -411,4 +409,3 @@ TEST_F(TestWeightQuantBatchMatmulV2TilingCustom, multi_thread_2448)
         casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingCustomTestParam), 3);
 }
 
-#endif

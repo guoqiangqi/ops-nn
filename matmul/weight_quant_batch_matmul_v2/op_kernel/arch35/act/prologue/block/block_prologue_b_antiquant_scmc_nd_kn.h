@@ -10,7 +10,7 @@
 #ifndef PROLOGUE_BLOCK_BLOCK_PROLOGUE_B_ANTIQUANT_SCMC_ND_KN_H
 #define PROLOGUE_BLOCK_BLOCK_PROLOGUE_B_ANTIQUANT_SCMC_ND_KN_H
 #include "../constant.h"
-#include "../tile/tile_copy.h"
+#include "../../tile/tile_copy.h"
 #include "../tile/tile_antiquant.h"
 #include "../dispatch_policy.h"
 #include "../../utils/underscore.h"
@@ -33,7 +33,7 @@ template <
     uint64_t UbOutSize, uint64_t ScaleSize, uint64_t OffsetSize, class BType_, class ScaleType_, class TileShapeL1_>
 class BlockPrologue<
     BAntiquantScmc<
-        ArchTag_, HighBitType, PrologueScaleType, false, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
+        ArchTag_, HighBitType, PrologueScaleType, false, false, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
         UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize>,
     BType_, ScaleType_, TileShapeL1_> {
 public:
@@ -45,8 +45,8 @@ public:
     using LayoutScale = typename ScaleType::Layout;
     using TileShapeL1 = TileShapeL1_;
     using DispatchPolicy = BAntiquantScmc<
-        Arch::Ascend910_95, HighBitType, PrologueScaleType, false, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
-        UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize>;
+        Arch::Ascend910_95, HighBitType, PrologueScaleType, false, false, AivNum, HasOffset_, UbInBufNum, InnerSize,
+        VfN, VfK, UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize>;
     using ArchTag = Arch::Ascend910_95;
 
     static constexpr bool HAS_OFFSET = DispatchPolicy::HAS_OFFSET;
@@ -199,10 +199,9 @@ public:
             auto ubScale = ubScale_[mte2BufIdx * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE];
             auto ubOffset = ubOffset_[mte2BufIdx * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE];
             SetStride(
-                weightF16L1_,
-                AscendC::MakeStride(
-                    AscendC::MakeStride(::Act::Gemm::_1{}, CeilAlign(l1RealExternalLen_, 16UL) * 16UL),
-                    AscendC::MakeStride(::Act::Gemm::_16{}, ::Act::Gemm::_256{})));
+                weightF16L1_, AscendC::MakeStride(
+                                  AscendC::MakeStride(::Act::Gemm::_1{}, CeilAlign(l1RealExternalLen_, 16UL) * 16UL),
+                                  AscendC::MakeStride(::Act::Gemm::_16{}, ::Act::Gemm::_256{})));
             WeightAntiQuantCompute(
                 weightF16L1_[(cvLoopIdx_ & 1) * weightF16L1DbOffset_], ubBInB8, ubScale, ubOffset, nL1Size, mte2RealK);
             SetAivToAic();
@@ -258,22 +257,22 @@ private:
         }
 
         if (!weightL2Cacheable_) {
-            Prologue::Tile::Copy<ArchTag, Tile::CacheMode::NOT_ALLOC_KEEP>(
+            Act::Tile::Copy<ArchTag, Act::Tile::CacheMode::NOT_ALLOC_KEEP>(
                 Act::ReinerpretCast<UbInTensorTrait>(
                     ubBInB8_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE]),
                 gB, AscendC::MakeShape(ubMte2NSize, ubMte2KSize));
         } else {
-            Prologue::Tile::Copy<ArchTag>(
+            Act::Tile::Copy<ArchTag>(
                 Act::ReinerpretCast<UbInTensorTrait>(
                     ubBInB8_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * WEIGHT_INPUT_LOW_BIT_UB_SINGLE_BUFFER_SIZE]),
                 gB, AscendC::MakeShape(ubMte2NSize, ubMte2KSize));
         }
         if constexpr (ANTIQUANT_TYPE == QuantType::PER_CHANNEL) {
-            Prologue::Tile::Copy<ArchTag>(
+            Act::Tile::Copy<ArchTag>(
                 ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE], gScale,
                 AscendC::MakeShape(ubMte2NSize, 1));
             if constexpr (HAS_OFFSET) {
-                Prologue::Tile::Copy<ArchTag>(
+                Act::Tile::Copy<ArchTag>(
                     ubOffset_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_OFFSET_UB_SINGLE_BUFFER_SIZE], gOffset,
                     AscendC::MakeShape(ubMte2NSize, 1));
             }
@@ -290,7 +289,7 @@ private:
                 static_assert(
                     AscendC::Std::always_false_v<decltype(HAS_OFFSET)>, "Not support offset in pergroup mode");
             }
-            Prologue::Tile::Copy<ArchTag>(
+            Act::Tile::Copy<ArchTag>(
                 ubScale_[(ubMte2LoopIdx_ % UB_MTE2_BUF_NUM) * ANTIQUANT_SCALEE_UB_SINGLE_BUFFER_SIZE], gScale,
                 AscendC::MakeShape(ubMte2NSize, CeilDiv(ubMte2KSize, antiQuantGroupSize_)));
         }
@@ -340,9 +339,8 @@ private:
 
                 uint64_t offset = tensorL1.GetLayout()(AscendC::MakeCoord(
                     AscendC::MakeCoord(_, CeilDiv(nOffset, 16UL)),
-                    AscendC::MakeCoord(
-                        _, CeilDiv(kOffset + AscendC::GetSubBlockIdx() * kMte2BaseSize_, 16UL))));
-                Prologue::Tile::Copy<ArchTag>(tensorL1[offset], regBOut, AscendC::MakeShape(nRealLen, kRealLen));
+                    AscendC::MakeCoord(_, CeilDiv(kOffset + AscendC::GetSubBlockIdx() * kMte2BaseSize_, 16UL))));
+                Act::Tile::Copy<ArchTag>(tensorL1[offset], regBOut, AscendC::MakeShape(nRealLen, kRealLen));
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(
                     VEC_EVENT_ID_MTE3_TO_V[ubComputeLoopIdx_ & (UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM - 1)]);
                 ubComputeLoopIdx_++;

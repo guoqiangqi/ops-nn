@@ -182,25 +182,25 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
         runInfo_.baseK = alignKValue_;
     } else { // l0 cannot load multi batch, adjust baseM, baseN, baseK for l0
         // adjust basic block by l0a/l0b shape, choice small side of small matrix
-        if ((alignMValue_ >= alignNValue_) && (alignMValue_ >= alignKValue_)) { // fix K from mat A, adjust m,n
+        if ((alignMValue_ < alignNValue_) && (alignMValue_ > alignKValue_)) { // fix K from mat A, adjust m,n
             runInfo_.baseK = alignKValue_;
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseK),
                                       alignMValue_);
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
-        } else if ((alignMValue_ >= alignNValue_) && (alignMValue_ < alignKValue_)) { // fix M from mat A, adjust K,N
+        } else if ((alignMValue_ < alignNValue_) && (alignMValue_ <= alignKValue_)) { // fix M from mat A, adjust K,N
             runInfo_.baseM = alignMValue_;
             runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseM),
                                       alignKValue_);
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
-        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ >= alignKValue_)) { // fix K from mat B, adjust M,N
+        } else if ((alignMValue_ >= alignNValue_) && (alignNValue_ > alignKValue_)) { // fix K from mat B, adjust M,N
             runInfo_.baseK = alignKValue_;
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseK),
                                       alignMValue_);
-        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ < alignKValue_)) { // fix N from mat B, adjust M,K
+        } else if ((alignMValue_ >= alignNValue_) && (alignNValue_ <= alignKValue_)) { // fix N from mat B, adjust M,K
             runInfo_.baseN = alignNValue_;
             runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseN),
                                       alignKValue_);
