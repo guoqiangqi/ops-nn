@@ -15,11 +15,6 @@
 
 #include "optimized_transducer.h"
 
-enum class OptimizedTransducerTilingKeyEnum : uint32_t {
-    TILING_KEY_FLOAT = 0,
-    TILING_KEY_FLOAT16 = 1,
-};
-
 template <uint32_t schMode>
 __global__ __aicore__ void optimized_transducer(GM_ADDR logits, GM_ADDR targets, GM_ADDR logitLengths,
                                                  GM_ADDR targetLengths, GM_ADDR loss, GM_ADDR grad,
@@ -28,14 +23,7 @@ __global__ __aicore__ void optimized_transducer(GM_ADDR logits, GM_ADDR targets,
     REGISTER_TILING_DEFAULT(OptimizedTransducerTilingData);
     GET_TILING_DATA_WITH_STRUCT(OptimizedTransducerTilingData, tilingData, tiling);
 
-    if constexpr (schMode == static_cast<uint32_t>(OptimizedTransducerTilingKeyEnum::TILING_KEY_FLOAT)) {
-        NsOptimizedTransducer::OptimizedTransducer<float> op;
-        op.Init(logits, targets, logitLengths, targetLengths, loss, grad, &tilingData);
-        op.Process();
-    }
-    if constexpr (schMode == static_cast<uint32_t>(OptimizedTransducerTilingKeyEnum::TILING_KEY_FLOAT16)) {
-        NsOptimizedTransducer::OptimizedTransducer<half> op;
-        op.Init(logits, targets, logitLengths, targetLengths, loss, grad, &tilingData);
-        op.Process();
-    }
+    NsOptimizedTransducer::OptimizedTransducer op;
+    op.Init(logits, targets, logitLengths, targetLengths, loss, grad, workspace, &tilingData);
+    op.Process();
 }

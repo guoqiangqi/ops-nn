@@ -134,6 +134,10 @@ torch::Tensor RNNTOpForwardNPU(
     TORCH_CHECK(target_lengths.device().type() == c10::DeviceType::PrivateUse1,
                 "target_lengths must be on NPU device");
     
+    // 数据类型验证 - 只支持 float32
+    TORCH_CHECK(logits.scalar_type() == torch::kFloat32,
+                "logits must be float32 type, only float32 is supported");
+    
     int64_t batchSize = logit_lengths.size(0);
     
     // 确定 clamp 值（使用默认值，实际可以通过其他方式传递）
