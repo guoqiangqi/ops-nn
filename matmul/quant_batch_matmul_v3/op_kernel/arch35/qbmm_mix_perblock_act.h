@@ -59,8 +59,6 @@ __aicore__ inline void QbmmActPerTileKernel(
 
     QbmmTiling qbmmParams{
 
-        tilingParamsIn->params.batchA,
-        tilingParamsIn->params.batchB,
         tilingParamsIn->params.batchC,
         tilingParamsIn->params.batchA1,
         tilingParamsIn->params.batchA2,
@@ -88,6 +86,9 @@ __aicore__ inline void QbmmActPerTileKernel(
 
         tilingParamsIn->adaptiveSlidingWin.mTailTile,
         tilingParamsIn->adaptiveSlidingWin.nTailTile,
+        tilingParamsIn->adaptiveSlidingWin.mBaseTailSplitCnt,
+        tilingParamsIn->adaptiveSlidingWin.mTailMain,
+
         tilingParamsIn->params.groupSizeM,
         tilingParamsIn->params.groupSizeN,
         tilingParamsIn->params.groupSizeK,
