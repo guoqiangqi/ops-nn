@@ -35,6 +35,9 @@ namespace NsSyncBnTrainingUpdate {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t DATA_CACHE_CLEAN_NEED = 64;
+constexpr int32_t SLOT = DATA_CACHE_CLEAN_NEED / sizeof(float); // 每个slot占用的float数
+constexpr bool isReuse = false;
 
 template <typename T>
 class SyncBnTrainingUpdate {
@@ -59,6 +62,8 @@ private:
     TBuf<QuePosition::VECCALC> localBuffer;
     TBuf<QuePosition::VECCALC> tmp_u;
     TBuf<QuePosition::VECCALC> tmp_var;
+    TBuf<QuePosition::VECCALC> LocalBuffer;
+    TBuf<QuePosition::VECCALC> tmp;
 
     GlobalTensor<T> x1Gm;
     GlobalTensor<T> x2Gm;
@@ -75,8 +80,7 @@ private:
     uint32_t inputNum;
     float momentum;
 
-    float localSum;
-    float localSum2;
+    LocalTensor<T> localSum;
 };
 
 template <typename T>
@@ -101,14 +105,18 @@ __aicore__ inline void SyncBnTrainingUpdate<T>::Init(GM_ADDR x1, GM_ADDR x2, GM_
     }
     x1Gm.SetGlobalBuffer((__gm__ T*)x1 + globalBufferIndex, this->coreDataNum);
     y1Gm.SetGlobalBuffer((__gm__ T*)y1 + globalBufferIndex, this->coreDataNum);
-    x2Gm.SetGlobalBuffer((__gm__ T*)x2, 32/sizeof(T));// running_mean & running_var
-    y2Gm.SetGlobalBuffer((__gm__ T*)y2, 32/sizeof(T)); 
-    workGm.SetGlobalBuffer((__gm__ T*)workspace, 64 / sizeof(T)); // 64 bytes 对齐
+    x2Gm.SetGlobalBuffer((__gm__ T*)x2, 2 * sizeof(T));// running_mean & running_var
+    y2Gm.SetGlobalBuffer((__gm__ T*)y2, 2 * sizeof(T)); 
+    workGm.SetGlobalBuffer((__gm__ T*)workspace, DATA_CACHE_CLEAN_NEED / sizeof(T)); // 64 bytes 对齐
     pipe.InitBuffer(inQueueX1, BUFFER_NUM, this->tileDataNum * sizeof(T));
     pipe.InitBuffer(outQueueY1, BUFFER_NUM, this->tileDataNum * sizeof(T));
-    pipe.InitBuffer(gmBuffer, 8 * sizeof(float));
+    pipe.InitBuffer(gmBuffer, SLOT * sizeof(float));
     pipe.InitBuffer(tmp_u, this->tileDataNum * sizeof(float));
     pipe.InitBuffer(tmp_var, this->tileDataNum * sizeof(float));
+    pipe.InitBuffer(tmp, SLOT * sizeof(float));
+    pipe.InitBuffer(LocalBuffer, 2 * sizeof(float));
+    this->localSum = LocalBuffer.Get<float>();
+    Duplicate(localSum,static_cast<float>(0), 2);
 }
 
 template <typename T>
@@ -131,19 +139,20 @@ template <typename T>
 __aicore__ inline void SyncBnTrainingUpdate<T>::Reduce(int32_t progress)
 {
     LocalTensor<T> tileLocal = inQueueX1.DeQue<T>();
-    float tileSum = 0.0f;
-    for (uint32_t i = 0; i < this->processDataNum; ++i) {
-        tileSum += tileLocal.GetValue(i);
-    }
+    LocalTensor<float> tmpLocal = tmp.Get<float>();
+    Duplicate(tmpLocal, static_cast<float>(0), 1);
+    const uint32_t shape[] = { 1, this->processDataNum};//只支持二维数组
+    ReduceSum<float, Pattern::Reduce::AR, isReuse>(tmpLocal, tileLocal, shape, true);
+    float mean = tmpLocal.GetValue(0);
+
     float exponent = 2.0f;  // 标量指数：与 T（float）类型一致
     Power(tileLocal, tileLocal, exponent, this->processDataNum); 
+    Duplicate(tmpLocal, static_cast<float>(0), 1);
+    ReduceSum<float, Pattern::Reduce::AR, isReuse>(tmpLocal, tileLocal, shape, true);
+    float var = tmpLocal.GetValue(0);
 
-    float tileSum2 = 0.0f;
-    for (uint32_t i = 0; i < this->processDataNum; ++i) {
-        tileSum2 += tileLocal.GetValue(i);
-    }
-    this->localSum += tileSum;
-    this->localSum2 += tileSum2;
+    this->localSum.SetValue(0,this->localSum.GetValue(0) + mean);
+    this->localSum.SetValue(1,this->localSum.GetValue(1) + var);
     inQueueX1.FreeTensor(tileLocal);
 }
 
@@ -173,8 +182,8 @@ __aicore__ inline void SyncBnTrainingUpdate<T>::SumAndSyncAll()
     LocalTensor<float> tmpBuf = gmBuffer.Get<float>();
     Duplicate(tmpBuf, 0.0f, 8);           // 清零
 
-    tmpBuf.SetValue(0, this->localSum);
-    tmpBuf.SetValue(1, this->localSum2);
+    tmpBuf.SetValue(0, this->localSum.GetValue(0));
+    tmpBuf.SetValue(1, this->localSum.GetValue(1));
 
     SetAtomicAdd<float>();
     DataCopy(workGm[0], tmpBuf, 8);       // 搬 8 个 float (32B 对齐)
@@ -195,7 +204,7 @@ __aicore__ inline void SyncBnTrainingUpdate<T>::SumAndSyncAll()
 
         DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workGm[0]);
     }
-     PipeBarrier<PIPE_V>();
+    PipeBarrier<PIPE_V>();
     SyncAll();
 }
 
