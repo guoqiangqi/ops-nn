@@ -150,7 +150,7 @@ function(gen_cust_optiling_symbol)
     cust_opmaster
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
     PRIVATE $<$<TARGET_EXISTS:opsbase>:opsbase>
-            -Wl,-Bsymbolic
+    -Wl,-Bsymbolic
     )
 endfunction()
 
@@ -165,6 +165,12 @@ function(gen_cust_proto_symbol)
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
            $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
     )
+  merge_graph_headers(TARGET merge_ops_proto ALL OUT_DIR ${ASCEND_GRAPH_CONF_DST})
+  add_dependencies(cust_proto merge_ops_proto)
+
+  target_sources(
+    cust_proto PRIVATE ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
+  )
   target_link_libraries(
     cust_proto
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
@@ -248,6 +254,32 @@ function(gen_aicpu_kernel_symbol enable_built_in)
   )
 endfunction()
 
+function(gen_onnx_plugin_symbol)
+  add_library(
+    ${ONNX_PLUGIN_NAME} SHARED
+    $<$<TARGET_EXISTS:${ONNX_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${ONNX_PLUGIN_NAME}_obj>>
+  )
+
+  target_link_libraries(
+    ${ONNX_PLUGIN_NAME}
+    PRIVATE $<BUILD_INTERFACE:intf_pub_cxx14>
+            c_sec
+            -Wl,--no-as-needed
+            register
+            $<$<TARGET_EXISTS:opsbase>:opsbase>
+            -Wl,--as-needed
+            -Wl,--whole-archive
+            rt2_registry_static
+            -Wl,--no-whole-archive
+    )
+
+  install(
+    TARGETS ${ONNX_PLUGIN_NAME}
+    LIBRARY DESTINATION ${ONNX_PLUGIN_LIB_INSTALL_DIR}
+    )
+
+endfunction()
+
 function(gen_norm_symbol)
   gen_ophost_symbol()
 
@@ -255,9 +287,7 @@ function(gen_norm_symbol)
 
   gen_opapi_symbol()
 
-  gen_aicpu_json_symbol(TRUE)
-
-  gen_aicpu_kernel_symbol(TRUE)
+  gen_onnx_plugin_symbol()
 endfunction()
 
 function(gen_cust_symbol)

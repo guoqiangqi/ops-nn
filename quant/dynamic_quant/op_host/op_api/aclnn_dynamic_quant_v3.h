@@ -31,7 +31,7 @@ extern "C" {
  * 算子输入的groupIndex，Device侧的aclTensor，数据类型支持INT32，支持非连续的Tensor，数据格式支持ND。
  * shape只支持一维，且维度大小等于smoothScalesOptional的第一维。groupIndexOptional非nullptr时，smoothScalesOptional必须非nullptr。
  * @param [in]
- * dstType：输出yOut的数据类型对应的枚举值，Host侧的int。支持DT_INT8，DT_INT32，DT_INT4，DT_FLOAT8_E5M2，DT_FLOAT8_E4M4FN，DT_HIFLOAT8。
+ * dstType：输出yOut的数据类型对应的枚举值，Host侧的int。支持DT_INT8，DT_INT32，DT_INT4，DT_FLOAT8_E5M2，DT_FLOAT8_E4M3FN，DT_HIFLOAT8。
  * @param [in]
  * isSymmetrical：指定是否对称量化，Host侧的bool。
  * @param [in]
