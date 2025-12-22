@@ -128,7 +128,7 @@ bool LegacyCommonMgr::GetSoPathForBuiltin(
 }
 
 bool LegacyCommonMgr::GetSoPathForCustomOp(
-    std::string& parentPath, const std::string& currSoName, std::string& soPath) const
+    const std::string& parentPath, const std::string& currSoName, std::string& soPath) const
 {
     if (currSoName != CUSTOM_SO_NAME) {
         return false;
@@ -148,7 +148,7 @@ bool LegacyCommonMgr::GetSoPathForCustomOp(
     return false;
 }
 
-bool LegacyCommonMgr::GetSoPathForOm(std::string& parentPath, std::string& soPath) const
+bool LegacyCommonMgr::GetSoPathForOm(const std::string& parentPath, std::string& soPath) const
 {
     std::string omSoRootPath(parentPath);
     auto pos = omSoRootPath.rfind('/');
