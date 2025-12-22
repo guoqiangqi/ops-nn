@@ -333,6 +333,48 @@ public:
         }
     }
     
+    
+    __aicore__ inline void Process4(int batch, int start, int end, int chunk)
+    {
+        LocalTensor<float> workLocal = workQueue.Get<float>();
+        LocalTensor<float> oldmax = workLocal[64];
+        LocalTensor<float> expsum = workLocal[64+chunk];
+        int blocklen = chunk / 8;
+        for(int i = start; i != end; i++) {
+            int len = min(n - i*chunk, chunk);
+            Duplicate(oldmax, -3.4028235e38f, chunk);
+            Duplicate(expsum, 0.0f, chunk);
+            
+            LocalTensor<float> inputLocal = inQueue.AllocTensor<float>();
+            DataCopyExtParams copyParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(float)), static_cast<uint32_t>((n-len) * sizeof(float)), static_cast<uint32_t>(blocklen-(len+7)/8), 0};
+            DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
+            DataCopyPad(inputLocal, inputGm[batch*m*n + i*chunk], copyParams, padParams);
+            inQueue.EnQue(inputLocal);
+            inputLocal = inQueue.DeQue<float>();
+            for(int k = 0; k != m; k++) {
+                Max(oldmax, oldmax, inputLocal[k*chunk], len);
+            }
+            LocalTensor<float> outLocal = outQueue.AllocTensor<float>();
+            for(int k = 0; k != m; k++) {
+                Sub(outLocal[k*chunk], inputLocal[k*chunk], oldmax, len);
+            }
+            Exp(inputLocal, outLocal, chunk*m);
+            for(int k = 0; k != m; k++) {
+                Add(expsum, inputLocal[k*chunk], expsum, len);
+            }
+            inQueue.FreeTensor(inputLocal);
+            Ln(expsum, expsum, chunk);
+            for(int k = 0; k != m; k++) {
+                Sub(outLocal[k*chunk], outLocal[k*chunk], expsum, len);
+            }
+            outQueue.EnQue(outLocal);
+            outQueue.DeQue<float>();
+            DataCopyExtParams copyoutParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(float)), static_cast<uint32_t>(blocklen-(len+7)/8), static_cast<uint32_t>((n-len) * sizeof(float)), 0};
+            DataCopyPad(outGm[batch*m*n + i*chunk], outLocal, copyoutParams);
+            outQueue.FreeTensor(outLocal);
+        }
+    }
+    
     __aicore__ inline void Process1(int start, int end)
     {
         LocalTensor<float> workLocal = workQueue.Get<float>();
@@ -746,6 +788,54 @@ public:
         pipe.InitBuffer(outQueue, 2, 16384);
     }
     
+    __aicore__ inline void Process4(int batch, int start, int end, int chunk)
+    {
+        LocalTensor<half> workLocal = workQueue.Get<half>();
+        LocalTensor<float> workLocal1 = workQueue1.Get<float>();
+        LocalTensor<half> oldmax = workLocal[128];
+        LocalTensor<float> expsum = workLocal1[64];
+        LocalTensor<float> newmax = workLocal1[64+chunk];
+        LocalTensor<float> workLocal2 = workLocal1[128+2*chunk];
+        LocalTensor<float> workLocal3 = workLocal1[128+(2+m)*chunk];
+        int blocklen = chunk / 16;
+        for(int i = start; i != end; i++) {
+            int len = min(n - i*chunk, chunk);
+            Duplicate(oldmax, half(-65504), chunk);
+            Duplicate(expsum, 0.0f, chunk);
+            
+            LocalTensor<half> inputLocal = inQueue.AllocTensor<half>();
+            DataCopyExtParams copyParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(half)), static_cast<uint32_t>((n-len) * sizeof(half)), static_cast<uint32_t>(blocklen-(len+15)/16), 0};
+            DataCopyPadExtParams<half> padParams{false, 0, 0, 0};
+            DataCopyPad(inputLocal, inputGm[batch*m*n + i*chunk], copyParams, padParams);
+            inQueue.EnQue(inputLocal);
+            inputLocal = inQueue.DeQue<half>();
+            
+            for(int k = 0; k != m; k++) {
+                Max(oldmax, oldmax, inputLocal[k*chunk], len);
+            }
+            Cast(workLocal2, inputLocal, RoundMode::CAST_NONE, m*chunk);
+            inQueue.FreeTensor(inputLocal);
+            Cast(newmax, oldmax, RoundMode::CAST_NONE, len);
+            for(int k = 0; k != m; k++) {
+                Sub(workLocal2[k*chunk], workLocal2[k*chunk], newmax, len);
+            }
+            Exp(workLocal3, workLocal2, chunk*m);
+            for(int k = 0; k != m; k++) {
+                Add(expsum, workLocal3[k*chunk], expsum, len);
+            }
+            Ln(expsum, expsum, chunk);
+            for(int k = 0; k != m; k++) {
+                Sub(workLocal2[k*chunk], workLocal2[k*chunk], expsum, len);
+            }
+            LocalTensor<half> outLocal = outQueue.AllocTensor<half>();
+            Cast(outLocal, workLocal2, RoundMode::CAST_RINT, chunk*m);
+            outQueue.EnQue(outLocal);
+            outQueue.DeQue<half>();
+            DataCopyExtParams copyoutParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(half)), static_cast<uint32_t>(blocklen-(len+15)/16), static_cast<uint32_t>((n-len) * sizeof(half)), 0};
+            DataCopyPad(outGm[batch*m*n + i*chunk], outLocal, copyoutParams);
+            outQueue.FreeTensor(outLocal);
+        }
+    }
     
     __aicore__ inline void Process3(int batch, int start, int end)
     {
@@ -1584,6 +1674,53 @@ public:
                 DataCopyPad(outGm[batch*m*n + j*n + i*chunksize], outLocal, copyoutParams);
                 outQueue.FreeTensor(outLocal);
             }
+        }
+    }
+    
+    __aicore__ inline void Process4(int batch, int start, int end, int chunk)
+    {
+        LocalTensor<float> workLocal = workQueue.Get<float>();
+        LocalTensor<float> workLocal1 = workQueue1.Get<float>();
+        LocalTensor<float> oldmax = workLocal;
+        LocalTensor<float> expsum = workLocal[chunk];
+        LocalTensor<float> workLocal2 = workLocal1;
+        LocalTensor<float> workLocal3 = workLocal1[m*chunk];
+        int blocklen = chunk / 16;
+        for(int i = start; i != end; i++) {
+            int len = min(n - i*chunk, chunk);
+            Duplicate(oldmax, -3.4028235e38f, chunk);
+            Duplicate(expsum, 0.0f, chunk);
+            
+            LocalTensor<bfloat16_t> inputLocal = inQueue.AllocTensor<bfloat16_t>();
+            DataCopyExtParams copyParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), static_cast<uint32_t>(blocklen-(len+15)/16), 0};
+            DataCopyPadExtParams<bfloat16_t> padParams{false, 0, 0, 0};
+            DataCopyPad(inputLocal, inputGm[batch*m*n + i*chunk], copyParams, padParams);
+            inQueue.EnQue(inputLocal);
+            inputLocal = inQueue.DeQue<bfloat16_t>();
+            
+            Cast(workLocal2, inputLocal, RoundMode::CAST_NONE, m*chunk);
+            inQueue.FreeTensor(inputLocal);
+            for(int k = 0; k != m; k++) {
+                Max(oldmax, oldmax, workLocal2[k*chunk], len);
+            }
+            for(int k = 0; k != m; k++) {
+                Sub(workLocal2[k*chunk], workLocal2[k*chunk], oldmax, len);
+            }
+            Exp(workLocal3, workLocal2, chunk*m);
+            for(int k = 0; k != m; k++) {
+                Add(expsum, workLocal3[k*chunk], expsum, len);
+            }
+            Ln(expsum, expsum, chunk);
+            for(int k = 0; k != m; k++) {
+                Sub(workLocal2[k*chunk], workLocal2[k*chunk], expsum, len);
+            }
+            LocalTensor<bfloat16_t> outLocal = outQueue.AllocTensor<bfloat16_t>();
+            Cast(outLocal, workLocal2, RoundMode::CAST_RINT, chunk*m);
+            outQueue.EnQue(outLocal);
+            outQueue.DeQue<bfloat16_t>();
+            DataCopyExtParams copyoutParams{static_cast<uint16_t>(m), static_cast<uint32_t>(len * sizeof(bfloat16_t)), static_cast<uint32_t>(blocklen-(len+15)/16), static_cast<uint32_t>((n-len) * sizeof(bfloat16_t)), 0};
+            DataCopyPad(outGm[batch*m*n + i*chunk], outLocal, copyoutParams);
+            outQueue.FreeTensor(outLocal);
         }
     }
     
