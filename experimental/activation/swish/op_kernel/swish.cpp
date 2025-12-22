@@ -17,7 +17,8 @@
 
 using namespace NsSwish;
 
-extern "C" __global__ __aicore__ void swish(GM_ADDR x,GM_ADDR scale, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+template <uint32_t schMode>
+__global__ __aicore__ void swish(GM_ADDR x,GM_ADDR scale, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SwishTilingData);
     GET_TILING_DATA_WITH_STRUCT(SwishTilingData, tiling_data, tiling);
