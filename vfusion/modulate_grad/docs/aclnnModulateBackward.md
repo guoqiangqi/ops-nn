@@ -43,9 +43,9 @@ aclnnStatus aclnnModulateBackwardGetWorkspaceSize(
     const aclTensor* input,
     const aclTensor* scale, 
     const aclTensor* shift, 
-    aclTensor*       grad_input, 
-    aclTensor*       grad_scale,
-    aclTensor*       grad_shift,
+    const aclTensor* grad_input, 
+    const aclTensor* grad_scale,
+    const aclTensor* grad_shift,
     uint64_t*        workspaceSize, 
     aclOpExecutor**  executor)
 ```
