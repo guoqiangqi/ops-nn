@@ -27,12 +27,23 @@ if(UT_TEST_ALL OR OP_HOST_UT)
     )
     target_include_directories(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
         ${JSON_INCLUDE}
+        ${ASCEND_DIR}/pkg_inc
+        ${ASCEND_DIR}/include/external
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/include/base/context_builder
         )
     target_link_libraries(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         c_sec
+    )
+
+    target_compile_options(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
+        -fno-access-control
+    )
+
+    target_compile_definitions(${OP_TILING_MODULE_NAME}_common_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
     )
 
     file(GLOB OP_INFERSHAPE_UT_COMMON_SRC
@@ -47,11 +58,23 @@ if(UT_TEST_ALL OR OP_HOST_UT)
         ${OP_INFERSHAPE_UT_COMMON_SRC}
     )
     target_include_directories(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
+        ${ASCEND_DIR}/pkg_inc
         ${ASCEND_DIR}/include/graph
+        ${ASCEND_DIR}/include/external
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/include/base/context_builder
         ${CMAKE_CURRENT_SOURCE_DIR}/
     )
+
+    target_compile_options(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
+        -fno-access-control
+    )
+
+    target_compile_definitions(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_common_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         c_sec
