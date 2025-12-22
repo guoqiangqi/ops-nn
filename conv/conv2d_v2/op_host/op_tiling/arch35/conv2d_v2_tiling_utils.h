@@ -17,6 +17,7 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_V2_TILING_UTILS_H
 
 #include "conv/common/op_host/op_tiling/arch35/conv_base.h"
+#include "base/err_msg.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -26,6 +27,7 @@ using conv_tiling::DTYPE_TO_STR;
   if ((ptr) != nullptr) {                                                                        \
     const char* name = ((context)->GetNodeName() == nullptr) ? "nil" : (context)->GetNodeName(); \
     OP_LOGE_WITHOUT_REPORT(name, "%s not support now, must be nullptr!", #ptr);                  \
+    REPORT_INNER_ERR_MSG("EZ9999", "op[%s], %s not support now, must be nullptr!", name, #ptr);  \
     return ge::GRAPH_FAILED;                                                                     \
   }
 
