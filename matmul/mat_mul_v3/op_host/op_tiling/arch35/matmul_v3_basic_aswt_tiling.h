@@ -40,6 +40,7 @@ protected:
 
 private:
     void FullLoadPre();
+    uint64_t GetAFullLoadBasicNL1();
     void CalcTailBasicBlockBL1Full();
     void CalcTailBasicBlockAL1Full();
     bool CheckBL1FullLoad();

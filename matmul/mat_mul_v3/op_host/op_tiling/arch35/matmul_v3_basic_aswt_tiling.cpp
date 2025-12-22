@@ -53,6 +53,10 @@ void MatMulV3BasicAswtTiling::FullLoadPre()
     return;
 }
 
+uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() {
+    return std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * DB_SIZE);
+}
+
 // A全载切换基础API的条件
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad91095(uint64_t kAlignedValue, uint64_t mAlignedValue)
 {
@@ -66,7 +70,7 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad91095(uint64_t kAlignedValue, uint
     if (args_.mValue >= maxStepM * runInfo_.baseM) {
         return false;
     }
-    uint64_t biasSize = args_.hasBias ? mAlignedValue * GetSizeByDataType(args_.biasType) : 0;
+    uint64_t biasSize = args_.hasBias ? GetAFullLoadBasicNL1() * GetSizeByDataType(args_.biasType) : 0;
     // 3/4L1 = 384M
     if (al1Size + biasSize > compileInfo_.l1Size * 3UL / 4UL) {
         return false;
@@ -136,10 +140,10 @@ void MatMulV3BasicAswtTiling::AdjustAL1Tiling91095Basic(uint64_t biasBatchDimAll
     uint64_t aL1Size = kAlignedValue * mAlignedValue * args_.aDtypeSize;
     // bl1 LoadSize
     uint64_t bL1loadSize = runInfo_.baseK * runInfo_.depthB1 * runInfo_.baseN * args_.bDtypeSize;
-    uint64_t baseBiasSize = args_.hasBias ? nAlignedValue * GetSizeByDataType(args_.biasType) : 0;
+    uint64_t baseBiasSize = args_.hasBias ? GetAFullLoadBasicNL1() * GetSizeByDataType(args_.biasType) : 0;
     // Check L1 load size
     while (bL1loadSize > compileInfo_.l1Size - baseBiasSize - aL1Size) {
-        // 第一轮有限调整stepK为2， 进一步的调整baseN
+        // 第一轮优先调整stepK为2， 进一步的调整baseN
         // 如果stepKa = 1 && stepKb = 1, 则调整baseN减半， stepKa=stepKb=1
         // 如果stepKa > 1 && stepKb = 1, 则baseN不变， stepKb -> 2  stepKa = 1
         // 如果stepKa = 2 && stepKb = 2, 则baseN减半, stepKa=stepkb=2
