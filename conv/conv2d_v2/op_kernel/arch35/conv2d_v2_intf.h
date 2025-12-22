@@ -274,6 +274,22 @@ public:
         }
     }
 
+    __aicore__ inline void ConvPreProcess()
+    {
+        using local = typename Ext::ConvPreProcess;
+        if constexpr (CONV_CHECK_FUN(local, ConvFunc, this)) {
+            local::call(this);
+        }
+    }
+    
+    __aicore__ inline void ConvPostProcess()
+    {
+        using local = typename Ext::ConvPostProcess;
+        if constexpr (CONV_CHECK_FUN(local, ConvFunc, this)) {
+            local::call(this);
+        }
+    }
+
     template <bool sync = true>
     __aicore__ inline void IterateAll(const GlobalTensor<OutputT>& output, bool enPartialSum = false)
     {

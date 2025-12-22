@@ -30,6 +30,8 @@ CONV_DECLARE_REG_IMPL(SetWeight);
 CONV_DECLARE_REG_IMPL(SetBias);
 CONV_DECLARE_REG_IMPL(SetScale);
 CONV_DECLARE_REG_IMPL(SetFixpipeParams);
+CONV_DECLARE_REG_IMPL(ConvPreProcess);
+CONV_DECLARE_REG_IMPL(ConvPostProcess);
 CONV_DECLARE_REG_IMPL(IterateAll);
 CONV_DECLARE_REG_IMPL(GetTensorC);
 CONV_DECLARE_REG_IMPL(End);
@@ -154,61 +156,9 @@ struct GetTensorC {
 };
 
 template <class Intf, uint32_t ImplType>
-struct IterateAll {
-    template <bool sync = true>
-    static __aicore__ inline bool call(
-        Intf *self, const GlobalTensor<typename Intf::OutputT> &output, bool enPartialSum = false)
+struct ConvPreProcess {
+    static __aicore__ inline void call(Intf *self)
     {
-        GlobalTensor<typename Intf::Output1T> output1; // fake output1 tensor
-        return IterateAll<Intf, ImplType>::call(self, output, output1, enPartialSum);
-    }
-
-    template <bool sync = true>
-    static __aicore__ inline bool call(
-        Intf *self, const GlobalTensor<typename Intf::OutputT> &output0,
-        const GlobalTensor<typename Intf::Output1T> &output1, bool enPartialSum = false)
-    {
-        IterateAll<Intf, ImplType>::IterateBiasScale(self);
-
-        self->ctx.cl0PingPongFlag = 0;
-
-        while (Iterate<Intf, ImplType>::call(self, enPartialSum)) {
-            if constexpr (Intf::isExtendConv2d) {
-                IterateAll<Intf, ImplType>::GetExtendTensorC(self, output0, output1);
-            } else if constexpr (Intf::formatOutput == ConvFormat::NDHWC || Intf::formatOutput == ConvFormat::NHWC) {
-                if constexpr (Intf::isFixedPoint) {
-                    GetTensorC<Intf, ImplType>::template
-                        call<GlobalTensor, CFG_ROW_MAJOR_FIXED_POINT, sync>(self, output0);
-                } else {
-                    GetTensorC<Intf, ImplType>::template
-                        call<GlobalTensor, CFG_ROW_MAJOR, sync>(self, output0);
-                }
-            } else {
-                if constexpr (Intf::isFixedPoint) {
-                    GetTensorC<Intf, ImplType>::template
-                        call<GlobalTensor, CFG_COLUMN_MAJOR_FIXED_POINT, sync>(self, output0);
-                } else {
-                    GetTensorC<Intf, ImplType>::template
-                        call<GlobalTensor, CFG_COLUMN_MAJOR, sync>(self, output0);
-                }
-            }
-        }
-
-        if ASCEND_IS_AIC_CONV {
-            if (self->ctx.convTiling->biasFullLoadFlag && self->ctx.enableBias) {
-                self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
-            }
-            if (self->ctx.convTiling->fixpParamsFullLoadFlag && self->ctx.enableVectorQuant) {
-                self->ctx.queueScaleL1.FreeTensor(self->ctx.scaleL1);
-            }
-
-            self->ctx.isFirstIterate = true;
-        }
-
-        return false;
-    }
-
-    static __aicore__ inline void IterateBiasScale(Intf *self) {
         if ASCEND_IS_AIC_CONV {
             if (self->ctx.convTiling->biasFullLoadFlag && self->ctx.enableBias) {
                 self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
@@ -241,6 +191,70 @@ struct IterateAll {
                 self->ctx.scaleL1 = self->ctx.queueScaleL1.template DeQue<typename Intf::ScaleT>();
             }
         }
+
+        self->ctx.cl0PingPongFlag = 0;
+    }
+};
+
+template <class Intf, uint32_t ImplType>
+struct ConvPostProcess {
+    static __aicore__ inline void call(Intf *self)
+    {
+        if ASCEND_IS_AIC_CONV {
+            if (self->ctx.convTiling->biasFullLoadFlag && self->ctx.enableBias) {
+                self->ctx.queueBiasL1.FreeTensor(self->ctx.biasL1);
+            }
+            if (self->ctx.convTiling->fixpParamsFullLoadFlag && self->ctx.enableVectorQuant) {
+                self->ctx.queueScaleL1.FreeTensor(self->ctx.scaleL1);
+            }
+
+            self->ctx.isFirstIterate = true;
+        }
+    }
+};
+
+template <class Intf, uint32_t ImplType>
+struct IterateAll {
+    template <bool sync = true>
+    static __aicore__ inline bool call(
+        Intf *self, const GlobalTensor<typename Intf::OutputT> &output, bool enPartialSum = false)
+    {
+        GlobalTensor<typename Intf::Output1T> output1; // fake output1 tensor
+        return IterateAll<Intf, ImplType>::call(self, output, output1, enPartialSum);
+    }
+
+    template <bool sync = true>
+    static __aicore__ inline bool call(
+        Intf *self, const GlobalTensor<typename Intf::OutputT> &output0,
+        const GlobalTensor<typename Intf::Output1T> &output1, bool enPartialSum = false)
+    {
+        ConvPreProcess<Intf, ImplType>::call(self);
+
+        while (Iterate<Intf, ImplType>::call(self, enPartialSum)) {
+            if constexpr (Intf::isExtendConv2d) {
+                IterateAll<Intf, ImplType>::GetExtendTensorC(self, output0, output1);
+            } else if constexpr (Intf::formatOutput == ConvFormat::NDHWC || Intf::formatOutput == ConvFormat::NHWC) {
+                if constexpr (Intf::isFixedPoint) {
+                    GetTensorC<Intf, ImplType>::template
+                        call<GlobalTensor, CFG_ROW_MAJOR_FIXED_POINT, sync>(self, output0);
+                } else {
+                    GetTensorC<Intf, ImplType>::template
+                        call<GlobalTensor, CFG_ROW_MAJOR, sync>(self, output0);
+                }
+            } else {
+                if constexpr (Intf::isFixedPoint) {
+                    GetTensorC<Intf, ImplType>::template
+                        call<GlobalTensor, CFG_COLUMN_MAJOR_FIXED_POINT, sync>(self, output0);
+                } else {
+                    GetTensorC<Intf, ImplType>::template
+                        call<GlobalTensor, CFG_COLUMN_MAJOR, sync>(self, output0);
+                }
+            }
+        }
+
+        ConvPostProcess<Intf, ImplType>::call(self);
+
+        return false;
     }
 
     template <bool sync = true>
