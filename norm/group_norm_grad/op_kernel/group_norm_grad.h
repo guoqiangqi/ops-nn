@@ -1093,10 +1093,10 @@ private:
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
         if constexpr (IsSameType<T, float>::value) {
-            DataCopyPad(_in, gm[offset], copyParams, padParams);
+            DataCopyPad(_in, gm[static_cast<int64_t>(offset)], copyParams, padParams);
         } else {
             LocalTensor<T> temp = tbuf.Get<T>(count);
-            DataCopyPad(temp, gm[offset], copyParams, padParams);
+            DataCopyPad(temp, gm[static_cast<int64_t>(offset)], copyParams, padParams);
             PipeBarrier<PIPE_ALL>();
             Cast(_in, temp, RoundMode::CAST_NONE, count);
         }
@@ -1109,10 +1109,10 @@ private:
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
         if constexpr (IsSameType<T, float>::value) {
-            DataCopyPad(_in[ub_offset], gm[gm_offset], copyParams, padParams);
+            DataCopyPad(_in[ub_offset], gm[static_cast<int64_t>(gm_offset)], copyParams, padParams);
         } else {
             LocalTensor<T> temp = tbuf.Get<T>(count);
-            DataCopyPad(temp, gm[gm_offset], copyParams, padParams);
+            DataCopyPad(temp, gm[static_cast<int64_t>(gm_offset)], copyParams, padParams);
             PipeBarrier<PIPE_ALL>();
             Cast(_in[ub_offset], temp, RoundMode::CAST_NONE, count);
         }
@@ -1123,13 +1123,13 @@ private:
     {
         DataCopyParams copyParams{1, (uint16_t)(count * sizeof(T)), 0, 0};
         if constexpr (IsSameType<T, float>::value) {
-            DataCopyPad(dx_gm[gm_offset], _out, copyParams);
+            DataCopyPad(dx_gm[static_cast<int64_t>(gm_offset)], _out, copyParams);
         } else {
             LocalTensor<T> temp = tbuf.Get<T>(count);
             Cast(temp, _out, RoundMode::CAST_ROUND, count);
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
-            DataCopyPad(dx_gm[gm_offset], temp, copyParams);
+            DataCopyPad(dx_gm[static_cast<int64_t>(gm_offset)], temp, copyParams);
             SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
         }
@@ -1141,13 +1141,13 @@ private:
     {
         DataCopyParams copyParams{1, (uint16_t)(count * sizeof(T)), 0, 0};
         if constexpr (IsSameType<T, float>::value) {
-            DataCopyPad(dx_gm[gm_offset], _out[ub_offset], copyParams);
+            DataCopyPad(dx_gm[static_cast<int64_t>(gm_offset)], _out[ub_offset], copyParams);
         } else {
             LocalTensor<T> temp = tbuf.Get<T>(count);
             Cast(temp, _out[ub_offset], RoundMode::CAST_ROUND, count);
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
-            DataCopyPad(dx_gm[gm_offset], temp, copyParams);
+            DataCopyPad(dx_gm[static_cast<int64_t>(gm_offset)], temp, copyParams);
             SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
         }
@@ -1159,13 +1159,13 @@ private:
     {
         DataCopyParams copyParams{1, (uint16_t)(count * sizeof(T)), 0, 0};
         if constexpr (IsSameType<T, float>::value) {
-            DataCopyPad(gm_out[gm_offset], _out, copyParams);
+            DataCopyPad(gm_out[static_cast<int64_t>(gm_offset)], _out, copyParams);
         } else {
             LocalTensor<T> temp = tbuf.Get<T>(count);
             Cast(temp, _out, RoundMode::CAST_ROUND, count);
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
-            DataCopyPad(gm_out[gm_offset], temp, copyParams);
+            DataCopyPad(gm_out[static_cast<int64_t>(gm_offset)], temp, copyParams);
             SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
             WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
         }
@@ -1369,7 +1369,7 @@ private:
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
         if (dgamma_is_require) {
             LocalTensor<float> dgamma_Local = in_queue_dgamma_channel.AllocTensor<float>();
-            DataCopyPad(dgamma_Local, dgamma_workspace[channel_idx], copyParams_fp32, padParams);
+            DataCopyPad(dgamma_Local, dgamma_workspace[static_cast<int64_t>(channel_idx)], copyParams_fp32, padParams);
             LocalTensor<T> dgamma_temp = out_tbuf_dgamma_channel_T.Get<T>(count);
             event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
@@ -1379,11 +1379,11 @@ private:
             event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
             WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-            DataCopyPad(dgamma_gm[channel_idx], dgamma_temp, copyParams_fp16);
+            DataCopyPad(dgamma_gm[static_cast<int64_t>(channel_idx)], dgamma_temp, copyParams_fp16);
         }
         if (dbeta_is_require) {
             LocalTensor<float> dbeta_Local = in_queue_dbeta_channel.AllocTensor<float>();
-            DataCopyPad(dbeta_Local, dbeta_workspace[channel_idx], copyParams_fp32, padParams);
+            DataCopyPad(dbeta_Local, dbeta_workspace[static_cast<int64_t>(channel_idx)], copyParams_fp32, padParams);
             LocalTensor<T> dbeta_temp = out_tbuf_dbeta_channel_T.Get<T>(count);
             event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
@@ -1393,7 +1393,7 @@ private:
             event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
             WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-            DataCopyPad(dbeta_gm[channel_idx], dbeta_temp, copyParams_fp16);
+            DataCopyPad(dbeta_gm[static_cast<int64_t>(channel_idx)], dbeta_temp, copyParams_fp16);
         }
     }
 
@@ -1406,7 +1406,7 @@ private:
             (uint16_t)repeatTime, (uint16_t)(count * sizeof(float)), (uint16_t)((C - count) * sizeof(float)),
             (uint16_t)((castEleNum - count) / float_per_block), 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
-        DataCopyPad(vecInLocal, workspace[workSpaceOffset], copyParams_in, padParams);
+        DataCopyPad(vecInLocal, workspace[static_cast<int64_t>(workSpaceOffset)], copyParams_in, padParams);
         event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
@@ -1459,13 +1459,13 @@ private:
         DataCopyExtParams copyParams_out{1, (uint16_t)(count * sizeof(float)), 0, 0, 0};
         if (dgamma_is_require) {
             SetAtomicAdd<float>();
-            DataCopyPad(dgamma_gm[channel_idx], dgamma_sum_Local, copyParams_out);
+            DataCopyPad(dgamma_gm[static_cast<int64_t>(channel_idx)], dgamma_sum_Local, copyParams_out);
             SetAtomicNone();
         }
         cal_queue_dgamma_reduce.FreeTensor(dgamma_sum_Local);
         if (dbeta_is_require) {
             SetAtomicAdd<float>();
-            DataCopyPad(dbeta_gm[channel_idx], dbeta_sum_Local, copyParams_out);
+            DataCopyPad(dbeta_gm[static_cast<int64_t>(channel_idx)], dbeta_sum_Local, copyParams_out);
             SetAtomicNone();
         }
         cal_queue_dbeta_reduce.FreeTensor(dbeta_sum_Local);
