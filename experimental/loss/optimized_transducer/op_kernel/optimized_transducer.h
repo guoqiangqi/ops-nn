@@ -246,6 +246,7 @@ __aicore__ inline float OptimizedTransducer::LogAdd(float a, float b)
 __aicore__ inline void OptimizedTransducer::SyncAll()
 {
     AscendC::SyncAll<>();
+    PipeBarrier<PIPE_ALL>();
 }
     
 __aicore__ inline void OptimizedTransducer::ComputeAlpha()
