@@ -411,6 +411,10 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetWorkspaceSize()
 
 ge::graphStatus AddRmsNormCastRegbaseTiling::PostTiling()
 {
+    if(tilingParams.tilingType == TILING_TYPE_MAGIC_AND_WONDERFUL && tilingParams.needRun){
+        context_->SetScheduleMode(1);
+        OP_LOGD(nodeName.c_str(),"SetScheduleMode = 1.");
+    }    
     OP_LOGD(nodeName.c_str(), "Tiling usedCoreNum is %lu.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
