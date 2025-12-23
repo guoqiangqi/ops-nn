@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -224,17 +224,6 @@ aclnnStatus aclnnNLLLoss2dBackwardGetWorkspaceSize(
     auto gradOutputCast = l0op::Cast(gradOutputContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(gradOutputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    const int64_t singleShape[] = {-1};
-    auto gradOutputIn = [&]() -> const aclTensor* {
-        if (reduction == 0) {
-            // 将输入gradOutputCast转换成一维
-            return l0op::Reshape(
-                gradOutputCast, uniqueExecutor.get()->AllocIntArray(singleShape, 1), uniqueExecutor.get());
-        }
-        return gradOutputCast;
-    }();
-    CHECK_RET(gradOutputIn != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -242,34 +231,9 @@ aclnnStatus aclnnNLLLoss2dBackwardGetWorkspaceSize(
     auto selfCast = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将输入self按照需要重写排列
-    const int64_t postSquence[] = {0, 2, 3, 1};
-    auto selfTransposed =
-        l0op::Transpose(selfCast, uniqueExecutor.get()->AllocIntArray(postSquence, 4), uniqueExecutor.get());
-    CHECK_RET(selfTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 将输入self转换成二维
-    const int64_t selfNewShape[] = {-1, self->GetViewShape().GetDim(1)};
-    auto selfInput =
-        l0op::Reshape(selfTransposed, uniqueExecutor.get()->AllocIntArray(selfNewShape, 2), uniqueExecutor.get());
-    CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 将输入target转换成连续的tensor
     auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
     CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 将输入target转换成一维
-    auto targetReshaped =
-        l0op::Reshape(targetContiguous, uniqueExecutor.get()->AllocIntArray(singleShape, 1), uniqueExecutor.get());
-    CHECK_RET(targetReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto targetCasted = targetReshaped;
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95) {
-        // 将输入target的数据类型转换成int
-        OP_LOGD("Transfer target type to int32");
-        targetCasted = l0op::Cast(targetReshaped, op::DataType::DT_INT32, uniqueExecutor.get());
-        CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
 
     // 将输入weight转换成连续的tensor
     auto weightInput = l0op::Contiguous(weight, uniqueExecutor.get());
@@ -281,34 +245,90 @@ aclnnStatus aclnnNLLLoss2dBackwardGetWorkspaceSize(
     auto totalWeightCast = l0op::Cast(totalWeight, promoteType, uniqueExecutor.get());
     CHECK_RET(totalWeightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    const std::string& reductionStr = GetReductionStr(reduction);
-    // 进行NLLLossGrad计算
-    const aclTensor* gradInput = l0op::NLLLossGrad(
-        gradOutputIn, selfInput, targetCasted, weightCast, reductionStr, ignoreIndex, totalWeightCast,
-        uniqueExecutor.get());
-    CHECK_RET(gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_95){
+        const int64_t singleShape[] = {-1};
+        auto gradOutputIn = [&]() -> const aclTensor* {
+            if (reduction == 0) {
+                // 将输入gradOutputCast转换成一维
+                return l0op::Reshape(
+                    gradOutputCast, uniqueExecutor.get()->AllocIntArray(singleShape, 1), uniqueExecutor.get());
+            }
+            return gradOutputCast;
+        }();
+        CHECK_RET(gradOutputIn != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将计算结果转换成4维
-    const int64_t outDimShape[] = {
-        self->GetViewShape().GetDim(0), self->GetViewShape().GetDim(2), self->GetViewShape().GetDim(3),
-        self->GetViewShape().GetDim(1)};
-    auto gradInputReshaped =
-        l0op::Reshape(gradInput, uniqueExecutor.get()->AllocIntArray(outDimShape, 4), uniqueExecutor.get());
-    CHECK_RET(gradInputReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 将输入self按照需要重写排列
+        const int64_t postSquence[] = {0, 2, 3, 1};
+        auto selfTransposed =
+            l0op::Transpose(selfCast, uniqueExecutor.get()->AllocIntArray(postSquence, 4), uniqueExecutor.get());
+        CHECK_RET(selfTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将输入self按照需要重写排列
-    const int64_t normalSquence[] = {0, 3, 1, 2};
-    auto gradInputTransposed =
-        l0op::Transpose(gradInputReshaped, uniqueExecutor.get()->AllocIntArray(normalSquence, 4), uniqueExecutor.get());
-    CHECK_RET(gradInputTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 将输入self转换成二维
+        const int64_t selfNewShape[] = {-1, self->GetViewShape().GetDim(1)};
+        auto selfInput =
+            l0op::Reshape(selfTransposed, uniqueExecutor.get()->AllocIntArray(selfNewShape, 2), uniqueExecutor.get());
+        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将计算结果转换成输出out的数据类型
-    auto castOut = l0op::Cast(gradInputTransposed, out->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 将输入target转换成一维
+        auto targetReshaped =
+            l0op::Reshape(targetContiguous, uniqueExecutor.get()->AllocIntArray(singleShape, 1), uniqueExecutor.get());
+        CHECK_RET(targetReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto targetCasted = targetReshaped;
+
+        // 将输入target的数据类型转换成int
+        OP_LOGD("Transfer target type to int32");
+        targetCasted = l0op::Cast(targetReshaped, op::DataType::DT_INT32, uniqueExecutor.get());
+        CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        const std::string& reductionStr = GetReductionStr(reduction);
+        // 进行NLLLossGrad计算
+        const aclTensor* gradInput = l0op::NLLLossGrad(
+            gradOutputIn, selfInput, targetCasted, weightCast, reductionStr, ignoreIndex, totalWeightCast,
+            uniqueExecutor.get());
+        CHECK_RET(gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 将计算结果转换成4维
+        const int64_t outDimShape[] = {
+            self->GetViewShape().GetDim(0), self->GetViewShape().GetDim(2), self->GetViewShape().GetDim(3),
+            self->GetViewShape().GetDim(1)};
+        auto gradInputReshaped =
+            l0op::Reshape(gradInput, uniqueExecutor.get()->AllocIntArray(outDimShape, 4), uniqueExecutor.get());
+        CHECK_RET(gradInputReshaped != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 将输入self按照需要重写排列
+        const int64_t normalSquence[] = {0, 3, 1, 2};
+        auto gradInputTransposed =
+            l0op::Transpose(gradInputReshaped, uniqueExecutor.get()->AllocIntArray(normalSquence, 4), uniqueExecutor.get());
+        CHECK_RET(gradInputTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 将计算结果转换成输出out的数据类型
+        auto castOut = l0op::Cast(gradInputTransposed, out->GetDataType(), uniqueExecutor.get());
+        CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+        auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }else {
+        auto targetCasted = l0op::Cast(targetContiguous, target->GetDataType(), uniqueExecutor.get());
+        CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        const std::string& reductionStr = GetReductionStr(reduction);
+
+        // 进行NLLLossGrad计算
+        const aclTensor* gradInput = l0op::NLLLossGrad(
+            gradOutputCast, selfCast, targetCasted, weightCast, reductionStr, ignoreIndex, totalWeightCast,
+            uniqueExecutor.get());
+        CHECK_RET(gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 将计算结果转换成输出out的数据类型
+        auto castOut = l0op::Cast(gradInput, out->GetDataType(), uniqueExecutor.get());
+        CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+        auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
