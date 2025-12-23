@@ -43,7 +43,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     // 8bit时只在filter_format=NDHWC放开基本块tiling，否则理论建模对8bit容易失效。
     const auto filter_desc = context_->GetInputDesc(FILTER_INDEX);
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
-    bool is8bit = static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
+    bool is8bit = static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
         return false;
     }
@@ -67,7 +67,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     uint64_t bestBaseN =
         runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_256;
     bestBaseN = std::min(bestBaseN, tilingRunInfo_.nValue);
-    if (tilingRunInfo_.kValue * bestBaseN * dtypeByte_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
+    if (tilingRunInfo_.kValue * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
         return true;
     }
     return false;
@@ -117,30 +117,30 @@ void Conv3DDXV2FullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
     // 选取原则二: K小N大是FIXP Bound，L0C开PingPong; K小N小根据两边数量关系决定是否开pingpong
     uint32_t bestBaseM = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseN = BASIC_BLOCK_SIZE_256;
-    uint32_t bestBaseK = BASIC_BLOCK_SIZE_128 / dtypeByte_;
+    uint32_t bestBaseK = BASIC_BLOCK_SIZE_128 / dtypeByteL0b_;
     if (IsSocVersionFuse(context_)) {
         CloseL0PingPong(l0Params); // 耦合架构scalar bound严重，pingpong性能无收益，关闭pingpong可以掩盖scalar时间
     }
     if (tilingRunInfo_.kValue > MAX_BASE_MN) {
-        bestBaseN = (BASIC_BLOCK_SIZE_64 * TWO_U32) / dtypeByte_;
+        bestBaseN = (BASIC_BLOCK_SIZE_64 * TWO_U32) / dtypeByteL0b_;
     } else if (tilingRunInfo_.kValue > BASIC_BLOCK_SIZE_512) {
-        bestBaseN = (BASIC_BLOCK_SIZE_128 * TWO_U32) / dtypeByte_;
+        bestBaseN = (BASIC_BLOCK_SIZE_128 * TWO_U32) / dtypeByteL0b_;
     } else if (tilingRunInfo_.kValue > BASIC_BLOCK_SIZE_256) {
-        bestBaseN = (BASIC_BLOCK_SIZE_256 * TWO_U32) / dtypeByte_;
+        bestBaseN = (BASIC_BLOCK_SIZE_256 * TWO_U32) / dtypeByteL0b_;
     } else if (tilingRunInfo_.kValue > BASIC_BLOCK_SIZE_128) {
-        bestBaseN = (BASIC_BLOCK_SIZE_512 * TWO_U32) / dtypeByte_;
+        bestBaseN = (BASIC_BLOCK_SIZE_512 * TWO_U32) / dtypeByteL0b_;
     } else {
         // 下方的判定条件为经验值，k很小同时n也很小时，可能混有MTE2、MTE1、scalar bound，此时c0 DB不一定有收益
         if (tilingRunInfo_.nValue >= tilingRunInfo_.kValue * TWO ||
             tilingRunInfo_.nValue >= static_cast<uint64_t>(BASIC_BLOCK_SIZE_128)) {
             l0Params.cl0Pbuffer = DB_ON;
         }
-        bestBaseN = (BASIC_BLOCK_SIZE_512 * TWO_U32) / dtypeByte_;
+        bestBaseN = (BASIC_BLOCK_SIZE_512 * TWO_U32) / dtypeByteL0b_;
     }
     bestBaseM = platformInfo_.l0_c_size / (bestBaseN * FOUR_U32 * l0Params.cl0Pbuffer); // 4: size of float
-    uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByte_);
+    uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
     bestBaseM = std::min(bestBaseM, maxL0ABaseM); // L0A_SIZE的上界保护
-    bestBaseK = platformInfo_.l0_ab_size / (bestBaseN * dtypeByte_ * l0Params.bl0Pbuffer);
+    bestBaseK = platformInfo_.l0_ab_size / (bestBaseN * dtypeByteL0b_ * l0Params.bl0Pbuffer);
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
     l0Params.baseK = bestBaseK;

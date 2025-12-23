@@ -166,7 +166,7 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitH(Intf *self, uint32_
     Dn2NzParams dn2NzParams;
     dn2NzParams.dnNum = curCinSize; // B: cin
     dn2NzParams.srcDnMatrixStride = self->ctx.dkHkWk_; // src B stride (unit: element)
-    dn2NzParams.dstNzMatrixStride = 1 << self->ctx.tiling_->c0Bits; // dst B stride (unit: element)
+    dn2NzParams.dstNzMatrixStride = 1 << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
 
     dn2NzParams.dValue = curCoutSize; // D: cout
     dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_; // src D stride (unit: element)
@@ -181,7 +181,7 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitH(Intf *self, uint32_
     for (uint32_t i = 0; i < self->ctx.splitHkList_[self->ctx.splitIndex_]; i++) {
         DataCopy(useB1Buf[dstB1Offset], self->ctx.weightGlobal_[out2B1SrcAddrOffset + srcGmOffset], dn2NzParams);
         srcGmOffset += static_cast<uint64_t>(self->ctx.tiling_->wk) * self->ctx.tiling_->strideH;
-        dstB1Offset += self->ctx.splitWkList_[self->ctx.splitIndex_] * (dn2NzParams.dstNzNStride << self->ctx.tiling_->c0Bits);
+        dstB1Offset += self->ctx.splitWkList_[self->ctx.splitIndex_] * (dn2NzParams.dstNzNStride << self->ctx.tiling_->c0BitsB);
     }
 }
 
@@ -234,7 +234,7 @@ __aicore__ inline void LoadToB1Nd2NzTranspose(Intf *self, uint32_t curCinSize, u
         dn2NzParams.srcDnMatrixStride = self->ctx.tiling_->cinG; // src B stride (unit: element)
         dn2NzParams.srcDValue = self->ctx.tiling_->cinG * self->ctx.dkHkWk_; // src D stride (unit: element)
     }
-    dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0Bits; // dst B stride (unit: element)
+    dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
     dn2NzParams.dstNzC0Stride = self->ctx.singleShapeHWk_ * curCin1Cin0Size; // dst D stride (unit: 32B)
 
     dn2NzParams.nValue = curCinSize; // N: cin
@@ -268,7 +268,7 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf *self, uint32_t curCinSi
     Dn2NzParams dn2NzParams;
     dn2NzParams.dnNum = self->ctx.splitWkList_[self->ctx.splitIndex_]; // B: hkwk
     dn2NzParams.srcDnMatrixStride = cinOffset * strideW; // src B stride (unit: element)
-    dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0Bits; // dst B stride (unit: element)
+    dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
 
     dn2NzParams.dValue = curCoutSize; // D: cout
     dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_; // src D stride (unit: element)
@@ -355,7 +355,7 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf *self, uint32_t curC
     nd2NzParams.srcNdMatrixStride = self->ctx.tiling_->cinG * self->ctx.tiling_->cout; // src B stride (unit: element)
     nd2NzParams.srcDValue = self->ctx.tiling_->cout; // src N stride (unit: element)
 
-    nd2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0Bits; // dst B stride (unit: element)
+    nd2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
     nd2NzParams.dstNzC0Stride = self->ctx.singleShapeHWk_ * curCin1Cin0Size; // dst D stride (unit: 32B)
     nd2NzParams.dstNzNStride = 1; // dst N stride (unit: 32B)
 

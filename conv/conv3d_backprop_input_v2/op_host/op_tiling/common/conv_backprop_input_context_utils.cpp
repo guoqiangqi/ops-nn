@@ -518,7 +518,9 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
   if (IsSocVersionFuse(context)) {
     bool isInt8Flag = otherParams.a_dtype == ge::DT_INT8 && otherParams.b_dtype == ge::DT_INT8 &&
       (otherParams.c_dtype == ge::DT_INT8 || otherParams.c_dtype == ge::DT_FLOAT16);
-    dtypeSupportFlag = isFp16Flag || isInt8Flag;
+    bool isFp16Int8Flag = otherParams.a_dtype == ge::DT_FLOAT16 && otherParams.b_dtype == ge::DT_INT8 &&
+      (otherParams.c_dtype == ge::DT_INT8 || otherParams.c_dtype == ge::DT_FLOAT16);
+    dtypeSupportFlag = isFp16Flag || isInt8Flag || isFp16Int8Flag;
     dtypeCheckLog = "fp16 and int8";
   }
   OP_CHECK_IF(
@@ -586,7 +588,9 @@ static bool UpdateShapeParams(const gert::TilingContext *context, const Conv3dBp
   otherParams.a_shape.w = out_backprop_shape_ncdhw.w;
   // only support fp16 now
   otherParams.a_shape.c0 = kDtypeBlockReduceMap.at(otherParams.a_dtype);
-  otherParams.a_shape.c1 = Ops::Base::CeilDiv(otherParams.a_shape.c, otherParams.a_shape.c0);
+  otherParams.b_shape.c0 = kDtypeBlockReduceMap.at(otherParams.b_dtype);
+  otherParams.a_shape.c1 = Ops::Base::CeilDiv(otherParams.a_shape.c, otherParams.b_shape.c0);
+  otherParams.b_shape.c1 = Ops::Base::CeilDiv(otherParams.b_shape.c, otherParams.b_shape.c0);
   // c_shape means y shape
   otherParams.c_shape.c = y_shape_ncdhw.c;
   otherParams.c_shape.d = y_shape_ncdhw.d;
@@ -603,8 +607,6 @@ static bool UpdateShapeParams(const gert::TilingContext *context, const Conv3dBp
   otherParams.filter_d_dilation = (otherParams.b_shape.d - 1) * runInfoV2.dilation_d + 1;
   otherParams.filter_h_dilation = (otherParams.b_shape.h - 1) * runInfoV2.dilation_h + 1;
   otherParams.filter_w_dilation = (otherParams.b_shape.w - 1) * runInfoV2.dilation_w + 1;
-  otherParams.b_shape.c0 = kDtypeBlockReduceMap.at(otherParams.b_dtype);
-  otherParams.b_shape.c1 = Ops::Base::CeilDiv(otherParams.b_shape.c, otherParams.b_shape.c0);
 
   return true;
 }
@@ -635,7 +637,7 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext *context, size_t filt
     otherParams.filter_co0 = BYTE_BLOCK / runInfoV2.b_dtype_bytes;
     otherParams.co1g = Ops::Base::CeilDiv(
       otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups,
-      otherParams.c_shape.c0);
+      otherParams.b_shape.c0);
     otherParams.filter_ci0 = kBlockSize;
   }
   otherParams.co1g_reduce = otherParams.co1g;
