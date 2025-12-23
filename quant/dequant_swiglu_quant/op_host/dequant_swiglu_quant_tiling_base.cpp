@@ -682,7 +682,7 @@ bool DequantSwigluQuantTiling::CheckKernelUBUpBound() {
         allocateUb += alignTileLength * sizeof(float) * STATIC_BF16_INT16_TBUF_NUM_HALF;
     } else if (quantMode == 1) {
         // dynamic mode
-        allocateUb += alignTileLength * baseRowLen * sizeof(float) * NUMBER_OF_INPUT_SIZE;
+        allocateUb += alignTileLength * baseRowLen * sizeof(float) * DYNAMIC_BF16_INT16_TBUF_NUM_HALF;
         allocateUb += alignNumRound * sizeof(float);
     }
     if (tilingData.get_quantScaleIsEmpty() == 0) {
