@@ -9,25 +9,25 @@
  */
 
 /* !
- * \file batch_matmul_v3_asw_bl1_full_load_tiling.h
+ * \file batch_matmul_v3_asw_al1_full_load_basic_tiling.h
  * \brief
  */
 
-#ifndef __OP_HOST_BATCH_MATMUL_V3_ASW_BL1_FULL_LOAD_TILING_H__
-#define __OP_HOST_BATCH_MATMUL_V3_ASW_BL1_FULL_LOAD_TILING_H__
+#ifndef __OP_HOST_BATCH_MATMUL_V3_ASW_AL1_FULL_LOAD_BASIC_TILING_H__
+#define __OP_HOST_BATCH_MATMUL_V3_ASW_AL1_FULL_LOAD_BASIC_TILING_H__
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
-#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_asw_full_load_tiling.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace matmul_v3_advanced;
-class BatchMatMulV3AswBL1FullLoadTiling : public MatMulV3AswFullLoadTiling {
+class BatchMatMulV3AswAL1FullLoadBasicTiling : public MatMulV3BasicAswtTiling {
 public:
-    BatchMatMulV3AswBL1FullLoadTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
-        : MatMulV3AswFullLoadTiling(context, cfg) {};
+    BatchMatMulV3AswAL1FullLoadBasicTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
+        : MatMulV3BasicAswtTiling(context, cfg) {};
 
-    ~BatchMatMulV3AswBL1FullLoadTiling() override {};
+    ~BatchMatMulV3AswAL1FullLoadBasicTiling() override = default;
 
 protected:
     bool IsCapable() override;
@@ -35,10 +35,7 @@ protected:
     ge::graphStatus DoOpTiling() override;
 
     uint64_t GetTilingKey() const override;
-
-protected:
-    bool isBl1MulCoreLoad_{false};
 };
 }
 }
-#endif // __OP_HOST_BATCH_MATMUL_V3_ASW_BL1_FULL_LOAD_TILING_H__
+#endif // __OP_HOST_BATCH_MATMUL_V3_ASW_AL1_FULL_LOAD_BASIC_TILING_H__
