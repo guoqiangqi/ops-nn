@@ -725,12 +725,17 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 空tensor在kernel中支持，91095场景
-    if ((gradOut->IsEmpty() || input->IsEmpty() || mean->IsEmpty() || rstd->IsEmpty()) &&
-        !gamma->IsEmpty() && socVersion == SocVersion::ASCEND910_95) {
+    bool isNeedProcessEmpty = (socVersion == SocVersion::ASCEND910_95 && (gradOut->IsEmpty() || input->IsEmpty()
+                               || mean->IsEmpty() || rstd->IsEmpty()) && !gammaContiguous->IsEmpty());
+    if (isNeedProcessEmpty) {
         ret = ComputeGroupNormBackwardEmptyInput(
             gradOutContiguous, inputContiguous, meanContiguous, rstdContiguous, gammaContiguous, N, C, group,
             outputMask, gradGammaOut, gradBetaOut, workspaceSize, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        return ACLNN_SUCCESS;
+    } else if (socVersion == SocVersion::ASCEND910_95 && gammaContiguous->IsEmpty()) {
+        *workspaceSize = 0UL;
+        uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
