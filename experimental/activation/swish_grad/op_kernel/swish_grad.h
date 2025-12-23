@@ -91,7 +91,6 @@ __aicore__ inline void KernelSwishGrad<TYPE_X>::Init(GM_ADDR grad, GM_ADDR x, GM
         pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
     }
-
 }
 
 template <typename TYPE_X>
