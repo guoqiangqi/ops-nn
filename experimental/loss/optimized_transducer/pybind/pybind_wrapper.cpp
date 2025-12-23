@@ -1,12 +1,11 @@
 #include <torch/script.h>
 #include <torch/torch.h>
+#include <tuple>
 
-// ACL 头文件
 #include "acl/acl.h"
 #include "aclnn_optimized_transducer.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 
-// 错误检查宏
 #define ACL_CHECK(expr)                                                         \
     do {                                                                        \
         aclError __ret = (expr);                                               \
@@ -17,7 +16,6 @@
         }                                                                       \
     } while (0)
 
-// 获取 ACL 数据类型
 aclDataType getAclDataType(const torch::Tensor& tensor) {
     switch (tensor.scalar_type()) {
         case torch::kFloat32: return ACL_FLOAT;
@@ -33,7 +31,6 @@ aclDataType getAclDataType(const torch::Tensor& tensor) {
     }
 }
 
-// 创建 aclTensor
 aclTensor* createAclTensor(const torch::Tensor& tensor) {
     auto contiguous_tensor = tensor.contiguous();
     
@@ -59,15 +56,12 @@ aclTensor* createAclTensor(const torch::Tensor& tensor) {
     return acl_tensor;
 }
 
-// 获取当前 NPU Stream - 适配 PyTorch 2.1
 aclrtStream getCurrentNPUStream() {
     int device_index = 0;
-    // PyTorch 2.1 + torch_npu 的 API
     c10_npu::NPUStream npu_stream = c10_npu::getCurrentNPUStream(device_index);
     return static_cast<aclrtStream>(npu_stream.stream());
 }
 
-// 管理 aclTensor 生命周期
 class AclTensorGuard {
 public:
     AclTensorGuard() = default;
@@ -90,7 +84,6 @@ private:
     std::vector<aclTensor*> tensors_;
 };
 
-// 管理 workspace 内存
 class WorkspaceGuard {
 public:
     explicit WorkspaceGuard(uint64_t size) : ptr_(nullptr), size_(size) {
@@ -116,15 +109,13 @@ private:
     uint64_t size_;
 };
 
-// NPU 实现
-torch::Tensor RNNTOpForwardNPU(
-    const torch::Tensor& logits,
-    const torch::Tensor& targets,
-    const torch::Tensor& logit_lengths,
-    const torch::Tensor& target_lengths,
+std::tuple<torch::Tensor, torch::Tensor> RNNTOpForwardNPU(
+    const torch::Tensor& logits,      // [Σ(T*U), V] 压缩格式
+    const torch::Tensor& targets,     // [B, maxU]
+    const torch::Tensor& logit_lengths,   // [B]
+    const torch::Tensor& target_lengths,  // [B]
     int64_t blank_id
 ) {
-    // 输入验证 - PyTorch 2.1 使用 PrivateUse1 表示 NPU
     TORCH_CHECK(logits.device().type() == c10::DeviceType::PrivateUse1,
                 "logits must be on NPU device");
     TORCH_CHECK(targets.device().type() == c10::DeviceType::PrivateUse1,
@@ -134,13 +125,11 @@ torch::Tensor RNNTOpForwardNPU(
     TORCH_CHECK(target_lengths.device().type() == c10::DeviceType::PrivateUse1,
                 "target_lengths must be on NPU device");
     
-    // 数据类型验证 - 只支持 float32
     TORCH_CHECK(logits.scalar_type() == torch::kFloat32,
                 "logits must be float32 type, only float32 is supported");
     
     int64_t batchSize = logit_lengths.size(0);
     
-    // 确定 clamp 值（使用默认值，实际可以通过其他方式传递）
     double clamp = -1.0;
     bool fused_log_softmax = true;
     double actual_clamp;
@@ -152,20 +141,14 @@ torch::Tensor RNNTOpForwardNPU(
         actual_clamp = clamp;
     }
     
-    // 确保张量连续
     auto logits_contig = logits.contiguous();
     auto targets_contig = targets.contiguous();
     auto logit_lengths_contig = logit_lengths.contiguous();
     auto target_lengths_contig = target_lengths.contiguous();
     
-    // 创建输出张量
-    auto options_fp32 = torch::TensorOptions()
-        .dtype(torch::kFloat32)
-        .device(logits.device());
-    torch::Tensor loss = torch::empty({batchSize}, options_fp32);
-    torch::Tensor grad = torch::empty_like(logits_contig);
+    torch::Tensor loss = logits_contig.new_empty({batchSize});
+    torch::Tensor grad = logits_contig.new_empty(logits_contig.sizes());
     
-    // 使用 RAII 管理资源
     AclTensorGuard tensor_guard;
     
     aclTensor* logits_acl = createAclTensor(logits_contig);
@@ -186,7 +169,6 @@ torch::Tensor RNNTOpForwardNPU(
     aclTensor* grad_acl = createAclTensor(grad);
     tensor_guard.add(grad_acl);
     
-    // 获取 workspace 大小
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     
@@ -229,15 +211,26 @@ torch::Tensor RNNTOpForwardNPU(
         );
     }
     
-    return loss;
+    return std::make_tuple(loss, grad);
 }
 
-// 1. 在 C++ 中定义算子 schema（命名空间与 Python 侧保持一致）
-TORCH_LIBRARY(optimized_transducer, m) {
-    m.def("rnnt_loss(Tensor logits, Tensor targets, Tensor logit_lengths, Tensor target_lengths, int blank_id) -> Tensor");
-}
+#include <torch/extension.h>
 
-// 2. 注册 NPU 实现（Ascend 使用 PrivateUse1）
-TORCH_LIBRARY_IMPL(optimized_transducer, PrivateUse1, m) {
-    m.impl("rnnt_loss", &RNNTOpForwardNPU);
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.doc() = "Optimized Transducer RNN-T Loss for Ascend NPU";
+    m.def("rnnt_loss", &RNNTOpForwardNPU,
+          "Compute RNN-T loss and gradients on NPU\n\n"
+          "Args:\n"
+          "    logits: [sum(T*U), V] float32 tensor on NPU\n"
+          "    targets: [B, maxU] int32 tensor on NPU\n"
+          "    logit_lengths: [B] int32 tensor on NPU\n"
+          "    target_lengths: [B] int32 tensor on NPU\n"
+          "    blank_id: blank token id\n\n"
+          "Returns:\n"
+          "    tuple(loss, grad): loss [B], grad [sum(T*U), V]",
+          py::arg("logits"),
+          py::arg("targets"),
+          py::arg("logit_lengths"),
+          py::arg("target_lengths"),
+          py::arg("blank_id") = 0);
 }
