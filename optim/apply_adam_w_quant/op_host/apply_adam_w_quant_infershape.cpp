@@ -12,14 +12,78 @@
  * \file apply_adam_w_quant_infershape.cc
  * \brief
  */
+using namespace ge;
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
 namespace ops {
+static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
+static constexpr int64_t IDX_2 = 2;
+static constexpr int64_t IDX_3 = 3;
+static constexpr int64_t IDX_4 = 4;
+static constexpr int64_t IDX_5 = 5;
+static constexpr int64_t IDX_6 = 6;
+static constexpr int64_t IDX_7 = 7;
+static constexpr int64_t IDX_8 = 8;
 static ge::graphStatus InferShape4ApplyAdamWQuant(gert::InferShapeContext* context)
 {
+    OP_LOGD(context, "Begin to do InferShape4ApplyAdamWQuant");
+
+    // get input shapes
+    auto varShape = context->GetInputShape(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    auto stateMShape = context->GetInputShape(IDX_2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, stateMShape);
+    auto stateVShape = context->GetInputShape(IDX_3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, stateVShape);
+    auto absMShape = context->GetInputShape(IDX_6);
+    OP_CHECK_NULL_WITH_CONTEXT(context, absMShape);
+    auto absVShape = context->GetInputShape(IDX_7);
+    OP_CHECK_NULL_WITH_CONTEXT(context, absVShape);
+
+    // get output shapes
+    auto y1Shape = context->GetOutputShape(IDX_0);
+    auto y2Shape = context->GetOutputShape(IDX_1);
+    auto y3Shape = context->GetOutputShape(IDX_2);
+    auto y4Shape = context->GetOutputShape(IDX_3);
+    auto y5Shape = context->GetOutputShape(IDX_4);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y3Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y4Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, y5Shape);
+
+    *y1Shape = *varShape;
+    *y2Shape = *stateMShape;
+    *y3Shape = *stateVShape;
+    *y4Shape = *absMShape;
+    *y5Shape = *absVShape;
+
+    OP_LOGD(context, "End to do InferShape4ApplyAdamWQuant");
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdamWQuant).InferShape(InferShape4ApplyAdamWQuant);
+static graphStatus InferDataType4ApplyAdamWQuant(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context, "Begin to do InferDataType4ApplyAdamWQuant");
+
+    auto inputVarDtype = context->GetInputDataType(IDX_0);
+    auto inputStateMDtype = context->GetInputDataType(IDX_2);
+    auto InputStateVDtype = context->GetInputDataType(IDX_3);
+    auto inputAbsMDtype = context->GetInputDataType(IDX_6);
+    auto inputAbsVDtype = context->GetInputDataType(IDX_7);
+
+    context->SetOutputDataType(IDX_0, inputVarDtype);
+    context->SetOutputDataType(IDX_1, inputStateMDtype);
+    context->SetOutputDataType(IDX_2, InputStateVDtype);
+    context->SetOutputDataType(IDX_3, inputAbsMDtype);
+    context->SetOutputDataType(IDX_4, inputAbsVDtype);
+
+    OP_LOGD(context, "End to do InferDataType4ApplyAdamWQuant");
+
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ApplyAdamWQuant).InferShape(InferShape4ApplyAdamWQuant).InferDataType(InferDataType4ApplyAdamWQuant);
 } // namespace ops
