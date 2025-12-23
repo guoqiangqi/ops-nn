@@ -84,4 +84,9 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_sigmoid_grad](./examples/test_aclnn_sigmoid_grad.cpp) | 通过[aclnnSigmoidBackward](./docs/aclnnSigmoidBackward.md)接口方式调用SigmoidGrad算子。    |
-| 图模式调用 | -   | 通过[算子IR](./op_graph/sigmoid_grad_proto.h)构图方式调用SigmoidGrad算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| hth810 | 个人开发者 | SigmoidGrad | 2025/11/28 | SigmoidGrad算子适配开源仓 |

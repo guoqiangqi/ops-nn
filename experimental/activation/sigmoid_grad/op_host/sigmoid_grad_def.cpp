@@ -84,9 +84,7 @@ namespace ops {
                     .ExtendCfgInfo("opFile.value", "sigmoid_grad");  // 对应kernel入口文件名
 
             // 支持的芯片版本
-            this->AICore().AddConfig("ascend910b", aicoreConfig);
-            this->AICore().AddConfig("ascend910_93", aicoreConfig);
-        }
+            this->AICore().AddConfig("ascend910b", aicoreConfig);        }
     };
 
     OP_ADD(SigmoidGrad);  // 添加算子信息库
