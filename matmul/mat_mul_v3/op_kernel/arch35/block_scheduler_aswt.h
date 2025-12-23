@@ -65,7 +65,7 @@ public:
     uint8_t l1BuferNum_{0};
     uint8_t l0cDB_{1};
     uint8_t ubDB_{1};
-    L2CacheMode l2CacheDisable_;
+    L2CacheMode l2CacheDisable_{L2CacheMode::L2_CACHE_DEFAULT};
     int64_t sliceM_{1};
     int64_t srcNdStride_{1};
     int64_t mL1NormCnt_{0};
@@ -168,12 +168,14 @@ public:
 
     __aicore__ inline bool GetAL2CacheDisable()
     {
-        return (l2CacheDisable_ == L2CacheMode::A_L2_CACHE_DISABLE);
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::A_L2_CACHE_DISABLE);
     }
 
     __aicore__ inline bool GetBL2CacheDisable()
     {
-        return (l2CacheDisable_ == L2CacheMode::B_L2_CACHE_DISABLE);
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::B_L2_CACHE_DISABLE);
     }
 
     __aicore__ inline Shape<int64_t, int64_t> GetSliceParams()
