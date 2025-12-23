@@ -17,7 +17,7 @@ static aclTensor* toAclTensor(const torch::Tensor& t) {
     auto c = t.contiguous();
     std::vector<int64_t> sh(c.sizes().begin(), c.sizes().end());
     std::vector<int64_t> st(c.strides().begin(), c.strides().end());
-    return aclCreateTensor(sh.data(), sh.size(), toAclDtype(c), st.data(), 0, 
+    return aclCreateTensor(sh.data(), sh.size(), toAclDtype(c.scalar_type()), st.data(), 0, 
                            ACL_FORMAT_ND, sh.data(), sh.size(), c.data_ptr());
 }
 
