@@ -16,9 +16,17 @@ from pathlib import Path
 
 
 def _get_op():
-    so_path = Path(__file__).with_name("optimized_transducer_ascend_ops.abi3.so")
-    torch.ops.load_library(str(so_path))
-    return torch.ops.optimized_transducer.rnnt_loss
+    """获取 rnnt_loss 函数 (pybind11 模块方式)"""
+    import sys
+    
+    # 将当前目录加入路径
+    current_dir = str(Path(__file__).parent)
+    if current_dir not in sys.path:
+        sys.path.insert(0, current_dir)
+    
+    # 直接导入 pybind11 模块
+    import optimized_transducer_ascend_ops
+    return optimized_transducer_ascend_ops.rnnt_loss
 
 
 def test_optimized_transducer():
@@ -33,21 +41,26 @@ def test_optimized_transducer():
     vocab_size = 5  # 词汇表大小（包含 blank）
     max_target_len = 3
     max_time = 4
+    max_u = max_target_len + 1  # U = target_len + 1
 
-    # logits: (B, T, U, V)
-    logits = torch.randn(batch_size, max_time, max_target_len + 1, vocab_size, dtype=torch.float32, device=device)
+    # 计算压缩格式的总位置数: Σ(T_i * U_i)
+    # 这里简化为所有样本使用相同的 T 和 U
+    total_positions = batch_size * max_time * max_u
 
-    # targets: (B, U-1) - 目标序列（不包含 blank）
-    targets = torch.randint(0, vocab_size - 1, (batch_size, max_target_len), dtype=torch.int64, device=device)
+    # logits: [Σ(T*U), V] - 2D 压缩格式
+    logits = torch.randn(total_positions, vocab_size, dtype=torch.float32, device=device)
+
+    # targets: (B, maxU) - 目标序列
+    targets = torch.randint(0, vocab_size - 1, (batch_size, max_target_len), dtype=torch.int32, device=device)
 
     # logit_lengths: (B,) - encoder 有效长度
-    logit_lengths = torch.tensor([max_time, max_time], dtype=torch.int64, device=device)
+    logit_lengths = torch.tensor([max_time, max_time], dtype=torch.int32, device=device)
 
     # target_lengths: (B,) - target 真实长度
-    target_lengths = torch.tensor([max_target_len, max_target_len - 1], dtype=torch.int64, device=device)
+    target_lengths = torch.tensor([max_target_len, max_target_len], dtype=torch.int32, device=device)
 
-    # blank_id: -1 表示最后一个 class
-    blank_id = vocab_size-1
+    # blank_id: 0 表示 blank token
+    blank_id = 0
 
     op = _get_op()
 
@@ -56,7 +69,8 @@ def test_optimized_transducer():
     print("=" * 50)
     print(f"Batch size: {batch_size}")
     print(f"Vocab size: {vocab_size}")
-    print(f"logits shape: {logits.shape}")
+    print(f"Total positions (Σ T*U): {total_positions}")
+    print(f"logits shape: {logits.shape}  (压缩格式 [Σ(T*U), V])")
     print(f"targets shape: {targets.shape}")
     print(f"logit_lengths: {logit_lengths}")
     print(f"target_lengths: {target_lengths}")
@@ -65,7 +79,7 @@ def test_optimized_transducer():
 
     # 调用算子
     try:
-        loss = op(
+        loss, grad = op(
             logits,
             targets,
             logit_lengths,
@@ -76,11 +90,15 @@ def test_optimized_transducer():
         print("✓ 算子执行成功")
         print(f"Loss shape: {loss.shape}")
         print(f"Loss values: {loss.cpu().numpy()}")
+        print(f"Grad shape: {grad.shape}")
+        print(f"Grad first 5 values: {grad.flatten()[:5].cpu().numpy()}")
         print("=" * 50)
 
         return True
     except Exception as e:
+        import traceback
         print(f"✗ 算子执行失败: {e}")
+        traceback.print_exc()
         print("=" * 50)
         return False
 
