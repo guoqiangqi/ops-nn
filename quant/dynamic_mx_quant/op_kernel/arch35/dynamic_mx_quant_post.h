@@ -315,22 +315,26 @@ __aicore__ inline void DynamicMxQuantPost::NonTailAxisZeroMediumCompute()
     int64_t rowTailLoop_ = ((axisSize_ + 1) - (LoopNum - 1) * DIGIT_TWO * rowPerLoop_) / DIGIT_TWO;
 
     for (int64_t i = 0; i < preAxisSize_; ++i) {
-        for (int64_t j = 0; j < LoopNum; ++j) {
+        for (int64_t j = 0; j < LoopNum-1; ++j) {
             int64_t colSize = colLoopBlockSize_;
             int64_t wsGmOffset1 = i * axisSize_ * lastSize_ + 2 * j * rowPerLoop_ * lastSize_;
             int64_t wsGmOffset2 = wsGmOffset1 + lastSize_;
             int64_t scaleGmOffset = i * (axisSize_ + 1) * lastSize_ + 2 * j * rowPerLoop_ * lastSize_;
-
-            if (j == LoopNum - 1) {
-                CopyInPaddingZero(wsGmOffset1, wsGmOffset2, colSize, rowTailLoop_, 1);
-            } else {
-                CopyIn(wsGmOffset1, wsGmOffset2, colSize, rowPerLoop_);
-            }
+            CopyIn(wsGmOffset1, wsGmOffset2, colSize, rowPerLoop_);
             auto scaleOut = scaleQueue.AllocTensor<uint8_t>();
             scaleQueue.EnQue(scaleOut);
             ComputeInterleave(colSize * rowPerLoop_);
             CopyOut(scaleGmOffset, colSize * rowPerLoop_, DIGIT_TWO);
         }
+        int64_t colSize = colLoopBlockSize_;
+        int64_t wsGmOffset1 = i * axisSize_ * lastSize_ + 2 * (LoopNum-1) * rowPerLoop_ * lastSize_;
+        int64_t wsGmOffset2 = wsGmOffset1 + lastSize_;
+        int64_t scaleGmOffset = i * (axisSize_ + 1) * lastSize_ + 2 * (LoopNum-1) * rowPerLoop_ * lastSize_;      
+        CopyInPaddingZero(wsGmOffset1, wsGmOffset2, colSize, rowTailLoop_, 1);       
+        auto scaleOut = scaleQueue.AllocTensor<uint8_t>();
+        scaleQueue.EnQue(scaleOut);
+        ComputeInterleave(colSize * rowPerLoop_);
+        CopyOut(scaleGmOffset, colSize * rowTailLoop_, DIGIT_TWO);
     }
 }
 

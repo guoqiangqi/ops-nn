@@ -735,6 +735,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeScalesA
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
         // Calculate elements at odd positions
+        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(
+            auxRegs.zeroMask, Regs.expMaxRegTensor, auxRegs.zeroRegTensor, auxRegs.p0);
         AscendC::MicroAPI::Cast<float, DTYPE_X, castTraitZero>(
             Regs.maxFP32RegTensor0, (AscendC::MicroAPI::RegTensor<DTYPE_X>&)Regs.expMaxRegTensor, auxRegs.p0);
         AscendC::MicroAPI::Mul(
@@ -817,8 +819,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf::ComputeScalesA
 
         AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(
             auxRegs.infMask, Regs.expMaxRegTensor, auxRegs.maxEleRegTensor, auxRegs.p0);
-        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(
-            auxRegs.zeroMask, Regs.expMaxRegTensor, auxRegs.zeroRegTensor, auxRegs.p0);
+        
     } else {
         AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(
             auxRegs.infMask, Regs.expMaxRegTensor, auxRegs.maxEleRegTensor, auxRegs.p0);

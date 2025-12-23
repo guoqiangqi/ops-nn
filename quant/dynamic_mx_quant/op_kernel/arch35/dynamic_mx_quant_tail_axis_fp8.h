@@ -740,15 +740,14 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U>::ComputeScalecuBLAS(
 
             AscendC::MicroAPI::Cast<float, T, castTraitHalf2Float>(
                 (AscendC::MicroAPI::RegTensor<float>&)max32, (AscendC::MicroAPI::RegTensor<T>&)max16, preMaskScale);
+            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
+            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
+
             AscendC::MicroAPI::Mul(
                 (AscendC::MicroAPI::RegTensor<float>&)max32, (AscendC::MicroAPI::RegTensor<float>&)max32,
                 (AscendC::MicroAPI::RegTensor<float>&)invMax, preMaskScale);
             AscendC::MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScale);
             AscendC::MicroAPI::And(man32, max32, manMaskFP32, preMaskScale);
-
-            AscendC::MicroAPI::And(normalExp32, max32, expMask, preMaskScale);
-            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(cmpResult, normalExp32, expMask, preMaskScale);
-            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, normalExp32, zeroRegTensor32, preMaskScale);
 
             AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, zeroForAll, preMaskScale);
             AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p1, exp32, Exp254, preMaskScale);

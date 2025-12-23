@@ -116,7 +116,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype>::InitParams()
     int64_t headCoreNum = tilingData_->totalTaskNum <= tilingData_->totalCoreNum ?
                               tilingData_->totalTaskNum :
                               tilingData_->totalTaskNum % tilingData_->usedCoreNum;
-    if (blockIdx_ <= headCoreNum) {
+    if (blockIdx_ < headCoreNum) {
         loopPerCore_ = tilingData_->rowPerHeadCore;
         blockOffset_ = blockIdx_ * loopPerCore_;
     } else {
