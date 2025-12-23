@@ -88,7 +88,7 @@ aclnnStatus aclnnGeGlu(
       <td>dim</td>
       <td>输入</td>
       <td>可选入参。</td>
-      <td><ul><li>设定的slice轴，需要对self对应的轴进行对半切。</li><li>dim对应的self的轴必须是双数。</li></ul></td>
+      <td><ul><li>设定的slice轴，需要对self对应的轴进行对半分割。</li><li>dim对应的self的轴必须是偶数。</li></ul></td>
       <td>INT</td>
       <td>-</td>
       <td>-</td>

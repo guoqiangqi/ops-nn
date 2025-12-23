@@ -268,7 +268,7 @@ aclnnStatus aclnnBidirectionLSTMV2(
       <td>仅在batchSizeOptional不为空时生效。</td>
       <td>BOOL</td>
       <td>-</td>
-      <td>-</td>、‘
+      <td>-</td>
       <td>-</td>
     </tr>
        <tr>

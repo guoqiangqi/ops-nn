@@ -98,7 +98,7 @@ aclnnStatus aclnnGeGluBackward(
       <td>self</td>
       <td>输入</td>
       <td>GeGluBackward计算的入参，公式中的self。</td>
-      <td><ul><li>shape中除dim维外，其它维的大小跟gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
+      <td><ul><li>shape中除dim维外，其它维的大小与gradOutput一样，dim维的大小是gradOutput的两倍。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnGeGluBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>参数gradOutput、self、gelu、gradInput是空指针。</td>
+      <td>参数gradOutput、self、gelu、gradInput为空指针。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>

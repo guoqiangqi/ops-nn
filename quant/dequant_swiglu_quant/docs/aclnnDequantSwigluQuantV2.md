@@ -56,7 +56,7 @@
   out_i = Quant(swigluOut_i)
   $$
 
-  其中，x\_glu表示dequantOut<sub>i</sub>的偶数索引部分， x\_linear表示dequantOut<sub>i</sub>的奇数索引部分。
+  其中，x\_glu表示dequantOut<sub>i</sub>的偶数索引部分，x\_linear表示dequantOut<sub>i</sub>的奇数索引部分。
 
 ## 函数原型
 
@@ -176,7 +176,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>quantOffsetOptional</td>
       <td>输入</td>
       <td>量化的offset。</td>
-      <td><ul><li>quant_mode为动态时不需要quantOffset输入，静态量化中quantOffset必须输入，且数据类型与shape同quantScale</td>
+      <td><ul><li>quant_mode为动态时不需要quantOffset输入，静态量化中quantOffset必须输入，且数据类型与shape同quantScale。</td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
@@ -245,14 +245,8 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <tr>
       <td>swiglu_mode</td>
       <td>输入</td>
-      <td>表示 swiglu 的计算模式。</td>
-      <td>
-        <ul>
-          <li>取值范围为：[0, 1]。</li>
-          <li>0：表示传统 swiglu 计算方式。</li>
-          <li>1：表示 swiglu 的变种，使用奇偶分块方式，并支持 clamp_limit、激活系数以及偏差，0表示不使用，1表示使用，默认是0。</li>
-        </ul>
-      </td>
+      <td>表示swiglu的计算模式。</td>
+      <td><ul><li>取值范围为：[0, 1]。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种，使用奇偶分块方式，并支持clamp_limit、激活系数以及偏差，0表示不使用，1表示使用，默认是0。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -262,12 +256,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>clamp_limit</td>
       <td>输入</td>
       <td>表示变体swiglu使用的门限值。</td>
-      <td>
-        <ul>
-          <li>该参数为可选参数。</li>
-          <li>用于对输入进行裁剪，避免过大数值影响 swiglu 计算稳定性，默认值为 7.0。</li>
-        </ul>
-      </td>
+      <td><ul><li>该参数为可选参数。</li><li>用于对输入进行裁剪，避免过大数值影响swiglu计算稳定性，默认值为7.0。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -277,12 +266,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>glu_alpha</td>
       <td>输入</td>
       <td>表示变体swiglu使用的参数。</td>
-      <td>
-        <ul>
-          <li>该参数为可选参数。</li>
-          <li>用于调整 glu 激活函数中线性部分的缩放，默认值为 1.702。</li>
-        </ul>
-      </td>
+      <td><ul><li>该参数为可选参数。</li><li>用于调整glu激活函数中线性部分的缩放，默认值为1.702。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -291,13 +275,8 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <tr>
       <td>glu_bias</td>
       <td>输入</td>
-      <td>示变体swiglu使用的偏差参数。</td>
-      <td>
-        <ul>
-          <li>该参数为可选参数。</li>
-          <li>表用于在 swiglu 的线性计算中增加偏移，默认值为 1.0。</li>
-        </ul>
-      </td>
+      <td>表示变体swiglu使用的偏差参数。</td>
+      <td><ul><li>该参数为可选参数。</li><li>用于在swiglu的线性计算中增加偏移，默认值为1.0。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>

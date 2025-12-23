@@ -190,7 +190,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>输入x、weightScale或输出out的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+    <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
     <td rowspan="3">561002</td>
     <td>输入activateScaleOptional、biasOptional的数据类型不在支持的范围内。</td>
   </tr>
