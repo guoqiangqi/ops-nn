@@ -11,6 +11,7 @@
 #define ARCH35_ACT_UTILS_MATH_UTILS_H
 
 #include "device_utils.h"
+#include "kernel_operator_intf.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35::Act {
 template <typename T>
@@ -25,6 +26,13 @@ DEVICE constexpr T CeilAlign(T a, T b)
 {
     ASCENDC_ASSERT(b != 0, { X_LOG("Division by zero error!"); });
     return (a + b - 1) / b * b;
+}
+
+template <typename T>
+DEVICE constexpr T FloorAlign(T a, T b)
+{
+    ASCENDC_ASSERT(b != 0, { X_LOG("Division by zero error!"); });
+    return a / b * b;
 }
 
 template <typename T>

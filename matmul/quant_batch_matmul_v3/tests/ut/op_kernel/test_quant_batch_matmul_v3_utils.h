@@ -81,6 +81,8 @@ struct QuantBatchMatmulV3TestParam {
     uint64_t kernel_template_type;
     uint64_t pertoken;
     uint64_t option_attr;
+    // Tiling Key for A5 csv, default 0 in A2/A3
+    uint64_t tilingKey;
     std::string tilingData;
 };
 
@@ -178,6 +180,7 @@ public:
             param.kernel_template_type = stol(testParam[idx++]);
             param.pertoken = stol(testParam[idx++]);
             param.option_attr = stol(testParam[idx++]);
+            param.tilingKey = stol(testParam[idx++]);
             param.tilingData = testParam[idx++];
             params.push_back(param);
         }
@@ -229,7 +232,7 @@ public:
         if (param.kernelUtTarget == "quant_batch_matmul_v3_int32") {
             AscendC::SetKernelMode(KernelMode::AIC_MODE);
         } else {
-            AscendC::SetKernelMode(KernelMode::MIX_AIC_1_1);
+            AscendC::SetKernelMode(KernelMode::MIX_MODE);
         }
 
         auto wrapper = [param](

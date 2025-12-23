@@ -12,7 +12,7 @@
 #include "../constant.h"
 namespace WeightQuantBatchMatmulV2::Arch35::Act::Prologue {
 template <
-    typename ArchTag_, typename HighBitType, typename ScaleType, bool InnerK, uint64_t AivNum, bool HasOffset,
+    typename ArchTag_, typename HighBitType, typename ScaleType, bool InnerK, bool WeightNz, uint64_t AivNum, bool HasOffset,
     uint64_t UbInBufNum, uint64_t InnerSize, uint64_t VfN, uint64_t VfK, uint64_t UbOutBufNum, uint64_t UbInSize,
     uint64_t UbOutSize, uint64_t ScaleSize, uint64_t OffsetSize>
 struct BAntiquantScmc {
@@ -21,6 +21,7 @@ struct BAntiquantScmc {
     //   true:  nd nk, nz kn
     //   false: nd kn
     static constexpr bool INNER_K = InnerK;
+    static constexpr bool WEIGHT_NZ = WeightNz;
     static constexpr bool HAS_OFFSET = HasOffset;
     static constexpr uint64_t AIV_NUM = AivNum;
     // VecAntiQuantConfig
