@@ -62,10 +62,10 @@ aclnnStatus aclnnTransQuantParamV3GetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnTransQuantParamV3(
-  void          *workspace,
-  uint64_t       workspaceSize,
-  aclOpExecutor *executor,
-  aclrtStream    stream)
+  void                *workspace,
+  uint64_t             workspaceSize,
+  aclOpExecutor       *executor,
+  const aclrtStream    stream)
 ```
 
 ## aclnnTransQuantParamV3GetWorkspaceSize
