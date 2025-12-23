@@ -22,18 +22,17 @@ if(UT_TEST_ALL OR OP_API_UT)
       add_subdirectory(${SUBDIR})
     endif()
   endforeach()
+  gen_aclnn_with_opdef()
 
   ## add opapi so
   add_library(${OPHOST_NAME}_opapi SHARED
           $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
+          $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
           )
   target_sources(${OPHOST_NAME}_opapi PRIVATE empty_runtime.cpp)
-  add_library(opapi_lib SHARED IMPORTED)
-  set_target_properties(opapi_lib PROPERTIES IMPORTED_LOCATION ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi.so)
   target_link_libraries(${OPHOST_NAME}_opapi PRIVATE
           $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
           opapi_stub
-          opapi_lib
           )
 
   ## make ophost ut exe
