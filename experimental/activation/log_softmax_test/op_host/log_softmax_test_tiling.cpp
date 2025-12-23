@@ -133,7 +133,7 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
         }
         dims = 2;
         axis = 1;
-        coreNum = shape[0] < coreNum ? shape[0] : coreNum;
+        coreNum = (shape[0]*2) < coreNum ? (shape[0]*2) : coreNum;
     } else {
         // 当axis不是最后一个维度时，转换为3D
         for (int i = axis + 2; i < dims; i++) {
@@ -152,11 +152,26 @@ static ge::graphStatus LogSoftmaxTestTilingFunc(gert::TilingContext* context)
         }
         dims = 3;
         axis = 1;
-        if (dt == ge::DT_FLOAT16 || dt == ge::DT_FLOAT) {
-            int total = shape[0] * ((shape[2] + 63) / 64);
+        if (dt == ge::DT_FLOAT16) {
+            int total;
+            if(shape[0]*shape[2] <= 1024) {total = shape[0] * ((shape[2] + 63) / 64);}
+            else if(shape[2] >= 40*2048 || shape[1] <= 16) {total = ((shape[2] + 2047) / 2048)*shape[0];}
+            else {total = shape[0] * ((shape[2] + 255) / 256);}
+            total *= 2;
+            coreNum = total < coreNum ? total : coreNum;
+        } else if(dt == ge::DT_FLOAT) {
+            int total;
+            if(shape[2] >= 8192 || shape[1] <= 16) {total = shape[0] * ((shape[2] + 2047) / 2048);}
+            else if(shape[0] * shape[2] <= 1024) {total = ((shape[2] + 15) / 16)*shape[0];}
+            else {total = shape[0] * ((shape[2] + 127) / 128);}
+            total *= 2;
             coreNum = total < coreNum ? total : coreNum;
         } else {
-            int total = shape[0] * ((shape[2] + 127) / 128);
+            int total;
+            if(shape[2] >= 40*2048) {total = shape[0] * ((shape[2] + 2047) / 2048);}
+            else if(shape[0] * shape[2] >= 1024) {total = ((shape[2] + 127) / 128)*shape[0];}
+            else {total = shape[0] * ((shape[2] + 63) / 64);}
+            total *= 2;
             coreNum = total < coreNum ? total : coreNum;
         }
     }
