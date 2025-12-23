@@ -12,7 +12,6 @@
  * \file apply_adam_w_quant_infershape.cc
  * \brief
  */
-using namespace ge;
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
@@ -64,7 +63,7 @@ static ge::graphStatus InferShape4ApplyAdamWQuant(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4ApplyAdamWQuant(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataType4ApplyAdamWQuant(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4ApplyAdamWQuant");
 
