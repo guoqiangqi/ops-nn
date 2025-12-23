@@ -84,11 +84,11 @@ static ge::graphStatus GetShapeAttrsInfo(
     BLOCK_SIZE = BLOCK_SIZE_256;
     uint64_t ubDataNumber =
         (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? UB_NUM_FLOAT : UB_NUM_OTHER;
-    if (ubDataNumber == 0) {
+    if (ubDataNumber == 0 || BLOCK_SIZE == 0) {
         return ge::GRAPH_FAILED;
     }
     tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
-    if (inputBytes == 0 || BLOCK_SIZE == 0) {
+    if (inputBytes == 0) {
         return ge::GRAPH_FAILED;
     }
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
@@ -139,7 +139,6 @@ static ge::graphStatus SwishGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
-
     // 4、设置tiling信息
     SwishGradTilingData* tiling = context->GetTilingData<SwishGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -154,8 +153,7 @@ static ge::graphStatus SwishGradTilingFunc(gert::TilingContext* context)
                                                                                        inputLengthAlgin / BLOCK_SIZE;
     }
     // 计算每个core处理的数据块数
-    uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum;
-    uint64_t finalSmallTileNum, finalBigTileNum, tailBlockNum;
+    uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum;
     ret = CalculateCoreBlockNums(
         BLOCK_SIZE,
         inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
