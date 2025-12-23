@@ -1,22 +1,21 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "aclnn_nll_loss2d.h"
-#include "aclnn_kernels/transpose.h"
-#include "aclnn_kernels/transdata.h"
-#include "aclnn_kernels/reshape.h"
+#include "aclnn_nll_loss.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/div.h"
 #include "level0/fill.h"
 #include "nll_loss.h"
+#include "level0/squeeze.h"
+#include "level0/unsqueeze.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -24,9 +23,9 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include "opdev/platform.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -36,6 +35,11 @@ extern "C" {
 static const std::string REDUCTION_NONE = "none";
 static const std::string REDUCTION_MEAN = "mean";
 static const std::string REDUCTION_SUM = "sum";
+static const int64_t REDUCTION_NONE_NUM = 0;
+static const int64_t REDUCTION_MEAN_NUM = 1;
+static const int64_t REDUCTION_SUM_NUM = 2;
+static const int64_t MAX_SELF_DIM_NUM = 2;
+static const int64_t OUT_COUNTS = 2;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
@@ -44,21 +48,10 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-// 根据API定义，需要列出target所能支持的所有dtype
 static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {
     DataType::DT_INT64, DataType::DT_UINT8, DataType::DT_INT32};
 
-static const std::initializer_list<DataType>& GetSelfDtypeSupportList()
-{
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    return ASCEND910_DTYPE_SUPPORT_LIST;
-}
-
-static inline bool CheckNotNull(
+static bool CheckNotNull(
     const aclTensor* self, const aclTensor* target, const aclTensor* weight, const aclTensor* out,
     const aclTensor* totalWeightOut)
 {
@@ -67,16 +60,24 @@ static inline bool CheckNotNull(
     OP_CHECK_NULL(weight, return false);
     OP_CHECK_NULL(out, return false);
     OP_CHECK_NULL(totalWeightOut, return false);
-
     return true;
 }
 
-static void CheckFormat(const aclTensor* self)
+static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion()
 {
-    // 检查self和other能否做数据类型推导
-    if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of self gets [%s], this format may lead to precision failure.", 
-        op::ToString(self->GetStorageFormat()).GetString());
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    switch (socVersion) {
+        case SocVersion::ASCEND910B:
+        case SocVersion::ASCEND910_93:
+        case SocVersion::ASCEND910_95: {
+            return ASCEND910B_DTYPE_SUPPORT_LIST;
+        }
+        case SocVersion::ASCEND910: {
+            return ASCEND910_DTYPE_SUPPORT_LIST;
+        }
+        default: {
+            return ASCEND910_DTYPE_SUPPORT_LIST;
+        }
     }
 }
 
@@ -84,33 +85,34 @@ static bool CheckDtypeValid(
     const aclTensor* self, const aclTensor* target, const aclTensor* weight, const aclTensor* out,
     const aclTensor* totalWeightOut)
 {
-    // 检查self的数据类型是否在支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, GetSelfDtypeSupportList(), return false);
-
-    // 检查类型是否一致
-    OP_CHECK_DTYPE_NOT_MATCH(self, weight->GetDataType(), return false);
-
-    // 检查self能否转换成out类型
+    OP_CHECK_DTYPE_NOT_MATCH(weight, self->GetDataType(), return false);
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), totalWeightOut->GetDataType(), return false);
 
-    // 检查target的数据类型是否在支持列表内
+    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListBySocVersion();
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(target, TARGET_DTYPE_SUPPORT_LIST, return false);
     return true;
 }
 
-constexpr int64_t MIN_REDUCTION = 0;
-constexpr int64_t MEDIAN_REDUCTION = 1;
-constexpr int64_t MAX_REDUCTION = 2;
-constexpr int64_t PERMUTE_DIM4 = 4;
-static inline bool CheckReduction(int64_t reduction)
+static bool CheckReduction(int64_t reduction)
 {
     // 检查self和other能否做数据类型推导
-    if (reduction > MAX_REDUCTION || reduction < MIN_REDUCTION) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Reduction should be between 0 and 2, but current is [%ld].", reduction);
+    if (reduction > REDUCTION_SUM_NUM || reduction < REDUCTION_NONE_NUM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Reduction should be between 0 and 2, but current is %ld.", reduction);
         return false;
     }
     return true;
+}
+
+static void CheckFormat(const aclTensor* self)
+{
+    // 检查self和other能否做数据类型推导
+    if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGW(
+            "Format of self gets [%s], this format may lead to precision failure.",
+            op::ToString(self->GetStorageFormat()).GetString());
+    }
 }
 
 static bool CheckShape(
@@ -119,60 +121,67 @@ static bool CheckShape(
 {
     size_t selfDimNum = self->GetViewShape().GetDimNum();
     OP_CHECK(
-        selfDimNum == 4, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor dim should be 4D, other dim not supported."),
-        return false);
-
-    const auto nClasses = self->GetViewShape().GetDim(1);
-    OP_CHECK(
-        weight->GetViewShape().GetDim(0) == nClasses,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor x[1] should be equal to weight[0]."), return false);
+        selfDimNum > 0 && selfDimNum <= MAX_SELF_DIM_NUM,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor should be 1D or 2D."), return false);
 
     size_t targetDimNum = target->GetViewShape().GetDimNum();
     OP_CHECK(
-        targetDimNum == 3, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "target tensor dim should be 3D, other dim not supported."),
-        return false);
+        targetDimNum <= 1,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "0D or 1D target tensor expected, multi-target not supported."), return false);
 
-    const auto input0 = self->GetViewShape().GetDim(0);
-    const auto input2 = self->GetViewShape().GetDim(2);
-    const auto input3 = self->GetViewShape().GetDim(3);
-
-    const auto target0 = target->GetViewShape().GetDim(0);
-    const auto target1 = target->GetViewShape().GetDim(1);
-    const auto target2 = target->GetViewShape().GetDim(2);
-
+    bool noBatchDim = selfDimNum == 1 && targetDimNum == 0;
+    bool oneBatchDim = selfDimNum == 2 && targetDimNum == 1;
     OP_CHECK(
-        input0 == target0 && input2 == target1 && input3 == target2,
+        noBatchDim || (oneBatchDim && self->GetViewShape().GetDim(0) == target->GetViewShape().GetDim(0)),
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "size mismatch got input: [%s], target: [%s].",
+            ACLNN_ERR_PARAM_INVALID,
+            "when self is 1D, target need be 0D; when self is 2D, target need be 1D, "
+            "and target first dimension need equal to self first dimension, but (got self: %s, target: %s)",
             op::ToString(self->GetViewShape()).GetString(), op::ToString(target->GetViewShape()).GetString()),
         return false);
 
-    if (reduction == 0) {
-        OP_CHECK_SHAPE_NOT_EQUAL(out, target, return false);
+    const auto nClasses = self->GetViewShape().GetDim(selfDimNum - 1);
+    OP_CHECK(
+        weight->GetViewShape().GetDimNum() == 1 && weight->GetViewShape().GetDim(0) == nClasses,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Weight tensor should be defined for all %ld classes but got weight tensor of shape: %s", nClasses,
+            op::ToString(weight->GetViewShape()).GetString()),
+        return false);
+
+    if (reduction == 0 && selfDimNum == MAX_SELF_DIM_NUM) {
+        OP_CHECK(
+            out->GetViewShape().GetDimNum() == 1 && out->GetViewShape().GetDim(0) == self->GetViewShape().GetDim(0),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "Expect out shape [%ld], but got: %s.", self->GetViewShape().GetDim(0),
+                op::ToString(out->GetViewShape()).GetString()),
+            return false);
     } else {
         OP_CHECK(
-            out->Size() == 1,
+            out->GetViewShape().GetDimNum() <= 1 && out->GetViewShape().GetShapeSize() == 1,
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Shape of out tensor should be [1], but current is [%s].",
+                ACLNN_ERR_PARAM_INVALID, "Expected a single element out tensor, but got: %s",
                 op::ToString(out->GetViewShape()).GetString()),
             return false);
     }
 
     OP_CHECK(
-        totalWeightOut->Size() == 1,
+        totalWeightOut->GetViewShape().GetShapeSize() == 1,
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of totalWeightOut tensor should be [1], but current is [%s].",
+            ACLNN_ERR_PARAM_INVALID, "Shape of totalWeightOut tensor should be [1], but current is %s.",
             op::ToString(totalWeightOut->GetViewShape()).GetString()),
         return false);
+
+    if (self->IsEmpty() && nClasses == 0 && target->GetViewShape().GetShapeSize() > 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target is out of bounds");
+        return false;
+    }
     return true;
 }
 
-/**
- * param类型检查
- */
 static aclnnStatus CheckParams(
-    const aclTensor* self, const aclTensor* target, const aclTensor* weight, int64_t reduction,
-    const aclTensor* out, const aclTensor* totalWeightOut)
+    const aclTensor* self, const aclTensor* target, const aclTensor* weight, int64_t reduction, const aclTensor* out,
+    const aclTensor* totalWeightOut)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_NULLPTR);
@@ -204,12 +213,13 @@ static const std::string& GetReductionStr(int64_t reduction)
 
 static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor)
 {
+    FVector<float> valVector = {val};
+    auto valTensor = executor->ConvertToTensor(valVector.data(), valVector.size(), out->GetDataType());
+
     FVector<int64_t> tmp = {1};
     auto dims = executor->ConvertToTensor(tmp.data(), tmp.size(), DataType::DT_INT64);
     auto shapeArray = executor->AllocIntArray(tmp.data(), tmp.size());
 
-    FVector<float> valVector = {val};
-    auto valTensor = executor->ConvertToTensor(valVector.data(), valVector.size(), out->GetDataType());
     auto fillOut = l0op::Fill(dims, valTensor, shapeArray, executor);
     CHECK_RET(fillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(fillOut, out, executor);
@@ -234,75 +244,56 @@ static aclnnStatus NLLLossEmptyTensorCompute(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
+aclnnStatus aclnnNLLLossGetWorkspaceSize(
     const aclTensor* self, const aclTensor* target, const aclTensor* weight, int64_t reduction, int64_t ignoreIndex,
     aclTensor* out, aclTensor* totalWeightOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnNLLLoss2d, DFX_IN(self, target, weight, reduction, ignoreIndex), DFX_OUT(out, totalWeightOut));
-
+    L2_DFX_PHASE_1(aclnnNLLLoss, DFX_IN(self, target, weight, reduction, ignoreIndex), DFX_OUT(out, totalWeightOut));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     // 固定写法，参数检查
     auto ret = CheckParams(self, target, weight, reduction, out, totalWeightOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // normal_ API的空tensor在kernel中支持，对标竞品根据算子实际情况补充
-    if (self->IsEmpty() || target->IsEmpty() || weight->IsEmpty()) {
+    if (self->IsEmpty()) {
         // 根据实际支持情况补充
         ret = NLLLossEmptyTensorCompute(reduction, out, totalWeightOut, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-        *workspaceSize = 0;
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     op::DataType promoteType;
     if (socVersion == SocVersion::ASCEND910_95) {
         promoteType = self->GetDataType();
     } else {
         promoteType = self->GetDataType() == op::DataType::DT_BF16 ? op::DataType::DT_BF16 : op::DataType::DT_FLOAT;
     }
-    // self -> selfContiguous -> selfFormat -> selfPermute -> selfReShape
-    // [Contiguous] 将输入self转换成连续的tensor
+
+    // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto selfCast = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // [ReFormat] 类型转换
-    auto selfFormat = l0op::ReFormat(selfCast, static_cast<op::Format>(ACL_FORMAT_ND));
-
-    // [permute] 完成4维矩阵的维度转换
-    const aclTensor* selfPermute;
-    if (selfFormat->GetViewShape().GetDim(1) == 1) {
-        // 不需要转换
-        selfPermute = selfFormat;
+    int64_t squeezeDim = 0;
+    const aclTensor* selfReshape = nullptr;
+    if (socVersion == SocVersion::ASCEND910_95) {
+        selfReshape = selfCast;
     } else {
-        const int64_t permuteList[] = {0, 2, 3, 1};
-        selfPermute = l0op::Transpose(
-            selfFormat, uniqueExecutor.get()->AllocIntArray(permuteList, PERMUTE_DIM4), uniqueExecutor.get());
-        CHECK_RET(selfPermute != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        selfReshape = self->GetViewShape().GetDimNum() == 1 ?
+                          l0op::UnsqueezeNd(selfCast, squeezeDim, uniqueExecutor.get()) :
+                          selfCast;
     }
-    // [reshape] 维度转换为2维
-    const int64_t reshapeList[] = {-1, self->GetViewShape().GetDim(1)};
-    auto selfReshape =
-        l0op::Reshape(selfPermute, uniqueExecutor.get()->AllocIntArray(reshapeList, 2), uniqueExecutor.get());
     CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // target --> targetContiguous --> targetShape
-    // [Contiguous]，将输入target转换成连续的tensor
+    // 固定写法，将输入target转换成连续的tensor
     auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
     CHECK_RET(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // [reshape] 完成维度降维为一维
-    const int64_t tarReshapeList[] = {-1};
-    auto targetReshape =
-        l0op::Reshape(targetContiguous, uniqueExecutor.get()->AllocIntArray(tarReshapeList, 1), uniqueExecutor.get());
-
-    // [Cast] 进行类型转换
     op::DataType targetPromoteType;
     if (socVersion == SocVersion::ASCEND910_95) {
         targetPromoteType = target->GetDataType();
@@ -311,34 +302,30 @@ aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
             target->GetDataType() == op::DataType::DT_INT64 ? op::DataType::DT_INT64 : op::DataType::DT_INT32;
     }
 
-    auto targetCasted = l0op::Cast(targetReshape, targetPromoteType, uniqueExecutor.get());
+    auto targetCasted = l0op::Cast(targetContiguous, targetPromoteType, uniqueExecutor.get());
     CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将输入weight转换成连续的tensor
     auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto weightCasted = l0op::Cast(weightContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(weightCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    auto weightCast = l0op::Cast(weightContiguous, promoteType, uniqueExecutor.get());
+    CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 进行nllloss计算
-    std::array<const aclTensor*, 2> lossOut = l0op::NLLLoss(
-        selfReshape, targetCasted, weightCasted, GetReductionStr(reduction), ignoreIndex, uniqueExecutor.get());
+    std::array<const aclTensor*, OUT_COUNTS> lossOut = l0op::NLLLoss(
+        selfReshape, targetCasted, weightCast, GetReductionStr(reduction), ignoreIndex, uniqueExecutor.get());
     CHECK_RET(lossOut[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(lossOut[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* loss;
     auto totalWeight = lossOut[1];
-    if (reduction != 0) {
-        loss = lossOut[0];
+    if (self->GetViewShape().GetDimNum() == 1 && reduction == 0) {
+        loss = socVersion == SocVersion::ASCEND910_95 ? lossOut[0] :
+                                                        l0op::SqueezeNd(lossOut[0], squeezeDim, uniqueExecutor.get());
     } else {
-        // 将輸出self按照需要重写排列
-        const int64_t outSquence[] = {
-            target->GetViewShape().GetDim(0), target->GetViewShape().GetDim(1), target->GetViewShape().GetDim(2)};
-        size_t dims = target->GetViewShape().GetDimNum();
-        loss = l0op::Reshape(lossOut[0], uniqueExecutor.get()->AllocIntArray(outSquence, dims), uniqueExecutor.get());
-        CHECK_RET(loss != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        loss = lossOut[0];
     }
+    CHECK_RET(loss != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果转换成输出out的数据类型
     auto castOut = l0op::Cast(loss, out->GetDataType(), uniqueExecutor.get());
@@ -352,8 +339,10 @@ aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
         // 固定写法，将计算结果转换成输出out的数据类型
         auto castTotalWeightOut = l0op::Cast(totalWeight, totalWeightOut->GetDataType(), uniqueExecutor.get());
         CHECK_RET(castTotalWeightOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyResultWeight = l0op::ViewCopy(castTotalWeightOut, totalWeightOut, uniqueExecutor.get());
-        CHECK_RET(viewCopyResultWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+        auto viewCopyTotalweightResult = l0op::ViewCopy(castTotalWeightOut, totalWeightOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyTotalweightResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
@@ -363,9 +352,10 @@ aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnNLLLoss2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnNLLLoss(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnNLLLoss2d);
+    L2_DFX_PHASE_2(aclnnNLLLoss);
+    // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
