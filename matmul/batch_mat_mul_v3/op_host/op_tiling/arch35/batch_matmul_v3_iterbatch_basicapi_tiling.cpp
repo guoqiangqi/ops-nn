@@ -45,6 +45,50 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
+bool BatchMatMulV3IterBatchBasicApiTiling::IsMat2TransposeNonContiguous(
+    const gert::Shape& viewShape) const
+{
+    // 获得stride 然后根据stride判断
+    auto mat2ViewStride = context_->GetInputStride(1);
+    int64_t dimNum = mat2ViewStride->GetDimNum();
+    StrideIndexPairs strideIndexPairs;
+    strideIndexPairs.reserve(dimNum);
+    auto lastStride = INT64_MAX;
+    bool isTranspose = false;
+    for (int64_t i = 0; i < dimNum; i++) {
+        int64_t curStride = mat2ViewStride->GetStride(i);
+        if (curStride == 0 || viewShape[i] == 1) {
+            return false;
+        }
+        if (lastStride < curStride) {
+            isTranspose = true;
+        }
+        lastStride = curStride;
+        strideIndexPairs.emplace_back(std::make_pair(curStride, std::make_pair(i, viewShape[i])));
+    }
+    if (!isTranspose) {
+        return false;
+    }
+    // strides顺序排序
+    std::sort(strideIndexPairs.rbegin(), strideIndexPairs.rend());
+    if (!IsContiguousStride(strideIndexPairs)) {
+        return false;
+    }
+    std::vector<int> indexs;
+    for (auto it = strideIndexPairs.begin(); it != strideIndexPairs.end(); it++) {
+        indexs.push_back(it->second.first);
+    }
+    // 3D场景只有下标符合{2,0,1} or {1,0,2}才是满足支持transpose场景
+    std::set<std::vector<int>> transposeNeed = {{2, 0, 1}};
+    std::set<std::vector<int>> transposeNoNeed = {{1, 0, 2}};
+    auto isNeedSwap = find(transposeNeed.begin(), transposeNeed.end(), indexs);
+    auto isNoNeedSwap = find(transposeNoNeed.begin(), transposeNoNeed.end(), indexs);
+    if (isNeedSwap == transposeNeed.end() && isNoNeedSwap == transposeNoNeed.end()) {
+        return false;
+    }
+    return true;
+}
+
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
 {
     if (args_.hasBias) {
@@ -96,49 +140,6 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetBlockDim() const
     return compileInfo_.aicNum;
 }
 
-bool BatchMatMulV3IterBatchBasicApiTiling::IsMat2Transpose(
-    const gert::Shape& viewShape) const
-{
-    // 获得stride 然后根据stride判断
-    auto mat2ViewStride = context_->GetInputStride(1);
-    int64_t dimNum = mat2ViewStride->GetDimNum();
-    StrideIndexPairs strideIndexPairs;
-    strideIndexPairs.reserve(dimNum);
-    auto lastStride = INT64_MAX;
-    bool isTranspose = false;
-    for (int64_t i = 0; i < dimNum; i++) {
-        int64_t curStride = mat2ViewStride->GetStride(i);
-        if (curStride == 0 || viewShape[i] == 1) {
-            return false;
-        }
-        if (lastStride < curStride) {
-            isTranspose = true;
-        }
-        lastStride = curStride;
-        strideIndexPairs.emplace_back(std::make_pair(curStride, std::make_pair(i, viewShape[i])));
-    }
-    if (!isTranspose) {
-        return false;
-    }
-    // strides顺序排序
-    std::sort(strideIndexPairs.rbegin(), strideIndexPairs.rend());
-    if (!IsContiguousStride(strideIndexPairs)) {
-        return false;
-    }
-    std::vector<int> indexs;
-    for (auto it = strideIndexPairs.begin(); it != strideIndexPairs.end(); it++) {
-        indexs.push_back(it->second.first);
-    }
-    std::set<std::vector<int>> transposeNeed = {{2, 0, 1}};   
-    std::set<std::vector<int>> transposeNoNeed = {{1, 0, 2}}; 
-    auto isNeedSwap = find(transposeNeed.begin(), transposeNeed.end(), indexs);
-    auto isNoNeedSwap = find(transposeNoNeed.begin(), transposeNoNeed.end(), indexs);
-    if (isNeedSwap == transposeNeed.end() && isNoNeedSwap == transposeNoNeed.end()) {
-        return false;
-    }
-    return true;
-}
-
 ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 {
     constexpr uint64_t mmadCount = 8UL; // cube count which will cause issuequene
@@ -157,12 +158,11 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
     // transpose
     auto mat2ViewShape = context_->GetInputShape(1)->GetOriginShape();
     // 特殊处理3D非连续场景
-    if (context_->InputIsView(1) && IsMat2Transpose(mat2ViewShape)) {
+    if (context_->InputIsView(1) && IsMat2TransposeNonContiguous(mat2ViewShape)) {
         const size_t mat2DimNum = mat2ViewShape.GetDimNum();
         size_t innerBatch = 0;
         innerBatch = mat2ViewShape[mat2DimNum - NUM_THREE];
         size_t upperBound = std::min(innerBatch, runInfo_.iterBatchL1);
-
         size_t iterBatchL1 = 1;
         for (size_t x = upperBound; x >= 1; --x) {
             if (innerBatch % x == 0) {
@@ -182,25 +182,25 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
         runInfo_.baseK = alignKValue_;
     } else { // l0 cannot load multi batch, adjust baseM, baseN, baseK for l0
         // adjust basic block by l0a/l0b shape, choice small side of small matrix
-        if ((alignMValue_ >= alignNValue_) && (alignMValue_ >= alignKValue_)) { // fix K from mat A, adjust m,n
+        if ((alignMValue_ < alignNValue_) && (alignMValue_ > alignKValue_)) { // fix K from mat A, adjust m,n
             runInfo_.baseK = alignKValue_;
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseK),
                                       alignMValue_);
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
-        } else if ((alignMValue_ >= alignNValue_) && (alignMValue_ < alignKValue_)) { // fix M from mat A, adjust K,N
+        } else if ((alignMValue_ < alignNValue_) && (alignMValue_ <= alignKValue_)) { // fix M from mat A, adjust K,N
             runInfo_.baseM = alignMValue_;
             runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseM),
                                       alignKValue_);
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
-        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ >= alignKValue_)) { // fix K from mat B, adjust M,N
+        } else if ((alignMValue_ >= alignNValue_) && (alignNValue_ > alignKValue_)) { // fix K from mat B, adjust M,N
             runInfo_.baseK = alignKValue_;
             runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseK),
                                       alignNValue_);
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize, runInfo_.baseK),
                                       alignMValue_);
-        } else if ((alignMValue_ < alignNValue_) && (alignNValue_ < alignKValue_)) { // fix N from mat B, adjust M,K
+        } else if ((alignMValue_ >= alignNValue_) && (alignNValue_ <= alignKValue_)) { // fix N from mat B, adjust M,K
             runInfo_.baseN = alignNValue_;
             runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize, runInfo_.baseN),
                                       alignKValue_);
