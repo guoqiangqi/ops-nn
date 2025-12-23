@@ -88,13 +88,10 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
     tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
-    if (inputBytes == 0) {
+    if (inputBytes == 0 || BLOCK_SIZE == 0) {
         return ge::GRAPH_FAILED;
     }
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
-    if (BLOCK_SIZE == 0) {
-        return ge::GRAPH_FAILED;
-    }
     inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     return ge::GRAPH_SUCCESS;
 }
@@ -150,12 +147,9 @@ static ge::graphStatus SwishGradTilingFunc(gert::TilingContext* context)
         memset_s(tiling, sizeof(SwishGradTilingData), 0, sizeof(SwishGradTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    // 计算coreNum
     if (tileDataNum >= inputNum) {
         coreNum = 1;
     } else {
-        // There is at least 32B of data on each core, satisfying several settings for several cores. The maximum number
-        // of audits is the actual number of audits
         coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin / BLOCK_SIZE) ? coreNum :
                                                                                        inputLengthAlgin / BLOCK_SIZE;
     }
