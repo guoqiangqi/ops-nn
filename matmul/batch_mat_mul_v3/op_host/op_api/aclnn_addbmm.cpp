@@ -348,7 +348,8 @@ public:
 
     aclnnStatus Impl() override{
         // bmmOut = batch1(matA) @ batch2(matB)
-        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor);
+        bool isBaddbmm = false;
+        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
         CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         
         const int64_t dim[] = {0};
@@ -419,7 +420,8 @@ public:
         CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // bmmOut = batch1(matA) @ batch2(matB)
-        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor);
+        bool isBaddbmm = false;
+        const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
         CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         
         const int64_t dim[] = {0};

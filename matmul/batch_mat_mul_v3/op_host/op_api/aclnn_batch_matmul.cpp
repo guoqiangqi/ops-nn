@@ -328,7 +328,7 @@ static aclnnStatus SetBatchMatMulOpSupportInfo(
 }
 
 static aclnnStatus GetBatchMatmulOpInfo(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, MmOpInfo& matmulOpInfo, int8_t cubeMathType)
+    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, MmOpInfo& matmulOpInfo, int8_t cubeMathType, bool isBaddbmm)
 {
     matmulOpInfo.ori_info.self_dtype = self->GetDataType();
     matmulOpInfo.ori_info.self_format = GetPrimaryFormat(self->GetStorageFormat());
@@ -346,9 +346,19 @@ static aclnnStatus GetBatchMatmulOpInfo(
         inputFp32Flag && ((cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32)) ? 0x40 : 0x1;
     matmulOpInfo.enableHf32 =
         inputFp32Flag && ((cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32));
+
+    bool inputFp16Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
+                         matmulOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16;
+    bool inputBf16Flag = matmulOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
+                         matmulOpInfo.support_info.mat2_dtype == DataType::DT_BF16;
+    // 在A2/A3平台下，来自Baddbmm的接口调用，如果输入数据类型为fp16或bf16，且进行高精度计算，则使能输出数据类型为fp32
+    matmulOpInfo.enableFp16Bf16InFp32Out = (inputFp16Flag || inputBf16Flag) &&
+                                           (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+                                            GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) &&
+                                           (cubeMathType == KEEP_DTYPE) && isBaddbmm;
     OP_LOGD(
-        "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
-        cubeMathType);
+        "opImplModeEnum=%ld, enableHf32=%d, cubeMathType=%d, enableFp16Bf16InFp32Out=%d", matmulOpInfo.opImplModeEnum, matmulOpInfo.enableHf32,
+        cubeMathType, matmulOpInfo.enableFp16Bf16InFp32Out);
     GetMmInfo(matmulOpInfo);
     return ACLNN_SUCCESS;
 }
@@ -591,8 +601,11 @@ const aclTensor* GetBatchMatmulOp(
                 selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX, executor);
         }
         OP_LOGI("Hit batch_mat_mul_v3 scenario.");
-        if  ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 || matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && isBaddbmm) {
-            OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
+        if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
+             matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && isBaddbmm &&
+            (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+              GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) { // 仅910B 910_93路由该场景
+            OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario. - aclnn");
             bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
                 selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
         } else {
@@ -664,7 +677,7 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
 {
     CHECK_RET(CheckMathType(self, mat2, cubeMathType), nullptr);
     MmOpInfo matmulOpInfo;
-    GetBatchMatmulOpInfo(self, mat2, out, matmulOpInfo, cubeMathType);
+    GetBatchMatmulOpInfo(self, mat2, out, matmulOpInfo, cubeMathType, isBaddbmm);
 
     auto selfCast = l0op::Cast(self, matmulOpInfo.support_info.self_dtype, executor);
     CHECK_RET(selfCast != nullptr, nullptr);
@@ -939,7 +952,8 @@ public:
 
     aclnnStatus Impl() override{
         // 执行 out = mat1 @ mat2
-        const aclTensor* out = ExecBmmOpV2(matA, matB, output, cubeMathType, executor);
+        bool isBaddbmm = false;
+        const aclTensor* out = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
         CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
         convOut = out;
         return ACLNN_SUCCESS;
