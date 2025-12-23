@@ -1250,7 +1250,6 @@ const aclTensor* MatmulCommonProcess (
 
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
-
     // 校验非连续Slice场景shape
     if (isSelfSlice) {
         // 不支持NZ
@@ -1262,6 +1261,11 @@ const aclTensor* MatmulCommonProcess (
         // check shape
         if (!CheckNonContiguousShapeSupport(mmOpInfo)) {
             OP_LOGI("shape is not supported for slice.");
+            isSelfSlice = false;
+        }
+        // slice场景下，增加dtype判断，仅支持左右矩阵dtype相同
+        if (self->GetDataType() != mat2->GetDataType()) {
+            OP_LOGI("The data type of the self does not match the type of mat2 for slice");
             isSelfSlice = false;
         }
     }
@@ -1276,7 +1280,6 @@ const aclTensor* MatmulCommonProcess (
         }
     }
     OP_LOGI("mat2 origin storage shape is  [%s].", op::ToString(mat2->GetStorageShape()).GetString());
-
     // 左输入非连续转连续
     auto selfCastOut = self;
     if (isSelfSlice) {
@@ -1292,7 +1295,6 @@ const aclTensor* MatmulCommonProcess (
             self, selfCastOut, mmOpInfo.shapeInfo.transposeX1, mmOpInfo.support_info.self_dtype, executor);
         CHECK_RET(selfCastRes, nullptr);
     }
-
     auto mat2CastOut = mat2;
     auto mat2StorageShape = mat2->GetStorageShape();
     bool mat2CastRes = ContiguousAndCast(
@@ -1304,7 +1306,6 @@ const aclTensor* MatmulCommonProcess (
         mat2ShapeSet->SetStorageShape(mat2StorageShape); // 对NZ的场景用原来的stroageShape刷新
     }
     OP_LOGI("mat2 storage shape is [%s].", op::ToString(mat2StorageShape).GetString());
-
     // bias非连续转连续以及转换dtype
     auto contiguousBias = bias;
     if (contiguousBias != nullptr) {
@@ -1330,7 +1331,6 @@ const aclTensor* MatmulCommonProcess (
         CHECK_RET(selfTransdataOut != nullptr, nullptr);
     }
     OP_LOGI("Format of self is selfTransdataOut [%s].", op::ToString(selfTransdataOut->GetStorageShape()).GetString());
-
     // TransData
     auto mat2TransdataOut = l0op::TransData(mat2ReshapeOutput, mmOpInfo.support_info.mat2_format, 0, executor);
     CHECK_RET(mat2TransdataOut != nullptr, nullptr);
@@ -1349,7 +1349,6 @@ const aclTensor* MatmulCommonProcess (
             mmOpInfo.shapeInfo.transposeX2, 0, mmOpInfo.opImplModeEnum, executor);
     }
     CHECK_RET(mmOut != nullptr, nullptr);
-
     auto mmTransdataOut = l0op::TransData(mmOut, mmOpInfo.ori_info.output_format, 0, executor);
     CHECK_RET(mmTransdataOut != nullptr, nullptr);
 

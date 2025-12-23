@@ -460,6 +460,31 @@ bool CheckTransNonContiguousShapeSupport(
     return true;
 }
 
+bool CheckNonContiguousTranspose(
+    const aclTensor* self, const aclTensor* mat2, bool& isNeedSwapInnerTwoDim, const aclTensor* bias, bool adjX1)
+{
+    if (!Ops::NN::IsTransposeNonContiguous(mat2, isNeedSwapInnerTwoDim)) {
+        return false;
+    }
+    // 不支持NZ
+    if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGI("format NZ is not supported for transpose.");
+        return false;
+    }
+    // 对shape校验，只支持多batch载入模板
+    if (!CheckTransNonContiguousShapeSupport(self, mat2, bias, adjX1)) {
+        OP_LOGI("shape is not supported for transpose");
+        return false;
+    }
+    // transpose场景下，增加dtype判断，仅支持左右矩阵dtype相同
+    if (self->GetDataType() != mat2->GetDataType()) {
+        OP_LOGI("The data type of the self does not match the type of mat2 for transpose");
+        return false;
+    }
+    return true;
+}
+
 bool CheckSocIfBatchMatMulToMulDefault(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
     (void) self;
@@ -514,29 +539,16 @@ const aclTensor* ExecBmmOpWithBiasV2(
         return emptyOut;
     }
 
-    bool isNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
-    bool isTransposeMat2Contiguous = Ops::NN::IsTransposeNonContiguous(mat2, isNeedSwapInnerTwoDim);
-
     // reformat，全部转成ND
-     auto reformatSelf = self;
+    auto reformatSelf = self;
     reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
     CHECK_RET(reformatSelf != nullptr, nullptr);
     auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
     auto transposeMat2 = false;
-    // 校验非连续transpose场景shape
-    if (isTransposeMat2Contiguous) {
-        // 不支持NZ
-        if (mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-            self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGI("format NZ is not supported for transpose.");
-            isTransposeMat2Contiguous = false;
-        }
-        // 增加dtype判断
-        if (!CheckTransNonContiguousShapeSupport(self, mat2, bias, transposeSelf)) {
-            OP_LOGI("shape is not supported for transpose");
-            isTransposeMat2Contiguous = false;
-        }
-    }
+
+    bool isNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
+    bool isTransposeMat2Contiguous =
+        CheckNonContiguousTranspose(self, mat2, isNeedSwapInnerTwoDim, bias, transposeSelf);
 
     const aclTensor* reformatMat2 = nullptr;
     if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && !isTransposeMat2Contiguous) {
