@@ -159,12 +159,19 @@ std::tuple<torch::Tensor, torch::Tensor> RNNTOpForwardNPU(
     auto logit_lengths_contig = logit_lengths.contiguous();
     auto target_lengths_contig = target_lengths.contiguous();
     
-    // 创建输出张量
+    // 创建输出张量 - 明确指定 layout 为 kStrided，避免 NPU 特殊布局导致 "Unknown layout" 错误
     auto options_fp32 = torch::TensorOptions()
         .dtype(torch::kFloat32)
-        .device(logits.device());
+        .device(logits.device())
+        .layout(torch::kStrided);
     torch::Tensor loss = torch::empty({batchSize}, options_fp32);
-    torch::Tensor grad = torch::empty_like(logits_contig);
+    
+    // 对于 grad，使用明确的 options 代替 empty_like，避免复制 NPU 张量的特殊布局属性
+    auto grad_options = torch::TensorOptions()
+        .dtype(logits_contig.scalar_type())
+        .device(logits_contig.device())
+        .layout(torch::kStrided);
+    torch::Tensor grad = torch::empty(logits_contig.sizes().vec(), grad_options);
     
     // 使用 RAII 管理资源
     AclTensorGuard tensor_guard;
