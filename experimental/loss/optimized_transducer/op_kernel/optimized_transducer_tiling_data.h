@@ -25,6 +25,7 @@ struct OptimizedTransducerTilingData {
     int64_t vocabSize;        // K，词表大小
     int64_t batchSize;         // N，批次大小
     int64_t maxTargetLength;   // targets 的最大长度（从 shape 获取）
+    uint64_t ubSize;           // UB内存大小，单位：字节
 };
 
 #endif

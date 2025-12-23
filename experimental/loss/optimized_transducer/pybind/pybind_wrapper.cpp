@@ -1,5 +1,6 @@
 #include <torch/script.h>
 #include <torch/torch.h>
+#include <tuple>
 
 // ACL 头文件
 #include "acl/acl.h"
@@ -116,12 +117,12 @@ private:
     uint64_t size_;
 };
 
-// NPU 实现
-torch::Tensor RNNTOpForwardNPU(
-    const torch::Tensor& logits,
-    const torch::Tensor& targets,
-    const torch::Tensor& logit_lengths,
-    const torch::Tensor& target_lengths,
+// NPU 实现 - 返回 (loss, grad) 元组
+std::tuple<torch::Tensor, torch::Tensor> RNNTOpForwardNPU(
+    const torch::Tensor& logits,      // [Σ(T*U), V] 压缩格式
+    const torch::Tensor& targets,     // [B, maxU]
+    const torch::Tensor& logit_lengths,   // [B]
+    const torch::Tensor& target_lengths,  // [B]
     int64_t blank_id
 ) {
     // 输入验证 - PyTorch 2.1 使用 PrivateUse1 表示 NPU
@@ -229,15 +230,27 @@ torch::Tensor RNNTOpForwardNPU(
         );
     }
     
-    return loss;
+    return std::make_tuple(loss, grad);
 }
 
-// 1. 在 C++ 中定义算子 schema（命名空间与 Python 侧保持一致）
-TORCH_LIBRARY(optimized_transducer, m) {
-    m.def("rnnt_loss(Tensor logits, Tensor targets, Tensor logit_lengths, Tensor target_lengths, int blank_id) -> Tensor");
-}
+// 使用 pybind11 直接导出（绕过 TORCH_LIBRARY 的版本兼容性问题）
+#include <torch/extension.h>
 
-// 2. 注册 NPU 实现（Ascend 使用 PrivateUse1）
-TORCH_LIBRARY_IMPL(optimized_transducer, PrivateUse1, m) {
-    m.impl("rnnt_loss", &RNNTOpForwardNPU);
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.doc() = "Optimized Transducer RNN-T Loss for Ascend NPU";
+    m.def("rnnt_loss", &RNNTOpForwardNPU,
+          "Compute RNN-T loss and gradients on NPU\n\n"
+          "Args:\n"
+          "    logits: [sum(T*U), V] float32 tensor on NPU\n"
+          "    targets: [B, maxU] int32 tensor on NPU\n"
+          "    logit_lengths: [B] int32 tensor on NPU\n"
+          "    target_lengths: [B] int32 tensor on NPU\n"
+          "    blank_id: blank token id\n\n"
+          "Returns:\n"
+          "    tuple(loss, grad): loss [B], grad [sum(T*U), V]",
+          py::arg("logits"),
+          py::arg("targets"),
+          py::arg("logit_lengths"),
+          py::arg("target_lengths"),
+          py::arg("blank_id") = 0);
 }

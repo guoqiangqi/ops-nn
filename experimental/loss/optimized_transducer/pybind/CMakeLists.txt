@@ -57,6 +57,7 @@ message(STATUS "TORCH_NPU_LIB_DIR      = ${TORCH_NPU_LIB_PATH}")
 
 # 包含目录
 set(INCLUDE_DIRS
+    ${Python3_INCLUDE_DIRS}
     ${TORCH_INCLUDE_DIRS}
     ${TORCH_NPU_INCLUDE_PATH}
     ${ASCEND_HOME}/include
@@ -90,14 +91,27 @@ set(COMPILE_OPTIONS
     -w
 )
 
+# 获取 Python 模块后缀
+execute_process(
+    COMMAND python3 -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX') or '.so')"
+    OUTPUT_VARIABLE PYTHON_MODULE_SUFFIX
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+message(STATUS "Python module suffix: ${PYTHON_MODULE_SUFFIX}")
+
 # 创建共享库
 add_library(optimized_transducer_ascend_ops SHARED pybind_wrapper.cpp)
 
 set_target_properties(optimized_transducer_ascend_ops PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     PREFIX ""
-    SUFFIX ".abi3.so"
+    SUFFIX "${PYTHON_MODULE_SUFFIX}"
     OUTPUT_NAME "optimized_transducer_ascend_ops"
+)
+
+# 定义 TORCH_EXTENSION_NAME (pybind11 需要)
+target_compile_definitions(optimized_transducer_ascend_ops PRIVATE
+    TORCH_EXTENSION_NAME=optimized_transducer_ascend_ops
 )
 
 target_compile_options(optimized_transducer_ascend_ops PRIVATE ${COMPILE_OPTIONS})

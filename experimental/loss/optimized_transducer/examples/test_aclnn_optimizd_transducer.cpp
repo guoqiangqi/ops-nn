@@ -53,7 +53,8 @@ int main(int argc, char* argv[]) {
     const int32_t vocabSize = 32; // 词汇表大小
 
     // ============ 3. 计算内存大小 ============
-    int64_t logitsElements = batchSize * maxT * maxU * vocabSize;
+    int64_t totalPositions = batchSize * maxT * maxU;  // 压缩格式: Σ(t,u)
+    int64_t logitsElements = totalPositions * vocabSize;
     int64_t logitsSize = logitsElements * sizeof(float);
     int64_t targetsElements = batchSize * (maxU - 1);
     int64_t targetsSize = targetsElements * sizeof(int32_t);
@@ -61,7 +62,7 @@ int main(int argc, char* argv[]) {
     int64_t lossSize = batchSize * sizeof(float);
 
     std::cout << "[INFO] Tensor shapes:" << std::endl;
-    std::cout << "       logits:  [" << batchSize << ", " << maxT << ", " << maxU << ", " << vocabSize << "]" << std::endl;
+    std::cout << "       logits:  [" << totalPositions << ", " << vocabSize << "]" << std::endl;
     std::cout << "       targets: [" << batchSize << ", " << (maxU - 1) << "]" << std::endl;
 
     // ============ 4. 分配Host内存 ============
@@ -123,14 +124,9 @@ int main(int argc, char* argv[]) {
     std::cout << "[INFO] Data copied to device" << std::endl;
 
     // ============ 8. 创建aclTensor ============
-    // logits: [B, T, U, V]
-    std::vector<int64_t> logitsShape = {batchSize, maxT, maxU, vocabSize};
-    std::vector<int64_t> logitsStrides = {
-        (int64_t)maxT * maxU * vocabSize,
-        (int64_t)maxU * vocabSize,
-        (int64_t)vocabSize,
-        1
-    };
+    // logits: [Σ(t,u), V] - 2D 压缩格式
+    std::vector<int64_t> logitsShape = {totalPositions, vocabSize};
+    std::vector<int64_t> logitsStrides = {vocabSize, 1};
 
     aclTensor* logitsTensor = aclCreateTensor(
         logitsShape.data(), logitsShape.size(),
@@ -180,7 +176,7 @@ int main(int argc, char* argv[]) {
         lossDev);
     CHECK_PTR(lossTensor, "Failed to create loss tensor");
 
-    // grads: [B, T, U, V] (可选)
+    // grads: [Σ(t,u), V] - 与 logits 相同的 2D 压缩格式
     aclTensor* gradsTensor = aclCreateTensor(
         logitsShape.data(), logitsShape.size(),
         ACL_FLOAT, logitsStrides.data(), 0,
