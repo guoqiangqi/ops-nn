@@ -15,6 +15,11 @@
 #ifndef QUANT_BATCH_MATMUL_V3_CHECKER_FOR_MMADS8S4_H
 #define QUANT_BATCH_MATMUL_V3_CHECKER_FOR_MMADS8S4_H
 #include "quant_batch_matmul_v3_checker_base.h"
+#include <cstdint>
+#include <vector>
+#include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/tiling_context.h"
+#include "exe_graph/runtime/shape.h"
 
 namespace optiling {
 

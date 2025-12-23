@@ -1084,6 +1084,7 @@ bool QuantBatchMatmulV3Tiling::SetMatmulTilingFromTbeTiling()
     bool fallback = false;
     OP_TILING_CHECK(!CalcUsedL1AndUBSize(a1Length * mt.depthA1, b1Length * mt.depthB1, fallback),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Cache tiling inner error"), return false);
+    OP_LOGD(inputParams_.opName, "SetMatmulTilingFromTbeTiling fallback: %d", fallback);
     if (!fallback) {
         OP_LOGD(inputParams_.opName, "SetMatmulTilingFromTbeTiling !fallback");
         mt.shareL0CSize = c1Length;
