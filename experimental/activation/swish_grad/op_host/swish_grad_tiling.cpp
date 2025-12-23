@@ -27,11 +27,9 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-//#define BLOCK_SIZE_32 32U
 #define BLOCK_SIZE_256 32U
 #define UB_NUM_FLOAT 7U
 #define UB_NUM_OTHER 12U
-//#define UB_NUM_BF16 14U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
 
@@ -84,14 +82,6 @@ static ge::graphStatus GetShapeAttrsInfo(
     }
     inputBytes = inputLength / inputNum;
     BLOCK_SIZE = BLOCK_SIZE_256;
-    // uint64_t ubDataNumber;
-    // if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT16) {
-    //     ubDataNumber = UB_NUM_FLOAT16;
-    // } else if (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) {
-    //     ubDataNumber = UB_NUM_FLOAT;
-    // } else {
-    //     ubDataNumber = UB_NUM_BF16;
-    // }
     uint64_t ubDataNumber =
         (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? UB_NUM_FLOAT : UB_NUM_OTHER;
 

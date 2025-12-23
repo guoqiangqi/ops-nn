@@ -22,48 +22,24 @@ public:
     {
         this->Input("grad")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
         this->Input("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
         this->Output("grad_x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ,
-                ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_NC1HWC0, ge::FORMAT_FRACTAL_NZ});
         this->Attr("sconf").AttrType(OPTIONAL).Float(1.0);
 
         OpAICoreConfig aicoreConfig;
