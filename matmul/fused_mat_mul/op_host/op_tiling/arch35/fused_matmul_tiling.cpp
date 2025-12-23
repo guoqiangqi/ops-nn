@@ -1,11 +1,12 @@
 /**
+ * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /* !
@@ -39,11 +40,11 @@ constexpr uint64_t WORKSPACE_SIZE = 1024;
 const std::unordered_map<platform_ascendc::SocVersion, std::array<std::vector<std::string>, 2>> SocFusedOpSupport = {
     {platform_ascendc::SocVersion::ASCEND910_95,
      std::array<std::vector<std::string>, 2>{
-         std::vector<std::string>{"", "relu"}, std::vector<std::string>{"add", "mul", "gelu_erf", "gelu_tanh"}}},
+         std::vector<std::string>{"", "relu", "add", "mul",}, std::vector<std::string>{"gelu_erf", "gelu_tanh"}}},
     {platform_ascendc::SocVersion::RESERVED_VERSION,
      std::array<std::vector<std::string>, 2>{std::vector<std::string>{"relu"}, std::vector<std::string>{}}}};
 
-const std::initializer_list<std::string> FusedOpTypeSupportF32 = {"", "relu"};
+const std::initializer_list<std::string> FusedOpTypeSupportF32 = {"", "relu", "add", "mul"};
 
 const std::vector<std::vector<ge::DataType>> DavidDtypeSupportListB16 = {
     // x1,              x2,             bias,              x3,           y
@@ -295,6 +296,7 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     OP_TILING_CHECK(
         BuiltInTilingCheck(context, useBuiltInTiling) != ge::GRAPH_SUCCESS,
         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to check built-in tiling"), return ge::GRAPH_FAILED);
+    // 继承BMM Tiling
     if (useBuiltInTiling) {
         return fused_matmul::FusedMatMulBuiltInTiling(context).DoTiling();
     }
@@ -376,7 +378,7 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
 
     // high level, trans, mm basic, no fullload, on the fly, fuse_op_type
     uint64_t tilingKey = GET_TPL_TILING_KEY(
-        0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0,
+        0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0, 0,
         static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
 
     int64_t m = 0L;
