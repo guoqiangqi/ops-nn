@@ -52,25 +52,25 @@
       out = x1@x2 * x2Scale * x1Scale
       $$
 
-    - x1Scale， bias INT32（此场景无offset）：
+    - x1Scale，bias INT32（此场景无offset）：
 
       $$
       out = (x1@x2 + bias) * x2Scale * x1Scale
       $$
 
-    - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
+    - x1Scale，bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
 
       $$
       out = x1@x2 * x2Scale * x1Scale + bias
       $$
 
-    - x1，x2为INT8，x1Scale, x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pergroup-perblock量化):
+    - x1，x2为INT8，x1Scale，x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16  (pergroup-perblock量化)：
 
       $$
       out = (x1 @ x2) * x1Scale * x2Scale + bias
       $$
 
-    - x1，x2为INT4，x1Scale, x2Scale为FLOAT32，x2Offset为FLOAT16, out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化):
+    - x1，x2为INT4，x1Scale，x2Scale为FLOAT32，x2Offset为FLOAT16，out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化)：
 
       $$
       out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
@@ -127,7 +127,7 @@
       out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
       $$
 
-      其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围[0, kLoops), kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。仅mx量化模式下包含bias。对于G-B，B-B和mx量化模式，[groupSizeM，groupSizeN，groupSizeK]取值组合仅分别支持[1，128，128]，[128，128，128]和[1，1，32]。
+      其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。仅mx量化模式下包含bias。对于G-B，B-B和mx量化模式，[groupSizeM，groupSizeN，groupSizeK]取值组合仅分别支持[1，128，128]，[128，128，128]和[1，1，32]。
 
     - **T-CG量化模式**
 
@@ -168,9 +168,9 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **参数说明：**
   <table style="undefined;table-layout: fixed; width: 1554px"><colgroup>
-  <col style="width: 198px">
+  <col style="width: 248px">
   <col style="width: 121px">
-  <col style="width: 220px">
+  <col style="width: 170px">
   <col style="width: 397px">
   <col style="width: 220px">
   <col style="width: 115px">
@@ -190,36 +190,38 @@ aclnnStatus aclnnQuantMatmulV5(
       </tr></thead>
     <tbody>
       <tr>
-        <td>x1</td>
+        <td>x1（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x1。</td>
         <td>
           <ul>
+            <li>不支持空Tensor。</li>
             <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
           </ul>
         </td>
         <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
         <td>ND</td>
         <td>2-6</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>x2</td>
+        <td>x2（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x2。</td>
         <td>
           <ul>
-            <li>AI处理器亲和数据排布格式下，shape支持4-8维。</li>
+            <li>不支持空Tensor。</li>
+            <li>FRACTAL_NZ数据格式，shape支持4-8维。</li>
             <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>不支持。</li>
           </ul>
         </td>
         <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1、FLOAT4_E1M2</td>
-        <td>ND</td>
+        <td>ND、FRACTAL_NZ</td>
         <td>2-8</td>
-        <td>x</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>x1Scale</td>
+        <td>x1Scale（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x1Scale。</td>
         <td>-</td>
@@ -229,17 +231,21 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>x2Scale</td>
+        <td>x2Scale（aclTensor*）</td>
         <td>输入</td>
         <td>表示量化参数，公式中的输入x2Scale。</td>
-        <td>-</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+          </ul>
+        </td>
         <td>UINT64、INT64、FLOAT32、BFLOAT16、FLOAT8_E8M0</td>
         <td>ND</td>
         <td>1-6</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>yScale</td>
+        <td>yScale（aclTensor*）</td>
         <td>输入</td>
         <td>输出y的反量化scale参数。</td>
         <td>-</td>
@@ -249,7 +255,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>x1Offset</td>
+        <td>x1Offset（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x1Offset。</td>
         <td>预留参数，当前版本不支持，需要传入nullptr。</td>
@@ -259,17 +265,22 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>x2Offset</td>
+        <td>x2Offset（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x2Offset。</td>
-        <td>shape是1维（t, ），t = 1或n，其中n与x2的n一致。</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+            <li>shape是1维（t, ），t = 1或n，其中n与x2的n一致。</li>
+          </ul>
+        </td>
         <td>FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1-2</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>yOffset</td>
+        <td>yOffset（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入yOffset。</td>
         <td>shape支持1维（n）。值要求为8\*x2\*x2Scale。</td>
@@ -279,17 +290,21 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>bias</td>
+        <td>bias（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入bias。</td>
-        <td>-</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+          </ul>
+        </td>
         <td>INT32、FLOAT32、BFLOAT16、FLOAT16</td>
         <td>ND</td>
         <td>1-3</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>transposeX1</td>
+        <td>transposeX1（bool）</td>
         <td>输入</td>
         <td>表示x1的输入shape是否包含transpose。</td>
         <td>-</td>
@@ -299,7 +314,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>transposeX2</td>
+        <td>transposeX2（bool）</td>
         <td>输入</td>
         <td>表示x2的输入shape是否包含transpose。</td>
         <td>-</td>
@@ -309,7 +324,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>groupSize</td>
+        <td>groupSize（int64_t ）</td>
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
         <td>由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方公式一。</td>
@@ -319,17 +334,21 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>out</td>
+        <td>out（aclTensor）</td>
         <td>输出</td>
         <td>公式中的输出out。</td>
-        <td>-</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+          </ul>
+        </td>
         <td>FLOAT16、INT8、BFLOAT16、INT32、HIFLOAT8、FLOAT8_E4M3FN</td>
         <td>ND</td>
         <td>2</td>
         <td>✓</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
+        <td>workspaceSize（uint64_t）</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -339,7 +358,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
+        <td style="white-space: nowrap">executor（aclOpExecutor）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -386,16 +405,16 @@ aclnnStatus aclnnQuantMatmulV5(
       <tr>
         <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="5">161002</td>
-        <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的shape不满足校验条件。</td>
+        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。</td>
       </tr>
       <tr>
         <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。</td>
+        <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的shape不满足校验条件。</td>
       </tr>
       <tr>
-        <td>传入的groupSize不满足校验条件，或传入的groupSize为0时， x1、x2与x1Scale，x2Scale的shape关系无法推断groupSize。</td>
+        <td>传入的groupSize不满足校验条件，或传入的groupSize为0时，x1、x2与x1Scale，x2Scale的shape关系无法推断groupSize。</td>
       </tr>
     </tbody></table>
 
@@ -445,7 +464,7 @@ aclnnStatus aclnnQuantMatmulV5(
 ## 约束说明
 - 确定性计算
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmulV5默认确定性实现。
-  - <term>昇腾910_95 AI处理器</term>: aclnnQuantMatmulV5默认确定性实现。
+  - <term>昇腾910_95 AI处理器</term>：aclnnQuantMatmulV5默认确定性实现。
 
 输入和输出支持以下数据类型组合：
 - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
@@ -499,7 +518,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - 在transposeX1为false情况下，形状为（batch, m, k）。
     - 在transposeX1为true情况下，形状为（batch, k, m），其中batch代表前0~4维，0维表示bacth不存在。
     - AI处理器亲和数据排布格式下，shape支持4~8维。
-    - transposeX2为true时维度为：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。
+    - transposeX2为true时维度为：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。
     - transposeX2为false时维度为：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
     - 可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到AI处理器亲和数据排布格式的转换。
   - x2数据类型支持INT8、INT32、INT4。
@@ -530,7 +549,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - x2Offset的约束如下：
     - 可选量化参数，数据类型支持FLOAT32。
     - 当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。
-    - A4W4 pergroup非对称量化时: 支持输入类型为FLOAT16，形状为（ceil(k, 256)，n）。
+    - A4W4 pergroup非对称量化时： 支持输入类型为FLOAT16，形状为（ceil(k, 256)，n）。
   - bias的约束如下：
     - A8W8 perblock对称量化时，数据类型支持float32，shape支持一维(n, )。
     - A4W4 pergroup当前不支持，需要传入nullptr。
@@ -549,7 +568,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - A4W4 pergroup非对称量化模式时，目前输出支持bfloat16。
 - <term>昇腾910_95 AI处理器</term>：
 
-  T-C量化 && T-T量化:
+  T-C量化 && T-T量化：
     | x1                        | x2                        | x1Scale          | x2Scale          |
     | ------------------------- | ------------------------- | ---------------- | ---------------- |
     | INT8                      | INT8                      | null             | UINT64/INT64     |
@@ -566,7 +585,7 @@ aclnnStatus aclnnQuantMatmulV5(
     | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT32          | FLOAT32          |
     | HIFLOAT8                  | HIFLOAT8                  | FLOAT32          | FLOAT32          |
 
-  G-B量化 && B-B量化:
+  G-B量化 && B-B量化：
     | x1                        | x2                        | x1Scale          | x2Scale          |
     | ------------------------- | ------------------------- | ---------------- | ---------------- |
     | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT32          | FLOAT32          |
@@ -584,7 +603,7 @@ aclnnStatus aclnnQuantMatmulV5(
     | ------------------------- | ------------------------- | ---------------- | ---------------- |
     | FLOAT8_E4M3FN             | FLOAT4_E2M1               | null             | BFLOAT16         |
 
-  groupSize仅在G-B量化、B-B量化、T-CG量化以及mx量化场景生效，其他场景输入0， x1、x2、x1Scale、x2Scale和groupSize在不同量化场景下dtype、shape的取值等方面相互影响，关系如下：
+  groupSize仅在G-B量化、B-B量化、T-CG量化以及mx量化场景生效，其他场景输入0，x1、x2、x1Scale、x2Scale和groupSize在不同量化场景下dtype、shape的取值等方面相互影响，关系如下：
     | x1数据类型                 | x2数据类型                 | x1Scale数据类型| x2Scale数据类型| x1 shape | x2 shape| x1Scale shape| x2Scale shape| yScale shape| [groupSizeM，groupSizeN，groupSizeK]取值|量化类型|
     | ------------------------- | ------------------------- | -------------- | ------------- | -------- | ------- | ------------ | ------------ | ------------ | ------------ | -------------|
     | FLOAT8_E4M3FN/FLOAT8_E5M2 |FLOAT8_E4M3FN/FLOAT8_E5M2 |FLOAT32          |FLOAT32        | （batch, m, k）/（batch, k, m）|（batch, n, k）/（batch, k, n）|（batch, ceil（m / 128）, ceil（k / 128））/（batch, ceil（k / 128）, ceil（m / 128））|（batch, ceil（n / 128）, ceil（k / 128））/（batch, ceil（k / 128）, ceil（n / 128））| null | [128, 128, 128]| B-B量化|
@@ -621,7 +640,7 @@ aclnnStatus aclnnQuantMatmulV5(
       - mx量化模式：数据类型支持FLOAT8_E8M0。shape支持2维，shape为（m, ceil（k / groupSize））。
       - T-CG量化模式：预留参数，当前版本不支持，需要传入nullptr。
     - 当x1Scale数据类型为FLOAT32时，shape可为1维或多维。
-      - shape可以为1维, 当输入为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8时，shape可为（1, ）或（m, ）;
+      - shape可以为1维，当输入为FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8时，shape可为（1, ）或（m, ）;
       - 当x2Scale维度大于1时，x1Scale为2到6维, 即(batch, t, d), batch可不存在且与x1的batch保持一致。
         - transposeX1为false时t = ceil(m / 128)或 t = m, d = ceil(k / 128)。
         - transposeX1为true时t = ceil(k / 128), d = ceil(m / 128)或 d = m, 其中m与x1的m一致, k与x1的k一致。
@@ -650,7 +669,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - 仅当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时支持。其他场景暂不支持。
     - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](../../../docs/zh/context/量化介绍.md)。
       - mx量化模式：预留参数，当前版本不支持，需要传入nullptr。
-      - T-CG量化模式：数据类型支持INT64和UINT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持2维， shape表示为（1, n）。当原始输入类型不满足约束和限制中的数据类型组合时， 需要提前调用TransQuantParamV2算子的aclnn接口来将其转成UINT64数据类型。当输入数据类型是INT64时，内部会把INT64当成UINT64处理。
+      - T-CG量化模式：数据类型支持INT64和UINT64，[数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持2维，shape表示为（1, n）。当原始输入类型不满足约束和限制中的数据类型组合时，需要提前调用TransQuantParamV2算子的aclnn接口来将其转成UINT64数据类型。当输入数据类型是INT64时，内部会把INT64当成UINT64处理。
   - x2Offset的约束如下：
     - 可选量化参数，支持传入nullptr。
     - 数据类型支持FLOAT32，当x1，x2数据类型为INT8，且out数据类型为INT8时，x2Offset可以存在，其他输入类型需要传入nullptr。
@@ -660,7 +679,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - shape支持1维（n, ）、2维（1, n）或3维（batch, 1, n），n与x2的n一致。
     - 当out的shape为2、4、5、6维时，bias的shape支持1维（n, ）。
     - 当x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1时，区分mx和T-CG[量化模式](../../../docs/zh/context/量化介绍.md)。
-      - mx量化模式：可选参数。数据类型支持BFLOAT16, [数据格式](../../../docs/zh/context/数据格式.md)支持ND， shape支持2维，shape表示（1，n）。如不需要使用该参数，传入nullptr。
+      - mx量化模式：可选参数。数据类型支持BFLOAT16, [数据格式](../../../docs/zh/context/数据格式.md)支持ND，shape支持2维，shape表示（1，n）。如不需要使用该参数，传入nullptr。
       - T-CG量化模式：预留参数，当前版本不支持，需要传入nullptr。
   - transposeX1的约束如下：
     - transposeX1为false时维度为：（batch, m, k）。
@@ -670,7 +689,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - groupSize的约束如下：
     - 仅在mx、G-B、B-B、T-CG[量化模式](../../../docs/zh/context/量化介绍.md)中生效。
     - 只有当x1Scale和x2Scale输入都是2维及以上数据时，groupSize取值有效，其他场景需传入0。
-    - 传入的groupSize内部会按公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示m方向量化分组值由接口推断，推断公式为groupSizeM = m / scaleM（需保证m能被scaleM整除）, 其中m与x1 shape中的m一致，scaleM与x1Scale shape中的m一致。
+    - 传入的groupSize内部会按公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示m方向量化分组值由接口推断，推断公式为groupSizeM = m / scaleM（需保证m能被scaleM整除），其中m与x1 shape中的m一致，scaleM与x1Scale shape中的m一致。
     - 最终得到的groupSizeM、groupSizeN、groupSizeK取值接口会进行校验，如不满足，进程会报错退出：
       - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT32时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 128, 128]和[128, 128, 128]分别对应G-B量化模式以及B-B[量化模式](../../../docs/zh/context/量化介绍.md)。
       - 当x1Scale/x2Scale输入都是2维及以上数据，且数据类型都为FLOAT8_E8M0时，[groupSizeM，groupSizeN，groupSizeK]取值组合仅支持[1, 1, 32]，对应mx[量化模式](../../../docs/zh/context/量化介绍.md)。
