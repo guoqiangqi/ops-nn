@@ -1,6 +1,9 @@
+import os
+ascend = os.environ.get("ASCEND_HOME_PATH", "/usr/local/Ascend/latest")
+os.environ["LD_LIBRARY_PATH"] = f"{ascend}/lib64:{ascend}/opp/vendors/custom_nn/op_api/lib:" + os.environ.get("LD_LIBRARY_PATH", "")
+
 import torch
 import torch_npu
-
 torch_npu.npu.set_device(0)
 import optimized_transducer_ascend_ops as ops
 
