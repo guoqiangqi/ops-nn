@@ -66,3 +66,6 @@ tbetoolkits-*.log
 
 # jupyter
 *.ipynb_checkpoints/
+
+# doc
+experimental/loss/optimized_transducer/doc
