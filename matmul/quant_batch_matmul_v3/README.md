@@ -5,16 +5,20 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
+|昇腾910_95 AI处理器|√|
 |Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
 |Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
- 
+|Atlas 200I/500 A2推理产品|×|
+|Atlas 推理系列产品|√|
+|Atlas 训练系列产品|x|
+|Atlas 200/300/500 推理产品|×|
 
 ## 功能说明
 
 - 算子功能：完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。
 - 计算公式：
 
-  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>昇腾910_95 AI处理器</term>：
     - 无pertoken无bias：
       $$
       out = x1@x2 * scale + offset
@@ -45,6 +49,18 @@
       out = x1@x2 * scale * pertokenScaleOptional + bias
       $$
 
+  - <term>Atlas 推理系列产品</term>：
+    - 无bias：
+
+      $$
+      out = x1@x2 * scale + offset
+      $$
+
+    - bias int32：
+
+      $$
+      out = (x1@x2 + bias) * scale + offset
+      $$
 
 ## 参数说明
 
@@ -124,9 +140,21 @@
   - offset只支持FLOAT32数据类型。
   - pertoken_scale只支持FLOAT32数据类型。
   - y只支持FLOAT16和BFLOAT16数据类型。
+- Atlas 推理系列产品：
+  - x1只支持INT8数据类型。
+  - x2只支持INT8数据类型。
+  - scale只支持UINT64数据类型。
+  - bias只支持INT32数据类型。
+  - y只支持FLOAT16和INT32数据类型。
+  - pertoken_scale暂不支持。
 
 ## 约束说明
 
 - 不支持空tensor。
 - 支持连续tensor，[非连续tensor](../../docs/zh/context/非连续的Tensor.md)只支持转置场景。
 
+## 调用说明
+
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| aclnn接口  | [test_aclnn_quant_matmul_v3](examples/test_aclnn_quant_matmul_v3_at.cpp) | 通过<br>[aclnnQuantMatmulV3](docs/aclnnQuantMatmulV3.md)<br>[aclnnQuantMatmulV4](docs/aclnnQuantMatmulV4.md)<br>[aclnnQuantMatmulWeightNz](docs/aclnnQuantMatmulWeightNz.md)<br>[aclnnQuantMatmulV5](../quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)<br>等方式调用QuantBatchMatmulV3算子。 |

@@ -47,6 +47,7 @@ public:
     int64_t mainBatchLoop_{1};
     int64_t mainTailBatch_{1};
     int64_t mainTailBlock_{1};
+    L2CacheMode l2CacheDisable_{L2CacheMode::L2_CACHE_DEFAULT};
 
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
@@ -70,6 +71,7 @@ public:
         kL1_ = params.tilingData->kL1;
         baseK_ = params.tilingData->baseK;
         isHf32_ = params.tilingData->isHf32;
+        l2CacheDisable_ = params.tilingData->l2CacheDisable;
         blockNum_ = blockNum;
         // 做负载均衡
         int64_t mainBatchNum = b_ / batchAL1_;
@@ -154,6 +156,18 @@ public:
             }
         }
         return {0, 0, 0, tileIdx * batchAL1_};
+    }
+
+    __aicore__ inline bool GetAL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::A_L2_CACHE_DISABLE);
+    }
+
+    __aicore__ inline bool GetBL2CacheDisable()
+    {
+        return (l2CacheDisable_ == L2CacheMode::ALL_L2_CACHE_DISABLE ||
+                l2CacheDisable_ == L2CacheMode::B_L2_CACHE_DISABLE);
     }
 };
 

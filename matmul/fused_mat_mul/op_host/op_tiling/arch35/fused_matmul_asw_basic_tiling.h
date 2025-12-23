@@ -15,16 +15,16 @@
 #ifndef __OP_HOST_FUSED_MATMUL_ASW_BASIC_TILING_H__
 #define __OP_HOST_FUSED_MATMUL_ASW_BASIC_TILING_H__
 
-#include "mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_asw_basic_tiling.h"
+#include "mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.h"
 
 namespace optiling {
 namespace fused_matmul {
-using matmul_v3_advanced::MatMulV3AswBasicApiTiling;
+using matmul_v3_advanced::MatMulV3BasicAswtTiling;
 
-class FusedMatMulAswBasicApiTiling : public MatMulV3AswBasicApiTiling {
+class FusedMatMulAswBasicApiTiling : public MatMulV3BasicAswtTiling {
 public:
     FusedMatMulAswBasicApiTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3AswBasicApiTiling(context, cfg){};
+        : MatMulV3BasicAswtTiling(context, cfg){};
 
     ~FusedMatMulAswBasicApiTiling() override = default;
 
