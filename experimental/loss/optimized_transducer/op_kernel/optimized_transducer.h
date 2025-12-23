@@ -67,6 +67,7 @@ private:
     int64_t sampleEnd_ = 0;
     int64_t maxTargetLength_ = 0;
     
+    TPipe pipe;
     TBuf<TPosition::VECCALC> tempBuf1;
     TBuf<TPosition::VECCALC> tempBuf2;
     TBuf<TPosition::VECCALC> tempBuf3;
@@ -111,13 +112,13 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     logitLengthsGm.SetGlobalBuffer((__gm__ int32_t*)logitLengths, batchSize_);
     targetLengthsGm.SetGlobalBuffer((__gm__ int32_t*)targetLengths, batchSize_);
     
-    void* userWorkspace = GetUserWorkspace(workspace);
-    alphaGm.SetGlobalBuffer((__gm__ float*)userWorkspace, totalPositions);
-    betaGm.SetGlobalBuffer((__gm__ float*)userWorkspace + totalPositions, totalPositions);
+    auto userWorkspace = GetUserWorkspace(workspace);
+    alphaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace), totalPositions);
+    betaGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(userWorkspace) + totalPositions, totalPositions);
     
-    tempBuf1.Init(TPosition::VECCALC, ubsize / 3);
-    tempBuf2.Init(TPosition::VECCALC, ubsize / 3);
-    tempBuf3.Init(TPosition::VECCALC, ubsize / 3);
+    pipe.InitBuffer(tempBuf1, ubsize / 3);
+    pipe.InitBuffer(tempBuf2, ubsize / 3);
+    pipe.InitBuffer(tempBuf3, ubsize / 3);
 }
 
 
