@@ -47,10 +47,6 @@ private:
     __aicore__ inline void SyncAll();
 
 private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueLogits;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueGrad;
-
     GlobalTensor<float> logitsGm;
     GlobalTensor<int32_t> targetsGm;
     GlobalTensor<int32_t> logitLengthsGm;
@@ -60,10 +56,6 @@ private:
     GlobalTensor<float> alphaGm;
     GlobalTensor<float> betaGm;
 
-    int64_t blockLength_ = 0;
-    int64_t tileNum_ = 0;
-    uint32_t tileLength_ = 0;
-    int64_t blank_ = 0;
     int32_t blankIdx_ = 0;
     float clamp_ = -1.0f;
     bool fusedLogSoftmax_ = true;
@@ -86,19 +78,22 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
 {
     vocabSize_ = tilingData->vocabSize;
     int64_t totalPositions = tilingData->totalPositions;
-    blockLength_ = totalPositions * vocabSize_ / AscendC::GetBlockNum();
-    tileNum_ = tilingData->tileNum;
-    tileLength_ = blockLength_ / tileNum_ / BUFFER_NUM;
-    blank_ = tilingData->blank;
-    blankIdx_ = (blank_ < 0) ? (static_cast<int32_t>(vocabSize_) - 1) : static_cast<int32_t>(blank_);
+    int32_t blockIdx = GetBlockIdx();
+    int32_t blockNum = GetBlockNum();
+    uint64_t ubsize = tilingData->ubSize;
+    
+    // 临时变量：只在Init中使用
+    int64_t blockLength = totalPositions * vocabSize_ / blockNum;
+    int64_t tileNum = tilingData->tileNum;
+    uint32_t tileLength = blockLength / tileNum / BUFFER_NUM;
+    int64_t blank = tilingData->blank;
+    
+    blankIdx_ = (blank < 0) ? (static_cast<int32_t>(vocabSize_) - 1) : static_cast<int32_t>(blank);
     clamp_ = tilingData->clamp;
     fusedLogSoftmax_ = tilingData->fusedLogSoftmax;
     batchSize_ = tilingData->batchSize;
     maxTargetLength_ = tilingData->maxTargetLength;
-
-    int32_t blockIdx = AscendC::GetBlockIdx();
-    int32_t blockNum = AscendC::GetBlockNum();
-    int32_t ubsize = AscendC::GetUbSize();
+    
     int64_t positionsPerBlock = totalPositions / blockNum;
     int64_t remainder = totalPositions % blockNum;
     posStart_ = blockIdx * positionsPerBlock + (blockIdx < remainder ? blockIdx : remainder);  //前 remainder 个 block 多处理 1 个位置
@@ -109,8 +104,8 @@ __aicore__ inline void OptimizedTransducer::Init(GM_ADDR logits, GM_ADDR targets
     sampleStart_ = blockIdx * samplesPerBlock + (blockIdx < sampleRemainder ? blockIdx : sampleRemainder);  // 同上
     sampleEnd_ = sampleStart_ + samplesPerBlock + (blockIdx < sampleRemainder ? 1 : 0);
 
-    logitsGm.SetGlobalBuffer((__gm__ float*)logits + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
-    gradGm.SetGlobalBuffer((__gm__ float*)grad + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
+    logitsGm.SetGlobalBuffer((__gm__ float*)logits + blockLength * blockIdx, blockLength);
+    gradGm.SetGlobalBuffer((__gm__ float*)grad + blockLength * blockIdx, blockLength);
     lossGm.SetGlobalBuffer((__gm__ float*)loss, batchSize_);
     targetsGm.SetGlobalBuffer((__gm__ int32_t*)targets, batchSize_ * maxTargetLength_);
     logitLengthsGm.SetGlobalBuffer((__gm__ int32_t*)logitLengths, batchSize_);
