@@ -44,6 +44,7 @@ constexpr uint8_t MM_BASE_MODE = 1;
 constexpr uint8_t MM_DOUBLE_MODE = 2;
 constexpr uint8_t MM_SPLIT_MODE = 3;
 constexpr uint8_t MM_HIGH_MODE = 4;
+constexpr uint8_t MM_ONE_MODE = 5;
 constexpr uint64_t WORK_SPACE_SIZE = 16 * 1024 * 1024;
 
 class FlatQuantTiling {
@@ -130,7 +131,9 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
     int64_t Mceil = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
     int64_t N = xShape.GetDim(INDEX_TWO);
     int64_t Nceil = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
-    if (Mceil <= BASE_SIZE / FACTOR_TWO && Nceil <= BASE_SIZE && K > 1) {
+    if (M == 1) {
+        mmMode = MM_ONE_MODE;
+    } else if (Mceil <= BASE_SIZE / FACTOR_TWO && Nceil <= BASE_SIZE && K > 1) {
         mmMode = MM_DOUBLE_MODE;
     } else if (Mceil * Mceil + Nceil * Nceil + FACTOR_TWO * FACTOR_TWO * Mceil * Nceil > L1_SIZE / BYTE_LEN_2) {
         mmMode = MM_HIGH_MODE;
@@ -147,6 +150,8 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
     } else if (mmMode == MM_DOUBLE_MODE) {
         K += (K % FACTOR_TWO);
         workspaces[0] = (K * Mceil * N + Mceil * Mceil) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+    } else if (mmMode == MM_ONE_MODE) {
+        workspaces[0] = K * Mceil * Nceil * BYTE_LEN_2 + WORK_SPACE_SIZE;
     } else {
         workspaces[0] = (K * Mceil * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     }
