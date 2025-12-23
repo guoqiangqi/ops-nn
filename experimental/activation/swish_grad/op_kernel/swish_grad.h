@@ -122,6 +122,34 @@ template <typename TYPE_X>
 __aicore__ inline void KernelSwishGrad<TYPE_X>::Compute(int32_t progress)
 {
     if (std::is_same_v<TYPE_X, float16_t> || std::is_same_v<TYPE_X, bfloat16_t>) {
+        // 两个版本的tbe，此版本为三个输入均实际参与计算
+        // AscendC::LocalTensor<TYPE_X> gradLocal = inQueueGrad.DeQue<TYPE_X>();
+        // AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
+        // AscendC::LocalTensor<TYPE_X> yLocal = inQueueY.DeQue<TYPE_X>();
+        // AscendC::LocalTensor<TYPE_X> outLocal = outQueueGrad.AllocTensor<TYPE_X>();
+        // AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
+        // AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+        // AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
+        // AscendC::Cast(tmp0Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        // AscendC::Muls(tmp0Local, tmp0Local, static_cast<float>(value), this->processDataNum);
+        // AscendC::Muls(tmp0Local, tmp0Local, static_cast<float>(-1.0), this->processDataNum);
+        // AscendC::Exp(tmp0Local, tmp0Local, this->processDataNum);
+        // AscendC::Adds(tmp0Local, tmp0Local, static_cast<float>(1.0), this->processDataNum);
+        // AscendC::Duplicate(tmp1Local, static_cast<float>(1.0), this->processDataNum);
+        // AscendC::Div(tmp0Local, tmp1Local, tmp0Local, this->processDataNum);
+        // AscendC::Cast(tmp1Local, yLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        // AscendC::Muls(tmp1Local, tmp1Local, static_cast<float>(value), this->processDataNum);
+        // AscendC::Mul(tmp2Local, tmp0Local, tmp1Local, this->processDataNum);
+        // AscendC::Sub(tmp1Local, tmp1Local, tmp2Local, this->processDataNum);
+        // AscendC::Add(tmp0Local, tmp1Local, tmp0Local, this->processDataNum);
+        // AscendC::Cast(tmp1Local, gradLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        // AscendC::Mul(tmp0Local, tmp1Local, tmp0Local, this->processDataNum);
+        // AscendC::Cast(outLocal, tmp0Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
+        // outQueueGrad.EnQue<TYPE_X>(outLocal);
+        // inQueueGrad.FreeTensor(gradLocal);
+        // inQueueX.FreeTensor(xLocal);
+        // inQueueY.FreeTensor(yLocal);
+        ////////////////
         AscendC::LocalTensor<TYPE_X> gradLocal = inQueueGrad.DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> outLocal = outQueueGrad.AllocTensor<TYPE_X>();
@@ -147,6 +175,28 @@ __aicore__ inline void KernelSwishGrad<TYPE_X>::Compute(int32_t progress)
         inQueueGrad.FreeTensor(gradLocal);
         inQueueX.FreeTensor(xLocal);
     } else {
+        // 两个版本的tbe，此版本为三个输入均实际参与计算
+        // AscendC::LocalTensor<float> gradLocal = inQueueGrad.DeQue<float>();
+        // AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
+        // AscendC::LocalTensor<float> yLocal = inQueueY.DeQue<float>();
+        // AscendC::LocalTensor<float> outLocal = outQueueGrad.AllocTensor<float>();
+        // AscendC::Muls(xLocal, xLocal, static_cast<float>(value), this->processDataNum);
+        // AscendC::Muls(xLocal, xLocal, static_cast<float>(-1.0), this->processDataNum);
+        // AscendC::Exp(xLocal, xLocal, this->processDataNum);
+        // AscendC::Adds(xLocal, xLocal, static_cast<float>(1.0), this->processDataNum);
+        // AscendC::Duplicate(outLocal, static_cast<float>(1.0), this->processDataNum);
+        // AscendC::Div(outLocal, outLocal, xLocal, this->processDataNum);
+        // AscendC::Muls(yLocal, yLocal, static_cast<float>(value), this->processDataNum);
+        // AscendC::Mul(xLocal, outLocal, yLocal, this->processDataNum);
+        // AscendC::Sub(xLocal, yLocal, xLocal, this->processDataNum);
+        // AscendC::Add(outLocal, xLocal, outLocal, this->processDataNum);
+        // AscendC::Mul(outLocal, gradLocal, outLocal, this->processDataNum);
+        // outQueueGrad.EnQue<float>(outLocal);
+        // inQueueGrad.FreeTensor(gradLocal);
+        // inQueueX.FreeTensor(xLocal);
+        // inQueueY.FreeTensor(yLocal);
+        ////////////////////
+        //此处是不用yLocal参与计算的版本
         AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
         AscendC::LocalTensor<float> gradLocal = inQueueGrad.DeQue<float>();
         AscendC::LocalTensor<float> xLocal = inQueueX.DeQue<float>();
@@ -167,6 +217,7 @@ __aicore__ inline void KernelSwishGrad<TYPE_X>::Compute(int32_t progress)
         outQueueGrad.EnQue<float>(outLocal);
         inQueueGrad.FreeTensor(gradLocal);
         inQueueX.FreeTensor(xLocal);
+        ////
     }
 }
 
