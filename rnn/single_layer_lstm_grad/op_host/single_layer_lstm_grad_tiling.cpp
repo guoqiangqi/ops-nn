@@ -83,6 +83,7 @@ const int64_t WORKSPACE_FP32_MULTIPLIER = 2;
 const int64_t B_INDEX = 1;
 const int64_t T_INDEX = 0;
 const int64_t SIZE_INDEX = 2;
+const int64_t SEQ_UB_NUM = 3;
 const std::vector<std::string> SUPPORT_DIRECTION = {"UNIDIRECTIONAL", "REDIRECTIONAL"};
 
 class SingleLayerLstmGradTiling {
@@ -439,9 +440,9 @@ CutBatchTilingParam SingleLayerLstmGradTiling::CalculateCutBatchTilingParam(int6
     resParams.copyMLinesTail = batch - (resParams.taskNum - 1) * resParams.copyMLines;
     
     // calculate loop params at N
-    resParams.nLoop = Ops::Base::CeilDiv(actualSize, ubParaNum);
-    resParams.copyNLength = ubParaNum;
-    resParams.copyNLengthTail = actualSize - (resParams.nLoop - 1) * ubParaNum;
+    resParams.copyNLength = Ops::Base::CeilAlign(Ops::Base::CeilDiv(ubParaNum,  resParams.copyMLines), alignedSize);
+    resParams.nLoop = Ops::Base::CeilDiv(actualSize, resParams.copyNLength);
+    resParams.copyNLengthTail = actualSize - (resParams.nLoop - 1) * resParams.copyNLength ;
     
     // calculate block params
     resParams.splitTaskPerCore = resParams.taskNum / rnnParams_.sysAivCoreNum;
@@ -453,23 +454,34 @@ CutBatchTilingParam SingleLayerLstmGradTiling::CalculateCutBatchTilingParam(int6
 void SingleLayerLstmGradTiling::SplitDxhBlockCalculate()
 {
     int64_t factor = DEFAULT_SPLIT_FACTOR;
-    int64_t ubParaNum = Ops::Base::CeilDiv((rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factor, alignedPara_) *
-        alignedPara_;
-    rnnParams_.inputSizeAligned = Ops::Base::CeilDiv(rnnParams_.inputSize, alignedPara_) * alignedPara_;
-    rnnParams_.hiddenSizeAligned = Ops::Base::CeilDiv(rnnParams_.hiddenSize, alignedPara_) * alignedPara_;
+    int64_t ubParaNum = Ops::Base::CeilAlign((rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factor, alignedPara_);
+    rnnParams_.inputSizeAligned = Ops::Base::CeilAlign(rnnParams_.inputSize, alignedPara_);
+    rnnParams_.hiddenSizeAligned = Ops::Base::CeilAlign(rnnParams_.hiddenSize, alignedPara_);
     rnnParams_.oneLineAligned = rnnParams_.inputSizeAligned + rnnParams_.hiddenSizeAligned;
     int64_t dxhSmallFlag = ubParaNum <= rnnParams_.oneLineAligned ? 1 : 0;
     tilingKey_ += dxhSmallFlag * SMALL_FLAG_MULTIPLIER;
     int64_t copyMLinesMax = Ops::Base::CeilDiv(rnnParams_.batch, rnnParams_.sysAivCoreNum);
-    if (ubParaNum > rnnParams_.oneLineAligned) {
+    if (ubParaNum > rnnParams_.oneLineAligned && rnnParams_.isSeqLength == 0) {
         dxhInputParam_ = dxhHiddenParam_ = CalculateCutBatchTilingParam(ubParaNum, rnnParams_.oneLineAligned,
             rnnParams_.inputSize + rnnParams_.hiddenSize, copyMLinesMax, rnnParams_.batch);
-    } else {
+    } else if (rnnParams_.isSeqLength == 0) {
         factor = inputDSize_ == FP32_BYTES ? DEFAULT_COPY_FACTOR_FP32 : DEFAULT_COPY_FACTOR_FP16;
-        ubParaNum = (rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factor;
+        ubParaNum = Ops::Base::CeilAlign((rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factor, alignedPara_);
         dxhInputParam_ = CalculateCutBatchTilingParam(ubParaNum, rnnParams_.inputSizeAligned,
             rnnParams_.inputSize, copyMLinesMax, rnnParams_.batch);
         dxhHiddenParam_ = CalculateCutBatchTilingParam(ubParaNum, rnnParams_.hiddenSizeAligned,
+            rnnParams_.hiddenSize, copyMLinesMax, rnnParams_.batch);
+    } else if (rnnParams_.isSeqLength == 1) {
+        factor = inputDSize_ == FP32_BYTES ? DEFAULT_COPY_FACTOR_FP32 : DEFAULT_COPY_FACTOR_FP16;
+        ubParaNum = Ops::Base::CeilAlign((rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factor, alignedPara_);
+        dxhInputParam_ = CalculateCutBatchTilingParam(ubParaNum, rnnParams_.inputSizeAligned,
+            rnnParams_.inputSize, copyMLinesMax, rnnParams_.batch);
+        int64_t factorHidden = inputDSize_ == FP32_BYTES ?
+                                              DEFAULT_COPY_FACTOR_FP32 * SEQ_UB_NUM :
+                                              DEFAULT_COPY_FACTOR_FP16 * SEQ_UB_NUM;
+        int64_t ubParaNumHidden = Ops::Base::CeilAlign(
+            (rnnParams_.ubSize - DEFAULT_UB_RESERVE_SIZE) / factorHidden, alignedPara_);
+        dxhHiddenParam_ = CalculateCutBatchTilingParam(ubParaNumHidden, rnnParams_.hiddenSizeAligned,
             rnnParams_.hiddenSize, copyMLinesMax, rnnParams_.batch);
     }
 }

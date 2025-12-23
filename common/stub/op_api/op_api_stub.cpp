@@ -81,6 +81,11 @@ const aclTensor* ConcatD(const aclTensorList* /*inputs*/, int64_t /*dim*/, op::D
     return nullptr;
 }
 
+const aclTensor* ConcatD(const aclTensorList* inputs, int64_t /*dim*/, aclOpExecutor* /*executor*/)
+{
+    return (*inputs)[0];
+}
+
 const aclTensor* CastOnlyForConvBackward(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
 {
     return self;

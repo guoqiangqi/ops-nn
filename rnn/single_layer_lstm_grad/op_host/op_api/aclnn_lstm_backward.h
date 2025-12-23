@@ -41,6 +41,7 @@ ACLNN_API aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
     const aclTensorList *h,
     const aclTensorList *c,
     const aclTensorList *tanhc,
+    const aclTensor *batchSizesOptional,
     bool hasBias,
     int64_t numLayers,
     double dropout,

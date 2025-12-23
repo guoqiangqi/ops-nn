@@ -221,6 +221,7 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
   const aclTensorList *h,
   const aclTensorList *c,
   const aclTensorList *tanhc,
+  const aclTensor     *batchSizesOptional,
   bool                hasBias,
   int64_t             numLayers,
   double              dropout,
@@ -246,63 +247,380 @@ aclnnStatus aclnnLstmBackward(
 
 ## aclnnLstmBackwardGetWorkspaceSize
 
-- **参数说明**：
-  
-  - input(aclTensor*，计算输入)：表示LSTM的定长输入序列，对应公式中的x，Device侧的aclTensor，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。shape支持`[time_step, batch_size, input_size]`或`[batch_size,  time_step, input_size]`。其中，`time_step`表示时间维度；`batch_size`表示每个时刻需要处理的batch数量；`input_size`表示输入的特征数量。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - params（aclTensorList\*，计算输入）：表示LSTM每层的权重和偏置张量列表，对应公式中的w与b。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。，[数据格式](common/数据格式.md)支持ND。列表长度为 D * B * num_layers, 其中，`num_layers`对应参数`numLayers`，表示LSTM层数，bidirection为True时 `D = 2`，否则 `D = 1`，has_biases为True时 `B = 2`，否则 `B = 1`；其中bidirection为True， 且has_biases为True时，参数排布如下：`[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]`，其中 `weight_ih_0` 表示第0层输入的权重参数，其shape为`[4 * hidden_size, cur_input_size]`，其中`cur_intput_size`表示LSTM每层计算时的输入的特征数量（首层为`input_size`，后续层为`hidden_size`，如果bidirection为True，则为`2 * hidden_size`；`weight_hh_0` 表示第0层隐藏层的权重参数，其shape为`[4 * hidden_size, hidden_size]`，`bias_ih_0` 表示第0层输入权重参数的偏置，其shape为`[4 * hidden_size]`，`bias_hh_0` 表示第0层隐藏层权重参数的偏置，其shape为`[4 * hidden_size]`，按层序排布。其中`hidden_size`表示LSTM单元内部隐藏状态的维度大小。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - hx（aclTensor\*，计算输入）：表示LSTM每层的初始hidden和cell状态，对应公式中0时刻的h(t-1)与c(t-1)。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为2，列表中每个shape支持三维`[D * num_layers, batch_size, hidden_size]`，按先双向后逐层排布。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - dy(aclTensor*，计算输入)：表示LSTM正向最后一层输出hidden的梯度，对应公式中的∂L/∂h^(l)。Device侧的aclTensor，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。shape支持`[time_step, batch_size, hidden_size * D]`或`[batch_size，time_step, hidden_size * D]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - dh(aclTensor*，计算输入)：表示LSTM正向每层输出hidden在T时刻从下一个时间步传来的梯度，对应公式中T时刻的δh_next。Device侧的aclTensor，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。shape支持`[numLayers * D, batch_size, hidden_size]`，按先双向后逐层排布。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - dc(aclTensor*，计算输入)：表示表示LSTM每层输出cell在T时刻从下一个时间步传来的梯度，对应公式中T时刻的δc_next。Device侧的aclTensor，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。shape支持`[numLayers * D, batch_size, hidden_size]`，按先双向后逐层排布。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - i（aclTensorList\*，计算输出）：表示LSTM正向中每层输出的输入门的激活值，对应公式中的i。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * num_layers，列表中每个shape支持三维`[time_step, batch_size, hidden_size]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - g（aclTensorList\*，计算输出）：表示LSTM正向中每层输出的候选cell状态的tanh输出，对应公式中的g。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * num_layers，列表中每个shape支持三维`[time_step, batch_size, hidden_size]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - f（aclTensorList\*，计算输出）：表示LSTM正向中每层遗忘门的激活值，对应公式中的f。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * num_layers，列表中每个shape支持三维`[time_step, batch_size, hidden_size]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - o（aclTensorList\*，计算输出）：表示LSTM正向中每层输出门的激活值，对应公式中的o。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * num_layers，列表中每个shape支持三维`[time_step, batch_size, hidden_size]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - h（aclTensorList\*，计算输出）：表示LSTM正向中每层的隐藏hidden状态，对应公式中的h。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * num_layers，列表中每个shape支持三维`[time_step, batch_size, hidden_size]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - c（aclTensorList\*，计算输出）：表示LSTM正向中每层的最终cell状态，对应公式中的c。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * num_layers，列表中每个shape支持三维`[time_step, batch_size, hidden_size]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - tanhc（aclTensorList\*，计算输出）：表示LSTM正向中每层最终cell状态经过tanh激活函数后的输出，对应公式中的tanh(c)。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * num_layers，列表中每个shape支持三维`[time_step, batch_size, hidden_size]`。支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - hasBias（int64\_t，计算输入）：Host侧的bool，表示是否有偏置b。
-  - numLayers（int64\_t，计算输入）：Host侧的整型，表示LSTM层数，类型支持int64\_t。
-  - droupout（double，计算输入）：Host侧的浮点数，表示随机掩码的概率，类型支持double，暂未支持。
-  - train（int64\_t，计算输入）：Host侧的bool，表示是否是训练模式，其中isTraining = True时，在计算前向LSTM时会保存中间结果用于反向传播，isTraining = False的时候，前向计算过程不保存中间结果，暂未支持。
-  - bidirection（bool，计算输入）：Host侧的bool，表示是否是双向，类型支持bool。
-  - batchFirst（bool，计算输入）：Host侧的bool，表示输入数据input格式是否是Batch在第一轴。
-  - outputMask(aclBoolArray*, 计算输入)：表示是否计算四个梯度，Host侧的aclIntArray。数组长度为$4$，暂未支持。
-  - dxOut(aclTensor*, 计算输出)：输入input上的梯度，对应公式中的δx，Device侧的aclTensor，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。shape支持`[time_step, batch_size, input_size]`或`[batch_size，time_step, input_size]`。
-  - dhPrevOut（aclTensor\*，计算输出）：表示LSTM每层初始hidden的梯度，对应公式中在t=0时的δh_prev。Device侧的aclTensor，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。shape支持三维`[D * num_layers, batch_size, hidden_size] `，按先双向后逐层排布。
-  - dcPrevOut（aclTensor\*，计算输出）：表示LSTM每层初始cell的梯度，对应公式中在t=0时的δc_prev。Device侧的aclTensor，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。shape支持三维`[D * num_layers, batch_size, hidden_size] `，按先双向后逐层排布。
-  - dparamsOut（aclTensorList\*，计算输入）：表示LSTM正向中每层的权重和偏置张量列表。Device侧的aclTensorList，数据类型支持FLOAT32、FLOAT16。[数据格式](common/数据格式.md)支持ND。列表长度为 D * B * num_layers；其中bidirection为True， 且has_biases为True时，参数排布如下：`[dweight_ih_0, dweight_hh_0, dbias_ih_0, dbias_hh_0, dweight_ih_reverse_0, dweight_hh_reverse_0, dbias_ih_reverse_0, dbias_hh_reverse_0]`，其中 `dweight_ih_0` 表示第0层输入的权重参数，其shape为`[4 * hidden_size, cur_input_size]`；`weight_hh_0` 表示第0层隐藏层的权重参数，其shape为`[4 * hidden_size, hidden_size]`，`bias_ih_0` 表示第0层输入权重参数的偏置，其shape为`[4 * hidden_size]`，`bias_hh_0`表示第0层隐藏层权重参数的偏置，其shape为`[4 * hidden_size]`，按层序排布。
-  - workspaceSize（uint64_t \*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor\*\*，出参）：返回op执行器，包含了算子计算流程。
-- **返回值：**
-  
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
-  ```
-  第一段接口完成入参校验，出现以下场景时报错：
-  返回161001 (ACLNN_ERR_PARAM_NULLPTR): 如果传入参数是空指针。
-  返回161002（ACLNN_ERR_PARAM_INVALID）：1. 如果传入参数类型的数据类型不在支持的范围之内。
-                                        2. 如果传入参数类型为aclTensor或aclTensorList，数据类型不同。
-                                        3. 如果传入参数类型为aclTensor或aclTensorList，shape不满足对应的shape要求。
-                                        4. numLayers不满足>0。
-  
-  ```
+- **参数说明：**
 
-## aclnnLSTMBackward
+  <table style="undefined;table-layout: fixed; width: 1478px"><colgroup>
+  <col style="width: 149px">
+  <col style="width: 121px">
+  <col style="width: 264px">
+  <col style="width: 253px">
+  <col style="width: 262px">
+  <col style="width: 148px">
+  <col style="width: 135px">
+  <col style="width: 146px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>input</td>
+      <td>输入</td>
+      <td>LSTM的定长输入序列，对应公式中的x。</td>
+      <td><ul><li>batch_size表示序列组数；time_step表示时间维度；input_size表示输入的特征数量。</li></td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>params</td>
+      <td>输入</td>
+      <td>LSTM每层的权重和偏置张量列表，对应公式中的w与b。</td>
+      <td><ul><li>bidirection为True时 `D = 2`，否则 `D = 1`，hasBiases为True时 `B = 2`，否则 `B = 1`。列表长度为 D * B * num_layers。</li><li>当bidirection和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
+      <li>hasBias为False时无bias项；bidirection为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>weight_ih: [4*hidden_size, cur_input_size]<br>weight_hh: [4*hidden_size, hidden_size]<br>bias: [4*hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>hx</td>
+      <td>输入</td>
+      <td>LSTM每层的初始hidden和cell状态。对应0时刻的h(t-1)与c(t-1)。</td>
+      <td><ul><li>列表长度为2，包含h_0和c_0。</li><li>多层双向时每个tensor数据沿第0维按先双向后逐层排布。<li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>列表内每个tensor shape为[D * num_layers, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dy</td>
+      <td>输入</td>
+      <td>LSTM正向最后一层输出hidden的梯度。对应公式中的∂L/∂h^(l)。</td>
+      <td><ul><li>双向时数据沿最后一维按前后向排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dh</td>
+      <td>输入</td>
+      <td>LSTM正向每层输出hidden在T时刻从下一个时间步传来的梯度。对应δh_next。</td>
+      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[numLayers * D, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dc</td>
+      <td>输入</td>
+      <td>LSTM每层输出cell在T时刻从下一个时间步传来的梯度。对应δc_next。</td>
+      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[numLayers * D, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+    <td>i</td>
+      <td>输入</td>
+      <td>LSTM正向中每层输出的输入门的激活值。对应公式中的i。</td>
+      <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>g</td>
+      <td>输入</td>
+      <td>LSTM正向中每层输出的候选cell状态的激活值。对应公式中的g。</td>
+      <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>f</td>
+      <td>输入</td>
+      <td>LSTM正向中每层遗忘门的激活值。对应公式中的f。</td>
+      <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>o</td>
+      <td>输入</td>
+      <td>LSTM政协中每层输出门的激活值。对于公式中的o。</td>
+      <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>h</td>
+      <td>输入</td>
+      <td>LSTM正向中每层的隐藏hidden状态。对应公式中的h。</td>
+      <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>c</td>
+      <td>输入</td>
+      <td>LSTM正向中每层的最终cell状态。对应公式中的c。</td>
+      <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>tanhc</td>
+      <td>输入</td>
+      <td>LSTM正向中每层最终cell状态经过tanh激活函数后的输出。对应tanh(c)。</td>
+      <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>batchSizesOptional</td>
+      <td>输入</td>
+      <td>变长LSTM输入序列各个时刻的有效序列batch数。</td>
+      <td><ul><li>变长序列时支持。</td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>[time_step]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>hasBias</td>
+      <td>输入</td>
+      <td>表示是否有偏置b。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>numLayers</td>
+      <td>输入</td>
+      <td>表示LSTM层数。</td>
+      <td><ul><li>值大于0。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>train</td>
+      <td>输入</td>
+      <td>表示是否是训练场景。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>bidirection</td>
+      <td>输入</td>
+      <td>表示是否是双向。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>batchFirst</td>
+      <td>输入</td>
+      <td>表示输入数据input、y、dy、dxOut格式是否是batch在第一维。</td>
+      <td>-</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>outputMask</td>
+      <td>输入</td>
+      <td>表示是否计算四个梯度。</td>
+      <td><ul><li>数组长度为4，暂未支持。</td>
+      <td>ACL_BOOL_ARRAY</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dxOut</td>
+      <td>输出</td>
+      <td>输入input上的梯度，对应公式中的δx。</td>
+      <td><ul><li>shape与input一致。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dhPrevOut</td>
+      <td>输出</td>
+      <td>LSTM每层初始hidden的梯度，对应t=0时的δh_prev。</td>
+      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[D * num_layers, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dcPrevOut</td>
+      <td>输出</td>
+      <td>LSTM每层初始cell的梯度，对应t=0时的δc_prev。</td>
+      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>[D * num_layers, batch_size, hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dparamsOut</td>
+      <td>输出</td>
+      <td>权重和偏置的梯度张量列表。对应公式中的δw和δb。</td>
+      <td><ul><li>列表长度为 D * B * num_layers。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</td>
+      <td>FLOAT32、FLOAT16</td>
+      <td>ND</td>
+      <td>dweight_ih: [4*hidden_size, cur_input_size]<br>dweight_hh: [4*hidden_size, hidden_size]<br>dbias: [4*hidden_size]</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>Host侧出参。</td>
+      <td>UINT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>Host侧出参。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
+- **返回值：**
+
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  第一段接口完成入参校验，出现以下场景时报错：
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+  <col style="width: 267px">
+  <col style="width: 124px">
+  <col style="width: 775px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入参数为aclTensor或aclTensorList，是空指针。</td>
+    </tr>
+    <tr>
+      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="12">161002</td>
+      <td>如果传入参数为aclTensor或aclTensorList，数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>如果传入参数类型为aclTensor或aclTensorList，数据类型不同。</td>
+    </tr>
+    <tr>
+      <td>如果传入参数类型为aclTensor或aclTensorList，shape不满足对应的shape要求。</td>
+    </tr>
+    <tr>
+      <td>numLayers不满足>0。</td>
+    </tr>
+  </tbody>
+  </table>
+
+## aclnnLstmBackward
 
 - **参数说明：**
-  
-  - workspace（void \*，入参）：在Device侧申请的workspace内存地址。
-  - workspaceSize（uint64_t，入参）：在Device侧申请的workspace大小，由第一段接口aclnnLSTMGetWorkspaceSize获取。
-  - executor（aclOpExecutor \*，入参）：op执行器，包含了算子计算流程。
-  - stream（aclrtStream ，入参）：指定执行任务的Stream。
+  <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 133px">
+  <col style="width: 860px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnLstmBackwardGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 - **返回值：**
   
   aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
-无。
+- 确定性计算：
+  - aclnnLstmBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+- 边界值场景说明：
+  - 当输入是Inf时，输出为NAN。
+  - 当输入是NaN时，输出为NaN。
 
 ## 调用示例
 
@@ -616,7 +934,8 @@ int main() {
   aclOpExecutor* executor;
   // 调用aclnnLstmBackward第一段接口
   ret = aclnnLstmBackwardGetWorkspaceSize(x, initHcList, paramsList, dy, dh, dc, iList, jList, fList,
-    oList, hList, cList ,tanhCtList, true, 1, 0, true, false, false, nullptr, dx, dhPrev, dcPrev, dparamsList, &workspaceSize, &executor);
+    oList, hList, cList ,tanhCtList, nullptr, true, 1, 0, true, false, false, nullptr, dx, dhPrev, dcPrev, dparamsList,
+    &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLstmBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
