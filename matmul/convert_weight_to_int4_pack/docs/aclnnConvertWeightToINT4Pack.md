@@ -33,10 +33,6 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
   aclOpExecutor   **executor)
 ```
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
-  - weight（aclTensor*，计算输入）：输入数据，Matmul类算子的低比特量化后的权重，由32bit类型承载4bit的权重值，是Device侧的aclTensor。维度支持2维或3维并支持转置，shape支持(dim0, dim1)或(dim1, dim0)或(dim0, dim1, dim2)，维度为3维时不支持转置。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - weightInt4Pack（aclTensor*，计算输出）：输出数据，Matmul类算子的低比特量化后的权重，权重值为4bit且紧密排布。不支持[非连续的Tensor](../../../docs/zh/context/非连续的Tensor.md)。
-  - workspaceSize（uint64_t*，出参）：返回需要在Device侧申请的workspace大小。
-  - executor（aclOpExecutor**，出参）：返回op执行器，包含了算子计算流程。
 - **参数说明**
   <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
   <col style="width: 149px">
