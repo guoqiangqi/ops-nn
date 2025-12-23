@@ -77,6 +77,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
     if (inputNum == 0) {
+        OP_LOGE(context, "inputNum is 0");
         return ge::GRAPH_FAILED;
     }
     inputBytes = inputLength / inputNum;
@@ -84,10 +85,12 @@ static ge::graphStatus GetShapeAttrsInfo(
     uint64_t ubDataNumber =
         (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? UB_NUM_FLOAT : UB_NUM_OTHER;
     if (ubDataNumber == 0 || BLOCK_SIZE == 0) {
+        OP_LOGE(context, "ubDataNumber or BLOCK_SIZE is 0");
         return ge::GRAPH_FAILED;
     }
     tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
     if (inputBytes == 0) {
+        OP_LOGE(context, "inputBytes is 0");
         return ge::GRAPH_FAILED;
     }
     tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
@@ -102,6 +105,7 @@ static ge::graphStatus CalculateCoreBlockNums(
     uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
 {
     if (0 == BLOCK_SIZE || 0 == coreNum || 0 == tileBlockNum || 0 == inputBytes) {
+        OP_LOGE(context, "BLOCK_SIZE or coreNum or tileBlockNum or inputBytes is 0");
         return ge::GRAPH_FAILED;
     }
     uint64_t everyCoreInputBlockNum = inputLengthAlgin / BLOCK_SIZE / coreNum;
