@@ -26,7 +26,7 @@ namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
-#define BLOCK_SIZE_256 32U
+#define BLOCK_SIZE 32U
 #define UB_NUM_FLOAT 7U
 #define UB_NUM_OTHER 12U
 constexpr uint32_t BUFFER_NUM = 2;
@@ -67,7 +67,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus GetShapeAttrsInfo(
     gert::TilingContext* context, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes, uint64_t& tileBlockNum,
-    uint64_t& tileDataNum, uint64_t& inputLengthAlgin, uint64_t& BLOCK_SIZE)
+    uint64_t& tileDataNum, uint64_t& inputLengthAlgin)
 {
     OP_CHECK_IF(
         context == nullptr || context->GetInputShape(0) == nullptr, OP_LOGE(context, "context is nullptr"),
@@ -81,7 +81,6 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
     inputBytes = inputLength / inputNum;
-    BLOCK_SIZE = BLOCK_SIZE_256;
     uint64_t ubDataNumber =
         (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? UB_NUM_FLOAT : UB_NUM_OTHER;
     if (ubDataNumber == 0 || BLOCK_SIZE == 0) {
@@ -99,7 +98,6 @@ static ge::graphStatus GetShapeAttrsInfo(
 }
 
 static ge::graphStatus CalculateCoreBlockNums(
-    uint64_t BLOCK_SIZE,
     uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes, uint64_t tileDataNum,
     uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
     uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
@@ -135,8 +133,8 @@ static ge::graphStatus SwishGradTilingFunc(gert::TilingContext* context)
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     // 2、获取shape、属性信息
-    uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin, BLOCK_SIZE;
-    ret = GetShapeAttrsInfo(context, ubSize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin, BLOCK_SIZE);
+    uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin;
+    ret = GetShapeAttrsInfo(context, ubSize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
     // 3、获取WorkspaceSize信息
     OP_CHECK_IF(
@@ -157,7 +155,6 @@ static ge::graphStatus SwishGradTilingFunc(gert::TilingContext* context)
     // 计算每个core处理的数据块数
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum;
     ret = CalculateCoreBlockNums(
-        BLOCK_SIZE,
         inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ge::GRAPH_FAILED);

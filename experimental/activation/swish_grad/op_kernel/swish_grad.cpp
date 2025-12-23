@@ -15,11 +15,6 @@
 
 #include "swish_grad.h"
 
-enum class SwishGradTilingKey : uint32_t
-{
-    TILING_KEY_EXAMPLE_FLOAT = 0,
-    TILING_KEY_EXAMPLE_OTHER = 1,
-};
 
 template <uint32_t schMode>
 __global__ __aicore__ void swish_grad(GM_ADDR grad, GM_ADDR x, GM_ADDR y, GM_ADDR grad_x, GM_ADDR workspace, GM_ADDR tiling)
