@@ -937,7 +937,7 @@ build_example() {
 
   OLDIFS=$IFS
   IFS=$'\n'
-  files=($(find ../ -path "*/${OP_NAME}/examples/*" -name "${pattern}*.cpp"))
+  files=($(find ../ -path "*/${OP_NAME}/examples/*" -name "${pattern}*.cpp" ! -path "*/.ipynb_checkpoints/*" ! -name "*-checkpoint.cpp"))
   IFS=$OLDIFS
 
   failed_example=()
