@@ -91,6 +91,7 @@ TEST_F(ForeachCommonTiling, foreach_abs_test_tiling_float16_1)
     // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
+    
     // compile info
     struct ForeachCompileInfo {
     } compile_info;
