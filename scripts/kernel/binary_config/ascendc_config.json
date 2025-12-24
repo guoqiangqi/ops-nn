@@ -563,6 +563,7 @@
     {"name":"ModulateGrad", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"LayerNormQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : true},
     {"name":"LayerNormQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : true},
+    {"name":"LogSoftmaxV2", "compute_units": ["ascend910b"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"QuantPerChannel", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : true},
     {"name":"DequantPerChannel", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync" : true},
     {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
@@ -597,6 +598,4 @@
     {"name":"Addr", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"SparseTensorDenseMatMul", "compute_units": ["ascend910_95"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend910_95": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
     {"name":"ReluV2", "compute_units": ["ascend910b"], "auto_sync" : false, "impl_mode" : "high_performance"}
-    {"name":"LogSoftmaxV2", "compute_units": ["ascend910b"], "auto_sync" : false, "impl_mode" : ""},
-    {"name":"LogSoftmaxTest", "compute_units": ["ascend910b"], "auto_sync" : false, "impl_mode" : ""}
 ]

@@ -16,209 +16,143 @@
 
 #include "log_softmax_v2.h"
 
+// ========================== 常量定义  ==========================
+namespace {
+    // 缓冲区与分片限制
+    constexpr uint32_t MAX_L1_WORKSPACE = 8192;
+    constexpr uint32_t MAX_CHUNK_SIZE = 2048;
+    constexpr uint32_t DEFAULT_ALIGN_BLOCK = 128;
+
+    // 形状判定阈值
+    constexpr uint32_t SMALL_AXIS_LIMIT = 16;
+    constexpr uint32_t SMALL_BATCH_LIMIT = 1024;
+    constexpr uint32_t LARGE_SHAPE_LIMIT = 8192;
+
+    // 不同数据类型的对齐步长 
+    struct AlignConfig {
+        uint32_t smallBatchAlign; 
+        uint32_t defaultAlign;    
+    };
+}
+
+// ========================== 模板 Traits (类型映射) ==========================
+template<typename T> struct LogSoftmaxTraits;
+
+template<> struct LogSoftmaxTraits<float> {
+    using Op2D = LogSoftmax;
+    using Op3D = LogSoftmaxCol;
+    static constexpr AlignConfig ALIGN = {16, 128};
+};
+
+template<> struct LogSoftmaxTraits<half> {
+    using Op2D = LogSoftmaxHalf;
+    using Op3D = LogSoftmaxHalfCol;
+    static constexpr AlignConfig ALIGN = {64, 256};
+};
+
+template<> struct LogSoftmaxTraits<bfloat16_t> {
+    using Op2D = LogSoftmaxBf16;
+    using Op3D = LogSoftmaxBF16Col;
+    static constexpr AlignConfig ALIGN = {128, 64}; // BF16原逻辑比较特殊
+};
+
+// ========================== 核心逻辑实现 ==========================
+template<typename T>
+__aicore__ inline void ProcessLogSoftmaxInternal(GM_ADDR input, GM_ADDR out, const LogSoftmaxV2TilingData& tilingData) {
+    using Traits = LogSoftmaxTraits<T>;
+    const uint32_t dims = tilingData.dims;
+    const uint64_t* shape = tilingData.shape;
+    const int blockIdx = GetBlockIdx();
+    const int blockDim = GetBlockNum();
+
+    if (dims == 2) {
+        typename Traits::Op2D op;
+        op.Init(input, out, shape[0], shape[1]);
+        int start = blockIdx * shape[0] / blockDim;
+        int end = (blockIdx + 1) * shape[0] / blockDim;
+        if (end > start) op.Process1(start, end);
+    } 
+    else if (dims == 3) {
+        typename Traits::Op3D op;
+        
+        // 逻辑1: 轴较小时的分片处理
+        if (shape[1] <= SMALL_AXIS_LIMIT) {
+            int size = MAX_L1_WORKSPACE / shape[1];
+            size = (int(size / DEFAULT_ALIGN_BLOCK)) * DEFAULT_ALIGN_BLOCK;
+            size = min((int)MAX_CHUNK_SIZE, size);
+            
+            op.Init(input, out, shape[1], shape[2], 1);
+            int chunk = ((shape[2] + size - 1) / size);
+            int total = chunk * shape[0];
+            int start = blockIdx * total / blockDim;
+            int end = (blockIdx + 1) * total / blockDim;
+            
+            if (end <= start) return;
+            for (int i = start; i != end; i++) {
+                op.Process4(i / chunk, i % chunk, (i % chunk) + 1, size);
+            }
+        } 
+        // 逻辑2: 大形状场景 (根据类型逻辑略有不同)
+        else if ((std::is_same_v<T, float> && shape[2] >= LARGE_SHAPE_LIMIT) || 
+                 (!std::is_same_v<T, float> && shape[2] >= (uint32_t)blockDim * MAX_CHUNK_SIZE)) {
+            
+            op.Init(input, out, shape[1], shape[2], 1);
+            int chunk = ((shape[2] + (MAX_CHUNK_SIZE - 1)) / MAX_CHUNK_SIZE);
+            int total = chunk * shape[0];
+            int start = blockIdx * total / blockDim;
+            int end = (blockIdx + 1) * total / blockDim;
+            
+            if (end <= start) return;
+            for (int i = start; i != end; i++) {
+                int batch = i / chunk;
+                int index = i % chunk;
+                if constexpr (std::is_same_v<T, bfloat16_t>) {
+                    op.Process2(batch, index, index + 1);
+                } else {
+                    op.Process3(batch, index, index + 1);
+                }
+            }
+        } 
+        // 逻辑3: 小 Batch 场景对齐逻辑
+        else if ((!std::is_same_v<T, bfloat16_t> && shape[0] * shape[2] <= SMALL_BATCH_LIMIT) ||
+                 (std::is_same_v<T, bfloat16_t> && shape[0] * shape[2] >= SMALL_BATCH_LIMIT)) {
+            
+            op.Init(input, out, shape[1], shape[2], 1);
+            uint32_t align = Traits::ALIGN.smallBatchAlign;
+            int total = ((shape[2] + (align - 1)) / align) * shape[0];
+            int start = blockIdx * total / blockDim;
+            int end = (blockIdx + 1) * total / blockDim;
+            if (end > start) op.Process1(start, end);
+        } 
+        // 逻辑4: 默认场景
+        else {
+            op.Init(input, out, shape[1], shape[2], 0);
+            uint32_t align = Traits::ALIGN.defaultAlign;
+            int total = ((shape[2] + (align - 1)) / align) * shape[0];
+            int start = blockIdx * total / blockDim;
+            int end = (blockIdx + 1) * total / blockDim;
+            if constexpr (std::is_same_v<T, bfloat16_t>) {
+                if (end > start) op.Process3(start, end);
+            } else {
+                if (end > start) op.Process2(start, end);
+            }
+        }
+    }
+}
+
+// ========================== Kernel 入口 ==========================
 template <uint32_t schMode>
 __global__ __aicore__ void log_softmax_v2(GM_ADDR input, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling) {
     REGISTER_TILING_DEFAULT(LogSoftmaxV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(LogSoftmaxV2TilingData, tilingData, tiling);
-    const uint32_t axis = tilingData.axis;
-    const uint32_t dims = tilingData.dims;
-    const uint64_t* shape = tilingData.shape;
-    
-    int blockIdx = GetBlockIdx();
-    int blockDim = GetBlockNum();
-    // if (TILING_KEY_IS(1)) {
-    //     LogSoftmax op;
-    //     op.Init(input, out, shape[0], shape[1]);
-    //     int start = blockIdx * shape[0] / blockDim;
-    //     int end = (blockIdx + 1) * shape[0] / blockDim;
-    //     if(end > start) op.Process1(start, end);
-    // }
-    // else if (TILING_KEY_IS(2)) {
-    //     LogSoftmaxHalf op;
-    //     op.Init(input, out, shape[0], shape[1]);
-    //     int start = blockIdx * shape[0] / blockDim;
-    //     int end = (blockIdx + 1) * shape[0] / blockDim;
-    //     if(end > start) op.Process1(start, end);
-    // }
-    // else if (TILING_KEY_IS(3)) {
-    //     LogSoftmaxBf16 op;
-    //     op.Init(input, out, shape[0], shape[1]);
-    //     int start = blockIdx * shape[0] / blockDim;
-    //     int end = (blockIdx + 1) * shape[0] / blockDim;
-    //     if(end > start) op.Process1(start, end);
-    // }
-    // else if (TILING_KEY_IS(4)) {
-    //     LogSoftmaxCol op;
-    //     op.Init(input, out, shape[1], shape[2]);
-    //     int total = ((shape[2] + 127) / 128) * shape[0];
-    //     int start = blockIdx * total / blockDim;
-    //     int end = (blockIdx + 1) * total / blockDim;
-    //     if(end > start) op.Process1(start, end);
-    // }
-    // else if (TILING_KEY_IS(5)) {
-    //     LogSoftmaxHalfCol op;
-    //     op.Init(input, out, shape[1], shape[2]);
-    //     int total = ((shape[2] + 255) / 256) * shape[0];
-    //     int start = blockIdx * total / blockDim;
-    //     int end = (blockIdx + 1) * total / blockDim;
-    //     if(end > start) op.Process1(start, end);
-    // }
-    // else if (TILING_KEY_IS(6)) {
-    //     LogSoftmaxBF16Col op;
-    //     op.Init(input, out, shape[1], shape[2]);
-    //     int total = ((shape[2] + 127) / 128) * shape[0];
-    //     int start = blockIdx * total / blockDim;
-    //     int end = (blockIdx + 1) * total / blockDim;
-    //     if(end > start) op.Process1(start, end);
-    // }
-    if (std::is_same_v<DTYPE_INPUT, float> && dims == 2) {
-        LogSoftmax op;
-        op.Init(input, out, shape[0], shape[1]);
-        int start = blockIdx * shape[0] / blockDim;
-        int end = (blockIdx + 1) * shape[0] / blockDim;
-        if(end > start) op.Process1(start, end);
+
+    if constexpr (std::is_same_v<DTYPE_INPUT, float>) {
+        ProcessLogSoftmaxInternal<float>(input, out, tilingData);
     }
-    else if (std::is_same_v<DTYPE_INPUT, half> && dims == 2) {
-        LogSoftmaxHalf op;
-        op.Init(input, out, shape[0], shape[1]);
-        int start = blockIdx * shape[0] / blockDim;
-        int end = (blockIdx + 1) * shape[0] / blockDim;
-        if(end > start) op.Process1(start, end);
+    else if constexpr (std::is_same_v<DTYPE_INPUT, half>) {
+        ProcessLogSoftmaxInternal<half>(input, out, tilingData);
     }
-    else if (std::is_same_v<DTYPE_INPUT, bfloat16_t> && dims == 2) {
-        LogSoftmaxBf16 op;
-        op.Init(input, out, shape[0], shape[1]);
-        int start = blockIdx * shape[0] / blockDim;
-        int end = (blockIdx + 1) * shape[0] / blockDim;
-        if(end > start) op.Process1(start, end);
-    }
-    else if (std::is_same_v<DTYPE_INPUT, float> && dims == 3) {
-        LogSoftmaxCol op;
-        if(shape[1] <= 16) {
-            int size = 8192 / shape[1];
-            size = (int(size / 128)) * 128;
-            size = min(2048, size);
-            op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + size - 1) / size);
-            int total = chunk * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end <= start) return;
-            for(int i = start; i != end; i++) {
-                int batch = i / chunk;
-                int index = i % chunk;
-                op.Process4(batch, index, index+1, size);
-            }
-        } else if(shape[2] >= 8192) {
-            op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + 2047) / 2048);
-            int total = chunk * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end <= start) return;
-            for(int i = start; i != end; i++) {
-                int batch = i / chunk;
-                int index = i % chunk;
-                op.Process3(batch, index, index+1);
-            }
-        } else if(shape[0] * shape[2] <= 1024) {
-            op.Init(input, out, shape[1], shape[2], 1);
-            int total = ((shape[2] + 15) / 16) * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end > start) op.Process1(start, end);
-        } else {
-            op.Init(input, out, shape[1], shape[2], 0);
-            int total = ((shape[2] + 127) / 128) * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end > start) op.Process2(start, end);
-        }
-    }
-    else if (std::is_same_v<DTYPE_INPUT, half> && dims == 3) {
-        LogSoftmaxHalfCol op;
-        if(shape[0] * shape[2] <= 1024) {
-            op.Init(input, out, shape[1], shape[2], 1);
-            int total = ((shape[2] + 63) / 64) * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end > start) op.Process1(start, end);
-        } else if(shape[1] <= 16) {
-            int size = 8192 / shape[1];
-            size = (int(size / 128)) * 128;
-            size = min(2048, size);
-            op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + size - 1) / size);
-            int total = chunk * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end <= start) return;
-            for(int i = start; i != end; i++) {
-                int batch = i / chunk;
-                int index = i % chunk;
-                op.Process4(batch, index, index+1, size);
-            } 
-        } else if(shape[2] >= blockDim*2048) {
-            op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + 2047) / 2048);
-            int total = chunk * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end <= start) return;
-            for(int i = start; i != end; i++) {
-                int batch = i / chunk;
-                int index = i % chunk;
-                op.Process3(batch, index, index+1);
-            }
-        } else {
-            op.Init(input, out, shape[1], shape[2], 0);
-            int total = ((shape[2] + 255) / 256) * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end > start) op.Process2(start, end);
-        }
-    }
-    else if (std::is_same_v<DTYPE_INPUT, bfloat16_t> && dims == 3) {
-        LogSoftmaxBF16Col op;
-        if(shape[1] <= 16) {
-            int size = 8192 / shape[1];
-            size = (int(size / 128)) * 128;
-            size = min(2048, size);
-            op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + size - 1) / size);
-            int total = chunk * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end <= start) return;
-            for(int i = start; i != end; i++) {
-                int batch = i / chunk;
-                int index = i % chunk;
-                op.Process4(batch, index, index+1, size);
-            }
-        } else if(shape[2] >= blockDim*2048) {
-            op.Init(input, out, shape[1], shape[2], 1);
-            int chunk = ((shape[2] + 2047) / 2048);
-            int total = chunk * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end <= start) return;
-            for(int i = start; i != end; i++) {
-                int batch = i / chunk;
-                int index = i % chunk;
-                op.Process2(batch, index, index+1);
-            }
-        } else if (shape[0] * shape[2] >= 1024){
-            op.Init(input, out, shape[1], shape[2], 1);
-            int total = ((shape[2] + 127) / 128) * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end > start) op.Process1(start, end);
-        } else {
-            op.Init(input, out, shape[1], shape[2], 0);
-            int total = ((shape[2] + 63) / 64) * shape[0];
-            int start = blockIdx * total / blockDim;
-            int end = (blockIdx + 1) * total / blockDim;
-            if(end > start) op.Process3(start, end);
-        }
+    else if constexpr (std::is_same_v<DTYPE_INPUT, bfloat16_t>) {
+        ProcessLogSoftmaxInternal<bfloat16_t>(input, out, tilingData);
     }
 }

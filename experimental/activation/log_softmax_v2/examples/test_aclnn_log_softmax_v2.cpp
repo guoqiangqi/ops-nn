@@ -16,7 +16,7 @@
 #include <cstring>
 #include <random>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_log_softmax.h"
+#include "aclnn_log_softmax.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \

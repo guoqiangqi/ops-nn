@@ -34,14 +34,6 @@ public:
             .AttrType(OPTIONAL)                       
             .ListInt(std::vector<int64_t>{-1});
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "log_softmax_v2_apt");
         this->AICore().AddConfig("ascend910b");
     }
 };
