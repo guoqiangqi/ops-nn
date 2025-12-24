@@ -6,6 +6,7 @@
 #include "tiling_base/tiling_templates_registry.h"
 #include "../op_kernel/softmax_grad_tiling_data.h"
 #include "../op_kernel/softmax_grad_tiling_key.h"
+#include "register/op_impl_registry.h"
 
 namespace optiling {
 
