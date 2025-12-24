@@ -878,13 +878,13 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
 
 bool Conv3DDWV2BasicBlockTilingArch35::CheckKernelSize()
 {
-    int32_t totalPadingD = runInfo_.pad_f + runInfo_.pad_b;
-    int32_t totalPadingH = runInfo_.pad_u + runInfo_.pad_d;
-    int32_t totalPadingW = runInfo_.pad_l + runInfo_.pad_r;
+    int64_t totalPadingD = static_cast<int64_t>(runInfo_.pad_f) + runInfo_.pad_b;
+    int64_t totalPadingH = static_cast<int64_t>(runInfo_.pad_u) + runInfo_.pad_d;
+    int64_t totalPadingW = static_cast<int64_t>(runInfo_.pad_l) + runInfo_.pad_r;
 
-    int32_t kdMax = static_cast<int>((runInfo_.di + totalPadingD - 1) / runInfo_.dilation_d + 1);
-    int32_t khMax = static_cast<int>((runInfo_.hi + totalPadingH - 1) / runInfo_.dilation_h + 1);
-    int32_t kwMax = static_cast<int>((runInfo_.wi + totalPadingW - 1) / runInfo_.dilation_w + 1);
+    int64_t kdMax = (runInfo_.di + totalPadingD - 1) / runInfo_.dilation_d + 1;
+    int64_t khMax = (runInfo_.hi + totalPadingH - 1) / runInfo_.dilation_h + 1;
+    int64_t kwMax = (runInfo_.wi + totalPadingW - 1) / runInfo_.dilation_w + 1;
 
     // kernel大小判断
     bool isKernalSizeInvalid = runInfo_.kd > kdMax || runInfo_.kh > khMax || runInfo_.kw > kwMax ;
