@@ -7,6 +7,7 @@
  *
  * Authors (accounts):
  * - Shi Xiangyang <@shi-xiangyang225>
+ * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -17,7 +18,6 @@
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
-
 
 /*!
  * \file lp_norm_v3_tiling_data.h
@@ -38,7 +38,6 @@ struct LpNormV3TilingData {
     uint32_t tailBlockNum;
     
     float p;
-    int32_t axis;
     uint32_t cols;   
     uint32_t rows;
     // 扩展其他tilling参数

@@ -7,6 +7,7 @@
  *
  * Authors (accounts):
  * - Shi Xiangyang <@shi-xiangyang225>
+ * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -17,7 +18,6 @@
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
-
 
 /*!
  * \file lp_norm_v3_tiling_key.h
@@ -30,17 +30,18 @@
 #include "ascendc/host_api/tiling/template_argument.h"
 
 /* Mode场景定义 */
-#define ELEMENTWISE_TPL_SCH_MODE_0 0
-#define ELEMENTWISE_TPL_SCH_MODE_1 1
+#define LP_NORM_AXIS_NONE 0
+#define LP_NORM_AXIS_0 1
+#define LP_NORM_AXIS_1 2
 /* 继续定义其他Mode场景... */
 
 /* 模板参数 */
 ASCENDC_TPL_ARGS_DECL(
     LpNormV3,
-    ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1));
+    ASCENDC_TPL_UINT_DECL(schMode, 2, ASCENDC_TPL_UI_LIST, LP_NORM_AXIS_NONE, LP_NORM_AXIS_0, LP_NORM_AXIS_1));
 
 /* 模板参数组合 */
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
-    ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0, ELEMENTWISE_TPL_SCH_MODE_1)));
+    ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, LP_NORM_AXIS_NONE, LP_NORM_AXIS_0, LP_NORM_AXIS_1)));
 
 #endif

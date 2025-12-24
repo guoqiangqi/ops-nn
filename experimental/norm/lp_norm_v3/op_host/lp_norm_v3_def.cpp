@@ -7,6 +7,7 @@
  *
  * Authors (accounts):
  * - Shi Xiangyang <@shi-xiangyang225>
+ * - Pei Haobo<@xiaopei-1>
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -17,7 +18,6 @@
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  */
-
 
 /*!
  * \file lp_norm_v3.cpp
@@ -30,7 +30,7 @@ class LpNormV3 : public OpDef {
 public:
     explicit LpNormV3(const char* name) : OpDef(name)
     {
-        this->Input("x1")                                       // 输入x1定义
+        this->Input("x")                                       // 输入x1定义
             .ParamType(REQUIRED)                                // 必选输入
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})             // 支持数据类型
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})             // 支持format格式
@@ -44,8 +44,8 @@ public:
             .AutoContiguous();
         this->Attr("p").AttrType(OPTIONAL).Float(2.0f);
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
-        OpAICoreConfig aicoreConfig;
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+
+        this->AICore().AddConfig("ascend910b");
     }
 };
 OP_ADD(LpNormV3); // 添加算子信息库
