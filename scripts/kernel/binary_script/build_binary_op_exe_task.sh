@@ -30,18 +30,20 @@ main() {
   source build_env.sh
   opc_cmd_file="${task_path}/${OPC_TASK_NAME}"
 
-  # step1: do compile kernel
-  cmd_task=$(sed -n ''${idx}'p;' ${opc_cmd_file})
-  key=$(echo "${cmd_task}" | grep -oP '\w*\.json_\d*')
-  echo "[INFO]exe_task: begin to build kernel with cmd: ${cmd_task}."
-  start_time=$(date +%s)
+  if [ -f "${opc_cmd_file}" ]; then
+    # step1: do compile kernel
+    cmd_task=$(sed -n ''${idx}'p;' ${opc_cmd_file})
+    key=$(echo "${cmd_task}" | grep -oP '\w*\.json_\d*')
+    echo "[INFO]exe_task: begin to build kernel with cmd: ${cmd_task}."
+    start_time=$(date +%s)
 
-  echo ${cmd_task} > "${output_path}/build_logs/${key}.log"
-  timeout 7200 ${cmd_task} >> "${output_path}/build_logs/${key}.log" 2>&1
+    echo ${cmd_task} > "${output_path}/build_logs/${key}.log"
+    timeout 7200 ${cmd_task} >> "${output_path}/build_logs/${key}.log" 2>&1
 
-  end_time=$(date +%s)
-  exe_time=$((end_time - start_time))
-  echo "[INFO]exe_task: end to build kernel with cmd: ${cmd_task} --exe_time=${exe_time}"
+    end_time=$(date +%s)
+    exe_time=$((end_time - start_time))
+    echo "[INFO]exe_task: end to build kernel with cmd: ${cmd_task} --exe_time=${exe_time}"
+  fi
 }
 set -o pipefail
 main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'

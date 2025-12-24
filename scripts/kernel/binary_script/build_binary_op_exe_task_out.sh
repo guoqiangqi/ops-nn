@@ -23,12 +23,14 @@ main() {
 
   source build_env.sh
   out_cmd_file="${task_path}/${OUT_TASK_NAME}"
-
-  # step2: gen output one by one
-  cat ${out_cmd_file} | while read cmd_task; do
-    echo "[INFO]exe_task: begin to gen kernel list with cmd: ${cmd_task}."
-    ${cmd_task}
-  done
+  
+  if [ -f "${out_cmd_file}" ]; then
+    # step2: gen output one by one
+    cat ${out_cmd_file} | while read cmd_task; do
+      echo "[INFO]exe_task: begin to gen kernel list with cmd: ${cmd_task}."
+      ${cmd_task}
+    done
+  fi
 }
 set -o pipefail
 main "$@" | gawk '{print strftime("[%Y-%m-%d %H:%M:%S]"), $0}'
