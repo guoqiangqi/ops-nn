@@ -162,6 +162,19 @@ ge::graphStatus GetShapeInfo(gert::TilingContext *context,
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    size_t usrSize = 0;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t* currentWorkspace = context->GetWorkspaceSizes(
+        1); // 通过框架获取workspace的指针，GetWorkspaceSizes入参为所需workspace的块数。当前限制使用一块。
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
+    return ge::GRAPH_SUCCESS;
+}
+
+
 }  // namespace
 
 // 真实的 tiling 入口：只设置 SoftmaxGradTilingData 四个字段
@@ -206,6 +219,11 @@ ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext *context)
     tilingData->lastDimSize = lastDimSize;
     tilingData->needCoreNum = needCoreNum;
     tilingData->tileSize    = tileSize;
+
+    // 计算workspace大小
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
 
     // 把实际使用的 core 数回写给调度器
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
